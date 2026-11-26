@@ -226,20 +226,36 @@ struct MeshPage: View {
         case members
         case subnets
         case paths
+        /// 本机 (the Mac): identity, roles, advertised subnets and how the node runs. Kernel 0.4.
+        case own
 
         /// The view the mesh page opens on. CI screenshots open a given one: `-AnixOpsMesh subnets` (debug builds
-        /// only); on the iPhone the page is then pushed at launch.
+        /// only); on the iPhone the page is then pushed at launch. `region` opens the members with the region
+        /// request sheet over them, `own` the Mac's 本机.
         static var launch: Segment? {
             #if DEBUG
-            UserDefaults.standard.string(forKey: "AnixOpsMesh").flatMap(Segment.init(rawValue:))
+            UserDefaults.standard.string(forKey: "AnixOpsMesh").flatMap { (value: String) -> Segment? in
+                value == "region" ? .members : Segment(rawValue: value)
+            }
             #else
             nil
+            #endif
+        }
+
+        /// Whether the launch argument is `region`: the request sheet is open at launch.
+        static var launchRegion: Bool {
+            #if DEBUG
+            UserDefaults.standard.string(forKey: "AnixOpsMesh") == "region"
+            #else
+            false
             #endif
         }
     }
 
     var tunnel: TunnelController
     var model: MeshModel
+    /// The Mac's page has the 本机 segment; phones are access endpoints.
+    var showsOwn = false
     @Environment(\.brand) private var brand
     @State private var segment = Segment.launch ?? .members
     @State private var query = ""
@@ -255,29 +271,51 @@ struct MeshPage: View {
     @State private var removing: String?
     /// 添加路径 (a panel on phones).
     @State private var addingPath = false
+    /// The region request sheet (kernel 0.4), with the region it opens on; nil target is the first one.
+    @State private var requestingRegion = MeshPage.Segment.launchRegion
+    @State private var regionTarget: String?
+
+    /// Whether the 本机 segment is offered: the Mac, the kernel 0.4 parts on, and a snapshot of this device.
+    private var ownShown: Bool {
+        showsOwn && MeshSupport.v04Enabled && model.own != nil
+    }
+
+    private var shownSegment: Segment {
+        segment == .own && !ownShown ? .members : segment
+    }
+
+    private func openRegionRequest(_ target: String?) {
+        regionTarget = target
+        requestingRegion = true
+    }
 
     var body: some View {
         List {
             statusSection
             noticesSection
             if model.network != nil {
-                switch segment {
+                switch shownSegment {
                 case .members:
                     memberSections
                 case .subnets:
                     subnetSection
                 case .paths:
                     pathSections
+                case .own:
+                    MeshOwnSections(tunnel: tunnel, model: model, requestRegion: openRegionRequest)
                 }
             }
         }
         .scrollContentBackground(.hidden)
         .topControlBar(brand) {
             if model.network != nil {
-                Picker("视图", selection: $segment) {
+                Picker("视图", selection: Binding(get: { shownSegment }, set: { segment = $0 })) {
                     Text("成员").tag(Segment.members)
                     Text("子网").tag(Segment.subnets)
                     Text("mesh.segment.paths").tag(Segment.paths)
+                    if ownShown {
+                        Text("本机").tag(Segment.own)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -290,7 +328,7 @@ struct MeshPage: View {
         .inlineNavigationTitle()
         .searchable(text: $query, prompt: Text("搜索名称、域名、地址或子网"))
         .toolbar {
-            if model.network != nil, segment == .members {
+            if model.network != nil, shownSegment == .members {
                 ToolbarItem(placement: .primaryAction) {
                     memberMenu
                 }
@@ -298,6 +336,9 @@ struct MeshPage: View {
             ToolbarItem(placement: .primaryAction) {
                 moreMenu
             }
+        }
+        .sheet(isPresented: $requestingRegion) {
+            MeshRegionSheet(tunnel: tunnel, model: model, preselected: regionTarget)
         }
         .sheet(isPresented: $addingPath) {
             MeshPathSheet(status: model.status) { draft in
@@ -396,6 +437,10 @@ struct MeshPage: View {
                                 .foregroundStyle(brand.text2)
                         }
                         .listRowBackground(brand.surface)
+                        // The Mac has it in 本机, under 身份.
+                        if !showsOwn {
+                            MeshRegionRows(tunnel: tunnel, model: model, request: openRegionRequest)
+                        }
                     }
                 }
                 if let refusal = model.refusal {
@@ -436,31 +481,20 @@ struct MeshPage: View {
     }
 
     private func regionLine(_ own: MeshObject, code: String) -> String {
-        let name = regionName(code)
-        switch own.string("regionState") {
-        case "pending":
-            return String(localized: "\(name) · 待批准")
-        case "pinned":
-            return String(localized: "\(name) · 已固定")
-        default:
-            if let border = own.object("regionBasis")?.string("border") {
-                return String(localized: "\(name) · 到 \(border) 延迟最低")
-            }
-            return name
-        }
+        model.regionLine(own, code: code)
     }
 
     private func regionName(_ code: String?) -> String {
-        guard let code else {
-            return ""
-        }
-        let regions = MeshObject(model.status).objects("regions")
-        return regions.first { $0.string("code") == code }?.string("name") ?? code
+        model.regionName(code)
     }
 
+    /// The notices as banners. The refused request and the suggested move show in the region row, and the 0.4 gate
+    /// hides the region ones (the entry's dot does not count them either).
     @ViewBuilder
     private var noticesSection: some View {
-        let notices = model.notices
+        let notices = model.notices.filter {
+            !["mesh.notice.region_rejected", "mesh.notice.region_suggestion"].contains($0.string("id") ?? "")
+        }
         if !notices.isEmpty {
             Section {
                 ForEach(Array(notices.enumerated()), id: \.offset) { _, notice in
@@ -491,8 +525,23 @@ struct MeshPage: View {
         ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
             let key = group.string("key") ?? ""
             let open = groupOpen[key] ?? group.bool("open")
+            let summary = group.object("summary")
             Section {
+                // Another region is one summary row (docs/mesh-ui.md, 其他地区); its ranges and, when the snapshot
+                // lists any, its members follow once opened.
+                if let summary {
+                    MeshRegionSummaryRow(name: regionName(key), summary: summary, open: open) {
+                        groupOpen[key] = !open
+                    }
+                    .listRowBackground(brand.surface)
+                }
                 if open {
+                    if let summary {
+                        ForEach(Array(summary.objects("subnets").enumerated()), id: \.offset) { _, subnet in
+                            MeshSummaryRangeRow(subnet: subnet)
+                                .listRowBackground(brand.surface)
+                        }
+                    }
                     ForEach(Array(group.objects("rows").enumerated()), id: \.offset) { _, row in
                         MeshMemberRow(row: row) { id in
                             detail = id
@@ -501,7 +550,7 @@ struct MeshPage: View {
                     }
                 }
             } header: {
-                if answer.string("groupBy") != "none" {
+                if answer.string("groupBy") != "none", summary == nil {
                     Button {
                         groupOpen[key] = !open
                     } label: {
@@ -1080,14 +1129,32 @@ struct MeshSubnetRow: View {
     var tunnel: TunnelController
     var model: MeshModel
     @Environment(\.brand) private var brand
+    @State private var showsVMs = false
+
+    private var kind: String? {
+        row.string("kind")
+    }
+
+    /// An external network is named by its label first; every other kind by its address text.
+    private var title: String {
+        let display = row.string("display") ?? row.string("cidr") ?? ""
+        if kind == "external", let label = row.string("label"), !label.isEmpty {
+            return label
+        }
+        return display
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 MeshStateDot(state: row.string("state") == "ok" ? "online" : "unreachable")
-                Text(row.string("cidr") ?? "")
+                Text(title)
                     .font(.subheadline.weight(.semibold).monospaced())
                     .foregroundStyle(brand.text)
+                    .lineLimit(1)
+                if let label = MeshText.subnetKind(kind) {
+                    MeshTag(text: label, foreground: brand.primary, background: brand.soft)
+                }
                 ForEach(row.strings("marks"), id: \.self) { mark in
                     if let label = MeshText.mark(mark) {
                         MeshTag(text: label, foreground: brand.amberText, background: brand.warningSoft)
@@ -1103,6 +1170,38 @@ struct MeshSubnetRow: View {
                 .foregroundStyle(brand.text2)
                 .lineLimit(2)
                 .padding(.leading, 14)
+            if let backup = row.object("hostGroup")?.object("backup")?.string("name") {
+                Text(verbatim: "\(String(localized: "备用网关")) \(backup)")
+                    .font(.caption)
+                    .foregroundStyle(brand.text2)
+                    .padding(.leading, 14)
+            }
+            let vms = row.objects("vms")
+            if kind == "host_group", !vms.isEmpty {
+                Button {
+                    showsVMs.toggle()
+                } label: {
+                    Label("\(vms.count) 台虚拟机", systemImage: showsVMs ? "chevron.down" : "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                }
+                .buttonStyle(.borderless)
+                .padding(.leading, 14)
+                .accessibilityValue(showsVMs ? Text("已展开") : Text("已折叠"))
+                if showsVMs {
+                    ForEach(Array(vms.enumerated()), id: \.offset) { _, vm in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(vm.string("name") ?? "")
+                                .font(.footnote)
+                                .foregroundStyle(brand.text)
+                            Text([vm.string("domain"), vm.string("address")].compactMap { $0 }.joined(separator: " · "))
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(brand.text2)
+                        }
+                        .padding(.leading, 32)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
             let advertisers = row.objects("advertisers")
             if advertisers.count > 1 {
                 ForEach(Array(advertisers.enumerated()), id: \.offset) { _, advertiser in
@@ -1145,8 +1244,23 @@ struct MeshSubnetRow: View {
             return String(localized: "公网网段，未安装路由")
         }
         var parts: [String] = []
-        if let advertiser = row.string("advertiser") {
-            parts.append(advertiser)
+        switch kind {
+        case "host_group":
+            if let gateway = row.object("hostGroup")?.object("gateway")?.string("name") {
+                parts.append(String(localized: "网关 \(gateway) 通告的组地址段"))
+            }
+        case "external":
+            if let label = row.string("label"), !label.isEmpty, let display = row.string("display") {
+                parts.append(display)
+            }
+            if let bridge = row.object("bridge")?.string("name") {
+                parts.append(String(localized: "经 \(bridge) 桥接"))
+            }
+        default:
+            // For a summary the advertiser is the exit border member.
+            if let advertiser = row.string("advertiser") {
+                parts.append(advertiser)
+            }
         }
         if let region = row.string("regionName") {
             parts.append(region)

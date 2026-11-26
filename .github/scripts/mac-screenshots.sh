@@ -47,13 +47,17 @@ shoot() {
     # names the picture after it.
     # A fifth argument opens a settings sub-page (`advanced`, `privacy`), or a view of the 组网 page (`members`,
     # `subnets`, `paths`), and names the picture after it.
-    local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}"
+    local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}" variant="${6:-}"
     local file="${out}/${section}-${appearance}.png"
     if [ "${mode}" != proxy ]; then
         file="${out}/${mode}-${section}-${appearance}.png"
     fi
     if [ -n "${subpage}" ]; then
         file="${out}/${section}-${subpage}-${appearance}.png"
+    fi
+    # A sixth argument is a demo variant of the 组网 page (`rejected`: the region change request was refused).
+    if [ -n "${variant}" ]; then
+        file="${out}/${section}-${subpage}-${variant}-${appearance}.png"
     fi
     local show_palette=NO show_import=NO
     if [ -n "${overlay}" ]; then
@@ -68,7 +72,7 @@ shoot() {
         accepted="none"
     fi
     open -n "${app}" --args -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" -appearance "${appearance}" \
-        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${subpage}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
+        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${subpage}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         sleep 2
@@ -113,6 +117,10 @@ shoot terms light
 shoot mesh light proxy "" members
 shoot mesh light proxy "" subnets
 shoot mesh light proxy "" paths
+# 组网 with kernel 0.4: this device (本机), the region change request sheet, and the refused request.
+shoot mesh light proxy "" own
+shoot mesh light proxy "" region
+shoot mesh light proxy "" own rejected
 shoot mesh dark proxy "" members
 # Debug mode (requests · rewrite · exit · settings, opening on the requests table) and the first-launch mode choice.
 shoot activity light debug
