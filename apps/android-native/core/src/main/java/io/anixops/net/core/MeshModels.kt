@@ -44,6 +44,8 @@ data class MeshGroup(
     val worst: MeshWorst? = null,
     /** The cross-region link to this region, for another region's summary. */
     val link: MeshGroupLink? = null,
+    /** Another region's summary (kernel 0.4); null for the local region and before 0.4. */
+    val summary: MeshRegionSummary? = null,
     val rows: List<MeshMemberRow> = emptyList(),
 )
 
@@ -53,6 +55,23 @@ data class MeshWorst(
     val state: String,
     val count: Int = 0,
 )
+
+/** What another region shows as one row: its state, the exit border, the latency and its summary ranges. */
+@Serializable
+data class MeshRegionSummary(
+    /** `ok`, `detour` or `down`. */
+    val state: String = "ok",
+    val exitBorder: MeshNamed? = null,
+    val via: String? = null,
+    val viaName: String? = null,
+    val latencyMs: Long? = null,
+    /** A fraction (0.012 is 1.2 %); null when not measured. */
+    val loss: Double? = null,
+    val subnets: List<MeshSubnetRow> = emptyList(),
+)
+
+@Serializable
+data class MeshNamed(val id: String = "", val name: String = "")
 
 @Serializable
 data class MeshGroupLink(
@@ -83,7 +102,7 @@ data class MeshMemberRow(
     /** How many children show before 另 N 项 (N31). */
     val visibleChildren: Int = 0,
     val open: Boolean = false,
-    /** `duplicate`, `unmanaged`, `fallback`, `first_hop_only`. */
+    /** `duplicate`, `unmanaged`, `external_bridge`, `fallback`, `first_hop_only`. */
     val marks: List<String> = emptyList(),
     /** Another member in this network's region has the same name (`duplicateOf`). */
     val duplicateInRegion: Boolean = false,
@@ -122,6 +141,16 @@ data class MeshSubnets(
 @Serializable
 data class MeshSubnetRow(
     val cidr: String,
+    /** The address as shown: an external one-address network without its prefix (kernel 0.4); else [cidr]. */
+    val display: String? = null,
+    /** `lan`, `host_group`, `external` or `summary`; `lan` before kernel 0.4. */
+    val kind: String = "lan",
+    /** The panel's name for the subnet (an external network's). */
+    val label: String? = null,
+    val hostGroup: MeshHostGroup? = null,
+    /** The member an external network is imported through. */
+    val bridge: MeshNamed? = null,
+    val vms: List<MeshSubnetVm> = emptyList(),
     val region: String? = null,
     val regionName: String? = null,
     /** The advertiser in use. */
@@ -139,6 +168,12 @@ data class MeshSubnetRow(
     /** `multi_source`, `overlap`, `local_overlap`, `refused`. */
     val marks: List<String> = emptyList(),
 )
+
+@Serializable
+data class MeshHostGroup(val gateway: MeshNamed? = null, val backup: MeshNamed? = null)
+
+@Serializable
+data class MeshSubnetVm(val name: String = "", val domain: String? = null, val address: String? = null)
 
 @Serializable
 data class MeshAdvertiser(val id: String, val name: String = "", val inUse: Boolean = false)
@@ -195,10 +230,56 @@ data class MeshNotice(
     val key: String,
     /** The values the text names, in order (names, a percentage, a port). */
     val values: List<JsonElement> = emptyList(),
-    /** `network_settings`, `take_over` or null. */
+    /** `network_settings`, `take_over`, `request_region` or null. */
     val action: String? = null,
     /** Also sent once as a system notification. */
     val notify: Boolean = false,
+)
+
+/** `view.mesh_region`: the region panel (kernel 0.4 fields are absent before it). */
+@Serializable
+data class MeshRegionPanel(
+    val code: String? = null,
+    val name: String? = null,
+    val basis: MeshRegionBasis? = null,
+    /** `auto`, `pinned`, `pending` or `other`. */
+    val state: String = "auto",
+    val request: MeshRegionRequest? = null,
+    val suggestion: MeshRegionSuggestion? = null,
+    val targets: List<MeshRegionTarget> = emptyList(),
+    val canRequest: Boolean = false,
+    val canWithdraw: Boolean = false,
+    val backbone: MeshBackbone? = null,
+)
+
+@Serializable
+data class MeshRegionRequest(
+    val id: JsonElement? = null,
+    val region: String = "",
+    val regionName: String = "",
+    /** `pending` or `rejected`. */
+    val state: String = "pending",
+    val reason: String? = null,
+    val rejectReason: String? = null,
+)
+
+@Serializable
+data class MeshRegionSuggestion(
+    val region: String = "",
+    val regionName: String = "",
+    val currentMedianMs: Long? = null,
+    val suggestedMedianMs: Long? = null,
+)
+
+@Serializable
+data class MeshRegionTarget(val code: String, val name: String = "", val latencyMs: Long? = null)
+
+/** The kernel's backbone state of a border node; never shown on Android (an access endpoint). */
+@Serializable
+data class MeshBackbone(
+    val state: String = "ok",
+    val linksUp: Int = 0,
+    val linksTotal: Int = 0,
 )
 
 /** The parts of the status snapshot the page shows as they are: the network and this device. */
@@ -241,7 +322,7 @@ data class MeshSelf(
 )
 
 @Serializable
-data class MeshRegionBasis(val border: String? = null, val latencyMs: Long? = null)
+data class MeshRegionBasis(val border: String? = null, val latencyMs: Long? = null, val kind: String? = null)
 
 @Serializable
 data class MeshRegion(val code: String, val name: String = "", val local: Boolean = false)
@@ -255,6 +336,8 @@ data class MeshPage(
     val subnets: MeshSubnets,
     val paths: MeshPaths,
     val notices: List<MeshNotice>,
+    /** The region panel; null before kernel 0.4 (or when the answer is not there). */
+    val region: MeshRegionPanel? = null,
 )
 
 /** Why a mesh command did not take effect: a failure code of docs/architecture/mesh-client.md, or `other`. */

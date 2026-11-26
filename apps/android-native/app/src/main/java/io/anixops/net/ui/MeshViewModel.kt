@@ -60,6 +60,9 @@ data class MeshActions(
     val undoPathRemoval: () -> Unit = {},
     /** Adds a custom path; false when a member on it has no virtual address. */
     val addPath: (MeshRouting.Draft) -> Boolean = { false },
+    /** Asks to change this device's region (kernel 0.4); a refusal comes back as [MeshState.refusal]. */
+    val requestRegion: (region: String, reason: String?) -> Unit = { _, _ -> },
+    val withdrawRegionRequest: () -> Unit = {},
 )
 
 class MeshViewModel(private val core: Core) : ViewModel() {
@@ -124,6 +127,16 @@ class MeshViewModel(private val core: Core) : ViewModel() {
         _state.update { it.copy(removedPaths = null) }
         perform { core.setMeshPaths(network, paths) }
         return true
+    }
+
+    fun requestRegion(region: String, reason: String?) {
+        val network = networkId() ?: return
+        perform { core.requestMeshRegion(network, region, reason) }
+    }
+
+    fun withdrawRegionRequest() {
+        val network = networkId() ?: return
+        perform { core.withdrawMeshRegionRequest(network) }
     }
 
     fun setGroupBy(value: String) = reread { it.copy(groupBy = value) }

@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -65,6 +66,7 @@ import io.anixops.net.core.MeshLink
 import io.anixops.net.core.MeshMemberRow
 import io.anixops.net.core.MeshNotice
 import io.anixops.net.core.MeshPage
+import io.anixops.net.core.MeshRegionSummary
 import io.anixops.net.core.MeshSubnetRow
 import io.anixops.net.ui.theme.BrandSpacing
 import io.anixops.net.ui.theme.LocalBrandPalette
@@ -165,12 +167,32 @@ fun MeshScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     initialTab: MeshTab = MeshTab.Members,
+    initialRegion: Boolean = false,
 ) {
     val page = state.page
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     var addingPath by rememberSaveable { mutableStateOf(false) }
+    // The region request screen (kernel 0.4): pushed from the 地区 row; [regionForm] opens it on the request form.
+    var region by rememberSaveable { mutableStateOf(initialRegion) }
+    var regionForm by rememberSaveable { mutableStateOf(initialRegion) }
+    val regionPanel = page?.region
+    if (region && page != null && regionPanel != null && regionPanel.canRequest) {
+        MeshRegionScreen(
+            page = page,
+            panel = regionPanel,
+            state = state,
+            actions = actions,
+            openForm = regionForm,
+            onBack = {
+                region = false
+                regionForm = false
+            },
+            modifier = modifier,
+        )
+        return
+    }
     if (addingPath && page != null) {
         MeshPathScreen(
             page = page,
@@ -197,8 +219,16 @@ fun MeshScreen(
             Note(stringResource(R.string.mesh_unavailable))
             return@Page
         }
-        StatusSection(page, state, actions)
-        Notices(page.notices)
+        StatusSection(page, state, actions) {
+            regionForm = false
+            region = true
+        }
+        Notices(page.notices, page.region?.canRequest == true) { notice ->
+            if (notice.action == "request_region" && page.region?.canRequest == true) {
+                regionForm = true
+                region = true
+            }
+        }
         val network = page.head.network
         if (network == null) {
             Button(
@@ -282,7 +312,7 @@ private fun ActionRow(label: String, color: Color, tag: String, onClick: () -> U
 }
 
 @Composable
-private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions) {
+private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions, openRegion: () -> Unit) {
     val network = page.head.network
     if (network == null) {
         Section(null) { InfoRow(stringResource(R.string.mesh_title), stringResource(R.string.mesh_no_network)) }
@@ -339,6 +369,7 @@ private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions
                     else -> name
                 },
                 divider = true,
+                onClick = if (page.region?.canRequest == true) openRegion else null,
             )
         }
     }
@@ -363,12 +394,15 @@ private fun statusLine(page: MeshPage): String {
 }
 
 @Composable
-private fun Notices(notices: List<MeshNotice>) {
-    notices.forEach { notice -> NoticeCard(noticeText(notice), noticeDetail(notice), dismiss = null) }
+private fun Notices(notices: List<MeshNotice>, canRequest: Boolean, act: (MeshNotice) -> Unit) {
+    notices.forEach { notice ->
+        val action = if (notice.action == "request_region" && canRequest) stringResource(R.string.mesh_region_request) else null
+        NoticeCard(noticeText(notice), noticeDetail(notice), dismiss = null, action = action) { act(notice) }
+    }
 }
 
 @Composable
-private fun NoticeCard(text: String, detail: String?, dismiss: (() -> Unit)?) {
+private fun NoticeCard(text: String, detail: String?, dismiss: (() -> Unit)?, action: String? = null, onAction: () -> Unit = {}) {
     val palette = LocalBrandPalette.current
     Surface(shape = MaterialTheme.shapes.medium, color = palette.warningSoft, contentColor = palette.text, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(BrandSpacing.md), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
@@ -384,6 +418,7 @@ private fun NoticeCard(text: String, detail: String?, dismiss: (() -> Unit)?) {
             if (detail != null) {
                 Text(detail, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = palette.text2)
             }
+            if (action != null) TextButton(onClick = onAction) { Text(action) }
         }
     }
 }
@@ -427,12 +462,22 @@ private fun Members(page: MeshPage, state: MeshState, actions: MeshActions) {
             null
         }
         Section(title, action = fold) {
+            val summary = group.summary
+            if (summary != null) {
+                SummaryRow(page.head.regionName(group.key).orEmpty(), summary)
+                if (open) {
+                    summary.subnets.forEach { subnet ->
+                        RowDivider()
+                        SummarySubnetLine(subnet)
+                    }
+                }
+            }
             if (open) {
                 group.rows.forEachIndexed { index, row ->
-                    if (index > 0) RowDivider()
+                    if (index > 0 || summary != null) RowDivider()
                     MemberRow(page, row, detail == row.id) { detail = if (detail == row.id) null else row.id }
                 }
-            } else {
+            } else if (summary == null) {
                 Text(
                     groupSummary(group),
                     style = MaterialTheme.typography.bodySmall,
@@ -465,6 +510,81 @@ private fun groupSummary(group: MeshGroup): String {
         }
     }
     return parts.joinToString(" · ")
+}
+
+/**
+ * Another region as one row (kernel 0.4): its name, state (可达, 已绕行 with the detour, 中断), the exit border, the
+ * latency and the loss when measured. A region that is down carries the attention mark of an unreachable member.
+ */
+@Composable
+private fun SummaryRow(name: String, summary: MeshRegionSummary) {
+    val palette = LocalBrandPalette.current
+    val state = when (summary.state) {
+        "down" -> stringResource(R.string.mesh_link_down)
+        "detour" -> stringResource(R.string.mesh_summary_detoured)
+        else -> stringResource(R.string.mesh_summary_reachable)
+    }
+    val detour = if (summary.state == "detour") summary.viaName?.let { stringResource(R.string.mesh_summary_via, it) } else null
+    val second = listOfNotNull(
+        summary.exitBorder?.let { "${stringResource(R.string.mesh_summary_exit)} ${it.name}" },
+        summary.loss?.let { stringResource(R.string.mesh_loss, lossPercent(it)) },
+    ).joinToString(" · ")
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
+            StateDot(
+                when (summary.state) {
+                    "down" -> "unreachable"
+                    "detour" -> "partial"
+                    else -> "online"
+                },
+            )
+            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (summary.state == "down") {
+                Tag(state, palette.danger, palette.dangerSoft)
+            } else {
+                Tag(state, palette.text2, palette.raised)
+            }
+            detour?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = palette.text2) }
+            Box(Modifier.weight(1f))
+            if (summary.latencyMs != null) Latency(summary.latencyMs, toneOf(summary.latencyMs))
+        }
+        if (second.isNotEmpty()) Text(second, style = MaterialTheme.typography.bodySmall, color = palette.text2)
+    }
+}
+
+/** The summary range of another region: its address and the 汇总 tag. */
+@Composable
+private fun SummarySubnetLine(subnet: MeshSubnetRow) {
+    val palette = LocalBrandPalette.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
+    ) {
+        Text(subnet.display ?: subnet.cidr, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+        Tag(stringResource(R.string.mesh_kind_summary), palette.text2, palette.raised)
+    }
+}
+
+/** The tone of a latency as the node list shows it (120 and 250 ms), for answers that carry none. */
+private fun toneOf(milliseconds: Long?): String? = when {
+    milliseconds == null -> null
+    milliseconds < 120 -> "fast"
+    milliseconds < 250 -> "medium"
+    else -> "slow"
+}
+
+/** A loss fraction as a percentage with one decimal, without a trailing zero. */
+private fun lossPercent(fraction: Double): String {
+    val text = String.format(java.util.Locale.ROOT, "%.1f", fraction * 100)
+    return text.removeSuffix(".0")
 }
 
 /**
@@ -606,15 +726,32 @@ private fun Subnets(page: MeshPage, state: MeshState, actions: MeshActions) {
 @Composable
 private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
     val palette = LocalBrandPalette.current
+    var open by remember(row.cidr) { mutableStateOf(false) }
+    val address = row.display ?: row.cidr
+    val expandable = row.kind == "host_group" && row.vms.isNotEmpty()
     Column(
         Modifier
             .fillMaxWidth()
+            .then(if (expandable) Modifier.clickable { open = !open } else Modifier)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
             StateDot(if (row.state == "ok") "online" else "unreachable")
-            Text(row.cidr, style = MaterialTheme.typography.bodyLarge, fontFamily = FontFamily.Monospace)
+            // An external network is titled by its name, then its address.
+            val title = if (row.kind == "external") row.label ?: address else address
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontFamily = if (row.kind == "external" && row.label != null) FontFamily.Default else FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            when (row.kind) {
+                "host_group" -> Tag(stringResource(R.string.mesh_kind_host_group), palette.primary, palette.soft)
+                "external" -> Tag(stringResource(R.string.mesh_kind_external), palette.primary, palette.soft)
+                "summary" -> Tag(stringResource(R.string.mesh_kind_summary), palette.text2, palette.raised)
+            }
             row.marks.forEach { mark -> markLabel(mark)?.let { Tag(it, palette.amberText, palette.warningSoft) } }
             Box(Modifier.weight(1f))
             if (row.state != "refused") Latency(row.latencyMs, row.tone)
@@ -622,10 +759,31 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
         val detail = if (row.state == "refused") {
             stringResource(R.string.mesh_subnet_refused)
         } else {
-            listOfNotNull(row.advertiser, row.regionName, row.path.takeIf { it.isNotEmpty() }?.joinToString(" → ")).joinToString(" · ")
+            val advertiser = when (row.kind) {
+                "host_group" -> row.hostGroup?.gateway?.name?.let { stringResource(R.string.mesh_host_group_advertised, it) } ?: row.advertiser
+                "external" -> row.bridge?.name?.let { stringResource(R.string.mesh_bridged_via, it) } ?: row.advertiser
+                else -> row.advertiser
+            }
+            listOfNotNull(advertiser, row.regionName, row.path.takeIf { it.isNotEmpty() }?.joinToString(" → ")).joinToString(" · ")
+        }
+        if (row.kind == "external" && row.label != null) {
+            Text(address, style = MaterialTheme.typography.bodySmall, color = palette.text2, fontFamily = FontFamily.Monospace)
         }
         Text(detail, style = MaterialTheme.typography.bodySmall, color = palette.text2)
-        if (row.advertisers.size > 1) {
+        row.hostGroup?.backup?.let { backup ->
+            Text(stringResource(R.string.mesh_backup_gateway, backup.name), style = MaterialTheme.typography.bodySmall, color = palette.text2)
+        }
+        if (open) {
+            row.vms.forEach { vm ->
+                Column(Modifier.padding(start = BrandSpacing.md)) {
+                    Text(vm.name, style = MaterialTheme.typography.bodyMedium)
+                    listOfNotNull(vm.domain, vm.address).takeIf { it.isNotEmpty() }?.let {
+                        Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = palette.text2, fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
+        }
+        if (row.advertisers.size > 1 && row.hostGroup == null) {
             row.advertisers.forEach { advertiser ->
                 Text(
                     "${advertiser.name} · ${stringResource(if (advertiser.inUse) R.string.mesh_in_use else R.string.mesh_standby)}",
@@ -932,6 +1090,7 @@ private fun connectionLabel(connection: String, hops: Int): String = when (conne
 private fun markLabel(mark: String): String? = when (mark) {
     "duplicate" -> stringResource(R.string.mesh_mark_duplicate)
     "unmanaged" -> stringResource(R.string.mesh_mark_unmanaged)
+    "external_bridge" -> stringResource(R.string.mesh_mark_external_bridge)
     "fallback" -> stringResource(R.string.mesh_fallen_back)
     "first_hop_only" -> stringResource(R.string.mesh_first_hop_only)
     "multi_source" -> stringResource(R.string.mesh_mark_multi_source)
@@ -988,6 +1147,12 @@ private fun noticeText(notice: MeshNotice): String {
         "mesh.notice.detour_loss" -> stringResource(R.string.mesh_notice_detour_loss, text(0), text(1), text(2), (number(3) ?: 0).toString())
         "mesh.notice.detour_latency" -> number(3)?.let { stringResource(R.string.mesh_notice_detour_latency, text(0), text(1), text(2), it.toString()) }
             ?: stringResource(R.string.mesh_notice_detour_slow, text(0), text(1), text(2))
+        "mesh.notice.region_rejected" -> stringResource(R.string.mesh_region_rejected) +
+            text(1).takeIf { it.isNotEmpty() }?.let { "
+" + stringResource(R.string.mesh_region_reject_reason, it) }.orEmpty()
+        "mesh.notice.region_suggestion" -> stringResource(R.string.mesh_region_suggestion, text(0))
+        "mesh.notice.link_down" -> stringResource(R.string.mesh_notice_link_down, text(0))
+        "mesh.notice.host_group_unreachable" -> stringResource(R.string.mesh_notice_host_group_unreachable, text(0), text(1))
         "mesh.notice.partial" -> {
             val names = (notice.values.getOrNull(1) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
             pluralStringResource(R.plurals.mesh_notice_partial, names.size, names.size, ListFormatter.getInstance().format(names))
@@ -1002,4 +1167,10 @@ private fun noticeDetail(notice: MeshNotice): String? =
 
 private fun copy(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(text, text))
+}
+
+/** A refused mesh command as the page shows it: the failure's words and the raw detail. */
+@Composable
+internal fun MeshRefusalCard(code: String, detail: String?, dismiss: () -> Unit) {
+    NoticeCard(failureText(code), detail, dismiss)
 }
