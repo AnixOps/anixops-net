@@ -277,7 +277,7 @@ struct MeshPage: View {
 
     /// Whether the 本机 segment is offered: the Mac, the kernel 0.4 parts on, and a snapshot of this device.
     private var ownShown: Bool {
-        showsOwn && MeshSupport.v04Enabled && model.own != nil
+        showsOwn && MeshSupport.showsV04 && model.own != nil
     }
 
     private var shownSegment: Segment {

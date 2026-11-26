@@ -43,7 +43,7 @@ struct MeshRegionRows: View {
     @Environment(\.brand) private var brand
 
     var body: some View {
-        if MeshSupport.v04Enabled {
+        if MeshSupport.showsV04 {
             let region = model.region
             let state = region.object("request")?.string("state")
             let canRequest = region.bool("canRequest")
