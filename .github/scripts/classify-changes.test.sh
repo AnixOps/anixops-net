@@ -33,6 +33,8 @@ expect .cargo/config.toml all
 expect rust-toolchain.toml all
 expect Cargo.lock all
 expect .github/workflows/release.yml all
+# The screenshot geometry checker is a script of the workflows: every job runs, the platform ones read it.
+expect .github/scripts/ui_geometry.py all
 # Unknown inputs fail closed.
 expect examples/mitm/demo.sgmodule all
 expect some-new-config.toml all

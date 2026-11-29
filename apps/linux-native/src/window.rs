@@ -25,6 +25,7 @@ use crate::connection_list;
 use crate::connections;
 use crate::groups::{self, Choice, Group};
 use crate::launch::{Appearance, Launch};
+use crate::layout_dump::{self, Meta};
 use crate::node::{self, Details, Draft};
 use crate::node_dialog::Wish;
 use crate::overview::{self, Overview, Pending, Press};
@@ -615,7 +616,8 @@ fn row(section: &Section, name: &str) -> gtk::ListBoxRow {
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     line.append(&icon);
-    line.append(&label);
+    // The name's glyphs are centred in the row, as the icon is.
+    line.append(&crate::optical::OpticalBox::new(&label, &label));
     let row = gtk::ListBoxRow::new();
     row.set_child(Some(&line));
     row.set_widget_name(&format!("nav-{}", section.id));
@@ -856,8 +858,15 @@ impl SimpleComponent for Shell {
             // The page the screenshot is of, not the sidebar, when only one of them fits.
             split.set_show_content(true);
             let window = window.clone();
+            // What the picture's layout file says about it. The node's details are a dialog with a button
+            // that saves them, a form; the pages are not.
+            let meta = Meta {
+                page: launch.page,
+                language: model.language.id(),
+                form: launch.node,
+            };
             glib::timeout_add_local_once(SETTLE, move || {
-                shoot(window, file, Instant::now() + SIZE_PATIENCE);
+                shoot(window, file, meta, Instant::now() + SIZE_PATIENCE);
             });
         }
 
@@ -1229,18 +1238,20 @@ fn brand(style: &adw::StyleManager) {
 
 /// Draws the window into `file` and then destroys it. A window that has no size yet is waited for, up
 /// to `deadline`, and then given `SETTLE` again so the page it shows has laid out before it is drawn.
-fn shoot(window: adw::ApplicationWindow, file: PathBuf, deadline: Instant) {
+fn shoot(window: adw::ApplicationWindow, file: PathBuf, meta: Meta, deadline: Instant) {
     if !has_size(&window) && Instant::now() < deadline {
         glib::timeout_add_local_once(SIZE_POLL, move || {
             if has_size(&window) {
-                glib::timeout_add_local_once(SETTLE, move || shoot(window, file, deadline));
+                glib::timeout_add_local_once(SETTLE, move || {
+                    shoot(window, file, meta, deadline);
+                });
             } else {
-                shoot(window, file, deadline);
+                shoot(window, file, meta, deadline);
             }
         });
         return;
     }
-    if let Err(problem) = draw(&window, &file) {
+    if let Err(problem) = draw(&window, &file, meta) {
         eprintln!(
             "anixops-net: no screenshot at {}: {problem}",
             file.display()
@@ -1256,8 +1267,9 @@ fn has_size(window: &adw::ApplicationWindow) -> bool {
     window.width() > 0 && window.height() > 0
 }
 
-/// Draws the window as it is now into a PNG file, with the window's own renderer.
-fn draw(window: &adw::ApplicationWindow, file: &std::path::Path) -> Result<(), String> {
+/// Draws the window as it is now into a PNG file, with the window's own renderer, and writes the layout of
+/// its widgets next to it (`<name>.layout.json`).
+fn draw(window: &adw::ApplicationWindow, file: &std::path::Path, meta: Meta) -> Result<(), String> {
     let (width, height) = (window.width(), window.height());
     if width <= 0 || height <= 0 {
         return Err("the window has no size yet".to_owned());
@@ -1266,11 +1278,15 @@ fn draw(window: &adw::ApplicationWindow, file: &std::path::Path) -> Result<(), S
     // One file pixel per device pixel: on a display scaled by two the picture has twice the pixels.
     let scale = window.scale_factor().max(1) as f32;
     snapshot.scale(scale, scale);
-    gtk::WidgetPaintable::new(Some(window)).snapshot(
-        &snapshot,
-        f64::from(width),
-        f64::from(height),
-    );
+    // At the paintable's own size, which is the window with its decoration around the `width` x `height` of
+    // its content: any other size scales the picture.
+    let paintable = gtk::WidgetPaintable::new(Some(window));
+    let (full_width, full_height) =
+        match (paintable.intrinsic_width(), paintable.intrinsic_height()) {
+            (w, h) if w > 0 && h > 0 => (f64::from(w), f64::from(h)),
+            _ => (f64::from(width), f64::from(height)),
+        };
+    paintable.snapshot(&snapshot, full_width, full_height);
     let node = snapshot.to_node().ok_or("the window drew nothing")?;
     let renderer = window.renderer().ok_or("the window has no renderer")?;
     let texture = renderer.render_texture(node, None);
@@ -1280,5 +1296,8 @@ fn draw(window: &adw::ApplicationWindow, file: &std::path::Path) -> Result<(), S
     {
         std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     }
-    texture.save_to_png(file).map_err(|error| error.to_string())
+    texture
+        .save_to_png(file)
+        .map_err(|error| error.to_string())?;
+    layout_dump::write(window, file, meta, (full_width, full_height))
 }

@@ -53,7 +53,9 @@ Options for tests and screenshots: `--language zh|zh-Hant|en`, `--theme light|da
 `/run/anixops-net/core.sock`), `--show subscriptions|groups|node|connections` (open the list of subscriptions, the policy groups, the first
 node's details or the open connections), and
 `--screenshot <file.png>`, which draws the window into the file with the
-window's own renderer and quits.
+window's own renderer and quits. Next to the picture it writes `<name>.layout.json`, the frames, roles and
+text metrics of the widgets on it, which `.github/scripts/ui_geometry.py` checks against the alignment rules
+of AnixOps Design (G1-G11).
 
 The "Linux native app" job in CI builds and lints the window, draws every page in every language and theme
 (`.github/scripts/linux-native-screenshots.sh`, uploaded as an artifact) and operates the running window

@@ -260,7 +260,8 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被
 | 桌面端（Windows、Linux 共用的界面） | `UI screenshots` 工作流的 “Draw and check the screenshots”：`screenshots/render.cjs` 每画一张就调 `screenshots/audit.cjs` | axe（WCAG 2.2 A/AA，serious、critical 为 0，含对比度）；文字被截断而没有省略号、文字出了窗口；对话框、菜单、弹出列表、提示、Toast 和下面的窗口分不开（截图上测：表面与外侧 ΔL* ≥ 4，或边缘 ΔL* ≥ 6）。结果和每个弹层的测量值在产物的 `after/audit.json` |
 | macOS、iOS | 接入中：XCUITest 的 `performAccessibilityAudit(for: .all)`，两种模式的每一页 × 浅色、深色 × 中文、英文 | 第一次运行列出的问题（对比度、元素说明、点击区域、动态字体、文字截断等）修完后，作为阻断检查接入 iOS、macOS 的 UI 测试 job；不设豁免，只排除系统自带的 Touch Bar |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
-| Windows 原生、Linux 原生 | 接入中 | |
+| Windows 原生 | 接入中 | |
+| Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 
 桌面端的密度检查（`audit.cjs` 的 `density`，对应 AnixOps Design 的 N25–N27）直接读页面结构：带 `data-settings-first-screen` 的设置首屏不超过 8 个分组、16 行，
 高度不超过两个参考窗口（2 × 760 px，不是当前截图的视口，因为截图有窄窗口、笔记本等不同尺寸）；带 `data-user-list`（`folded` / `expanded` / `short`）的用户自添加列表，
@@ -269,6 +270,40 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被
 
 截图清单要覆盖：每一页的浅色和深色、英文（更长的词会暴露截断）、窄窗口、每种弹层（对话框、菜单、弹出列表）的浅色和深色。
 新页面、新对话框加进清单时，检查自动跟上。
+
+#### 截图几何检查（`ui_geometry.py`）
+
+各平台在已有的截图运行里，给每张 PNG 旁边写一份同名 `.layout.json`（控件的位置、角色、字号和基线，单位是 PNG 像素），
+`.github/scripts/ui_geometry.py`（Python 3 + Pillow）读图和布局，按 anixops-design `guidelines/alignment.md` 测量。
+容差 1 pt（等于 `scale` 个像素）；任何一条违规都让对应的 job 失败，并输出 `::error title=G<n>::页面 控件 measured= tolerance=`，
+报告在产物的 `geometry-report.json`。没有豁免表也没有行内标记。
+
+| 规则 | 测量 |
+|---|---|
+| G1 | 非表单页出现 checkbox |
+| G3 | 页面内容和分组到图边的距离小于边距（手机 16 pt、桌面 24 pt；平台自己画的分组表单按其内边距，Linux 为 libadwaita 的 12 pt） |
+| G4 | 分组四角没有圆角，或分组和图一样宽 |
+| G5 | 同一分组里分隔线的起点或终点不一致 |
+| G6 | 上下留白相等：文字块中线与行中线偏差不超过 1 点；同类行高度不等 |
+| G7 | 首行文字块距分组顶部、末行文字块距分组底部，与各行自身的上、下留白（取中位数）相差超过 1 点；内容的左右内边距（按控件边框，不按墨迹）不等 |
+| G8 | 键值行左右两段文字的字号或基线不同 |
+| G9 | 图标、开关、状态点的竖直中心偏离同行文字块的中线 |
+| G11 | 一行里的徽标多于一个 |
+
+文字块：首行字形顶到末行基线。顶部取文字框内第一行覆盖度达到最深像素一半的像素行（大写字母、升部、表意文字的上沿；抗锯齿的淡边不算，与 Pango 报告的字形顶一致），底部取末行的基线（`baselinePx`；没有时取墨迹下沿，不计降部）；中线为二者的平均。上下留白相等（G6）即文字块中线与行中线偏差不超过 1 点。
+侧边栏（`navigation-sidebar`）是窗口外壳，布局文件里标 `chrome: true`，只对它的行适用 G6、G8、G9、G11，不适用 G3、G4、G5、G7。
+布局和图必须对得上：有自己底色的分组、侧边栏被选中行的上下边缘，在像素里找到的位置必须与布局的框相差不超过 1 点，否则以 “layout dump misaligned” 失败（`dump-calibration`，是测量工具的错误，不是 G 规则）。
+报告和日志按页列出检查的行数和分组数，行数为 0 的页一目了然。
+G2、G10 由第一层的 `ui_lint.py` 检查。只有「按按钮提交的表单」页（对话框、表单 sheet）允许 checkbox，这一点由截图清单为该页声明（布局文件的 `form: true`），不是豁免。
+
+| 平台 | 状态 |
+|---|---|
+| Linux 原生 | 已接入：`linux-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由 `apps/linux-native/src/layout_dump.rs` 写出 |
+| Android、Windows 原生、macOS、iOS | 依次接入，共用同一个检查器 |
+
+失败时的处理：看报告里的 `measured` 和 `tolerance`，改界面而不是改检查。G3 加边距；G4 把分组放进圆角卡片；G5、G7 统一内边距和分隔线的起点；
+G6、G9 让内容在行内垂直居中（文字块和图标取同一个中心）；G8 键值行用同一字号、同一基线；G1 把立即生效的设置换成原生开关；G11 去掉多余的徽标，
+非状态信息改用 `label-2` 文字。规范确实不适用时先改 anixops-design 的 `alignment.md`，再改检查。
 
 ### 第三层：每日评审
 
