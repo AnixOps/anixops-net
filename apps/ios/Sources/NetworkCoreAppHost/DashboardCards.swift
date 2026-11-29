@@ -5,21 +5,27 @@ extension DashboardCard {
     var title: String {
         switch self {
         case .speed:
-            return String(localized: "速度")
+            return String(localized: "吞吐")
         case .usage:
-            return String(localized: "本次用量")
+            return String(localized: "今日流量")
         case .network:
             return String(localized: "网络")
         case .groups:
             return String(localized: "策略组")
         case .topHosts:
-            return String(localized: "流量排行")
+            return String(localized: "流量去向")
         case .dns:
             return "DNS"
         case .exitIP:
             return String(localized: "出口 IP")
         case .events:
             return String(localized: "事件")
+        case .latency:
+            return String(localized: "链路时延")
+        case .connections:
+            return String(localized: "活跃连接")
+        case .rules:
+            return String(localized: "规则命中")
         }
     }
 
@@ -41,6 +47,12 @@ extension DashboardCard {
             return "globe.asia.australia"
         case .events:
             return "clock.arrow.circlepath"
+        case .latency:
+            return "point.topleft.down.to.point.bottomright.curvepath"
+        case .connections:
+            return "arrow.left.arrow.right"
+        case .rules:
+            return "arrow.triangle.branch"
         }
     }
 }
@@ -54,7 +66,11 @@ struct DashboardGrid: View {
     var fixedColumns: Int?
     /// Opens the page that lists every policy group.
     let showProxies: () -> Void
+    /// Opens the rules page; nil where the grid has no page to go to (the dashboard window).
+    var showRules: (() -> Void)?
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The request list a value was opened into (L3).
+    @State private var requests: RequestQuery?
 
     /// Two slots a row on iPhone, four on a regular-width iPad window.
     private var columns: Int {
@@ -72,13 +88,23 @@ struct DashboardGrid: View {
                 }
             }
         }
+        .navigationDestination(item: $requests) { query in
+            ConnectionsView(tunnel: tunnel, seed: query)
+        }
     }
 
     @ViewBuilder
     private func cardView(_ card: DashboardCard) -> some View {
+        let open: (RequestQuery) -> Void = { requests = $0 }
         switch card {
         case .speed:
-            SpeedTile(tunnel: tunnel, model: model)
+            SpeedTile(tunnel: tunnel, model: model, open: open)
+        case .latency:
+            LatencyTile(tunnel: tunnel, model: model, showProxies: showProxies)
+        case .connections:
+            ConnectionsTile(tunnel: tunnel, model: model, open: open)
+        case .rules:
+            RulesTile(tunnel: tunnel, model: model, open: open, showRules: showRules)
         case .usage:
             UsageTile(tunnel: tunnel, model: model)
         case .network:
@@ -86,7 +112,7 @@ struct DashboardGrid: View {
         case .groups:
             GroupsTile(tunnel: tunnel, model: model, showProxies: showProxies)
         case .topHosts:
-            TopHostsTile(tunnel: tunnel, model: model)
+            TopHostsTile(tunnel: tunnel, model: model, open: open)
         case .dns:
             DnsTile(tunnel: tunnel)
         case .exitIP:
@@ -195,163 +221,142 @@ private struct TilePlaceholder: View {
     }
 }
 
-// MARK: - Speed
+// MARK: - Throughput
 
 private struct SpeedTile: View {
     var tunnel: TunnelController
     var model: DashboardModel
+    let open: (RequestQuery) -> Void
     @Environment(\.brand) private var brand
 
     var body: some View {
-        NavigationLink {
-            ConnectionsView(tunnel: tunnel)
-        } label: {
-            Tile(card: .speed) {
-                Text("最近 60 秒")
-                    .font(.caption)
-                    .foregroundStyle(brand.text2)
-                Disclosure()
-            } content: {
-                if tunnel.connection == .connected {
-                    HStack(spacing: 24) {
-                        rate("arrow.down", "下载", model.traffic?.downloadRate)
-                        rate("arrow.up", "上传", model.traffic?.uploadRate)
-                    }
-                    Sparkline(history: model.history)
-                        .frame(height: 52)
-                        .accessibilityHidden(true)
-                } else {
-                    TilePlaceholder(text: "连接后显示实时速度")
-                }
+        Tile(card: .speed) {
+            Button {
+                open(RequestQuery())
+            } label: {
+                Text("全部请求")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(brand.primary)
+                    .frame(minHeight: 28)
             }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func rate(_ symbol: String, _ title: LocalizedStringKey, _ value: UInt64?) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Label(title, systemImage: symbol)
-                .font(.caption)
-                .foregroundStyle(brand.text2)
-            Text(value.map(TrafficFormat.rate) ?? "–")
-                .font(.title3.weight(.semibold).monospacedDigit())
-                .foregroundStyle(brand.text)
-                .contentTransition(.numericText())
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The last minute of download (filled accent) and upload (amber line), scaled to the window's peak.
-private struct Sparkline: View {
-    let history: TrafficHistory
-    @Environment(\.brand) private var brand
-
-    var body: some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-            let download = points(history.samples.map(\.download), in: size)
-            let upload = points(history.samples.map(\.upload), in: size)
-            ZStack {
-                if download.count > 1 {
-                    Path { path in
-                        path.move(to: CGPoint(x: download[0].x, y: size.height))
-                        download.forEach { path.addLine(to: $0) }
-                        path.addLine(to: CGPoint(x: download[download.count - 1].x, y: size.height))
-                        path.closeSubpath()
-                    }
-                    .fill(brand.soft)
-                    line(download).stroke(brand.primary, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                    line(upload).stroke(brand.amberText, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
-                }
+            .buttonStyle(.plain)
+        } content: {
+            if tunnel.connection == .connected {
+                ThroughputPanel(
+                    history: model.throughput,
+                    traffic: model.traffic,
+                    events: model.events.events,
+                    compact: true
+                )
+            } else {
+                TilePlaceholder(text: "连接后显示实时速度")
             }
-        }
-    }
-
-    private func points(_ values: [UInt64], in size: CGSize) -> [CGPoint] {
-        guard values.count > 1 else {
-            return []
-        }
-        let peak = Double(history.peak)
-        // Right-aligned: a window that is not full yet grows in from the right edge.
-        let step = size.width / Double(history.capacity - 1)
-        let start = size.width - step * Double(values.count - 1)
-        return values.enumerated().map { index, value in
-            CGPoint(x: start + step * Double(index), y: size.height - 2 - (size.height - 4) * Double(value) / peak)
-        }
-    }
-
-    private func line(_ points: [CGPoint]) -> Path {
-        Path { path in
-            guard let first = points.first else {
-                return
-            }
-            path.move(to: first)
-            points.dropFirst().forEach { path.addLine(to: $0) }
         }
     }
 }
 
-// MARK: - Usage
+// MARK: - Latency path
+
+private struct LatencyTile: View {
+    var tunnel: TunnelController
+    var model: DashboardModel
+    let showProxies: () -> Void
+
+    var body: some View {
+        Tile(card: .latency) {
+            if tunnel.connection == .connected {
+                let current = LatencyPath.currentNode(nodeName: tunnel.nodeName, groups: model.groups)
+                LatencyPathView(path: LatencyPath(node: current.milliseconds), openNode: showProxies)
+            } else {
+                TilePlaceholder(text: "连接后显示链路时延")
+            }
+        }
+    }
+}
+
+// MARK: - Active connections
+
+private struct ConnectionsTile: View {
+    var tunnel: TunnelController
+    var model: DashboardModel
+    let open: (RequestQuery) -> Void
+
+    var body: some View {
+        Tile(card: .connections) {
+            if tunnel.connection == .connected {
+                ConnectionsSummary(breakdown: model.routes, open: open)
+            } else {
+                TilePlaceholder(text: "连接后显示活跃连接")
+            }
+        }
+    }
+}
+
+// MARK: - Rule hits
+
+private struct RulesTile: View {
+    var tunnel: TunnelController
+    var model: DashboardModel
+    let open: (RequestQuery) -> Void
+    var showRules: (() -> Void)?
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        Tile(card: .rules) {
+            if let showRules {
+                Button {
+                    showRules()
+                } label: {
+                    Text("规则")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(brand.primary)
+                        .frame(minHeight: 28)
+                }
+                .buttonStyle(.plain)
+            }
+        } content: {
+            if tunnel.connection == .connected {
+                RuleHitsView(summary: model.ruleHits, open: open)
+            } else {
+                TilePlaceholder(text: "连接后显示规则命中")
+            }
+        }
+    }
+}
+
+// MARK: - Today's traffic
 
 private struct UsageTile: View {
     var tunnel: TunnelController
     var model: DashboardModel
+    @State private var period = TrafficRibbon.Period.today
     @Environment(\.brand) private var brand
 
     var body: some View {
-        NavigationLink {
-            TrafficStatsView(tunnel: tunnel)
-        } label: {
-            Tile(card: .usage) {
-                Disclosure()
-            } content: {
-                usage
+        Tile(card: .usage) {
+            NavigationLink {
+                TrafficStatsView(tunnel: tunnel)
+            } label: {
+                HStack(spacing: 4) {
+                    Text("流量统计")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(brand.primary)
+                    Disclosure()
+                }
+                .frame(minHeight: 28)
             }
-        }
-        .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private var usage: some View {
-        Group {
-            if let traffic = model.traffic, tunnel.connection == .connected {
-                Text(TrafficFormat.bytes(traffic.uploadTotal &+ traffic.downloadTotal))
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(brand.text)
-                Text("↑\(TrafficFormat.bytes(traffic.uploadTotal)) ↓\(TrafficFormat.bytes(traffic.downloadTotal))")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(brand.text2)
-                if let since = tunnel.connectedSince {
-                    TimelineView(.periodic(from: since, by: 1)) { context in
-                        Text("在线 \(ConnectElapsed.text(from: since, to: context.date))")
-                    }
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(brand.text2)
-                }
-                Text("\(traffic.active) 个连接")
-                    .font(.caption)
-                    .foregroundStyle(brand.text2)
-            } else if tunnel.connection != .connected, let last = model.lastSession {
-                Text("上次连接")
-                    .font(.caption)
-                    .foregroundStyle(brand.text2)
-                Text(TrafficFormat.bytes(last.total))
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(brand.text)
-                Text("↑\(TrafficFormat.bytes(last.upload)) ↓\(TrafficFormat.bytes(last.download))")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(brand.text2)
-                if let start = last.startedAt {
-                    Text("时长 \(ConnectElapsed.text(from: start, to: last.endedAt))")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(brand.text2)
-                }
-                Text("轻点查看 7 天统计")
-                    .font(.caption)
-                    .foregroundStyle(brand.text2)
+            .buttonStyle(.plain)
+        } content: {
+            if model.stats == nil {
+                TilePlaceholder(text: "连接后开始统计")
             } else {
-                TilePlaceholder(text: "轻点查看 7 天统计")
+                Picker("时间范围", selection: $period) {
+                    Text("今天").tag(TrafficRibbon.Period.today)
+                    Text("7 天").tag(TrafficRibbon.Period.week)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                TrafficRibbonView(ribbon: TrafficRibbon.make(model.stats, period: period))
             }
         }
     }
@@ -478,74 +483,130 @@ enum LatencyColor {
     }
 }
 
-// MARK: - Top hosts
+// MARK: - Traffic destinations
 
+/// Where today's traffic went, by site or by policy, from the tunnel's hourly statistics.
 private struct TopHostsTile: View {
+    enum Grouping: Hashable {
+        case sites
+        case policies
+    }
+
     var tunnel: TunnelController
     var model: DashboardModel
+    let open: (RequestQuery) -> Void
+    @State private var grouping = Grouping.sites
     @Environment(\.brand) private var brand
 
+    private var rows: [TrafficStats.Share] {
+        guard let stats = model.stats else {
+            return []
+        }
+        let hours = stats.hours(since: Calendar.current.startOfDay(for: Date()))
+        switch grouping {
+        case .sites:
+            return TrafficStats.hosts(hours, limit: 5)
+        case .policies:
+            return TrafficStats.policies(hours, limit: 5)
+        }
+    }
+
     var body: some View {
-        NavigationLink {
-            ConnectionsView(tunnel: tunnel)
-        } label: {
-            Tile(card: .topHosts) {
+        Tile(card: .topHosts) {
+            Button {
+                open(RequestQuery())
+            } label: {
                 Text("全部请求")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(brand.primary)
-                Disclosure()
-            } content: {
-                if tunnel.connection != .connected {
-                    if let last = model.lastSession, !last.topHosts.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("上次连接")
-                                .font(.caption)
-                                .foregroundStyle(brand.text2)
-                            bars(last.topHosts)
-                        }
-                    } else {
-                        TilePlaceholder(text: "连接后按主机统计流量")
-                    }
-                } else if model.topHosts.isEmpty {
+                    .frame(minHeight: 28)
+            }
+            .buttonStyle(.plain)
+        } content: {
+            if model.stats == nil {
+                TilePlaceholder(text: "连接后按站点统计流量")
+            } else {
+                Picker("分组", selection: $grouping) {
+                    Text("按站点").tag(Grouping.sites)
+                    Text("按策略").tag(Grouping.policies)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                if rows.isEmpty {
                     TilePlaceholder(text: "暂无流量")
                 } else {
-                    bars(model.topHosts)
+                    bars(rows)
                 }
             }
         }
-        .buttonStyle(.plain)
     }
 
-    private func bars(_ hosts: [HostTraffic]) -> some View {
-        let peak = Double(max(1, hosts.first?.bytes ?? 1))
+    private func bars(_ rows: [TrafficStats.Share]) -> some View {
+        let peak = Double(max(1, rows.first?.bytes ?? 1))
         return VStack(spacing: 10) {
-            ForEach(hosts) { host in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(host.host)
-                            .font(.subheadline)
-                            .foregroundStyle(brand.text)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 8)
-                        Text(TrafficFormat.bytes(host.bytes))
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(brand.text2)
-                    }
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(brand.raised)
-                            Capsule()
-                                .fill(brand.primary)
-                                .frame(width: max(4, proxy.size.width * Double(host.bytes) / peak))
+            ForEach(rows) { row in
+                Button {
+                    open(query(for: row))
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text(verbatim: name(of: row))
+                                .font(.subheadline)
+                                .foregroundStyle(brand.text)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            Text(TrafficFormat.bytes(row.bytes))
+                                .font(.footnote.monospacedDigit())
+                                .foregroundStyle(brand.text2)
                         }
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(brand.raised)
+                                Capsule()
+                                    .fill(fill(for: row))
+                                    .frame(width: max(4, proxy.size.width * Double(row.bytes) / peak))
+                            }
+                        }
+                        .frame(height: 6)
+                        .accessibilityHidden(true)
                     }
-                    .frame(height: 6)
-                    .accessibilityHidden(true)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .disabled(isPlaceholder(row))
                 .accessibilityElement(children: .combine)
             }
         }
+    }
+
+    private func isPlaceholder(_ row: TrafficStats.Share) -> Bool {
+        row.name == TrafficStats.otherHosts || row.name == TrafficStats.noHostName
+    }
+
+    private func name(of row: TrafficStats.Share) -> String {
+        switch row.name {
+        case TrafficStats.otherHosts:
+            return String(localized: "其他主机")
+        case TrafficStats.noHostName:
+            return String(localized: "无主机名")
+        default:
+            return LiveText.policy(row.name)
+        }
+    }
+
+    /// A policy bar takes its route's colour; a site bar is neutral, since a site may use several routes.
+    private func fill(for row: TrafficStats.Share) -> Color {
+        guard grouping == .policies else {
+            return brand.text3
+        }
+        return brand.liveColor(RuleHitSummary.route(ofTarget: row.name))
+    }
+
+    private func query(for row: TrafficStats.Share) -> RequestQuery {
+        var query = RequestQuery()
+        query.add(RequestToken(grouping == .sites ? .site : .policy, row.name))
+        return query
     }
 }
 
@@ -640,57 +701,20 @@ private struct EventsTile: View {
 
     var body: some View {
         Tile(card: .events) {
-            if !model.events.events.isEmpty {
-                Button("清空") {
-                    model.clearEvents()
+            NavigationLink {
+                AllEventsView(model: model)
+            } label: {
+                HStack(spacing: 4) {
+                    Text("全部事件")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(brand.primary)
+                    Disclosure()
                 }
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(brand.primary)
-                .buttonStyle(.plain)
                 .frame(minHeight: 28)
             }
+            .buttonStyle(.plain)
         } content: {
-            if model.events.events.isEmpty {
-                TilePlaceholder(text: "暂无事件")
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(model.events.events.prefix(5).enumerated()), id: \.element.id) { index, event in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Circle()
-                                .fill(color(event.kind))
-                                .frame(width: 8, height: 8)
-                                .accessibilityHidden(true)
-                            Text(event.text)
-                                .font(.subheadline)
-                                .foregroundStyle(brand.text)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Text(event.date, format: .dateTime.hour().minute())
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(brand.text2)
-                        }
-                        .padding(.vertical, 8)
-                        .overlay(alignment: .top) {
-                            if index > 0 {
-                                Rectangle().fill(brand.border).frame(height: 1)
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            }
-        }
-    }
-
-    private func color(_ kind: DashboardEventLog.Kind) -> Color {
-        switch kind {
-        case .connected:
-            return brand.primary
-        case .disconnected:
-            return brand.text3
-        case .network:
-            return brand.amberText
-        case .error:
-            return brand.warning
+            EventsLine(events: model.events.events)
         }
     }
 }
@@ -742,7 +766,7 @@ struct DashboardEditSheet: View {
                         layoutStorage = next.storage
                     }
                 } footer: {
-                    Text("拖动右侧把手调整顺序，关掉的卡片不在首页显示。")
+                    Text("拖动右侧把手调整顺序，关掉的卡片不在活动页显示。")
                 }
                 Section {
                     Button("恢复默认") {
@@ -754,7 +778,7 @@ struct DashboardEditSheet: View {
             .environment(\.editMode, .constant(.active))
             .scrollContentBackground(.hidden)
             .background(brand.bg.ignoresSafeArea())
-            .navigationTitle("编辑首页")
+            .navigationTitle("编辑活动")
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

@@ -49,8 +49,16 @@ final class DashboardModel {
     }
 
     private(set) var traffic: RuntimeControl.Traffic?
-    private(set) var history = TrafficHistory()
+    /// Tunnel speed for the throughput chart's three windows (1 minute, 10 minutes, 1 hour).
+    private(set) var throughput = ThroughputHistory()
     private(set) var topHosts: [HostTraffic] = []
+    /// The active connections by route and their busiest sites.
+    private(set) var routes = RouteBreakdown()
+    /// The rules with the most hits since the rules were loaded; nil until read.
+    private(set) var ruleHits: RuleHitSummary?
+    /// The hourly statistics of the last seven days, for the traffic ribbon and the destinations; the app's cached
+    /// copy until the tunnel answers.
+    private(set) var stats: TrafficStats?
     private(set) var groups: [RuntimeControl.Groups.Group] = []
     private(set) var network = NetworkState()
     private(set) var exitLookup = ExitLookup.idle
@@ -60,10 +68,14 @@ final class DashboardModel {
 
     private static let eventsKey = "dashboard-events"
     private static let lastSessionKey = "dashboard-last-session"
+    /// Seconds between two readings of live values (live-data L13: at most once a second, never faster).
+    static let throughputRefreshSeconds = 1
     /// How often, in one-second ticks, the poll also refreshes the cached seven-day statistics.
     private static let statsTicks = 15
     /// How often, in one-second ticks, the poll reads the nodes' dial health.
     private static let healthTicks = 30
+    /// How often, in one-second ticks, the poll reads the rule hit counts.
+    private static let ruleHitTicks = 5
     @ObservationIgnored private var monitor: NWPathMonitor?
     /// Views showing this model through `observe(_:)`; the one shared poll runs while there is at least one.
     @ObservationIgnored private var viewers = 0
@@ -74,6 +86,7 @@ final class DashboardModel {
         events = saved.flatMap { try? JSONDecoder().decode(DashboardEventLog.self, from: $0) } ?? DashboardEventLog()
         let last = UserDefaults.standard.data(forKey: Self.lastSessionKey)
         lastSession = last.flatMap { try? JSONDecoder().decode(LastSessionSummary.self, from: $0) }
+        stats = TrafficStatsCache.load()
     }
 
     /// Shows this model in one more view until the calling task is cancelled. However many views (the Mac's main
@@ -88,7 +101,7 @@ final class DashboardModel {
                         return
                     }
                     await self.poll(tunnel)
-                    try? await Task.sleep(for: .seconds(1))
+                    try? await Task.sleep(for: .seconds(Self.throughputRefreshSeconds))
                 }
             }
         }
@@ -112,11 +125,12 @@ final class DashboardModel {
             startedAt = tunnel.connectedSince ?? startedAt
             if let data = await tunnel.control(.traffic), let next = RuntimeControl.decodeTraffic(data) {
                 traffic = next
-                history.append(upload: next.uploadRate, download: next.downloadRate)
+                throughput.append(upload: next.uploadRate, download: next.downloadRate)
             }
             if tick % 3 == 0 {
                 if let list = RuntimeControl.decode(RuntimeControl.Connections.self, from: await tunnel.control(.connections)) {
                     topHosts = HostTraffic.top(list)
+                    routes = RouteBreakdown.make(list)
                     tunnel.remember(list)
                 }
                 if let answer = RuntimeControl.decode(RuntimeControl.Groups.self, from: await tunnel.control(.groups)) {
@@ -127,12 +141,18 @@ final class DashboardModel {
                 // Nodes that stopped after repeated rejections, and the hourly failure report.
                 await tunnel.checkOutboundHealth(network: network.reportName)
             }
+            if tick % Self.ruleHitTicks == 0 {
+                ruleHits = RuntimeControl.decode(RuntimeControl.RuleHits.self, from: await tunnel.control(.ruleHits))
+                    .map { RuleHitSummary.make($0) } ?? ruleHits
+            }
             if tick % Self.statsTicks == 0 {
                 // Keeps the statistics page's copy fresh, so it has something to show once the tunnel is off.
-                _ = await tunnel.trafficStats()
+                if let fresh = await tunnel.trafficStats() {
+                    stats = fresh
+                }
             }
             tick += 1
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .seconds(Self.throughputRefreshSeconds))
         }
         if tunnel.connection != .connected {
             if let ended = LastSessionSummary.ended(traffic: traffic, topHosts: topHosts, startedAt: startedAt) {
@@ -142,8 +162,10 @@ final class DashboardModel {
                 }
             }
             traffic = nil
-            history.reset()
+            throughput.reset()
             topHosts = []
+            routes = RouteBreakdown()
+            ruleHits = nil
             groups = []
         }
     }
@@ -288,12 +310,18 @@ extension DashboardModel {
             downloadRate: 3_870_000,
             active: 27
         )
-        history.reset()
-        for step in 0..<history.capacity {
+        throughput.reset()
+        // An hour of one-second readings, ending at the demo's fixed clock.
+        let end = TunnelController.demoClock
+        for step in 0..<3_600 {
             let wave = sin(Double(step) / 5) + sin(Double(step) / 2.3) * 0.5
             let download = 2_600_000 + wave * 1_300_000
             let upload = 150_000 + sin(Double(step) / 3.1) * 90_000
-            history.append(upload: UInt64(max(20_000, upload)), download: UInt64(max(200_000, download)))
+            throughput.append(
+                upload: UInt64(max(20_000, upload)),
+                download: UInt64(max(200_000, download)),
+                at: end.addingTimeInterval(Double(step - 3_599))
+            )
         }
         topHosts = [
             HostTraffic(host: "youtube.com", bytes: 1_240_000_000, connections: 9, outbound: "香港 01"),
@@ -310,6 +338,53 @@ extension DashboardModel {
         ]}
         """
         groups = RuntimeControl.decode(RuntimeControl.Groups.self, from: Data(answer.utf8))?.groups ?? []
+        var demoRoutes = RouteBreakdown()
+        demoRoutes.proxy = 17
+        demoRoutes.direct = 8
+        demoRoutes.rejected = 2
+        demoRoutes.topSites = [
+            RouteBreakdown.Site(host: "youtube.com", connections: 9, bytes: 1_240_000_000),
+            RouteBreakdown.Site(host: "github.com", connections: 6, bytes: 312_000_000),
+            RouteBreakdown.Site(host: "icloud.com", connections: 4, bytes: 148_000_000),
+        ]
+        routes = demoRoutes
+        let hits = """
+        {"generation":1,"rules":[
+        {"rule":"DOMAIN-SUFFIX,youtube.com","target":"Proxy","hits":412,"last_hit_at_ms":1},
+        {"rule":"RULE-SET,streaming","target":"Proxy","hits":268,"last_hit_at_ms":1},
+        {"rule":"DOMAIN-SUFFIX,github.com","target":"Proxy","hits":171,"last_hit_at_ms":1},
+        {"rule":"GEOIP,CN","target":"DIRECT","hits":155,"last_hit_at_ms":1},
+        {"rule":"DOMAIN-SUFFIX,icloud.com","target":"DIRECT","hits":94,"last_hit_at_ms":1},
+        {"rule":"RULE-SET,ads","target":"REJECT","hits":31,"last_hit_at_ms":1}],
+        "final":{"rule":"FINAL","target":"Proxy","hits":209,"last_hit_at_ms":1}}
+        """
+        ruleHits = RuntimeControl.decode(RuntimeControl.RuleHits.self, from: Data(hits.utf8)).map { RuleHitSummary.make($0) }
+        var demoStats = TrafficStats()
+        let clock = TunnelController.demoClock
+        let midnight = Calendar.current.startOfDay(for: clock)
+        for day in 0..<7 {
+            for hour in 0..<24 {
+                let offset = hour + (day - 6) * 24
+                guard let at = Calendar.current.date(byAdding: .hour, value: offset, to: midnight), at <= clock else {
+                    continue
+                }
+                let load = 40_000_000 + Double((hour * 37 + day * 11) % 24) * 22_000_000
+                let direct = hour % 5 == 0
+                demoStats.add(
+                    host: "demo.example",
+                    policy: direct ? "DIRECT" : "Proxy",
+                    upload: UInt64(load / 20),
+                    download: UInt64(load),
+                    direct: direct,
+                    at: at
+                )
+            }
+        }
+        stats = demoStats
+        if events.events.isEmpty {
+            events.record(.connected, String(localized: "已连接"), at: clock.addingTimeInterval(-3_000))
+            events.record(.network, String(localized: "网络变化，正在恢复隧道"), at: clock.addingTimeInterval(-1_200))
+        }
     }
 }
 #endif
