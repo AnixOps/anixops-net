@@ -301,7 +301,7 @@ private struct MacSubscriptionCard: View {
                     }
                     Divider()
                     fact("上次更新") {
-                        Text(verbatim: RelativeDateTimeFormatter().localizedString(for: group.library.updatedAt, relativeTo: TunnelController.displayNow()))
+                        Text(verbatim: RelativeDateTimeFormatter().localizedString(for: group.library.updatedAt, relativeTo: LiveClock.now))
                     }
                 }
             } else {

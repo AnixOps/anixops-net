@@ -219,7 +219,7 @@ private struct UsageBar: View {
 /// How long ago something was updated, in its largest unit only ("2 小时", "3 days"). A live `.relative` date ticks
 /// minutes and seconds, which reads as noise in a list and made screenshots differ by when they were taken.
 enum AgeText {
-    static func coarse(since date: Date, now: Date = TunnelController.displayNow()) -> String {
+    static func coarse(since date: Date, now: Date = LiveClock.now) -> String {
         let formatter = DateComponentsFormatter()
         formatter.unitsStyle = .full
         formatter.maximumUnitCount = 1

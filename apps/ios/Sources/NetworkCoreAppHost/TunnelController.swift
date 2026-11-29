@@ -3758,15 +3758,3 @@ extension TunnelController {
     }
 }
 #endif
-
-extension TunnelController {
-    /// The time the pages measure ages and durations against: the clock for real, the demo's fixed clock in the demo,
-    /// so that a screenshot of unchanged code is the same picture whenever it is taken.
-    nonisolated static func displayNow(_ real: Date = Date()) -> Date {
-        #if DEBUG
-        return isDemo ? demoClock : real
-        #else
-        return real
-        #endif
-    }
-}

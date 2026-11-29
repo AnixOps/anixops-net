@@ -72,7 +72,6 @@ extension BrandPalette {
 
 /// The "now" the live pages measure elapsed time against. The demo's screenshots are compared pixel by pixel, so
 /// in a demo build it is the demo's fixed clock (`TunnelController.demoClock`); everywhere else it is the wall clock.
-@MainActor
 enum LiveClock {
     static var now: Date {
         #if DEBUG
