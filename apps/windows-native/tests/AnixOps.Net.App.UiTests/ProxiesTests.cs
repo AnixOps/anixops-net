@@ -27,6 +27,7 @@ public sealed class ProxiesTests
     private const string Notice = "Proxies.Notice";
     private const string OpenSubscriptions = "Proxies.Subscriptions";
     private const string SubscriptionList = "Subscriptions.List";
+    private const string SubscriptionsEmpty = "Subscriptions.Empty";
     private const string Update = "Subscriptions.Update";
     private const string Rename = "Subscriptions.Rename";
     private const string Remove = "Subscriptions.Remove";
@@ -372,11 +373,12 @@ public sealed class ProxiesTests
         app.WaitForName(Notice, strings["proxies.empty"]);
         WaitForEnabled(app, OpenSubscriptions);
 
+        // With no subscriptions the dialog shows its empty text, not the list.
         // Leaving the page: the dialog is closed with it, and the window answers.
         Press(app, OpenSubscriptions);
-        Assert.Equal(strings["proxies.subscriptions"], app.Find(SubscriptionList).Current.Name);
+        Assert.Equal(strings["subscriptions.empty"], app.Find(SubscriptionsEmpty).Current.Name);
         app.Select(Sections.All.First(section => section.Id == Sections.Overview).AutomationId);
-        Wait(() => Present(app, SubscriptionList) is null, () => "the subscriptions dialog stayed open after the page was left");
+        Wait(() => Present(app, SubscriptionsEmpty) is null, () => "the subscriptions dialog stayed open after the page was left");
         Assert.False(app.HasExited, "the app ended when the proxies page was left with the dialog open");
         Assert.Equal(strings["nav.overview"], app.Find(Sections.All.First(section => section.Id == Sections.Overview).AutomationId).Current.Name);
 
@@ -385,7 +387,7 @@ public sealed class ProxiesTests
         app.WaitForName(Notice, strings["proxies.empty"]);
         WaitForEnabled(app, OpenSubscriptions);
         Press(app, OpenSubscriptions);
-        Assert.Equal(strings["proxies.subscriptions"], app.Find(SubscriptionList).Current.Name);
+        Assert.Equal(strings["subscriptions.empty"], app.Find(SubscriptionsEmpty).Current.Name);
         app.CloseWindow();
         Assert.Equal(0, app.WaitForExit(TimeSpan.FromSeconds(30)));
     }
