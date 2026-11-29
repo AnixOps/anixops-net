@@ -128,6 +128,41 @@
 8. 新加的操作是否能只用键盘完成，并且出现在菜单或命令面板里？（K1、K10）
 9. 有没有给实时数据（新行、变化的数字）加动画？（M8）
 
+## 实时数据（live-data.md L1–L25）
+
+活动页和请求页按 [`guidelines/live-data.md`](https://github.com/AnixOps/AnixOps-design/blob/main/guidelines/live-data.md) 排版。内核没有的数据不造数、不写“未知”或“N/A”（L25）；做不到的条文列在表后。
+
+| 条文 | 组件 | 位置 |
+|---|---|---|
+| L1 上下文行 | `ActivityContextLine`：网络、配置、出站模式、节点、出口地址 | `LiveViews.swift`，标识 `activity.context` |
+| L2、L3 数值可点 | `RequestQuery` 作为筛选种子；点击站点、策略、路线、规则、状态都打开按它筛过的请求页 | `LiveActivity.swift`；macOS `MacAppState.requestSeed`，iOS `ConnectionsView(seed:)` |
+| L4 颜色 | `BrandPalette.live*`：上传 chart-3、下载 chart-2、代理 chart-1、直连 success、拒绝 danger、慢和变化 warning、结束 label-3；只用令牌 | `LiveViews.swift` |
+| L5 吞吐 | `ThroughputChart` / `ThroughputPanel`：上下镜像曲线，1 分钟、10 分钟、1 小时窗口；刷新间隔常量 `DashboardModel.throughputRefreshSeconds`（1 秒） | `DashboardModel.swift` |
+| L6–L9 链路时延 | `LatencyPath` / `LatencyPathView`：节点一跳用实测值，网关和 DNS 两跳虚线标“无法测量” | 标识 `activity.latency.hop.*` |
+| L10、L11 活跃连接 | `ConnectionsSummary`、`RouteBreakdown`：代理、直连、拒绝三类 | `activity.card.connections` |
+| L12 流量带 | `TrafficRibbon`：今天 / 7 天，代理与直连分段（`TrafficStats.Hour.direct`） | `activity.card.traffic` |
+| L13 规则命中 | `RuleHitSummary`：标明“自规则载入起累计” | `activity.card.ruleHits` |
+| L14 事件 | `EventsLine`、`AllEventsView` | `activity.events` |
+| L14 固定顺序 | macOS 活动页卡片不重排；iOS 保留“编辑活动” | `MacActivityDashboardPage.swift` |
+| L16–L21 请求列表 | macOS 三栏：来源、列表、检查器；iOS 列表与详情。状态筛选（全部 / 活跃 / 已结束 / 失败）、筛选框、时间线条、页脚合计 | `MacRequestsPage.swift`、`ConnectionsView.swift` |
+| L22–L25 检查器 | `RouteDecisionSection`（命中规则与策略链）、`InspectorThroughput`、`InspectorAddresses`、复制为规则、断开 | `RequestInspector.swift` |
+
+macOS 的概览页只留策略组、网络、DNS、出口地址和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
+
+### 无障碍标识
+
+特定标识：`activity.context`、`activity.card.throughput|latency|connections|traffic|ruleHits`、`activity.latency.hop.gateway|dns|node|target`、`activity.events`、`requests.sourceColumn`、`requests.filterField`、`requests.scope`、`requests.table`（macOS）/ `requests.list`（iOS）、`requests.row.stripe`、`requests.row.timeline`、`requests.footer`、`requests.inspector`（macOS）/ `requests.detail`（iOS）、`inspector.routeDecision`、`inspector.copyAsRule`、`inspector.disconnect`。通用前缀：分组 `section-`、行 `row-`、图标和状态点 `icon-`、徽标和标签 `badge-`；同一元素同时有特定和通用标识时，外层用特定标识，内层用通用标识。
+
+### 第一阶段做不到的条文
+
+| 条文 | 原因 |
+|---|---|
+| L6–L8 网关和 DNS 两跳时延 | 内核只测节点这一跳；两跳画虚线并写“无法测量” |
+| L15 按应用来源、局域网设备分组 | 内核连接记录没有应用和设备；来源列只有“按站点” |
+| L23 未命中规则的逐条列表 | 内核只报命中的那一条；检查器只显示命中规则和策略链到出口 |
+| L13 固定时间窗口的规则命中 | 内核只给载入以来的累计；标签如实写“自规则载入起累计” |
+| L12 更长的统计窗口 | 统计按小时保留 7 天；只有今天和 7 天 |
+
 ## 深色模式的层级（Apple 端）
 
 anixops-design 的颜色规则 6 和 layout.md「Elevation」：深色页面是纯黑 `#000`，弹层（sheet、对话框）落在 `bg-elevated` `#1C1C1E` 上，层与层靠亮度区分，不靠更重的阴影。
