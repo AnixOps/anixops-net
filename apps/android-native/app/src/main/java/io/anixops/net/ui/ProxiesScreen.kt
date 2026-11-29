@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -50,7 +49,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import io.anixops.net.R
 import io.anixops.net.core.NodeForm
 import io.anixops.net.core.NodeRow
@@ -462,12 +460,7 @@ private fun NodeLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {
-        // The two lines' glyph block (cap top to the second line's baseline) sits 1.25dp below the line boxes'
-        // centre, so the column is lifted by that much to put the glyphs on the row's centre (alignment.md G6, G9).
-        Column(
-            modifier = Modifier.weight(1f).offset(y = (-1.25).dp),
-            verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
-        ) {
+        OpticalColumn(node.label, Modifier.weight(1f), spacing = BrandSpacing.xxs) {
             Text(node.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(node.protocol, style = MaterialTheme.typography.bodySmall, color = palette.text2)
         }

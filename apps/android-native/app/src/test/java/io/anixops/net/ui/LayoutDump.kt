@@ -102,6 +102,7 @@ internal object LayoutDump {
                     json.put("baselinePx", (bounds.top + layout.getLineBaseline(layout.lineCount - 1)).toDouble())
                     json.put("firstBaselinePx", (bounds.top + layout.getLineBaseline(0)).toDouble())
                     json.put("monospace", style.fontFamily == FontFamily.Monospace)
+                    json.put("lines", layout.lineCount)
                 }
             }
             json.put(

@@ -43,68 +43,67 @@ fun ReplayScreen(draft: ReplayDraft, actions: RequestsActions, modifier: Modifie
     val mono = MaterialTheme.typography.bodySmall.merge(TextStyle(fontFamily = BrandType.mono))
     Page(stringResource(R.string.replay), modifier, actions.closeReplay) {
         Column {
-            Section(title = null) {
-                Column(
-                    modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs), verticalAlignment = Alignment.Top) {
-                        OutlinedTextField(
-                            value = draft.method,
-                            onValueChange = { text -> actions.editReplay { it.copy(method = text.uppercase()) } },
-                            label = { Text(stringResource(R.string.replay_method)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                            modifier = Modifier.width(MethodWidth),
-                        )
-                        OutlinedTextField(
-                            value = draft.url,
-                            onValueChange = { text -> actions.editReplay { it.copy(url = text) } },
-                            label = { Text(stringResource(R.string.replay_url)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+            // The request is a form, not a row: it sits on the page, not on a card (alignment.md G7).
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs), verticalAlignment = Alignment.Top) {
                     OutlinedTextField(
-                        value = draft.headers,
-                        onValueChange = { text -> actions.editReplay { it.copy(headers = text) } },
-                        label = { Text(stringResource(R.string.replay_headers)) },
+                        value = draft.method,
+                        onValueChange = { text -> actions.editReplay { it.copy(method = text.uppercase()) } },
+                        label = { Text(stringResource(R.string.replay_method)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                        modifier = Modifier.width(MethodWidth),
+                    )
+                    OutlinedTextField(
+                        value = draft.url,
+                        onValueChange = { text -> actions.editReplay { it.copy(url = text) } },
+                        label = { Text(stringResource(R.string.replay_url)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                OutlinedTextField(
+                    value = draft.headers,
+                    onValueChange = { text -> actions.editReplay { it.copy(headers = text) } },
+                    label = { Text(stringResource(R.string.replay_headers)) },
+                    textStyle = mono,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = BoxMinHeight),
+                )
+                val body = draft.body
+                if (body != null) {
+                    OutlinedTextField(
+                        value = body,
+                        onValueChange = { text -> actions.editReplay { it.copy(body = text) } },
+                        label = { Text(stringResource(if (draft.cut) R.string.replay_body_cut else R.string.replay_body)) },
                         textStyle = mono,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = BoxMinHeight),
                     )
-                    val body = draft.body
-                    if (body != null) {
-                        OutlinedTextField(
-                            value = body,
-                            onValueChange = { text -> actions.editReplay { it.copy(body = text) } },
-                            label = { Text(stringResource(if (draft.cut) R.string.replay_body_cut else R.string.replay_body)) },
-                            textStyle = mono,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = BoxMinHeight),
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+                        Text(
+                            stringResource(
+                                R.string.replay_binary_body,
+                                formatBytes(MappingText.bytes(draft.binaryBase64).size.toLong()),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LocalBrandPalette.current.text2,
+                            modifier = Modifier.weight(1f),
                         )
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
-                            Text(
-                                stringResource(
-                                    R.string.replay_binary_body,
-                                    formatBytes(MappingText.bytes(draft.binaryBase64).size.toLong()),
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = LocalBrandPalette.current.text2,
-                                modifier = Modifier.weight(1f),
-                            )
-                            OutlinedButton(onClick = { actions.editReplay { it.copy(body = "", binaryBase64 = "") } }) {
-                                Text(stringResource(R.string.replay_clear_body))
-                            }
+                        OutlinedButton(onClick = { actions.editReplay { it.copy(body = "", binaryBase64 = "") } }) {
+                            Text(stringResource(R.string.replay_clear_body))
                         }
                     }
-                    Button(onClick = actions.sendReplay, enabled = !draft.sending && draft.url.isNotBlank()) {
-                        Text(stringResource(if (draft.sending) R.string.replay_sending else R.string.replay_send))
-                    }
+                }
+                Button(onClick = actions.sendReplay, enabled = !draft.sending && draft.url.isNotBlank()) {
+                    Text(stringResource(if (draft.sending) R.string.replay_sending else R.string.replay_send))
                 }
             }
             Note(stringResource(R.string.replay_note))

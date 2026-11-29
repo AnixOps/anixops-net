@@ -235,7 +235,7 @@ fun SwitchRow(label: String, hint: String?, checked: Boolean, enabled: Boolean, 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+        OpticalColumn(label, Modifier.weight(1f), spacing = BrandSpacing.xxs) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
         }

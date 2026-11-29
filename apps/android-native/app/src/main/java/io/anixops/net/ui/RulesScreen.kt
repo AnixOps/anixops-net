@@ -465,7 +465,7 @@ internal fun ChoiceRow(label: String, hint: String, selected: Boolean, enabled: 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+        OpticalColumn(label, Modifier.weight(1f), spacing = BrandSpacing.xxs) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = palette.text2)
         }

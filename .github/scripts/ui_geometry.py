@@ -14,7 +14,8 @@ The layout file lists the widgets that are on the picture, all in picture pixels
                 "frame": [x, y, w, h], "fontPx": 26.0, "baselinePx": 431.0, "monospace": false}]}
 
 `role` is one of page-content, section, row, text, icon, switch, checkbox, radio, button, badge, separator, other.
-`fontPx` and `baselinePx` (the last line's baseline) are written for text where the platform knows them; a
+`lines` (default 1) is the number of lines a text takes; rows of one kind (G6) have the same children, with
+the same line counts. `fontPx` and `baselinePx` (the last line's baseline) are written for text where the platform knows them; a
 platform that also writes `firstBaselinePx` (Android) has G8 compare that, as a wrapped value lines up with its key
 on the first line. `form` is true for a page that is a
 form sent with a button (a dialog or sheet); the screenshot run declares it, it is not an exception list.
@@ -143,6 +144,7 @@ class Node:
     font_px: float | None = None
     baseline_px: float | None = None
     first_baseline_px: float | None = None
+    lines: int = 1
     monospace: bool = False
     chrome: bool = False
 
@@ -230,7 +232,7 @@ def load_page(picture: Path, layout: Path) -> Page:
             nodes.append(Node(
                 id=raw["id"], parent=raw.get("parent"), role=raw["role"], name=raw.get("name") or "",
                 label=raw.get("label") or "", frame=(x, y, w, h), font_px=raw.get("fontPx"),
-                baseline_px=raw.get("baselinePx"), first_baseline_px=raw.get("firstBaselinePx"), monospace=bool(raw.get("monospace", False)),
+                baseline_px=raw.get("baselinePx"), first_baseline_px=raw.get("firstBaselinePx"), lines=int(raw.get("lines", 1)), monospace=bool(raw.get("monospace", False)),
                 chrome=bool(raw.get("chrome", False)),
             ))
         size = (int(data["size"][0]), int(data["size"][1]))
@@ -643,7 +645,9 @@ class Checker:
         for section in (n for n in self.page.nodes if n.role == "section"):
             kinds = defaultdict(list)
             for row in self.tree.rows_of(section):
-                kinds[tuple(c.role for c in self.tree.children[row.id])].append(row)
+                # A row's kind: its children's roles and, for a text, how many lines it takes (a row with a wrapped
+                # sentence is not the same kind as one whose sentence fits a line).
+                kinds[tuple((c.role, c.lines if c.role == "text" else 1) for c in self.tree.children[row.id])].append(row)
             for rows in kinds.values():
                 if len(rows) < 2:
                     continue
@@ -816,7 +820,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     Every option breaks one thing: margin (px between the picture's edge and the section), radius (corner, px),
     heights (row heights), ink_dy (offset of the text from a centred position, per row), top_pad, gap_x
     (start of each separator), separator_nodes (False: the separators are only in the pixels), font_right,
-    base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
+    lines (the key's line count, per row), base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
     (in the first row), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
     highlighted) and dump_dy (the layout is this many px lower than the picture)."""
     scale = 2.0
@@ -866,6 +870,8 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
                           "frame": [x, at, w, text_h], "fontPx": font, "baselinePx": at + text_h + base})
             if "first_baseline_right" in options:
                 nodes[-1]["firstBaselinePx"] = at + text_h + (options["first_baseline_right"] if side == "value" else 0)
+            if side == "key" and "lines" in options:
+                nodes[-1]["lines"] = options["lines"][index]
         if index == 0 and "icon_dy" in options:
             cy = top + text_h / 2 + options["icon_dy"]
             draw.rectangle((300, cy - 20, 339, cy + 19), fill=(0, 100, 220))
@@ -943,6 +949,8 @@ def self_test() -> int:
     expect("G6 text low in the row", rules(ink_dy=[0, 0, 12]), {"G6"})
     expect("G6 text 1 pt off centre", rules(ink_dy=[0, 0, 1]), set())
     expect("G6 rows of one kind differ", rules(heights=[88, 88, 100]), {"G6"})
+    expect("G6 rows of one kind differ, with the same lines", rules(heights=[88, 120, 88], lines=[2, 2, 2]), {"G6"})
+    expect("G6 a row with another line count is another kind", rules(heights=[88, 120, 88], lines=[1, 2, 1]), set())
     # G7
     expect("G7 section padded at the top", rules(top_pad=20), {"G7"})
     expect("G7 content pushed right", rules(ink_x=140), {"G7"})
