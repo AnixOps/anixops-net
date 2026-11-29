@@ -17,7 +17,7 @@ mkdir -p "${out}"
 export GSK_RENDERER=cairo
 export GTK_A11Y=none
 
-pages=(overview proxies mesh rules extensions activity settings)
+pages=(overview proxies rules extensions activity settings)
 languages=(zh zh-Hant en)
 themes=(light dark)
 
@@ -61,8 +61,8 @@ def size(path: Path) -> tuple[int, int]:
 
 
 files = sorted(out.glob("*.png"))
-if len(files) != 7 * 3 * 2 + 2:
-    sys.exit(f"expected 44 screenshots, found {len(files)}")
+if len(files) != 6 * 3 * 2 + 2:
+    sys.exit(f"expected 38 screenshots, found {len(files)}")
 digests = {}
 sizes = {}
 for path in files:

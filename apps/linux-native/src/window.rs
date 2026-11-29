@@ -629,7 +629,7 @@ fn place(index: usize) -> (bool, i32) {
     let footer = sections::ALL[index].footer;
     let before = sections::ALL[..index]
         .iter()
-        .filter(|section| section.footer == footer)
+        .filter(|section| sections::is_shown(section) && section.footer == footer)
         .count();
     (footer, before as i32)
 }
@@ -639,7 +639,7 @@ fn section_at(footer: bool, row: i32) -> Option<usize> {
     sections::ALL
         .iter()
         .enumerate()
-        .filter(|(_, section)| section.footer == footer)
+        .filter(|(_, section)| sections::is_shown(section) && section.footer == footer)
         .nth(usize::try_from(row).ok()?)
         .map(|(index, _)| index)
 }
@@ -724,7 +724,7 @@ impl SimpleComponent for Shell {
             list.add_css_class("navigation-sidebar");
             list.update_property(&[gtk::accessible::Property::Label(model.text("nav.label"))]);
         }
-        for section in &sections::ALL {
+        for section in sections::shown() {
             let list = if section.footer { &footer } else { &pages };
             list.append(&row(section, model.text(section.title)));
         }
