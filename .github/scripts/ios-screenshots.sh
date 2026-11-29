@@ -62,7 +62,7 @@ look() {
 shoot() {
     # A fourth argument opens a settings sub-page (`advanced`, `privacy`) and names the picture after it; a fifth
     # pushes the 组网 page from the overview on one of its views (`members`, `subnets`, `paths`).
-    local section="$1" appearance="$2" mode="${3:-proxy}" subpage="${4:-}" mesh="${5:-}"
+    local section="$1" appearance="$2" mode="${3:-proxy}" subpage="${4:-}" mesh="${5:-}" variant="${6:-}"
     local file="${out}/${section}-${appearance}.png"
     if [ "${mode}" != proxy ]; then
         file="${out}/${mode}-${section}-${appearance}.png"
@@ -73,9 +73,13 @@ shoot() {
     if [ -n "${mesh}" ]; then
         file="${out}/mesh-${mesh}-${appearance}.png"
     fi
+    # A sixth argument is a demo variant of the 组网 page (`rejected`: the region change request was refused).
+    if [ -n "${mesh}" ] && [ -n "${variant}" ]; then
+        file="${out}/mesh-${mesh}-${variant}-${appearance}.png"
+    fi
     look "${appearance}"
     xcrun simctl launch "${device}" "${bundle}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
-        -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${mesh}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}" > /dev/null
+        -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}" > /dev/null
     # The app is up; give the page time to lay out, load its demo data and finish its first transitions. A fixed
     # wait alone sometimes caught the white launch screen or a passing system banner, so the picture is taken again
     # every 4 seconds until three in a row are the same and it is not the blank launch screen (which compresses to
@@ -121,6 +125,9 @@ shoot settings light proxy privacy
 shoot home light proxy "" members
 shoot home light proxy "" subnets
 shoot home light proxy "" paths
+# The region change request sheet (kernel 0.4), and the members with the refused request on the 地区 row.
+shoot home light proxy "" region
+shoot home light proxy "" members rejected
 # Debug mode: requests · rewrite · exit · settings.
 shoot requests light debug
 shoot exit light debug

@@ -120,6 +120,17 @@ public enum RuntimeControl {
     case meshSetPolicy(network: String, policy: String)
     /// A network's custom paths, the whole list, by virtual address (`MeshPaths.routing`, kernel 0.5).
     case meshSetPaths(network: String, paths: [MeshRoutingPath])
+    /// Asks the network's administrator to move this device to another region (kernel 0.4); `reason` is optional.
+    case meshRequestRegion(network: String, region: String, reason: String?)
+    /// Withdraws a pending or rejected region change request.
+    case meshWithdrawRegionRequest(network: String)
+    /// Relaying for other members on or off (kernel 0.4, full nodes).
+    case meshSetRelay(network: String, enabled: Bool)
+    /// Host mode on or off (kernel 0.4, full nodes).
+    case meshSetHostMode(network: String, enabled: Bool)
+    /// Advertises a local subnet to the network, or stops (kernel 0.4, full nodes).
+    case meshAdvertise(network: String, cidr: String)
+    case meshWithdraw(network: String, cidr: String)
 
     /// The port the system proxy listener asks for first.
     public static let systemProxyPort: UInt16 = 8890
@@ -290,6 +301,22 @@ public enum RuntimeControl {
             object = ["cmd": "mesh_set_policy", "network": network, "policy": policy]
         case let .meshSetPaths(network, paths):
             object = ["cmd": "mesh_set_paths", "network": network, "paths": paths.map(\.json)]
+        case let .meshRequestRegion(network, region, reason):
+            var request: [String: Any] = ["cmd": "mesh_request_region", "network": network, "region": region]
+            if let reason {
+                request["reason"] = reason
+            }
+            object = request
+        case let .meshWithdrawRegionRequest(network):
+            object = ["cmd": "mesh_withdraw_region_request", "network": network]
+        case let .meshSetRelay(network, enabled):
+            object = ["cmd": "mesh_set_relay", "network": network, "enabled": enabled]
+        case let .meshSetHostMode(network, enabled):
+            object = ["cmd": "mesh_set_host_mode", "network": network, "enabled": enabled]
+        case let .meshAdvertise(network, cidr):
+            object = ["cmd": "mesh_advertise", "network": network, "cidr": cidr]
+        case let .meshWithdraw(network, cidr):
+            object = ["cmd": "mesh_withdraw", "network": network, "cidr": cidr]
         }
         return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
     }
