@@ -149,6 +149,17 @@ fn cell(text: &str, chars: i32, right: bool, numeric: bool) -> gtk::Label {
     label
 }
 
+/// A latency cell: the tone colours the number; a value that is missing is the quiet "—" of every other column.
+fn latency_cell(text: &str, tone: Tone) -> gtk::Label {
+    let label = cell(text, LATENCY_CHARS, true, true);
+    if text == crate::mesh::UNKNOWN {
+        label.add_css_class("dim-label");
+    } else {
+        paint(&label, tone);
+    }
+    label
+}
+
 /// A status dot. The row's text says the state; the dot adds nothing for a screen reader.
 fn dot(tone: Tone) -> gtk::Image {
     let image = gtk::Image::from_icon_name("media-record-symbolic");
@@ -599,7 +610,11 @@ impl Inner {
             label.set_visible(text.is_some());
         };
         fact(&self.security, "mesh.security", header.security.as_deref());
+        // Like the lines under it: quiet, unless the mode is a warning or a danger (docs/mesh-ui.md).
         paint(&self.security, header.security_tone);
+        if !matches!(header.security_tone, Tone::Warning | Tone::Danger) {
+            self.security.add_css_class("dim-label");
+        }
         fact(&self.domain, "mesh.domain", header.domain.as_deref());
         fact(&self.address, "mesh.address", header.address.as_deref());
         fact(&self.region, "mesh.region", header.region.as_deref());
@@ -885,8 +900,7 @@ fn summary_row(
     let note = caption(&detail);
     note.set_hexpand(true);
     row.append(&note);
-    let latency = cell(&summary.latency, LATENCY_CHARS, true, true);
-    paint(&latency, summary.latency_tone);
+    let latency = latency_cell(&summary.latency, summary.latency_tone);
     latency.set_tooltip_text(Some(words.get("mesh.column.latency").as_str()));
     row.append(&latency);
     frame(&row, &name, separated, ROW_HEIGHT)
@@ -904,8 +918,7 @@ fn range_row(range: &crate::mesh::RangeShown) -> gtk::ListBoxRow {
     let kind = caption(range.kind.as_ref().map_or("", |kind| kind.text.as_str()));
     kind.set_hexpand(true);
     row.append(&kind);
-    let latency = cell(&range.latency, LATENCY_CHARS, true, true);
-    paint(&latency, range.latency_tone);
+    let latency = latency_cell(&range.latency, range.latency_tone);
     row.append(&latency);
     let row = frame(&row, &text, true, CHILD_HEIGHT);
     row.update_property(&[gtk::accessible::Property::Label(range.text.as_str())]);
@@ -972,8 +985,7 @@ fn member_row(
     let transport = cell(&member.transport, TRANSPORT_CHARS, false, false);
     transport.add_css_class("dim-label");
     row.append(&transport);
-    let latency = cell(&member.latency, LATENCY_CHARS, true, true);
-    paint(&latency, member.latency_tone);
+    let latency = latency_cell(&member.latency, member.latency_tone);
     row.append(&latency);
 
     // Every text of the row counts, as it does in the row's text block: a name without an ascender is lower
