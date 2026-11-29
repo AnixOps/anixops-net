@@ -38,6 +38,26 @@ final class MacEntryInvariantTests: XCTestCase {
         }
     }
 
+    /// The always-shown columns of the requests list (live-data.md L17): with the inspector open the policy and the
+    /// bytes still sit inside the table, so the list never scrolls sideways.
+    func testTheRequestsTableKeepsPolicyAndBytesInView() throws {
+        let app = try launch(mode: "proxy", page: "requests")
+        let window = app.windows.firstMatch
+        let table = window.descendants(matching: .any).matching(identifier: "requests.table").firstMatch
+        XCTAssertTrue(table.waitForExistence(timeout: 10), "no requests table")
+        XCTAssertTrue(
+            window.descendants(matching: .any).matching(identifier: "requests.inspector").firstMatch.waitForExistence(timeout: 10),
+            "the demo opens the inspector"
+        )
+        for identifier in ["requests.cell.policy", "requests.cell.bytes"] {
+            let cell = window.descendants(matching: .any).matching(identifier: identifier).firstMatch
+            XCTAssertTrue(cell.waitForExistence(timeout: 10), "no \(identifier)")
+            XCTAssertLessThanOrEqual(cell.frame.maxX, table.frame.maxX + 1, "\(identifier) is past the table's right edge")
+            XCTAssertGreaterThanOrEqual(cell.frame.minX, table.frame.minX, "\(identifier) is before the table's left edge")
+        }
+        app.terminate()
+    }
+
     private func launch(mode: String, page: String, notice: String? = nil) throws -> XCUIApplication {
         let terms = try XCTUnwrap(
             ProcessInfo.processInfo.environment["ANIXOPS_TERMS"],

@@ -330,7 +330,7 @@ struct MacRequestsPage: View {
                     .help(connection.target)
                     .accessibilityIdentifier("row-request-\(connection.id)")
             }
-            .width(min: 140)
+            .width(min: 140, ideal: 160)
             .customizationID("host")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("规则", value: \.rule) { connection in
@@ -344,6 +344,8 @@ struct MacRequestsPage: View {
             .customizationID("rule")
             TableColumn("策略") { connection in
                 RouteChip(route: connection.route, node: LiveText.node(of: connection))
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("requests.cell.policy")
             }
             .width(96)
             .customizationID("policy")
@@ -353,6 +355,7 @@ struct MacRequestsPage: View {
                     .monospacedDigit()
                     .foregroundStyle(brand.text)
                     .frame(maxWidth: .infinity, alignment: .trailing)
+                    .accessibilityIdentifier("requests.cell.bytes")
             }
             .width(72)
             .customizationID("bytes")
