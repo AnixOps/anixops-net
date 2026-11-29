@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -212,6 +213,7 @@ private fun ConnectionLine(connection: ConnectionSnapshot, first: Boolean, last:
             if (!first) RowDivider()
             Column(
                 modifier = Modifier
+                    .testTag(ROW_ITEM_TAG)
                     .fillMaxWidth()
                     .clickable(onClick = onOpen)
                     .heightIn(min = RowMinHeight)
@@ -298,9 +300,10 @@ private fun SetupSection(steps: List<String>, actions: RequestsActions) {
 private fun SetupStep(number: Int, @StringRes title: Int, @StringRes hint: Int, inRewrite: Boolean, actions: RequestsActions) {
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, end = BrandSpacing.xs, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {
@@ -464,6 +467,7 @@ private fun RequestLine(row: RequestRow, first: Boolean, last: Boolean, onOpen: 
             if (!first) RowDivider()
             Row(
                 modifier = Modifier
+                    .testTag(ROW_ITEM_TAG)
                     .fillMaxWidth()
                     .clickable(onClick = onOpen)
                     .heightIn(min = RowMinHeight)

@@ -481,7 +481,7 @@ private struct ConnectionRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
-                Text(verbatim: LiveText.duration(connection.duration(now: TunnelController.displayNow())))
+                Text(verbatim: LiveText.duration(connection.duration(now: LiveClock.now)))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(brand.text2)
             }

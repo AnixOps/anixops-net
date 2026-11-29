@@ -3533,7 +3533,7 @@ extension TunnelController {
         mode = .global
         connection = .connected
         vpnConnection = .connected
-        connectedSince = Date().addingTimeInterval(-4521)
+        connectedSince = Self.demoClock.addingTimeInterval(-4521)
         lastConnections = Self.demoConnections()
         runtimeStatus = Self.demoRuntimeStatus
         diagnostics = Self.demoDiagnostics()
@@ -3555,7 +3555,7 @@ extension TunnelController {
 
     /// The extension's diagnostics for the demo: the status above, memory and a few log lines.
     static func demoDiagnostics() -> TunnelDiagnostics {
-        let now = Date()
+        let now = demoClock
         let lines = [
             (4521.0, "startTunnel"),
             (4520.0, "mode global"),

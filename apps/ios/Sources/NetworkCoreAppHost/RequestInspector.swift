@@ -59,10 +59,10 @@ struct InspectorChips: View {
     private var statusChip: some View {
         if connection.isActive {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                statusLabel(LiveText.duration(connection.duration(now: TunnelController.displayNow(context.date))))
+                statusLabel(LiveText.duration(connection.duration(now: LiveClock.at(context.date))))
             }
         } else {
-            statusLabel(LiveText.duration(connection.duration(now: TunnelController.displayNow())))
+            statusLabel(LiveText.duration(connection.duration(now: LiveClock.now)))
         }
     }
 
@@ -311,7 +311,7 @@ struct InspectorThroughput: View {
         VStack(spacing: 8) {
             InspectorThroughputRow(arrow: "▲", title: "上传", text: TrafficFormat.traffic(connection.upload, of: connection), isUpload: true)
             InspectorThroughputRow(arrow: "▼", title: "下载", text: TrafficFormat.traffic(connection.download, of: connection), isUpload: false)
-            InspectorFact(title: "时长", value: LiveText.duration(connection.duration(now: TunnelController.displayNow())))
+            InspectorFact(title: "时长", value: LiveText.duration(connection.duration(now: LiveClock.now)))
         }
     }
 }

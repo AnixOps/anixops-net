@@ -1094,7 +1094,7 @@ private struct TimelinePane: View {
     @Environment(\.brand) private var brand
 
     var body: some View {
-        let bars = CaptureBody.waterfall(siblings.map { (start: $0.startedAt, end: $0.endedAt) }, now: Date())
+        let bars = CaptureBody.waterfall(siblings.map { (start: $0.startedAt, end: $0.endedAt) }, now: LiveClock.now)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 fact("开始", CaptureClock.time(exchange.startedAt))
