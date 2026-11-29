@@ -821,6 +821,12 @@ public struct AppTraffic: Equatable, Identifiable, Sendable {
     public let bytes: UInt64
     public let connections: Int
 
+    public init(app: AppIdentity, bytes: UInt64, connections: Int) {
+        self.app = app
+        self.bytes = bytes
+        self.connections = connections
+    }
+
     public var id: String {
         app.name
     }
@@ -844,6 +850,11 @@ public struct AppTraffic: Equatable, Identifiable, Sendable {
 public struct DeviceTraffic: Equatable, Identifiable, Sendable {
     public let name: String
     public let connections: Int
+
+    public init(name: String, connections: Int) {
+        self.name = name
+        self.connections = connections
+    }
 
     public var id: String {
         name
