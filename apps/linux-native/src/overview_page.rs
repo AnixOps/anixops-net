@@ -19,10 +19,8 @@ pub struct OverviewPage {
     error: gtk::Label,
     button: gtk::Button,
     node: adw::ActionRow,
-    download: adw::ActionRow,
-    download_rate: gtk::Label,
-    upload: adw::ActionRow,
-    upload_rate: gtk::Label,
+    download: KeyValue,
+    upload: KeyValue,
     connections: gtk::Label,
     /// The list of open connections, a dialog over the page.
     list: std::rc::Rc<ConnectionList>,
@@ -48,12 +46,82 @@ fn row(title: &str) -> adw::ActionRow {
     row
 }
 
-/// A number at the right end of a row.
-fn value(row: &adw::ActionRow) -> gtk::Label {
-    let label = gtk::Label::new(None);
-    label.add_css_class("numeric");
-    row.add_suffix(&label);
-    label
+/// A row of a group that names something on the left and has its value on the right. The name and the value are
+/// in one box and both sit on its baseline, so they stay on one line whatever fonts the two texts come from (a
+/// Chinese name falls back to another font than the number next to it). What the value adds (a total) goes
+/// under the name.
+struct KeyValue {
+    root: gtk::ListBoxRow,
+    line: gtk::Box,
+    value: gtk::Label,
+    detail: gtk::Label,
+}
+
+impl KeyValue {
+    /// `separated` puts a line above the row, which every row but the first of a group has.
+    fn new(title: &str, separated: bool) -> Self {
+        let name = gtk::Label::new(Some(title));
+        name.set_xalign(0.0);
+        name.set_hexpand(true);
+        name.set_valign(gtk::Align::BaselineFill);
+        let value = gtk::Label::new(None);
+        value.add_css_class("numeric");
+        value.set_xalign(1.0);
+        value.set_valign(gtk::Align::BaselineFill);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        line.append(&name);
+        line.append(&value);
+        let detail = gtk::Label::new(None);
+        detail.set_xalign(0.0);
+        detail.set_wrap(true);
+        detail.add_css_class("caption");
+        detail.add_css_class("dim-label");
+        detail.set_visible(false);
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        content.set_valign(gtk::Align::Fill);
+        content.set_vexpand(true);
+        // The row is 50 px high, as a libadwaita row is: the 38 px of the button, the margins and the line above fit in it.
+        content.set_margin_top(5);
+        content.set_margin_bottom(5);
+        content.set_margin_start(12);
+        content.set_margin_end(12);
+        // The glyphs of the name, and the value on its baseline, are centred in the row.
+        // The box spans the whole content height, so its middle is the row's middle.
+        let centred = crate::optical::OpticalBox::new(&line, &name);
+        centred.set_valign(gtk::Align::Fill);
+        centred.set_vexpand(true);
+        content.append(&centred);
+        content.append(&detail);
+        // A row of a boxed list has no line of its own here: it is drawn with the row, over its top edge, so
+        // that it takes no height and the content is centred in the row.
+        let outer = gtk::Overlay::new();
+        outer.set_child(Some(&content));
+        if separated {
+            let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
+            separator.set_valign(gtk::Align::Start);
+            separator.set_can_target(false);
+            outer.add_overlay(&separator);
+        }
+        let root = gtk::ListBoxRow::new();
+        root.set_activatable(false);
+        // A screen reader names the row by what it names, as it did the libadwaita row.
+        root.update_property(&[gtk::accessible::Property::Label(title)]);
+        // The height of a libadwaita row.
+        root.set_height_request(50);
+        root.set_child(Some(&outer));
+        Self {
+            root,
+            line,
+            value,
+            detail,
+        }
+    }
+
+    /// The words under the name; none hides the line.
+    fn set_detail(&self, text: &str) {
+        self.detail.set_label(text);
+        self.detail.set_visible(!text.is_empty());
+    }
 }
 
 impl OverviewPage {
@@ -89,12 +157,9 @@ impl OverviewPage {
         let node_group = adw::PreferencesGroup::new();
         node_group.add(&node);
 
-        let download = row(text("overview.download"));
-        let download_rate = value(&download);
-        let upload = row(text("overview.upload"));
-        let upload_rate = value(&upload);
-        let connection_row = row(text("overview.connections"));
-        let connections = value(&connection_row);
+        let download = KeyValue::new(text("overview.download"), false);
+        let upload = KeyValue::new(text("overview.upload"), true);
+        let connection_row = KeyValue::new(text("overview.connections"), true);
         let list = std::rc::Rc::new(ConnectionList::new(language, wished));
         // The row opens the list of the connections it counts. To a screen reader the button is called by
         // the row's title; what it does is in its tooltip.
@@ -103,17 +168,24 @@ impl OverviewPage {
         open.set_valign(gtk::Align::Center);
         open.add_css_class("flat");
         open.set_tooltip_text(Some(text("overview.connections.open")));
+        open.update_property(&[gtk::accessible::Property::Label(text(
+            "overview.connections",
+        ))]);
         open.connect_clicked({
             let list = std::rc::Rc::clone(&list);
             move |button| list.present(button)
         });
-        connection_row.add_suffix(&open);
-        connection_row.set_activatable_widget(Some(&open));
+        connection_row.line.append(&open);
+        connection_row.root.set_activatable(true);
+        connection_row.root.connect_activate({
+            let open = open.clone();
+            move |_| open.emit_clicked()
+        });
         let traffic_group = adw::PreferencesGroup::new();
         traffic_group.set_title(text("overview.traffic"));
-        traffic_group.add(&download);
-        traffic_group.add(&upload);
-        traffic_group.add(&connection_row);
+        traffic_group.add(&download.root);
+        traffic_group.add(&upload.root);
+        traffic_group.add(&connection_row.root);
 
         let column = gtk::Box::new(gtk::Orientation::Vertical, 24);
         column.set_margin_top(12);
@@ -138,10 +210,8 @@ impl OverviewPage {
             button,
             node,
             download,
-            download_rate,
             upload,
-            upload_rate,
-            connections,
+            connections: connection_row.value,
             list,
         }
     }
@@ -172,12 +242,12 @@ impl OverviewPage {
             self.button.remove_css_class("suggested-action");
         }
         self.node.set_subtitle(&shown.node);
-        self.download_rate.set_label(&shown.download_rate);
+        self.download.value.set_label(&shown.download_rate);
         self.download
-            .set_subtitle(shown.download_total.as_deref().unwrap_or_default());
-        self.upload_rate.set_label(&shown.upload_rate);
+            .set_detail(shown.download_total.as_deref().unwrap_or_default());
+        self.upload.value.set_label(&shown.upload_rate);
         self.upload
-            .set_subtitle(shown.upload_total.as_deref().unwrap_or_default());
+            .set_detail(shown.upload_total.as_deref().unwrap_or_default());
         self.connections.set_label(&shown.connections);
         self.list.show(connections);
     }
