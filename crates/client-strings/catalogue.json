@@ -72,7 +72,7 @@
   "mesh.column.latency": { "zh": "延迟 (ms)", "zh-Hant": "延遲 (ms)", "en": "Latency (ms)" },
   "mesh.column.member": { "zh": "成员", "zh-Hant": "成員", "en": "Member" },
   "mesh.column.transport": { "zh": "传输", "zh-Hant": "傳輸", "en": "Transport" },
-  "mesh.columns": { "zh": "列", "zh-Hant": "列", "en": "Columns" },
+  "mesh.columns": { "zh": "调整列", "zh-Hant": "調整欄位", "en": "Adjust columns" },
   "mesh.columns.earlier": { "zh": "前移", "zh-Hant": "前移", "en": "Move earlier" },
   "mesh.columns.later": { "zh": "后移", "zh-Hant": "後移", "en": "Move later" },
   "mesh.columns.narrow": { "zh": "窄", "zh-Hant": "窄", "en": "Narrow" },
