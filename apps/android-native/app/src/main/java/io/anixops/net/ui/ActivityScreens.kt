@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -227,6 +228,7 @@ private fun LogLine(entry: LogEntry) {
     val locale = LocalConfiguration.current.locales[0]
     Column(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
@@ -283,7 +285,7 @@ fun TrafficScreen(state: TrafficState, actions: ActivityActions, modifier: Modif
                 action = null,
             ) {
                 Row(
-                    modifier = Modifier.padding(BrandSpacing.md),
+                    modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {

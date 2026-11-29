@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,7 +103,7 @@ private fun ConnectionContent(capture: CaptureConnection, decrypt: DecryptHost?,
     Column {
         Section(stringResource(R.string.connection_export)) {
             Row(
-                modifier = Modifier.padding(BrandSpacing.md),
+                modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
                 horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
             ) {
                 OutlinedButton(onClick = { actions.exportConnection("pcapng") }) { Text(stringResource(R.string.connection_export_pcapng)) }
@@ -141,6 +142,7 @@ private fun directionText(direction: CaptureDirection): String {
 private fun ExchangeLine(exchange: CaptureExchange, onClick: (() -> Unit)?) {
     Column(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = RowMinHeight)
@@ -178,6 +180,7 @@ private fun ChunkLine(chunk: CaptureChunk) {
     Column {
         Row(
             modifier = Modifier
+                .testTag(ROW_ITEM_TAG)
                 .fillMaxWidth()
                 .clickable { open = !open }
                 .heightIn(min = RowMinHeight)

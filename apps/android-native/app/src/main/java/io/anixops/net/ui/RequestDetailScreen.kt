@@ -118,7 +118,7 @@ private fun ExportSection(requests: RequestsState, actions: RequestsActions) {
                 onChange = actions.setRedact,
             )
             RowDivider()
-            Row(Modifier.padding(BrandSpacing.md)) {
+            Row(Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md)) {
                 Button(onClick = actions.export) { Text(stringResource(R.string.export_save)) }
             }
         }
@@ -194,6 +194,7 @@ internal fun MessageSections(@StringRes headersTitle: Int, @StringRes bodyTitle:
                     if (index > 0) RowDivider()
                     Column(
                         modifier = Modifier
+                            .testTag(ROW_ITEM_TAG)
                             .fillMaxWidth()
                             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
                     ) {
@@ -296,7 +297,7 @@ private fun BodyContent(body: BodyText, mode: BodyMode) {
                 Column {
                     pairs.forEachIndexed { index, (name, value) ->
                         if (index > 0) RowDivider()
-                        Column(Modifier.fillMaxWidth().padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs)) {
+                        Column(Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs)) {
                             Text(name, style = MaterialTheme.typography.labelMedium, color = LocalBrandPalette.current.text2)
                             Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = BrandType.mono)
                         }

@@ -195,7 +195,7 @@ private fun TrafficSection(traffic: Traffic?) {
                 modifier = Modifier.padding(BrandSpacing.md),
             )
         } else {
-            Row(modifier = Modifier.padding(BrandSpacing.md)) {
+            Row(modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md)) {
                 TrafficFigure(stringResource(R.string.home_upload), traffic.uploadRate, traffic.uploadTotal, Modifier.weight(1f))
                 TrafficFigure(
                     stringResource(R.string.home_download),
@@ -276,6 +276,7 @@ private fun ConnectionsSection(connections: List<ConnectionSnapshot>, actions: H
 private fun ConnectionRow(connection: ConnectionSnapshot, onClose: () -> Unit) {
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
             .padding(start = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),

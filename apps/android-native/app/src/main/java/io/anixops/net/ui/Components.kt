@@ -67,12 +67,22 @@ internal val ContentMaxWidth = 640.dp
 val RowMinHeight = 48.dp
 
 /**
- * Test tags the density checks count (DensityTest, docs/ui-ux.md N25-N27): a page's content column, each [Section] and
- * each row in one, and the list of things the user adds with its items. They change no layout.
+ * Test tags the density checks count (DensityTest, docs/ui-ux.md N25-N27): a page's content column, each [Section]'s
+ * card and each row in one, and the list of things the user adds with its items. They change no layout.
+ *
+ * The screenshot geometry gate (LayoutDump, docs/ui-ux.md second layer) reads the same tags to find what is on the
+ * picture, by their prefix: `section` (the rounded card, not its title), `row` (one line of a card), `icon`,
+ * `badge`, `separator`, `switch` and `radio` (the control itself, not the row that toggles it). A row that is
+ * not counted by the density checks carries [ROW_ITEM_TAG] instead of [ROW_TAG].
  */
 internal const val PAGE_CONTENT_TAG = "page-content"
 internal const val SECTION_TAG = "section"
 internal const val ROW_TAG = "row"
+internal const val ROW_ITEM_TAG = "row-item"
+internal const val ICON_TAG = "icon"
+internal const val SEPARATOR_TAG = "separator"
+internal const val SWITCH_TAG = "switch"
+internal const val RADIO_TAG = "radio"
 internal const val USER_LIST_TAG = "user-list"
 internal const val USER_ITEM_TAG = "user-item"
 
@@ -123,7 +133,7 @@ fun Section(
     action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier = modifier.testTag(SECTION_TAG), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
         if (title != null || action != null) {
             Row(
                 modifier = Modifier
@@ -144,7 +154,7 @@ fun Section(
             shape = MaterialTheme.shapes.medium,
             color = LocalBrandPalette.current.surface,
             contentColor = LocalBrandPalette.current.text,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag(SECTION_TAG),
         ) {
             Column(content = content)
         }
@@ -189,7 +199,7 @@ fun InfoRow(
 fun RowDivider() {
     HorizontalDivider(
         color = LocalBrandPalette.current.border,
-        modifier = Modifier.padding(start = BrandSpacing.md),
+        modifier = Modifier.padding(start = BrandSpacing.md).testTag(SEPARATOR_TAG),
     )
 }
 
@@ -210,7 +220,7 @@ fun SwitchRow(label: String, hint: String?, checked: Boolean, enabled: Boolean, 
             Text(label, style = MaterialTheme.typography.bodyLarge)
             if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.testTag(SWITCH_TAG))
     }
 }
 
@@ -242,7 +252,7 @@ fun <T> FoldedList(
     }
     if (foldable) {
         RowDivider()
-        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth().testTag(ROW_ITEM_TAG)) {
             Text(if (expanded) stringResource(R.string.plugins_show_less) else showAll(items.size))
         }
     }

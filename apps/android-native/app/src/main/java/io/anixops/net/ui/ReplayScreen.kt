@@ -44,7 +44,7 @@ fun ReplayScreen(draft: ReplayDraft, actions: RequestsActions, modifier: Modifie
         Column {
             Section(title = null) {
                 Column(
-                    modifier = Modifier.padding(BrandSpacing.md),
+                    modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs), verticalAlignment = Alignment.Top) {

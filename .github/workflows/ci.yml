@@ -957,6 +957,33 @@ jobs:
             exit 1
           fi
 
+      # The second layer of docs/ui-ux.md: the screenshot test wrote the page's Compose semantics tree next to each
+      # picture's name (app/build/layout-dumps/<name>.layout.json, LayoutDump.kt); ui_geometry.py measures
+      # alignment.md G1-G11 on the committed picture and its layout. The two are copied into one folder, so a picture
+      # without a layout (or the other way round) fails. Blocks the job; the steps below still run when it fails.
+      - name: Screenshot geometry (alignment.md G1–G11)
+        id: geometry
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/apt-install.sh python3-pil
+          python3 .github/scripts/ui_geometry.py --self-test
+          shots="${RUNNER_TEMP}/android-native-geometry-input"
+          mkdir -p "${shots}"
+          cp apps/android-native/app/src/test/screenshots/*.png "${shots}/"
+          cp apps/android-native/app/build/layout-dumps/*.layout.json "${shots}/"
+          python3 .github/scripts/ui_geometry.py "${shots}" --out "${RUNNER_TEMP}/android-native-geometry"
+
+      - name: Upload geometry report
+        if: ${{ always() && steps.geometry.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-native-geometry-${{ github.sha }}
+          path: ${{ runner.temp }}/android-native-geometry
+          if-no-files-found: warn
+          retention-days: 3
+
       - name: Upload the screenshots
         if: ${{ failure() && steps.screenshots.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -966,7 +993,7 @@ jobs:
           retention-days: 3
 
       - name: Upload the lint and test reports
-        if: ${{ failure() && steps.screenshots.outcome != 'failure' }}
+        if: ${{ failure() && steps.screenshots.outcome != 'failure' && steps.geometry.outcome != 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-native-reports-${{ github.sha }}

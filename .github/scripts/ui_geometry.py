@@ -14,7 +14,9 @@ The layout file lists the widgets that are on the picture, all in picture pixels
                 "frame": [x, y, w, h], "fontPx": 26.0, "baselinePx": 431.0, "monospace": false}]}
 
 `role` is one of page-content, section, row, text, icon, switch, checkbox, radio, button, badge, separator, other.
-`fontPx` and `baselinePx` are written for text where the platform knows them. `form` is true for a page that is a
+`fontPx` and `baselinePx` (the last line's baseline) are written for text where the platform knows them; a
+platform that also writes `firstBaselinePx` (Android) has G8 compare that, as a wrapped value lines up with its key
+on the first line. `form` is true for a page that is a
 form sent with a button (a dialog or sheet); the screenshot run declares it, it is not an exception list.
 
 The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, that is `scale` picture pixels:
@@ -67,8 +69,10 @@ grouped form itself, the form's inset is the gutter:
   windows  24 pt   layout.md, desktop
   macos    24 pt   layout.md, desktop
 
-Only linux has a layout dump yet; the other platforms use the layout.md value until their dump documents the
-inset their native form draws (a change here and in this docstring).
+Linux and Android have a layout dump (Android: apps/android-native/app/src/test/java/io/anixops/net/ui/LayoutDump.kt,
+from the Compose semantics tree; its cards are Compose surfaces drawn at the page's gutter, so layout.md's 16 pt
+holds); the other platforms use the layout.md value until their dump documents the inset their native form draws
+(a change here and in this docstring).
 
 Every violation is a GitHub `::error title=G<n>::<page> <node> measured=<v> tolerance=<t>` line, and
 `geometry-report.json` in the output directory lists the pages and violations. There is no allow list and no
@@ -137,6 +141,7 @@ class Node:
     frame: tuple[float, float, float, float]
     font_px: float | None = None
     baseline_px: float | None = None
+    first_baseline_px: float | None = None
     monospace: bool = False
     chrome: bool = False
 
@@ -224,7 +229,7 @@ def load_page(picture: Path, layout: Path) -> Page:
             nodes.append(Node(
                 id=raw["id"], parent=raw.get("parent"), role=raw["role"], name=raw.get("name") or "",
                 label=raw.get("label") or "", frame=(x, y, w, h), font_px=raw.get("fontPx"),
-                baseline_px=raw.get("baselinePx"), monospace=bool(raw.get("monospace", False)),
+                baseline_px=raw.get("baselinePx"), first_baseline_px=raw.get("firstBaselinePx"), monospace=bool(raw.get("monospace", False)),
                 chrome=bool(raw.get("chrome", False)),
             ))
         size = (int(data["size"][0]), int(data["size"][1]))
@@ -705,7 +710,10 @@ class Checker:
                           f'baseline {key_line:.1f}px "{key.label}" vs {value_line:.1f}px "{value.label}"')
 
     def baseline(self, text: Node) -> float | None:
-        """The text's baseline: the platform's, or the bottom of the ink without descenders."""
+        """The text's baseline: the platform's (the first line's when it gives both: a key and a value that wrap
+        line up on their first lines), or the bottom of the ink without descenders."""
+        if text.first_baseline_px is not None:
+            return text.first_baseline_px
         if text.baseline_px is not None:
             return text.baseline_px
         ink = ink_extent(self.page, [text], self.tree.row[text.id])
@@ -803,7 +811,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     Every option breaks one thing: margin (px between the picture's edge and the section), radius (corner, px),
     heights (row heights), ink_dy (offset of the text from a centred position, per row), top_pad, gap_x
     (start of each separator), separator_nodes (False: the separators are only in the pixels), font_right,
-    base_right, icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
+    base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
     (in the first row), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
     highlighted) and dump_dy (the layout is this many px lower than the picture)."""
     scale = 2.0
@@ -850,6 +858,8 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             draw.rectangle((x, top, x + w - 1, top + text_h - 1), fill=ink)
             nodes.append({"id": f"{rid}{side}", "parent": rid, "role": "text", "name": side, "label": side,
                           "frame": [x, top, w, text_h], "fontPx": font, "baselinePx": top + text_h + base})
+            if "first_baseline_right" in options:
+                nodes[-1]["firstBaselinePx"] = top + text_h + (options["first_baseline_right"] if side == "value" else 0)
         if index == 0 and "icon_dy" in options:
             cy = top + text_h / 2 + options["icon_dy"]
             draw.rectangle((300, cy - 20, 339, cy + 19), fill=(0, 100, 220))
@@ -872,8 +882,9 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
                               "label": "", "frame": [x0, boundary - 1, width - margin - 32 - x0, 2]})
     for node in nodes:
         node["frame"][1] += options.get("dump_dy", 0)
-        if "baselinePx" in node:
-            node["baselinePx"] += options.get("dump_dy", 0)
+        for field_name in ("baselinePx", "firstBaselinePx"):
+            if field_name in node:
+                node[field_name] += options.get("dump_dy", 0)
     if options.get("chrome"):
         # The navigation sidebar: a section that is window chrome, not page content.
         nodes.pop(0)
@@ -932,6 +943,8 @@ def self_test() -> int:
     # G8
     expect("G8 value in another size", rules(font_right=36.0), {"G8"})
     expect("G8 value on another baseline", rules(base_right=8), {"G8"})
+    expect("G8 compares the first lines when they are given", rules(first_baseline_right=8), {"G8"})
+    expect("G8 a wrapped value on the key's first line", rules(base_right=1, first_baseline_right=0), set())
     # G9
     expect("G9 icon centred", rules(icon_dy=0), set())
     expect("G9 icon low", rules(icon_dy=10), {"G9"})

@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
@@ -60,7 +61,7 @@ fun SessionsScreen(capture: CaptureStatus?, page: SessionsPage, actions: Request
     Page(stringResource(R.string.sessions), modifier, actions.closeSessions) {
         Section(stringResource(R.string.sessions_save)) {
             Column(
-                modifier = Modifier.padding(BrandSpacing.md),
+                modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
             ) {
                 Text(
@@ -148,6 +149,7 @@ private fun SessionHint(text: String, color: Color = LocalBrandPalette.current.t
 private fun SessionRow(session: CaptureSession, locale: Locale, enabled: Boolean, onLoad: () -> Unit, onDelete: () -> Unit) {
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
             .padding(start = BrandSpacing.md, end = BrandSpacing.xs, top = BrandSpacing.sm, bottom = BrandSpacing.sm),

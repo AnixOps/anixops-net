@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,7 +74,7 @@ internal fun DataListsSection(
             }
             if (lacking.isNotEmpty() || sources.isNotEmpty()) RowDivider()
             Column(
-                modifier = Modifier.padding(BrandSpacing.md),
+                modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
             ) {
                 Field(name, { name = it }, stringResource(R.string.rules_data_name), "US, AS13335")
@@ -116,7 +117,7 @@ internal fun RuleTestSection(
     Column {
         Section(stringResource(R.string.rules_test)) {
             Column(
-                modifier = Modifier.padding(BrandSpacing.md),
+                modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
             ) {
                 Field(host, { host = it }, stringResource(R.string.rules_test_host), "example.com", KeyboardType.Uri)
@@ -221,6 +222,7 @@ private fun ToolRow(label: String, hint: String?, warning: Boolean = false, trai
     val palette = LocalBrandPalette.current
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),

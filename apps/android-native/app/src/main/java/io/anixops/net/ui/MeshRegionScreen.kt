@@ -95,6 +95,7 @@ fun MeshRegionScreen(
                     if (index > 0) RowDivider()
                     Row(
                         Modifier
+                            .testTag(ROW_ITEM_TAG)
                             .fillMaxWidth()
                             .clickable { target = option.code }
                             .semantics { role = Role.RadioButton }
@@ -103,7 +104,7 @@ fun MeshRegionScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
                     ) {
-                        RadioButton(selected = option.code == target, onClick = null)
+                        RadioButton(selected = option.code == target, onClick = null, modifier = Modifier.testTag(RADIO_TAG))
                         Text(regionLabel(option.name.ifEmpty { option.code }), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         option.latencyMs?.let {
                             Text(stringResource(R.string.mesh_latency_ms, it.toString()), style = MaterialTheme.typography.bodySmall, color = palette.text2)

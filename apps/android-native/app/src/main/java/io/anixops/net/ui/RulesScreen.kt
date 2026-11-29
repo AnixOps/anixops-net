@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -172,7 +173,7 @@ private fun MyRulesSection(saved: MyRules, enabled: Boolean, onSave: (String) ->
                 )
             },
         ) {
-            Editor(draft, { draft = it }, title, RulesPlaceholder, Modifier.padding(BrandSpacing.md))
+            Editor(draft, { draft = it }, title, RulesPlaceholder, Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md))
             SaveRow(changed, enabled, onRevert = { draft = saved.text }, onSave = { onSave(draft) })
         }
         if (hasProcessRules(saved.text)) ProcessRulesWarning()
@@ -224,6 +225,7 @@ private fun GroupRow(group: NativeGroup, enabled: Boolean, onSelect: (String) ->
     Box {
         Row(
             modifier = Modifier
+                .testTag(ROW_ITEM_TAG)
                 .fillMaxWidth()
                 .then(if (selector && enabled) Modifier.clickable(role = Role.DropdownList) { open = true } else Modifier)
                 .heightIn(min = RowMinHeight)
@@ -281,6 +283,7 @@ private fun RuleSetsSection(sets: List<RuleSetStatus>, enabled: Boolean, onUpdat
                 if (index > 0) RowDivider()
                 Column(
                     modifier = Modifier
+                        .testTag(ROW_ITEM_TAG)
                         .fillMaxWidth()
                         .heightIn(min = RowMinHeight)
                         .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
@@ -317,6 +320,7 @@ private fun RoutingWarningsSection(warnings: List<String>) {
                 val (kind, detail) = texts.routingWarning(warning)
                 Column(
                     modifier = Modifier
+                        .testTag(ROW_ITEM_TAG)
                         .fillMaxWidth()
                         .heightIn(min = RowMinHeight)
                         .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
@@ -393,7 +397,7 @@ private fun CustomDnsSection(saved: DnsText, enabled: Boolean, onSave: (DnsText)
     Column {
         Section(stringResource(R.string.dns_custom)) {
             Column(
-                modifier = Modifier.padding(BrandSpacing.md),
+                modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(BrandSpacing.md),
             ) {
                 LabelledEditor(R.string.dns_servers, R.string.dns_servers_hint, servers, { servers = it }, ServersPlaceholder)
@@ -454,6 +458,7 @@ private const val EditorLines = 4
 private fun SaveRow(changed: Boolean, enabled: Boolean, onRevert: () -> Unit, onSave: () -> Unit) {
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .padding(start = BrandSpacing.md, end = BrandSpacing.md, bottom = BrandSpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs, Alignment.End),
@@ -469,6 +474,7 @@ internal fun ChoiceRow(label: String, hint: String, selected: Boolean, enabled: 
     val palette = LocalBrandPalette.current
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = RowMinHeight)
@@ -480,6 +486,8 @@ internal fun ChoiceRow(label: String, hint: String, selected: Boolean, enabled: 
             Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = palette.text2)
         }
-        if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = palette.primary)
+        if (selected) {
+            Icon(Icons.Filled.Check, contentDescription = null, tint = palette.primary, modifier = Modifier.testTag(ICON_TAG))
+        }
     }
 }

@@ -310,7 +310,7 @@ private fun WifiRulesSection(
             }
             if (settings.wifi.isNotEmpty()) RowDivider()
             Column(
-                modifier = Modifier.padding(BrandSpacing.md),
+                modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
             ) {
                 OutlinedTextField(

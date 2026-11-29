@@ -327,6 +327,7 @@ private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions
     Section(null) {
         Row(
             modifier = Modifier
+                .testTag(ROW_ITEM_TAG)
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
@@ -345,6 +346,7 @@ private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions
             RowDivider()
             Row(
                 modifier = Modifier
+                    .testTag(ROW_ITEM_TAG)
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
@@ -403,6 +405,7 @@ private fun RegionRows(panel: MeshRegionPanel, busy: Boolean, actions: MeshActio
     if (text == null && !canRequest && !panel.canWithdraw) return
     Column(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
@@ -581,6 +584,7 @@ private fun SummaryRow(name: String, summary: MeshRegionSummary) {
     ).joinToString(" · ")
     Column(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
@@ -613,6 +617,7 @@ private fun SummarySubnetLine(subnet: MeshSubnetRow) {
     val palette = LocalBrandPalette.current
     Row(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -649,6 +654,7 @@ private fun MemberRow(page: MeshPage, row: MeshMemberRow, expanded: Boolean, tog
     var all by remember(row.id) { mutableStateOf(false) }
     Column(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .clickable(onClick = toggle)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
@@ -781,6 +787,7 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
     val expandable = row.kind == "host_group" && row.vms.isNotEmpty()
     Column(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .then(if (expandable) Modifier.clickable { open = !open } else Modifier)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
@@ -863,7 +870,7 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
 private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPath: () -> Unit) {
     val paths = page.paths
     Section(stringResource(R.string.mesh_default_routing)) {
-        Column(Modifier.padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm)) {
+        Column(Modifier.testTag(ROW_ITEM_TAG).padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm)) {
             Text(stringResource(R.string.mesh_policy), style = MaterialTheme.typography.bodyLarge)
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
@@ -939,6 +946,7 @@ private fun LinkRow(link: MeshLink) {
     link.loss?.let { parts += stringResource(R.string.mesh_loss, Math.round(it * 100).toString()) }
     Column(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
@@ -976,6 +984,7 @@ private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, remove: () -> 
     }
     Column(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),

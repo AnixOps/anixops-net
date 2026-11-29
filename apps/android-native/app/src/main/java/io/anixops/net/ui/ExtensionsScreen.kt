@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -284,6 +285,7 @@ private fun DecryptionSection(
             // The steps are long: the button goes under them rather than squeezing them.
             Column(
                 modifier = Modifier
+                    .testTag(ROW_ITEM_TAG)
                     .fillMaxWidth()
                     .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
@@ -334,7 +336,7 @@ private fun HostsSection(state: ExtensionsState, enabled: Boolean, actions: Exte
                 if (count == 0) "" else " · " + pluralStringResource(R.plurals.decrypt_host_count, count, count),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
+                modifier = Modifier.testTag(ROW_ITEM_TAG).padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
             ) {
@@ -351,7 +353,8 @@ private fun HostsSection(state: ExtensionsState, enabled: Boolean, actions: Exte
             KindChoice(
                 exclude = exclude,
                 onChange = { exclude = it },
-                modifier = Modifier.padding(start = BrandSpacing.md, end = BrandSpacing.md, bottom = BrandSpacing.sm),
+                modifier = Modifier.testTag(ROW_ITEM_TAG)
+                    .padding(start = BrandSpacing.md, end = BrandSpacing.md, bottom = BrandSpacing.sm),
             )
             FoldedList(state.domains.filter { !it.exclude } + state.domains.filter { it.exclude }, leadingDivider = true) { domain ->
                 DomainRow(
@@ -375,6 +378,7 @@ private fun HostsSection(state: ExtensionsState, enabled: Boolean, actions: Exte
                     if (index > 0) RowDivider()
                     Row(
                         modifier = Modifier
+                            .testTag(ROW_ITEM_TAG)
                             .fillMaxWidth()
                             .heightIn(min = RowMinHeight)
                             .padding(start = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
@@ -446,6 +450,7 @@ private fun DomainRow(
     val palette = LocalBrandPalette.current
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
             .padding(start = BrandSpacing.md),
@@ -583,7 +588,7 @@ private fun PluginsSection(
         ) {
             if (state.loaded && plugins.isEmpty()) {
                 Column(
-                    modifier = Modifier.padding(BrandSpacing.md),
+                    modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
                 ) {
                     Text(stringResource(R.string.plugins_empty), style = MaterialTheme.typography.titleMedium)
@@ -620,6 +625,7 @@ private fun PluginLine(
     val palette = LocalBrandPalette.current
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
             .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
