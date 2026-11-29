@@ -28,7 +28,7 @@ macOS 上 SwiftUI 的 Toggle 默认是复选框，即时生效的开关一律用
 
 macOS 上设置类页面（带开关、键值行的页面）用分组表单样式（`Form` + `.formStyle(.grouped)`），分割线、行高和分区间距统一；不要把开关行和键值行混在 `List` 里。
 
-macOS 的设置是独立窗口，不在主窗口侧栏里（AnixOps Design `guidelines/macos-structure.md` X6、X4）：`Settings { MacSettingsView() }` 场景，`⌘,` 和应用菜单的“设置…”用系统默认行为打开，命令面板的“设置…”和其他入口一律用 `@Environment(\.openSettings)`，不再有“前往设置页”的状态。窗口顶部是图标加文字的标签栏，宽度固定 620 pt、高度跟内容走，每个标签一个 `.formStyle(.grouped)` 的 `Form`；多选一用弹出按钮（`Picker` 的 `.menu` 样式），不用分段控件；开关用原生 `Toggle` 的 `.switch` 样式，不加 tint。原来的二级页（通知、隐私、高级）现在是标签，不再推页面；需要二级编辑的（Wi‑Fi 规则）用 sheet。
+macOS 的设置是独立窗口，不在主窗口侧栏里（AnixOps Design `guidelines/macos-structure.md` X6）：`Settings { MacSettingsView() }` 场景，`⌘,` 和应用菜单的“设置…”用系统默认行为打开，命令面板的“设置…”和其他入口一律用 `@Environment(\.openSettings)`，不再有“前往设置页”的状态。窗口顶部是图标加文字的标签栏，宽度固定 620 pt、高度跟内容走，每个标签一个 `.formStyle(.grouped)` 的 `Form`；多选一用弹出按钮（`Picker` 的 `.menu` 样式），不用分段控件；开关用原生 `Toggle` 的 `.switch` 样式，不加 tint。原来的二级页（通知、隐私、高级）现在是标签，不再推页面；需要二级编辑的（Wi‑Fi 规则）用 sheet。
 
 | 标签 | 内容 |
 |---|---|
@@ -266,6 +266,7 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U10 系统控件 | 自定义 `ToggleStyle`、`Toggle` 上的 `.tint(`、`SwitchDefaults.colors(`、XAML ToggleSwitch / CheckBox / RadioButton / Slider 设置 Template、Foreground、Background、BorderBrush、GTK CSS 里 switch / check / radio / scale 带颜色、背景或边框（G2） | 删掉样式，用系统控件和系统强调色 |
 | U11 文字样式 | Swift `.system(size:`、`Font.custom(`；Compose `N.sp`、`fontSize =`、`FontFamily(`；XAML 和 C# 字面量 `FontSize`、`FontFamily`；GTK CSS `font-size`、`font-family`（G10） | 平台文字样式和字阶令牌：`BrandFont.*`、`BrandType`、XAML `BrandType*Size`、等宽字体 `BrandMonoFontFamily`；令牌文件本身按路径排除 |
 | U12 图标尺寸 | XAML `FontIcon` / `SymbolIcon` 字面量的 `FontSize`、`Width`、`Height`（G9） | 取旁边文字所用字阶的 `BrandType*Size` 资源 |
+| U13 macOS 设置窗口 | macOS 应用里没有 `Settings {` 场景；`MacSettingsView.swift` 里有 `.pickerStyle(.segmented)` 或数字的 `.frame(maxWidth:)`（macos-structure X2、X6） | 设置做成独立的 `Settings {}` 窗口；多选一用 `.pickerStyle(.menu)`；窗口定宽，内容撑满，不加宽度封顶 |
 
 U9 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
@@ -372,7 +373,7 @@ G6、G9 让内容在行内垂直居中（文字块和图标取同一个中心）
 
 ## 规则覆盖与自查
 
-anixops-design 的 198 条编号规则（`third_party/anixops-design/guidelines/rules.json`，由 `sync_design.py` 引入并在 CI 里校验哈希）加上本页和 `mesh-ui.md` 里带 id 的要求，都登记在 `docs/ui-rules.json`。每条规则必有归宿，不允许「没人管」：
+anixops-design 的 210 条编号规则（`third_party/anixops-design/guidelines/rules.json`，由 `sync_design.py` 引入并在 CI 里校验哈希）加上本页和 `mesh-ui.md` 里带 id 的要求，都登记在 `docs/ui-rules.json`。每条规则必有归宿，不允许「没人管」：
 
 1. **自动检查**（`checks`）：上面各层中真实存在并阻断 CI 的检查，例如 `ui_lint:U3`、`apple_strings`、`android:DensityTest`、`linux:a11y`。检查 id 登记在 `ui_rules.py` 的 `CHECKS`，每个 id 指向实现它的文件，文件不存在即失败。
 2. **PR 自查**（`selfcheck`）：自动检查没覆盖的部分写成一个中文问题。改到界面代码的 PR，描述里的 `## 界面自查` 一节必须为每个自查规则写一行 `- <ID> 符合` 或 `- <ID> 不涉及`，缺一条或有「不符合」CI 即失败（独立工作流 `ui-selfcheck.yml`：描述被编辑时也会重新检查，运行时从 API 读取当前描述；规则登记检查是 CI 里独立的 `ui-rules` 任务，列入 CI summary）。清单由 `python3 .github/scripts/ui_rules.py --selfcheck-template` 生成，PR 模板里有说明。

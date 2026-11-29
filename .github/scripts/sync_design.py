@@ -33,7 +33,7 @@ FILES = {
     "LICENSE": "LICENSE",
     "LICENSE-BRAND.md": "LICENSE-BRAND.md",
     "tokens.json": "tokens/tokens.json",
-    # The stable-id rule ledger (198 rules): docs/ui-rules.json must cover every id (.github/scripts/ui_rules.py).
+    # The stable-id rule ledger (210 rules): docs/ui-rules.json must cover every id (.github/scripts/ui_rules.py).
     RULES: "guidelines/rules.json",
     # The AnixOps Net product icon (brand.md 2.6): the app icon on every platform.
     "brand/products/net/icon-256.png": "brand/assets/products/net/icon-256.png",

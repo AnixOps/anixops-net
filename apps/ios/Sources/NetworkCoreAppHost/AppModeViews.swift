@@ -143,7 +143,7 @@ struct AppModeSection: View {
                     Text(mode.title).tag(mode)
                 }
             }
-            // iOS: an instant choice of a few is a segmented control; macOS: a pop-up button (macos-structure.md X4).
+            // iOS: an instant choice of a few is a segmented control; macOS: a pop-up button (macos-structure.md X6).
             #if os(macOS)
             .pickerStyle(.menu)
             #else
