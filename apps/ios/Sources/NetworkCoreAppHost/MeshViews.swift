@@ -497,7 +497,9 @@ struct MeshPage: View {
         }
         if !notices.isEmpty {
             Section {
-                ForEach(Array(notices.enumerated()), id: \.offset) { _, notice in
+                // Ids of their own: offsets would repeat the members' and subnets' in the other sections, and the
+                // Mac's list then draws a notice in place of a row there.
+                ForEach(Array(notices.enumerated()), id: \.element.id) { _, notice in
                     MeshNoticeRow(text: MeshText.notice(notice), detail: MeshText.noticeDetail(notice), dismiss: nil)
                 }
             }
@@ -542,7 +544,7 @@ struct MeshPage: View {
                                 .listRowBackground(brand.surface)
                         }
                     }
-                    ForEach(Array(group.objects("rows").enumerated()), id: \.offset) { _, row in
+                    ForEach(Array(group.objects("rows").enumerated()), id: \.element.id) { _, row in
                         MeshMemberRow(row: row) { id in
                             detail = id
                         }
@@ -642,7 +644,7 @@ struct MeshPage: View {
                     .foregroundStyle(brand.text2)
                     .listRowBackground(brand.surface)
             }
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+            ForEach(Array(rows.enumerated()), id: \.element.id) { _, row in
                 MeshSubnetRow(row: row, tunnel: tunnel, model: model)
                     .listRowBackground(brand.surface)
             }
@@ -1266,8 +1268,9 @@ struct MeshSubnetRow: View {
         if let region = row.string("regionName") {
             parts.append(MeshText.region(region))
         }
+        // A path of one hop is the advertiser already named.
         let path = row.strings("path")
-        if !path.isEmpty {
+        if path.count > 1 {
             parts.append(path.joined(separator: " → "))
         }
         if row.string("state") == "unreachable" {

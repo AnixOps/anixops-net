@@ -6,6 +6,11 @@ import Observation
 struct MeshObject {
     let raw: [String: Any]
 
+    /// A list id for a row of the shared answers: a notice's `key`, a member's `id`, a subnet's `cidr`.
+    var id: String {
+        string("key") ?? string("id") ?? string("cidr") ?? ""
+    }
+
     init(_ value: Any?) {
         raw = value as? [String: Any] ?? [:]
     }
