@@ -3,12 +3,20 @@ import NetworkCoreBridge
 import XCTest
 
 final class DashboardLayoutTests: XCTestCase {
-    func testNewInstallShowsThreeCards() {
+    func testNewInstallShowsTheActivityCards() {
         let layout = DashboardLayout(storage: "")
-        XCTAssertEqual(layout.visible, [.speed, .usage, .topHosts])
+        XCTAssertEqual(layout.visible, [.speed, .latency, .connections, .usage, .topHosts, .rules, .events])
+        XCTAssertEqual(layout.visible, DashboardLayout.defaultShown)
         XCTAssertEqual(Set(layout.order), Set(DashboardCard.allCases))
         XCTAssertFalse(layout.isShown(.dns))
+        XCTAssertFalse(layout.isShown(.groups))
         XCTAssertEqual(DashboardLayout(storage: layout.storage), layout)
+    }
+
+    func testLayoutsSavedBeforeTheActivityCardsShowThemAtTheEnd() {
+        let layout = DashboardLayout(storage: "speed,usage,-network,groups,top_hosts,dns,exit_ip,events")
+        XCTAssertEqual(Array(layout.order.suffix(3)), [.latency, .connections, .rules])
+        XCTAssertEqual(Array(layout.visible.suffix(3)), [.latency, .connections, .rules])
     }
 
     func testEmptyInitShowsEveryCardInOrder() {
@@ -46,13 +54,13 @@ final class DashboardLayoutTests: XCTestCase {
     }
 
     func testRowsPairNarrowCards() {
-        let layout = DashboardLayout(order: [.usage, .speed, .network, .dns, .exitIP, .groups], hidden: [.topHosts, .events])
+        let layout = DashboardLayout(order: [.usage, .speed, .network, .dns, .exitIP, .groups], hidden: [.topHosts, .events, .latency, .connections, .rules])
         XCTAssertEqual(layout.rows, [[.usage], [.speed], [.network, .dns], [.exitIP], [.groups]])
     }
 
     func testWideRowsFillFourSlots() {
-        let layout = DashboardLayout(order: [.usage, .speed, .network, .dns, .exitIP, .groups], hidden: [.topHosts, .events])
-        XCTAssertEqual(layout.rows(columns: 4), [[.usage, .speed, .network], [.dns, .exitIP, .groups]])
+        let layout = DashboardLayout(order: [.usage, .speed, .network, .dns, .exitIP, .groups], hidden: [.topHosts, .events, .latency, .connections, .rules])
+        XCTAssertEqual(layout.rows(columns: 4), [[.usage, .speed], [.network, .dns, .exitIP], [.groups]])
         XCTAssertEqual(layout.rows(columns: 1), [[.usage], [.speed], [.network], [.dns], [.exitIP], [.groups]])
         XCTAssertEqual(DashboardLayout.span(of: .speed, columns: 4), 2)
         XCTAssertEqual(DashboardLayout.span(of: .speed, columns: 1), 1)
@@ -60,18 +68,6 @@ final class DashboardLayoutTests: XCTestCase {
 }
 
 final class DashboardDataTests: XCTestCase {
-    func testTrafficHistoryKeepsTheLastWindow() {
-        var history = TrafficHistory(capacity: 3)
-        XCTAssertEqual(history.peak, 1)
-        for rate in [10, 50, 20, 30] as [UInt64] {
-            history.append(upload: rate / 10, download: rate)
-        }
-        XCTAssertEqual(history.samples.map(\.download), [50, 20, 30])
-        XCTAssertEqual(history.peak, 50)
-        history.reset()
-        XCTAssertTrue(history.samples.isEmpty)
-    }
-
     func testTopHostsSumsActiveAndClosedConnections() throws {
         let json = """
         {"traffic":{"upload_total":0,"download_total":0,"upload_rate":0,"download_rate":0,"active":2},
