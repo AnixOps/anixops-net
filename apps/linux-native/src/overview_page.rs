@@ -48,12 +48,51 @@ fn row(title: &str) -> adw::ActionRow {
     row
 }
 
-/// A number at the right end of a row.
+/// A number at the right end of a row, on the baseline of the row's title.
 fn value(row: &adw::ActionRow) -> gtk::Label {
     let label = gtk::Label::new(None);
     label.add_css_class("numeric");
     row.add_suffix(&label);
+    on_baseline(row, &label);
     label
+}
+
+/// Puts the title of the row and its value on one baseline. Both are centred in the row by default, and a title
+/// in another font (the fallback of a Chinese title) has another baseline than the value next to it. The value,
+/// the box it sits in, the title and the box of the title and the subtitle align on the baseline instead, and
+/// the title box takes the baseline of its first line.
+fn on_baseline(row: &adw::ActionRow, value: &gtk::Label) {
+    value.set_valign(gtk::Align::Baseline);
+    if let Some(suffixes) = value.parent() {
+        suffixes.set_valign(gtk::Align::Baseline);
+    }
+    let Some(title) = title_of(row.upcast_ref()) else {
+        return;
+    };
+    title.set_valign(gtk::Align::Baseline);
+    if let Some(titles) = title.parent() {
+        titles.set_valign(gtk::Align::Baseline);
+        if let Some(titles) = titles.downcast_ref::<gtk::Box>() {
+            titles.set_baseline_child(0);
+        }
+    }
+}
+
+/// The label that shows the row's title: the one with the `title` class inside the row.
+fn title_of(widget: &gtk::Widget) -> Option<gtk::Label> {
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(label) = current.downcast_ref::<gtk::Label>() {
+            if label.has_css_class("title") {
+                return Some(label.clone());
+            }
+        }
+        if let Some(found) = title_of(&current) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
 }
 
 impl OverviewPage {

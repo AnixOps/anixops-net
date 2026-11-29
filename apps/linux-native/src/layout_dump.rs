@@ -2,10 +2,11 @@
 //! are on the picture with their frames in picture pixels. `.github/scripts/ui_geometry.py` reads both and
 //! checks the alignment rules of AnixOps Design (`guidelines/alignment.md`, G1-G11).
 //!
-//! Only widgets that are mapped and have a size are written; the sidebar is not (it is not a page). A widget
+//! Only widgets that are mapped and have a size are written; A widget
 //! becomes a node when it has a role: switch, checkbox, radio, button, badge, text, icon, separator, row,
 //! section (a boxed list, or a list view of rows) and page-content (what a page's scroller shows). Texts carry
-//! the font size and the baseline from their Pango layout.
+//! the font size and the baseline from their Pango layout. The navigation sidebar is written too: its list is a
+//! section with `"chrome": true` (window chrome, which G3 and G4 do not measure) and its items are rows.
 
 use std::path::Path;
 
@@ -78,8 +79,7 @@ struct Dump<'a> {
 
 impl Dump<'_> {
     fn walk(&mut self, widget: &gtk::Widget, parent: Option<&str>) {
-        // Not on the picture, or the sidebar, which is the way to the pages and not a page.
-        if !widget.is_mapped() || widget.has_css_class("navigation-sidebar") {
+        if !widget.is_mapped() {
             return;
         }
         let mut here = parent.map(str::to_owned);
@@ -121,6 +121,10 @@ impl Dump<'_> {
             "label": label_of(widget),
             "frame": frame,
         });
+        // The sidebar is the way to the pages and not a page: its section is chrome.
+        if role == "section" && widget.has_css_class("navigation-sidebar") {
+            node["chrome"] = json!(true);
+        }
         if let Some(label) = widget.downcast_ref::<gtk::Label>() {
             let (font_px, monospace) = self.font(label);
             if let Some(font_px) = font_px {
@@ -200,7 +204,9 @@ fn role_of(widget: &gtk::Widget) -> Option<&'static str> {
     }
     // The rounded card of a group is its list box; a list view of rows is the same thing, drawn or not.
     if widget.is::<gtk::ListBox>()
-        && (widget.has_css_class("boxed-list") || widget.has_css_class("boxed-list-separate"))
+        && (widget.has_css_class("boxed-list")
+            || widget.has_css_class("boxed-list-separate")
+            || widget.has_css_class("navigation-sidebar"))
     {
         return Some("section");
     }

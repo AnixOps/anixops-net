@@ -25,19 +25,31 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
                       section's inside), or a section as wide as the picture (a full-width band)
   G5  separators      the separators of one section start or end at different places. Separator nodes are used
                       when there are any; otherwise the section is scanned for lines of 1-2 pt that run across it
-  G6  row centring    in a row the ink of the text has a different space above and below, or rows of one section
-                      with the same kind of children (same role sequence) have different heights
-  G7  section padding the space from the top of the section to the first row's text, from the last row's text to
-                      the bottom, and half the space between the text of two rows, are not equal; or the space on
-                      the left and on the right of the rows' content is not equal
+  G6  row centring    the vertical centre of a row's text block is not the row's vertical centre (equal space
+                      above and below), or rows of one section with the same kind of children (same role
+                      sequence) have different heights
+  G7  section padding the first row's text block starts at another distance from the section's top than a
+                      row's text block from its own row's top (median over the section's rows), the last row's
+                      text block ends at another distance from the section's bottom than a row's from its
+                      own row's bottom; or the leading and trailing insets of the rows' content differ
   G8  key-value row   a row with exactly one text on the left and one on the right: different font size or a
                       different baseline
   G9  icon centre     an icon, switch or status dot whose vertical centre is not the centre of the row's text
   G11 badges          more than one badge in a row
 
-G2 and G10 are static checks in ui_lint.py. "Ink" is what differs from the background of the row; the rows of a
-line that are much thinner than the line's densest row (descenders, ascenders) are not counted, so that the text
-`Upload` and `Download` are centred by the same measure.
+G2 and G10 are static checks in ui_lint.py.
+
+The text block of a row (G6, G7, G9). Top: the top of the dense ink of the row's first line of text. "Ink" is what
+differs from the background of the row; the pixel rows of a line that hold less than a quarter of the line's
+densest row (ascenders, accents) are not counted. Bottom: the baselinePx of the last line when every text of the
+row has one, otherwise the bottom of the dense ink (descenders are not counted either). The block's centre is
+(top + bottom) / 2; G6 and G9 compare it with the vertical centre of the row and of the icon, switch or dot.
+G7's insets come from element frames, not ink: leading is the smallest x of the children of the rows minus the
+section's x; trailing is the section's right edge minus the largest right edge of the children of the rows that
+have trailing content (a child whose centre is in the right half of its row).
+
+Chrome. A section with `"chrome": true` (the navigation sidebar) is window chrome, not page content: G3 and G4 do
+not apply to it, every other rule does.
 
 Gutters. Phones keep 16 pt and desktops 24 pt (AnixOps Design guidelines/layout.md); where the platform draws a
 grouped form itself, the form's inset is the gutter:
@@ -66,6 +78,7 @@ import argparse
 import json
 import math
 import re
+import statistics
 import sys
 import tempfile
 from collections import Counter, defaultdict
@@ -116,6 +129,7 @@ class Node:
     font_px: float | None = None
     baseline_px: float | None = None
     monospace: bool = False
+    chrome: bool = False
 
     @property
     def x0(self) -> float:
@@ -202,6 +216,7 @@ def load_page(picture: Path, layout: Path) -> Page:
                 id=raw["id"], parent=raw.get("parent"), role=raw["role"], name=raw.get("name") or "",
                 label=raw.get("label") or "", frame=(x, y, w, h), font_px=raw.get("fontPx"),
                 baseline_px=raw.get("baselinePx"), monospace=bool(raw.get("monospace", False)),
+                chrome=bool(raw.get("chrome", False)),
             ))
         size = (int(data["size"][0]), int(data["size"][1]))
         page = Page(
@@ -350,7 +365,7 @@ def ink_extent(page: Page, frames: list[Node], within: Node | None = None) -> tu
         return None
     width, height = mask.size
     # Share of ink pixels per pixel row, 0..255.
-    density = list(mask.resize((1, height), RESAMPLE_BOX).getdata())
+    density = list(mask.resize((1, height), RESAMPLE_BOX).tobytes())
     top = bottom = None
     row = 0
     while row < height:
@@ -401,6 +416,16 @@ class Checker:
             self._ink[row.id] = ink_extent(self.page, clipped, row) if clipped else None
         return self._ink[row.id]
 
+    def block(self, row: Node) -> tuple[float, float] | None:
+        """Top and bottom of the row's text block: the dense ink's top of the first line, and the baseline of the
+        last line (the dense ink's bottom when a text has no baseline)."""
+        ink = self.row_ink(row)
+        if ink is None:
+            return None
+        baselines = [t.baseline_px for t in self.row_texts(row)]
+        bottom = max(baselines) if baselines and all(b is not None for b in baselines) else ink[3]
+        return float(ink[1]), float(bottom)
+
     def run(self) -> None:
         self.g1()
         self.g3()
@@ -426,7 +451,7 @@ class Checker:
         width = self.page.image.size[0]
         gutter = GUTTER_PT[self.page.platform] * self.page.scale
         for node in self.page.nodes:
-            if node.role not in ("page-content", "section"):
+            if node.role not in ("page-content", "section") or node.chrome:
                 continue
             self.checked["G3"] += 1
             left, right = node.x0, width - node.x1
@@ -437,7 +462,7 @@ class Checker:
     def g4(self) -> None:
         width, height = self.page.image.size
         for node in self.page.nodes:
-            if node.role != "section":
+            if node.role != "section" or node.chrome:
                 continue
             self.checked["G4"] += 1
             if node.frame[2] >= width - 2 - EPS:
@@ -514,17 +539,17 @@ class Checker:
             y = end
         return lines
 
-    # G6: text is centred in its row; rows of one kind are as high as each other.
+    # G6: the text block is centred in its row; rows of one kind are as high as each other.
     def g6(self) -> None:
         for row in (n for n in self.page.nodes if n.role == "row"):
-            ink = self.row_ink(row)
-            if ink is None:
+            block = self.block(row)
+            if block is None:
                 continue
             self.checked["G6"] += 1
-            above = ink[1] - round(row.y0)
-            below = round(row.y1) - ink[3]
-            if abs(above - below) > self.tol + EPS:
-                self.fail("G6", row, abs(above - below), self.tol, f"space above {above}px, below {below}px")
+            off = abs((block[0] + block[1]) / 2 - (row.y0 + row.y1) / 2)
+            if off > self.tol + EPS:
+                self.fail("G6", row, off, self.tol,
+                          f"text block {block[0]:.1f}px to {block[1]:.1f}px, row {row.y0:.1f}px to {row.y1:.1f}px")
         for section in (n for n in self.page.nodes if n.role == "section"):
             kinds = defaultdict(list)
             for row in self.tree.rows_of(section):
@@ -543,25 +568,36 @@ class Checker:
     # G7: a section's padding matches its rows.
     def g7(self) -> None:
         for section in (n for n in self.page.nodes if n.role == "section"):
-            rows = [(r, self.row_ink(r)) for r in self.tree.rows_of(section)]
-            rows = [(r, ink) for r, ink in rows if ink is not None]
+            rows = [(r, self.block(r)) for r in self.tree.rows_of(section)]
+            rows = [(r, b) for r, b in rows if b is not None]
             if not rows:
                 continue
             self.checked["G7"] += 1
-            top = rows[0][1][1] - round(section.y0)
-            bottom = round(section.y1) - rows[-1][1][3]
-            measures = {"top": top, "bottom": bottom}
-            for index in range(len(rows) - 1):
-                # Between two rows lie the bottom padding of one and the top padding of the next.
-                measures[f"gap {index + 1}"] = (rows[index + 1][1][1] - rows[index][1][3]) / 2
-            worst = max(measures.values()) - min(measures.values())
-            if worst > self.tol + EPS:
-                shown = ", ".join(f"{name} {value:.1f}px" for name, value in measures.items())
-                self.fail("G7", section, worst, self.tol, f"vertical padding: {shown}")
-            left = min(ink[0] for _, ink in rows) - round(section.x0)
-            right = round(section.x1) - max(ink[2] for _, ink in rows)
-            if abs(left - right) > self.tol + EPS:
-                self.fail("G7", section, abs(left - right), self.tol, f"left padding {left}px, right {right}px")
+            tops = [b[0] - r.y0 for r, b in rows]
+            bottoms = [r.y1 - b[1] for r, b in rows]
+            first = rows[0][1][0] - section.y0
+            last = section.y1 - rows[-1][1][1]
+            for label, got, usual in (("top", first, statistics.median(tops)),
+                                      ("bottom", last, statistics.median(bottoms))):
+                if abs(got - usual) > self.tol + EPS:
+                    self.fail("G7", section, abs(got - usual), self.tol,
+                              f"{label} padding {got:.1f}px, rows have {usual:.1f}px")
+            leading = None
+            trailing_edge = None
+            for row, _ in rows:
+                members = self.tree.in_row(row, "text", "icon", "switch", "checkbox", "radio", "button", "badge")
+                if not members:
+                    continue
+                low = min(m.x0 for m in members)
+                leading = low if leading is None else min(leading, low)
+                if any((m.x0 + m.x1) / 2 > (row.x0 + row.x1) / 2 for m in members):
+                    high = max(m.x1 for m in members)
+                    trailing_edge = high if trailing_edge is None else max(trailing_edge, high)
+            if leading is not None and trailing_edge is not None:
+                left, right = leading - section.x0, section.x1 - trailing_edge
+                if abs(left - right) > self.tol + EPS:
+                    self.fail("G7", section, abs(left - right), self.tol,
+                              f"leading inset {left:.1f}px, trailing inset {right:.1f}px")
 
     # G8: a key-value row has one font size and one baseline.
     def g8(self) -> None:
@@ -594,10 +630,10 @@ class Checker:
     # G9: an icon, a switch or a dot is centred on the row's text.
     def g9(self) -> None:
         for row in (n for n in self.page.nodes if n.role == "row"):
-            ink = self.row_ink(row)
-            if ink is None:
+            block = self.block(row)
+            if block is None:
                 continue
-            centre = (ink[1] + ink[3]) / 2
+            centre = (block[0] + block[1]) / 2
             for item in self.tree.in_row(row, "icon", "switch"):
                 self.checked["G9"] += 1
                 off = abs(item.cy - centre)
@@ -642,12 +678,16 @@ def check_directory(directory: Path) -> tuple[list[Violation], list[str], dict]:
             continue
         found, checked = check_page(page)
         violations.extend(found)
+        rows = sum(1 for n in page.nodes if n.role == "row")
+        sections = sum(1 for n in page.nodes if n.role == "section" and not n.chrome)
+        chrome = sum(1 for n in page.nodes if n.role == "section" and n.chrome)
         pages.append({
             "page": stem, "platform": page.platform, "theme": page.theme, "scale": page.scale,
-            "nodes": len(page.nodes), "checked": dict(sorted(checked.items())),
-            "violations": len(found),
+            "nodes": len(page.nodes), "rows": rows, "sections": sections, "chrome_sections": chrome,
+            "checked": dict(sorted(checked.items())), "violations": len(found),
         })
-        print(f"{stem}: {len(page.nodes)} nodes, {len(found)} violations")
+        print(f"{stem}: {len(page.nodes)} nodes, {rows} rows, {sections} sections ({chrome} chrome), "
+              f"{sum(checked.values())} measurements, {len(found)} violations")
     report = {
         "schema": 1, "tolerance_pt": TOLERANCE_PT, "pages": pages, "problems": problems,
         "violations": [v.as_json() for v in violations],
@@ -680,7 +720,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     heights (row heights), ink_dy (offset of the text from a centred position, per row), top_pad, gap_x
     (start of each separator), separator_nodes (False: the separators are only in the pixels), font_right,
     base_right, icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
-    (in the first row), checkbox and form."""
+    (in the first row), checkbox, form and chrome (the section is the sidebar)."""
     scale = 2.0
     width, height = 800, 600
     margin = options.get("margin", 48)
@@ -722,7 +762,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         }.items():
             draw.rectangle((x, top, x + w - 1, top + text_h - 1), fill=ink)
             nodes.append({"id": f"{rid}{side}", "parent": rid, "role": "text", "name": side, "label": side,
-                          "frame": [x, top, w, text_h], "fontPx": font, "baselinePx": top + 22 + base})
+                          "frame": [x, top, w, text_h], "fontPx": font, "baselinePx": top + text_h + base})
         if index == 0 and "icon_dy" in options:
             cy = top + text_h / 2 + options["icon_dy"]
             draw.rectangle((300, cy - 20, 339, cy + 19), fill=(0, 100, 220))
@@ -734,7 +774,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
                               "label": f"badge {number}", "frame": [400 + 60 * number, top, 50, text_h]})
             if options.get("checkbox"):
                 nodes.append({"id": "cb", "parent": rid, "role": "checkbox", "name": "check", "label": "",
-                              "frame": [margin + 8, top, 28, 28]})
+                              "frame": [80, top, 28, 28]})
         y += h
         if index < len(heights) - 1:
             boundary = y
@@ -743,6 +783,11 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             if options.get("separator_nodes", True):
                 nodes.append({"id": f"sep{index}", "parent": "s", "role": "separator", "name": "line",
                               "label": "", "frame": [x0, boundary - 1, width - margin - 32 - x0, 2]})
+    if options.get("chrome"):
+        # The navigation sidebar: a section that is window chrome, not page content.
+        nodes.pop(0)
+        nodes[0]["parent"] = None
+        nodes[0]["chrome"] = True
     layout = {"schema": 1, "platform": "linux", "page": "fixture", "theme": "light", "language": "en",
               "scale": scale, "size": [width, height], "form": options.get("form", False), "nodes": nodes}
     image.save(directory / f"{name}.png")
@@ -776,6 +821,8 @@ def self_test() -> int:
     # G4
     expect("G4 square corners", rules(radius=0), {"G4"})
     expect("G4 full-width band", rules(margin=0), {"G3", "G4"})
+    expect("chrome section is exempt from G3 and G4", rules(margin=0, radius=0, chrome=True), set())
+    expect("chrome section still has G6", rules(ink_dy=[0, 0, 12], chrome=True), {"G6"})
     # G5, once from the separator nodes and once from the pixels
     expect("G5 separators start apart (nodes)", rules(sep_x=[80, 120]), {"G5"})
     expect("G5 separators start apart (pixels)", rules(sep_x=[80, 120], separator_nodes=False), {"G5"})
