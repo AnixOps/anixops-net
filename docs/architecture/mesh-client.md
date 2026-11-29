@@ -117,6 +117,9 @@
 | `pathState` | `auto`、`custom`、`fallback`（已回落，`unreachable` 为不可达成员的 id）、`first_hop_only` |
 | `vms` | `[{ "name", "domain", "address" }]`，宿主行的虚拟机 |
 | `duplicateOf` | 同一地区内重名成员的 id |
+| `names[]` | 嵌入式内核从 0.3.1 起在当前 `network.id` 的快照下提供 `name`、`addresses`、`source`、`answerable`、`duplicate`，以及可选的 `duplicateNetworks`（其他网络 id）。`duplicateNetworks` 非空时显示这些网络，优先使用 `networks[]` 的名称。仅有 `duplicate: true` 时提示本网络有同名记录。 |
+
+0.3.0 和 0.3.1-rc.1 的嵌入式快照均不写成员 `domain`。共用 Rust 投影先使用显式域名。缺省时，仅在当前网络有唯一可应答的成员来源条目，且其主机标签和虚拟地址均匹配时，将条目名与该网络的 `dnsSuffix` 组合为完整域名。面板别名、歧义条目及只有地址的数据保留原显示。`duplicateOf` 仍提供同地区重名提示。多个地区有同一主机名的可应答记录时，提示这些记录同时存在。RC.1 未提供有效的本地区字段，因此界面无法据此判断短名会优先命中本地区还是合并其他地区的地址。
 | `subnet.state` | `ok`、`unreachable`、`refused`（公网网段，未安装路由） |
 | `subnet.overlaps` | 与之重叠的其他通告网段 |
 | `subnet.localOverlap` | 与本机所在网络重叠；此时 `route` 默认为 `local`（使用本机网络），用户可改为 `mesh` |
@@ -137,16 +140,16 @@
 | 字段 | 形态 | 用途 |
 |---|---|---|
 | `subnets[].kind` | `lan`（缺省）、`host_group`、`external`、`summary`；未知按 `lan` | 子网类型标记 |
-| `subnets[].hostGroup` | `{ "gateway": 实例 id, "backupGateway": 实例 id 或 null }`，仅 `host_group`；取自配置 `host_groups` | 「网关 X 通告的组地址段」，X 取 `advertisers` 中 `inUse` 的成员（备用网关只在主网关离线时通告） |
+| `subnets[].hostGroup` | `{ "gateway": 设备实例 id, "backupGateway": 设备实例 id 或 null }`，仅 `host_group`；取自配置 `host_groups`。设备实例 id 与成员 `id` 不是同一命名空间（成员 `id` 只在对端一次运行内稳定），界面不拿它查成员 | 「网关 X 通告的组地址段」，X 取 `advertisers` 中 `inUse` 的成员（备用网关只在主网关离线时通告）；`backupGateway` 只用于判断是否配置了备用网关（`view.mesh_subnets` 的 `hostGroup.hasBackup`） |
 | `members[].vms[].cidr` | 所属组地址段；`vms` 来自面板下发的名单，挂在当前通告该组地址段的成员下 | 组地址段行展开列出虚拟机 |
-| `subnets[].bridge`、`subnets[].name` | 桥接成员 id；面板给出的名称（可缺省），仅 `external` | 「经 X 桥接」 |
+| `subnets[].bridge`、`subnets[].name` | 桥接节点的设备实例 id（不查成员）；面板给出的名称（可缺省），仅 `external` | 「经 X 桥接」，X 取 `advertisers` 中 `inUse` 的成员 |
 | `members[].bridgesExternal` | 布尔，缺省 `false`（顶层的 `externalBridge` 是另一个对象） | 「外部网络桥接」标记 |
 | `self.regionRequest` | `null` 或 `{ "id", "region", "state": "pending" \| "rejected", "reason", "rejectReason" }`；批准后为 `null`。`rejected` 与撤回只在内核 `features` 列出 `mesh_region_request_state` 时出现 | 待批准的目标地区、已拒绝及管理者原因 |
 | `self.regionSuggestion` | `null` 或 `{ "region", "currentMedianMs", "suggestedMedianMs", "since" }`（中位 RTT） | 迁区建议 |
 | `self.regionState` | `auto`、`pinned`、`pending`；可能另有 `migrating`、`measuring`、`unassigned`，一律按 `other` | 地区行 |
 | `self.regionBasis` | `{ "border", "latencyMs" }`，可能另加 `kind` | 归属依据 |
 | `self.backbone` | `null` 或 `{ "state": "ok" \| "partial" \| "down" \| "unavailable", "linksUp", "linksTotal", "failure" }`，仅边界成员 | 本机页「骨干」行 |
-| `regions[]` | `{ "code", "name", "local" }`，另有可选的 `prefixes[]`、`borders[]`（本地区边界成员 id）、`remoteBorders[]`、`reachable`（布尔） | 其他地区的可达状态（没有 `links` 时） |
+| `regions[]` | `{ "code", "name", "local" }`（`name` 内核恒为空串，共用层的 `regionName` 因此给出代码，窗口按代码本地化默认四个地区），另有可选的 `prefixes[]`、`borders[]`（本地区边界成员 id）、`remoteBorders[]`、`reachable`（布尔） | 其他地区的可达状态（没有 `links` 时） |
 | `links[]` | `{ "from", "to", "via", "borders", "latencyMs", "loss", "state", "reason" }`，另有 `localBorder`、`remoteBorder`；仅边界成员给出 | 其他地区的状态、出口边界成员、绕行 |
 | `mesh_withdraw_region_request` | 命令，参数 `network`；需 `mesh_region_request_state` | 「撤回申请」 |
 
@@ -307,7 +310,7 @@
   `DesktopTun::start_with`（TUN 模式与仅组网）、Apple 扩展的 `launchTunnel` 与 `beginMeshOnly`；被拒绝的重启先停掉旧引擎，不留旧连接；
   按需连接把它当作不可重试的失败。门检查的调用点由 `mesh-release-gate.sh` 断言存在。Windows 桌面的系统代理模式（本地代理）同样拒绝
   （`start_embedded`），与 TUN 模式一致。内联 `via` 的递归最多跟 64 层，更深的按「含组网」处理（内核本来就拒绝超过 4 层的链）。
-- 内核层的第二道门（内核固定在 v0.3.0-rc.2（`ce0cb5765a0aeb94845c0cfef9d71bbf39ba028e`，release/0.3），core#424、#425）：内核的信封字段
+- 内核层的第二道门（内核固定在 v0.3.1-rc.1（`ef52978586ce43e8c5a7376f987eb435650d9019`，release/0.3），core#424、#425）：内核的信封字段
   `allow_mesh`（布尔，缺省 `false`）为 `false` 或缺省时，`RuntimeConfig::from_json` 以 `config_rejected`、固定消息
   `mesh outbounds are not allowed by this config` 拒绝任何位置的组网出站，该运行实例 `capabilities.mesh` 为 `false`，所有
   `mesh_*` 命令返回 `unsupported`。两层都保留，不得以「内核已有开关」为由删掉客户端门：客户端门先拒绝，保证各端错误码都是
@@ -357,11 +360,15 @@
 |---|---|---|
 | `view.mesh_entry` | `status` | 概览与侧栏入口：名称、状态、在线数 / 总数、加密模式标记、是否有提示 |
 | `view.mesh_members` | `status`、`groupBy`（`region` \| `role` \| `none`）、`filter`、`sort`、`query` | 分组后的成员行，含折叠、所含数量、最差状态和标记 |
-| `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`、`bridge`、`vms` |
+| `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`（`gateway`、`hasBackup`）、`bridge`、`vms`；界面不以成员 `id` 持久保存任何设置 |
 | `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |
 | `view.mesh_region` | `status` | 地区面板：本地区与归属依据、变更申请、迁区建议、可选目标地区（含延迟）、能否申请与撤回、骨干 |
 | `view.mesh_latency_tone` | `latencyMs` | `fast`（< 120 ms）、`medium`（< 250 ms）、`slow`、`timeout` |
+
+macOS 的组网页在 `apps/ios/Sources/NetworkCoreMac/MacMeshPage.swift`：侧栏「组网」可展开，子页概览、成员、子网、路径、本机（`MacMeshSection`，
+本机只在 `MeshSupport.showsV04` 为真时出现）各为一页，共用 `MeshPage` 的 `fixed` 参数选页；概览由 `MacMeshOverview` 画，数据只来自 `MeshModel` 与共用层的
+`view.mesh_members`、`view.mesh_notices`。iOS 仍是带分段与状态页头的同一页。
 
 Windows、Linux 的组网页在共用界面里（`apps/windows-gui/ui/src/pages/MeshPage.tsx`，文案与表单规则在 `mesh.ts`）：
 侧栏「组网」在「代理」之后，引擎回答 `mesh_status` 时显示；页面顶部是网络选择、状态条与加入开关，分段「成员 · 子网 · 路径 · 本机」，

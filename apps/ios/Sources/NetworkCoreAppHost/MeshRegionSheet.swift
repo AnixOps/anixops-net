@@ -1,0 +1,428 @@
+import NetworkCoreBridge
+import SwiftUI
+
+// Regions of the mesh page (docs/mesh-ui.md, 地区 and 其他地区), kernel 0.4: the region row with its change request,
+// the request sheet, and the summary row of another region. The answers are MeshView's (`view.mesh_region`, the
+// groups' `summary`); these views only draw them, and draw nothing for a field the snapshot does not have.
+
+extension MeshModel {
+    /// The name of a region in the snapshot, its code when it lists none.
+    func regionName(_ code: String?) -> String {
+        guard let code else {
+            return ""
+        }
+        let regions = MeshObject(status).objects("regions")
+        let name = regions.first { $0.string("code") == code }?.string("name")
+        return MeshText.region(name?.isEmpty == false ? name : code)
+    }
+
+    /// The 地区 value: the region, and why this one (到 fra-border 延迟最低), 待批准 or 已固定.
+    func regionLine(_ own: MeshObject, code: String) -> String {
+        let name = regionName(code)
+        switch own.string("regionState") {
+        case "pending":
+            return String(localized: "\(name) · 待批准")
+        case "pinned":
+            return String(localized: "\(name) · 已固定")
+        default:
+            if let border = own.object("regionBasis")?.string("border") {
+                return String(localized: "\(name) · 到 \(border) 延迟最低")
+            }
+            return name
+        }
+    }
+}
+
+/// What goes under the 地区 row: the pending request with 撤回申请, the refused one with the administrator's reason,
+/// or the suggested move, and 申请变更 where a request can be made. Nothing without kernel 0.4 or while a request
+/// cannot be made or withdrawn.
+struct MeshRegionRows: View {
+    var tunnel: TunnelController
+    var model: MeshModel
+    /// Opens the request sheet on a target region (nil: the first one).
+    let request: (String?) -> Void
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        if MeshSupport.showsV04 {
+            let region = model.region
+            let state = region.object("request")?.string("state")
+            let canRequest = region.bool("canRequest")
+            let canWithdraw = region.bool("canWithdraw")
+            let suggestion = region.object("suggestion")
+            if state == "pending" || state == "rejected" || suggestion != nil || canRequest {
+                layout(
+                    tone: tone(state: state, suggestion: suggestion != nil),
+                    status: VStack(alignment: .leading, spacing: statusSpacing) {
+                        if state == "pending" {
+                            line(MeshText.regionPending(region.object("request")?.string("regionName") ?? ""))
+                        } else if state == "rejected" {
+                            line(String(localized: "变更地区的申请已被拒绝。"))
+                            if let reason = region.object("request")?.string("rejectReason") {
+                                Text("原因：\(reason)")
+                                    .font(.footnote)
+                                    .foregroundStyle(brand.text2)
+                                    .textSelection(.enabled)
+                            }
+                        } else if let suggestion {
+                            line(MeshText.regionSuggestion(suggestion.string("regionName") ?? ""))
+                        }
+                    },
+                    actions: HStack(spacing: actionSpacing) {
+                        if canRequest, state != "pending" {
+                            Button("申请变更") {
+                                request(suggestion?.string("region") ?? region.object("request")?.string("region"))
+                            }
+                            .disabled(model.busy)
+                            .accessibilityIdentifier("mesh-region-request")
+                        }
+                        if canWithdraw {
+                            Button("撤回申请") {
+                                Task {
+                                    await model.withdrawRegionRequest(tunnel: tunnel)
+                                }
+                            }
+                            .disabled(model.busy)
+                            .accessibilityIdentifier("mesh-region-withdraw")
+                        }
+                    }
+                    .modifier(MeshActionButtons())
+                )
+                .listRowBackground(brand.surface)
+            }
+        }
+    }
+
+    /// The icon of the Mac's status row and its tone: the pending request is information, the refused one a
+    /// warning, the suggestion information.
+    private func tone(state: String?, suggestion: Bool) -> (symbol: String, color: Color) {
+        if state == "rejected" {
+            return ("xmark.circle.fill", brand.warning)
+        }
+        if state == "pending" {
+            return ("clock.fill", brand.info)
+        }
+        return ("info.circle.fill", brand.info)
+    }
+
+    /// iOS: the status over the actions. The Mac: one row, the icon centred on the status and the reason, the
+    /// actions trailing and centred too, so the row lines up with the key-value rows around it.
+    @ViewBuilder
+    private func layout(tone: (symbol: String, color: Color), status: some View, actions: some View) -> some View {
+        #if os(macOS)
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: tone.symbol)
+                .font(.body)
+                .foregroundStyle(tone.color)
+                .accessibilityHidden(true)
+            status
+                .frame(maxWidth: .infinity, alignment: .leading)
+            actions
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("row-region-status")
+        #else
+        VStack(alignment: .leading, spacing: 8) {
+            status
+            actions
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 2)
+        #endif
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text)
+            .font(lineFont)
+            .foregroundStyle(brand.text)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
+    }
+
+    /// Between the status line and the reason: the Mac's is tighter; iOS keeps the 8 of the stack it sat in.
+    private var statusSpacing: CGFloat {
+        #if os(macOS)
+        4
+        #else
+        8
+        #endif
+    }
+
+    private var actionSpacing: CGFloat {
+        #if os(macOS)
+        8
+        #else
+        16
+        #endif
+    }
+
+    /// The Mac's status line is as large as the key-value rows around it.
+    private var lineFont: Font {
+        #if os(macOS)
+        .body
+        #else
+        .subheadline
+        #endif
+    }
+}
+
+/// 申请变更: the target region (the regions with a border member, each with its median latency where measured),
+/// an optional reason, and 提交申请 under the line that says what the change does to the virtual address.
+struct MeshRegionSheet: View {
+    var tunnel: TunnelController
+    var model: MeshModel
+    /// The region the sheet opens on, the suggested one; the first target when nil or not listed.
+    let preselected: String?
+    @Environment(\.brand) private var brand
+    @Environment(\.dismiss) private var dismiss
+    @State private var chosen: String?
+    @State private var reason = ""
+    @State private var sending = false
+
+    private var targets: [MeshObject] {
+        model.region.objects("targets")
+    }
+
+    /// The chosen target while it is listed, else the preselected one, else the first.
+    private var current: String? {
+        let codes = targets.compactMap { $0.string("code") }
+        if let chosen, codes.contains(chosen) {
+            return chosen
+        }
+        if let preselected, codes.contains(preselected) {
+            return preselected
+        }
+        return codes.first
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("目标地区") {
+                    ForEach(Array(targets.enumerated()), id: \.offset) { _, target in
+                        let code = target.string("code") ?? ""
+                        Button {
+                            chosen = code
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(MeshText.region(target.string("name") ?? code))
+                                    .foregroundStyle(brand.text)
+                                Spacer(minLength: 8)
+                                if let latency = target.int("latencyMs") {
+                                    Text(MeshText.latency(latency))
+                                        .font(.footnote.monospacedDigit())
+                                        .foregroundStyle(brand.text2)
+                                }
+                                Image(systemName: "checkmark")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(brand.primary)
+                                    .opacity(code == current ? 1 : 0)
+                                    .accessibilityHidden(true)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(code == current ? .isSelected : [])
+                        .listRowBackground(brand.surface)
+                    }
+                }
+                Section("申请理由（可选）") {
+                    TextField("申请理由（可选）", text: $reason, axis: .vertical)
+                        .lineLimit(3...6)
+                        .labelsHidden()
+                        .onChange(of: reason) { _, value in
+                            if value.count > MeshRegionRequest.maximumReasonLength {
+                                reason = String(value.prefix(MeshRegionRequest.maximumReasonLength))
+                            }
+                        }
+                        .accessibilityIdentifier("mesh-region-reason")
+                        .listRowBackground(brand.surface)
+                }
+                if let refusal = model.refusal {
+                    Section {
+                        MeshNoticeRow(text: MeshText.failure(refusal.code), detail: refusal.detail) {
+                            model.clearRefusal()
+                        }
+                    }
+                }
+            }
+            .groupedFormStyle()
+            .scrollContentBackground(.hidden)
+            .background(brand.bg.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 8) {
+                    Text("变更地区后虚拟地址改变，使用原地址的连接中断。")
+                        .font(.footnote)
+                        .foregroundStyle(brand.text2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        submit()
+                    } label: {
+                        Text("提交申请")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(BrandButtonStyle())
+                    .disabled(sending || model.busy || current == nil)
+                    .accessibilityIdentifier("mesh-region-submit")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(brand.bg)
+            }
+            .navigationTitle("申请变更")
+            .inlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                model.clearRefusal()
+            }
+        }
+    }
+
+    private func submit() {
+        guard let region = current else {
+            return
+        }
+        sending = true
+        Task {
+            let taken = await model.requestRegion(region, reason: reason, tunnel: tunnel)
+            sending = false
+            if taken {
+                dismiss()
+            }
+        }
+    }
+}
+
+/// Another region as one row (docs/mesh-ui.md, 其他地区): the region, whether it can be reached (可达, 已绕行 via a
+/// third region, 中断), the exit border member, latency and, where the link reports it, loss. Tapping it opens the
+/// region's summary ranges.
+struct MeshRegionSummaryRow: View {
+    let name: String
+    let summary: MeshObject
+    let open: Bool
+    let toggle: () -> Void
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        let state = summary.string("state")
+        Button(action: toggle) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right")
+                        .font(.meshChevron(ios: .caption.weight(.bold), mac: .subheadline.weight(.bold)))
+                        .foregroundStyle(brand.text2)
+                        .frame(width: 10)
+                        .accessibilityHidden(true)
+                    MeshStateDot(state: dot(state))
+                    Text(name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(brand.text)
+                        .lineLimit(1)
+                    MeshTag(text: MeshText.regionLinkState(state), foreground: foreground(state), background: background(state))
+                    if state == "detour", let via = summary.string("viaName").map(MeshText.region) {
+                        Text("经\(via)")
+                            .font(.caption)
+                            .foregroundStyle(brand.text2)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    if let latency = summary.int("latencyMs") {
+                        MeshLatency(milliseconds: latency)
+                    }
+                }
+                if !secondLine.isEmpty {
+                    Text(secondLine)
+                        .font(.caption)
+                        .foregroundStyle(brand.text2)
+                        .lineLimit(1)
+                        .padding(.leading, 30)
+                }
+            }
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.borderless)
+        .padding(.vertical, 4)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(open ? Text("已展开") : Text("已折叠"))
+    }
+
+    private var secondLine: String {
+        var parts: [String] = []
+        if let border = summary.object("exitBorder")?.string("name") {
+            parts.append("\(String(localized: "出口边界")) \(border)")
+        }
+        if let loss = summary.double("loss") {
+            parts.append(String(localized: "丢包 \(MeshText.loss(loss))"))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func dot(_ state: String?) -> String {
+        switch state {
+        case "down":
+            return "unreachable"
+        case "detour":
+            return "partial"
+        default:
+            return "online"
+        }
+    }
+
+    private func foreground(_ state: String?) -> Color {
+        switch state {
+        case "down":
+            return brand.danger
+        case "detour":
+            return brand.amberText
+        default:
+            return brand.primary
+        }
+    }
+
+    private func background(_ state: String?) -> Color {
+        switch state {
+        case "down":
+            return brand.dangerSoft
+        case "detour":
+            return brand.warningSoft
+        default:
+            return brand.soft
+        }
+    }
+}
+
+/// A summary range of another region under its row: the range, 汇总, and its latency; 不可达 while the region is down.
+struct MeshSummaryRangeRow: View {
+    let subnet: MeshObject
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        HStack(spacing: 6) {
+            MeshStateDot(state: subnet.string("state") == "ok" ? "online" : "unreachable")
+            Text(subnet.string("display") ?? subnet.string("cidr") ?? "")
+                .font(.footnote.monospaced())
+                .foregroundStyle(brand.text)
+            if let label = MeshText.subnetKind(subnet.string("kind")) {
+                MeshTag(text: label, foreground: brand.primary, background: brand.soft)
+            }
+            Spacer(minLength: 4)
+            if subnet.string("state") == "unreachable" {
+                Text("不可达")
+                    .font(.footnote)
+                    .foregroundStyle(brand.text2)
+            } else if let latency = subnet.int("latencyMs") {
+                MeshLatency(milliseconds: latency)
+            }
+        }
+        .padding(.leading, 30)
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}

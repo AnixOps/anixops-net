@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
@@ -58,31 +59,26 @@ fun SessionsScreen(capture: CaptureStatus?, page: SessionsPage, actions: Request
     var deleting by remember { mutableStateOf<CaptureSession?>(null) }
     val locale = LocalConfiguration.current.locales[0]
     Page(stringResource(R.string.sessions), modifier, actions.closeSessions) {
-        Section(stringResource(R.string.sessions_save)) {
-            Column(
-                modifier = Modifier.padding(BrandSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
-            ) {
-                Text(
-                    if (captured > 0) {
-                        pluralStringResource(R.plurals.sessions_connections, captured, captured)
-                    } else {
-                        stringResource(R.string.sessions_nothing)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = LocalBrandPalette.current.text2,
-                )
-                OutlinedTextField(
-                    value = page.name,
-                    onValueChange = { actions.setSessionName(it.take(MaxNameChars)) },
-                    label = { Text(stringResource(R.string.sessions_name)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(onClick = actions.saveSession, enabled = captured > 0 && !page.working) {
-                    Text(stringResource(R.string.action_save))
-                }
+        FormGroup(stringResource(R.string.sessions_save)) {
+            Text(
+                if (captured > 0) {
+                    pluralStringResource(R.plurals.sessions_connections, captured, captured)
+                } else {
+                    stringResource(R.string.sessions_nothing)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = LocalBrandPalette.current.text2,
+            )
+            OutlinedTextField(
+                value = page.name,
+                onValueChange = { actions.setSessionName(it.take(MaxNameChars)) },
+                label = { Text(stringResource(R.string.sessions_name)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = actions.saveSession, enabled = captured > 0 && !page.working) {
+                Text(stringResource(R.string.action_save))
             }
         }
         Column {
@@ -148,9 +144,10 @@ private fun SessionHint(text: String, color: Color = LocalBrandPalette.current.t
 private fun SessionRow(session: CaptureSession, locale: Locale, enabled: Boolean, onLoad: () -> Unit, onDelete: () -> Unit) {
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, end = BrandSpacing.xs, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.sm, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {

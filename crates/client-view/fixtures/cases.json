@@ -9346,10 +9346,7 @@
        "id": "m-2",
        "name": "lon-host"
       },
-      "backup": {
-       "id": "m-1",
-       "name": "fra-border"
-      }
+      "hasBackup": true
      },
      "bridge": null,
      "vms": [
@@ -10112,10 +10109,7 @@
        "id": "m-2",
        "name": "lon-host"
       },
-      "backup": {
-       "id": "m-1",
-       "name": "fra-border"
-      }
+      "hasBackup": true
      },
      "bridge": null,
      "vms": [

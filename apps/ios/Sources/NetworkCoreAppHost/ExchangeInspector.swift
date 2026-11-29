@@ -956,7 +956,8 @@ private struct JsonTree: View {
             Group {
                 if let open = row.open {
                     Image(systemName: open ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.caption2.weight(.semibold))
+                        .imageScale(.small)
                         .foregroundStyle(brand.text2)
                 } else {
                     Color.clear
@@ -1093,7 +1094,7 @@ private struct TimelinePane: View {
     @Environment(\.brand) private var brand
 
     var body: some View {
-        let bars = CaptureBody.waterfall(siblings.map { (start: $0.startedAt, end: $0.endedAt) }, now: Date())
+        let bars = CaptureBody.waterfall(siblings.map { (start: $0.startedAt, end: $0.endedAt) }, now: LiveClock.now)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 fact("开始", CaptureClock.time(exchange.startedAt))

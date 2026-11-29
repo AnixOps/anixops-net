@@ -370,6 +370,12 @@ WinUI 3 没有自带的数据表格控件，请求列表要自己做虚拟化表
   构建出的程序，经 UI Automation 逐页切换、核对名称，并检查能接收键盘焦点的控件都有名称。
 - 截图由同一批测试按 页面 × 语言 × 深浅色 生成，作为 CI 产物上传。入库做基线比对要等页面有了真实内容。
 - 启动参数 `--language zh|zh-Hant|en`、`--theme light|dark`、`--page <id>` 只为测试和截图固定环境，不认识的参数忽略。
+- 组网页的入口（侧栏 `Nav.mesh`，在「代理」之后）只在服务对 `mesh_status` 给出可用答复时显示；核心没有组网（命令被拒绝、答复
+  `ok: false` 或 `available: false`）或服务未连接时不显示。演示模式 `--demo-mesh`（无参数，可加 `--mesh-variant pending|rejected`）
+  让入口始终显示，页面不发 `mesh_status`，改用内置的演示快照（`AnixOps.Net.Presentation/mesh-demo.json`，内容与 Apple 演示的
+  `MeshDemo.base` 相同）；`view.mesh_*` 照常问服务（纯计算，不受组网闸门限制），服务不可达时页面写「核心服务没有运行」，不伪造答复。
+  演示模式下加入开关禁用，不发任何改变状态的命令。CI 的原生 Windows 作业闸门关闭，所以组网页截图
+  （`mesh-members-{light,dark}-{zh,en}`）都走演示模式。
 
 Linux 骨架（PR 5，`apps/linux-native`）的做法：
 

@@ -1,0 +1,242 @@
+import NetworkCoreBridge
+import SwiftUI
+
+// The inspector of one connection, as the Mac shows it beside the list and the phone on a pushed page
+// (AnixOps Design `guidelines/live-data.md` L22-L25). The pieces are the same on both; each page puts them in its own
+// container. Values the platform cannot know are left out, never shown as unknown (L25).
+
+/// One labelled value of the inspector.
+struct InspectorFact: View {
+    let title: LocalizedStringKey
+    let value: String
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title)
+                .foregroundStyle(brand.text2)
+            Spacer(minLength: 8)
+            Text(verbatim: value)
+                .foregroundStyle(brand.text)
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The chips under the host: route (with node), protocol, transport, and the status with its live duration.
+struct InspectorChips: View {
+    let connection: RuntimeControl.Connection
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        HStack(spacing: 6) {
+            RouteChip(route: connection.route, node: LiveText.node(of: connection))
+            tag(connection.protocolLabel)
+            // The engine reports TCP or UDP; a well-known port names the protocol above, the transport stays plain.
+            tag(connection.network.uppercased())
+            statusChip
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func tag(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(brand.text2)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(brand.raised, in: RoundedRectangle(cornerRadius: BrandRadius.badge, style: .continuous))
+            .accessibilityIdentifier("badge-tag")
+    }
+
+    @ViewBuilder
+    private var statusChip: some View {
+        if connection.isActive {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                statusLabel(LiveText.duration(connection.duration(now: LiveClock.at(context.date))))
+            }
+        } else {
+            statusLabel(LiveText.duration(connection.duration(now: LiveClock.now)))
+        }
+    }
+
+    private func statusLabel(_ duration: String) -> some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(brand.liveColor(connection.status))
+                .frame(width: 6, height: 6)
+                .accessibilityIdentifier("icon-status")
+            Text(verbatim: "\(LiveText.status(connection.status)) · \(duration)")
+                .monospacedDigit()
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(brand.text)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(brand.raised, in: RoundedRectangle(cornerRadius: BrandRadius.badge, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("badge-status")
+    }
+}
+
+/// 路由判定: the rule that matched, with its place and rule set, then the policy groups down to the node and why that
+/// node was chosen. The engine does not report the rules that did not match, so there are no lines for them. It
+/// explains the decision and cannot change it.
+struct RouteDecisionSection: View {
+    var tunnel: TunnelController
+    let connection: RuntimeControl.Connection
+    @State private var hits: RuntimeControl.RuleHits?
+    @State private var groups: [RuntimeControl.Groups.Group] = []
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        let decision = RouteDecision(for: connection, hits: hits, groups: groups)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: LiveText.rule(decision.rule))
+                    .font(.headline)
+                    .foregroundStyle(brand.text)
+                    .textSelection(.enabled)
+                Text("命中")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(brand.text2)
+            }
+            if let place = placeText(decision) {
+                Text(verbatim: place)
+                    .font(.footnote)
+                    .foregroundStyle(brand.text2)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.caption)
+                    .foregroundStyle(brand.text2)
+                    .accessibilityIdentifier("icon-route-step")
+                Text(verbatim: path(decision))
+                    .font(.subheadline)
+                    .foregroundStyle(brand.text)
+                    .textSelection(.enabled)
+            }
+            if let reason = reasonText(decision) {
+                Text(verbatim: reason)
+                    .font(.footnote)
+                    .foregroundStyle(brand.text2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("inspector.routeDecision")
+        .task(id: connection.id) {
+            guard tunnel.connection == .connected else {
+                return
+            }
+            hits = RuntimeControl.decode(RuntimeControl.RuleHits.self, from: await tunnel.control(.ruleHits))
+            groups = RuntimeControl.decode(RuntimeControl.Groups.self, from: await tunnel.control(.groups))?.groups ?? []
+        }
+    }
+
+    /// The rule set and the place in the list: `Rule set media · No. 12`, or the final rule.
+    private func placeText(_ decision: RouteDecision) -> String? {
+        if decision.isFinal {
+            return String(localized: "兜底规则")
+        }
+        var parts: [String] = []
+        if let set = decision.ruleSet {
+            parts.append(String(localized: "规则集 \(set)"))
+        }
+        if let position = decision.position {
+            parts.append(String(localized: "第 \(position) 条"))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// The groups and the node, each once: `Proxy › jp-1`.
+    private func path(_ decision: RouteDecision) -> String {
+        var steps: [String] = []
+        for step in decision.groups + [decision.outbound] where !steps.contains(step) {
+            steps.append(LiveText.policy(step))
+        }
+        return steps.joined(separator: " › ")
+    }
+
+    private func reasonText(_ decision: RouteDecision) -> String? {
+        switch decision.reason {
+        case let .byLatency(milliseconds?):
+            return String(localized: "按延迟选出 · \(milliseconds) ms")
+        case .byLatency:
+            return String(localized: "按延迟选出")
+        case .selected:
+            return String(localized: "手动选择")
+        case .fallback:
+            return String(localized: "故障转移")
+        case nil:
+            return nil
+        }
+    }
+}
+
+/// Upload and download of the connection, each with its arrow (L5).
+struct InspectorThroughput: View {
+    let connection: RuntimeControl.Connection
+
+    var body: some View {
+        VStack(spacing: 8) {
+            InspectorThroughputRow(arrow: "▲", title: "上传", bytes: connection.upload, isUpload: true)
+            InspectorThroughputRow(arrow: "▼", title: "下载", bytes: connection.download, isUpload: false)
+            InspectorFact(title: "时长", value: LiveText.duration(connection.duration(now: LiveClock.now)))
+        }
+    }
+}
+
+private struct InspectorThroughputRow: View {
+    let arrow: String
+    let title: LocalizedStringKey
+    let bytes: UInt64
+    let isUpload: Bool
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: arrow)
+                .foregroundStyle(isUpload ? brand.liveUpload : brand.liveDownload)
+            Text(title)
+                .foregroundStyle(brand.text2)
+            Spacer(minLength: 8)
+            Text(verbatim: TrafficFormat.bytes(bytes))
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(brand.text)
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Where the connection went and when: target, redirect, start, end and the error, whichever the engine reports.
+struct InspectorAddresses: View {
+    let connection: RuntimeControl.Connection
+
+    var body: some View {
+        VStack(spacing: 8) {
+            InspectorFact(title: "目标", value: connection.destination)
+            if let host = connection.host, !host.isEmpty, !connection.destination.hasPrefix(host) {
+                InspectorFact(title: "主机名", value: host)
+            }
+            if let redirect = connection.redirect {
+                InspectorFact(title: "重定向到", value: redirect.destination)
+                InspectorFact(title: "重定向规则", value: redirect.rule)
+            }
+            InspectorFact(title: "开始", value: connection.startedAt.formatted(LiveText.clock))
+            if let ended = connection.endedAt {
+                InspectorFact(title: "结束", value: ended.formatted(LiveText.clock))
+            }
+            if let error = connection.error {
+                InspectorFact(
+                    title: "错误",
+                    value: error == "rejected" ? String(localized: "被规则拒绝") : String(localized: "连接失败")
+                )
+            }
+        }
+    }
+}

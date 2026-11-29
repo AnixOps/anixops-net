@@ -101,6 +101,7 @@ struct MeshJoinToggle: View {
             )
         )
         .labelsHidden()
+        .toggleStyle(.switch)
         .disabled(model.busy)
         .accessibilityLabel("加入")
         .accessibilityIdentifier("mesh-join")
@@ -226,20 +227,45 @@ struct MeshPage: View {
         case members
         case subnets
         case paths
+        /// 本机 (the Mac): identity, roles, advertised subnets and how the node runs. Kernel 0.4.
+        case own
+        /// 概览 (the Mac's sidebar page, `MacMeshOverview`): drawn by the Mac app through `overview`, never a segment.
+        case overview
 
         /// The view the mesh page opens on. CI screenshots open a given one: `-AnixOpsMesh subnets` (debug builds
-        /// only); on the iPhone the page is then pushed at launch.
+        /// only); on the iPhone the page is then pushed at launch. `region` opens the members with the region
+        /// request sheet over them, `own` the Mac's 本机.
         static var launch: Segment? {
             #if DEBUG
-            UserDefaults.standard.string(forKey: "AnixOpsMesh").flatMap(Segment.init(rawValue:))
+            UserDefaults.standard.string(forKey: "AnixOpsMesh").flatMap { (value: String) -> Segment? in
+                value == "region" ? .members : Segment(rawValue: value)
+            }
             #else
             nil
+            #endif
+        }
+
+        /// Whether the launch argument is `region`: the request sheet is open at launch.
+        static var launchRegion: Bool {
+            #if DEBUG
+            UserDefaults.standard.string(forKey: "AnixOpsMesh") == "region"
+            #else
+            false
             #endif
         }
     }
 
     var tunnel: TunnelController
     var model: MeshModel
+    /// The Mac's page has the 本机 segment; phones are access endpoints.
+    var showsOwn = false
+    /// The Mac's sidebar pages: the one page to show (members, subnets, paths, own or overview) in place of the
+    /// segments, with no segmented control and no status section. nil on iOS, which keeps the segments.
+    var fixed: Segment?
+    /// The Mac's overview content, given the action that opens the add-network sheet. Drawn by the Mac app.
+    var overview: ((_ addNetwork: @escaping () -> Void) -> AnyView)?
+    /// The Mac's window subtitle: the name of the sidebar page.
+    var subtitle: LocalizedStringKey?
     @Environment(\.brand) private var brand
     @State private var segment = Segment.launch ?? .members
     @State private var query = ""
@@ -255,49 +281,51 @@ struct MeshPage: View {
     @State private var removing: String?
     /// 添加路径 (a panel on phones).
     @State private var addingPath = false
+    /// The region request sheet (kernel 0.4), with the region it opens on; nil target is the first one.
+    @State private var requestingRegion = MeshPage.Segment.launchRegion
+    @State private var regionTarget: String?
+
+    /// Whether the 本机 segment is offered: the Mac, the kernel 0.4 parts on, and a snapshot of this device.
+    private var ownShown: Bool {
+        showsOwn && MeshSupport.showsV04 && model.own != nil
+    }
+
+    private var shownSegment: Segment {
+        if let fixed {
+            return fixed
+        }
+        return (segment == .own && !ownShown) || segment == .overview ? .members : segment
+    }
+
+    /// Search is for the lists: every iOS segment, and on the Mac the 成员 and 子网 pages.
+    private var searchShown: Bool {
+        fixed == nil || fixed == .members || fixed == .subnets
+    }
+
+    private func openRegionRequest(_ target: String?) {
+        regionTarget = target
+        requestingRegion = true
+    }
 
     var body: some View {
-        List {
-            statusSection
-            noticesSection
-            if model.network != nil {
-                switch segment {
-                case .members:
-                    memberSections
-                case .subnets:
-                    subnetSection
-                case .paths:
-                    pathSections
+        page
+            .background(brand.bg.ignoresSafeArea())
+            .navigationTitle("组网")
+            .inlineNavigationTitle()
+            .modifier(MeshSubtitle(text: subtitle))
+            .modifier(MeshSearch(enabled: searchShown, text: $query))
+            .toolbar {
+                if model.network != nil, shownSegment == .members {
+                    ToolbarItem(placement: .primaryAction) {
+                        memberMenu
+                    }
                 }
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .topControlBar(brand) {
-            if model.network != nil {
-                Picker("视图", selection: $segment) {
-                    Text("成员").tag(Segment.members)
-                    Text("子网").tag(Segment.subnets)
-                    Text("mesh.segment.paths").tag(Segment.paths)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-            }
-        }
-        .background(brand.bg.ignoresSafeArea())
-        .navigationTitle("组网")
-        .inlineNavigationTitle()
-        .searchable(text: $query, prompt: Text("搜索名称、域名、地址或子网"))
-        .toolbar {
-            if model.network != nil, segment == .members {
                 ToolbarItem(placement: .primaryAction) {
-                    memberMenu
+                    moreMenu
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
-                moreMenu
-            }
+        .sheet(isPresented: $requestingRegion) {
+            MeshRegionSheet(tunnel: tunnel, model: model, preselected: regionTarget)
         }
         .sheet(isPresented: $addingPath) {
             MeshPathSheet(status: model.status) { draft in
@@ -328,6 +356,70 @@ struct MeshPage: View {
         }
         .task(id: tunnel.vpnConnection) {
             await model.poll(tunnel)
+        }
+    }
+
+    /// The overview (Mac) or the form.
+    @ViewBuilder
+    private var page: some View {
+        if fixed == .overview {
+            if let overview {
+                overview {
+                    adding = true
+                }
+            }
+        } else if fixed == nil {
+            form.topControlBar(brand) {
+                segmentPicker
+            }
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
+        GroupedForm(maxWidth: fixed == .own ? 640 : 720) {
+            if fixed == nil {
+                statusSection
+                noticesSection
+            } else {
+                refusalSection
+            }
+            if model.network != nil {
+                switch shownSegment {
+                case .members:
+                    memberSections
+                case .subnets:
+                    subnetSection
+                case .paths:
+                    pathSections
+                case .own:
+                    MeshOwnSections(tunnel: tunnel, model: model, requestRegion: openRegionRequest)
+                case .overview:
+                    EmptyView()
+                }
+            } else if fixed != nil {
+                emptySection
+            }
+        }
+        .scrollContentBackground(.hidden)
+    }
+
+    @ViewBuilder
+    private var segmentPicker: some View {
+        if model.network != nil {
+            Picker("视图", selection: Binding(get: { shownSegment }, set: { segment = $0 })) {
+                Text("成员").tag(Segment.members)
+                Text("子网").tag(Segment.subnets)
+                Text("mesh.segment.paths").tag(Segment.paths)
+                if ownShown {
+                    Text("本机").tag(Segment.own)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
         }
     }
 
@@ -396,6 +488,10 @@ struct MeshPage: View {
                                 .foregroundStyle(brand.text2)
                         }
                         .listRowBackground(brand.surface)
+                        // The Mac has it in 本机, under 身份.
+                        if !showsOwn {
+                            MeshRegionRows(tunnel: tunnel, model: model, request: openRegionRequest)
+                        }
                     }
                 }
                 if let refusal = model.refusal {
@@ -405,15 +501,32 @@ struct MeshPage: View {
                 }
             }
         } else {
-            Section {
-                BrandEmptyState(systemImage: "point.3.connected.trianglepath.dotted", title: "暂无网络", message: "加入网络后显示成员与子网。") {
-                    Button("添加网络") {
-                        adding = true
-                    }
-                    .buttonStyle(BrandButtonStyle())
-                    .accessibilityIdentifier("mesh-add")
+            emptySection
+        }
+    }
+
+    /// No network yet: the empty state with 添加网络.
+    private var emptySection: some View {
+        Section {
+            BrandEmptyState(systemImage: "point.3.connected.trianglepath.dotted", title: "暂无网络", message: "加入网络后显示成员与子网。") {
+                Button("添加网络") {
+                    adding = true
                 }
-                .listRowBackground(brand.surface)
+                .buttonStyle(BrandButtonStyle())
+                .accessibilityIdentifier("mesh-add")
+            }
+            .listRowBackground(brand.surface)
+        }
+    }
+
+    /// A refused command, on every Mac page (iOS shows it in the status section).
+    @ViewBuilder
+    private var refusalSection: some View {
+        if let refusal = model.refusal {
+            Section {
+                MeshNoticeRow(text: MeshText.failure(refusal.code), detail: refusal.detail) {
+                    model.clearRefusal()
+                }
             }
         }
     }
@@ -436,34 +549,25 @@ struct MeshPage: View {
     }
 
     private func regionLine(_ own: MeshObject, code: String) -> String {
-        let name = regionName(code)
-        switch own.string("regionState") {
-        case "pending":
-            return String(localized: "\(name) · 待批准")
-        case "pinned":
-            return String(localized: "\(name) · 已固定")
-        default:
-            if let border = own.object("regionBasis")?.string("border") {
-                return String(localized: "\(name) · 到 \(border) 延迟最低")
-            }
-            return name
-        }
+        model.regionLine(own, code: code)
     }
 
     private func regionName(_ code: String?) -> String {
-        guard let code else {
-            return ""
-        }
-        let regions = MeshObject(model.status).objects("regions")
-        return regions.first { $0.string("code") == code }?.string("name") ?? code
+        model.regionName(code)
     }
 
+    /// The notices as banners. The refused request and the suggested move show in the region row, and the 0.4 gate
+    /// hides the region ones (the entry's dot does not count them either).
     @ViewBuilder
     private var noticesSection: some View {
-        let notices = model.notices
+        let notices = model.notices.filter {
+            !["mesh.notice.region_rejected", "mesh.notice.region_suggestion"].contains($0.string("id") ?? "")
+        }
         if !notices.isEmpty {
             Section {
-                ForEach(Array(notices.enumerated()), id: \.offset) { _, notice in
+                // Ids of their own: offsets would repeat the members' and subnets' in the other sections, and the
+                // Mac's list then draws a notice in place of a row there.
+                ForEach(Array(notices.enumerated()), id: \.element.id) { _, notice in
                     MeshNoticeRow(text: MeshText.notice(notice), detail: MeshText.noticeDetail(notice), dismiss: nil)
                 }
             }
@@ -491,9 +595,24 @@ struct MeshPage: View {
         ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
             let key = group.string("key") ?? ""
             let open = groupOpen[key] ?? group.bool("open")
+            let summary = group.object("summary")
             Section {
+                // Another region is one summary row (docs/mesh-ui.md, 其他地区); its ranges and, when the snapshot
+                // lists any, its members follow once opened.
+                if let summary {
+                    MeshRegionSummaryRow(name: regionName(key), summary: summary, open: open) {
+                        groupOpen[key] = !open
+                    }
+                    .listRowBackground(brand.surface)
+                }
                 if open {
-                    ForEach(Array(group.objects("rows").enumerated()), id: \.offset) { _, row in
+                    if let summary {
+                        ForEach(Array(summary.objects("subnets").enumerated()), id: \.offset) { _, subnet in
+                            MeshSummaryRangeRow(subnet: subnet)
+                                .listRowBackground(brand.surface)
+                        }
+                    }
+                    ForEach(Array(group.objects("rows").enumerated()), id: \.element.id) { _, row in
                         MeshMemberRow(row: row) { id in
                             detail = id
                         }
@@ -501,7 +620,7 @@ struct MeshPage: View {
                     }
                 }
             } header: {
-                if answer.string("groupBy") != "none" {
+                if answer.string("groupBy") != "none", summary == nil {
                     Button {
                         groupOpen[key] = !open
                     } label: {
@@ -517,7 +636,7 @@ struct MeshPage: View {
         let title = by == "role" ? (MeshText.role(key) ?? key) : regionName(key)
         return HStack(spacing: 6) {
             Image(systemName: open ? "chevron.down" : "chevron.right")
-                .font(.caption.weight(.bold))
+                .font(.meshChevron(ios: .caption.weight(.bold), mac: .footnote.weight(.bold)))
                 .accessibilityHidden(true)
             Text(title)
                 .font(.footnote.weight(.semibold))
@@ -593,7 +712,7 @@ struct MeshPage: View {
                     .foregroundStyle(brand.text2)
                     .listRowBackground(brand.surface)
             }
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+            ForEach(Array(rows.enumerated()), id: \.element.id) { _, row in
                 MeshSubnetRow(row: row, tunnel: tunnel, model: model)
                     .listRowBackground(brand.surface)
             }
@@ -690,6 +809,64 @@ struct MeshPage: View {
     }
 }
 
+/// The window subtitle of a Mac sidebar page; nothing on iOS and where there is none.
+private struct MeshSubtitle: ViewModifier {
+    let text: LocalizedStringKey?
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        if let text {
+            content.navigationSubtitle(text)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+/// The search field, only where the page is a list.
+private struct MeshSearch: ViewModifier {
+    let enabled: Bool
+    @Binding var text: String
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.searchable(text: $text, prompt: Text("搜索名称、域名、地址或子网"))
+        } else {
+            content
+        }
+    }
+}
+
+extension Text {
+    /// A monospaced value in a key-value row: the Mac sets it at the label's size, so the two share a baseline
+    /// (docs/mesh-ui.md); iOS keeps its smaller size.
+    func meshValueMonospaced() -> Text {
+        #if os(macOS)
+        monospaced()
+        #else
+        font(.subheadline.monospaced())
+        #endif
+    }
+}
+
+/// The 申请变更 and 撤回申请 buttons: bordered on the Mac, text buttons on iOS.
+struct MeshActionButtons: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        #else
+        content
+            .font(.subheadline.weight(.semibold))
+            .buttonStyle(.borderless)
+        #endif
+    }
+}
+
 // MARK: - Rows
 
 struct MeshNoticeRow: View {
@@ -700,8 +877,9 @@ struct MeshNoticeRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: noticeAlignment, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
+                    .modifier(MeshNoticeIconFont())
                     .foregroundStyle(brand.warning)
                     .accessibilityHidden(true)
                 Text(text)
@@ -736,8 +914,38 @@ struct MeshNoticeRow: View {
                 .tint(brand.text2)
             }
         }
-        .listRowBackground(brand.warningSoft)
+        .listRowBackground(rowBackground)
         .accessibilityIdentifier("mesh-notice")
+    }
+}
+
+/// The notice icon: the Mac sets it at the line's size and centres it; iOS keeps the default size, top-aligned.
+private struct MeshNoticeIconFont: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.font(.subheadline)
+        #else
+        content
+        #endif
+    }
+}
+
+extension MeshNoticeRow {
+    fileprivate var noticeAlignment: VerticalAlignment {
+        #if os(macOS)
+        .center
+        #else
+        .top
+        #endif
+    }
+
+    /// A tinted strip on iOS; on the Mac a normal row, the tone shown by the icon alone.
+    fileprivate var rowBackground: Color {
+        #if os(macOS)
+        brand.surface
+        #else
+        brand.warningSoft
+        #endif
     }
 }
 
@@ -745,13 +953,15 @@ struct MeshNoticeRow: View {
 struct MeshCopyRow: View {
     let title: LocalizedStringKey
     let value: String
+    /// The row's UI-geometry identifier (`row-domain`); none where the page has no gate for it.
+    var identifier: String?
     @Environment(\.brand) private var brand
 
     var body: some View {
         LabeledContent(title) {
-            HStack(spacing: 8) {
+            HStack(alignment: .center, spacing: copySpacing) {
                 Text(value)
-                    .font(.subheadline.monospaced())
+                    .meshValueMonospaced()
                     .foregroundStyle(brand.text2)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -760,13 +970,59 @@ struct MeshCopyRow: View {
                     Pasteboard.copy(value)
                 } label: {
                     Image(systemName: "doc.on.doc")
-                        .font(.footnote)
+                        .meshCopyIconSize()
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("复制")
             }
         }
         .listRowBackground(brand.surface)
+        .meshIdentifier(identifier)
+    }
+}
+
+extension MeshCopyRow {
+    fileprivate var copySpacing: CGFloat {
+        #if os(macOS)
+        6
+        #else
+        8
+        #endif
+    }
+}
+
+extension Font {
+    /// A disclosure chevron: the Mac's sizes are one step larger than the iOS ones given.
+    static func meshChevron(ios: Font, mac: Font) -> Font {
+        #if os(macOS)
+        mac
+        #else
+        ios
+        #endif
+    }
+}
+
+extension View {
+    /// The identifier the UI-geometry gate measures by (`section-*`, `row-*`, `badge-*`), where there is one.
+    @ViewBuilder
+    func meshIdentifier(_ identifier: String?) -> some View {
+        if let identifier {
+            accessibilityIdentifier(identifier)
+        } else {
+            self
+        }
+    }
+}
+
+extension Image {
+    /// The copy icon follows the text's size on the Mac (no font of its own); iOS keeps its footnote size.
+    @ViewBuilder
+    fileprivate func meshCopyIconSize() -> some View {
+        #if os(macOS)
+        self
+        #else
+        font(.footnote)
+        #endif
     }
 }
 
@@ -893,7 +1149,7 @@ struct MeshChildRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
-                .font(.caption)
+                .font(.meshChevron(ios: .caption, mac: .footnote))
                 .foregroundStyle(brand.text2)
                 .frame(width: 16)
                 .accessibilityHidden(true)
@@ -938,7 +1194,7 @@ struct MeshMemberDetail: View {
         let own = status.object("self")
         let isSelf = own?.string("id") == id
         let member = isSelf ? own : status.objects("members").first { $0.string("id") == id }
-        List {
+        GroupedForm {
             if let member {
                 Section {
                     LabeledContent("状态") {
@@ -1003,7 +1259,7 @@ struct MeshMemberDetail: View {
                     Section("通告子网") {
                         ForEach(subnets, id: \.self) { subnet in
                             Text(subnet)
-                                .font(.subheadline.monospaced())
+                                .meshValueMonospaced()
                                 .listRowBackground(brand.surface)
                         }
                     }
@@ -1035,13 +1291,20 @@ struct MeshMemberDetail: View {
     @ViewBuilder
     private func notes(_ member: MeshObject, status: MeshObject) -> some View {
         let duplicates = member.strings("duplicateOf")
+        let networks = MeshView.duplicateNetworks(status.raw, member.raw)
         let unmanaged = member.raw["addressManaged"] as? Bool == false
             && ["border", "gateway", "host", "server"].contains(member.string("role") ?? "")
-        if !duplicates.isEmpty || unmanaged {
+        if !duplicates.isEmpty || !networks.isEmpty || unmanaged {
             Section {
                 if !duplicates.isEmpty {
                     let names = duplicates.map { name($0, status: status) }.formatted(.list(type: .and))
                     Text("与 \(names) 重名。")
+                        .font(.subheadline)
+                        .listRowBackground(brand.surface)
+                }
+                if !networks.isEmpty {
+                    let shown = networks.formatted(.list(type: .and))
+                    Text("网络 \(shown) 也应答这个名字，域名解析会返回全部地址。")
                         .font(.subheadline)
                         .listRowBackground(brand.surface)
                 }
@@ -1062,7 +1325,8 @@ struct MeshMemberDetail: View {
     }
 
     private func regionName(_ code: String, status: MeshObject) -> String {
-        status.objects("regions").first { $0.string("code") == code }?.string("name") ?? code
+        let name = status.objects("regions").first { $0.string("code") == code }?.string("name")
+        return MeshText.region(name?.isEmpty == false ? name : code)
     }
 }
 
@@ -1073,14 +1337,32 @@ struct MeshSubnetRow: View {
     var tunnel: TunnelController
     var model: MeshModel
     @Environment(\.brand) private var brand
+    @State private var showsVMs = false
+
+    private var kind: String? {
+        row.string("kind")
+    }
+
+    /// An external network is named by its label first; every other kind by its address text.
+    private var title: String {
+        let display = row.string("display") ?? row.string("cidr") ?? ""
+        if kind == "external", let label = row.string("label"), !label.isEmpty {
+            return label
+        }
+        return display
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 MeshStateDot(state: row.string("state") == "ok" ? "online" : "unreachable")
-                Text(row.string("cidr") ?? "")
+                Text(title)
                     .font(.subheadline.weight(.semibold).monospaced())
                     .foregroundStyle(brand.text)
+                    .lineLimit(1)
+                if let label = MeshText.subnetKind(kind) {
+                    MeshTag(text: label, foreground: brand.primary, background: brand.soft)
+                }
                 ForEach(row.strings("marks"), id: \.self) { mark in
                     if let label = MeshText.mark(mark) {
                         MeshTag(text: label, foreground: brand.amberText, background: brand.warningSoft)
@@ -1096,6 +1378,38 @@ struct MeshSubnetRow: View {
                 .foregroundStyle(brand.text2)
                 .lineLimit(2)
                 .padding(.leading, 14)
+            if row.object("hostGroup")?.bool("hasBackup") == true {
+                Text("已配置备用网关")
+                    .font(.caption)
+                    .foregroundStyle(brand.text2)
+                    .padding(.leading, 14)
+            }
+            let vms = row.objects("vms")
+            if kind == "host_group", !vms.isEmpty {
+                Button {
+                    showsVMs.toggle()
+                } label: {
+                    Label("\(vms.count) 台虚拟机", systemImage: showsVMs ? "chevron.down" : "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                }
+                .buttonStyle(.borderless)
+                .padding(.leading, 14)
+                .accessibilityValue(showsVMs ? Text("已展开") : Text("已折叠"))
+                if showsVMs {
+                    ForEach(Array(vms.enumerated()), id: \.offset) { _, vm in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(vm.string("name") ?? "")
+                                .font(.footnote)
+                                .foregroundStyle(brand.text)
+                            Text([vm.string("domain"), vm.string("address")].compactMap { $0 }.joined(separator: " · "))
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(brand.text2)
+                        }
+                        .padding(.leading, 32)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
             let advertisers = row.objects("advertisers")
             if advertisers.count > 1 {
                 ForEach(Array(advertisers.enumerated()), id: \.offset) { _, advertiser in
@@ -1114,23 +1428,36 @@ struct MeshSubnetRow: View {
                     .padding(.leading, 14)
             }
             if row.strings("marks").contains("local_overlap"), let cidr = row.string("cidr") {
-                Toggle(
-                    "走组网",
-                    isOn: Binding(
-                        get: { row.string("route") == "mesh" },
-                        set: { value in
-                            Task {
-                                await model.setRoute(value ? "mesh" : "local", cidr: cidr, tunnel: tunnel)
-                            }
-                        }
-                    )
-                )
-                .font(.footnote)
-                .disabled(model.busy)
-                .padding(.leading, 14)
+                routeToggle(cidr: cidr)
             }
         }
         .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func routeToggle(cidr: String) -> some View {
+        let isOn = Binding(
+            get: { row.string("route") == "mesh" },
+            set: { (value: Bool) in
+                Task {
+                    await model.setRoute(value ? "mesh" : "local", cidr: cidr, tunnel: tunnel)
+                }
+            }
+        )
+        #if os(macOS)
+        LabeledContent("走组网") {
+            Toggle("走组网", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+        }
+        .font(.footnote)
+        .disabled(model.busy)
+        #else
+        Toggle("走组网", isOn: isOn)
+            .font(.footnote)
+            .disabled(model.busy)
+            .padding(.leading, 14)
+        #endif
     }
 
     private var detailLine: String {
@@ -1138,14 +1465,30 @@ struct MeshSubnetRow: View {
             return String(localized: "公网网段，未安装路由")
         }
         var parts: [String] = []
-        if let advertiser = row.string("advertiser") {
-            parts.append(advertiser)
+        switch kind {
+        case "host_group":
+            if let gateway = row.object("hostGroup")?.object("gateway")?.string("name") {
+                parts.append(String(localized: "网关 \(gateway) 通告的组地址段"))
+            }
+        case "external":
+            if let label = row.string("label"), !label.isEmpty, let display = row.string("display") {
+                parts.append(display)
+            }
+            if let bridge = row.object("bridge")?.string("name") {
+                parts.append(String(localized: "经 \(bridge) 桥接"))
+            }
+        default:
+            // For a summary the advertiser is the exit border member.
+            if let advertiser = row.string("advertiser") {
+                parts.append(advertiser)
+            }
         }
         if let region = row.string("regionName") {
-            parts.append(region)
+            parts.append(MeshText.region(region))
         }
+        // A path of one hop is the advertiser already named.
         let path = row.strings("path")
-        if !path.isEmpty {
+        if path.count > 1 {
             parts.append(path.joined(separator: " → "))
         }
         if row.string("state") == "unreachable" {
@@ -1164,7 +1507,7 @@ struct MeshLinkRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 MeshStateDot(state: link.string("state") == "down" ? "unreachable" : (link.string("state") == "detour" ? "partial" : "online"))
-                Text("\(link.string("fromName") ?? "") – \(link.string("toName") ?? "")")
+                Text("\(MeshText.region(link.string("fromName"))) – \(MeshText.region(link.string("toName")))")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(brand.text)
                 Spacer(minLength: 4)
@@ -1183,7 +1526,7 @@ struct MeshLinkRow: View {
         var parts: [String] = []
         switch link.string("state") {
         case "detour":
-            parts.append(String(localized: "已自动切换，经\(link.string("viaName") ?? "")"))
+            parts.append(String(localized: "已自动切换，经\(MeshText.region(link.string("viaName")))"))
         case "down":
             parts.append(String(localized: "中断"))
         default:

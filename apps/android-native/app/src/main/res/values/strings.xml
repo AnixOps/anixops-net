@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English, the default: every language the app is not translated into reads English, as on the other clients.
      Simplified Chinese is values-zh and Traditional Chinese values-zh-rTW. Wording follows the shared interface
-     (apps/windows-gui/ui/src/labels.ts, i18n-*.ts) until the strings come from one catalog for every client
+     used by the clients
      (docs/architecture/android-native-compose.md §7). -->
 <resources>
     <!-- Not translated: names and units. -->
@@ -891,6 +891,10 @@
     <string name="mesh_via">Via %1$s</string>
     <string name="mesh_self">This device</string>
     <string name="mesh_duplicate_detail">Another member in this region has the same name.</string>
+    <string name="mesh_duplicate_in_network">This network has records with the same name.</string>
+    <string name="mesh_duplicate_across_regions">This network has the same name in multiple regions.</string>
+    <string name="mesh_duplicate_networks_detail">Also answered by: %1$s. Name lookups return all addresses.</string>
+    <string name="mesh_list_separator">", "</string>
     <string name="mesh_unmanaged_detail">Address unmanaged: the virtual address may change and the internal domain name may stop resolving.</string>
     <string name="mesh_subnet_refused">Public network, route not installed</string>
     <string name="mesh_in_use">In use</string>
@@ -976,6 +980,11 @@
     <string name="mesh_failure_unsupported">The current engine does not support this operation.</string>
     <string name="mesh_failure_invalid">Operation not completed: invalid argument.</string>
     <string name="mesh_failure_not_found">Operation not completed: the network does not exist.</string>
+    <string name="mesh_failure_withdraw_not_found">Operation not completed: no request to withdraw.</string>
+    <string name="mesh_region_cn">Mainland China</string>
+    <string name="mesh_region_ap">Asia Pacific</string>
+    <string name="mesh_region_eu">Europe</string>
+    <string name="mesh_region_na">North America</string>
     <string name="mesh_failure_not_allowed">Operation not completed: the network does not allow it.</string>
     <string name="mesh_failure_instance_changed">Cannot join: this device\'s instance ID changed. Join again.</string>
     <string name="mesh_failure_engine_unavailable">Operation not completed: the mesh engine is not running.</string>
@@ -1005,6 +1014,30 @@
     <string name="mesh_remove_network">Remove Network</string>
     <string name="mesh_remove_confirm">Remove network “%1$s”?</string>
     <string name="mesh_remove_message">This device leaves the network and deletes its secret.</string>
+    <string name="mesh_kind_external">External network</string>
+    <string name="mesh_mark_external_bridge">External network bridge</string>
+    <string name="mesh_kind_host_group">Host group</string>
+    <string name="mesh_kind_summary">Summary</string>
+    <string name="mesh_host_group_advertised">Group range advertised by gateway %1$s</string>
+    <string name="mesh_backup_gateway">Backup gateway configured</string>
+    <string name="mesh_bridged_via">Bridged via %1$s</string>
+    <string name="mesh_summary_reachable">Reachable</string>
+    <string name="mesh_summary_detoured">Detoured</string>
+    <string name="mesh_summary_via">Via %1$s</string>
+    <string name="mesh_summary_exit">Exit border</string>
+    <string name="mesh_region_request">Request change</string>
+    <string name="mesh_region_target">Target region</string>
+    <string name="mesh_region_reason">Reason (optional)</string>
+    <string name="mesh_region_submit">Submit request</string>
+    <string name="mesh_region_withdraw">Withdraw request</string>
+    <string name="mesh_region_warning">Changing the region changes the virtual address. Connections that use the current address are interrupted.</string>
+    <string name="mesh_region_pending_text">Change to %1$s requested. Awaiting administrator approval.</string>
+    <string name="mesh_region_rejected">The region change request was rejected.</string>
+    <string name="mesh_region_reject_reason">Reason: %1$s</string>
+    <string name="mesh_region_suggestion">Latency to %1$s is consistently lower. A change to %1$s can be requested.</string>
+    <string name="mesh_notice_link_down">The cross-region link to %1$s is down. Members and subnets in %1$s are unreachable.</string>
+    <string name="mesh_notice_host_group_unreachable">Host group %1$s is unreachable. Gateway %2$s is unreachable.</string>
+    <string name="mesh_notice_host_group_unreachable_unnamed">Host group %1$s is unreachable.</string>
     <plurals name="mesh_members_count">
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>

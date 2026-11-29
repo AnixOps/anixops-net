@@ -1,0 +1,38 @@
+name: UI self-check
+
+# A pull request that changes interface code answers every self-check rule in its description under
+# "## 界面自查" (符合 or 不涉及; docs/ui-ux.md, 规则覆盖与自查). CI (ci.yml) runs on pull_request without `edited`
+# and reads the description from the event payload, so editing the description would never re-run it. This workflow
+# runs on every edit and fetches the current description and changed files from the API when it starts.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ui-selfcheck-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ui-selfcheck:
+    name: Pull request answers the interface self-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The description is data: it goes to a file through the API, never through the shell text.
+      - name: Check the current description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}" --jq '.body // ""' > "${RUNNER_TEMP}/pr-body.md"
+          gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename' > "${RUNNER_TEMP}/changed-files.txt"
+          python3 -I .github/scripts/ui_rules.py --pr-body "${RUNNER_TEMP}/pr-body.md" --changed "${RUNNER_TEMP}/changed-files.txt"

@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,8 +52,9 @@ internal fun DataListsSection(
     val added = sources.map { it.name }.toSet()
     val lacking = missing.filter { it !in added }
     val target = dataName(name)
-    Column {
-        Section(stringResource(R.string.rules_data)) {
+    Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+        // The add form is not a row of the card (alignment.md G7): it sits under the lists it adds to.
+        if (lacking.isNotEmpty() || sources.isNotEmpty()) Section(stringResource(R.string.rules_data)) {
             lacking.forEachIndexed { index, item ->
                 if (index > 0) RowDivider()
                 ToolRow(
@@ -71,30 +73,26 @@ internal fun DataListsSection(
                     }
                 }
             }
-            if (lacking.isNotEmpty() || sources.isNotEmpty()) RowDivider()
-            Column(
-                modifier = Modifier.padding(BrandSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
-            ) {
-                Field(name, { name = it }, stringResource(R.string.rules_data_name), "US, AS13335")
-                if (name.isNotBlank() && target == null) {
-                    Text(
-                        stringResource(R.string.rules_data_name_invalid),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.warning,
-                    )
-                }
-                Field(url, { url = it }, stringResource(R.string.rules_data_url), "https://", KeyboardType.Uri)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Button(
-                        onClick = {
-                            target?.let { onSave(it, url) }
-                            name = ""
-                            url = ""
-                        },
-                        enabled = enabled && target != null && url.trim().startsWith("https://"),
-                    ) { Text(stringResource(R.string.action_add)) }
-                }
+        }
+        FormGroup(stringResource(R.string.rules_data_add_list)) {
+            Field(name, { name = it }, stringResource(R.string.rules_data_name), "US, AS13335")
+            if (name.isNotBlank() && target == null) {
+                Text(
+                    stringResource(R.string.rules_data_name_invalid),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.warning,
+                )
+            }
+            Field(url, { url = it }, stringResource(R.string.rules_data_url), "https://", KeyboardType.Uri)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Button(
+                    onClick = {
+                        target?.let { onSave(it, url) }
+                        name = ""
+                        url = ""
+                    },
+                    enabled = enabled && target != null && url.trim().startsWith("https://"),
+                ) { Text(stringResource(R.string.action_add)) }
             }
         }
         Note(stringResource(R.string.rules_data_note))
@@ -113,28 +111,22 @@ internal fun RuleTestSection(
     var port by rememberSaveable { mutableStateOf("443") }
     var udp by rememberSaveable { mutableStateOf(false) }
     var address by rememberSaveable { mutableStateOf("") }
-    Column {
-        Section(stringResource(R.string.rules_test)) {
-            Column(
-                modifier = Modifier.padding(BrandSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
-            ) {
-                Field(host, { host = it }, stringResource(R.string.rules_test_host), "example.com", KeyboardType.Uri)
-                Field(port, { port = it.filter(Char::isDigit).take(5) }, stringResource(R.string.rules_test_port), "443", KeyboardType.Number)
-                Field(address, { address = it }, stringResource(R.string.rules_test_address), "", KeyboardType.Uri)
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+        // The fields and the button are a form, not rows (alignment.md G7); the answer is a card of rows under it.
+        FormGroup(stringResource(R.string.rules_test)) {
+            Field(host, { host = it }, stringResource(R.string.rules_test_host), "example.com", KeyboardType.Uri)
+            Field(port, { port = it.filter(Char::isDigit).take(5) }, stringResource(R.string.rules_test_port), "443", KeyboardType.Number)
+            Field(address, { address = it }, stringResource(R.string.rules_test_address), "", KeyboardType.Uri)
             SwitchRow("UDP", null, checked = udp, enabled = enabled, onChange = { udp = it })
-            Row(
-                Modifier.fillMaxWidth().padding(start = BrandSpacing.md, end = BrandSpacing.md, bottom = BrandSpacing.sm),
-                horizontalArrangement = Arrangement.End,
-            ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Button(
                     onClick = { onTest(host, port.toIntOrNull() ?: 443, if (udp) "udp" else "tcp", address, "") },
                     enabled = enabled && host.isNotBlank(),
                 ) { Text(stringResource(R.string.rules_test_run)) }
             }
-            if (answer != null) {
-                RowDivider()
+        }
+        if (answer != null) {
+            Section(title = null) {
                 ToolRow(answer.test.rule, stringResource(R.string.rules_test_rule))
                 RowDivider()
                 ToolRow(answer.test.path, stringResource(R.string.rules_test_exit))
@@ -221,13 +213,14 @@ private fun ToolRow(label: String, hint: String?, warning: Boolean = false, trai
     val palette = LocalBrandPalette.current
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+        OpticalColumn(label, Modifier.weight(1f), spacing = BrandSpacing.xxs) {
             Text(
                 label,
                 style = MaterialTheme.typography.bodyLarge,

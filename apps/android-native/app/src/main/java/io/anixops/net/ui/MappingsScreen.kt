@@ -28,8 +28,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import io.anixops.net.R
@@ -38,6 +38,7 @@ import io.anixops.net.core.MappingText
 import io.anixops.net.core.RedirectDraft
 import io.anixops.net.core.TrafficRedirect
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 
 /** A mapping's name in lists: the one the user gave, else its pattern. */
@@ -120,7 +121,7 @@ fun RedirectsSection(
 
 @Composable
 private fun EmptyRows(title: String, body: String) {
-    Column(modifier = Modifier.padding(BrandSpacing.md), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+    Column(modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = LocalBrandPalette.current.text2)
     }
@@ -138,6 +139,7 @@ private fun ToggleLine(
 ) {
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
             .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
@@ -330,7 +332,7 @@ private fun Field(
         isError = error,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = false),
         textStyle = if (monospace) {
-            MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
+            MaterialTheme.typography.bodyMedium.copy(fontFamily = BrandType.mono)
         } else {
             MaterialTheme.typography.bodyLarge
         },

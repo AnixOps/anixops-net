@@ -15,30 +15,23 @@
 
 ## 强调级别对应的组件
 
-| 级别 | 含义 | 桌面端（`apps/windows-gui/ui`） | Apple 平台（SwiftUI） |
+| 级别 | 含义 | Windows / Linux | Apple 平台（SwiftUI） |
 |---|---|---|---|
-| E1 主操作 | 这个界面就是为它存在，每个界面最多一个 | `button.primary` | `.borderedProminent`，概览里是连接开关 |
-| E2 次操作 | 主操作之外有用的选择 | `button.secondary`（行内加 `compact`） | `.bordered` |
-| E3 轻操作 | 常用但次要：刷新、复制、打开、“全部 ›” | `button.link-button`、`IconButton` | `.link`、`.plain`、`.borderless` |
-| E4 破坏性 | 删除数据、断开连接、移除系统组件 | `MoreMenu` 里的 `danger` 项，或 `ConfirmButton` | `Menu` 里的 `Button(role: .destructive)` 加确认 |
+| E1 主操作 | 这个界面就是为它存在，每个界面最多一个 | WinUI `AccentButtonStyle`、GTK `suggested-action` | `.borderedProminent`，概览里是连接开关 |
+| E2 次操作 | 主操作之外有用的选择 | 原生默认按钮 | `.bordered` |
+| E3 轻操作 | 常用但次要：刷新、复制、打开、“全部 ›” | 原生链接或图标按钮 | `.link`、`.plain`、`.borderless` |
+| E4 破坏性 | 删除数据、断开连接、移除系统组件 | 原生菜单项或对话框，删除前确认 | `Menu` 里的 `Button(role: .destructive)` 加确认 |
 
-即时生效的开关用 `Switch` / `Toggle`，二到四个互斥模式用 `Segmented` / 分段 `Picker`，都不用按钮代替。
+即时生效的设置用 WinUI ToggleSwitch、GTK Switch 或 SwiftUI Toggle。互斥模式用原生分段控件或单选项。
+
+macOS 上 SwiftUI 的 Toggle 默认是复选框，即时生效的开关一律用 .toggleStyle(.switch)；复选框只用于随按钮提交的表单选项或多选列表。
+
+macOS 上设置类页面（带开关、键值行的页面）用分组表单样式（`Form` + `.formStyle(.grouped)`），分割线、行高和分区间距统一；不要把开关行和键值行混在 `List` 里。
 
 ## 桌面端的控件和字体
 
-桌面端（Windows、Linux，`apps/windows-gui/ui`）的外观自己画，行为交给 React Aria Components，统一封装在 `src/controls.tsx`：
-
-| 要做的事 | 用哪个组件 | 不要用 |
-|---|---|---|
-| 从几个值里选一个 | `Select` | 浏览器的 `<select>` |
-| 行或分区的“更多”操作 | `MoreMenu` | 自己定位的浮层 |
-| 图标按钮和它的悬停说明 | `IconButton`（内含 `Tip`） | `title` 属性 |
-| 盖住整个窗口的对话框 | `ModalDialog`，标题用 `<Heading slot="title">` | 自己写 `role="dialog"` 的遮罩 |
-
-这些组件自带方向键、首字母定位、Esc 关闭、焦点圈定与归还、弹层不出窗口。新控件先看 React Aria Components 有没有，再考虑手写。
-
-字体用各平台的系统界面字体（Windows 是 Segoe UI Variable 配微软雅黑 UI，Linux 跟随桌面设置），不加载设计仓库附带的 Inter；
-字体栈在 `styles.css` 的 `--font-sans`、`--font-mono`。字号、字重仍以 AnixOps Design 的 tokens 为准。
+Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端的布局、信息层级和品牌色为视觉参考，
+各平台沿用原生选择器、菜单、对话框、焦点管理和系统字体。品牌色来自共用的 AnixOps Design tokens。
 
 ## 作用范围对应的位置
 
@@ -72,26 +65,19 @@
     `CFBundleDevelopmentRegion` 是 `en`（`apps/ios/project.yml`），系统找不到匹配语言时回退到英文；Info.plist 里的权限说明
     以英文为准，中文在 `InfoPlist.xcstrings`。
   - Android：英文在默认的 `values/`，简体中文在 `values-zh/`，繁体中文在 `values-zh-rTW/`（`LanguageTest`）。
-  - 桌面（Windows、Linux）：`resolveLanguage`（`apps/windows-gui/ui/src/i18n.ts`）；原生预览：`client-strings` 的
-    `preferred()` 与 `Strings.Preferred`。
+  - Windows 和 Linux 使用 `client-strings` 的 `preferred()` 与 `Strings.Preferred`。
   新平台或新的语言判断照此实现，并加一条“日语系统显示英文”的测试。
 - 后端（Windows 桌面后端、`client-core`、内核）的结果和拒绝原因不直接显示英文原文：
-  - 结果（`OperationResult`）带稳定的 `code`、`params`、`follow`，各端按代码用自己的文案表显示（桌面 `operation-text.ts`，
-    Android `CoreTexts`），`message` 只是英文后备和日志。
+  - 结果（`OperationResult`）的 `code`、`params`、`follow` 用于本地化，`message` 用作英文后备和日志。
   - 拒绝原因仍是一个字符串；带代码的写成 `<code>: <English>`（`crates/client-core/src/refusal.rs`，客户端自己的代码是
     `error.<name>`，内核的 `DomainError` 本来就是这个形式，例如 `subscription.core.clash_yaml_unsupported: …`）。认识的代码显示
     本端文案；不认识的只显示“什么失败了”（“连接失败”“操作没有完成”），英文原文放在“详情”里（桌面提示条的折叠详情，
     行内显示时放在括号里），日志和诊断报告保留英文。新增拒绝原因时给它代码，并在各端文案表里补三种语言（测试会检查）。
-  - 客户端作为状态保存的拒绝原因（快照的 `lastError`、`configurationError`、`subscriptionError`，订阅的 `lastUpdateError`，以及
-    `view.overview`、`view.subscriptions` 原样转交的 `error`）同样按代码显示，不能原样上屏：桌面用 `errorLine`，订阅卡片和行用
-    `subscriptionFailureLine`（Windows 有 `errorCode` 时按它，Linux 只有拒绝原因时按其中的 `subscription.core.*` 代码），Android 由
-    `Core.overview`、`Core.subscriptions` 经 `CoreTexts.refusalText` 换成 App 语言的文案，连接条和订阅行显示的已是本端文案。
+  - 状态数据中的拒绝原因也用本地化文案显示，详情和日志可以保留英文原文。
   - 规则导入时跳过的内容按内核代码显示类别（跳过了规则、策略组、成员、忽略的选项），内核的英文句子作为明细。
 - 一词多义要分开写。“连接”“代理”在英文里各对应几个词：单独的“连接”只用作连接列表（Connections），单独的“代理”只用作页面名（Proxies）。
-  动作“连接”、连接开关、模式名“代理”、规则策略“代理”各用自己的文案：桌面端写成带含义的键（`"连接|verb"`、`"连接|noun"`、
-  `"代理|mode"`，竖线后的含义只用于查表，中文界面显示竖线前的部分，见 `apps/windows-gui/ui/src/i18n.ts`），Apple 端用
-  `action.connect`、`mode.proxy`、`policy.proxy`，Android 用各自独立的资源名。`i18n.test.ts` 检查单独的“连接”“代理”只出现在允许的位置。
-- 开关的无障碍名称写它控制的对象（“连接”），不随状态改成“断开”；开和关只由开关状态（`aria-checked`）表达。
+  动作“连接”、连接开关、模式名“代理”和规则策略“代理”各用独立的文案键，各端使用自己的本地化资源。
+- 开关的无障碍名称写它控制的对象（“连接”），不随状态改成“断开”；开和关只由开关状态表达。
 
 ## 界面文案
 
@@ -127,6 +113,41 @@
 7. 页面标题、分区标题、行内容、提示这四级文字能否一眼分清？
 8. 新加的操作是否能只用键盘完成，并且出现在菜单或命令面板里？（K1、K10）
 9. 有没有给实时数据（新行、变化的数字）加动画？（M8）
+
+## 实时数据（live-data.md L1–L25）
+
+活动页和请求页按 [`guidelines/live-data.md`](https://github.com/AnixOps/AnixOps-design/blob/main/guidelines/live-data.md) 排版。内核没有的数据不造数、不写“未知”或“N/A”（L25）；做不到的条文列在表后。
+
+| 条文 | 组件 | 位置 |
+|---|---|---|
+| L1 上下文行 | `ActivityContextLine`：网络、配置、出站模式、节点、出口地址 | `LiveViews.swift`，标识 `activity.context` |
+| L2、L3 数值可点 | `RequestQuery` 作为筛选种子；点击站点、策略、路线、规则、状态都打开按它筛过的请求页 | `LiveActivity.swift`；macOS `MacAppState.requestSeed`，iOS `ConnectionsView(seed:)` |
+| L4 颜色 | `BrandPalette.live*`：上传 chart-3、下载 chart-2、代理 chart-1、直连 success、拒绝 danger、慢和变化 warning、结束 label-3；只用令牌 | `LiveViews.swift` |
+| L5 吞吐 | `ThroughputChart` / `ThroughputPanel`：上下镜像曲线，1 分钟、10 分钟、1 小时窗口；刷新间隔常量 `DashboardModel.throughputRefreshSeconds`（1 秒） | `DashboardModel.swift` |
+| L6–L9 链路时延 | `LatencyPath` / `LatencyPathView`：节点一跳用实测值，网关和 DNS 两跳虚线标“无法测量” | 标识 `activity.latency.hop.*` |
+| L10、L11 活跃连接 | `ConnectionsSummary`、`RouteBreakdown`：代理、直连、拒绝三类 | `activity.card.connections` |
+| L12 流量带 | `TrafficRibbon`：今天 / 7 天，代理与直连分段（`TrafficStats.Hour.direct`） | `activity.card.traffic` |
+| L13 规则命中 | `RuleHitSummary`：标明“自规则载入起累计” | `activity.card.ruleHits` |
+| L14 事件 | `EventsLine`、`AllEventsView` | `activity.events` |
+| L14 固定顺序 | macOS 活动页卡片不重排；iOS 保留“编辑活动” | `MacActivityDashboardPage.swift` |
+| L16–L21 请求列表 | macOS 三栏：来源、列表、检查器；iOS 列表与详情。状态筛选（全部 / 活跃 / 已结束 / 失败）、筛选框、时间线条、页脚合计 | `MacRequestsPage.swift`、`ConnectionsView.swift` |
+| L22–L25 检查器 | `RouteDecisionSection`（命中规则与策略链）、`InspectorThroughput`、`InspectorAddresses`、复制为规则、断开 | `RequestInspector.swift` |
+
+macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；其余页面和设置不变。macOS 的概览页只留策略组、网络、DNS、出口地址和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
+
+### 无障碍标识
+
+特定标识：`activity.context`、`activity.card.throughput|latency|connections|traffic|ruleHits`、`activity.latency.hop.gateway|dns|node|target`、`activity.events`、`requests.sourceColumn`、`requests.filterField`、`requests.scope`、`requests.table`（macOS）/ `requests.list`（iOS）、`requests.row.stripe`、`requests.row.timeline`、`requests.footer`、`requests.inspector`（macOS）/ `requests.detail`（iOS）、`inspector.routeDecision`、`inspector.copyAsRule`、`inspector.disconnect`。通用前缀：分组 `section-`、行 `row-`、图标和状态点 `icon-`、徽标和标签 `badge-`；同一元素同时有特定和通用标识时，外层用特定标识，内层用通用标识。
+
+### 第一阶段做不到的条文
+
+| 条文 | 原因 |
+|---|---|
+| L6–L8 网关和 DNS 两跳时延 | 内核只测节点这一跳；两跳画虚线并写“无法测量” |
+| L15 按应用来源、局域网设备分组 | 内核连接记录没有应用和设备；来源列只有“按站点” |
+| L23 未命中规则的逐条列表 | 内核只报命中的那一条；检查器只显示命中规则和策略链到出口 |
+| L13 固定时间窗口的规则命中 | 内核只给载入以来的累计；标签如实写“自规则载入起累计” |
+| L12 更长的统计窗口 | 统计按小时保留 7 天；只有今天和 7 天 |
 
 ## 深色模式的层级（Apple 端）
 
@@ -230,6 +251,12 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U6 总开关混在条目里（Apple） | 和用户列表 `ForEach` 同一个 `Section` 里的 `Toggle`（N27） | 总开关单独一个分区，放在列表上方 |
 | U7 口语化文案（所有平台的文案表） | 第二人称、语气词和口语词、英文缩写和口头词、感叹号（W1–W3，词表 `formal-copy.json`；占位符 `%@`、`{name}` 先去掉再匹配） | 按上文「界面文案」改写，三种语言一起改 |
 | U8 解释性文案（所有平台的文案表） | 解释性连接词（「因为」「这样」「以便」、"because"、"so that"，W5），或一条文字超过两句（W6） | 删掉原因和原理，只留做什么、改变什么（W4） |
+| U9 原生开关 | macOS 编译的 Swift 里不在 Form / List / Section / GroupedForm 内、自身和祖先都没有 `.toggleStyle(.switch)` 的 `Toggle`；文件名不含 Dialog / Confirmation / Sheet 的文件里的 checkbox（`.toggleStyle(.checkbox)`、Compose `Checkbox`、XAML `<CheckBox>`、GTK 非单选的 `CheckButton`）（G1） | 即时生效的设置一律用平台开关：Swift 加 `.toggleStyle(.switch)`，Compose `Switch`，WinUI `ToggleSwitch`，GTK `SwitchRow`；只有按按钮提交的对话框、确认框、sheet 才用 checkbox |
+| U10 系统控件 | 自定义 `ToggleStyle`、`Toggle` 上的 `.tint(`、`SwitchDefaults.colors(`、XAML ToggleSwitch / CheckBox / RadioButton / Slider 设置 Template、Foreground、Background、BorderBrush、GTK CSS 里 switch / check / radio / scale 带颜色、背景或边框（G2） | 删掉样式，用系统控件和系统强调色 |
+| U11 文字样式 | Swift `.system(size:`、`Font.custom(`；Compose `N.sp`、`fontSize =`、`FontFamily(`；XAML 和 C# 字面量 `FontSize`、`FontFamily`；GTK CSS `font-size`、`font-family`（G10） | 平台文字样式和字阶令牌：`BrandFont.*`、`BrandType`、XAML `BrandType*Size`、等宽字体 `BrandMonoFontFamily`；令牌文件本身按路径排除 |
+| U12 图标尺寸 | XAML `FontIcon` / `SymbolIcon` 字面量的 `FontSize`、`Width`、`Height`（G9） | 取旁边文字所用字阶的 `BrandType*Size` 资源 |
+
+U9 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
 常用对照：
 
@@ -274,7 +301,9 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被
 | 桌面端（Windows、Linux 共用的界面） | `UI screenshots` 工作流的 “Draw and check the screenshots”：`screenshots/render.cjs` 每画一张就调 `screenshots/audit.cjs` | axe（WCAG 2.2 A/AA，serious、critical 为 0，含对比度）；文字被截断而没有省略号、文字出了窗口；对话框、菜单、弹出列表、提示、Toast 和下面的窗口分不开（截图上测：表面与外侧 ΔL* ≥ 4，或边缘 ΔL* ≥ 6）。结果和每个弹层的测量值在产物的 `after/audit.json` |
 | macOS、iOS | 接入中：XCUITest 的 `performAccessibilityAudit(for: .all)`，两种模式的每一页 × 浅色、深色 × 中文、英文 | 第一次运行列出的问题（对比度、元素说明、点击区域、动态字体、文字截断等）修完后，作为阻断检查接入 iOS、macOS 的 UI 测试 job；不设豁免，只排除系统自带的 Touch Bar |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
-| Windows 原生、Linux 原生 | 接入中 | |
+| Windows 原生 | 接入中 | |
+| Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
+| Android（几何） | `android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 
 桌面端的密度检查（`audit.cjs` 的 `density`，对应 AnixOps Design 的 N25–N27）直接读页面结构：带 `data-settings-first-screen` 的设置首屏不超过 8 个分组、16 行，
 高度不超过两个参考窗口（2 × 760 px，不是当前截图的视口，因为截图有窄窗口、笔记本等不同尺寸）；带 `data-user-list`（`folded` / `expanded` / `short`）的用户自添加列表，
@@ -284,26 +313,68 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被
 截图清单要覆盖：每一页的浅色和深色、英文（更长的词会暴露截断）、窄窗口、每种弹层（对话框、菜单、弹出列表）的浅色和深色。
 新页面、新对话框加进清单时，检查自动跟上。
 
+#### 截图几何检查（`ui_geometry.py`）
+
+各平台在已有的截图运行里，给每张 PNG 旁边写一份同名 `.layout.json`（控件的位置、角色、字号和基线，单位是 PNG 像素），
+`.github/scripts/ui_geometry.py`（Python 3 + Pillow）读图和布局，按 anixops-design `guidelines/alignment.md` 测量。
+容差 1 pt（等于 `scale` 个像素）；任何一条违规都让对应的 job 失败，并输出 `::error title=G<n>::页面 控件 measured= tolerance=`，
+报告在产物的 `geometry-report.json`。没有豁免表也没有行内标记。
+
+| 规则 | 测量 |
+|---|---|
+| G1 | 非表单页出现 checkbox |
+| G3 | 页面内容和分组到图边的距离小于边距（手机 16 pt、桌面 24 pt；平台自己画的分组表单按其内边距，Linux 为 libadwaita 的 12 pt） |
+| G4 | 分组四角没有圆角，或分组和图一样宽 |
+| G5 | 同一分组里分隔线的起点或终点不一致 |
+| G6 | 上下留白相等：文字块中线与行中线偏差不超过 1 点；同类行高度不等 |
+| G7 | 首行文字块距分组顶部、末行文字块距分组底部，与各行自身的上、下留白（取中位数）相差超过 1 点；内容的左右内边距（按控件边框，不按墨迹）不等 |
+| G8 | 键值行左右两段文字的字号或基线不同 |
+| G9 | 图标、开关、状态点的竖直中心偏离同行文字块的中线 |
+| G11 | 一行里的徽标多于一个 |
+
+文字块：首行字形顶到末行基线。顶部取文字框内第一行覆盖度达到最深像素一半的像素行（大写字母、升部、表意文字的上沿；抗锯齿的淡边不算，与 Pango 报告的字形顶一致），底部取末行的基线（`baselinePx`；没有时取墨迹下沿，不计降部）；中线为二者的平均。上下留白相等（G6）即文字块中线与行中线偏差不超过 1 点。
+侧边栏（`navigation-sidebar`）是窗口外壳，布局文件里标 `chrome: true`，只对它的行适用 G6、G8、G9、G11，不适用 G3、G4、G5、G7。
+布局和图必须对得上：有自己底色的分组、侧边栏被选中行的上下边缘，在像素里找到的位置必须与布局的框相差不超过 1 点，否则以 “layout dump misaligned” 失败（`dump-calibration`，是测量工具的错误，不是 G 规则）。
+报告和日志按页列出检查的行数和分组数，行数为 0 的页一目了然。
+G2、G10 由第一层的 `ui_lint.py`（U10、U11）检查，G1、G9 的静态部分由 U9、U12 检查。只有「按按钮提交的表单」页（对话框、表单 sheet）允许 checkbox，这一点由截图清单为该页声明（布局文件的 `form: true`），不是豁免。
+
+| 平台 | 状态 |
+|---|---|
+| Linux 原生 | 已接入：`linux-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由 `apps/linux-native/src/layout_dump.rs` 写出 |
+| Android | 已接入：`android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由截图测试里的 `LayoutDump.kt` 从 Compose 语义树（未合并）写到 `app/build/layout-dumps/`（不进已提交的截图目录）；每张截图先在测试自己的 Activity 里组合一次写布局，再由 Roborazzi 录图，图的大小必须等于组合根的大小；检查器读已提交的 PNG 和布局，对不上由 `dump-calibration` 拦下 |
+| Windows 原生、macOS、iOS | 依次接入，共用同一个检查器 |
+
+Android 的布局靠界面代码里的测试标签（`Components.kt`）：`section` 是圆角卡片本身（不含标题），`row` / `row-item` 是卡片里的一行，`separator` 是 `RowDivider`，
+`switch`、`radio` 是控件本身（不是切换它的整行），`icon` 是行内图标；没有标签的节点按语义角色（Switch、Checkbox、RadioButton、Button、Image）或有文字就是 `text`。
+文字节点写字号和两个基线：`baselinePx` 是末行的（文字块底边），`firstBaselinePx` 是首行的，G8 比较首行，因为折行的值与键在首行对齐。
+被图边或滚动区域截断的节点不写（只有整个在图上的才能测）。懒加载列表里每项各画一块卡片（请求、节点列表）的页面没有整张卡片可标，只测其中的行。
+
+失败时的处理：看报告里的 `measured` 和 `tolerance`，改界面而不是改检查。G3 加边距；G4 把分组放进圆角卡片；G5、G7 统一内边距和分隔线的起点；
+G6、G9 让内容在行内垂直居中（文字块和图标取同一个中心）；G8 键值行用同一字号、同一基线；G1 把立即生效的设置换成原生开关；G11 去掉多余的徽标，
+非状态信息改用 `label-2` 文字。规范确实不适用时先改 anixops-design 的 `alignment.md`，再改检查。
+
 ### 第三层：每日评审
 
 每天定时由 Claude 读 main 上最新的截图矩阵，按 anixops-design 的规范和本页自查清单逐页评审机器查不出的问题
 （文案和功能是否相符、信息层级、按钮层级、空状态），能确定的直接开分支修、开 PR，CI 全绿后合并；需要产品判断的汇总给维护者。
 评审发现的同类问题如果能写成规则，就补进第一层或第二层，让它以后在 PR 上就被拦住。
 
+## 规则覆盖与自查
+
+anixops-design 的 198 条编号规则（`third_party/anixops-design/guidelines/rules.json`，由 `sync_design.py` 引入并在 CI 里校验哈希）加上本页和 `mesh-ui.md` 里带 id 的要求，都登记在 `docs/ui-rules.json`。每条规则必有归宿，不允许「没人管」：
+
+1. **自动检查**（`checks`）：上面各层中真实存在并阻断 CI 的检查，例如 `ui_lint:U3`、`apple_strings`、`android:DensityTest`、`linux:a11y`。检查 id 登记在 `ui_rules.py` 的 `CHECKS`，每个 id 指向实现它的文件，文件不存在即失败。
+2. **PR 自查**（`selfcheck`）：自动检查没覆盖的部分写成一个中文问题。改到界面代码的 PR，描述里的 `## 界面自查` 一节必须为每个自查规则写一行 `- <ID> 符合` 或 `- <ID> 不涉及`，缺一条或有「不符合」CI 即失败（独立工作流 `ui-selfcheck.yml`：描述被编辑时也会重新检查，运行时从 API 读取当前描述；规则登记检查是 CI 里独立的 `ui-rules` 任务，列入 CI summary）。清单由 `python3 .github/scripts/ui_rules.py --selfcheck-template` 生成，PR 模板里有说明。
+3. **不适用或待内核**（`reason`）：面板和终端界面不在本仓库，记为 `not-applicable`；需要内核提供字段才能度量的（L8、L15、L23）记为 `pending-kernel`，都要写原因。
+
+CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.json` 里有而登记表里没有；登记表引用了不存在的规则或检查；某条登记既无检查、也无自查问题、也无原因。每当一项自动检查落地，把对应规则的 `selfcheck` 换成 `checks`，自查清单随之变短。规范确实不适用时先改 anixops-design，不在这里加豁免。
+
 ## 截图对比
 
 界面细节靠截图对比把关，不靠人记得去看。
 
-- **桌面端（Windows / Linux 共用的界面）**：`UI screenshots` 工作流用演示数据（`apps/windows-gui/ui/screenshots/mock.js`）逐页画出界面（`render.cjs` 里的清单），在 PR 上把基线提交用同样的方法再画一遍，逐张比对。时钟固定、动效关闭、没有随机数，同一份构建画多少次像素都一样，所以任何差异都是这个 PR 造成的。
-- 有差异的截图必须在 PR 描述里确认，否则工作流失败。看过产物 `ui-screenshots-<sha>` 里 `report/<截图名>/` 下的 `before.png`、`after.png`、`diff.png`，确认是想要的变化后，在描述里加一行，改完描述工作流会自己重跑：
-
-  ```
-  界面变化：debug-requests-light, debug-inspector-*
-  ```
-
-  名字用逗号或空格隔开，`*` 代表任意一段字符。新增和删除的截图同样要列出。确认了却没有变化的名字会在报告里提示。
-- 新页面或新状态要在 `render.cjs` 的清单里加一张截图；后端多了页面要用的命令，在 `mock.js` 里补上它的演示数据。
-- **macOS**：CI 的 “macOS screenshots, UI tests and accessibility audit” 用 “iOS and macOS Xcode build” 构建好的调试版 App、演示数据逐页截图（`.github/scripts/mac-screenshots.sh`）。main 上每次改到 Apple 端的提交都会把截图存成 `mac-screenshots-<sha>`（保留 30 天）；PR 上拿自己的截图和基线提交往前最近的一份 main 截图逐张比对（`screenshot-compare.sh`），规则和桌面端一样，截图名前面加 `mac-`：
+- **Windows 和 Linux**：原生 CI 作业上传各自的界面截图。评审 PR 时用截图核对布局、主题和原生交互，并在 PR 里说明变化。
+- **macOS**：CI 的 “macOS screenshots, UI tests and accessibility audit” 用 “iOS and macOS Xcode build” 构建好的调试版 App、演示数据逐页截图（`.github/scripts/mac-screenshots.sh`）。main 上每次改到 Apple 端的提交都会把截图存成 `mac-screenshots-<sha>`（保留 30 天）；PR 上拿自己的截图和基线提交往前最近的一份 main 截图逐张比对（`screenshot-compare.sh`），有差异时在 PR 描述中用 `界面变化：` 声明确认的截图，截图名加 `mac-`：
 
   ```
   界面变化：mac-proxies-*, mac-palette-light

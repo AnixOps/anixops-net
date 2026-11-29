@@ -24,6 +24,8 @@ struct NetworkCoreMacApp: App {
             MacRootView(tunnel: tunnel, state: state)
                 .environment(updater)
                 .preferredColorScheme(appearance.colorScheme)
+                // SwiftUI's Toggle is a checkbox on macOS; every instant-effect setting in the window is a switch.
+                .toggleStyle(.switch)
                 .onAppear {
                     state.dashboard.startNetworkMonitor()
                 }
@@ -64,6 +66,7 @@ struct NetworkCoreMacApp: App {
         // The live cards alone, for a corner of the screen; shares the overview's sampler (MacAppState.dashboard).
         Window("仪表盘", id: MacAppState.dashboardWindowID) {
             MacDashboardWindow(tunnel: tunnel, state: state)
+                .toggleStyle(.switch)
                 .onAppear {
                     state.dashboard.startNetworkMonitor()
                 }
@@ -92,10 +95,14 @@ final class MacAppState: ObservableObject {
     static let dashboardWindowID = "dashboard"
 
     @Published var section: MacSection? = .home
+    /// The page of 组网 the sidebar's child rows choose; 概览 is the one 组网 itself opens.
+    @Published var meshSection = MacMeshSection.launch
     @Published var importing = false
     /// The command palette (⌘K) lies over the main window; the shortcut list (⌘/) is a sheet of it.
     @Published var showsPalette = false
     @Published var showsShortcuts = false
+    /// A value tapped on the activity page: the request page opens filtered to it, and takes it once.
+    @Published var requestSeed: RequestQuery?
     /// The one dashboard sampler every window shows (the overview page and the dashboard window).
     let dashboard = DashboardModel()
 
@@ -195,11 +202,17 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
     case rules
     case extensions
     case activity
+    /// 请求 (live-data.md L16-L25): the connection list with its inspector; in debug mode the capture list is
+    /// `.activity`.
+    case requests
     /// Debug mode's exit (plan G2): direct or through a node, with the subscriptions, nodes and rules.
     case exit
     case settings
 
     var id: String { rawValue }
+
+    /// The pages under the sidebar heading 观察 in proxy mode.
+    static let observed: [MacSection] = [.activity, .requests]
 
     /// The sidebar for a mode. Debug mode is the same on every platform (docs/debug-mode.md): Requests · Rewrite ·
     /// Exit · Settings, opening on the requests, with proxies and rules under Exit.
@@ -207,7 +220,7 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
         if mode == .debug {
             return [.activity, .extensions, .exit, .settings]
         }
-        return [.home, .proxies] + (meshShown ? [.mesh] : []) + [.rules, .extensions, .activity, .settings]
+        return [.home, .proxies] + (meshShown ? [.mesh] : []) + [.rules, .extensions, .activity, .requests, .settings]
     }
 
     /// Whether the sidebar has 组网: on an engine that runs mesh networks, and in the demo of debug builds (CI
@@ -251,6 +264,8 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
             return "扩展"
         case .activity:
             return "活动"
+        case .requests:
+            return "请求"
         case .exit:
             return "出口"
         case .settings:
@@ -272,6 +287,8 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
             return "puzzlepiece.extension.fill"
         case .activity:
             return "waveform.path.ecg"
+        case .requests:
+            return "list.bullet.rectangle"
         case .exit:
             return "globe"
         case .settings:
@@ -294,6 +311,8 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
             return MacTileColor.purple
         case .activity:
             return MacTileColor.pink
+        case .requests:
+            return MacTileColor.teal
         case .exit:
             return MacTileColor.sky
         case .settings:
@@ -302,7 +321,7 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-/// Glyph tile colors shared with the desktop client (apps/windows-gui/ui/src/styles.css `--tile-*`). They are the
+/// Glyph tile colors for the macOS client. They are the
 /// generated `Brand.tile*` tokens: light chart colours, so the white glyph stays at least 3:1 in both themes.
 enum MacTileColor {
     static let indigo = Brand.tileIndigo

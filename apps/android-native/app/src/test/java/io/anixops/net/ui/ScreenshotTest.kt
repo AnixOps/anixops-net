@@ -1,5 +1,9 @@
 package io.anixops.net.ui
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.anixops.net.core.CaptureBody
 import io.anixops.net.core.CaptureChunk
@@ -46,8 +50,11 @@ import io.anixops.net.ui.UiFixtures.overview
 import io.anixops.net.ui.UiFixtures.settingsState
 import io.anixops.net.ui.UiFixtures.snapshot
 import io.anixops.net.ui.UiFixtures.tokyo
+import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -562,8 +569,34 @@ class ScreenshotTest {
     @Test
     fun meshMembersTabletLightZh() = captureMesh("mesh-members-tablet-light-zh", TABLET, "zh-rCN", dark = false, MeshTab.Members)
 
+    @Test
+    fun meshRegionPhoneLightZh() = captureMeshRegion("mesh-region-phone-light-zh", "zh-rCN", dark = false, MeshFixtures.state)
+
+    @Test
+    fun meshRegionPhoneDarkZh() = captureMeshRegion("mesh-region-phone-dark-zh", "zh-rCN", dark = true, MeshFixtures.state)
+
+    @Test
+    fun meshRegionPhoneLightEn() = captureMeshRegion("mesh-region-phone-light-en", "en", dark = false, MeshFixtures.state)
+
+    @Test
+    fun meshRegionRejectedPhoneLightZh() =
+        captureMeshRegion("mesh-region-rejected-phone-light-zh", "zh-rCN", dark = false, MeshFixtures.rejectedState)
+
+    @Test
+    fun meshMembersRejectedPhoneLightZh() =
+        capture("mesh-members-rejected-phone-light-zh", PHONE, "zh-rCN", dark = false, mesh = MeshFixtures.rejectedState, meshTab = MeshTab.Members)
+
+    @Test
+    fun meshSubnetsPhoneDarkZh() = captureMesh("mesh-subnets-phone-dark-zh", PHONE, "zh-rCN", dark = true, MeshTab.Subnets)
+
+    @Test
+    fun meshSubnetsPhoneLightEn() = captureMesh("mesh-subnets-phone-light-en", PHONE, "en", dark = false, MeshTab.Subnets)
+
     private fun captureMesh(name: String, device: String, locale: String, dark: Boolean, tab: MeshTab) =
         capture(name, device, locale, dark, mesh = MeshFixtures.state, meshTab = tab)
+
+    private fun captureMeshRegion(name: String, locale: String, dark: Boolean, mesh: MeshState) =
+        capture(name, PHONE, locale, dark, mesh = mesh, meshTab = MeshTab.Members, meshRegion = true)
 
     private fun capture(
         name: String,
@@ -583,10 +616,11 @@ class ScreenshotTest {
         requests: RequestsState = requestsState,
         mesh: MeshState = MeshState(),
         meshTab: MeshTab? = null,
+        meshRegion: Boolean = false,
     ) {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         RuntimeEnvironment.setQualifiers("$locale-$device-${if (dark) "night" else "notnight"}-xhdpi")
-        captureRoboImage("src/test/screenshots/$name.png") {
+        shoot(name, locale, dark) {
             AnixTheme {
                 AnixScaffold(
                     state = state,
@@ -608,6 +642,7 @@ class ScreenshotTest {
                     initial = destination,
                     meshState = mesh,
                     initialMesh = meshTab,
+                    initialMeshRegion = meshRegion,
                 )
             }
         }
@@ -625,7 +660,7 @@ class ScreenshotTest {
     private fun captureTerms(name: String, device: String, locale: String, dark: Boolean, consent: Boolean) {
         RuntimeEnvironment.setQualifiers("$locale-$device-${if (dark) "night" else "notnight"}-xhdpi")
         val markdown = File(TermsTest.TERMS_PATH).readText()
-        captureRoboImage("src/test/screenshots/$name.png") {
+        shoot(name, locale, dark) {
             AnixTheme {
                 TermsScreen(markdown, onAccept = if (consent) ({}) else null)
             }
@@ -634,10 +669,38 @@ class ScreenshotTest {
 
     private fun captureModeChoice(name: String, device: String, locale: String, dark: Boolean) {
         RuntimeEnvironment.setQualifiers("$locale-$device-${if (dark) "night" else "notnight"}-xhdpi")
-        captureRoboImage("src/test/screenshots/$name.png") {
+        shoot(name, locale, dark) {
             AnixTheme {
                 ModeChoiceScreen(onChoose = {})
             }
+        }
+    }
+
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    /**
+     * One screenshot: the page is composed once in an activity of its own to write `build/layout-dumps/<name>.layout.json`
+     * (LayoutDump, read by .github/scripts/ui_geometry.py), that activity is closed, then Roborazzi composes it again and
+     * records the picture, so the committed pictures do not depend on the dump. The two share the device qualifiers set
+     * before; the checker looks the dump up in the picture's pixels (its calibration) and the sizes are compared here.
+     * [form] is true for a page that is a form sent with a button (a dialog or sheet), where a checkbox is allowed;
+     * no shot is one yet.
+     */
+    private fun shoot(name: String, language: String, dark: Boolean, form: Boolean = false, content: @Composable () -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val size = try {
+            controller.get().setContent { content() }
+            compose.waitForIdle()
+            LayoutDump.write(compose, name, language, dark, form)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+        val picture = File("src/test/screenshots/$name.png")
+        captureRoboImage(picture.path) { content() }
+        val recorded = LayoutDump.pictureSize(picture)
+        if (recorded != null) {
+            assertEquals("$name: the picture is not the size of the page's root", size, recorded)
         }
     }
 

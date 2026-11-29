@@ -15,16 +15,20 @@ if [ -n "${ANIXOPS_MESH_PREVIEW:-}" ] || [ -n "${ANIXOPS_MESH04_PREVIEW:-}" ]; t
 fi
 
 # Everything that configures a release build: the workflows other than ci.yml, the composite actions, the scripts
-# the workflows run, cargo's configuration and every build script, the desktop Tauri configuration, the Apple project
+# the workflows run, cargo's configuration and every build script, the Apple project
 # and package, and the Android build scripts.
-mapfile -t files < <(
+# Read without `mapfile` and associative arrays, which the macOS runners' bash 3.2 lacks (ios-testflight.yml runs
+# this there).
+files=()
+while IFS= read -r file; do
+    files+=("${file}")
+done < <(
     {
         find .github/workflows -name '*.yml' ! -name ci.yml
         find .github/actions -type f
         find .github/scripts -type f ! -name mesh-release-gate.sh
         find .cargo -type f
         find . -name build.rs -not -path './target/*' -not -path '*/node_modules/*' -not -path './.git/*'
-        find apps -name 'tauri.conf*.json' -not -path '*/node_modules/*'
         echo apps/ios/project.yml
         echo apps/ios/Package.swift
         find apps/android-native -name '*.gradle.kts' -not -path '*/build/*'
@@ -152,17 +156,11 @@ checks=(
     "crates/client-core/src/backend/mesh.rs|joined_into|set_allow_mesh(&mut meshed, open)|1"
     "crates/client-core/src/backend/mesh.rs|with_allow_mesh|set_allow_mesh(config, ENABLED)|1"
     "crates/client-core/src/backend/mesh.rs|with_allow_mesh_text|allow_mesh_text(envelope, ENABLED)|1"
-    "crates/client-core/src/backend/mesh.rs|with_allow_mesh_bytes|allow_mesh_bytes(envelope, ENABLED)|1"
     "crates/client-core/src/backend/mesh.rs|start_envelope|prepared_start(envelope, ENABLED)|1"
     "crates/client-core/src/backend/mesh.rs|prepared_start|allow_mesh_text(envelope, open)|1"
     "crates/client-core/src/backend/mesh.rs|engine_runs_mesh|runs_mesh(ENABLED)|1"
     "crates/client-core/src/backend/mesh.rs|runs_mesh|set_allow_mesh(&mut profile, open)|1"
     "crates/client-core/src/backend/mesh.rs|check_envelope|with_allow_mesh_text(envelope)|1"
-    "apps/windows-gui/src/gui/tun_mode.rs|start_with|refuse_gated(envelope)|1"
-    "apps/windows-gui/src/gui/tun_mode.rs|start_with|mesh::with_allow_mesh_bytes(|1"
-    "apps/windows-gui/src/gui/actions/connection.rs|start_embedded|gated_envelope(envelope)|1"
-    "apps/windows-gui/src/gui/actions/connection.rs|gated_envelope|tun_mode::refuse_gated(envelope)|1"
-    "apps/windows-gui/src/gui/actions/connection.rs|gated_envelope|mesh::with_allow_mesh_bytes(envelope)|1"
     "apps/ios/Sources/NetworkCorePacketTunnel/PacketTunnelProvider.swift|beginTunnel|EmbeddedRuntimeConfig.meshGateFailure(of: |1"
     "apps/ios/Sources/NetworkCorePacketTunnel/PacketTunnelProvider.swift|beginMeshOnly|EmbeddedRuntimeConfig.meshGateFailure(of: |1"
     "apps/ios/Sources/NetworkCorePacketTunnel/PacketTunnelProvider.swift|handleAppMessage|EmbeddedRuntimeConfig.meshGateControlRefusal(|1"
@@ -200,8 +198,7 @@ helpers='(prepared_start|start_gated|through_proxy_gated|runs_mesh|joined_into|s
 # The writers and how many calls of each the non-test code has, in every file together (a call is the name followed by
 # `(`, its own `fn`/`func` line not counted): exactly, not at least.
 writers=(
-    "allow_mesh_text|5"
-    "allow_mesh_bytes|1"
+    "allow_mesh_text|3"
     "set_allow_mesh|4"
     "prepared_start|2"
     "start_envelope|1"
@@ -209,14 +206,17 @@ writers=(
     "through_proxy_gated|1"
     "joined_into|1"
     "runs_mesh|1"
-    "check_envelope|7"
+    "check_envelope|5"
     "with_allow_mesh|0"
     "with_allow_mesh_text|1"
-    "with_allow_mesh_bytes|2"
     "withAllowMesh|2"
     "settingAllowMesh|2"
 )
-declare -A writer_calls=()
+# Calls per writer, by index into `writers`.
+writer_calls=()
+for index in "${!writers[@]}"; do
+    writer_calls[index]=0
+done
 while IFS= read -r file; do
     case "${file}" in
         */Tests/* | */test/* | */tests/* | */androidTest/* | */node_modules/*) continue ;;
@@ -230,17 +230,17 @@ while IFS= read -r file; do
         echo "::error file=${file}::${file} hard-codes allow_mesh true; it is the release gate's value (mesh::with_allow_mesh, EmbeddedRuntimeConfig.withAllowMesh)."
         found=1
     fi
-    for writer in "${writers[@]}"; do
-        name="${writer%%|*}"
+    for index in "${!writers[@]}"; do
+        name="${writers[index]%%|*}"
         calls=$(printf '%s\n' "${text}" | grep -E "(^|[^[:alnum:]_])${name}[[:space:]]*\(" | grep -Evc "(fn|func)[[:space:]]+${name}([^[:alnum:]_]|$)" || true)
-        writer_calls["${name}"]=$(( ${writer_calls["${name}"]:-0} + calls ))
+        writer_calls[index]=$(( writer_calls[index] + calls ))
     done
 done < <(find crates apps -type f \( -name '*.rs' -o -name '*.swift' -o -name '*.kt' -o -name '*.ts' \) -not -path '*/target/*' -not -path '*/node_modules/*')
-for writer in "${writers[@]}"; do
-    name="${writer%%|*}"
-    expected="${writer##*|}"
-    if [ "${writer_calls[${name}]:-0}" -ne "${expected}" ]; then
-        echo "::error::${name}( is called ${writer_calls[${name}]:-0} times in non-test code, expected exactly ${expected}; a new start path or writer of the engine's allow_mesh must be added to the 'writers' list in $(basename "$0") after review (and to the checks above), a removed one taken off it."
+for index in "${!writers[@]}"; do
+    name="${writers[index]%%|*}"
+    expected="${writers[index]##*|}"
+    if [ "${writer_calls[index]}" -ne "${expected}" ]; then
+        echo "::error::${name}( is called ${writer_calls[index]} times in non-test code, expected exactly ${expected}; a new start path or writer of the engine's allow_mesh must be added to the 'writers' list in $(basename "$0") after review (and to the checks above), a removed one taken off it."
         found=1
     fi
 done

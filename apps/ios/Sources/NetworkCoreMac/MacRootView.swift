@@ -10,6 +10,8 @@ struct MacRootView: View {
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @AppStorage(TermsConsent.storageKey) private var acceptedTerms = ""
     @Environment(\.colorScheme) private var colorScheme
+    /// Whether 组网's pages show under it in the sidebar.
+    @State private var meshExpanded = false
 
     var body: some View {
         let brand = BrandPalette.resolve(appearance: appearance, scheme: colorScheme)
@@ -89,20 +91,85 @@ struct MacRootView: View {
         state.section ?? MacSection.sections(for: tunnel.appMode)[0]
     }
 
+    /// A row of the sidebar: a section, or one of 组网's pages under it.
+    private enum SidebarItem: Hashable {
+        case section(MacSection)
+        case mesh(MacMeshSection)
+    }
+
+    /// The chosen row. 组网 shows as its page (概览 right after choosing 组网 itself), never as the parent row.
+    private var sidebarSelection: Binding<SidebarItem?> {
+        Binding(
+            get: {
+                guard let section = state.section else {
+                    return nil
+                }
+                return section == .mesh ? .mesh(state.meshSection) : .section(section)
+            },
+            set: { item in
+                switch item {
+                case .section(let section):
+                    state.section = section
+                    if section == .mesh {
+                        state.meshSection = .overview
+                    }
+                case .mesh(let page):
+                    state.section = .mesh
+                    state.meshSection = page
+                case nil:
+                    break
+                }
+            }
+        )
+    }
+
     private var sidebar: some View {
-        List(selection: $state.section) {
+        List(selection: sidebarSelection) {
+            let sections = MacSection.sections(for: tunnel.appMode)
+            // Debug mode has no 观察 group: its first page is the capture list, `.activity`.
+            let grouped = tunnel.appMode != .debug
             Section {
-                ForEach(MacSection.sections(for: tunnel.appMode).filter { $0 != .settings }) { section in
-                    MacSidebarLabel(section: section, mode: tunnel.appMode)
-                        .tag(section)
+                ForEach(sections.filter { $0 != .settings && !(grouped && MacSection.observed.contains($0)) }) { section in
+                    if section == .mesh {
+                        // Like a mailbox with its folders: the pages of 组网 fold under it.
+                        DisclosureGroup(isExpanded: $meshExpanded) {
+                            ForEach(MacMeshSection.children()) { page in
+                                Text(page.title)
+                                    .tag(SidebarItem.mesh(page))
+                                    .accessibilityIdentifier(page.sidebarIdentifier)
+                            }
+                        } label: {
+                            MacSidebarLabel(section: section, mode: tunnel.appMode)
+                                .tag(SidebarItem.section(section))
+                                .accessibilityIdentifier("sidebar-mesh")
+                        }
+                    } else {
+                        MacSidebarLabel(section: section, mode: tunnel.appMode)
+                            .tag(SidebarItem.section(section))
+                    }
+                }
+            }
+            // 观察 (live-data.md L1): the activity and the requests, in proxy mode, under their own heading.
+            if grouped {
+                Section("观察") {
+                    ForEach(sections.filter { MacSection.observed.contains($0) }) { section in
+                        MacSidebarLabel(section: section, mode: tunnel.appMode)
+                            .tag(SidebarItem.section(section))
+                    }
                 }
             }
             Section {
                 MacSidebarLabel(section: .settings, mode: tunnel.appMode)
-                    .tag(MacSection.settings)
+                    .tag(SidebarItem.section(.settings))
             }
         }
         .listStyle(.sidebar)
+        // Going to 组网 by the palette, a menu or a link opens its folder, so the chosen page is in view.
+        .onChange(of: state.section, initial: true) { _, section in
+            if section == .mesh {
+                meshExpanded = true
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             MacSidebarStatus(tunnel: tunnel, state: state)
         }
@@ -129,13 +196,19 @@ struct MacRootView: View {
         case .proxies:
             MacProxiesPage(tunnel: tunnel, state: state)
         case .mesh:
-            MacMeshPage(tunnel: tunnel)
+            MacMeshPage(tunnel: tunnel, state: state)
         case .rules:
             MacRulesPage(tunnel: tunnel)
         case .extensions:
             MacExtensionsPage(tunnel: tunnel)
         case .activity:
-            MacActivityPage(tunnel: tunnel)
+            if tunnel.appMode == .debug {
+                MacActivityPage(tunnel: tunnel)
+            } else {
+                MacActivityDashboardPage(tunnel: tunnel, state: state)
+            }
+        case .requests:
+            MacRequestsPage(tunnel: tunnel, state: state)
         case .exit:
             MacExitPage(tunnel: tunnel, state: state)
         case .settings:
@@ -165,8 +238,12 @@ struct MacTile: View {
     var size: CGFloat = 20
 
     var body: some View {
+        // The glyph is a share of the tile, not a point size of its own: it is resized with the tile.
         Image(systemName: systemImage)
-            .font(.system(size: size * 0.55, weight: .semibold))
+            .resizable()
+            .scaledToFit()
+            .fontWeight(.semibold)
+            .frame(width: size * 0.55, height: size * 0.55)
             .foregroundStyle(Brand.onTile)
             .frame(width: size, height: size)
             .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
@@ -255,8 +332,6 @@ struct MacConnectSwitch: View {
         .toggleStyle(.switch)
         .labelsHidden()
         .controlSize(controlSize)
-        // Connected is a status, so the switch takes the theme's success colour.
-        .tint(brand.success)
         .disabled(tunnel.phase == .unconfigured || tunnel.phase == .disconnecting)
         .help("连接或断开（⇧⌘C）")
         .accessibilityIdentifier(identifier)

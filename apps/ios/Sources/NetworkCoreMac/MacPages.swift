@@ -5,11 +5,17 @@ import ServiceManagement
 import SwiftUI
 
 /// Overview, a dashboard like the Windows and Linux clients: the connection with the node and mode next to the
-/// subscription's allowance, then the live cards the iOS home screen shows (speed, usage, network, policy
-/// groups, busiest hosts, DNS, exit address, events), four slots a row.
+/// subscription's allowance, then the state cards (policy groups, network, DNS, exit address, events), four slots a row.
 struct MacHomePage: View {
     var tunnel: TunnelController
     @ObservedObject var state: MacAppState
+
+    /// The overview keeps the state cards; throughput, latency, connections, traffic and rule hits live on the activity
+    /// page (live-data.md L14), so the two pages do not repeat each other.
+    private static let overviewLayout: DashboardLayout = {
+        let shown: [DashboardCard] = [.groups, .network, .dns, .exitIP, .events]
+        return DashboardLayout(order: shown, hidden: Set(DashboardCard.allCases).subtracting(shown))
+    }()
 
     /// Shared with the dashboard window, so both show one sampler's numbers.
     private var dashboard: DashboardModel { state.dashboard }
@@ -34,7 +40,7 @@ struct MacHomePage: View {
                     DashboardGrid(
                         tunnel: tunnel,
                         model: dashboard,
-                        layout: DashboardLayout(storage: ""),
+                        layout: Self.overviewLayout,
                         fixedColumns: window.size.width >= 720 ? 4 : 2,
                         showProxies: { state.section = .proxies }
                     )
@@ -394,42 +400,48 @@ struct MacPlaceholderPage: View {
     }
 }
 
-/// Activity: the session's facts in one strip, and under it the request list itself (what the tunnel carries now,
-/// what just ended, and the totals by host) instead of a link to it.
+/// Debug mode's 请求: the capture list fills the page; the tunnel's diagnostics wait in a toolbar menu. Proxy mode's
+/// 活动 is `MacActivityDashboardPage` and its connection list is `MacRequestsPage`.
 struct MacActivityPage: View {
     var tunnel: TunnelController
     @Environment(\.brand) private var brand
-    @State private var copied = false
     @State private var showsLog = false
 
     var body: some View {
-        Group {
-            if tunnel.appMode == .debug {
-                // Debug mode: the requests fill the page; the tunnel's diagnostics wait in a toolbar menu.
-                CaptureRequestsView(tunnel: tunnel)
-                    .toolbar {
-                        ToolbarItem {
-                            diagnosticsMenu
-                        }
-                    }
-            } else {
-                proxyActivity
+        CaptureRequestsView(tunnel: tunnel)
+            .toolbar {
+                ToolbarItem {
+                    MacDiagnosticsMenu(tunnel: tunnel, showsLog: $showsLog)
+                }
             }
-        }
-        .background(brand.bg)
-        .onAppear(perform: refresh)
-        .sheet(isPresented: $showsLog) {
-            MacDiagnosticLogSheet(tunnel: tunnel)
-                .brandSheet()
-        }
+            .background(brand.bg)
+            .onAppear {
+                tunnel.refreshRuntimeStatus()
+                tunnel.refreshLastDisconnectError()
+                tunnel.refreshDiagnostics()
+            }
+            .diagnosticsLogSheet(tunnel: tunnel, isPresented: $showsLog)
     }
+}
 
-    private var diagnosticsMenu: some View {
+/// The tunnel's diagnostics in a toolbar menu: the runtime status, the last stop reason, copy, the extension log and
+/// export. Shared by the debug capture list and the activity page.
+struct MacDiagnosticsMenu: View {
+    var tunnel: TunnelController
+    @Binding var showsLog: Bool
+    @State private var copied = false
+
+    var body: some View {
         Menu {
             Text(tunnel.runtimeStatus ?? String(localized: "隧道未运行"))
-            // Proxy mode shows it in the activity strip; debug mode has only this menu.
             Text("上次停止原因：\(tunnel.lastDisconnectError ?? String(localized: "无记录"))")
             Divider()
+            Button("立即刷新") {
+                copied = false
+                tunnel.refreshRuntimeStatus()
+                tunnel.refreshLastDisconnectError()
+                tunnel.refreshDiagnostics()
+            }
             Button(copied ? "已复制" : "复制诊断信息") {
                 copyDiagnostics()
             }
@@ -444,74 +456,6 @@ struct MacActivityPage: View {
             Label("诊断", systemImage: "stethoscope")
         }
         .help("诊断")
-    }
-
-    /// Proxy mode: the session's facts in one strip, then the connection list.
-    private var proxyActivity: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 12) {
-                    fact("连接", ConnectPhase.describe(tunnel.connection))
-                    fact("节点", tunnel.nodeName ?? String(localized: "未导入"))
-                    fact("出站协议", ProtocolBadge.spokenName(for: tunnel.outboundKind))
-                    fact("上次停止原因", tunnel.lastDisconnectError ?? String(localized: "无记录"))
-                }
-                Divider()
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(tunnel.runtimeStatus ?? String(localized: "隧道未运行"))
-                        .font(.caption.monospaced())
-                        .foregroundStyle(brand.text2)
-                        .textSelection(.enabled)
-                        .lineLimit(3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("立即刷新") {
-                        refresh()
-                    }
-                    .controlSize(.small)
-                    // The extension's event log, runtime status and versions, without node names, addresses or
-                    // keys: the Mac counterpart of the iOS developer page's report.
-                    Button(copied ? "已复制" : "复制诊断信息") {
-                        copyDiagnostics()
-                    }
-                    .controlSize(.small)
-                    Button("扩展日志…") {
-                        tunnel.refreshDiagnostics()
-                        showsLog = true
-                    }
-                    .controlSize(.small)
-                    Button("导出日志…") {
-                        exportLog()
-                    }
-                    .controlSize(.small)
-                }
-            }
-            .padding(16)
-            .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(brand.border))
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            ConnectionsView(tunnel: tunnel)
-        }
-    }
-
-    private func fact(_ title: LocalizedStringKey, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(brand.text2)
-            Text(value)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(brand.text)
-                .lineLimit(2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func refresh() {
-        copied = false
-        tunnel.refreshRuntimeStatus()
-        tunnel.refreshLastDisconnectError()
-        tunnel.refreshDiagnostics()
     }
 
     /// Asks the extension for its diagnostics, then copies the report once the answer is in.
@@ -558,6 +502,16 @@ struct MacActivityPage: View {
             generatedAt: Date(),
             health: ClientHealthMonitor.shared.reportText
         )
+    }
+}
+
+extension View {
+    /// The extension's event log as a sheet.
+    func diagnosticsLogSheet(tunnel: TunnelController, isPresented: Binding<Bool>) -> some View {
+        sheet(isPresented: isPresented) {
+            MacDiagnosticLogSheet(tunnel: tunnel)
+                .brandSheet()
+        }
     }
 }
 
@@ -1108,7 +1062,7 @@ private struct MacPressableStyle: ButtonStyle {
 }
 
 /// The hero's action pill on slate: solid near-white with slate text, or a translucent pill (dark fill-2).
-private struct MacHeroButtonStyle: ButtonStyle {
+struct MacHeroButtonStyle: ButtonStyle {
     let filled: Bool
 
     func makeBody(configuration: Configuration) -> some View {

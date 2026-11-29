@@ -8,8 +8,6 @@ apps/ios/Design/tokens.json maps AnixOps Net's token names onto AnixOps Design t
 vendored AnixOps Design tokens.json (see .github/scripts/sync_design.py). Outputs:
 
     apps/ios/Sources/NetworkCoreAppHost/BrandTokens.swift   (iOS, iPadOS, macOS, widget)
-    apps/windows-gui/ui/src/design/tokens.css               (Windows and Linux desktop: aliases over the
-                                                             vendored tokens.css, which styles.css imports first)
     apps/android-native/app/src/main/java/io/anixops/net/ui/theme/BrandTokens.kt   (native Android)
     apps/windows-native/src/AnixOps.Net.App/Theme/BrandTokens.xaml                 (native Windows)
     apps/linux-native/data/brand-light.css, brand-dark.css                         (native Linux)
@@ -27,7 +25,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "apps/ios/Design/tokens.json"
 SWIFT_OUT = ROOT / "apps/ios/Sources/NetworkCoreAppHost/BrandTokens.swift"
-CSS_OUT = ROOT / "apps/windows-gui/ui/src/design/tokens.css"
 KOTLIN_OUT = ROOT / "apps/android-native/app/src/main/java/io/anixops/net/ui/theme/BrandTokens.kt"
 XAML_OUT = ROOT / "apps/windows-native/src/AnixOps.Net.App/Theme/BrandTokens.xaml"
 GTK_OUT = {theme: ROOT / f"apps/linux-native/data/brand-{theme}.css" for theme in ("light", "dark")}
@@ -170,36 +167,6 @@ def swift(tokens: dict, upstream: dict, version: str) -> str:
     return "\n".join(out)
 
 
-def css(tokens: dict, upstream: dict, version: str) -> str:
-    known = set(re.findall(r"--([a-z0-9-]+)\s*:", (ROOT / tokens["upstream"]).with_name("tokens.css").read_text("utf-8")))
-    brand = brand_colors(tokens, upstream)
-    known |= {f"net-{kebab(name)}" for name in brand}
-    out = [
-        f"/* {HEADER.format(version=version)} */",
-        "/* AnixOps Net names over the AnixOps Design variables in ./anixops/tokens.css, which defines both themes:",
-        "   these aliases resolve per theme because they are declared on the same root element. */",
-        "",
-        ":root {",
-    ]
-    for name, value in brand.items():
-        out.append(f"  --net-{kebab(name)}: {value.lower() if HEX.match(value) else value};")
-    for name, ref in tokens["desktop"].items():
-        if ref not in known:
-            fail(f"desktop.{name} refers to --{ref}, which neither AnixOps Design nor brand defines")
-        out.append(f"  --{name}: var(--{ref});")
-    type_steps = upstream["type"]
-    for name, style in tokens["typography"].items():
-        step = type_steps.get(style["desktop"])
-        if step is None:
-            fail(f"typography.{name}.desktop = {style['desktop']!r} is not an AnixOps Design type step")
-        weight = {"regular": 400, "medium": 500, "semibold": 600, "bold": 700}[style["weight"]]
-        size = number(px(value_of(step, style["desktop"])["fontSize"], style["desktop"]))
-        line = number(value_of(step, style["desktop"])["lineHeight"])
-        out.append(f"  --font-{name}: {weight} {size}px/{line} var(--font-sans);")
-    out += ["}", ""]
-    return "\n".join(out)
-
-
 def kotlin_color(value: str, where: str) -> str:
     if match := HEX.match(value):
         return f"Color(0xFF{match.group(1).upper()})"
@@ -225,6 +192,7 @@ def kotlin(tokens: dict, upstream: dict, version: str) -> str:
         "",
         "import androidx.compose.ui.graphics.Color",
         "import androidx.compose.ui.text.TextStyle",
+        "import androidx.compose.ui.text.font.FontFamily",
         "import androidx.compose.ui.text.font.FontWeight",
         "import androidx.compose.ui.unit.dp",
         "import androidx.compose.ui.unit.sp",
@@ -293,7 +261,8 @@ def kotlin(tokens: dict, upstream: dict, version: str) -> str:
             f"    val {camel(name)} = TextStyle(fontSize = {number(size)}.sp, lineHeight = {number(round(size * line, 1))}.sp, "
             f"fontWeight = FontWeight.{weights[style['weight']]})"
         )
-    out += ["}", ""]
+    out += ["    /** The monospace family for addresses, keys and other identifiers: the one place a family is named. */",
+            "    val mono = FontFamily.Monospace", "}", ""]
     return "\n".join(out)
 
 
@@ -308,14 +277,20 @@ def xaml_color(value: str, where: str) -> str:
     return ""
 
 
+# Names of the app-mono stack that are CSS keywords or Apple-only fonts, which a WinUI font list has no use for.
+XAML_MONO_SKIP = ("ui-monospace", "SF Mono", "Menlo", "monospace")
+
+
 def pascal(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in re.split(r"[-_]", name))
 
 
 def xaml(tokens: dict, upstream: dict, version: str) -> str:
-    """A WinUI resource dictionary: Brand<Name>Color / Brand<Name>Brush per theme, radii, spacing, durations.
+    """A WinUI resource dictionary: Brand<Name>Color / Brand<Name>Brush per theme, radii, spacing, type sizes, the
+    monospace stack and durations.
 
-    The app keeps the system's own type ramp and control styles; these are the colours and measures on top.
+    The app keeps the system's own type ramp and control styles; these are the colours, measures, type sizes and
+    the monospace stack on top.
     """
     out = [
         f"<!-- {HEADER.format(version=version)} -->",
@@ -355,6 +330,23 @@ def xaml(tokens: dict, upstream: dict, version: str) -> str:
     for name, step in tokens["spacing"].items():
         value = number(px(lookup(space, step, "spacing." + name), step))
         out.append(f'    <x:Double x:Key="BrandSpacing{pascal(name)}">{value}</x:Double>')
+    out.append("")
+
+    type_steps = upstream["type"]
+    out.append("    <!-- The type scale (AnixOps Design desktop type steps), in effective pixels. Text, and the icon next to it,")
+    out.append("         take their size from these: no size is written as a number in a page. -->")
+    for name, style in tokens["typography"].items():
+        step = type_steps.get(style["desktop"])
+        if step is None:
+            fail(f"typography.{name}.desktop = {style['desktop']!r} is not an AnixOps Design type step")
+        size = px(value_of(step, style["desktop"])["fontSize"], style["desktop"])
+        out.append(f'    <x:Double x:Key="BrandType{pascal(name)}Size">{number(size)}</x:Double>')
+    out.append("")
+
+    mono = [name for name in lookup(upstream, "font.family.app-mono", "font.family.app-mono")
+            if name not in XAML_MONO_SKIP]
+    out.append("    <!-- The monospace stack (AnixOps Design app-mono) for addresses, keys and other identifiers. -->")
+    out.append(f'    <FontFamily x:Key="BrandMonoFontFamily">{", ".join(mono)}</FontFamily>')
     out.append("")
 
     motion = tokens["motion"]
@@ -423,7 +415,6 @@ def main() -> None:
     stale = []
     outputs = (
         (SWIFT_OUT, swift(tokens, upstream, version)),
-        (CSS_OUT, css(tokens, upstream, version)),
         (KOTLIN_OUT, kotlin(tokens, upstream, version)),
         (XAML_OUT, xaml(tokens, upstream, version)),
         *((path, gtk(tokens, upstream, version, theme)) for theme, path in GTK_OUT.items()),

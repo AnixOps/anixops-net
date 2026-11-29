@@ -22,9 +22,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import io.anixops.net.R
 import io.anixops.net.core.CaptureChunk
@@ -34,6 +34,7 @@ import io.anixops.net.core.CaptureExchange
 import io.anixops.net.core.DecryptHost
 import io.anixops.net.core.MappingText
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 import java.text.DateFormat
 import java.util.Date
@@ -101,16 +102,6 @@ private fun ConnectionContent(capture: CaptureConnection, decrypt: DecryptHost?,
     if (capture.http.isEmpty() && capture.chunks.isEmpty()) Note(stringResource(R.string.connection_nothing))
     Column {
         Section(stringResource(R.string.connection_export)) {
-            Row(
-                modifier = Modifier.padding(BrandSpacing.md),
-                horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
-            ) {
-                OutlinedButton(onClick = { actions.exportConnection("pcapng") }) { Text(stringResource(R.string.connection_export_pcapng)) }
-                if (capture.http.isNotEmpty()) {
-                    OutlinedButton(onClick = { actions.exportConnection("har") }) { Text(stringResource(R.string.connection_export_har)) }
-                }
-            }
-            RowDivider()
             SwitchRow(
                 stringResource(R.string.export_redact),
                 stringResource(R.string.export_redact_hint),
@@ -118,6 +109,16 @@ private fun ConnectionContent(capture: CaptureConnection, decrypt: DecryptHost?,
                 enabled = true,
                 onChange = actions.setRedact,
             )
+        }
+        // The buttons are not rows of the card: a card holds rows (alignment.md G7), the actions sit under it.
+        Row(
+            modifier = Modifier.padding(top = BrandSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
+        ) {
+            OutlinedButton(onClick = { actions.exportConnection("pcapng") }) { Text(stringResource(R.string.connection_export_pcapng)) }
+            if (capture.http.isNotEmpty()) {
+                OutlinedButton(onClick = { actions.exportConnection("har") }) { Text(stringResource(R.string.connection_export_har)) }
+            }
         }
         Note(stringResource(R.string.connection_export_note))
     }
@@ -141,6 +142,7 @@ private fun directionText(direction: CaptureDirection): String {
 private fun ExchangeLine(exchange: CaptureExchange, onClick: (() -> Unit)?) {
     Column(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = RowMinHeight)
@@ -178,6 +180,7 @@ private fun ChunkLine(chunk: CaptureChunk) {
     Column {
         Row(
             modifier = Modifier
+                .testTag(ROW_ITEM_TAG)
                 .fillMaxWidth()
                 .clickable { open = !open }
                 .heightIn(min = RowMinHeight)
@@ -193,7 +196,7 @@ private fun ChunkLine(chunk: CaptureChunk) {
             )
             Text(
                 formatBytes(bytes.size.toLong()) + " · " + DateFormat.getTimeInstance(DateFormat.MEDIUM, locale).format(Date(chunk.atMs)),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = LocalBrandPalette.current.text2,
             )
         }
@@ -216,7 +219,7 @@ private fun BytesBox(bytes: ByteArray) {
             Text(
                 shown.ifEmpty { " " },
                 style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = BrandType.mono,
                 softWrap = !hex,
                 modifier = if (hex) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
             )

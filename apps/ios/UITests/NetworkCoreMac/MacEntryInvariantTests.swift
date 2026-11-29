@@ -10,7 +10,7 @@ import XCTest
 /// CI passes the built app's path as `TEST_RUNNER_ANIXOPS_APP`, and the user agreement's version as
 /// `TEST_RUNNER_ANIXOPS_TERMS`, so no case stops at the consent screen.
 final class MacEntryInvariantTests: XCTestCase {
-    private static let proxyPages = ["home", "proxies", "rules", "extensions", "activity", "settings"]
+    private static let proxyPages = ["home", "proxies", "rules", "extensions", "activity", "requests", "settings"]
     private static let debugPages = ["activity", "extensions", "exit", "settings"]
     private static let notice = "UI test notice"
 

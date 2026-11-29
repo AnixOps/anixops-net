@@ -45,15 +45,19 @@ SWIFT
 shoot() {
     # A fourth argument opens the command palette (`palette`) or the import sheet (`import`) over the page and
     # names the picture after it.
-    # A fifth argument opens a settings sub-page (`advanced`, `privacy`), or a view of the 组网 page (`members`,
-    # `subnets`, `paths`), and names the picture after it.
-    local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}"
+    # A fifth argument opens a settings sub-page (`advanced`, `privacy`), or a page of 组网 (`overview`, `members`,
+    # `subnets`, `paths`, `own`), and names the picture after it.
+    local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}" variant="${6:-}"
     local file="${out}/${section}-${appearance}.png"
     if [ "${mode}" != proxy ]; then
         file="${out}/${mode}-${section}-${appearance}.png"
     fi
     if [ -n "${subpage}" ]; then
         file="${out}/${section}-${subpage}-${appearance}.png"
+    fi
+    # A sixth argument is a demo variant of the 组网 page (`rejected`: the region change request was refused).
+    if [ -n "${variant}" ]; then
+        file="${out}/${section}-${subpage}-${variant}-${appearance}.png"
     fi
     local show_palette=NO show_import=NO
     if [ -n "${overlay}" ]; then
@@ -67,8 +71,9 @@ shoot() {
     if [ "${section}" = terms ]; then
         accepted="none"
     fi
-    open -n "${app}" --args -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" -appearance "${appearance}" \
-        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${subpage}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
+    # The text caret is always drawn: a blinking one is on or off at random in the picture.
+    open -n "${app}" --args -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" -appearance "${appearance}" \
+        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${subpage}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         sleep 2
@@ -77,8 +82,18 @@ shoot() {
             break
         fi
     done
-    # The window is up; give the page a moment to lay out and draw its charts.
+    # The window is up; give the page a moment to lay out and draw its charts, then wait until its bounds read the
+    # same twice a second apart: a window caught while it still settles gives a picture of a random size.
     sleep 3
+    local previous="" current=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        current="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
+        if [ -n "${current}" ] && [ "${current}" = "${previous}" ]; then
+            break
+        fi
+        previous="${current}"
+        sleep 1
+    done
     local rect=""
     if [ "${show_import}" = YES ] && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
@@ -97,6 +112,10 @@ shoot() {
     sleep 1
 }
 
+# A throw-away first launch: the first window on a fresh machine is laid out before the screen has settled
+# (home-light came out 1024x677 once where every other run gives 1024x674). Its picture is deleted.
+shoot home light
+rm -f "${out}/home-light.png"
 shoot home light
 shoot home dark
 shoot proxies light
@@ -104,15 +123,25 @@ shoot proxies dark
 shoot rules light
 shoot extensions light
 shoot activity light
+shoot requests light
 shoot settings light
 # The sub-pages one level below the settings (docs/ui-ux.md).
 shoot settings light proxy "" advanced
 shoot settings light proxy "" privacy
 shoot terms light
-# 组网: members · subnets · paths (docs/mesh-ui.md).
+# 组网 is a folder of the sidebar: 概览 (the page 组网 opens), 成员, 子网, 路径 and, with kernel 0.4, 本机
+# (docs/mesh-ui.md). The fifth argument names the page.
+shoot mesh light proxy "" overview
+shoot mesh dark proxy "" overview
 shoot mesh light proxy "" members
 shoot mesh light proxy "" subnets
 shoot mesh light proxy "" paths
+# 组网 with kernel 0.4: this device (本机), the region change request sheet, and the refused request.
+shoot mesh light proxy "" own
+shoot mesh light proxy "" region
+shoot mesh light proxy "" own rejected
+shoot mesh dark proxy "" own
+shoot mesh dark proxy "" own rejected
 shoot mesh dark proxy "" members
 # Debug mode (requests · rewrite · exit · settings, opening on the requests table) and the first-launch mode choice.
 shoot activity light debug
