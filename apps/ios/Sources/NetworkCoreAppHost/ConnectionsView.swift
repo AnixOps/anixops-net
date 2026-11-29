@@ -108,6 +108,61 @@ struct ConnectionsView: View {
     /// Nil until read, or when the engine has no capture (older kernels).
     @State private var capture: PacketCapture.Status?
 
+    /// `seed` opens the list on a value an activity card was tapped on (live-data L3): a route, a site, a policy, a
+    /// rule or a state.
+    init(tunnel: TunnelController, seed: RequestQuery? = nil) {
+        self.tunnel = tunnel
+        let start = Self.start(for: seed)
+        _filter = State(initialValue: start.filter)
+        _query = State(initialValue: start.text)
+        _page = State(initialValue: start.page)
+    }
+
+    /// The chip, the search text and the page that show what `seed` asks for.
+    static func start(for seed: RequestQuery?) -> (filter: RequestFilter, text: String, page: Page) {
+        guard let seed else {
+            return (.all, "", .active)
+        }
+        var filter = RequestFilter.all
+        var text = ""
+        var page = Page.active
+        for token in seed.tokens {
+            switch token.kind {
+            case .route:
+                switch token.value {
+                case "direct":
+                    filter = .direct
+                case "reject":
+                    filter = .reject
+                    page = .closed
+                default:
+                    filter = .proxy
+                }
+            case .site, .policy, .rule:
+                if text.isEmpty {
+                    text = token.value
+                }
+            case .status:
+                if token.value == "failed" {
+                    filter = .failed
+                    page = .closed
+                }
+            }
+        }
+        switch seed.state {
+        case .all, .active:
+            break
+        case .ended:
+            page = .closed
+        case .failed:
+            page = .closed
+            if filter == .all {
+                filter = .failed
+            }
+        }
+        return (filter, text, page)
+    }
+
     var body: some View {
         List {
             Section {
@@ -168,6 +223,7 @@ struct ConnectionsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .accessibilityIdentifier("requests.list")
         // The view switch and the filter chips are page controls, so they sit in the bar under the navigation
         // title, edge to edge, and the list scrolls beneath them. They used to be the list's first row, which
         // put them in a rounded inset-grouped card that scrolled away with the rows.
@@ -232,10 +288,11 @@ struct ConnectionsView: View {
             Picker("连接", selection: $page) {
                 Text("活跃 \(list.active.count)").tag(Page.active)
                 Text("已结束 \(list.closed.count)").tag(Page.closed)
-                Text("按主机").tag(Page.hosts)
+                Text("按站点").tag(Page.hosts)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .accessibilityIdentifier("requests.scope")
             filterChips
         }
         .padding(.horizontal, 16)
@@ -313,7 +370,7 @@ struct ConnectionsView: View {
 
     private var summary: String {
         if page == .hosts {
-            return String(localized: "\(hosts.count) 个主机")
+            return String(localized: "\(hosts.count) 个站点")
         }
         let bytes = shown.reduce(UInt64(0)) { $0 &+ $1.upload &+ $1.download }
         let count = String(localized: "\(shown.count) 个请求 · \(TrafficFormat.bytes(bytes))")
@@ -377,50 +434,8 @@ struct ConnectionsView: View {
     }
 }
 
-/// The colors of a row's status bar and policy tag.
-private struct RequestColors {
-    let brand: BrandPalette
-
-    func status(_ status: RuntimeControl.Connection.Status) -> Color {
-        switch status {
-        case .active:
-            return brand.primary
-        case .done:
-            return brand.border
-        case .failed:
-            return brand.warning
-        case .rejected:
-            return brand.danger
-        }
-    }
-
-    func statusText(_ status: RuntimeControl.Connection.Status) -> String {
-        switch status {
-        case .active:
-            return String(localized: "进行中")
-        case .done:
-            return String(localized: "已结束")
-        case .failed:
-            return String(localized: "出错")
-        case .rejected:
-            return String(localized: "已拦截")
-        }
-    }
-
-    func policy(_ route: RuntimeControl.Connection.Route) -> (foreground: Color, background: Color) {
-        switch route {
-        case .proxy:
-            return (brand.primary, brand.soft)
-        case .direct:
-            return (brand.text2, brand.raised)
-        case .reject:
-            return (brand.danger, brand.dangerSoft)
-        }
-    }
-}
-
 /// The letter badge in place of a site icon, colored from the host name.
-private struct MonogramBadge: View {
+struct MonogramBadge: View {
     let host: String
     @Environment(\.brand) private var brand
 
@@ -437,89 +452,56 @@ private struct MonogramBadge: View {
     }
 }
 
-/// A small rounded tag such as `HTTPS` or `Proxy · hk-1`.
-private struct RequestTag: View {
-    let text: String
-    let foreground: Color
-    let background: Color
-
-    var body: some View {
-        Text(text)
-            .font(.caption2.weight(.bold))
-            .lineLimit(1)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .foregroundStyle(foreground)
-            .background(background, in: RoundedRectangle(cornerRadius: BrandRadius.badge, style: .continuous))
-    }
-}
-
+/// One request on a phone, in two lines (live-data L21): the site and how long it lasted, then the route chip with its
+/// node, the rule in label-3 and the bytes. A 3 pt stripe at the leading edge carries the status (L19).
 private struct ConnectionRow: View {
     let connection: RuntimeControl.Connection
     @Environment(\.brand) private var brand
 
     var body: some View {
-        let colors = RequestColors(brand: brand)
-        let policy = colors.policy(connection.route)
-        HStack(spacing: 10) {
-            MonogramBadge(host: connection.hostName)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(connection.target)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text(verbatim: connection.hostName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(brand.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                HStack(spacing: 4) {
-                    RequestTag(text: connection.protocolLabel, foreground: brand.text2, background: brand.raised)
-                    RequestTag(text: Self.policyText(connection), foreground: policy.foreground, background: policy.background)
-                    Text(colors.statusText(connection.status))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(connection.status == .done ? brand.text3 : colors.status(connection.status))
-                        .lineLimit(1)
-                }
-                Text(connection.rule)
-                    .font(.caption2)
+                Spacer(minLength: 4)
+                Text(verbatim: LiveText.duration(connection.duration()))
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(brand.text2)
-                    .lineLimit(1)
             }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(TrafficFormat.bytes(connection.upload &+ connection.download))
-                    .font(.footnote.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(brand.text)
-                Text(Self.duration(connection.duration()))
-                    .font(.caption2.monospacedDigit())
+            HStack(spacing: 6) {
+                RouteChip(route: connection.route, node: LiveText.node(of: connection))
+                    .layoutPriority(1)
+                if connection.status == .failed {
+                    Text(verbatim: LiveText.status(.failed))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(brand.liveRejected)
+                }
+                Text(verbatim: connection.rule)
+                    .font(.caption)
+                    .foregroundStyle(brand.text3)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
+                Text(verbatim: TrafficFormat.bytes(connection.upload &+ connection.download))
+                    .font(.caption.monospacedDigit())
                     .foregroundStyle(brand.text2)
             }
         }
         .padding(.vertical, 8)
         .padding(.leading, 14)
+        .frame(minHeight: 44)
         .background(alignment: .leading) {
             Rectangle()
-                .fill(colors.status(connection.status))
-                .frame(width: 4)
-                .accessibilityHidden(true)
+                .fill(brand.liveColor(connection.status))
+                .frame(width: 3)
+                .accessibilityIdentifier("requests.row.stripe")
         }
         .accessibilityElement(children: .combine)
-    }
-
-    static func policyText(_ connection: RuntimeControl.Connection) -> String {
-        switch connection.outbound {
-        case "DIRECT":
-            return String(localized: "直连")
-        case "REJECT":
-            return String(localized: "拒绝")
-        default:
-            return connection.policyLabel
-        }
-    }
-
-    static func duration(_ seconds: TimeInterval) -> String {
-        if seconds < 1 {
-            return String(localized: "不到 1 秒")
-        }
-        return Duration.seconds(seconds.rounded(.down))
-            .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2))
+        .accessibilityValue(Text(verbatim: LiveText.status(connection.status)))
+        .accessibilityIdentifier("row-request-\(connection.id)")
     }
 }
 
@@ -554,41 +536,48 @@ private struct HostRow: View {
     }
 }
 
-/// Everything the engine reports about one connection.
+/// One connection on its own page (live-data L22-L25): identity and chips, the route decision, throughput, addresses,
+/// then the actions: copy as rule, and disconnect last.
 private struct ConnectionDetail: View {
     let connection: RuntimeControl.Connection
     var tunnel: TunnelController
     /// The running engine can capture: offer the capture page, or say how to start capturing.
     let captureSupported: Bool
     @Environment(\.brand) private var brand
+    @Environment(\.dismiss) private var dismiss
+    @State private var copied = false
+    @State private var confirmingDisconnect = false
+
+    private var canDisconnect: Bool {
+        connection.isActive && tunnel.connection == .connected && tunnel.viewedCapture == nil
+    }
 
     var body: some View {
         List {
             Section {
-                item("目标", connection.target)
-                if connection.target != connection.destination {
-                    item("请求地址", connection.destination)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: connection.hostName)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(brand.text)
+                        .textSelection(.enabled)
+                    InspectorChips(connection: connection)
                 }
-                if let redirect = connection.redirect {
-                    item("重定向到", redirect.destination)
-                    item("重定向规则", redirect.rule)
-                }
-                item("协议", connection.network.uppercased())
-                item("规则", connection.rule)
-                item("线路", Self.route(connection))
-                if let error = connection.error {
-                    item("错误", error == "rejected" ? String(localized: "被规则拒绝") : String(localized: "连接失败"))
-                }
+                .padding(.vertical, 4)
             }
             .listRowBackground(brand.surface)
-            Section {
-                item("上传", TrafficFormat.bytes(connection.upload))
-                item("下载", TrafficFormat.bytes(connection.download))
-                item("开始", connection.startedAt.formatted(date: .omitted, time: .standard))
-                if let ended = connection.endedAt {
-                    item("结束", ended.formatted(date: .omitted, time: .standard))
-                    item("时长", Duration.seconds(ended.timeIntervalSince(connection.startedAt)).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow)))
-                }
+            Section("路由判定") {
+                RouteDecisionSection(tunnel: tunnel, connection: connection)
+                    .accessibilityIdentifier("section-inspector-route")
+            }
+            .listRowBackground(brand.surface)
+            Section("流量") {
+                InspectorThroughput(connection: connection)
+                    .accessibilityIdentifier("section-inspector-throughput")
+            }
+            .listRowBackground(brand.surface)
+            Section("地址") {
+                InspectorAddresses(connection: connection)
+                    .accessibilityIdentifier("section-inspector-addresses")
             }
             .listRowBackground(brand.surface)
             if connection.captured {
@@ -608,25 +597,46 @@ private struct ConnectionDetail: View {
                 }
                 .listRowBackground(brand.surface)
             }
+            Section {
+                Button {
+                    Pasteboard.copy(RuleSuggestion.line(for: connection))
+                    copied = true
+                } label: {
+                    Label(copied ? "已复制" : "复制为规则", systemImage: "doc.on.doc")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("inspector.copyAsRule")
+                if canDisconnect {
+                    Button(role: .destructive) {
+                        confirmingDisconnect = true
+                    } label: {
+                        Text("断开连接")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("inspector.disconnect")
+                }
+            }
+            .listRowBackground(Color.clear)
         }
+        .accessibilityIdentifier("requests.detail")
         .scrollContentBackground(.hidden)
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("连接详情")
         .inlineNavigationTitle()
-    }
-
-    private func item(_ title: LocalizedStringKey, _ value: String) -> some View {
-        LabeledContent(title) {
-            Text(value)
-                .textSelection(.enabled)
-                .multilineTextAlignment(.trailing)
+        .confirmationDialog(
+            "断开 \(connection.hostName) 的连接？",
+            isPresented: $confirmingDisconnect,
+            titleVisibility: .visible
+        ) {
+            Button("断开", role: .destructive) {
+                Task {
+                    _ = await tunnel.control(.closeConnection(connection.id))
+                    dismiss()
+                }
+            }
         }
-    }
-
-    /// The policy groups and the outbound, as `Proxy › Auto › hk-1`.
-    static func route(_ connection: RuntimeControl.Connection) -> String {
-        let chain = connection.chain.last == connection.outbound ? connection.chain : connection.chain + [connection.outbound]
-        return chain.joined(separator: " › ")
     }
 }
 

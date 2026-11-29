@@ -1,6 +1,6 @@
 import Foundation
 
-/// The cards of the home screen dashboard. Raw values are what the saved layout stores, so they never change.
+/// The cards of the activity page's dashboard. Raw values are what the saved layout stores, so they never change.
 public enum DashboardCard: String, CaseIterable, Codable, Identifiable, Sendable {
     case speed
     case usage
@@ -10,6 +10,9 @@ public enum DashboardCard: String, CaseIterable, Codable, Identifiable, Sendable
     case dns
     case exitIP = "exit_ip"
     case events
+    case latency
+    case connections
+    case rules
 
     public var id: String {
         rawValue
@@ -18,9 +21,9 @@ public enum DashboardCard: String, CaseIterable, Codable, Identifiable, Sendable
     /// Wide cards take a whole row; the others sit two to a row.
     public var isWide: Bool {
         switch self {
-        case .speed, .groups, .topHosts, .events:
+        case .speed, .usage, .groups, .topHosts, .events, .latency, .connections, .rules:
             return true
-        case .usage, .network, .dns, .exitIP:
+        case .network, .dns, .exitIP:
             return false
         }
     }
@@ -43,9 +46,11 @@ public struct DashboardLayout: Equatable, Sendable {
         self.hidden = hidden
     }
 
-    /// The cards a new install shows: speed, today's usage and the busiest hosts. The others stay one tap away in
-    /// the edit sheet.
-    public static let defaultShown: [DashboardCard] = [.speed, .usage, .topHosts]
+    /// The cards a new install shows: throughput, the latency path, active connections, today's traffic, where the
+    /// traffic goes, rule hits and events. The others stay one tap away in the edit sheet.
+    public static let defaultShown: [DashboardCard] = [
+        .speed, .latency, .connections, .usage, .topHosts, .rules, .events,
+    ]
 
     /// The layout of a saved string; an empty string (never edited) gives the default three cards.
     public init(storage: String) {
@@ -140,42 +145,6 @@ public struct DashboardLayout: Equatable, Sendable {
     /// The slots a card takes in a row of `columns`.
     public static func span(of card: DashboardCard, columns: Int) -> Int {
         card.isWide ? min(2, max(1, columns)) : 1
-    }
-}
-
-/// The last minute of tunnel speed, one sample a second, for the speed card's curve.
-public struct TrafficHistory: Equatable, Sendable {
-    public struct Sample: Equatable, Sendable {
-        public let upload: UInt64
-        public let download: UInt64
-
-        public init(upload: UInt64, download: UInt64) {
-            self.upload = upload
-            self.download = download
-        }
-    }
-
-    public let capacity: Int
-    public private(set) var samples: [Sample] = []
-
-    public init(capacity: Int = 60) {
-        self.capacity = max(2, capacity)
-    }
-
-    public mutating func append(upload: UInt64, download: UInt64) {
-        samples.append(Sample(upload: upload, download: download))
-        if samples.count > capacity {
-            samples.removeFirst(samples.count - capacity)
-        }
-    }
-
-    public mutating func reset() {
-        samples.removeAll()
-    }
-
-    /// The highest rate in the window, at least 1 so the curve can divide by it.
-    public var peak: UInt64 {
-        max(1, samples.map { max($0.upload, $0.download) }.max() ?? 1)
     }
 }
 

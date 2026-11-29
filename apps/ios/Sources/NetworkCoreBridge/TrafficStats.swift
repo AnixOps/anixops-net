@@ -12,6 +12,9 @@ public struct TrafficStats: Codable, Equatable, Sendable {
         public var download: UInt64 = 0
         public var hosts: [String: UInt64] = [:]
         public var policies: [String: UInt64] = [:]
+        /// Bytes of connections that went out directly. Nil in hours counted before this was kept: read through
+        /// `directBytes`.
+        public var direct: UInt64?
 
         public init(start: Date) {
             self.start = start
@@ -19,6 +22,12 @@ public struct TrafficStats: Codable, Equatable, Sendable {
 
         public var total: UInt64 {
             upload &+ download
+        }
+
+        /// Direct bytes of the hour; for an hour counted before routes were kept, the bytes of the policy named
+        /// `DIRECT`.
+        public var directBytes: UInt64 {
+            direct ?? policies["DIRECT"] ?? 0
         }
     }
 
@@ -56,7 +65,14 @@ public struct TrafficStats: Codable, Equatable, Sendable {
     }
 
     /// Adds bytes one connection moved since it was last counted.
-    public mutating func add(host: String, policy: String, upload: UInt64, download: UInt64, at date: Date) {
+    public mutating func add(
+        host: String,
+        policy: String,
+        upload: UInt64,
+        download: UInt64,
+        direct: Bool = false,
+        at date: Date
+    ) {
         let bytes = upload &+ download
         guard bytes > 0 else {
             return
@@ -76,6 +92,7 @@ public struct TrafficStats: Codable, Equatable, Sendable {
         let key = hour.hosts[host] != nil || hour.hosts.count < Self.hostsPerHour ? host : Self.otherHosts
         hour.hosts[key, default: 0] &+= bytes
         hour.policies[policy, default: 0] &+= bytes
+        hour.direct = (hour.direct ?? 0) &+ (direct ? bytes : 0)
         hours[index] = hour
     }
 
@@ -166,6 +183,7 @@ public struct TrafficStatsCounter: Sendable {
                 policy: connection.chain.first ?? connection.outbound,
                 upload: upload,
                 download: download,
+                direct: connection.route == .direct,
                 at: date
             )
             next[connection.id] = Seen(upload: connection.upload, download: connection.download)

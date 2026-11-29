@@ -125,8 +125,11 @@ struct MacRootView: View {
 
     private var sidebar: some View {
         List(selection: sidebarSelection) {
+            let sections = MacSection.sections(for: tunnel.appMode)
+            // Debug mode has no 观察 group: its first page is the capture list, `.activity`.
+            let grouped = tunnel.appMode != .debug
             Section {
-                ForEach(MacSection.sections(for: tunnel.appMode).filter { $0 != .settings }) { section in
+                ForEach(sections.filter { $0 != .settings && !(grouped && MacSection.observed.contains($0)) }) { section in
                     if section == .mesh {
                         // Like a mailbox with its folders: the pages of 组网 fold under it.
                         DisclosureGroup(isExpanded: $meshExpanded) {
@@ -141,6 +144,15 @@ struct MacRootView: View {
                                 .accessibilityIdentifier("sidebar-mesh")
                         }
                     } else {
+                        MacSidebarLabel(section: section, mode: tunnel.appMode)
+                            .tag(SidebarItem.section(section))
+                    }
+                }
+            }
+            // 观察 (live-data.md L1): the activity and the requests, in proxy mode, under their own heading.
+            if grouped {
+                Section("观察") {
+                    ForEach(sections.filter { MacSection.observed.contains($0) }) { section in
                         MacSidebarLabel(section: section, mode: tunnel.appMode)
                             .tag(SidebarItem.section(section))
                     }
@@ -190,7 +202,13 @@ struct MacRootView: View {
         case .extensions:
             MacExtensionsPage(tunnel: tunnel)
         case .activity:
-            MacActivityPage(tunnel: tunnel)
+            if tunnel.appMode == .debug {
+                MacActivityPage(tunnel: tunnel)
+            } else {
+                MacActivityDashboardPage(tunnel: tunnel, state: state)
+            }
+        case .requests:
+            MacRequestsPage(tunnel: tunnel, state: state)
         case .exit:
             MacExitPage(tunnel: tunnel, state: state)
         case .settings:
