@@ -685,7 +685,13 @@ final class TunnelController {
     /// Automatic update: downloads the groups whose interval has passed. Failures only mark the group, so a
     /// background run never leaves a message on screen. `trigger` is `.automatic` while the app runs and
     /// `.background` in the system's background refresh (`refreshInBackground()`).
-    func refreshDueSubscriptions(at date: Date = Date(), trigger: SubscriptionUpdateTrigger = .automatic) async {
+    func refreshDueSubscriptions(at date: Date = LiveClock.now, trigger: SubscriptionUpdateTrigger = .automatic) async {
+        #if DEBUG
+        // The demo's subscription is not real: no download, so no failure stamped with the real time.
+        if Self.isDemo {
+            return
+        }
+        #endif
         // A group already downloading (the user pulled to refresh, or a background run that is still going) is not
         // started twice, which would count as a failure.
         let due = subscriptions.due(at: date).filter { !updatingGroups.contains($0.id) }
@@ -1396,7 +1402,7 @@ final class TunnelController {
         guard let groupID, var group = subscriptions.group(id: groupID) else {
             return
         }
-        group.lastFailureAt = Date()
+        group.lastFailureAt = LiveClock.now
         var groups = subscriptions
         groups.upsert(group)
         store(groups)
@@ -1503,7 +1509,7 @@ final class TunnelController {
         #if os(iOS)
         let begin: Date
         switch SubscriptionRefresh.backgroundPlan(
-            groupsRead: subscriptionsRead, nextUpdate: subscriptions.nextUpdate, now: Date()
+            groupsRead: subscriptionsRead, nextUpdate: subscriptions.nextUpdate, now: LiveClock.now
         ) {
         case .cancel:
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.backgroundRefreshID)

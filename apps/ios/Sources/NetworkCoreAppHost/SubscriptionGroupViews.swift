@@ -123,7 +123,7 @@ struct SubscriptionGroupSummary: View {
                     Spacer(minLength: 0)
                     if let expire = info.expire {
                         Text("到期 \(expire, format: .dateTime.year().month().day())")
-                            .foregroundStyle(expire < Date() ? brand.danger : brand.text2)
+                            .foregroundStyle(expire < LiveClock.now ? brand.danger : brand.text2)
                     }
                 }
                 .font(.caption)
