@@ -26004,6 +26004,22 @@
           }
         }
       }
+    },
+    "按时间排序": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort by time"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依時間排序"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

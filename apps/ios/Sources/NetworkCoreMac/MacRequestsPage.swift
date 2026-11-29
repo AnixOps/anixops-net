@@ -32,15 +32,16 @@ struct MacRequestsPage: View {
     /// nil: the sources show when there is room; true or false once the reader chose.
     @State private var sources: Bool?
     @State private var contentWidth: CGFloat = 1000
-    @State private var columns = TableColumnCustomization<RuntimeControl.Connection>()
-    @State private var sortOrder = [KeyPathComparator(\RuntimeControl.Connection.startedAt, order: .reverse)]
+    @State private var newestFirst = true
 
     private var everything: [RuntimeControl.Connection] {
         list.active + list.closed
     }
 
     private var rows: [RuntimeControl.Connection] {
-        everything.filter(query.matches).sorted(using: sortOrder)
+        everything.filter(query.matches).sorted {
+            newestFirst ? $0.startedAt > $1.startedAt : $0.startedAt < $1.startedAt
+        }
     }
 
     private var inspected: RuntimeControl.Connection? {
@@ -61,9 +62,6 @@ struct MacRequestsPage: View {
 
     /// The table never scrolls sideways: stripe, time, host, policy and bytes always show, and the rule, the duration
     /// and the timeline join as the table's own width allows. What is hidden stays in the inspector.
-    private static let ruleFrom: CGFloat = 540
-    private static let durationFrom: CGFloat = 620
-    private static let timelineFrom: CGFloat = 700
     /// The narrowest the table is kept before the sources fold away (table, then inspector, then sources).
     private static let tableMinimum: CGFloat = 480
     private static let sourcesWidth: CGFloat = 180
@@ -75,17 +73,6 @@ struct MacRequestsPage: View {
 
     private var hasRoomForSources: Bool {
         contentWidth - Self.sourcesWidth - 1 >= Self.tableMinimum
-    }
-
-    private var tableWidth: CGFloat {
-        contentWidth - (sourcesShown ? Self.sourcesWidth + 1 : 0)
-    }
-
-    private func applyTiers() {
-        let width = tableWidth
-        columns[visibility: "rule"] = width >= Self.ruleFrom ? .automatic : .hidden
-        columns[visibility: "duration"] = width >= Self.durationFrom ? .automatic : .hidden
-        columns[visibility: "timeline"] = width >= Self.timelineFrom ? .automatic : .hidden
     }
 
     var body: some View {
@@ -108,10 +95,6 @@ struct MacRequestsPage: View {
             }
             .onChange(of: geometry.size.width, initial: true) { _, width in
                 contentWidth = width
-                applyTiers()
-            }
-            .onChange(of: sourcesShown, initial: true) { _, _ in
-                applyTiers()
             }
         }
         .background(brand.bg)
@@ -242,95 +225,177 @@ struct MacRequestsPage: View {
 
     // MARK: Table (L17-L19)
 
+    // Column widths are fixed, host and rule share the rest: the list cannot scroll sideways by construction.
+    private static let stripeWidth: CGFloat = 3
+    private static let timeWidth: CGFloat = 64
+    private static let policyWidth: CGFloat = 88
+    private static let bytesWidth: CGFloat = 72
+    private static let durationWidth: CGFloat = 56
+    private static let timelineWidth: CGFloat = 96
+    private static let rowHeight: CGFloat = 28
+
+    /// Which optional columns fit the list's own width; stripe, time, host, policy and bytes always show.
+    private struct Tier {
+        let rule: Bool
+        let duration: Bool
+        let timeline: Bool
+
+        init(width: CGFloat) {
+            rule = width >= 520
+            duration = width >= 600
+            timeline = width >= 710
+        }
+    }
+
     private var table: some View {
         let shown = rows
         let now = Date()
         let timeline = RequestTimeline(rows: shown, now: now)
-        return Table(shown, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
-            TableColumn("") { connection in
-                Rectangle()
-                    .fill(brand.liveColor(connection.status))
-                    .frame(width: 3)
-                    .frame(maxHeight: .infinity)
-                    .accessibilityLabel(Text(verbatim: LiveText.status(connection.status)))
-                    .accessibilityIdentifier("requests.row.stripe")
+        return GeometryReader { proxy in
+            let tier = Tier(width: proxy.size.width)
+            VStack(spacing: 0) {
+                header(tier)
+                Divider()
+                List(selection: $selection) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, connection in
+                        row(connection, tier: tier, now: now, timeline: timeline)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(index.isMultiple(of: 2) ? brand.bg : brand.raised)
+                            .listRowSeparatorTint(brand.border)
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .contextMenu(forSelectionType: UInt64.self) { ids in
+                    if let id = ids.first, let connection = everything.first(where: { $0.id == id }) {
+                        Button("复制为规则") {
+                            Pasteboard.copy(RuleSuggestion.line(for: connection))
+                        }
+                        Divider()
+                        Button("只看这个站点") {
+                            query.add(RequestToken(.site, connection.hostName))
+                        }
+                        Button("只看这个策略") {
+                            query.add(RequestToken(.policy, RequestToken.policyKey(connection)))
+                        }
+                        Button("只看这条规则") {
+                            query.add(RequestToken(.rule, connection.rule))
+                        }
+                    }
+                }
+                .overlay {
+                    if shown.isEmpty {
+                        Text(emptyText)
+                            .font(.subheadline)
+                            .foregroundStyle(brand.text2)
+                    }
+                }
+                .accessibilityIdentifier("requests.table")
             }
-            .width(8)
-            TableColumn("时间", value: \.startedAt) { connection in
-                Text(connection.startedAt, format: LiveText.clock)
-                    .monospacedDigit()
-                    .foregroundStyle(brand.text2)
-                    .lineLimit(1)
+        }
+    }
+
+    private func header(_ tier: Tier) -> some View {
+        HStack(spacing: 8) {
+            Color.clear.frame(width: Self.stripeWidth)
+            Button {
+                newestFirst.toggle()
+            } label: {
+                HStack(spacing: 2) {
+                    Text("时间")
+                    Image(systemName: newestFirst ? "chevron.down" : "chevron.up")
+                        .font(.caption2)
+                }
+                .frame(width: Self.timeWidth, alignment: .leading)
             }
-            .width(min: 64, ideal: 64, max: 64)
-            TableColumn("主机", value: \.hostName) { connection in
-                Text(verbatim: connection.hostName)
-                    .foregroundStyle(brand.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(connection.target)
-                    .accessibilityIdentifier("row-request-\(connection.id)")
+            .buttonStyle(.plain)
+            .accessibilityLabel("按时间排序")
+            .accessibilityIdentifier("requests.sortTime")
+            Text("主机")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+            if tier.rule {
+                Text("规则")
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .width(min: 100, ideal: 180)
-            TableColumn("规则", value: \.rule) { connection in
+            Text("策略")
+                .frame(width: Self.policyWidth, alignment: .leading)
+            Text("流量")
+                .frame(width: Self.bytesWidth, alignment: .trailing)
+            if tier.duration {
+                Text("时长")
+                    .frame(width: Self.durationWidth, alignment: .trailing)
+            }
+            if tier.timeline {
+                Text("时间线")
+                    .frame(width: Self.timelineWidth, alignment: .leading)
+            }
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(brand.text2)
+        .lineLimit(1)
+        .padding(.trailing, 12)
+        .frame(height: Self.rowHeight)
+        .background(brand.bg)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func row(
+        _ connection: RuntimeControl.Connection,
+        tier: Tier,
+        now: Date,
+        timeline: RequestTimeline
+    ) -> some View {
+        HStack(spacing: 8) {
+            Rectangle()
+                .fill(brand.liveColor(connection.status))
+                .frame(width: Self.stripeWidth)
+                .frame(maxHeight: .infinity)
+                .accessibilityLabel(Text(verbatim: LiveText.status(connection.status)))
+                .accessibilityIdentifier("requests.row.stripe")
+            Text(connection.startedAt, format: LiveText.clock)
+                .monospacedDigit()
+                .foregroundStyle(brand.text2)
+                .lineLimit(1)
+                .frame(width: Self.timeWidth, alignment: .leading)
+            Text(verbatim: connection.hostName)
+                .foregroundStyle(brand.text)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(connection.target)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+                .accessibilityIdentifier("row-request-\(connection.id)")
+            if tier.rule {
                 Text(verbatim: LiveText.rule(connection.rule))
                     .foregroundStyle(brand.text2)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(LiveText.rule(connection.rule))
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .width(min: 80, ideal: 240)
-            .customizationID("rule")
-            TableColumn("策略") { connection in
-                RouteChip(route: connection.route, node: LiveText.node(of: connection))
-            }
-            .width(min: 96, ideal: 130, max: 160)
-            TableColumn("流量", value: \.totalBytes) { connection in
-                Text(verbatim: TrafficFormat.bytes(connection.totalBytes))
-                    .monospacedDigit()
-                    .foregroundStyle(brand.text)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .width(min: 60, ideal: 72, max: 90)
-            TableColumn("时长", value: \.elapsed) { connection in
+            RouteChip(route: connection.route, node: LiveText.node(of: connection))
+                .frame(width: Self.policyWidth, alignment: .leading)
+                .clipped()
+            Text(verbatim: TrafficFormat.bytes(connection.totalBytes))
+                .monospacedDigit()
+                .foregroundStyle(brand.text)
+                .lineLimit(1)
+                .frame(width: Self.bytesWidth, alignment: .trailing)
+            if tier.duration {
                 Text(verbatim: LiveText.duration(connection.duration(now: now)))
                     .monospacedDigit()
                     .foregroundStyle(brand.text2)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .lineLimit(1)
+                    .frame(width: Self.durationWidth, alignment: .trailing)
             }
-            .width(min: 48, ideal: 56, max: 72)
-            .customizationID("duration")
-            TableColumn("时间线") { connection in
+            if tier.timeline {
                 RequestTimelineBar(connection: connection, timeline: timeline, now: now)
-            }
-            .width(min: 72, ideal: 140)
-            .customizationID("timeline")
-        }
-        .contextMenu(forSelectionType: UInt64.self) { ids in
-            if let id = ids.first, let connection = everything.first(where: { $0.id == id }) {
-                Button("复制为规则") {
-                    Pasteboard.copy(RuleSuggestion.line(for: connection))
-                }
-                Divider()
-                Button("只看这个站点") {
-                    query.add(RequestToken(.site, connection.hostName))
-                }
-                Button("只看这个策略") {
-                    query.add(RequestToken(.policy, RequestToken.policyKey(connection)))
-                }
-                Button("只看这条规则") {
-                    query.add(RequestToken(.rule, connection.rule))
-                }
+                    .frame(width: Self.timelineWidth)
             }
         }
-        .overlay {
-            if shown.isEmpty {
-                Text(emptyText)
-                    .font(.subheadline)
-                    .foregroundStyle(brand.text2)
-            }
-        }
-        .accessibilityIdentifier("requests.table")
+        .padding(.trailing, 12)
+        .frame(height: Self.rowHeight)
     }
 
     private var emptyText: LocalizedStringKey {
@@ -526,15 +591,14 @@ private struct MacRequestInspector: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: connection.hostName)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(brand.text)
-                        .textSelection(.enabled)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(connection.hostName)
-                    Spacer(minLength: 8)
+                Text(verbatim: connection.hostName)
+                    .font(.headline)
+                    .foregroundStyle(brand.text)
+                    .textSelection(.enabled)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(connection.hostName)
+                HStack(spacing: 8) {
                     Button {
                         Pasteboard.copy(RuleSuggestion.line(for: connection))
                         copied = true
@@ -558,6 +622,7 @@ private struct MacRequestInspector: View {
                     .fixedSize()
                     .help("更多")
                     .accessibilityLabel("更多")
+                    Spacer(minLength: 0)
                 }
                 InspectorChips(connection: connection)
                 section("路由判定", id: "route") {
