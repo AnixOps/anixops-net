@@ -539,14 +539,17 @@ jobs:
           cmp "${unit}" "${dist_dir}/deb-inspection/usr/lib/systemd/system/anixops-netd.service"
           cmp "${unit}" "${dist_dir}/${stem}/lib/systemd/system/anixops-netd.service"
           # Both packages carry the license notices.
+          deb_listing="$(dpkg-deb -c "${output_dir}/${deb_name}" | awk '{ print $NF }')"
           for notice in ./usr/share/doc/anixops-net/copyright ./usr/share/doc/anixops-net/THIRD_PARTY_NOTICES.txt; do
-            if ! dpkg-deb -c "${output_dir}/${deb_name}" | awk '{ print $NF }' | grep -qxF "${notice}"; then
+            if ! grep -qxF "${notice}" <<<"${deb_listing}"; then
               echo "::error::${deb_name} lacks ${notice}"
               exit 1
             fi
           done
+          # List into a variable first: grep -q exits at the first match, and under pipefail tar then dies on SIGPIPE.
+          archive_listing="$(tar -tzf "${output_dir}/${archive_name}")"
           for notice in LICENSE THIRD_PARTY_NOTICES.txt; do
-            if ! tar -tzf "${output_dir}/${archive_name}" | grep -qxF "${stem}/${notice}"; then
+            if ! grep -qxF "${stem}/${notice}" <<<"${archive_listing}"; then
               echo "::error::${archive_name} lacks ${stem}/${notice}"
               exit 1
             fi
