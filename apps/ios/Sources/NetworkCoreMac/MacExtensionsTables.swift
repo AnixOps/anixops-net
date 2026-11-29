@@ -79,7 +79,7 @@ struct MacPluginsTable: View {
 
     var body: some View {
         Table(rows, selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
-            TableColumn("名称", value: \.name) { row in
+            TableColumn("名称", value: \MacPluginRow.name) { (row: MacPluginRow) in
                 Text(verbatim: row.name)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -87,29 +87,29 @@ struct MacPluginsTable: View {
             }
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
-            TableColumn("来源", value: \.source) { row in
+            TableColumn("来源", value: \MacPluginRow.source) { (row: MacPluginRow) in
                 Text(verbatim: row.source)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .customizationID("source")
             .width(min: 90, ideal: 160, max: 240)
-            TableColumn("主机", value: \.hosts) { row in
+            .customizationID("source")
+            TableColumn("主机", value: \MacPluginRow.hosts) { (row: MacPluginRow) in
                 Text(verbatim: "\(row.hosts)")
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .customizationID("hosts")
             .width(min: 50, ideal: 60, max: 90)
-            TableColumn("脚本", value: \.scripts) { row in
+            .customizationID("hosts")
+            TableColumn("脚本", value: \MacPluginRow.scripts) { (row: MacPluginRow) in
                 Text(verbatim: "\(row.scripts)")
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .customizationID("scripts")
             .width(min: 50, ideal: 60, max: 90)
-            TableColumn("启用") { row in
+            .customizationID("scripts")
+            TableColumn("启用") { (row: MacPluginRow) in
                 Toggle("启用", isOn: Binding(
                     get: { row.plugin.isEnabled },
                     set: { enabled in
@@ -123,8 +123,8 @@ struct MacPluginsTable: View {
                 .controlSize(.small)
                 .accessibilityLabel(Text(verbatim: row.name))
             }
-            .customizationID("enabled")
             .width(min: 56, ideal: 64, max: 80)
+            .customizationID("enabled")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: UUID.self) { ids in
@@ -344,9 +344,13 @@ struct MacMappingsTable: View {
 
     private var mappings: DebugMappings { tunnel.debugMappings }
 
+    private var rows: [MacMappingRow] {
+        mappings.entries.map { MacMappingRow(entry: $0) }
+    }
+
     var body: some View {
-        Table(mappings.entries.map(MacMappingRow.init), selection: $selection, columnCustomization: macColumnCustomization($columns)) {
-            TableColumn("匹配") { row in
+        Table(rows, selection: $selection, columnCustomization: macColumnCustomization($columns)) {
+            TableColumn("匹配") { (row: MacMappingRow) in
                 Text(verbatim: row.entry.pattern)
                     .font(.body.monospaced())
                     .lineLimit(1)
@@ -355,22 +359,22 @@ struct MacMappingsTable: View {
             }
             .customizationID("pattern")
             .disabledCustomizationBehavior(.visibility)
-            TableColumn("类型") { row in
+            TableColumn("类型") { (row: MacMappingRow) in
                 Text(verbatim: row.entry.kind == .local ? "Map Local" : "Map Remote")
                     .lineLimit(1)
             }
-            .customizationID("kind")
             .width(min: 80, ideal: 100, max: 140)
-            TableColumn("目标") { row in
+            .customizationID("kind")
+            TableColumn("目标") { (row: MacMappingRow) in
                 Text(verbatim: MappingsView.result(row.entry))
                     .font(.body.monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .customizationID("target")
             .width(min: 120, ideal: 220, max: 320)
-            TableColumn("启用") { row in
+            .customizationID("target")
+            TableColumn("启用") { (row: MacMappingRow) in
                 Toggle("启用", isOn: Binding(
                     get: { row.entry.enabled },
                     set: { enabled in
@@ -388,8 +392,8 @@ struct MacMappingsTable: View {
                 .controlSize(.small)
                 .accessibilityLabel(Text(verbatim: row.entry.pattern))
             }
-            .customizationID("enabled")
             .width(min: 56, ideal: 64, max: 80)
+            .customizationID("enabled")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: UUID.self) { ids in

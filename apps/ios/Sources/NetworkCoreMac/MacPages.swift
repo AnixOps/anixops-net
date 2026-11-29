@@ -374,13 +374,13 @@ struct MacHomePage: View {
         return VStack(spacing: 0) {
             header("策略组", count: rows.count)
             Table(rows, selection: $groupSelection, sortOrder: $groupSort, columnCustomization: macColumnCustomization($groupColumns)) {
-                TableColumn("组", value: \.name) { row in
+                TableColumn("组", value: \MacGroupRow.name) { (row: MacGroupRow) in
                     Text(verbatim: row.name)
                         .lineLimit(1)
                 }
                 .customizationID("name")
                 .disabledCustomizationBehavior(.visibility)
-                TableColumn("当前节点", value: \.current) { row in
+                TableColumn("当前节点", value: \MacGroupRow.current) { (row: MacGroupRow) in
                     if row.current.isEmpty {
                         Text(verbatim: "—")
                             .foregroundStyle(.tertiary)
@@ -391,7 +391,7 @@ struct MacHomePage: View {
                     }
                 }
                 .customizationID("current")
-                TableColumn("延迟 ms", value: \.delay) { row in
+                TableColumn("延迟 ms", value: \MacGroupRow.delay) { (row: MacGroupRow) in
                     Group {
                         if let latency = row.latency {
                             Text(verbatim: "\(latency)")
@@ -403,8 +403,8 @@ struct MacHomePage: View {
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .customizationID("delay")
                 .width(min: 70, ideal: 84, max: 120)
+                .customizationID("delay")
             }
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .contextMenu(forSelectionType: String.self) { ids in
@@ -449,14 +449,14 @@ struct MacHomePage: View {
         return VStack(spacing: 0) {
             header("最近事件", count: rows.count)
             Table(rows, selection: $eventSelection, sortOrder: $eventSort, columnCustomization: macColumnCustomization($eventColumns)) {
-                TableColumn("时间", value: \.date) { row in
+                TableColumn("时间", value: \MacEventRow.date) { (row: MacEventRow) in
                     Text(row.date, format: LiveText.clock)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
-                .customizationID("time")
                 .width(min: 70, ideal: 84, max: 110)
-                TableColumn("事件", value: \.text) { row in
+                .customizationID("time")
+                TableColumn("事件", value: \MacEventRow.text) { (row: MacEventRow) in
                     Text(verbatim: row.text)
                         .lineLimit(1)
                         .truncationMode(.tail)
