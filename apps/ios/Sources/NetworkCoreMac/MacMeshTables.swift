@@ -28,6 +28,18 @@ enum MacMeshLaunch {
 enum MacMeshColumns {
     static let membersKey = "MacMeshMembersColumns"
     static let subnetsKey = "MacMeshSubnetsColumns"
+    static let membersOpenKey = "MacMeshMembersOpen"
+    static let subnetsOpenKey = "MacMeshSubnetsOpen"
+
+    /// The folded and opened groups of a table, kept in the defaults as JSON so the page finds them as left.
+    static func openState(_ stored: Binding<String>) -> Binding<[String: Bool]> {
+        Binding(
+            get: { (try? JSONDecoder().decode([String: Bool].self, from: Data(stored.wrappedValue.utf8))) ?? [:] },
+            set: { value in
+                stored.wrappedValue = (try? JSONEncoder().encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            }
+        )
+    }
 
     static func customization<Row: Identifiable>(_ stored: Binding<String>) -> Binding<TableColumnCustomization<Row>> {
         Binding(
@@ -256,9 +268,14 @@ struct MacMeshMembers: View {
     @Environment(\.brand) private var brand
     @State private var selection: String?
     @State private var sortOrder = [KeyPathComparator(\MacMeshMemberLine.name)]
-    @State private var open: [String: Bool] = [:]
     @State private var launched = false
     @AppStorage(MacMeshColumns.membersKey) private var storedColumns = ""
+    @AppStorage(MacMeshColumns.membersOpenKey) private var storedOpen = ""
+
+    private var open: [String: Bool] {
+        get { MacMeshColumns.openState($storedOpen).wrappedValue }
+        nonmutating set { MacMeshColumns.openState($storedOpen).wrappedValue = newValue }
+    }
 
     /// The lines as the table lists them: a region's members in the order of the sorted column, this Mac first.
     private var lines: [MacMeshMemberLine] {
@@ -507,8 +524,13 @@ struct MacMeshSubnets: View {
     @State private var selection: String?
     @State private var sortOrder: [KeyPathComparator<MacMeshSubnetLine>] = []
     @State private var launched = false
-    @State private var open: [String: Bool] = [:]
     @AppStorage(MacMeshColumns.subnetsKey) private var storedColumns = ""
+    @AppStorage(MacMeshColumns.subnetsOpenKey) private var storedOpen = ""
+
+    private var open: [String: Bool] {
+        get { MacMeshColumns.openState($storedOpen).wrappedValue }
+        nonmutating set { MacMeshColumns.openState($storedOpen).wrappedValue = newValue }
+    }
 
     private var lines: [MacMeshSubnetLine] {
         let all = answer.objects("rows").map { MacMeshSubnetLine(subnet: $0) }
