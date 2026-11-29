@@ -67,28 +67,6 @@ jobs:
           python3 .github/scripts/ui_lint.py --self-test
           python3 .github/scripts/ui_lint.py
 
-      # Every interface rule (the vendored design ledger and the un-numbered requirements) is registered in
-      # docs/ui-rules.json with real checks, a self-check question or a reason (docs/ui-ux.md, 规则覆盖与自查).
-      - name: Interface rules are all covered
-        run: |
-          python3 -I .github/scripts/ui_rules.py --self-test
-          python3 -I .github/scripts/ui_rules.py --check
-
-      # A pull request that changes interface code answers every self-check rule in its description under
-      # "## 界面自查" (符合 or 不涉及). The description reaches the script through the environment and a file,
-      # never through the shell text.
-      - name: Pull request answers the interface self-check
-        if: github.event_name == 'pull_request'
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          printf '%s' "${PR_BODY}" > "${RUNNER_TEMP}/pr-body.md"
-          git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" > "${RUNNER_TEMP}/changed-files.txt"
-          python3 -I .github/scripts/ui_rules.py --pr-body "${RUNNER_TEMP}/pr-body.md" --changed "${RUNNER_TEMP}/changed-files.txt"
-
       # iOS / macOS interface text: every Chinese string in apps/ios/Sources is an entry of Localizable.xcstrings
       # with English and Traditional Chinese, and reaches the screen through a lookup, not as a plain String
       # (docs/ui-ux.md, 自动检查). The self-test checks the rules first.
@@ -216,6 +194,41 @@ jobs:
             echo "windows_native=${windows_native}"
             echo "linux_native=${linux_native}"
           } | tee -a "$GITHUB_OUTPUT"
+
+  # The interface rule registry and the pull request self-check. A separate job that no other job needs: a missing
+  # answer in the description must not skip the screenshot jobs the self-check asks the reviewer to look at. It
+  # still blocks the merge through CI summary.
+  ui-rules:
+    name: Interface rules and self-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Every interface rule (the vendored design ledger and the un-numbered requirements) is registered in
+      # docs/ui-rules.json with real checks, a self-check question or a reason (docs/ui-ux.md, 规则覆盖与自查).
+      - name: Interface rules are all covered
+        run: |
+          python3 -I .github/scripts/ui_rules.py --self-test
+          python3 -I .github/scripts/ui_rules.py --check
+
+      # A pull request that changes interface code answers every self-check rule in its description under
+      # "## 界面自查" (符合 or 不涉及). The description reaches the script through the environment and a file,
+      # never through the shell text.
+      - name: Pull request answers the interface self-check
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${PR_BODY}" > "${RUNNER_TEMP}/pr-body.md"
+          git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" > "${RUNNER_TEMP}/changed-files.txt"
+          python3 -I .github/scripts/ui_rules.py --pr-body "${RUNNER_TEMP}/pr-body.md" --changed "${RUNNER_TEMP}/changed-files.txt"
 
   rust-deps:
     name: Rust dependency advisories and licenses
@@ -1414,6 +1427,7 @@ jobs:
     if: ${{ always() }}
     needs:
       - changes
+      - ui-rules
       - rust-deps
       - third-party-notices
       - rust-linux
