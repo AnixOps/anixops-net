@@ -53,7 +53,7 @@ struct DnsSettingsView: View {
     }
 
     var body: some View {
-        List {
+        GroupedForm {
             fakeIPSection
             serversSection
             if !dns.servers.isEmpty {

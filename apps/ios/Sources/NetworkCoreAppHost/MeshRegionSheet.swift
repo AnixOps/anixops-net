@@ -51,21 +51,24 @@ struct MeshRegionRows: View {
             let canWithdraw = region.bool("canWithdraw")
             let suggestion = region.object("suggestion")
             if state == "pending" || state == "rejected" || suggestion != nil || canRequest {
-                VStack(alignment: .leading, spacing: 8) {
-                    if state == "pending" {
-                        line(MeshText.regionPending(region.object("request")?.string("regionName") ?? ""))
-                    } else if state == "rejected" {
-                        line(String(localized: "变更地区的申请已被拒绝。"))
-                        if let reason = region.object("request")?.string("rejectReason") {
-                            Text("原因：\(reason)")
-                                .font(.footnote)
-                                .foregroundStyle(brand.text2)
-                                .textSelection(.enabled)
+                layout(
+                    tone: tone(state: state, suggestion: suggestion != nil),
+                    status: VStack(alignment: .leading, spacing: statusSpacing) {
+                        if state == "pending" {
+                            line(MeshText.regionPending(region.object("request")?.string("regionName") ?? ""))
+                        } else if state == "rejected" {
+                            line(String(localized: "变更地区的申请已被拒绝。"))
+                            if let reason = region.object("request")?.string("rejectReason") {
+                                Text("原因：\(reason)")
+                                    .font(.footnote)
+                                    .foregroundStyle(brand.text2)
+                                    .textSelection(.enabled)
+                            }
+                        } else if let suggestion {
+                            line(MeshText.regionSuggestion(suggestion.string("regionName") ?? ""))
                         }
-                    } else if let suggestion {
-                        line(MeshText.regionSuggestion(suggestion.string("regionName") ?? ""))
-                    }
-                    HStack(spacing: 16) {
+                    },
+                    actions: HStack(spacing: actionSpacing) {
                         if canRequest, state != "pending" {
                             Button("申请变更") {
                                 request(suggestion?.string("region") ?? region.object("request")?.string("region"))
@@ -83,22 +86,83 @@ struct MeshRegionRows: View {
                             .accessibilityIdentifier("mesh-region-withdraw")
                         }
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.borderless)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 2)
+                    .modifier(MeshActionButtons())
+                )
                 .listRowBackground(brand.surface)
             }
         }
     }
 
+    /// The icon of the Mac's status row and its tone: the pending request is information, the refused one a
+    /// warning, the suggestion information.
+    private func tone(state: String?, suggestion: Bool) -> (symbol: String, color: Color) {
+        if state == "rejected" {
+            return ("xmark.circle.fill", brand.warning)
+        }
+        if state == "pending" {
+            return ("clock.fill", brand.info)
+        }
+        return ("info.circle.fill", brand.info)
+    }
+
+    /// iOS: the status over the actions. The Mac: one row, the icon centred on the status and the reason, the
+    /// actions trailing and centred too, so the row lines up with the key-value rows around it.
+    @ViewBuilder
+    private func layout(tone: (symbol: String, color: Color), status: some View, actions: some View) -> some View {
+        #if os(macOS)
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: tone.symbol)
+                .font(.body)
+                .foregroundStyle(tone.color)
+                .accessibilityHidden(true)
+            status
+                .frame(maxWidth: .infinity, alignment: .leading)
+            actions
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("row-region-status")
+        #else
+        VStack(alignment: .leading, spacing: 8) {
+            status
+            actions
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 2)
+        #endif
+    }
+
     private func line(_ text: String) -> some View {
         Text(text)
-            .font(.subheadline)
+            .font(lineFont)
             .foregroundStyle(brand.text)
             .frame(maxWidth: .infinity, alignment: .leading)
             .textSelection(.enabled)
+    }
+
+    /// Between the status line and the reason: the Mac's is tighter; iOS keeps the 8 of the stack it sat in.
+    private var statusSpacing: CGFloat {
+        #if os(macOS)
+        4
+        #else
+        8
+        #endif
+    }
+
+    private var actionSpacing: CGFloat {
+        #if os(macOS)
+        8
+        #else
+        16
+        #endif
+    }
+
+    /// The Mac's status line is as large as the key-value rows around it.
+    private var lineFont: Font {
+        #if os(macOS)
+        .body
+        #else
+        .subheadline
+        #endif
     }
 }
 
@@ -182,6 +246,7 @@ struct MeshRegionSheet: View {
                     }
                 }
             }
+            .groupedFormStyle()
             .scrollContentBackground(.hidden)
             .background(brand.bg.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -250,7 +315,7 @@ struct MeshRegionSummaryRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Image(systemName: open ? "chevron.down" : "chevron.right")
-                        .font(.caption.weight(.bold))
+                        .font(.meshChevron(ios: .caption.weight(.bold), mac: .subheadline.weight(.bold)))
                         .foregroundStyle(brand.text2)
                         .frame(width: 10)
                         .accessibilityHidden(true)

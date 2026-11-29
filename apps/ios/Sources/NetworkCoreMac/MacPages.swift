@@ -1062,7 +1062,7 @@ private struct MacPressableStyle: ButtonStyle {
 }
 
 /// The hero's action pill on slate: solid near-white with slate text, or a translucent pill (dark fill-2).
-private struct MacHeroButtonStyle: ButtonStyle {
+struct MacHeroButtonStyle: ButtonStyle {
     let filled: Bool
 
     func makeBody(configuration: Configuration) -> some View {
