@@ -445,9 +445,9 @@ private struct MacSubscriptionPage: View {
             }
         } label: {
             Label("更多", systemImage: "ellipsis.circle")
+                .labelStyle(.iconOnly)
         }
         .menuIndicator(.hidden)
-        .accessibilityLabel("订阅组操作")
         .help(Text("订阅组操作"))
     }
 
