@@ -46,9 +46,18 @@ link to the daemon, whose state the foot of the sidebar shows, and the first rea
   the catalogue. Also the demo network of `--demo-mesh`, the same `mesh-demo.json` the Windows window builds in.
   The sidebar shows the mesh row only while the daemon answers `mesh_status` as available (or in demo mode).
 - `src/mesh_page.rs`: the mesh page's widgets: header with the switch that joins, notices, the four segments (only
-  the members are built; subnets, paths and this device say they are not finished) and the list of members
-  grouped by region or role, with search, filter and sort, one summary line per other region, and rows that
-  unfold into virtual machines, subnets or devices.
+  the members are built; subnets, paths and this device say they are not finished) and the table of members
+  grouped by region or role: one bar with the search, the grouping, the sort order, the filter, the count and the
+  menu of the columns; column names that are sort buttons with an arrow; the heading of a group that stays on top
+  while it is scrolled; one summary line per other region; rows that unfold into virtual machines, subnets or
+  devices; skeleton rows while the network is being joined. The table is plain boxed lists, not a `GtkColumnView`
+  (a summary line, a heading and a child are not made of a member's columns, and the geometry check measures the
+  rounded cards and the rows' optical centring).
+- `src/mesh_table.rs`: the members table's columns as the user set them (shown or hidden, order, width), without
+  GTK, and their file `mesh-tables.json` in the user's configuration folder. "Restore defaults" removes the entry.
+- `data/mesh.css`: the style classes of the mesh page (secondary text in label-2, missing values in label-3, the
+  role tag, the highlight of a search hit, skeleton bars), written in the colour names of the brand files and
+  loaded with them.
 - `src/window.rs`: the window (relm4 over gtk4-rs and libadwaita). Only built with the `gui` feature, on Linux,
   because it needs the GTK 4 and libadwaita development files. It links `crates/client-window` (the standing
   link to the daemon and the answers to what the daemon asks of the user's session) and none of the engine.
@@ -62,7 +71,7 @@ Options for tests and screenshots: `--language zh|zh-Hant|en`, `--theme light|da
 `--size <width>x<height>`, `--socket <path>` (where the daemon listens, instead of
 `/run/anixops-net/core.sock`), `--show subscriptions|groups|node|connections` (open the list of subscriptions, the policy groups, the first
 node's details or the open connections), and
-`--demo-mesh` (the made-up mesh network, nothing that changes state is sent; `--mesh-variant pending|rejected`), and
+`--demo-mesh` (the made-up mesh network, nothing that changes state is sent; `--mesh-variant pending|rejected|joining`), and
 `--screenshot <file.png>`, which draws the window into the file with the
 window's own renderer and quits. Next to the picture it writes `<name>.layout.json`, the frames, roles and
 text metrics of the widgets on it, which `.github/scripts/ui_geometry.py` checks against the alignment rules
