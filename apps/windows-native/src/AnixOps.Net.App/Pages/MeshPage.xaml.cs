@@ -35,7 +35,7 @@ public sealed partial class MeshPage : Page
     private static readonly TimeSpan PressPatience = TimeSpan.FromSeconds(120);
 
     // The widths of the table's columns after the member's: address, connection, transport, latency.
-    private static readonly double[] ColumnWidths = [150, 130, 64, 104];
+    private static readonly double[] ColumnWidths = [150, 120, 64, 88];
 
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private Strings? strings;
@@ -632,17 +632,26 @@ public sealed partial class MeshPage : Page
         ToolTipService.SetToolTip(title, row.Tooltip);
         name.Children.Add(At(title, 2));
         var tags = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var captions = new List<TextBlock>();
         // A row has one badge, its role (alignment.md G11); the marks after the role are said as text.
         for (var index = 0; index < row.Tags.Count; index++)
         {
-            tags.Children.Add(index == 0
-                ? MakeTag(row.Tags[index])
-                : new TextBlock { Text = row.Tags[index].Text, Style = Look("MeshCaption") });
+            if (index == 0)
+            {
+                tags.Children.Add(MakeTag(row.Tags[index]));
+                continue;
+            }
+            var mark = new TextBlock { Text = row.Tags[index].Text, Style = Look("MeshCaption") };
+            captions.Add(mark);
+            tags.Children.Add(mark);
         }
         if (row.Contains is { } contains)
         {
-            tags.Children.Add(new TextBlock { Text = contains, Style = Look("MeshCaption") });
+            var mark = new TextBlock { Text = contains, Style = Look("MeshCaption") };
+            captions.Add(mark);
+            tags.Children.Add(mark);
         }
+        YieldToName(name, title, tags, captions);
         name.Children.Add(At(tags, 3));
         line.Children.Add(At(name, 0));
         line.Children.Add(At(new TextBlock { Text = row.Address, Style = Look("MeshCellSecondary"), FontFamily = Mono }, 1));
@@ -675,6 +684,48 @@ public sealed partial class MeshPage : Page
             }
         }
         return stack;
+    }
+
+    // The name has priority in the member cell: when the name, the role and the captions together do not fit, the
+    // captions give way first (they are repeated in the unfolded row); the name is cut only when it does not fit
+    // beside the role either.
+    private static void YieldToName(Grid cell, TextBlock title, StackPanel tags, List<TextBlock> captions)
+    {
+        if (captions.Count == 0)
+        {
+            return;
+        }
+        cell.SizeChanged += (_, e) =>
+        {
+            foreach (var caption in captions)
+            {
+                caption.Visibility = Visibility.Visible;
+            }
+            var infinite = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+            title.Measure(infinite);
+            tags.Measure(infinite);
+            var fixedWidth = 0.0;
+            for (var index = 0; index < cell.ColumnDefinitions.Count; index++)
+            {
+                if (cell.ColumnDefinitions[index].Width.IsAbsolute)
+                {
+                    fixedWidth += cell.ColumnDefinitions[index].Width.Value;
+                }
+            }
+            foreach (var child in cell.Children)
+            {
+                if (child is Microsoft.UI.Xaml.Shapes.Ellipse { Width: > 0 } dot)
+                {
+                    fixedWidth += dot.Width;
+                }
+            }
+            var gaps = cell.ColumnSpacing * (cell.ColumnDefinitions.Count - 1);
+            var fits = fixedWidth + gaps + title.DesiredSize.Width + tags.DesiredSize.Width <= e.NewSize.Width;
+            foreach (var caption in captions)
+            {
+                caption.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
+            }
+        };
     }
 
     private FrameworkElement BuildChild(MeshChildShown child)

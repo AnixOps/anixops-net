@@ -85,10 +85,15 @@
             <Setter Property="Foreground" Value="{ThemeResource BrandText2Brush}" />
         </Style>
 
+        <!-- The size of the small buttons of a row (unfold, copy), and with it the height of a line of the table and of
+             the header card: a line holds the button, so a line with one is no taller than a line without. -->
+        <x:Double x:Key="MeshIconSize">28</x:Double>
+        <Thickness x:Key="MeshFactPadding">16,4</Thickness>
+
         <!-- The small buttons of a row: unfold, copy. -->
         <Style x:Key="MeshIconButton" BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="28" />
+            <Setter Property="Width" Value="{StaticResource MeshIconSize}" />
+            <Setter Property="Height" Value="{StaticResource MeshIconSize}" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="Padding" Value="0" />
@@ -268,7 +273,10 @@
                                 Toggled="OnJoinToggled" />
                         </Grid>
 
-                        <Grid x:Name="SecurityRow" Padding="16,10" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                        <Grid x:Name="SecurityRow" Padding="{StaticResource MeshFactPadding}" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                            <Grid.RowDefinitions>
+                                <RowDefinition MinHeight="{StaticResource MeshIconSize}" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="140" />
                                 <ColumnDefinition Width="*" />
@@ -282,6 +290,7 @@
                                 x:Name="SecurityTag"
                                 Grid.Column="1"
                                 HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
                                 Style="{StaticResource MeshTagAccent}">
                                 <TextBlock
                                     x:Name="SecurityText"
@@ -290,7 +299,10 @@
                             </Border>
                         </Grid>
 
-                        <Grid x:Name="DomainRow" Padding="16,10" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                        <Grid x:Name="DomainRow" Padding="{StaticResource MeshFactPadding}" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                            <Grid.RowDefinitions>
+                                <RowDefinition MinHeight="{StaticResource MeshIconSize}" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="140" />
                                 <ColumnDefinition Width="*" />
@@ -303,6 +315,7 @@
                             <StackPanel
                                 x:Name="DomainLine"
                                 Grid.Column="1"
+                                VerticalAlignment="Center"
                                 Orientation="Horizontal"
                                 Spacing="4">
                                 <TextBlock
@@ -321,7 +334,10 @@
                             </StackPanel>
                         </Grid>
 
-                        <Grid x:Name="AddressRow" Padding="16,10" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                        <Grid x:Name="AddressRow" Padding="{StaticResource MeshFactPadding}" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                            <Grid.RowDefinitions>
+                                <RowDefinition MinHeight="{StaticResource MeshIconSize}" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="140" />
                                 <ColumnDefinition Width="*" />
@@ -334,6 +350,7 @@
                             <StackPanel
                                 x:Name="AddressLine"
                                 Grid.Column="1"
+                                VerticalAlignment="Center"
                                 Orientation="Horizontal"
                                 Spacing="4">
                                 <TextBlock
@@ -352,7 +369,10 @@
                             </StackPanel>
                         </Grid>
 
-                        <Grid x:Name="RegionRow" Padding="16,10" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                        <Grid x:Name="RegionRow" Padding="{StaticResource MeshFactPadding}" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                            <Grid.RowDefinitions>
+                                <RowDefinition MinHeight="{StaticResource MeshIconSize}" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="140" />
                                 <ColumnDefinition Width="*" />
@@ -365,6 +385,7 @@
                             <TextBlock
                                 x:Name="RegionText"
                                 Grid.Column="1"
+                                VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="Mesh.Region"
                                 Style="{StaticResource OpticalBodyTextStyle}" />
                         </Grid>
