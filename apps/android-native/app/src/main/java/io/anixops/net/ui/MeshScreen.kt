@@ -1060,6 +1060,7 @@ private fun Tag(text: String, foreground: Color, background: Color) {
         color = foreground,
         maxLines = 1,
         modifier = Modifier
+            .testTag(BADGE_TAG)
             .clip(MaterialTheme.shapes.extraSmall)
             .background(background)
             .padding(horizontal = 6.dp, vertical = 2.dp),

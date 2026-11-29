@@ -81,6 +81,7 @@ internal const val ROW_TAG = "row"
 internal const val ROW_ITEM_TAG = "row-item"
 internal const val ICON_TAG = "icon"
 internal const val SEPARATOR_TAG = "separator"
+internal const val BADGE_TAG = "badge"
 internal const val SWITCH_TAG = "switch"
 internal const val RADIO_TAG = "radio"
 internal const val USER_LIST_TAG = "user-list"
@@ -106,10 +107,11 @@ fun Page(
     ) {
         Column(
             modifier = Modifier
-                .testTag(PAGE_CONTENT_TAG)
                 .widthIn(max = ContentMaxWidth)
                 .fillMaxWidth()
-                .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.lg),
+                .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.lg)
+                // After the padding: the tagged frame is the content inside the gutter, as on Linux.
+                .testTag(PAGE_CONTENT_TAG),
             verticalArrangement = Arrangement.spacedBy(BrandSpacing.lg),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

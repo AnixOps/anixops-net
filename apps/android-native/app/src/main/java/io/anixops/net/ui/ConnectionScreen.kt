@@ -196,7 +196,7 @@ private fun ChunkLine(chunk: CaptureChunk) {
             )
             Text(
                 formatBytes(bytes.size.toLong()) + " · " + DateFormat.getTimeInstance(DateFormat.MEDIUM, locale).format(Date(chunk.atMs)),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = LocalBrandPalette.current.text2,
             )
         }

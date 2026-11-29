@@ -973,6 +973,9 @@ jobs:
           mkdir -p "${shots}"
           cp apps/android-native/app/src/test/screenshots/*.png "${shots}/"
           cp apps/android-native/app/build/layout-dumps/*.layout.json "${shots}/"
+          # Kept next to the report (copied first: the check below fails the step) to diagnose from the layouts.
+          mkdir -p "${RUNNER_TEMP}/android-native-geometry/layouts"
+          cp "${shots}"/*.layout.json "${RUNNER_TEMP}/android-native-geometry/layouts/"
           python3 .github/scripts/ui_geometry.py "${shots}" --out "${RUNNER_TEMP}/android-native-geometry"
 
       - name: Upload geometry report

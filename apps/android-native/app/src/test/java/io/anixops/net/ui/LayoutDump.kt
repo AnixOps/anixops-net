@@ -151,7 +151,9 @@ internal object LayoutDump {
         }
         when (config.getOrNull(SemanticsProperties.Role)) {
             Role.Switch -> return "switch"
-            Role.Checkbox -> return "checkbox"
+            // A Material FilterChip is `selectable(role = Checkbox)`: a filter, not a checkbox. A real Checkbox is
+            // a tri-state toggleable, so it is the one that has a toggle state.
+            Role.Checkbox -> return if (config.contains(SemanticsProperties.ToggleableState)) "checkbox" else "button"
             Role.RadioButton -> return "radio"
             Role.Button -> return "button"
             Role.Image -> return "icon"
