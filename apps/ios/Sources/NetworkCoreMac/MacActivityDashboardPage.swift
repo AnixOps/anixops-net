@@ -1,0 +1,188 @@
+import NetworkCoreBridge
+import SwiftUI
+
+/// 活动: is the network healthy and where does the traffic go (AnixOps Design `guidelines/live-data.md` L6-L14). A
+/// comfortable page of cards under a context line. The cards stay where they are: the page never reorders them.
+struct MacActivityDashboardPage: View {
+    var tunnel: TunnelController
+    @ObservedObject var state: MacAppState
+    @Environment(\.brand) private var brand
+    @State private var period = TrafficRibbon.Period.today
+    @State private var showsEvents = false
+    @State private var showsLog = false
+
+    private var model: DashboardModel { state.dashboard }
+    private var connected: Bool { tunnel.connection == .connected }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                ActivityContextLine(tunnel: tunnel, model: model)
+                    .padding(.horizontal, 4)
+                MacLiveCard(title: "吞吐") {
+                    quietButton("全部请求") {
+                        open(RequestQuery())
+                    }
+                } content: {
+                    if connected {
+                        ThroughputPanel(
+                            history: model.throughput,
+                            traffic: model.traffic,
+                            events: model.events.events
+                        )
+                    } else {
+                        placeholder("连接后显示实时速度")
+                    }
+                }
+                HStack(alignment: .top, spacing: 16) {
+                    MacLiveCard(title: "链路时延") {
+                        if connected {
+                            let current = LatencyPath.currentNode(nodeName: tunnel.nodeName, groups: model.groups)
+                            LatencyPathView(path: LatencyPath(node: current.milliseconds)) {
+                                state.section = .proxies
+                            }
+                        } else {
+                            placeholder("连接后显示链路时延")
+                        }
+                    }
+                    MacLiveCard(title: "活跃连接") {
+                        quietButton("全部请求") {
+                            open(RequestQuery())
+                        }
+                    } content: {
+                        if connected {
+                            ConnectionsSummary(breakdown: model.routes, open: open)
+                        } else {
+                            placeholder("连接后显示活跃连接")
+                        }
+                    }
+                }
+                HStack(alignment: .top, spacing: 16) {
+                    MacLiveCard(title: "今日流量") {
+                        Picker("时间范围", selection: $period) {
+                            Text("今天").tag(TrafficRibbon.Period.today)
+                            Text("7 天").tag(TrafficRibbon.Period.week)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    } content: {
+                        if model.stats == nil {
+                            placeholder("连接后开始统计")
+                        } else {
+                            TrafficRibbonView(ribbon: TrafficRibbon.make(model.stats, period: period))
+                        }
+                    }
+                    MacLiveCard(title: "规则命中") {
+                        quietButton("规则") {
+                            state.section = .rules
+                        }
+                    } content: {
+                        if connected {
+                            RuleHitsView(summary: model.ruleHits, open: open)
+                        } else {
+                            placeholder("连接后显示规则命中")
+                        }
+                    }
+                }
+                MacLiveCard(title: "事件") {
+                    quietButton("全部事件") {
+                        showsEvents = true
+                    }
+                } content: {
+                    EventsLine(events: model.events.events)
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: 1100)
+            .frame(maxWidth: .infinity)
+        }
+        .background(brand.bg)
+        .toolbar {
+            ToolbarItem {
+                MacDiagnosticsMenu(tunnel: tunnel, showsLog: $showsLog)
+            }
+        }
+        .diagnosticsLogSheet(tunnel: tunnel, isPresented: $showsLog)
+        .sheet(isPresented: $showsEvents) {
+            NavigationStack {
+                AllEventsView(model: model)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") {
+                                showsEvents = false
+                            }
+                        }
+                    }
+            }
+            .frame(minWidth: 460, minHeight: 360)
+            .brandSheet()
+        }
+        .onAppear {
+            tunnel.refreshRuntimeStatus()
+            tunnel.refreshLastDisconnectError()
+            tunnel.refreshDiagnostics()
+        }
+        .task(id: tunnel.connection) {
+            #if DEBUG
+            if TunnelController.isDemo, tunnel.connection == .connected {
+                model.loadDemo()
+            }
+            #endif
+        }
+        .task {
+            await model.observe(tunnel)
+        }
+    }
+
+    /// A value was tapped: the request page opens filtered to it (L3).
+    private func open(_ query: RequestQuery) {
+        state.requestSeed = query
+        state.section = .requests
+    }
+
+    private func placeholder(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(brand.text2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func quietButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.link)
+            .font(.footnote)
+    }
+}
+
+/// A titled card of the activity page; its quiet action sits at the right of the title row (scope S3).
+private struct MacLiveCard<Trailing: View, Content: View>: View {
+    @Environment(\.brand) private var brand
+    let title: LocalizedStringKey
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(brand.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                trailing
+            }
+            content
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(brand.border))
+    }
+}
+
+extension MacLiveCard where Trailing == EmptyView {
+    init(title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(title: title, trailing: { EmptyView() }, content: content)
+    }
+}

@@ -199,6 +199,7 @@ targets:
       - path: Sources/NetworkCoreAppHost/DnsSettingsView.swift
       - path: Sources/NetworkCoreAppHost/ExchangeInspector.swift
       - path: Sources/NetworkCoreAppHost/ImportView.swift
+      - path: Sources/NetworkCoreAppHost/LiveViews.swift
       - path: Sources/NetworkCoreAppHost/MappingsViews.swift
       - path: Sources/NetworkCoreAppHost/MeshModel.swift
       - path: Sources/NetworkCoreAppHost/MeshNetworkSheet.swift
@@ -211,6 +212,7 @@ targets:
       - path: Sources/NetworkCoreAppHost/PluginsView.swift
       - path: Sources/NetworkCoreAppHost/ProxyModeText.swift
       - path: Sources/NetworkCoreAppHost/ReplayView.swift
+      - path: Sources/NetworkCoreAppHost/RequestInspector.swift
       - path: Sources/NetworkCoreAppHost/RouteLine.swift
       - path: Sources/NetworkCoreAppHost/TermsConsentView.swift
       - path: Sources/NetworkCoreAppHost/RuleSetsView.swift

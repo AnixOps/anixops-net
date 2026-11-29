@@ -109,6 +109,7 @@ shoot proxies dark
 shoot rules light
 shoot extensions light
 shoot activity light
+shoot requests light
 shoot settings light
 # The sub-pages one level below the settings (docs/ui-ux.md).
 shoot settings light proxy "" advanced
