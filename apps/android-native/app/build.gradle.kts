@@ -95,6 +95,13 @@ kotlin {
     jvmToolchain(17)
 }
 
+// LayoutDump.kt writes each screenshot's layout (build/layout-dumps/<name>.layout.json) for the geometry check in
+// ci.yml. Declared as an output of the test task, so a build-cache hit restores the layouts with the test results
+// instead of leaving the folder empty.
+tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }.configureEach {
+    outputs.dir(project.layout.buildDirectory.dir("layout-dumps")).withPropertyName("layoutDumps")
+}
+
 dependencies {
     implementation(project(":core"))
     implementation(libs.androidx.core.ktx)
