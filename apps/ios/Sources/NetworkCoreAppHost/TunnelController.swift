@@ -3513,7 +3513,7 @@ extension TunnelController {
                     report: report,
                     subscriptionURL: "https://example.com/subscription",
                     keeping: nil,
-                    at: demoClock.addingTimeInterval(-2 * 3600)
+                    at: Self.demoClock.addingTimeInterval(-2 * 3600)
                 ),
                 userInfo: SubscriptionUserInfo(
                     upload: 6_400_000_000,
