@@ -44,7 +44,8 @@ for language in "${languages[@]}"; do
   done
 done
 
-# The mesh page in demo mode, against a daemon of its own: the picture's names are `mesh-members-<theme>`.
+# The mesh page in demo mode, against a daemon of its own: the pictures' names are `mesh-members-<theme>` and, for the
+# loading state, `mesh-members-loading-<theme>`.
 if [[ -n "${daemon}" ]]; then
   core=$(mktemp -d)
   "${daemon}" --dir "${core}/data" --socket "${core}/run/core.sock" &
@@ -57,6 +58,10 @@ if [[ -n "${daemon}" ]]; then
   [[ -S "${core}/run/core.sock" ]] || { echo "::error::the daemon did not come up"; exit 1; }
   for theme in "${themes[@]}"; do
     shoot "${out}/mesh-members-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --socket "${core}/run/core.sock"
+  done
+  # The same page while the network is being joined and has no members yet: skeleton rows in place of the table.
+  for theme in "${themes[@]}"; do
+    shoot "${out}/mesh-members-loading-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant joining --socket "${core}/run/core.sock"
   done
 fi
 
@@ -82,10 +87,20 @@ def size(path: Path) -> tuple[int, int]:
 
 
 files = sorted(out.glob("*.png"))
-# Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes.
-mesh = [name for name in ("mesh-members-light.png", "mesh-members-dark.png") if (out / name).exists()]
+# Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
+# each as the table and as the loading state.
+mesh = [
+    name
+    for name in (
+        "mesh-members-light.png",
+        "mesh-members-dark.png",
+        "mesh-members-loading-light.png",
+        "mesh-members-loading-dark.png",
+    )
+    if (out / name).exists()
+]
 expected = 6 * 3 * 2 + 2 + len(mesh)
-if len(files) != expected or len(mesh) not in (0, 2):
+if len(files) != expected or len(mesh) not in (0, 4):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}
 sizes = {}
