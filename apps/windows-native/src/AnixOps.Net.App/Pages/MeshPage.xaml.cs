@@ -35,7 +35,7 @@ public sealed partial class MeshPage : Page
     private static readonly TimeSpan PressPatience = TimeSpan.FromSeconds(120);
 
     // The widths of the table's columns after the member's: address, connection, transport, latency.
-    private static readonly double[] ColumnWidths = [150, 130, 64, 104];
+    private static readonly double[] ColumnWidths = [150, 120, 64, 88];
 
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private Strings? strings;
@@ -429,23 +429,19 @@ public sealed partial class MeshPage : Page
         JoinSwitch.IsEnabled = !demo && !joinBusy && Connected;
 
         var security = header.Security is not null;
-        SecurityLabel.Visibility = security ? Visibility.Visible : Visibility.Collapsed;
-        SecurityTag.Visibility = security ? Visibility.Visible : Visibility.Collapsed;
+        SecurityRow.Visibility = security ? Visibility.Visible : Visibility.Collapsed;
         SecurityText.Text = header.Security ?? "";
         SecurityTag.Style = Look("MeshTag" + TagName(header.SecurityTone));
         SecurityText.Style = Look("MeshTagText" + TagName(header.SecurityTone));
 
         var domain = header.Domain is not null;
-        DomainLabel.Visibility = domain ? Visibility.Visible : Visibility.Collapsed;
-        DomainLine.Visibility = domain ? Visibility.Visible : Visibility.Collapsed;
+        DomainRow.Visibility = domain ? Visibility.Visible : Visibility.Collapsed;
         DomainText.Text = header.Domain ?? "";
         var address = header.Address is not null;
-        AddressLabel.Visibility = address ? Visibility.Visible : Visibility.Collapsed;
-        AddressLine.Visibility = address ? Visibility.Visible : Visibility.Collapsed;
+        AddressRow.Visibility = address ? Visibility.Visible : Visibility.Collapsed;
         AddressText.Text = header.Address ?? "";
         var region = header.Region is not null;
-        RegionLabel.Visibility = region ? Visibility.Visible : Visibility.Collapsed;
-        RegionText.Visibility = region ? Visibility.Visible : Visibility.Collapsed;
+        RegionRow.Visibility = region ? Visibility.Visible : Visibility.Collapsed;
         RegionText.Text = header.Region ?? "";
     }
 
@@ -517,6 +513,7 @@ public sealed partial class MeshPage : Page
     private Grid NewLine()
     {
         var line = new Grid { ColumnSpacing = 12, MinHeight = 28, Padding = new Thickness(8, 0, 8, 0) };
+        UiGeometry.SetRole(line, "row");
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         foreach (var width in ColumnWidths)
         {
@@ -550,6 +547,7 @@ public sealed partial class MeshPage : Page
         line.Children.Add(At(new TextBlock { Text = group.Count ?? "", Style = Look("MeshCaption") }, 2));
         line.Children.Add(At(new TextBlock { Text = group.Detail ?? "", Style = Look("MeshCaption") }, 3));
         var button = new Button { Content = line, Style = Look("MeshLineButton") };
+        UiGeometry.SetRole(line, "row");
         var id = "Mesh.GroupHeader." + group.Key;
         AutomationProperties.SetAutomationId(button, id);
         AutomationProperties.SetName(button, group.Title + " " + group.Count);
@@ -634,14 +632,26 @@ public sealed partial class MeshPage : Page
         ToolTipService.SetToolTip(title, row.Tooltip);
         name.Children.Add(At(title, 2));
         var tags = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        foreach (var tag in row.Tags)
+        var captions = new List<TextBlock>();
+        // A row has one badge, its role (alignment.md G11); the marks after the role are said as text.
+        for (var index = 0; index < row.Tags.Count; index++)
         {
-            tags.Children.Add(MakeTag(tag));
+            if (index == 0)
+            {
+                tags.Children.Add(MakeTag(row.Tags[index]));
+                continue;
+            }
+            var mark = new TextBlock { Text = row.Tags[index].Text, Style = Look("MeshCaption") };
+            captions.Add(mark);
+            tags.Children.Add(mark);
         }
         if (row.Contains is { } contains)
         {
-            tags.Children.Add(new TextBlock { Text = contains, Style = Look("MeshCaption") });
+            var mark = new TextBlock { Text = contains, Style = Look("MeshCaption") };
+            captions.Add(mark);
+            tags.Children.Add(mark);
         }
+        YieldToName(name, title, tags, captions);
         name.Children.Add(At(tags, 3));
         line.Children.Add(At(name, 0));
         line.Children.Add(At(new TextBlock { Text = row.Address, Style = Look("MeshCellSecondary"), FontFamily = Mono }, 1));
@@ -676,9 +686,52 @@ public sealed partial class MeshPage : Page
         return stack;
     }
 
+    // The name has priority in the member cell: when the name, the role and the captions together do not fit, the
+    // captions give way first (they are repeated in the unfolded row); the name is cut only when it does not fit
+    // beside the role either.
+    private static void YieldToName(Grid cell, TextBlock title, StackPanel tags, List<TextBlock> captions)
+    {
+        if (captions.Count == 0)
+        {
+            return;
+        }
+        cell.SizeChanged += (_, e) =>
+        {
+            foreach (var caption in captions)
+            {
+                caption.Visibility = Visibility.Visible;
+            }
+            var infinite = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+            title.Measure(infinite);
+            tags.Measure(infinite);
+            var fixedWidth = 0.0;
+            for (var index = 0; index < cell.ColumnDefinitions.Count; index++)
+            {
+                if (cell.ColumnDefinitions[index].Width.IsAbsolute)
+                {
+                    fixedWidth += cell.ColumnDefinitions[index].Width.Value;
+                }
+            }
+            foreach (var child in cell.Children)
+            {
+                if (child is Microsoft.UI.Xaml.Shapes.Ellipse { Width: > 0 } dot)
+                {
+                    fixedWidth += dot.Width;
+                }
+            }
+            var gaps = cell.ColumnSpacing * (cell.ColumnDefinitions.Count - 1);
+            var fits = fixedWidth + gaps + title.DesiredSize.Width + tags.DesiredSize.Width <= e.NewSize.Width;
+            foreach (var caption in captions)
+            {
+                caption.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
+            }
+        };
+    }
+
     private FrameworkElement BuildChild(MeshChildShown child)
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(36, 2, 0, 2) };
+        UiGeometry.SetRole(line, "row");
         line.Children.Add(new FontIcon
         {
             FontSize = TypeSize("Body"),

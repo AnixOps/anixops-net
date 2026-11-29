@@ -52,8 +52,9 @@ G1, G2, G9, G10), read from the source on every platform:
                       size of the type token of the text next to it (BrandTypeBodySize, BrandTypeCaptionSize ...).
   U13 mac-settings    the macOS Settings is not its own window (macos-structure.md X6, X2): no `Settings {` scene in
                       apps/ios/Sources/NetworkCoreMac, a `.pickerStyle(.segmented)` in MacSettingsView.swift (one of many
-                      is a pop-up button), or a `.frame(maxWidth: <number>)` there (the window is fixed in width, the
-                      content is never capped and centred).
+                      is a pop-up button), a `.frame(maxWidth: <number>)` there (the window is fixed in width, the
+                      content is never capped and centred), a `.buttonStyle(.brandPrimary / .brandSecondary)` there, or a `.tint(` there
+                      (G2: a button in the Settings window is a system button).
 
   U14 mac-width       a numeric `.frame(maxWidth:)` in the macOS main window (macos-structure.md X2): content is never capped and
                       centred. Only an empty-state text block may be capped, at 520 or less, and says so with a trailing
@@ -663,7 +664,8 @@ CHECKBOX_LINES = {
 CHECKBOX_MESSAGE = ("U9 native-switch checkbox outside a dialog, confirmation or sheet; a setting that takes effect "
                     "at once is the platform's switch (G1)")
 
-SWITCH_CONTAINERS = "GroupedForm|Form|List|Section"
+# SettingsSection is the app's own wrapper around Section (AppModeViews.swift): rows in it are rows of a Section.
+SWITCH_CONTAINERS = "GroupedForm|Form|List|SettingsSection|Section"
 TOGGLE = re.compile(r"(?<![\w.])Toggle\s*\(")
 MODIFIER = re.compile(r"\s*\.(\w+)")
 
@@ -923,6 +925,10 @@ def check_mac_settings(texts: dict[str, str]) -> list[str]:
                                                    "pop-up button, `.pickerStyle(.menu)` (X6)"),
         (r"\.frame\(\s*maxWidth\s*:\s*\d", "a numeric `.frame(maxWidth:)` cap; the window has a fixed width and "
                                               "forms fill it (X2, X6)"),
+        (r"\.tint\(", "`.tint(` in the Settings window; it reaches every switch and button below it, which take the "
+                       "system accent unchanged (G2)"),
+        (r"\.buttonStyle\(\s*\.brand(?:Primary|Secondary)\w*\s*\)", "a brand-styled button in the Settings window; "
+                                                                      "buttons there are system buttons, `.bordered` (G2)"),
     ):
         for m in re.finditer(pattern, code):
             number = code.count("\n", 0, m.start()) + 1
@@ -1308,6 +1314,7 @@ def self_test() -> int:
         (view.format('Toggle("a", isOn: $a)\n.labelsHidden()\n.tint(brand.success)\n.toggleStyle(.switch)'), False, "U10"),
         (view.format('Toggle(isOn: $a) { Text("a") }\n.tint(brand.primary)'), True, "U10"),
         (view.format('Form { Section { Toggle("a", isOn: $a) }\n.tint(brand.primary) }'), True, None),
+        (view.format('SettingsSection(header: "a") { Toggle("a", isOn: $a) } footer: { }'), True, None),
     ]
     for source, macos, expected in toggles:
         got = check_toggles("T.swift", source, macos)
@@ -1330,6 +1337,11 @@ def self_test() -> int:
         ({app: scene, view: "Form { }\n.frame(maxWidth: .infinity)"}, False),
         ({app: scene, view: "TabView { }\n.frame(width: 620)"}, False),
         ({app: scene, view: "// .pickerStyle(.segmented) is not allowed here"}, False),
+        ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.brandSecondary)"}, True),
+        ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.brandPrimaryCompact)"}, True),
+        ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.bordered)"}, False),
+        ({app: scene, view: "TabView { }\n.frame(width: 620)\n.tint(brand.primary)"}, True),
+        ({app: scene, view: "TabView { }\n// .tint(brand.primary) is not allowed here"}, False),
         ({app: scene}, True),
     ]
     for texts, expect in settings_cases:

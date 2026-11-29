@@ -10,6 +10,24 @@
                 <controls:XamlControlsResources />
                 <ResourceDictionary Source="ms-appx:///Theme/BrandTokens.xaml" />
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- The text of a row that sits beside a switch, an icon or a button, or that a row centres with its other
+                 text. A line is laid out from the top of the font's ascent to the bottom of its descent, and the room
+                 above the capitals is not the room below the baseline, so a line centred by its box sits a pixel or two
+                 low. Tight lays it out from the top of its capitals to its baseline: centred in the row, it is centred
+                 to the eye (alignment.md G6, G9). The system style, with this one property on top. -->
+            <Style x:Key="OpticalCaptionTextStyle" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock">
+                <Setter Property="TextLineBounds" Value="Tight" />
+            </Style>
+            <Style x:Key="OpticalBodyTextStyle" BasedOn="{StaticResource BodyTextBlockStyle}" TargetType="TextBlock">
+                <Setter Property="TextLineBounds" Value="Tight" />
+            </Style>
+            <Style x:Key="OpticalBodyStrongTextStyle" BasedOn="{StaticResource BodyStrongTextBlockStyle}" TargetType="TextBlock">
+                <Setter Property="TextLineBounds" Value="Tight" />
+            </Style>
+            <Style x:Key="OpticalSubtitleTextStyle" BasedOn="{StaticResource SubtitleTextBlockStyle}" TargetType="TextBlock">
+                <Setter Property="TextLineBounds" Value="Tight" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -105,6 +105,7 @@ public sealed partial class NodeDialog : ContentDialog
             foreach (var line in section.Lines)
             {
                 var row = new Grid { ColumnSpacing = 12 };
+                UiGeometry.SetRole(row, "row");
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var label = new TextBlock { Text = line.Label, TextWrapping = TextWrapping.Wrap };

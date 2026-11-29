@@ -736,7 +736,7 @@ struct MacUpdateSection: View {
     @Environment(\.brand) private var brand
 
     var body: some View {
-        Section("软件更新") {
+        Section {
             if updater.isEnabled {
                 Toggle("自动检查更新", isOn: Binding(
                     get: { updater.automatic },
@@ -744,9 +744,13 @@ struct MacUpdateSection: View {
                 ))
                 status
             } else {
+                LabeledContent("自动更新", value: String(localized: "未配置"))
+            }
+        } header: {
+            Text("软件更新")
+        } footer: {
+            if !updater.isEnabled {
                 Text("这个版本没有配置更新源，请从发布页下载新版本。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -774,7 +778,7 @@ struct MacUpdateSection: View {
                 Button("下载更新") {
                     Task { await updater.download() }
                 }
-                .buttonStyle(.brandPrimary)
+                .buttonStyle(.borderedProminent)
             }
         case let .downloading(item, fraction):
             VStack(alignment: .leading, spacing: 6) {
@@ -791,7 +795,7 @@ struct MacUpdateSection: View {
                 Button("安装并退出") {
                     updater.install()
                 }
-                .buttonStyle(.brandPrimary)
+                .buttonStyle(.borderedProminent)
             }
         case let .failed(message):
             checkRow(detail: message, failed: true)
