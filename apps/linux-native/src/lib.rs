@@ -27,6 +27,8 @@ pub mod list_keys;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod node_dialog;
 #[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod optical;
+#[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod overview_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod proxies_page;

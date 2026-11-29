@@ -71,6 +71,8 @@ impl KeyValue {
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         line.append(&name);
         line.append(&value);
+        // The glyphs of the name, and the value on its baseline, are centred in the row.
+        crate::optical::centre(&name, line.upcast_ref());
         let detail = gtk::Label::new(None);
         detail.set_xalign(0.0);
         detail.set_wrap(true);
