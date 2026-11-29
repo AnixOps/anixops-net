@@ -877,7 +877,7 @@ public sealed partial class MeshPage : Page
         }
         notes.AddRange(row.Marks);
         var strip = new NameStrip { NaturalName = MiddleEllipsis.Width(title, row.Display) };
-        strip.Fill(lead, choose, [], notes.Select(text => (FrameworkElement)new TextBlock { Text = text, Style = Look("MeshCaption") }));
+        strip.Fill(lead, choose, new List<FrameworkElement>(), notes.Select(text => (FrameworkElement)new TextBlock { Text = text, Style = Look("MeshCaption") }));
         line.Children.Add(At(strip, 0));
 
         // A LAN subnet has no type, a refused one no latency: the cell says so to assistive technology.
@@ -1255,7 +1255,7 @@ public sealed partial class MeshPage : Page
             captions.Add(new TextBlock { Text = via, Style = Look("MeshCaption") });
         }
         var strip = new NameStrip();
-        strip.Fill(lead, new TextBlock { Text = group.Title ?? "", Style = Look("MeshStrong") }, [MakeTag(new MeshTag(summary.State, summary.StateTone))], captions);
+        strip.Fill(lead, new TextBlock { Text = group.Title ?? "", Style = Look("MeshStrong") }, new List<FrameworkElement> { MakeTag(new MeshTag(summary.State, summary.StateTone)) }, captions);
         line.Children.Add(At(strip, 0));
         if (summary.Detail is { } detail)
         {
