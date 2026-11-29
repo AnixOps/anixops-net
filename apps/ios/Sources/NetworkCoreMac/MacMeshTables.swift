@@ -21,6 +21,52 @@ enum MacMeshLaunch {
     }
 }
 
+// MARK: - Columns
+
+/// The columns the user changed (order, visibility, width), kept per table in the defaults as JSON under one key
+/// each, and given back by 更多 → 恢复默认 (N17).
+enum MacMeshColumns {
+    static let membersKey = "MacMeshMembersColumns"
+    static let subnetsKey = "MacMeshSubnetsColumns"
+
+    static func customization<Row: Identifiable>(_ stored: Binding<String>) -> Binding<TableColumnCustomization<Row>> {
+        Binding(
+            get: {
+                (try? JSONDecoder().decode(TableColumnCustomization<Row>.self, from: Data(stored.wrappedValue.utf8)))
+                    ?? TableColumnCustomization<Row>()
+            },
+            set: { value in
+                stored.wrappedValue = (try? JSONEncoder().encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            }
+        )
+    }
+}
+
+/// A text cell: the value, or 「—」 in label-3 where it is absent (N13). A cell that does not apply to the row at
+/// all (`applies` false: a region's own line has no role) stays empty.
+private struct MacMeshValueCell: View {
+    let value: String
+    var applies = true
+    var monospaced = false
+    var truncation = Text.TruncationMode.tail
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        if !applies {
+            Text(verbatim: "")
+        } else if value.isEmpty {
+            Text(verbatim: "—")
+                .foregroundStyle(brand.text3)
+        } else {
+            Text(verbatim: value)
+                .monospaced(monospaced)
+                .lineLimit(1)
+                .truncationMode(truncation)
+                .help(value)
+        }
+    }
+}
+
 // MARK: - Frame
 
 extension View {
@@ -61,7 +107,8 @@ private struct MacMeshTableFrame<TableView: View, NoteView: View>: View {
                 .meshTableGroup(brand)
             note
         }
-        .padding(BrandSpacing.md)
+        // The desktop page margin (G3): 24.
+        .padding(BrandSpacing.lg)
     }
 }
 
@@ -105,7 +152,7 @@ private struct MacMeshLatencyCell: View {
     var body: some View {
         text
             .monospacedDigit()
-            .foregroundStyle(milliseconds == nil ? brand.text2 : brand.text)
+            .foregroundStyle(milliseconds == nil ? (failed ? brand.text2 : brand.text3) : brand.text)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -141,6 +188,9 @@ struct MacMeshMemberLine: Identifiable {
     let failed: Bool
     let open: Bool
     var children: [MacMeshMemberLine] = []
+    /// The worst state among the region's members (`unreachable`, or `fallback` for a path that fell back) and how
+    /// many members have it; shown while the region is folded (N33).
+    var worst: (state: String, count: Int)?
 
     var latencyKey: Int {
         latency ?? Int.max
@@ -165,10 +215,13 @@ struct MacMeshMemberLine: Identifiable {
         open = false
     }
 
-    init(group key: String, title: String, summary: MeshObject?, link: MeshObject?, count: Int, open: Bool, children: [MacMeshMemberLine]) {
+    init(group key: String, title: String, summary: MeshObject?, link: MeshObject?, count: Int, worst: MeshObject?, open: Bool, children: [MacMeshMemberLine]) {
         id = "region:\(key)"
         name = title
-        self.count = summary == nil ? count : nil
+        self.count = count > 0 ? count : nil
+        if let worst, let state = worst.string("state") {
+            self.worst = (state, worst.int("count") ?? 0)
+        }
         role = ""
         address = ""
         isOwn = false
@@ -205,6 +258,7 @@ struct MacMeshMembers: View {
     @State private var sortOrder = [KeyPathComparator(\MacMeshMemberLine.name)]
     @State private var open: [String: Bool] = [:]
     @State private var launched = false
+    @AppStorage(MacMeshColumns.membersKey) private var storedColumns = ""
 
     /// The lines as the table lists them: a region's members in the order of the sorted column, this Mac first.
     private var lines: [MacMeshMemberLine] {
@@ -224,6 +278,7 @@ struct MacMeshMembers: View {
                 summary: group.object("summary"),
                 link: group.object("link"),
                 count: group.int("count") ?? 0,
+                worst: group.object("worst"),
                 open: group.bool("open"),
                 children: members
             ))
@@ -246,6 +301,10 @@ struct MacMeshMembers: View {
 
     private var everyLine: [MacMeshMemberLine] {
         lines.flatMap { [$0] + $0.children }
+    }
+
+    private func isOpen(_ line: MacMeshMemberLine) -> Bool {
+        open[line.id] ?? line.open
     }
 
     var body: some View {
@@ -276,32 +335,35 @@ struct MacMeshMembers: View {
     }
 
     private var table: some View {
-        Table(of: MacMeshMemberLine.self, selection: $selection, sortOrder: $sortOrder) {
+        // Only the name flexes (N9); the other columns have one width.
+        Table(of: MacMeshMemberLine.self, selection: $selection, sortOrder: $sortOrder,
+              columnCustomization: MacMeshColumns.customization($storedColumns)) {
             TableColumn("名称", value: \MacMeshMemberLine.name) { line in
                 nameCell(line)
             }
-            .width(min: 96, ideal: 120)
+            .width(min: 96, ideal: 140)
+            .customizationID("name")
+            .disabledCustomizations(.visibility)
             TableColumn("角色", value: \MacMeshMemberLine.role) { line in
-                Text(verbatim: line.role)
-                    .lineLimit(1)
+                MacMeshValueCell(value: line.role, applies: !line.isGroup)
             }
-            .width(min: 40, ideal: 48)
+            .width(min: 48, ideal: 48, max: 48)
+            .customizationID("role")
             TableColumn("虚拟地址", value: \MacMeshMemberLine.addressKey) { line in
-                Text(verbatim: line.address)
-                    .monospaced()
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                MacMeshValueCell(value: line.address, applies: !line.isGroup, monospaced: true, truncation: .middle)
             }
-            .width(min: 96, ideal: 104)
+            .width(min: 104, ideal: 104, max: 104)
+            .customizationID("address")
             TableColumn("连接", value: \MacMeshMemberLine.connection) { line in
-                Text(verbatim: line.connection)
-                    .lineLimit(1)
+                connectionCell(line)
             }
-            .width(min: 56, ideal: 64)
+            .width(min: 96, ideal: 96, max: 96)
+            .customizationID("connection")
             TableColumn("延迟 (ms)", value: \MacMeshMemberLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed, blank: line.isGroup && !line.failed)
             }
             .width(56)
+            .customizationID("latency")
         } rows: {
             ForEach(lines) { line in
                 if line.children.isEmpty {
@@ -324,16 +386,37 @@ struct MacMeshMembers: View {
         .accessibilityIdentifier("list-members")
     }
 
+    /// A folded region shows its worst member in the dot and in the 连接 column; an open one has none of its own.
+    private func dotState(_ line: MacMeshMemberLine) -> String? {
+        if line.isGroup, !isOpen(line), let worst = line.worst {
+            return worst.state == "unreachable" ? "unreachable" : "partial"
+        }
+        return line.state
+    }
+
+    /// The connection, or for a folded region with a failing member the worst of them as a word and a count (N33).
+    @ViewBuilder
+    private func connectionCell(_ line: MacMeshMemberLine) -> some View {
+        if line.isGroup, !isOpen(line), let worst = line.worst {
+            Text(worst.state == "unreachable" ? String(localized: "\(worst.count) 台不可达") : String(localized: "\(worst.count) 条路径已回落"))
+                .lineLimit(1)
+                .help(worst.state == "unreachable" ? String(localized: "\(worst.count) 台不可达") : String(localized: "\(worst.count) 条路径已回落"))
+        } else {
+            MacMeshValueCell(value: line.connection, applies: !line.isGroup || !line.connection.isEmpty)
+        }
+    }
+
     /// The status dot and the name (this Mac's own line says 本机 in the 连接 column). A region's name is bold.
     private func nameCell(_ line: MacMeshMemberLine) -> some View {
         HStack(alignment: .center, spacing: BrandSpacing.xs) {
-            if line.state != nil {
-                MeshStateDot(state: line.state)
+            if let state = dotState(line) {
+                MeshStateDot(state: state)
             }
             Text(verbatim: line.name)
                 .fontWeight(line.isGroup ? .semibold : .regular)
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .help(line.name)
             if let count = line.count {
                 (Text(verbatim: "· ") + Text("\(count) 台"))
                     .foregroundStyle(brand.text2)
@@ -363,6 +446,9 @@ struct MacMeshSubnetLine: Identifiable {
     let latency: Int?
     let failed: Bool
     var children: [MacMeshSubnetLine] = []
+    var isHostGroup: Bool {
+        !children.isEmpty
+    }
 
     var latencyKey: Int {
         latency ?? Int.max
@@ -381,7 +467,7 @@ struct MacMeshSubnetLine: Identifiable {
             title = row.string("display") ?? cidr
             isAddress = true
         }
-        self.kind = MeshText.subnetKind(kind) ?? "—"
+        self.kind = MeshText.subnetKind(kind) ?? ""
         advertiser = row.string("advertiser") ?? ""
         region = row.string("regionName").map(MeshText.region) ?? ""
         let state = row.string("state") ?? "ok"
@@ -413,6 +499,7 @@ struct MacMeshSubnetLine: Identifiable {
 /// 子网 on the Mac: the table of the subnets, a host group opening into its virtual machines, the selected
 /// subnet's detail in the inspector.
 struct MacMeshSubnets: View {
+    @Environment(\.brand) private var brand
     let answer: MeshObject
     let filtered: Bool
     var tunnel: TunnelController
@@ -420,6 +507,8 @@ struct MacMeshSubnets: View {
     @State private var selection: String?
     @State private var sortOrder: [KeyPathComparator<MacMeshSubnetLine>] = []
     @State private var launched = false
+    @State private var open: [String: Bool] = [:]
+    @AppStorage(MacMeshColumns.subnetsKey) private var storedColumns = ""
 
     private var lines: [MacMeshSubnetLine] {
         let all = answer.objects("rows").map { MacMeshSubnetLine(subnet: $0) }
@@ -458,36 +547,44 @@ struct MacMeshSubnets: View {
     }
 
     private var table: some View {
-        Table(of: MacMeshSubnetLine.self, selection: $selection, sortOrder: $sortOrder) {
+        // Only the address column flexes (N9); the other columns have one width.
+        Table(of: MacMeshSubnetLine.self, selection: $selection, sortOrder: $sortOrder,
+              columnCustomization: MacMeshColumns.customization($storedColumns)) {
             TableColumn("网段", value: \MacMeshSubnetLine.title) { line in
                 titleCell(line)
             }
-            .width(min: 124, ideal: 132)
+            .width(min: 160, ideal: 188)
+            .customizationID("subnet")
+            .disabledCustomizations(.visibility)
             TableColumn("类型", value: \MacMeshSubnetLine.kind) { line in
-                Text(verbatim: line.kind)
-                    .lineLimit(1)
+                MacMeshValueCell(value: line.kind)
             }
-            .width(min: 52, ideal: 60)
+            .width(min: 60, ideal: 60, max: 60)
+            .customizationID("kind")
             TableColumn("通告者", value: \MacMeshSubnetLine.advertiser) { line in
-                Text(verbatim: line.advertiser)
-                    .lineLimit(1)
+                MacMeshValueCell(value: line.advertiser)
             }
-            .width(min: 64, ideal: 68)
+            .width(min: 80, ideal: 80, max: 80)
+            .customizationID("advertiser")
             TableColumn("地区", value: \MacMeshSubnetLine.region) { line in
-                Text(verbatim: line.region)
-                    .lineLimit(1)
+                MacMeshValueCell(value: line.region)
             }
-            .width(min: 44, ideal: 52)
+            .width(min: 60, ideal: 60, max: 60)
+            .customizationID("region")
             TableColumn("延迟 (ms)", value: \MacMeshSubnetLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed)
             }
             .width(56)
+            .customizationID("latency")
         } rows: {
             ForEach(lines) { line in
                 if line.children.isEmpty {
                     TableRow(line)
                 } else {
-                    DisclosureTableRow(line) {
+                    DisclosureTableRow(line, isExpanded: Binding(
+                        get: { open[line.id] ?? false },
+                        set: { open[line.id] = $0 }
+                    )) {
                         ForEach(line.children) { child in
                             TableRow(child)
                         }
@@ -520,6 +617,14 @@ struct MacMeshSubnets: View {
             } else {
                 Text(verbatim: line.title)
                     .lineLimit(1)
+                    .help(line.title)
+            }
+            // A folded host group says what it holds (N31).
+            if line.isHostGroup, !(open[line.id] ?? false) {
+                (Text(verbatim: "· ") + Text("\(line.children.count) 台虚拟机"))
+                    .foregroundStyle(brand.text2)
+                    .lineLimit(1)
+                    .fixedSize()
             }
         }
         .accessibilityElement(children: .combine)

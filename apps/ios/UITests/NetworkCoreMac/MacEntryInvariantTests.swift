@@ -38,7 +38,18 @@ final class MacEntryInvariantTests: XCTestCase {
         }
     }
 
-    private func launch(mode: String, page: String, notice: String? = nil) throws -> XCUIApplication {
+    /// The accessibility audit over the tables of 组网 (docs/ui-ux.md, accessibility#testing): 成员 with ams-gw
+    /// selected and 子网 with 192.168.20.0/24 selected, so the table and the inspector are both on screen.
+    func testMeshTablesPassTheAccessibilityAudit() throws {
+        for (subpage, row) in [("members", "ams-gw"), ("subnets", "192.168.20.0/24")] {
+            let app = try launch(mode: "proxy", page: "mesh", extra: ["-AnixOpsMesh", subpage, "-AnixOpsMeshSelect", row])
+            assertOne("list-\(subpage)", in: app, on: "mesh \(subpage)")
+            try app.performAccessibilityAudit()
+            app.terminate()
+        }
+    }
+
+    private func launch(mode: String, page: String, notice: String? = nil, extra: [String] = []) throws -> XCUIApplication {
         let terms = try XCTUnwrap(
             ProcessInfo.processInfo.environment["ANIXOPS_TERMS"],
             "set TEST_RUNNER_ANIXOPS_TERMS to the user agreement's version"
@@ -59,6 +70,7 @@ final class MacEntryInvariantTests: XCTestCase {
         if let notice {
             arguments += ["-AnixOpsNotice", notice]
         }
+        arguments += extra
         app.launchArguments = arguments
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "\(mode) \(page): no window appeared")

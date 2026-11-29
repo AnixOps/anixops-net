@@ -269,6 +269,8 @@ struct MeshPage: View {
     var membersTable: ((_ answer: MeshObject) -> AnyView)?
     /// 子网 on the Mac (a table, `MacMeshSubnets`): the answer, and whether a search narrows it. nil on iOS.
     var subnetsTable: ((_ answer: MeshObject, _ filtered: Bool) -> AnyView)?
+    /// The Mac's tables remember their columns under a key; 更多 offers 恢复默认 for the page's table (N17). nil on iOS.
+    var tableColumnsKey: ((_ segment: Segment) -> String?)?
     @Environment(\.brand) private var brand
     @State private var segment = Segment.launch ?? .members
     @State private var query = ""
@@ -437,6 +439,13 @@ struct MeshPage: View {
                 adding = true
             } label: {
                 Label("添加网络", systemImage: "plus")
+            }
+            if model.network != nil, let key = tableColumnsKey?(shownSegment) {
+                Button {
+                    UserDefaults.standard.removeObject(forKey: key)
+                } label: {
+                    Label("恢复默认", systemImage: "arrow.counterclockwise")
+                }
             }
             if let network = model.network {
                 Divider()

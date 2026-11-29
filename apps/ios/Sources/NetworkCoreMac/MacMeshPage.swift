@@ -119,6 +119,16 @@ struct MacMeshPage: View {
                 },
                 subnetsTable: { answer, filtered in
                     AnyView(MacMeshSubnets(answer: answer, filtered: filtered, tunnel: tunnel, model: model))
+                },
+                tableColumnsKey: { segment in
+                    switch segment {
+                    case .members:
+                        return MacMeshColumns.membersKey
+                    case .subnets:
+                        return MacMeshColumns.subnetsKey
+                    default:
+                        return nil
+                    }
                 }
             )
         }
