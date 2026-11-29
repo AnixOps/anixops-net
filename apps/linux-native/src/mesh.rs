@@ -615,6 +615,33 @@ pub struct NoticeShown {
     pub text: String,
     /// The raw detail of a failure (a port, a network), or `None`.
     pub detail: Option<String>,
+    /// The button the notice offers, for the notices docs/mesh-ui.md gives an action to.
+    pub action: Option<NoticeAction>,
+}
+
+/// What a banner's button does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeAction {
+    /// 「网络设置」: the network's settings.
+    NetworkSettings,
+}
+
+impl NoticeAction {
+    /// The action the shared layer names, if the docs give it a button here. `take_over` and `request_region`
+    /// belong to a confirmation page and to the region row, which are not banners.
+    pub fn read(action: Option<&str>) -> Option<Self> {
+        match action {
+            Some("network_settings") => Some(Self::NetworkSettings),
+            _ => None,
+        }
+    }
+
+    /// The id of the button's label in the catalogue.
+    pub fn label_id(self) -> &'static str {
+        match self {
+            Self::NetworkSettings => "mesh.action.network_settings",
+        }
+    }
 }
 
 /// The header block of the page.
@@ -724,6 +751,7 @@ pub fn shown(
             key: notice.key.clone(),
             text: notice_text(&words, notice),
             detail: notice_detail(notice),
+            action: NoticeAction::read(notice.action.as_deref()),
         })
         .collect();
     Shown {
@@ -2102,6 +2130,8 @@ mod tests {
             "mesh.demo",
             "mesh.empty",
             "mesh.empty.detail",
+            "mesh.entry.attention",
+            "mesh.action.network_settings",
             "mesh.search",
             "mesh.group",
             "mesh.filter",

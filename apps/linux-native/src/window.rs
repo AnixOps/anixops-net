@@ -180,6 +180,8 @@ struct MeshState {
     available: bool,
     /// The daemon said it has no mesh.
     unavailable: bool,
+    /// A notice stands (`view.mesh_entry`): the sidebar's row has the dot.
+    attention: bool,
     /// The last round of answers; `None` until the daemon has given one.
     answers: Option<MeshAnswers>,
     /// What the list is narrowed by.
@@ -253,8 +255,8 @@ enum MeshReply {
     Unavailable,
     /// The question did not get through; it is asked again at the next tick.
     Failed,
-    /// Only the status was asked for (the mesh page is not shown).
-    Status(Box<mesh::Status>),
+    /// Only the status and the entry's attention were asked for (the mesh page is not shown).
+    Status(Box<mesh::Status>, bool),
     /// The whole round.
     Round(Box<MeshAnswers>),
 }
@@ -268,6 +270,8 @@ struct ShellWidgets {
     overview: OverviewPage,
     proxies: ProxiesPage,
     mesh: MeshPage,
+    /// The dot of the mesh row in the sidebar, shown while a notice stands.
+    mesh_dot: gtk::Image,
     /// The value of [`Shell::imports`] at which the link's box was last emptied.
     emptied: u32,
     status: adw::StatusPage,
@@ -744,7 +748,16 @@ fn ask_mesh(
         return MeshReply::Unavailable;
     }
     if !whole {
-        return MeshReply::Status(Box::new(status));
+        // The sidebar's dot follows the notices also while the page is not shown.
+        let Ok(entry) = link.ask(
+            mesh::Entry::COMMAND,
+            mesh::Entry::args(&status.raw),
+            ASK_PATIENCE,
+        ) else {
+            return MeshReply::Failed;
+        };
+        let attention = mesh::Entry::read(&entry).attention;
+        return MeshReply::Status(Box::new(status), attention);
     }
     let ask = |command: &str, args: serde_json::Value| link.ask(command, args, ASK_PATIENCE);
     let (Ok(entry), Ok(members), Ok(notices)) = (
@@ -783,7 +796,8 @@ fn link(socket: Option<String>, sender: &ComponentSender<Shell>) -> CoreLink {
 }
 
 /// One row of the sidebar: the section's icon and name.
-fn row(section: &Section, name: &str) -> gtk::ListBoxRow {
+/// The mesh row also returns its dot of attention, hidden until a notice stands.
+fn row(section: &Section, name: &str) -> (gtk::ListBoxRow, Option<gtk::Image>) {
     let icon = gtk::Image::from_icon_name(section.icon);
     // The name beside it says what the row is; the icon adds nothing for a screen reader.
     icon.set_accessible_role(gtk::AccessibleRole::Presentation);
@@ -793,12 +807,27 @@ fn row(section: &Section, name: &str) -> gtk::ListBoxRow {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     line.append(&icon);
     // The name's glyphs are centred in the row, as the icon is.
-    line.append(&crate::optical::OpticalBox::new(&label, &label));
+    let centred = crate::optical::OpticalBox::new(&label, &label);
+    centred.set_hexpand(true);
+    line.append(&centred);
+    // The dot says that there is something to read on the page; the row's description says it in words, so that
+    // it is not left to the colour.
+    let dot = (section.id == sections::MESH).then(|| {
+        let dot = gtk::Image::from_icon_name("media-record-symbolic");
+        dot.set_pixel_size(8);
+        dot.set_valign(gtk::Align::Center);
+        dot.add_css_class("warning");
+        dot.set_accessible_role(gtk::AccessibleRole::Presentation);
+        dot.set_widget_name("nav-mesh-attention");
+        dot.set_visible(false);
+        line.append(&dot);
+        dot
+    });
     let row = gtk::ListBoxRow::new();
     row.set_child(Some(&line));
     row.set_widget_name(&format!("nav-{}", section.id));
     row.update_property(&[gtk::accessible::Property::Label(name)]);
-    row
+    (row, dot)
 }
 
 /// The list a section's row is in, and the row's place in that list.
@@ -883,6 +912,7 @@ impl SimpleComponent for Shell {
                 variant: launch.mesh_variant,
                 available: false,
                 unavailable: false,
+                attention: false,
                 answers: None,
                 query: MeshQuery::default(),
                 refusal: None,
@@ -916,10 +946,14 @@ impl SimpleComponent for Shell {
             list.add_css_class("navigation-sidebar");
             list.update_property(&[gtk::accessible::Property::Label(model.text("nav.label"))]);
         }
+        let mut mesh_dot = None;
         for section in sections::shown() {
             let list = if section.footer { &footer } else { &pages };
-            list.append(&row(section, model.text(section.title)));
+            let (row, dot) = row(section, model.text(section.title));
+            mesh_dot = mesh_dot.or(dot);
+            list.append(&row);
         }
+        let mesh_dot = mesh_dot.unwrap_or_default();
         let scroller = gtk::ScrolledWindow::new();
         scroller.set_hscrollbar_policy(gtk::PolicyType::Never);
         scroller.set_child(Some(&pages));
@@ -1022,6 +1056,7 @@ impl SimpleComponent for Shell {
             overview,
             proxies,
             mesh,
+            mesh_dot,
             emptied: 0,
             status,
             core,
@@ -1110,6 +1145,7 @@ impl SimpleComponent for Shell {
                 self.mesh.available = false;
                 self.mesh.unavailable = false;
                 self.mesh.answers = None;
+                self.mesh.attention = false;
                 self.mesh.refusal = None;
                 self.mesh.joining = false;
                 self.refresh(&sender);
@@ -1132,16 +1168,19 @@ impl SimpleComponent for Shell {
                         self.mesh.available = false;
                         self.mesh.unavailable = true;
                         self.mesh.answers = None;
+                        self.mesh.attention = false;
                     }
                     // Asked again at the next tick; what was shown stays until then.
                     MeshReply::Failed => {}
-                    MeshReply::Status(status) => {
+                    MeshReply::Status(status, attention) => {
                         self.mesh.available = status.available;
                         self.mesh.unavailable = false;
+                        self.mesh.attention = attention;
                     }
                     MeshReply::Round(answers) => {
                         self.mesh.available = true;
                         self.mesh.unavailable = false;
+                        self.mesh.attention = answers.entry.attention;
                         // An answer to a search the user has typed past is not shown.
                         if query == self.mesh.query {
                             self.mesh.answers = Some(*answers);
@@ -1471,8 +1510,18 @@ impl SimpleComponent for Shell {
                     self.mesh.demo,
                     index == self.current,
                 ));
+                if candidate.id == sections::MESH {
+                    row.update_property(&[gtk::accessible::Property::Description(
+                        if self.mesh.attention {
+                            self.text("mesh.entry.attention")
+                        } else {
+                            ""
+                        },
+                    )]);
+                }
             }
         }
+        widgets.mesh_dot.set_visible(self.mesh.attention);
         let mesh_shown = self.mesh_shown();
         widgets.mesh.show(
             &mesh_shown,

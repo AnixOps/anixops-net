@@ -232,6 +232,8 @@ struct Inner {
     refusal: gtk::Label,
     notices: gtk::Box,
     views: gtk::Stack,
+    /// The button of the segment that stands for the network's own settings: where 「网络设置」 goes.
+    own_view: Option<gtk::ToggleButton>,
     members: gtk::Box,
     search: gtk::SearchEntry,
     sort_menu: gtk::DropDown,
@@ -609,6 +611,7 @@ impl MeshPage {
         segments.add_css_class("linked");
         segments.set_halign(gtk::Align::Start);
         let mut first: Option<gtk::ToggleButton> = None;
+        let mut own_view: Option<gtk::ToggleButton> = None;
         for (page, id) in SEGMENTS {
             let button = gtk::ToggleButton::with_label(words.get(id).as_str());
             button.set_widget_name(&format!("mesh-view-{page}"));
@@ -627,6 +630,9 @@ impl MeshPage {
                     }
                 }
             });
+            if page == "own" {
+                own_view = Some(button.clone());
+            }
             segments.append(&button);
         }
 
@@ -846,6 +852,7 @@ impl MeshPage {
             refusal,
             notices,
             views,
+            own_view,
             members,
             search,
             sort_menu,
@@ -1024,6 +1031,13 @@ impl Inner {
             banner.set_widget_name("mesh-notice");
             banner.set_use_markup(false);
             banner.set_revealed(true);
+            // Only the notices the docs give an action to have a button. The settings of a network are not built
+            // yet (staged for L2, docs/mesh-ui.md); the nearest place that exists is this device's segment.
+            if let (Some(action), Some(own)) = (notice.action, &self.own_view) {
+                banner.set_button_label(Some(Words(self.language).get(action.label_id()).as_str()));
+                let own = own.clone();
+                banner.connect_button_clicked(move |_| own.set_active(true));
+            }
             self.notices.append(&banner);
         }
         self.notices.set_visible(!notices.is_empty());
