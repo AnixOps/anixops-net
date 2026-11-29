@@ -25,8 +25,16 @@ pub struct Meta {
     pub form: bool,
 }
 
-/// Writes the layout of `window` next to `picture`, as `<file stem>.layout.json`.
-pub fn write(window: &adw::ApplicationWindow, picture: &Path, meta: Meta) -> Result<(), String> {
+/// Writes the layout of `window` next to `picture`, as `<file stem>.layout.json`. `full` is the size in logical
+/// pixels of what was drawn into the picture: the window with its decoration around it. The widgets are placed
+/// in the window's own coordinates, which start inside the decoration, so every frame is moved by half of what
+/// the picture has more than the window.
+pub fn write(
+    window: &adw::ApplicationWindow,
+    picture: &Path,
+    meta: Meta,
+    full: (f64, f64),
+) -> Result<(), String> {
     let scale = f64::from(window.scale_factor().max(1));
     let dpi = gtk::Settings::default()
         .map(|settings| f64::from(settings.gtk_xft_dpi()) / 1024.0)
@@ -35,6 +43,10 @@ pub fn write(window: &adw::ApplicationWindow, picture: &Path, meta: Meta) -> Res
     let root: &gtk::Widget = window.upcast_ref();
     let mut dump = Dump {
         root,
+        offset: (
+            (full.0 - f64::from(window.width())) / 2.0,
+            (full.1 - f64::from(window.height())) / 2.0,
+        ),
         scale,
         dpi,
         nodes: Vec::new(),
@@ -53,8 +65,8 @@ pub fn write(window: &adw::ApplicationWindow, picture: &Path, meta: Meta) -> Res
         "language": meta.language,
         "scale": scale,
         "size": [
-            (f64::from(window.width()) * scale).round() as i64,
-            (f64::from(window.height()) * scale).round() as i64,
+            (full.0 * scale).round() as i64,
+            (full.1 * scale).round() as i64,
         ],
         "form": meta.form,
         "nodes": dump.nodes,
@@ -70,6 +82,8 @@ pub fn write(window: &adw::ApplicationWindow, picture: &Path, meta: Meta) -> Res
 
 struct Dump<'a> {
     root: &'a gtk::Widget,
+    /// Where the window's coordinates start in the picture, in logical pixels: the decoration around the window.
+    offset: (f64, f64),
     /// Picture pixels per logical pixel.
     scale: f64,
     /// The dots per inch the text sizes are given in.
@@ -104,8 +118,8 @@ impl Dump<'_> {
     ) -> Option<String> {
         let bounds = widget.compute_bounds(self.root)?;
         let frame = [
-            f64::from(bounds.x()) * self.scale,
-            f64::from(bounds.y()) * self.scale,
+            (f64::from(bounds.x()) + self.offset.0) * self.scale,
+            (f64::from(bounds.y()) + self.offset.1) * self.scale,
             f64::from(bounds.width()) * self.scale,
             f64::from(bounds.height()) * self.scale,
         ];

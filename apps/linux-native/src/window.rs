@@ -1281,11 +1281,15 @@ fn draw(window: &adw::ApplicationWindow, file: &std::path::Path, meta: Meta) -> 
     // One file pixel per device pixel: on a display scaled by two the picture has twice the pixels.
     let scale = window.scale_factor().max(1) as f32;
     snapshot.scale(scale, scale);
-    gtk::WidgetPaintable::new(Some(window)).snapshot(
-        &snapshot,
-        f64::from(width),
-        f64::from(height),
-    );
+    // At the paintable's own size, which is the window with its decoration around the `width` x `height` of
+    // its content: any other size scales the picture.
+    let paintable = gtk::WidgetPaintable::new(Some(window));
+    let (full_width, full_height) =
+        match (paintable.intrinsic_width(), paintable.intrinsic_height()) {
+            (w, h) if w > 0 && h > 0 => (f64::from(w), f64::from(h)),
+            _ => (f64::from(width), f64::from(height)),
+        };
+    paintable.snapshot(&snapshot, full_width, full_height);
     let node = snapshot.to_node().ok_or("the window drew nothing")?;
     let renderer = window.renderer().ok_or("the window has no renderer")?;
     let texture = renderer.render_texture(node, None);
@@ -1298,5 +1302,5 @@ fn draw(window: &adw::ApplicationWindow, file: &std::path::Path, meta: Meta) -> 
     texture
         .save_to_png(file)
         .map_err(|error| error.to_string())?;
-    layout_dump::write(window, file, meta)
+    layout_dump::write(window, file, meta, (full_width, full_height))
 }
