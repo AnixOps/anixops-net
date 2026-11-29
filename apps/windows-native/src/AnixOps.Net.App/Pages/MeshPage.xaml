@@ -332,26 +332,32 @@
                                     VerticalAlignment="Center"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Style="{StaticResource OpticalBodyTextStyle}" />
-                                <StackPanel
+                                <Grid
                                     x:Name="DomainLine"
                                     Grid.Column="1"
                                     VerticalAlignment="Center"
-                                    Orientation="Horizontal"
-                                    Spacing="4">
+                                    ColumnSpacing="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
                                     <TextBlock
                                         x:Name="DomainText"
                                         VerticalAlignment="Center"
                                         AutomationProperties.AutomationId="Mesh.Domain"
                                         IsTextSelectionEnabled="True"
-                                        Style="{StaticResource OpticalBodyTextStyle}" />
+                                        Style="{StaticResource OpticalBodyTextStyle}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap" />
                                     <Button
                                         x:Name="CopyDomainButton"
+                                        Grid.Column="1"
                                         AutomationProperties.AutomationId="Mesh.CopyDomain"
                                         Click="OnCopyDomain"
                                         Style="{StaticResource MeshIconButton}">
                                         <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE8C8;" />
                                     </Button>
-                                </StackPanel>
+                                </Grid>
                             </Grid>
 
                             <Grid x:Name="AddressRow" Padding="{StaticResource MeshFactPadding}" ColumnSpacing="16" ui:UiGeometry.Role="row">
@@ -367,26 +373,32 @@
                                     VerticalAlignment="Center"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Style="{StaticResource OpticalBodyTextStyle}" />
-                                <StackPanel
+                                <Grid
                                     x:Name="AddressLine"
                                     Grid.Column="1"
                                     VerticalAlignment="Center"
-                                    Orientation="Horizontal"
-                                    Spacing="4">
+                                    ColumnSpacing="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
                                     <TextBlock
                                         x:Name="AddressText"
                                         VerticalAlignment="Center"
                                         AutomationProperties.AutomationId="Mesh.Address"
                                         IsTextSelectionEnabled="True"
-                                        Style="{StaticResource OpticalBodyTextStyle}" />
+                                        Style="{StaticResource OpticalBodyTextStyle}"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="NoWrap" />
                                     <Button
                                         x:Name="CopyAddressButton"
+                                        Grid.Column="1"
                                         AutomationProperties.AutomationId="Mesh.CopyAddress"
                                         Click="OnCopyAddress"
                                         Style="{StaticResource MeshIconButton}">
                                         <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE8C8;" />
                                     </Button>
-                                </StackPanel>
+                                </Grid>
                             </Grid>
 
                             <Grid x:Name="RegionRow" Padding="{StaticResource MeshFactPadding}" ColumnSpacing="16" ui:UiGeometry.Role="row">

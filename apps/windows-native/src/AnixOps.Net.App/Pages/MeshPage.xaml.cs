@@ -496,9 +496,11 @@ public sealed partial class MeshPage : Page
         var domain = header.Domain is not null;
         DomainRow.Visibility = domain ? Visibility.Visible : Visibility.Collapsed;
         DomainText.Text = header.Domain ?? "";
+        ToolTipService.SetToolTip(DomainText, header.Domain);
         var address = header.Address is not null;
         AddressRow.Visibility = address ? Visibility.Visible : Visibility.Collapsed;
         AddressText.Text = header.Address ?? "";
+        ToolTipService.SetToolTip(AddressText, header.Address);
         var region = header.Region is not null;
         RegionRow.Visibility = region ? Visibility.Visible : Visibility.Collapsed;
         RegionText.Text = header.Region ?? "";
