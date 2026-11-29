@@ -58,7 +58,8 @@ struct KeyValue {
 }
 
 impl KeyValue {
-    fn new(title: &str) -> Self {
+    /// `separated` puts a line above the row, which every row but the first of a group has.
+    fn new(title: &str, separated: bool) -> Self {
         let name = gtk::Label::new(Some(title));
         name.set_xalign(0.0);
         name.set_hexpand(true);
@@ -78,19 +79,27 @@ impl KeyValue {
         detail.set_visible(false);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
         content.set_valign(gtk::Align::Center);
-        content.set_margin_top(12);
-        content.set_margin_bottom(12);
+        content.set_vexpand(true);
+        // The row is 50 px high, as a libadwaita row is: the 38 px of the button, the margins and the line above fit in it.
+        content.set_margin_top(5);
+        content.set_margin_bottom(5);
         content.set_margin_start(12);
         content.set_margin_end(12);
         content.append(&line);
         content.append(&detail);
+        // A row of a boxed list has no line of its own here: it is drawn with the row.
+        let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        if separated {
+            outer.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        }
+        outer.append(&content);
         let root = gtk::ListBoxRow::new();
         root.set_activatable(false);
         // A screen reader names the row by what it names, as it did the libadwaita row.
         root.update_property(&[gtk::accessible::Property::Label(title)]);
         // The height of a libadwaita row.
         root.set_height_request(50);
-        root.set_child(Some(&content));
+        root.set_child(Some(&outer));
         Self {
             root,
             line,
@@ -139,9 +148,9 @@ impl OverviewPage {
         let node_group = adw::PreferencesGroup::new();
         node_group.add(&node);
 
-        let download = KeyValue::new(text("overview.download"));
-        let upload = KeyValue::new(text("overview.upload"));
-        let connection_row = KeyValue::new(text("overview.connections"));
+        let download = KeyValue::new(text("overview.download"), false);
+        let upload = KeyValue::new(text("overview.upload"), true);
+        let connection_row = KeyValue::new(text("overview.connections"), true);
         let list = std::rc::Rc::new(ConnectionList::new(language, wished));
         // The row opens the list of the connections it counts. To a screen reader the button is called by
         // the row's title; what it does is in its tooltip.
