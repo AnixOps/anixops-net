@@ -320,7 +320,7 @@ pub fn save_to(file: &Path, table: &str, layout: &Layout) -> std::io::Result<()>
             Value::Object(map) => Some(map),
             _ => None,
         })
-        .unwrap_or_else(Map::new);
+        .unwrap_or_default();
     if layout.is_standard() {
         root.remove(table);
     } else {
