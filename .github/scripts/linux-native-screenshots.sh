@@ -3,7 +3,11 @@
 # Run inside a display and a session bus:
 #
 #   xvfb-run -a --server-args="-screen 0 2400x1600x24" dbus-run-session -- \
-#     linux-native-screenshots.sh <anixops-net> <output directory>
+#     linux-native-screenshots.sh <anixops-net> <output directory> [<anixops-netd>]
+#
+# The mesh page is drawn in demo mode (`--demo-mesh`): the CI core has the mesh closed, so the demo snapshot stands in
+# for its status, but the shared `view.mesh_*` questions are the daemon's, so that picture needs the daemon
+# (the third argument). Without it the mesh pictures are left out.
 #
 # The window draws itself with its own renderer (`--screenshot`), so the files show what GTK lays out, not
 # what a screen grabber happens to catch.
@@ -11,6 +15,7 @@ set -euo pipefail
 
 binary=$1
 out=$2
+daemon=${3:-}
 mkdir -p "${out}"
 
 # No GPU on the runner: the Cairo renderer draws the same on every machine.
@@ -39,6 +44,22 @@ for language in "${languages[@]}"; do
   done
 done
 
+# The mesh page in demo mode, against a daemon of its own: the picture's names are `mesh-members-<theme>`.
+if [[ -n "${daemon}" ]]; then
+  core=$(mktemp -d)
+  "${daemon}" --dir "${core}/data" --socket "${core}/run/core.sock" &
+  core_pid=$!
+  trap 'kill "${core_pid}" 2>/dev/null || true; rm -rf "${core}"' EXIT
+  for _ in $(seq 1 50); do
+    [[ -S "${core}/run/core.sock" ]] && break
+    sleep 0.2
+  done
+  [[ -S "${core}/run/core.sock" ]] || { echo "::error::the daemon did not come up"; exit 1; }
+  for theme in "${themes[@]}"; do
+    shoot "${out}/mesh-members-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --socket "${core}/run/core.sock"
+  done
+fi
+
 # A narrow window shows one column: the page, with a way back to the sidebar.
 shoot "${out}/narrow-rules-en-light.png" --language en --theme light --page rules --size 420x720
 # Twice the pixels for the same layout.
@@ -61,8 +82,11 @@ def size(path: Path) -> tuple[int, int]:
 
 
 files = sorted(out.glob("*.png"))
-if len(files) != 6 * 3 * 2 + 2:
-    sys.exit(f"expected 38 screenshots, found {len(files)}")
+# Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes.
+mesh = [name for name in ("mesh-members-light.png", "mesh-members-dark.png") if (out / name).exists()]
+expected = 6 * 3 * 2 + 2 + len(mesh)
+if len(files) != expected or len(mesh) not in (0, 2):
+    sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}
 sizes = {}
 for path in files:
