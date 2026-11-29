@@ -140,16 +140,16 @@
 | 字段 | 形态 | 用途 |
 |---|---|---|
 | `subnets[].kind` | `lan`（缺省）、`host_group`、`external`、`summary`；未知按 `lan` | 子网类型标记 |
-| `subnets[].hostGroup` | `{ "gateway": 实例 id, "backupGateway": 实例 id 或 null }`，仅 `host_group`；取自配置 `host_groups` | 「网关 X 通告的组地址段」，X 取 `advertisers` 中 `inUse` 的成员（备用网关只在主网关离线时通告） |
+| `subnets[].hostGroup` | `{ "gateway": 设备实例 id, "backupGateway": 设备实例 id 或 null }`，仅 `host_group`；取自配置 `host_groups`。设备实例 id 与成员 `id` 不是同一命名空间（成员 `id` 只在对端一次运行内稳定），界面不拿它查成员 | 「网关 X 通告的组地址段」，X 取 `advertisers` 中 `inUse` 的成员（备用网关只在主网关离线时通告）；`backupGateway` 只用于判断是否配置了备用网关（`view.mesh_subnets` 的 `hostGroup.hasBackup`） |
 | `members[].vms[].cidr` | 所属组地址段；`vms` 来自面板下发的名单，挂在当前通告该组地址段的成员下 | 组地址段行展开列出虚拟机 |
-| `subnets[].bridge`、`subnets[].name` | 桥接成员 id；面板给出的名称（可缺省），仅 `external` | 「经 X 桥接」 |
+| `subnets[].bridge`、`subnets[].name` | 桥接节点的设备实例 id（不查成员）；面板给出的名称（可缺省），仅 `external` | 「经 X 桥接」，X 取 `advertisers` 中 `inUse` 的成员 |
 | `members[].bridgesExternal` | 布尔，缺省 `false`（顶层的 `externalBridge` 是另一个对象） | 「外部网络桥接」标记 |
 | `self.regionRequest` | `null` 或 `{ "id", "region", "state": "pending" \| "rejected", "reason", "rejectReason" }`；批准后为 `null`。`rejected` 与撤回只在内核 `features` 列出 `mesh_region_request_state` 时出现 | 待批准的目标地区、已拒绝及管理者原因 |
 | `self.regionSuggestion` | `null` 或 `{ "region", "currentMedianMs", "suggestedMedianMs", "since" }`（中位 RTT） | 迁区建议 |
 | `self.regionState` | `auto`、`pinned`、`pending`；可能另有 `migrating`、`measuring`、`unassigned`，一律按 `other` | 地区行 |
 | `self.regionBasis` | `{ "border", "latencyMs" }`，可能另加 `kind` | 归属依据 |
 | `self.backbone` | `null` 或 `{ "state": "ok" \| "partial" \| "down" \| "unavailable", "linksUp", "linksTotal", "failure" }`，仅边界成员 | 本机页「骨干」行 |
-| `regions[]` | `{ "code", "name", "local" }`，另有可选的 `prefixes[]`、`borders[]`（本地区边界成员 id）、`remoteBorders[]`、`reachable`（布尔） | 其他地区的可达状态（没有 `links` 时） |
+| `regions[]` | `{ "code", "name", "local" }`（`name` 内核恒为空串，共用层的 `regionName` 因此给出代码，窗口按代码本地化默认四个地区），另有可选的 `prefixes[]`、`borders[]`（本地区边界成员 id）、`remoteBorders[]`、`reachable`（布尔） | 其他地区的可达状态（没有 `links` 时） |
 | `links[]` | `{ "from", "to", "via", "borders", "latencyMs", "loss", "state", "reason" }`，另有 `localBorder`、`remoteBorder`；仅边界成员给出 | 其他地区的状态、出口边界成员、绕行 |
 | `mesh_withdraw_region_request` | 命令，参数 `network`；需 `mesh_region_request_state` | 「撤回申请」 |
 
@@ -360,7 +360,7 @@
 |---|---|---|
 | `view.mesh_entry` | `status` | 概览与侧栏入口：名称、状态、在线数 / 总数、加密模式标记、是否有提示 |
 | `view.mesh_members` | `status`、`groupBy`（`region` \| `role` \| `none`）、`filter`、`sort`、`query` | 分组后的成员行，含折叠、所含数量、最差状态和标记 |
-| `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`、`bridge`、`vms` |
+| `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`（`gateway`、`hasBackup`）、`bridge`、`vms`；界面不以成员 `id` 持久保存任何设置 |
 | `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |
 | `view.mesh_region` | `status` | 地区面板：本地区与归属依据、变更申请、迁区建议、可选目标地区（含延迟）、能否申请与撤回、骨干 |

@@ -415,14 +415,14 @@ public enum MeshView {
         list(subnet, "advertisers").first(where: { bool($0, "inUse") == true }).flatMap { optText($0, "member") }
     }
 
-    /// A host group's gateway (the member advertising the range now, else the configured one) and backup.
+    /// A host group's gateway, the member advertising the range now, and whether a backup is configured.
+    /// The configured `hostGroup` ids are device instance ids, never looked up among the members.
     static func hostGroup(_ members: [[String: Any]], _ subnet: Any?) -> Any {
         guard subnetKind(subnet) == "host_group" else { return NSNull() }
         let config = (subnet as? [String: Any])?["hostGroup"]
-        let gateway = inUseMember(subnet) ?? optText(config, "gateway")
         return [
-            "gateway": gateway.map { named(members, $0) } ?? NSNull(),
-            "backup": optText(config, "backupGateway").map { named(members, $0) } ?? NSNull(),
+            "gateway": inUseMember(subnet).map { named(members, $0) } ?? NSNull(),
+            "hasBackup": optText(config, "backupGateway") != nil,
         ] as [String: Any]
     }
 
@@ -455,7 +455,7 @@ public enum MeshView {
         let path = list(subnet, "path").compactMap { $0 as? String }.map { memberName(members, $0) }
         let region = optText(subnet, "region")
         let tone: Any = state == "refused" ? NSNull() as Any : latencyTone(latency(subnet)) as Any
-        let bridge: Any = kind == "external" ? (optText(subnet, "bridge").map { named(members, $0) } ?? NSNull()) : NSNull()
+        let bridge: Any = kind == "external" ? (inUseMember(subnet).map { named(members, $0) } ?? NSNull()) : NSNull()
         var vms: [[String: Any]] = []
         if kind == "host_group" {
             for member in members {
