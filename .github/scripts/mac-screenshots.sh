@@ -90,13 +90,19 @@ shoot() {
         palette) show_palette=YES ;;
         import) show_import=YES ;;
     esac
+    # The row 成员 and 子网 select at launch, so the picture shows the inspector (docs/mesh-ui.md).
+    local select=""
+    case "${section}-${subpage}" in
+        mesh-members) select="ams-gw" ;;
+        mesh-subnets) select="192.168.20.0/24" ;;
+    esac
     local accepted="${terms}"
     if [ "${section}" = terms ]; then
         accepted="none"
     fi
     # The text caret is always drawn: a blinking one is on or off at random in the picture.
     open -n "${app}" --args -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
-        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
+        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     export ANIXOPS_WINDOW="${window}"
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -162,6 +168,7 @@ shoot mesh light proxy "" overview
 shoot mesh dark proxy "" overview
 shoot mesh light proxy "" members
 shoot mesh light proxy "" subnets
+shoot mesh dark proxy "" subnets
 shoot mesh light proxy "" paths
 # 组网 with kernel 0.4: this device (本机), the region change request sheet, and the refused request.
 shoot mesh light proxy "" own

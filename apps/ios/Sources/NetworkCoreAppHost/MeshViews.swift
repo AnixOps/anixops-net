@@ -266,6 +266,12 @@ struct MeshPage: View {
     var overview: ((_ addNetwork: @escaping () -> Void) -> AnyView)?
     /// The Mac's window subtitle: the name of the sidebar page.
     var subtitle: LocalizedStringKey?
+    /// 成员 on the Mac (a table, `MacMeshMembers`): drawn by the Mac app from the page's own answer. nil on iOS.
+    var membersTable: ((_ answer: MeshObject) -> AnyView)?
+    /// 子网 on the Mac (a table, `MacMeshSubnets`): the answer, and whether a search narrows it. nil on iOS.
+    var subnetsTable: ((_ answer: MeshObject, _ filtered: Bool) -> AnyView)?
+    /// The Mac's tables remember their columns under a key; 更多 offers 恢复默认 for the page's table (N17). nil on iOS.
+    var tableColumnsKey: ((_ segment: Segment) -> String?)?
     @Environment(\.brand) private var brand
     @State private var segment = Segment.launch ?? .members
     @State private var query = ""
@@ -368,6 +374,10 @@ struct MeshPage: View {
                     adding = true
                 }
             }
+        } else if fixed == .members, model.network != nil, let membersTable {
+            membersTable(members)
+        } else if fixed == .subnets, model.network != nil, let subnetsTable {
+            subnetsTable(MeshObject(MeshView.subnets(status: model.status, query: query)), !query.isEmpty)
         } else if fixed == nil {
             form.topControlBar(brand) {
                 segmentPicker
@@ -430,6 +440,13 @@ struct MeshPage: View {
                 adding = true
             } label: {
                 Label("添加网络", systemImage: "plus")
+            }
+            if model.network != nil, let key = tableColumnsKey?(shownSegment) {
+                Button {
+                    UserDefaults.standard.removeObject(forKey: key)
+                } label: {
+                    Label("恢复默认", systemImage: "arrow.counterclockwise")
+                }
             }
             if let network = model.network {
                 Divider()
@@ -688,11 +705,14 @@ struct MeshPage: View {
                 Text("边界").tag("border")
                 Text("有自定义路径").tag("custom_path")
             }
+            // The Mac sorts by the table's column headers.
+            #if !os(macOS)
             Picker("排序", selection: $sort) {
                 Text("名称").tag("name")
                 Text("延迟").tag("latency")
                 Text("虚拟地址").tag("address")
             }
+            #endif
         } label: {
             Image(systemName: "line.3.horizontal.decrease.circle")
         }
@@ -774,6 +794,7 @@ struct MeshPage: View {
                 ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
                     MeshCustomPathRow(path: path)
                         .listRowBackground(brand.surface)
+                    #if os(iOS)
                         .swipeActions {
                             Button("移除", role: .destructive) {
                                 Task {
@@ -781,6 +802,15 @@ struct MeshPage: View {
                                 }
                             }
                         }
+                    #else
+                        .contextMenu {
+                            Button("移除", role: .destructive) {
+                                Task {
+                                    await model.removePath(path.string("id") ?? "", tunnel: tunnel)
+                                }
+                            }
+                        }
+                    #endif
                 }
                 if model.removedPaths != nil {
                     HStack {
@@ -956,28 +986,80 @@ struct MeshCopyRow: View {
     /// The row's UI-geometry identifier (`row-domain`); none where the page has no gate for it.
     var identifier: String?
     @Environment(\.brand) private var brand
+    @Environment(\.inspectorEmbedded) private var embedded
 
     var body: some View {
-        LabeledContent(title) {
-            HStack(alignment: .center, spacing: copySpacing) {
-                Text(value)
-                    .meshValueMonospaced()
-                    .foregroundStyle(brand.text2)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                Button {
-                    Pasteboard.copy(value)
-                } label: {
-                    Image(systemName: "doc.on.doc")
-                        .meshCopyIconSize()
+        Group {
+            if embedded {
+                // In the Mac inspector the row is one line: label, then the value trailing, cut in the middle
+                // when it does not fit (a `LabeledContent` would wrap the value under the label).
+                // When the whole value does not fit beside the label, the label goes on top and the value
+                // (cut in the middle) with the copy button under it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: copySpacing) {
+                        Text(title)
+                            .layoutPriority(1)
+                            .fixedSize()
+                        Spacer(minLength: copySpacing)
+                        valueText
+                            .fixedSize(horizontal: true, vertical: false)
+                        copyButton
+                    }
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        Text(title)
+                        HStack(alignment: .center, spacing: copySpacing) {
+                            valueText
+                            Spacer(minLength: 0)
+                            copyButton
+                        }
+                    }
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("复制")
+            } else {
+                LabeledContent(title) {
+                    HStack(alignment: .center, spacing: copySpacing) {
+                        valueText
+                        copyButton
+                    }
+                }
             }
         }
         .listRowBackground(brand.surface)
         .meshIdentifier(identifier)
+    }
+
+    private var valueText: some View {
+        Text(value)
+            .meshValueMonospaced()
+            .foregroundStyle(brand.text2)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(value)
+            .textSelection(.enabled)
+    }
+
+    private var copyButton: some View {
+        Button {
+            Pasteboard.copy(value)
+        } label: {
+            Image(systemName: "doc.on.doc")
+                .meshCopyIconSize()
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("复制")
+    }
+}
+
+extension View {
+    /// A key-value row's value on one line in the Mac inspector: cut in the middle, the whole text on hover.
+    @ViewBuilder
+    func meshSingleLine(_ full: String, when single: Bool) -> some View {
+        if single {
+            lineLimit(1)
+                .truncationMode(.middle)
+                .help(full)
+        } else {
+            self
+        }
     }
 }
 
@@ -1146,7 +1228,34 @@ struct MeshChildRow: View {
     let child: MeshObject
     @Environment(\.brand) private var brand
 
+    @ViewBuilder
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        phoneBody
+        #endif
+    }
+
+    /// The Mac: a key-value row like the rest of the form, the icon in the text's font and centred on it, the name
+    /// and the address or domain (monospaced) on one baseline at one size.
+    private var macBody: some View {
+        LabeledContent {
+            if let detail = child.string("domain") ?? child.string("address") {
+                Text(detail)
+                    .monospaced()
+                    .foregroundStyle(brand.text2)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        } label: {
+            Label(child.string("name") ?? "", systemImage: symbol)
+                .fontWeight(child.bool("match") ? .semibold : .regular)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var phoneBody: some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
                 .font(.meshChevron(ios: .caption, mac: .footnote))
@@ -1188,15 +1297,24 @@ struct MeshMemberDetail: View {
     var tunnel: TunnelController
     var model: MeshModel
     @Environment(\.brand) private var brand
+    @Environment(\.inspectorEmbedded) private var embedded
 
     var body: some View {
         let status = MeshObject(model.status)
         let own = status.object("self")
         let isSelf = own?.string("id") == id
         let member = isSelf ? own : status.objects("members").first { $0.string("id") == id }
-        GroupedForm {
+        GroupedForm(maxWidth: embedded ? .infinity : 720) {
             if let member {
                 Section {
+                    if embedded {
+                        LabeledContent("名称") {
+                            Text(verbatim: member.string("name") ?? "")
+                                .foregroundStyle(brand.text2)
+                                .meshSingleLine(member.string("name") ?? "", when: embedded)
+                        }
+                        .listRowBackground(brand.surface)
+                    }
                     LabeledContent("状态") {
                         HStack(spacing: 6) {
                             let state = isSelf ? "online" : member.string("state")
@@ -1218,12 +1336,14 @@ struct MeshMemberDetail: View {
                     if let role = MeshText.role(member.string("role")) {
                         LabeledContent("角色") {
                             Text(role).foregroundStyle(brand.text2)
+                                .meshSingleLine(role, when: embedded)
                         }
                         .listRowBackground(brand.surface)
                     }
                     if let region = member.string("region") {
                         LabeledContent("地区") {
                             Text(regionName(region, status: status)).foregroundStyle(brand.text2)
+                                .meshSingleLine(regionName(region, status: status), when: embedded)
                         }
                         .listRowBackground(brand.surface)
                     }
@@ -1234,12 +1354,13 @@ struct MeshMemberDetail: View {
                         LabeledContent("连接") {
                             Text(MeshText.connection(member.string("connection"), hops: member.int("hops") ?? 0))
                                 .foregroundStyle(brand.text2)
+                                .meshSingleLine(MeshText.connection(member.string("connection"), hops: member.int("hops") ?? 0), when: embedded)
                         }
                         .listRowBackground(brand.surface)
                         let hops = member.strings("path")
                         if !hops.isEmpty {
                             Text(hops.map { name($0, status: status) }.joined(separator: " → "))
-                                .font(.subheadline)
+                                .font(embedded ? .body : .subheadline)
                                 .foregroundStyle(brand.text)
                                 .listRowBackground(brand.surface)
                         }
@@ -1249,7 +1370,7 @@ struct MeshMemberDetail: View {
                         }
                         .listRowBackground(brand.surface)
                         LabeledContent("延迟") {
-                            MeshLatency(milliseconds: member.int("latencyMs"))
+                            latency(member)
                         }
                         .listRowBackground(brand.surface)
                     }
@@ -1281,11 +1402,26 @@ struct MeshMemberDetail: View {
         }
         .scrollContentBackground(.hidden)
         .background(brand.bg.ignoresSafeArea())
-        .navigationTitle(member?.string("name") ?? "")
-        .inlineNavigationTitle()
+        .pageTitle(member?.string("name") ?? "", embedded: embedded)
         .task(id: tunnel.vpnConnection) {
-            await model.poll(tunnel)
+            // In the Mac inspector the page behind it polls already.
+            if !embedded {
+                await model.poll(tunnel)
+            }
         }
+    }
+
+    /// The latency: with its tone dot on the phone; on the Mac the row has the status dot above, so the value is
+    /// text in the key-value row's own size.
+    @ViewBuilder
+    private func latency(_ member: MeshObject) -> some View {
+        #if os(macOS)
+        Text(verbatim: MeshText.latency(member.int("latencyMs")))
+            .monospacedDigit()
+            .foregroundStyle(brand.text2)
+        #else
+        MeshLatency(milliseconds: member.int("latencyMs"))
+        #endif
     }
 
     @ViewBuilder
