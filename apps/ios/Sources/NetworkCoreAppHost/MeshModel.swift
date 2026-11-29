@@ -667,6 +667,8 @@ enum MeshText {
         case "mesh.notice.link_down":
             let name = region(0)
             return String(localized: "至\(name)的跨区链路中断：\(name)的成员与子网暂不可达。")
+        case "mesh.notice.address_unmanaged":
+            return String(localized: "\(number(0) ?? 0) 台成员的地址未受管，地址可能变化。")
         case "mesh.notice.host_group_unreachable":
             if values.count > 1, values[1] is String {
                 return String(localized: "宿主组 \(text(0)) 不可达：网关 \(text(1)) 不可达。")

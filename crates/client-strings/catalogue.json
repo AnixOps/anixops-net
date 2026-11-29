@@ -143,6 +143,7 @@
   "mesh.members.empty": { "zh": "暂无成员", "zh-Hant": "暫無成員", "en": "No members" },
   "mesh.members.no_match": { "zh": "无匹配的成员", "zh-Hant": "無相符的成員", "en": "No matching members" },
   "mesh.more": { "zh": "另 {0} 项", "zh-Hant": "另 {0} 項", "en": "{0} more" },
+  "mesh.notice.address_unmanaged": { "zh": "{0} 台成员的地址未受管，地址可能变化。", "zh-Hant": "{0} 台成員的位址未受管，位址可能變更。", "en": "Unmanaged member addresses: {0}. These addresses may change." },
   "mesh.notice.detour_latency": { "zh": "{0}至{1}已改经{2}：直连链路延迟 {3} ms。", "zh-Hant": "{0}至{1}已改經{2}：直連鏈路延遲 {3} ms。", "en": "{0} to {1} now routed via {2}: direct link latency {3} ms." },
   "mesh.notice.detour_latency_high": { "zh": "{0}至{1}已改经{2}：直连链路延迟过高。", "zh-Hant": "{0}至{1}已改經{2}：直連鏈路延遲過高。", "en": "{0} to {1} now routed via {2}: direct link latency too high." },
   "mesh.notice.detour_loss": { "zh": "{0}至{1}已改经{2}：直连链路丢包 {3}%。", "zh-Hant": "{0}至{1}已改經{2}：直連鏈路遺失封包 {3}%。", "en": "{0} to {1} now routed via {2}: {3}% packet loss on the direct link." },

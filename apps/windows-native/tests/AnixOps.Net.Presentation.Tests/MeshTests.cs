@@ -359,6 +359,12 @@ public sealed class MeshTests
             "2 members unreachable: a, b.",
             MeshText.Notice(English, Notice("mesh.notice.partial", "partial", """[2, ["a", "b"]]""")));
         Assert.Equal(
+            "2 台成员的地址未受管，地址可能变化。",
+            MeshText.Notice(Chinese, Notice("mesh.notice.address_unmanaged", "address_unmanaged", """[2]""")));
+        Assert.Equal(
+            "Unmanaged member addresses: 2. These addresses may change.",
+            MeshText.Notice(English, Notice("mesh.notice.address_unmanaged", "address_unmanaged", """[2]""")));
+        Assert.Equal(
             "宿主组 10.127.3.0/24 不可达。",
             MeshText.Notice(Chinese, Notice("mesh.notice.host_group_unreachable", "host_group:10.127.3.0/24", """["10.127.3.0/24", null]""")));
         Assert.Equal(
