@@ -105,8 +105,8 @@ export interface MeshSubnetRow {
   kind?: "lan" | "host_group" | "external" | "summary";
   /** The panel's name for an external address. */
   label?: string | null;
-  /** Host group: the gateway advertising the range now and the backup gateway. */
-  hostGroup?: { gateway: MeshNamed | null; backup: MeshNamed | null } | null;
+  /** Host group: the gateway advertising the range now and whether a backup gateway is configured. */
+  hostGroup?: { gateway: MeshNamed | null; hasBackup: boolean } | null;
   /** External: the member that imports it. */
   bridge?: MeshNamed | null;
   /** Host group: its virtual machines. */

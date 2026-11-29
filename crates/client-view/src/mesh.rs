@@ -555,18 +555,18 @@ fn in_use_member(subnet: &Value) -> Option<&str> {
         .and_then(|advertiser| opt_text(advertiser, "member"))
 }
 
-/// A host group's gateway and backup, `null` for other kinds. The gateway shown is the member that
-/// advertises the range now (the backup gateway advertises only while the main one is offline), the
-/// configured one when none does.
+/// A host group's gateway, `null` for other kinds: `{ gateway, hasBackup }`. The gateway shown is the member
+/// that advertises the range now (the backup gateway advertises only while the main one is offline); the
+/// configured `hostGroup.gateway` and `backupGateway` are device instance ids, not member ids, so they are
+/// never looked up among the members (they only tell whether a backup is configured).
 fn host_group(members: &[Value], subnet: &Value) -> Value {
     if subnet_kind(subnet) != "host_group" {
         return Value::Null;
     }
     let config = subnet.get("hostGroup").unwrap_or(&Value::Null);
-    let gateway = in_use_member(subnet).or_else(|| opt_text(config, "gateway"));
     json!({
-        "gateway": gateway.map_or(Value::Null, |id| named(members, id)),
-        "backup": opt_text(config, "backupGateway").map_or(Value::Null, |id| named(members, id)),
+        "gateway": in_use_member(subnet).map_or(Value::Null, |id| named(members, id)),
+        "hasBackup": opt_text(config, "backupGateway").is_some(),
     })
 }
 
@@ -633,7 +633,8 @@ fn subnet_row(status: &Value, members: &[Value], subnet: &Value) -> Value {
         json!(latency_tone(latency(subnet)))
     };
     let bridge = if kind == "external" {
-        opt_text(subnet, "bridge").map_or(Value::Null, |id| named(members, id))
+        // `bridge` is a device instance id, not a member id: the bridge shown is the advertiser in use.
+        in_use_member(subnet).map_or(Value::Null, |id| named(members, id))
     } else {
         Value::Null
     };
@@ -951,8 +952,9 @@ pub fn members(
 ///
 /// - `kind` is `lan`, `host_group`, `external` or `summary` (`mesh-ui.md`, 子网类型); `display` is the
 ///   address alone for an external one-address network, else `cidr`; `label` is the panel's name for it.
-/// - `hostGroup` is `{ gateway, backup }` (each `{ id, name }` or `null`) for a host group, whose `vms`
-///   list its virtual machines; `bridge` is the `{ id, name }` an external network is imported through.
+/// - `hostGroup` is `{ gateway, hasBackup }` for a host group (`gateway` is `{ id, name }` of the advertiser
+///   in use, or `null`), whose `vms` list its virtual machines; `bridge` is the `{ id, name }` of the
+///   advertiser in use an external network is imported through.
 /// - `marks` are `multi_source`, `overlap`, `local_overlap` and `refused`; refused subnets come last.
 ///
 /// `query` matches the subnet, its name, an advertiser's name, or an address inside the subnet.
