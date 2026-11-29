@@ -8,6 +8,7 @@ out="$2"
 name="AnixOps Net"
 language="${3:-zh-Hans}"
 mkdir -p "${out}"
+rm -f "${out}/.complete"
 # Pages are shot with the user agreement already accepted; the "terms" shot shows the first-start consent screen.
 terms="$(grep -o '基准版本 [0-9.]*' "$(dirname "$0")/../../TERMS.md" | awk '{print $2}')"
 
@@ -164,3 +165,7 @@ shoot home dark proxy import
 
 rm -f "${finder}"
 ls -l "${out}"
+# The last action, and only when every shot above was taken (set -e stops the script before here otherwise, and a
+# cancelled job never gets here): a directory without the marker is never used as a baseline.
+"$(dirname "$0")/screenshot-complete.sh" write "${out}" \
+    || echo "::warning::the macOS screenshots are incomplete; they will not serve as a baseline"
