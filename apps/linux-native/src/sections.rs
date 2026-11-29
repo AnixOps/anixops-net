@@ -1,4 +1,6 @@
-//! The sidebar, in order: the same six pages as the other desktop clients.
+//! The sections, in order: the same list as the other desktop clients (a test compares it with the Windows one).
+//! The mesh section is in the list but not in the sidebar: there is no Linux mesh page yet, and the mesh UI is behind
+//! a release gate. See [`is_shown`].
 
 /// One entry of the sidebar and the page behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,13 +19,14 @@ pub struct Section {
 
 pub const OVERVIEW: &str = "overview";
 pub const PROXIES: &str = "proxies";
+pub const MESH: &str = "mesh";
 pub const RULES: &str = "rules";
 pub const EXTENSIONS: &str = "extensions";
 pub const ACTIVITY: &str = "activity";
 pub const SETTINGS: &str = "settings";
 
 /// Every section, in the order of the sidebar.
-pub const ALL: [Section; 6] = [
+pub const ALL: [Section; 7] = [
     Section {
         id: OVERVIEW,
         title: "nav.overview",
@@ -36,6 +39,13 @@ pub const ALL: [Section; 6] = [
         title: "nav.proxies",
         summary: "page.proxies.summary",
         icon: "network-server-symbolic",
+        footer: false,
+    },
+    Section {
+        id: MESH,
+        title: "nav.mesh",
+        summary: "page.mesh.summary",
+        icon: "network-workgroup-symbolic",
         footer: false,
     },
     Section {
@@ -68,12 +78,24 @@ pub const ALL: [Section; 6] = [
     },
 ];
 
-/// The place of the section with this id in [`ALL`].
-pub fn position(id: &str) -> Option<usize> {
-    ALL.iter().position(|section| section.id == id)
+/// Whether the section has a row in the sidebar (and so a page that `--page` can open). The mesh entry appears once
+/// the Linux mesh page exists, gated like Windows: only when the daemon answers `mesh_status` as available.
+pub fn is_shown(section: &Section) -> bool {
+    section.id != MESH
 }
 
-/// The section with this id.
+/// The sections that are in the sidebar, in order.
+pub fn shown() -> impl Iterator<Item = &'static Section> {
+    ALL.iter().filter(|section| is_shown(section))
+}
+
+/// The place in [`ALL`] of the shown section with this id.
+pub fn position(id: &str) -> Option<usize> {
+    ALL.iter()
+        .position(|section| section.id == id && is_shown(section))
+}
+
+/// The shown section with this id.
 pub fn find(id: &str) -> Option<&'static Section> {
     position(id).map(|index| &ALL[index])
 }
@@ -102,9 +124,19 @@ mod tests {
     #[test]
     fn ids_are_unique() {
         for (index, section) in ALL.iter().enumerate() {
-            assert_eq!(position(section.id), Some(index));
             assert!(!section.icon.is_empty());
+            if is_shown(section) {
+                assert_eq!(position(section.id), Some(index));
+            }
         }
+    }
+
+    #[test]
+    fn the_sidebar_has_six_rows_without_mesh() {
+        assert_eq!(shown().count(), 6);
+        assert!(shown().all(|section| section.id != MESH));
+        assert_eq!(find(MESH), None);
+        assert_eq!(position(MESH), None);
     }
 
     #[test]
@@ -113,11 +145,12 @@ mod tests {
         assert_eq!(footers.len(), 1);
         assert_eq!(footers[0].id, SETTINGS);
         assert_eq!(ALL[ALL.len() - 1].id, SETTINGS);
+        assert_eq!(shown().last().map(|section| section.id), Some(SETTINGS));
     }
 
     #[test]
     fn find_knows_every_id_and_nothing_else() {
-        for section in &ALL {
+        for section in shown() {
             assert_eq!(find(section.id), Some(section));
         }
         assert_eq!(find("nowhere"), None);

@@ -12,7 +12,8 @@ public enum Appearance
 /// <summary>
 /// How the app was started. The options exist so that tests and screenshots can fix what otherwise follows
 /// the system: <c>--language zh|zh-Hant|en</c>, <c>--theme light|dark</c>, <c>--page &lt;id&gt;</c>,
-/// <c>--demo-rows &lt;count&gt;</c>, <c>--measure &lt;file&gt;</c>, <c>--pipe &lt;name&gt;</c>.
+/// <c>--demo-rows &lt;count&gt;</c>, <c>--measure &lt;file&gt;</c>, <c>--pipe &lt;name&gt;</c>, <c>--demo-mesh</c> (no value) and
+/// <c>--mesh-variant pending|rejected</c>.
 /// </summary>
 /// <param name="Language">The language asked for, or null to follow Windows.</param>
 /// <param name="Appearance">The colours asked for.</param>
@@ -20,7 +21,19 @@ public enum Appearance
 /// <param name="DemoRows">How many made-up requests the request list shows instead of real ones.</param>
 /// <param name="Measure">A file to write the request list's timings to; the app measures itself and exits.</param>
 /// <param name="Pipe">The name of the core service's pipe (without <c>\\.\pipe\</c>), or null for the installed service's.</param>
-public sealed record Launch(string? Language, Appearance Appearance, string Page, int DemoRows = 0, string? Measure = null, string? Pipe = null)
+/// <param name="DemoMesh">The mesh page shows the made-up network of <see cref="MeshDemo"/> instead of the core's own, and its
+/// sidebar entry is always there. Nothing that changes state is sent.</param>
+/// <param name="MeshVariant">With <see cref="DemoMesh"/>: <c>pending</c> or <c>rejected</c> for the demo network whose region change
+/// request is waiting or was refused; null for the plain one.</param>
+public sealed record Launch(
+    string? Language,
+    Appearance Appearance,
+    string Page,
+    int DemoRows = 0,
+    string? Measure = null,
+    string? Pipe = null,
+    bool DemoMesh = false,
+    string? MeshVariant = null)
 {
     /// <summary>The most demo requests that can be asked for.</summary>
     public const int MostDemoRows = 1_000_000;
@@ -35,6 +48,8 @@ public sealed record Launch(string? Language, Appearance Appearance, string Page
         var demoRows = 0;
         string? measure = null;
         string? pipe = null;
+        var demoMesh = false;
+        string? meshVariant = null;
         using var rest = arguments.GetEnumerator();
         while (rest.MoveNext())
         {
@@ -46,7 +61,13 @@ public sealed record Launch(string? Language, Appearance Appearance, string Page
                 value = name[(equals + 1)..];
                 name = name[..equals];
             }
-            if (name is not ("--language" or "--theme" or "--page" or "--demo-rows" or "--measure" or "--pipe"))
+            if (name == "--demo-mesh")
+            {
+                // A switch: it takes no value, so the next argument is not eaten.
+                demoMesh = value is null || value == "true";
+                continue;
+            }
+            if (name is not ("--language" or "--theme" or "--page" or "--demo-rows" or "--measure" or "--pipe" or "--mesh-variant"))
             {
                 continue;
             }
@@ -82,8 +103,11 @@ public sealed record Launch(string? Language, Appearance Appearance, string Page
                 case "--pipe" when value.Length > 0 && !value.Contains('\\'):
                     pipe = value;
                     break;
+                case "--mesh-variant" when MeshDemo.Variants.Contains(value):
+                    meshVariant = value;
+                    break;
             }
         }
-        return new Launch(language, appearance, page, demoRows, measure, pipe);
+        return new Launch(language, appearance, page, demoRows, measure, pipe, demoMesh, meshVariant);
     }
 }

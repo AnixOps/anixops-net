@@ -12,11 +12,13 @@ public sealed record Section(string Id, string Title, string Summary, string Gly
     public string AutomationId => "Nav." + Id;
 }
 
-/// <summary>The sidebar, in order. The same six pages as the other desktop clients.</summary>
+/// <summary>The sidebar, in order. The same pages as the other desktop clients. The mesh page is listed here too, but the
+/// window shows its entry only while the core has a mesh (or in demo mode): see <c>MeshStatus.Available</c>.</summary>
 public static class Sections
 {
     public const string Overview = "overview";
     public const string Proxies = "proxies";
+    public const string Mesh = "mesh";
     public const string Rules = "rules";
     public const string Extensions = "extensions";
     public const string Activity = "activity";
@@ -26,6 +28,7 @@ public static class Sections
     [
         new(Overview, "nav.overview", "page.overview.summary", ""),
         new(Proxies, "nav.proxies", "page.proxies.summary", ""),
+        new(Mesh, "nav.mesh", "page.mesh.summary", ""),
         new(Rules, "nav.rules", "page.rules.summary", ""),
         new(Extensions, "nav.extensions", "page.extensions.summary", ""),
         new(Activity, "nav.activity", "page.activity.summary", ""),

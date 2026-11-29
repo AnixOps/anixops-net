@@ -1,4 +1,4 @@
-//! The window: a sidebar with the six pages and the page that is chosen, in GTK 4 and libadwaita.
+//! The window: a sidebar with the pages and the page that is chosen, in GTK 4 and libadwaita.
 //!
 //! The layout is libadwaita's own (a split view that folds into one column on a narrow window), the colours
 //! are the system's with the brand's accent on top, and every sentence comes from the shared catalogue.
@@ -589,8 +589,7 @@ impl Shell {
 /// desktop's proxy settings); each change of the link comes back to the window as [`Show::Core`].
 fn link(socket: Option<String>, sender: &ComponentSender<Shell>) -> CoreLink {
     let desktop = Desktop::from_env();
-    let executable =
-        std::env::current_exe().unwrap_or_else(|_| PathBuf::from("anixops-net-preview"));
+    let executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("anixops-net"));
     // No login entry while this is the preview: the window that starts after login is still the old one.
     let session = LocalSession::new(desktop, None, executable);
     // What the daemon tells the window without being asked (notifications) is shown once the pages are.
@@ -629,7 +628,7 @@ fn place(index: usize) -> (bool, i32) {
     let footer = sections::ALL[index].footer;
     let before = sections::ALL[..index]
         .iter()
-        .filter(|section| section.footer == footer)
+        .filter(|section| sections::is_shown(section) && section.footer == footer)
         .count();
     (footer, before as i32)
 }
@@ -639,7 +638,7 @@ fn section_at(footer: bool, row: i32) -> Option<usize> {
     sections::ALL
         .iter()
         .enumerate()
-        .filter(|(_, section)| section.footer == footer)
+        .filter(|(_, section)| sections::is_shown(section) && section.footer == footer)
         .nth(usize::try_from(row).ok()?)
         .map(|(index, _)| index)
 }
@@ -724,7 +723,7 @@ impl SimpleComponent for Shell {
             list.add_css_class("navigation-sidebar");
             list.update_property(&[gtk::accessible::Property::Label(model.text("nav.label"))]);
         }
-        for section in &sections::ALL {
+        for section in sections::shown() {
             let list = if section.footer { &footer } else { &pages };
             list.append(&row(section, model.text(section.title)));
         }
@@ -733,10 +732,7 @@ impl SimpleComponent for Shell {
         scroller.set_child(Some(&pages));
 
         let sidebar_bar = adw::HeaderBar::new();
-        sidebar_bar.set_title_widget(Some(&adw::WindowTitle::new(
-            model.text("app.name"),
-            model.text("app.preview"),
-        )));
+        sidebar_bar.set_title_widget(Some(&adw::WindowTitle::new(model.text("app.name"), "")));
         let sidebar_view = adw::ToolbarView::new();
         sidebar_view.add_top_bar(&sidebar_bar);
         sidebar_view.set_content(Some(&scroller));
@@ -1246,7 +1242,7 @@ fn shoot(window: adw::ApplicationWindow, file: PathBuf, deadline: Instant) {
     }
     if let Err(problem) = draw(&window, &file) {
         eprintln!(
-            "anixops-net-preview: no screenshot at {}: {problem}",
+            "anixops-net: no screenshot at {}: {problem}",
             file.display()
         );
         FAILED.store(true, Ordering::SeqCst);
