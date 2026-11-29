@@ -546,7 +546,7 @@ public sealed partial class MeshPage : Page
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.Children.Add(At(Chevron(open), 0));
-        line.Children.Add(At(new TextBlock { Text = group.Title, Style = Look("MeshStrong") }, 1));
+        line.Children.Add(At(new TextBlock { Text = group.Title ?? "", Style = Look("MeshStrong") }, 1));
         line.Children.Add(At(new TextBlock { Text = group.Count ?? "", Style = Look("MeshCaption") }, 2));
         line.Children.Add(At(new TextBlock { Text = group.Detail ?? "", Style = Look("MeshCaption") }, 3));
         var button = new Button { Content = line, Style = Look("MeshLineButton") };
@@ -572,7 +572,7 @@ public sealed partial class MeshPage : Page
         name.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         name.Children.Add(At(Chevron(open), 0));
         name.Children.Add(At(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(summary.StateTone)) }, 1));
-        name.Children.Add(At(new TextBlock { Text = group.Title, Style = Look("MeshStrong") }, 2));
+        name.Children.Add(At(new TextBlock { Text = group.Title ?? "", Style = Look("MeshStrong") }, 2));
         name.Children.Add(At(MakeTag(new MeshTag(summary.State, summary.StateTone)), 3));
         name.Children.Add(At(new TextBlock { Text = summary.Via ?? "", Style = Look("MeshCaption") }, 4));
         line.Children.Add(At(name, 0));
