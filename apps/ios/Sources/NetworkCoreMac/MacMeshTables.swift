@@ -65,7 +65,9 @@ private struct MacMeshValueCell: View {
 
     var body: some View {
         if !applies {
+            // Nothing is shown, so nothing is exposed: an empty Text would be an empty Group to the audit.
             Text(verbatim: "")
+                .accessibilityHidden(true)
         } else if value.isEmpty {
             Text(verbatim: "—")
                 .foregroundStyle(brand.text3)
@@ -145,7 +147,10 @@ private struct MacMeshInspector<Content: View>: View {
 
     var body: some View {
         NavigationStack {
+            // The audit test finds the inspector's frame by this identifier: on the content (below the toolbar),
+            // not on the column, whose frame also covers the window toolbar's buttons.
             content
+                .accessibilityIdentifier("mesh-inspector")
         }
         .environment(\.inspectorEmbedded, true)
         .inspectorColumnWidth(min: 240, ideal: 240, max: 360)
@@ -168,6 +173,8 @@ private struct MacMeshLatencyCell: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .frame(maxWidth: .infinity, alignment: .trailing)
+            // A region's blank latency shows nothing, so it exposes nothing (an empty Group otherwise).
+            .accessibilityHidden(blank && milliseconds == nil && !failed)
     }
 
     private var text: Text {
@@ -400,6 +407,7 @@ struct MacMeshMembers: View {
                 MacMeshEmpty(text: (answer.int("total") ?? 0) == 0 ? Text("暂无成员") : Text("无匹配的成员"))
             }
         }
+        .accessibilityLabel(Text("成员"))
         .accessibilityIdentifier("list-members")
     }
 
@@ -442,6 +450,8 @@ struct MacMeshMembers: View {
             }
         }
         .accessibilityElement(children: .contain)
+        // A label on the container: a cell whose child has none is an unlabelled Group to the audit.
+        .accessibilityLabel(Text(verbatim: line.name))
         .accessibilityIdentifier(line.isGroup ? "row-region-\(line.id)" : "row-member-\(line.name)")
     }
 }
@@ -620,6 +630,7 @@ struct MacMeshSubnets: View {
                 MacMeshEmpty(text: filtered ? Text("无匹配的子网") : Text("暂无子网"))
             }
         }
+        .accessibilityLabel(Text("子网"))
         .accessibilityIdentifier("list-subnets")
     }
 
@@ -655,6 +666,8 @@ struct MacMeshSubnets: View {
             }
         }
         .accessibilityElement(children: .contain)
+        // A label on the container: a cell whose child has none is an unlabelled Group to the audit.
+        .accessibilityLabel(Text(verbatim: line.title))
         .accessibilityIdentifier(line.isMachine ? "row-vm-\(line.title)" : "row-subnet-\(line.cidr)")
     }
 }

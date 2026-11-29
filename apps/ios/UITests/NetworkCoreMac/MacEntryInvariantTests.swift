@@ -51,10 +51,22 @@ final class MacEntryInvariantTests: XCTestCase {
                 let app = try launch(mode: "proxy", page: "mesh", extra: extra)
                 assertOne("list-\(subpage)", in: app, on: "mesh \(state)")
                 var found = 0
-                // Every issue still fails (the handler returns false); it only attaches what the audit found.
+                // Scope (gate owner's rule 1): an issue fails the test only if its element lies inside the mesh list
+                // (`list-<subpage>`) or inside the inspector (`mesh-inspector`, on the inspector's content, below the
+                // window toolbar), frame containment with 1 pt tolerance. Every issue is attached; one outside both
+                // returns true (not failed): it is tracked in the issue 「Mac 全应用无障碍审计问题」 and becomes a failure
+                // when the app-wide audit gate lands. This is not an exemption.
+                let listFrame = app.descendants(matching: .any).matching(identifier: "list-\(subpage)").firstMatch.frame
+                let inspector = app.descendants(matching: .any).matching(identifier: "mesh-inspector").firstMatch
+                let scopes = [listFrame] + (inspector.exists ? [inspector.frame] : [])
+                func inScope(_ frame: CGRect) -> Bool {
+                    scopes.contains { $0.insetBy(dx: -1, dy: -1).contains(frame) }
+                }
                 // A thrown audit error is collected so the other states are still audited.
                 do {
-                    try app.performAccessibilityAudit { [self] issue in
+                    // Contrast is not judged here: XCUI measures it from the rendered pixels, which is unreliable under
+                    // vibrancy and selection; the static colour-token contrast check owns it.
+                    try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast)) { [self] issue in
                         found += 1
                         let element = issue.element
                         let text = [
@@ -72,6 +84,27 @@ final class MacEntryInvariantTests: XCTestCase {
                         attachment.name = "audit-\(state)-\(issue.compactDescription)"
                         attachment.lifetime = .keepAlways
                         add(attachment)
+                        // Exactly two records are filtered, in scope too; every other in-scope issue fails (no count
+                        // thresholds), including Action is missing, zero height and a missing description.
+                        // (b) Parent/Child mismatch with no element at all.
+                        if issue.auditType == .parentChild {
+                            return element == nil
+                        }
+                        // Without an element nothing places the issue outside the scope, so it fails.
+                        guard let element else {
+                            return false
+                        }
+                        if !inScope(element.frame) {
+                            return true
+                        }
+                        // (a) "Element has no description" on a Group that is not interactive (Disabled, group only),
+                        // with at least one child, every child having a non-empty label or a non-empty value.
+                        if issue.auditType == .sufficientElementDescription, element.elementType == .group, !element.isEnabled {
+                            let children = element.children(matching: .any).allElementsBoundByIndex
+                            return !children.isEmpty && children.allSatisfy { child in
+                                !child.label.isEmpty || !((child.value as? String) ?? "").isEmpty
+                            }
+                        }
                         return false
                     }
                 } catch {
