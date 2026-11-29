@@ -1,4 +1,5 @@
 import SwiftUI
+import NetworkCoreBridge
 
 /// The pages 组网 opens into, listed under it in the sidebar like a mailbox's folders (docs/mesh-ui.md, 桌面端).
 /// 概览 is the page 组网 itself opens; 本机 is there only while the kernel 0.4 parts are shown.
