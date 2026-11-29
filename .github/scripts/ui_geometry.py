@@ -72,10 +72,11 @@ grouped form itself, the form's inset is the gutter:
   windows  24 pt   layout.md, desktop
   macos    24 pt   layout.md, desktop
 
-Linux and Android have a layout dump (Android: apps/android-native/app/src/test/java/io/anixops/net/ui/LayoutDump.kt,
+Linux, Android and Windows have a layout dump. Android: apps/android-native/app/src/test/java/io/anixops/net/ui/LayoutDump.kt,
 from the Compose semantics tree; its cards are Compose surfaces drawn at the page's gutter, so layout.md's 16 pt
-holds); the other platforms use the layout.md value until their dump documents the inset their native form draws
-(a change here and in this docstring).
+holds. Windows: apps/windows-native/src/AnixOps.Net.App/Layout/LayoutDump.cs, from the XAML visual tree; its pages keep
+their content in a 32 DIP margin, which is more than layout.md's 24 pt. The other platforms use the layout.md value
+until their dump documents the inset their native form draws (a change here and in this docstring).
 
 Every violation is a GitHub `::error title=G<n>::<page> <node> measured=<v> tolerance=<t>` line, and
 `geometry-report.json` in the output directory lists the pages and violations. There is no allow list and no

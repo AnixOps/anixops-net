@@ -1,36 +1,42 @@
 <Page
     x:Class="AnixOps.Net.App.Pages.MeshPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:AnixOps.Net.App">
 
     <Page.Resources>
         <!-- A dot per tone, so that each keeps its brand colour in every theme. The page picks the style by the
              tone's name (MeshDot + the tone); what a tone means is decided in AnixOps.Net.Presentation.Mesh. -->
         <Style x:Key="MeshDotNeutral" TargetType="Ellipse">
+            <Setter Property="ui:UiGeometry.Role" Value="icon" />
             <Setter Property="Width" Value="8" />
             <Setter Property="Height" Value="8" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Fill" Value="{ThemeResource BrandText3Brush}" />
         </Style>
         <Style x:Key="MeshDotGood" TargetType="Ellipse">
+            <Setter Property="ui:UiGeometry.Role" Value="icon" />
             <Setter Property="Width" Value="8" />
             <Setter Property="Height" Value="8" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Fill" Value="{ThemeResource BrandSuccessBrush}" />
         </Style>
         <Style x:Key="MeshDotInfo" TargetType="Ellipse">
+            <Setter Property="ui:UiGeometry.Role" Value="icon" />
             <Setter Property="Width" Value="8" />
             <Setter Property="Height" Value="8" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Fill" Value="{ThemeResource BrandInfoBrush}" />
         </Style>
         <Style x:Key="MeshDotWarning" TargetType="Ellipse">
+            <Setter Property="ui:UiGeometry.Role" Value="icon" />
             <Setter Property="Width" Value="8" />
             <Setter Property="Height" Value="8" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Fill" Value="{ThemeResource BrandWarningBrush}" />
         </Style>
         <Style x:Key="MeshDotDanger" TargetType="Ellipse">
+            <Setter Property="ui:UiGeometry.Role" Value="icon" />
             <Setter Property="Width" Value="8" />
             <Setter Property="Height" Value="8" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -39,24 +45,28 @@
 
         <!-- A mark: a border and its text, per tone. -->
         <Style x:Key="MeshTagAccent" TargetType="Border">
+            <Setter Property="ui:UiGeometry.Role" Value="badge" />
             <Setter Property="Padding" Value="6,1" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="CornerRadius" Value="{StaticResource BrandBadgeRadius}" />
             <Setter Property="Background" Value="{ThemeResource BrandSoftBrush}" />
         </Style>
         <Style x:Key="MeshTagWarning" TargetType="Border">
+            <Setter Property="ui:UiGeometry.Role" Value="badge" />
             <Setter Property="Padding" Value="6,1" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="CornerRadius" Value="{StaticResource BrandBadgeRadius}" />
             <Setter Property="Background" Value="{ThemeResource BrandWarningSoftBrush}" />
         </Style>
         <Style x:Key="MeshTagDanger" TargetType="Border">
+            <Setter Property="ui:UiGeometry.Role" Value="badge" />
             <Setter Property="Padding" Value="6,1" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="CornerRadius" Value="{StaticResource BrandBadgeRadius}" />
             <Setter Property="Background" Value="{ThemeResource BrandDangerSoftBrush}" />
         </Style>
         <Style x:Key="MeshTagNeutral" TargetType="Border">
+            <Setter Property="ui:UiGeometry.Role" Value="badge" />
             <Setter Property="Padding" Value="6,1" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="CornerRadius" Value="{StaticResource BrandBadgeRadius}" />
@@ -126,7 +136,8 @@
             <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{StaticResource BrandCardRadius}" />
-            <Setter Property="Padding" Value="16" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="ui:UiGeometry.Role" Value="section" />
         </Style>
     </Page.Resources>
 
@@ -134,7 +145,7 @@
          this device) and the member list. Only the members view is built so far. What stands here is decided in
          AnixOps.Net.Presentation.Mesh; this draws it. The rows are made by the page, since which of them unfold is
          the user's choice. -->
-    <Grid Padding="32,24,32,0" RowSpacing="12">
+    <Grid Margin="32,24,32,0" RowSpacing="12" ui:UiGeometry.Role="page-content">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" MaxWidth="1100" />
         </Grid.ColumnDefinitions>
@@ -218,8 +229,11 @@
 
                 <!-- The network: name and state, the join switch, and what identifies this device. -->
                 <Border x:Name="HeaderCard" Style="{StaticResource MeshCard}" Visibility="Collapsed">
-                    <StackPanel Spacing="{StaticResource BrandSpacingSm}">
-                        <Grid ColumnSpacing="16">
+                    <StackPanel>
+                        <Grid
+                            Padding="16,12"
+                            ColumnSpacing="16"
+                            ui:UiGeometry.Role="row">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -250,28 +264,18 @@
                                 Toggled="OnJoinToggled" />
                         </Grid>
 
-                        <Grid ColumnSpacing="16" RowSpacing="8">
+                        <Grid x:Name="SecurityRow" Padding="16,10" ColumnSpacing="16" ui:UiGeometry.Role="row">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" MinWidth="140" />
+                                <ColumnDefinition Width="140" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-
                             <TextBlock
                                 x:Name="SecurityLabel"
-                                Grid.Row="0"
-                                Grid.Column="0"
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource BodyTextBlockStyle}" />
                             <Border
                                 x:Name="SecurityTag"
-                                Grid.Row="0"
                                 Grid.Column="1"
                                 HorizontalAlignment="Left"
                                 Style="{StaticResource MeshTagAccent}">
@@ -280,6 +284,88 @@
                                     AutomationProperties.AutomationId="Mesh.Security"
                                     Style="{StaticResource MeshTagTextAccent}" />
                             </Border>
+                        </Grid>
+
+                        <Grid x:Name="DomainRow" Padding="16,10" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="140" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="DomainLabel"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyTextBlockStyle}" />
+                            <StackPanel
+                                x:Name="DomainLine"
+                                Grid.Column="1"
+                                Orientation="Horizontal"
+                                Spacing="4">
+                                <TextBlock
+                                    x:Name="DomainText"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="Mesh.Domain"
+                                    IsTextSelectionEnabled="True"
+                                    Style="{StaticResource BodyTextBlockStyle}" />
+                                <Button
+                                    x:Name="CopyDomainButton"
+                                    AutomationProperties.AutomationId="Mesh.CopyDomain"
+                                    Click="OnCopyDomain"
+                                    Style="{StaticResource MeshIconButton}">
+                                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE8C8;" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid x:Name="AddressRow" Padding="16,10" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="140" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="AddressLabel"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyTextBlockStyle}" />
+                            <StackPanel
+                                x:Name="AddressLine"
+                                Grid.Column="1"
+                                Orientation="Horizontal"
+                                Spacing="4">
+                                <TextBlock
+                                    x:Name="AddressText"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="Mesh.Address"
+                                    IsTextSelectionEnabled="True"
+                                    Style="{StaticResource BodyTextBlockStyle}" />
+                                <Button
+                                    x:Name="CopyAddressButton"
+                                    AutomationProperties.AutomationId="Mesh.CopyAddress"
+                                    Click="OnCopyAddress"
+                                    Style="{StaticResource MeshIconButton}">
+                                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE8C8;" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid x:Name="RegionRow" Padding="16,10" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="140" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="RegionLabel"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyTextBlockStyle}" />
+                            <TextBlock
+                                x:Name="RegionText"
+                                Grid.Column="1"
+                                AutomationProperties.AutomationId="Mesh.Region"
+                                Style="{StaticResource BodyTextBlockStyle}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
                             <TextBlock
                                 x:Name="DomainLabel"

@@ -429,23 +429,19 @@ public sealed partial class MeshPage : Page
         JoinSwitch.IsEnabled = !demo && !joinBusy && Connected;
 
         var security = header.Security is not null;
-        SecurityLabel.Visibility = security ? Visibility.Visible : Visibility.Collapsed;
-        SecurityTag.Visibility = security ? Visibility.Visible : Visibility.Collapsed;
+        SecurityRow.Visibility = security ? Visibility.Visible : Visibility.Collapsed;
         SecurityText.Text = header.Security ?? "";
         SecurityTag.Style = Look("MeshTag" + TagName(header.SecurityTone));
         SecurityText.Style = Look("MeshTagText" + TagName(header.SecurityTone));
 
         var domain = header.Domain is not null;
-        DomainLabel.Visibility = domain ? Visibility.Visible : Visibility.Collapsed;
-        DomainLine.Visibility = domain ? Visibility.Visible : Visibility.Collapsed;
+        DomainRow.Visibility = domain ? Visibility.Visible : Visibility.Collapsed;
         DomainText.Text = header.Domain ?? "";
         var address = header.Address is not null;
-        AddressLabel.Visibility = address ? Visibility.Visible : Visibility.Collapsed;
-        AddressLine.Visibility = address ? Visibility.Visible : Visibility.Collapsed;
+        AddressRow.Visibility = address ? Visibility.Visible : Visibility.Collapsed;
         AddressText.Text = header.Address ?? "";
         var region = header.Region is not null;
-        RegionLabel.Visibility = region ? Visibility.Visible : Visibility.Collapsed;
-        RegionText.Visibility = region ? Visibility.Visible : Visibility.Collapsed;
+        RegionRow.Visibility = region ? Visibility.Visible : Visibility.Collapsed;
         RegionText.Text = header.Region ?? "";
     }
 
@@ -517,6 +513,7 @@ public sealed partial class MeshPage : Page
     private Grid NewLine()
     {
         var line = new Grid { ColumnSpacing = 12, MinHeight = 28, Padding = new Thickness(8, 0, 8, 0) };
+        UiGeometry.SetRole(line, "row");
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         foreach (var width in ColumnWidths)
         {
@@ -550,6 +547,7 @@ public sealed partial class MeshPage : Page
         line.Children.Add(At(new TextBlock { Text = group.Count ?? "", Style = Look("MeshCaption") }, 2));
         line.Children.Add(At(new TextBlock { Text = group.Detail ?? "", Style = Look("MeshCaption") }, 3));
         var button = new Button { Content = line, Style = Look("MeshLineButton") };
+        UiGeometry.SetRole(line, "row");
         var id = "Mesh.GroupHeader." + group.Key;
         AutomationProperties.SetAutomationId(button, id);
         AutomationProperties.SetName(button, group.Title + " " + group.Count);
@@ -679,6 +677,7 @@ public sealed partial class MeshPage : Page
     private FrameworkElement BuildChild(MeshChildShown child)
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(36, 2, 0, 2) };
+        UiGeometry.SetRole(line, "row");
         line.Children.Add(new FontIcon
         {
             FontSize = TypeSize("Body"),

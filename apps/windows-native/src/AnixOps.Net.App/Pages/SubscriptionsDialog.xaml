@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:AnixOps.Net.App.Pages"
+    xmlns:ui="using:AnixOps.Net.App"
     Closing="OnClosing"
     Style="{StaticResource DefaultContentDialogStyle}">
 
@@ -20,6 +21,7 @@
             <ListView.ItemContainerStyle>
                 <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="ui:UiGeometry.Role" Value="row" />
                     <Setter Property="Padding" Value="4,0,4,0" />
                     <!-- The buttons of a row are reached with Tab, one after the other. -->
                     <Setter Property="IsTabStop" Value="False" />

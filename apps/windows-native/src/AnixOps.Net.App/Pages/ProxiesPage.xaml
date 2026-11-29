@@ -2,7 +2,8 @@
     x:Class="AnixOps.Net.App.Pages.ProxiesPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:p="using:AnixOps.Net.Presentation">
+    xmlns:p="using:AnixOps.Net.Presentation"
+    xmlns:ui="using:AnixOps.Net.App">
 
     <Page.Resources>
         <!-- The nodes, run by run: each group is one subscription's nodes under its name. -->
@@ -13,7 +14,7 @@
          button that opens its details. What stands here
          is decided in AnixOps.Net.Presentation.Proxies; this draws it. Only the rows near the viewport exist
          as controls. The row that is selected is the node in use. -->
-    <Grid Padding="32,24,32,0" RowSpacing="12">
+    <Grid Margin="32,24,32,0" RowSpacing="12" ui:UiGeometry.Role="page-content">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" MaxWidth="960" />
         </Grid.ColumnDefinitions>
@@ -138,6 +139,7 @@
                 <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
                     <Setter Property="MinHeight" Value="52" />
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="ui:UiGeometry.Role" Value="row" />
                 </Style>
             </ListView.ItemContainerStyle>
             <ListView.GroupStyle>

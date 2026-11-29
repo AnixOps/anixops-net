@@ -36,6 +36,11 @@ public sealed partial class MainWindow : Window
         this.launch = launch;
         this.core = core;
         InitializeComponent();
+        if (LayoutDump.Enabled)
+        {
+            // The UI tests that photograph the window ask it for the layout of the picture (LayoutDump).
+            LayoutHook.Install(this, strings.Language);
+        }
 
         Title = strings["app.name"];
         AppName.Text = strings["app.name"];
@@ -72,6 +77,7 @@ public sealed partial class MainWindow : Window
                 Icon = new FontIcon { Glyph = section.Glyph },
             };
             AutomationProperties.SetAutomationId(item, section.AutomationId);
+            UiGeometry.SetRole(item, "row");
             if (section.Id == Sections.Mesh)
             {
                 meshItem = item;

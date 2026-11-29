@@ -277,7 +277,7 @@ public sealed class ConnectionsTests
             app.WaitForName(Notice, strings["connections.no_match"]);
             app.SetText(Search, "");
             await SettledAsync();
-            app.Screenshot($"overview-connections-{language}-{theme}");
+            app.Screenshot($"overview-connections-{language}-{theme}", form: true);
 
             // Closing one connection ends that one, for the program that holds it too.
             var target = Rows(app).First(item => item.Current.Name == byName);
