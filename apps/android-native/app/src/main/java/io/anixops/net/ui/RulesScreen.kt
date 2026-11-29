@@ -163,7 +163,17 @@ private fun MyRulesSection(saved: MyRules, enabled: Boolean, onSave: (String) ->
     val title = stringResource(R.string.rules_mine)
     Column {
         // An editor and its buttons are a form, not rows: it sits on the page, not on a card (alignment.md G7).
-        FormGroup(title + " · " + pluralStringResource(R.plurals.rules_count, saved.count, saved.count)) {
+        FormGroup(
+            title,
+            action = {
+                Text(
+                    pluralStringResource(R.plurals.rules_count, saved.count, saved.count),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = LocalBrandPalette.current.text2,
+                    modifier = Modifier.padding(end = BrandSpacing.md),
+                )
+            },
+        ) {
             Editor(draft, { draft = it }, title, RulesPlaceholder)
             SaveRow(changed, enabled, onRevert = { draft = saved.text }, onSave = { onSave(draft) })
         }
@@ -234,7 +244,6 @@ private fun GroupRow(group: NativeGroup, enabled: Boolean, onSelect: (String) ->
                 color = if (selector && enabled) palette.primary else palette.text2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

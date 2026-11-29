@@ -394,7 +394,7 @@ private fun SubscriptionLine(
             .fillMaxWidth()
             .clickable(enabled = enabled && !subscription.selected, onClick = onUse)
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.sm, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
@@ -407,7 +407,8 @@ private fun SubscriptionLine(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (subscription.selected) {
-                    Text(stringResource(R.string.proxies_in_use), style = MaterialTheme.typography.labelMedium, color = palette.primary)
+                    // A pill, as the mesh page's tags: the status of this subscription, not a line of its text.
+                    Tag(stringResource(R.string.proxies_in_use), palette.primary, palette.soft)
                 }
             }
             if (facts.isNotEmpty()) {
@@ -456,7 +457,7 @@ private fun NodeLine(
             .fillMaxWidth()
             .selectable(selected = node.selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.sm, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {

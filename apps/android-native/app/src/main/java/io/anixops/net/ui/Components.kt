@@ -168,14 +168,22 @@ fun Section(
  * as [Section]'s, the controls on the page itself and not on a card, as a card holds rows (alignment.md G7).
  */
 @Composable
-fun FormGroup(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun FormGroup(
+    title: String,
+    modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelMedium,
-            color = LocalBrandPalette.current.text2,
-            modifier = Modifier.padding(start = BrandSpacing.md),
-        )
+        Row(modifier = Modifier.fillMaxWidth().padding(start = BrandSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium,
+                color = LocalBrandPalette.current.text2,
+                modifier = Modifier.weight(1f),
+            )
+            action?.invoke()
+        }
         Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm), content = content)
     }
 }

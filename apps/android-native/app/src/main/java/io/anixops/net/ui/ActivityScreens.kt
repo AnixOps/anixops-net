@@ -45,6 +45,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
@@ -246,7 +247,12 @@ private fun LogLine(entry: LogEntry) {
         }
         Text(
             entry.message,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = BrandType.mono),
+            // The line box is the style's line height whichever font draws it: a message with Chinese in it (another
+            // fallback font) is as high as one without (alignment.md G6, rows of one kind).
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontFamily = BrandType.mono,
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+            ),
             color = when (entry.level) {
                 "error" -> palette.danger
                 "warn" -> palette.warning

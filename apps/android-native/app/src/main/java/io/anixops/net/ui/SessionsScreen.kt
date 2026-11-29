@@ -147,7 +147,7 @@ private fun SessionRow(session: CaptureSession, locale: Locale, enabled: Boolean
             .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.sm, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {

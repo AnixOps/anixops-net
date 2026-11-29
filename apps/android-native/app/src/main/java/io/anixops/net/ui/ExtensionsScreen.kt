@@ -450,7 +450,7 @@ private fun DomainRow(
             .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, end = BrandSpacing.md),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
     ) {

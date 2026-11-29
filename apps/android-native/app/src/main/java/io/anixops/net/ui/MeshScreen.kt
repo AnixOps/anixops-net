@@ -1059,7 +1059,7 @@ private fun StateDot(state: String?) {
 }
 
 @Composable
-private fun Tag(text: String, foreground: Color, background: Color) {
+internal fun Tag(text: String, foreground: Color, background: Color) {
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,

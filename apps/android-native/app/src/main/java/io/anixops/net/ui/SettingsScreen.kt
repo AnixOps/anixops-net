@@ -239,7 +239,7 @@ fun PrivacyScreen(state: SettingsState, actions: SettingsActions, onBack: () -> 
 private fun GeneralSection(mode: AppMode, actions: SettingsActions) {
     Section(stringResource(R.string.settings_general)) {
         Row(
-            Modifier.testTag(ROW_TAG).fillMaxWidth().heightIn(min = RowMinHeight).padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
+            Modifier.testTag(ROW_TAG).fillMaxWidth().heightIn(min = RowMinHeight).padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(BrandSpacing.md),
         ) {
