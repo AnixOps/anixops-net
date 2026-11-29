@@ -663,3 +663,61 @@ extension View {
         modifier(DecryptionConsentAlert(tunnel: tunnel, inSheet: inSheet))
     }
 }
+
+#if DEBUG
+/// Demo data for screenshots (`-AnixOpsDemo YES`): three made-up plugins, read from and written to nothing.
+extension PluginsModel {
+    func loadDemo() {
+        var next = MitmPluginLibrary()
+        let texts: [(name: String, text: String, url: String?)] = [
+            (
+                String(verbatim: "Web Cleaner"),
+                String(verbatim: """
+                #!name=Web Cleaner
+                [Rewrite]
+                ^https://ads\\.example\\.com/ reject
+                ^https://api\\.example\\.com/v1/banner reject-dict
+                [Script]
+                http-response ^https://api\\.example\\.com/v1/feed script-path=https://scripts.example.com/feed.js, tag=feed
+                [MITM]
+                hostname = api.example.com, ads.example.com
+                """),
+                "https://plugins.example.com/clean.plugin"
+            ),
+            (
+                String(verbatim: "Header Tidy"),
+                String(verbatim: """
+                #!name=Header Tidy
+                [Rewrite]
+                ^https://news\\.example\\.org/ header-del User-Agent
+                [MITM]
+                hostname = news.example.org
+                """),
+                nil
+            ),
+            (
+                String(verbatim: "Video Ad Block"),
+                String(verbatim: """
+                #!name=Video Ad Block
+                [Rewrite]
+                ^https://video\\.example\\.net/ad reject
+                [MITM]
+                hostname = video.example.net
+                """),
+                "https://plugins.example.com/video.plugin"
+            ),
+        ]
+        for item in texts {
+            if let plugin = try? MitmPlugin(text: item.text, fallbackName: item.name, sourceURL: item.url.flatMap(URL.init(string:))) {
+                try? next.add(plugin)
+            }
+        }
+        if let last = next.plugins.last {
+            try? next.setEnabled(false, for: last.id)
+        }
+        next.isEnabled = true
+        library = next
+        scripts = MitmScriptLibrary()
+    }
+}
+#endif

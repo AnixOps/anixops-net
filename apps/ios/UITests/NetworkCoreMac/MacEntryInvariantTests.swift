@@ -3,7 +3,7 @@ import XCTest
 /// The entries every page of the Mac app must keep, whatever the navigation becomes (docs/ui-ux.md, 入口不变量):
 ///
 /// 1. The connection switch at the bottom of the sidebar, on every page of both modes. Exactly one there; the
-///    overview's larger switch has its own identifier (`home-connect-switch`).
+///    overview has no second switch.
 /// 2. A failure shows on the page the user is on: the overview's notice, or the notice above any other page.
 ///
 /// Settings is its own window with no sidebar (`MacSettingsView`), so it is not one of the pages here.

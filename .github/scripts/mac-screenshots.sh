@@ -155,6 +155,8 @@ shoot rules light proxy "" mine
 shoot rules light proxy "" sets
 shoot rules light proxy "" dns
 shoot extensions light
+# 扩展 with the first plugin selected and its inspector open (`-AnixOpsSubpage plugin`); the demo has made-up plugins.
+shoot extensions light proxy "" plugin
 shoot activity light
 shoot requests light
 shoot settings light
