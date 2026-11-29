@@ -53,7 +53,7 @@ struct MeshRegionRows: View {
             if state == "pending" || state == "rejected" || suggestion != nil || canRequest {
                 layout(
                     tone: tone(state: state, suggestion: suggestion != nil),
-                    status: VStack(alignment: .leading, spacing: 4) {
+                    status: VStack(alignment: .leading, spacing: statusSpacing) {
                         if state == "pending" {
                             line(MeshText.regionPending(region.object("request")?.string("regionName") ?? ""))
                         } else if state == "rejected" {
@@ -137,6 +137,15 @@ struct MeshRegionRows: View {
             .foregroundStyle(brand.text)
             .frame(maxWidth: .infinity, alignment: .leading)
             .textSelection(.enabled)
+    }
+
+    /// Between the status line and the reason: the Mac's is tighter; iOS keeps the 8 of the stack it sat in.
+    private var statusSpacing: CGFloat {
+        #if os(macOS)
+        4
+        #else
+        8
+        #endif
     }
 
     private var actionSpacing: CGFloat {
@@ -306,7 +315,7 @@ struct MeshRegionSummaryRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Image(systemName: open ? "chevron.down" : "chevron.right")
-                        .font(.subheadline.weight(.bold))
+                        .font(.meshChevron(ios: .caption.weight(.bold), mac: .subheadline.weight(.bold)))
                         .foregroundStyle(brand.text2)
                         .frame(width: 10)
                         .accessibilityHidden(true)

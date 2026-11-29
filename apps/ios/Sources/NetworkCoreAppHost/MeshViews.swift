@@ -635,7 +635,7 @@ struct MeshPage: View {
         let title = by == "role" ? (MeshText.role(key) ?? key) : regionName(key)
         return HStack(spacing: 6) {
             Image(systemName: open ? "chevron.down" : "chevron.right")
-                .font(.footnote.weight(.bold))
+                .font(.meshChevron(ios: .caption.weight(.bold), mac: .footnote.weight(.bold)))
                 .accessibilityHidden(true)
             Text(title)
                 .font(.footnote.weight(.semibold))
@@ -876,9 +876,9 @@ struct MeshNoticeRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: noticeAlignment, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.subheadline)
+                    .modifier(MeshNoticeIconFont())
                     .foregroundStyle(brand.warning)
                     .accessibilityHidden(true)
                 Text(text)
@@ -918,7 +918,26 @@ struct MeshNoticeRow: View {
     }
 }
 
+/// The notice icon: the Mac sets it at the line's size and centres it; iOS keeps the default size, top-aligned.
+private struct MeshNoticeIconFont: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.font(.subheadline)
+        #else
+        content
+        #endif
+    }
+}
+
 extension MeshNoticeRow {
+    fileprivate var noticeAlignment: VerticalAlignment {
+        #if os(macOS)
+        .center
+        #else
+        .top
+        #endif
+    }
+
     /// A tinted strip on iOS; on the Mac a normal row, the tone shown by the icon alone.
     fileprivate var rowBackground: Color {
         #if os(macOS)
@@ -939,7 +958,7 @@ struct MeshCopyRow: View {
 
     var body: some View {
         LabeledContent(title) {
-            HStack(alignment: .center, spacing: 6) {
+            HStack(alignment: .center, spacing: copySpacing) {
                 Text(value)
                     .meshValueMonospaced()
                     .foregroundStyle(brand.text2)
@@ -958,6 +977,27 @@ struct MeshCopyRow: View {
         }
         .listRowBackground(brand.surface)
         .meshIdentifier(identifier)
+    }
+}
+
+extension MeshCopyRow {
+    fileprivate var copySpacing: CGFloat {
+        #if os(macOS)
+        6
+        #else
+        8
+        #endif
+    }
+}
+
+extension Font {
+    /// A disclosure chevron: the Mac's sizes are one step larger than the iOS ones given.
+    static func meshChevron(ios: Font, mac: Font) -> Font {
+        #if os(macOS)
+        mac
+        #else
+        ios
+        #endif
     }
 }
 
@@ -1108,7 +1148,7 @@ struct MeshChildRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
-                .font(.footnote)
+                .font(.meshChevron(ios: .caption, mac: .footnote))
                 .foregroundStyle(brand.text2)
                 .frame(width: 16)
                 .accessibilityHidden(true)
