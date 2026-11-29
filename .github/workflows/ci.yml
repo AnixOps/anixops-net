@@ -1123,6 +1123,7 @@ jobs:
       # The UI tests start the built app on the runner's desktop and drive it through UI Automation; they
       # save a picture of every page in both languages and both themes.
       - name: Test
+        id: screenshots
         env:
           ANIXOPS_NET_SCREENSHOTS: ${{ runner.temp }}\windows-native-screenshots
         run: dotnet test apps/windows-native/AnixOps.Net.slnx --configuration Release --no-build --logger "console;verbosity=normal"
@@ -1212,12 +1213,43 @@ jobs:
             -TestProject apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj `
             -SessionTestProject apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj
 
+      # The second layer of docs/ui-ux.md: the UI tests ask the window for the layout of every picture they take
+      # (LayoutDump.cs: the XAML visual tree with the roles of UiGeometry, as <name>.layout.json beside the PNG), and
+      # ui_geometry.py measures alignment.md G1-G11 on the two. A picture without a layout fails. Blocks the job; the
+      # upload below still runs when it fails. It runs after the installer test, which takes one more picture.
+      - name: Screenshot geometry (alignment.md G1–G11)
+        id: geometry
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pip install --quiet --disable-pip-version-check "pillow==11.3.0"
+          if ($LASTEXITCODE -ne 0) { throw "Pillow was not installed" }
+          python .github/scripts/ui_geometry.py --self-test
+          if ($LASTEXITCODE -ne 0) { throw "the geometry self-test failed" }
+          $shots = Join-Path $env:RUNNER_TEMP "windows-native-screenshots"
+          $out = Join-Path $env:RUNNER_TEMP "windows-native-geometry"
+          # Kept next to the report (copied first: the check below fails the step) to diagnose from the layouts.
+          New-Item -ItemType Directory -Force -Path (Join-Path $out "layouts") | Out-Null
+          Copy-Item -Path (Join-Path $shots "*.layout.json*") -Destination (Join-Path $out "layouts")
+          python .github/scripts/ui_geometry.py $shots --out $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload screenshots
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-native-screenshots-${{ github.sha }}
           path: ${{ runner.temp }}\windows-native-screenshots
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Upload geometry report
+        if: ${{ always() && steps.geometry.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-native-geometry-${{ github.sha }}
+          path: ${{ runner.temp }}\windows-native-geometry
           if-no-files-found: warn
           retention-days: 3
 
