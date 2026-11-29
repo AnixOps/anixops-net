@@ -373,7 +373,7 @@ private struct UsageTile: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                TrafficRibbonView(ribbon: TrafficRibbon.make(model.stats, period: period))
+                TrafficRibbonView(ribbon: TrafficRibbon.make(model.stats, period: period, now: TunnelController.displayNow()))
             }
         }
     }
@@ -524,7 +524,7 @@ private struct TopHostsTile: View {
         guard let stats = model.stats else {
             return []
         }
-        let hours = stats.hours(since: Calendar.current.startOfDay(for: Date()))
+        let hours = stats.hours(since: Calendar.current.startOfDay(for: TunnelController.displayNow()))
         switch grouping {
         case .sites:
             return TrafficStats.hosts(hours, limit: 5)

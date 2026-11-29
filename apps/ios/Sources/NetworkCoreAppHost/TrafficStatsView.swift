@@ -26,7 +26,7 @@ struct TrafficStatsView: View {
 
     private var since: Date {
         let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
+        let today = calendar.startOfDay(for: TunnelController.displayNow())
         switch period {
         case .today:
             return today

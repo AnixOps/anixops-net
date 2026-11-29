@@ -303,7 +303,7 @@ struct MacRequestsPage: View {
 
     private var columnsTable: some View {
         let shown = rows
-        let now = Date()
+        let now = TunnelController.displayNow()
         let timeline = RequestTimeline(rows: shown, now: now)
         return Table(shown, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
             TableColumn("") { connection in

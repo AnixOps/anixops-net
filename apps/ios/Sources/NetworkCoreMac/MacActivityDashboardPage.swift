@@ -73,7 +73,7 @@ struct MacActivityDashboardPage: View {
                         if model.stats == nil {
                             placeholder("连接后开始统计")
                         } else {
-                            TrafficRibbonView(ribbon: TrafficRibbon.make(model.stats, period: period))
+                            TrafficRibbonView(ribbon: TrafficRibbon.make(model.stats, period: period, now: TunnelController.displayNow()))
                         }
                     }
                     MacLiveCard(title: "规则命中") {

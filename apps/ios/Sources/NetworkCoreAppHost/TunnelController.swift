@@ -3491,7 +3491,8 @@ extension TunnelController {
     /// The time of day the demo's requests end at, today: CI compares screenshots pixel by pixel, so what a
     /// picture shows must not depend on when it was taken (.github/scripts/mac-screenshot-compare.sh).
     static var demoClock: Date {
-        Calendar.current.startOfDay(for: Date()).addingTimeInterval(12 * 3600 + 36 * 60)
+        // A fixed day and a fixed local time of day, whatever the time zone of the machine: the picture shows 12:36.
+        Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 12, minute: 36)) ?? Date()
     }
 
     /// When the demo subscription expires: a fixed day, for the same reason.
@@ -3512,7 +3513,7 @@ extension TunnelController {
                     report: report,
                     subscriptionURL: "https://example.com/subscription",
                     keeping: nil,
-                    at: Date().addingTimeInterval(-2 * 3600)
+                    at: demoClock.addingTimeInterval(-2 * 3600)
                 ),
                 userInfo: SubscriptionUserInfo(
                     upload: 6_400_000_000,
@@ -3696,7 +3697,7 @@ extension TunnelController {
             ("api.github.com", 443, "tcp", "DOMAIN-SUFFIX,github.com", "日本 01", 640_000, true),
             ("time.apple.com", 123, "udp", "FINAL", "DIRECT", 96, true),
         ]
-        let now = Int(Date().timeIntervalSince1970 * 1000)
+        let now = Int(demoClock.timeIntervalSince1970 * 1000)
         let list = rows.enumerated().map { index, row -> [String: Any] in
             var entry: [String: Any] = [
                 "id": index + 1,
@@ -3757,3 +3758,15 @@ extension TunnelController {
     }
 }
 #endif
+
+extension TunnelController {
+    /// The time the pages measure ages and durations against: the clock for real, the demo's fixed clock in the demo,
+    /// so that a screenshot of unchanged code is the same picture whenever it is taken.
+    static func displayNow(_ real: Date = Date()) -> Date {
+        #if DEBUG
+        return isDemo ? demoClock : real
+        #else
+        return real
+        #endif
+    }
+}
