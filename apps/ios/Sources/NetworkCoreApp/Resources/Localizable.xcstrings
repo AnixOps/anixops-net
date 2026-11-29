@@ -25812,6 +25812,22 @@
           }
         }
       }
+    },
+    "观察": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Observe"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "觀察"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

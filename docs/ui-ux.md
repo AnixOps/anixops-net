@@ -147,7 +147,7 @@
 | L16–L21 请求列表 | macOS 三栏：来源、列表、检查器；iOS 列表与详情。状态筛选（全部 / 活跃 / 已结束 / 失败）、筛选框、时间线条、页脚合计 | `MacRequestsPage.swift`、`ConnectionsView.swift` |
 | L22–L25 检查器 | `RouteDecisionSection`（命中规则与策略链）、`InspectorThroughput`、`InspectorAddresses`、复制为规则、断开 | `RequestInspector.swift` |
 
-macOS 的概览页只留策略组、网络、DNS、出口地址和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
+macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；其余页面和设置不变。macOS 的概览页只留策略组、网络、DNS、出口地址和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
 
 ### 无障碍标识
 

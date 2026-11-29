@@ -91,10 +91,20 @@ struct MacRootView: View {
 
     private var sidebar: some View {
         List(selection: $state.section) {
+            let sections = MacSection.sections(for: tunnel.appMode)
             Section {
-                ForEach(MacSection.sections(for: tunnel.appMode).filter { $0 != .settings }) { section in
+                ForEach(sections.filter { $0 != .settings && !MacSection.observed.contains($0) }) { section in
                     MacSidebarLabel(section: section, mode: tunnel.appMode)
                         .tag(section)
+                }
+            }
+            // 观察 (live-data.md L1): the activity and the requests, in proxy mode, under their own heading.
+            if tunnel.appMode != .debug {
+                Section("观察") {
+                    ForEach(sections.filter { MacSection.observed.contains($0) }) { section in
+                        MacSidebarLabel(section: section, mode: tunnel.appMode)
+                            .tag(section)
+                    }
                 }
             }
             Section {

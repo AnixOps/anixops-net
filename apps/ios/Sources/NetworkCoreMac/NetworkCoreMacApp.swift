@@ -206,6 +206,9 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
+    /// The pages under the sidebar heading 观察 in proxy mode.
+    static let observed: [MacSection] = [.activity, .requests]
+
     /// The sidebar for a mode. Debug mode is the same on every platform (docs/debug-mode.md): Requests · Rewrite ·
     /// Exit · Settings, opening on the requests, with proxies and rules under Exit.
     static func sections(for mode: AppMode?) -> [MacSection] {
