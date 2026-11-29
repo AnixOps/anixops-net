@@ -12,7 +12,11 @@ import XCTest
 /// CI passes the built app's path as `TEST_RUNNER_ANIXOPS_APP`, and the user agreement's version as
 /// `TEST_RUNNER_ANIXOPS_TERMS`, so no case stops at the consent screen.
 final class MacEntryInvariantTests: XCTestCase {
-    private static let proxyPages = ["home", "proxies", "rules", "extensions", "activity", "requests"]
+    /// A page is a section, or a section and the child of its sidebar folder (`-AnixOpsSubpage`): 代理 › 策略组 and the
+    /// three pages of 规则 (macos-structure.md X1).
+    private static let proxyPages = [
+        "home", "proxies", "proxies:groups", "rules:mine", "rules:sets", "rules:dns", "extensions", "activity", "requests",
+    ]
     private static let debugPages = ["activity", "extensions", "exit"]
     private static let notice = "UI test notice"
 
@@ -40,7 +44,22 @@ final class MacEntryInvariantTests: XCTestCase {
         }
     }
 
+    /// The sidebar lists the objects: every subscription and 策略组 under 代理, 我的规则, 规则集 and DNS under 规则.
+    func testSidebarListsTheObjects() throws {
+        let proxies = try launch(mode: "proxy", page: "proxies")
+        for identifier in ["sidebar-proxies", "sidebar-proxies-subscription", "sidebar-proxies-groups"] {
+            assertOne(identifier, in: proxies, on: "proxy proxies")
+        }
+        proxies.terminate()
+        let rules = try launch(mode: "proxy", page: "rules:mine")
+        for identifier in ["sidebar-rules", "sidebar-rules-mine", "sidebar-rules-sets", "sidebar-rules-dns"] {
+            assertOne(identifier, in: rules, on: "proxy rules")
+        }
+        rules.terminate()
+    }
+
     private func launch(mode: String, page: String, notice: String? = nil) throws -> XCUIApplication {
+        let parts = page.split(separator: ":").map(String.init)
         let terms = try XCTUnwrap(
             ProcessInfo.processInfo.environment["ANIXOPS_TERMS"],
             "set TEST_RUNNER_ANIXOPS_TERMS to the user agreement's version"
@@ -53,7 +72,8 @@ final class MacEntryInvariantTests: XCTestCase {
         var arguments = [
             "-AnixOpsDemo", "YES",
             "-AnixOpsMode", mode,
-            "-AnixOpsSection", page,
+            "-AnixOpsSection", parts[0],
+            "-AnixOpsSubpage", parts.count > 1 ? parts[1] : "",
             "-appearance", "light",
             "-AppleLanguages", "(zh-Hans)",
             "-terms-accepted-version", terms,
