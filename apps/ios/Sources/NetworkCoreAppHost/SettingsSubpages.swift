@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The pages the settings screen pushes. The first screen keeps the everyday items; everything else sits one level
 /// down so a long list never has to be scrolled to find the common switches (docs/ui-ux.md, settings). Shared by the
-/// iOS settings and the macOS settings page.
+/// iOS settings (the macOS Settings window has these as tabs).
 enum SettingsSubpage: String, Hashable {
     case advanced
     case privacy

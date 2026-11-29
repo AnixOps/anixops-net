@@ -24,7 +24,12 @@ struct TakeoverSection: View {
                     Text(Self.title(choice)).tag(choice)
                 }
             }
+            // iOS: an instant choice of a few is a segmented control; macOS: a pop-up button (macos-structure.md X4).
+            #if os(macOS)
+            .pickerStyle(.menu)
+            #else
             .pickerStyle(.segmented)
+            #endif
             if tunnel.takeover.usesSystemProxy {
                 Button {
                     editingExceptions = true

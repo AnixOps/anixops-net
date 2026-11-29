@@ -19,7 +19,7 @@ G1, G2, G9, G10), read from the source on every platform:
                       danger-soft, fill-1/2/3, label-2/3, separator.
   U3 disabled-opacity a disabled control drawn by fading it. Faded accent reads as a grey-blue block in dark mode
                       and the text drops below 3:1. Disabled is fill-1 behind label-3 text (actions.md H10).
-  U4 settings-budget  the first screen of SettingsView (iOS) and MacSettingsPage (macOS), the `Form` only, has more
+  U4 settings-budget  the first screen of SettingsView (iOS), the `Form` only, has more
                       than 8 sections or 16 rows (density.md N25). Advanced and privacy items live on sub-pages.
                       A section view the composite table below does not know fails, so none is left uncounted.
   U5 fold-user-lists  a ForEach over a list the user adds (plugins, scripts, Wi-Fi rules, rules, hosts, mappings,
@@ -217,7 +217,6 @@ SETTINGS_ROW_BUDGET = 16
 # the check off.
 SETTINGS_PAGES = (
     ("apps/ios/Sources/NetworkCoreAppHost/SettingsView.swift", "SettingsView"),
-    ("apps/ios/Sources/NetworkCoreMac/MacPages.swift", "MacSettingsPage"),
 )
 
 # Views a settings Form may use as a whole section, as (sections, rows) in their worst case on the first screen,
@@ -231,9 +230,8 @@ SETTINGS_COMPOSITES = {
 }
 
 # A row is one of these used directly in the Form or in a Section of it. What sits inside one (a Label in a
-# NavigationLink, a Link in a LabeledContent) belongs to that row. SettingsSubpageRow is the macOS push row.
-SETTINGS_ROW_VIEWS = ("Toggle", "Picker", "NavigationLink", "Button", "Link", "LabeledContent", "Label", "TextField",
-                      "SettingsSubpageRow")
+# NavigationLink, a Link in a LabeledContent) belongs to that row.
+SETTINGS_ROW_VIEWS = ("Toggle", "Picker", "NavigationLink", "Button", "Link", "LabeledContent", "Label", "TextField")
 
 # What counts as a list the user adds (U5 / U6): any identifier in the collection expression that is one of these
 # words. The one place to extend when a new kind of user list appears.

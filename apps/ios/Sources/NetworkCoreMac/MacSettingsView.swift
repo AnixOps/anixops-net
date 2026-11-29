@@ -1,0 +1,293 @@
+import AppKit
+import NetworkCoreBridge
+import ServiceManagement
+import SwiftUI
+
+/// The tabs of the Settings window (AnixOps Design macos-structure.md X6): an icon and a label each, one grouped
+/// form per tab.
+enum MacSettingsTab: String, CaseIterable, Identifiable, Hashable {
+    case general
+    case connection
+    case appearance
+    case notifications
+    case privacy
+    case advanced
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .general:
+            "通用"
+        case .connection:
+            "连接"
+        case .appearance:
+            "外观"
+        case .notifications:
+            "通知"
+        case .privacy:
+            "隐私"
+        case .advanced:
+            "高级"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .general:
+            "gearshape"
+        case .connection:
+            "network"
+        case .appearance:
+            "paintbrush"
+        case .notifications:
+            "bell"
+        case .privacy:
+            "hand.raised"
+        case .advanced:
+            "slider.horizontal.3"
+        }
+    }
+
+    /// The tab the window opens on. CI screenshots open a given one: `-AnixOpsSettingsTab advanced` (debug builds
+    /// only), together with the window itself (`MacSettingsLauncher`).
+    static var launch: MacSettingsTab? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "AnixOpsSettingsTab").flatMap(MacSettingsTab.init(rawValue:))
+        #else
+        nil
+        #endif
+    }
+}
+
+/// The Settings window, opened by ⌘, (the `Settings` scene) and by every command that goes to a setting. A tab bar
+/// above one grouped form per tab; the width is fixed and the height follows the tab's content.
+struct MacSettingsView: View {
+    var tunnel: TunnelController
+    @ObservedObject var state: MacAppState
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var tab = MacSettingsTab.launch ?? .general
+
+    var body: some View {
+        // The same palette as the main window (`MacRootView`), so both follow the appearance chosen here.
+        let brand = BrandPalette.resolve(appearance: appearance, scheme: colorScheme)
+        TabView(selection: $tab) {
+            MacGeneralSettings(tunnel: tunnel)
+                .tabItem { Label(MacSettingsTab.general.title, systemImage: MacSettingsTab.general.systemImage) }
+                .tag(MacSettingsTab.general)
+            MacConnectionSettings(tunnel: tunnel)
+                .tabItem { Label(MacSettingsTab.connection.title, systemImage: MacSettingsTab.connection.systemImage) }
+                .tag(MacSettingsTab.connection)
+            MacAppearanceSettings()
+                .tabItem { Label(MacSettingsTab.appearance.title, systemImage: MacSettingsTab.appearance.systemImage) }
+                .tag(MacSettingsTab.appearance)
+            MacNotificationSettings(tunnel: tunnel)
+                .tabItem { Label(MacSettingsTab.notifications.title, systemImage: MacSettingsTab.notifications.systemImage) }
+                .tag(MacSettingsTab.notifications)
+            MacPrivacySettings(tunnel: tunnel)
+                .tabItem { Label(MacSettingsTab.privacy.title, systemImage: MacSettingsTab.privacy.systemImage) }
+                .tag(MacSettingsTab.privacy)
+            MacAdvancedSettings(tunnel: tunnel, state: state)
+                .tabItem { Label(MacSettingsTab.advanced.title, systemImage: MacSettingsTab.advanced.systemImage) }
+                .tag(MacSettingsTab.advanced)
+        }
+        .frame(width: 620)
+        // A failure of a setting is told where it was made; the main window shows it too, when it is open.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let message = tunnel.message {
+                MacNotice(text: message) {
+                    tunnel.clearMessage()
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+            }
+        }
+        .tint(brand.primary)
+        .environment(\.brand, brand)
+    }
+}
+
+/// 通用: how the app is used, what it does at login, updates and the version.
+private struct MacGeneralSettings: View {
+    var tunnel: TunnelController
+    @Environment(\.brand) private var brand
+    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var loginError: String?
+
+    var body: some View {
+        Form {
+            AppModeSection(tunnel: tunnel)
+
+            Section("启动") {
+                Toggle("登录 Mac 后打开 AnixOps Net", isOn: $opensAtLogin)
+                    .onChange(of: opensAtLogin) { _, enabled in
+                        // Also fires when a failed change is reverted below; only act on a real change.
+                        if enabled != (SMAppService.mainApp.status == .enabled) {
+                            setOpensAtLogin(enabled)
+                        }
+                    }
+                if let loginError {
+                    Text(loginError)
+                        .font(.caption)
+                        .foregroundStyle(brand.danger)
+                }
+            }
+
+            MacUpdateSection()
+
+            Section("关于") {
+                LabeledContent("版本", value: Self.version)
+                LabeledContent("用户协议") {
+                    Link("查看", destination: TermsConsent.url)
+                }
+                LabeledContent("隐私政策") {
+                    Link("查看", destination: PrivacyPolicy.url)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func setOpensAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            loginError = nil
+        } catch {
+            loginError = String(localized: "无法更改登录项，请在 系统设置 > 通用 > 登录项 中调整。")
+        }
+        let actual = SMAppService.mainApp.status == .enabled
+        if actual != opensAtLogin {
+            opensAtLogin = actual
+        }
+    }
+
+    private static var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return "\(short) (\(build))"
+    }
+}
+
+/// 连接: reconnecting by itself, with the Wi-Fi rules edited in a sheet.
+private struct MacConnectionSettings: View {
+    var tunnel: TunnelController
+
+    var body: some View {
+        Form {
+            OnDemandSections(tunnel: tunnel)
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// 外观: light, dark or the system's, one pop-up button.
+private struct MacAppearanceSettings: View {
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
+
+    var body: some View {
+        Form {
+            Section("外观") {
+                Picker("外观", selection: $appearance.normalized) {
+                    ForEach(Appearance.choices) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct MacNotificationSettings: View {
+    var tunnel: TunnelController
+
+    var body: some View {
+        Form {
+            NotificationSettingsSection(tunnel: tunnel)
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// 隐私: what is stored and sent. Debug mode, which has no overview with its usage card, also has the traffic
+/// statistics here, in a sheet.
+private struct MacPrivacySettings: View {
+    var tunnel: TunnelController
+    @State private var showsStats = false
+
+    var body: some View {
+        Form {
+            PrivacySettingsSection(tunnel: tunnel)
+
+            if tunnel.appMode == .debug {
+                Section("诊断") {
+                    Button {
+                        showsStats = true
+                    } label: {
+                        MacTileLabel(title: "流量统计", systemImage: "chart.bar", color: MacTileColor.teal)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .sheet(isPresented: $showsStats) {
+            NavigationStack {
+                TrafficStatsView(tunnel: tunnel)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") {
+                                showsStats = false
+                            }
+                        }
+                    }
+            }
+            .brandSheet()
+            .frame(minWidth: 520, minHeight: 520)
+        }
+    }
+}
+
+/// 高级: how traffic is taken over, the gateway, QUIC, the command line, access for AI tools and the metrics.
+private struct MacAdvancedSettings: View {
+    var tunnel: TunnelController
+    @ObservedObject var state: MacAppState
+
+    var body: some View {
+        Form {
+            TakeoverSection(tunnel: tunnel)
+            MacGatewaySection(tunnel: tunnel)
+            BlockQuicSection(tunnel: tunnel)
+            MacCommandLineSection()
+            MacAgentAccessSection()
+            if let metrics = state.metrics {
+                MacMetricsSection(metrics: metrics)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// Opens the Settings window on a launch argument, for the CI screenshots of its tabs (debug builds only).
+struct MacSettingsLauncher: ViewModifier {
+    @Environment(\.openSettings) private var openSettings
+
+    func body(content: Content) -> some View {
+        #if DEBUG
+        content.task {
+            if MacSettingsTab.launch != nil {
+                openSettings()
+            }
+        }
+        #else
+        content
+        #endif
+    }
+}

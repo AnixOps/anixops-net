@@ -181,7 +181,7 @@ extension TunnelController {
     }
 }
 
-/// The notification switches in Settings, shared by the iOS settings form and the macOS settings page.
+/// The notification switches in Settings, shared by the iOS settings form and the macOS Settings window's 通知 tab.
 struct NotificationSettingsSection: View {
     var tunnel: TunnelController
     @State private var settings = AppNotifications.settings
