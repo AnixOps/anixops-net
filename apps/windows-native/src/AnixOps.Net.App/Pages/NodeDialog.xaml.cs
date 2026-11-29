@@ -17,6 +17,7 @@ namespace AnixOps.Net.App.Pages;
 /// </summary>
 public sealed partial class NodeDialog : ContentDialog
 {
+    private readonly DialogLife life;
     // How many pixels a module of the QR code is wide in its picture; the picture is scaled to its place.
     private const int Module = 6;
 
@@ -50,6 +51,7 @@ public sealed partial class NodeDialog : ContentDialog
         this.remove = remove;
         this.checkup = checkup;
         InitializeComponent();
+        life = new DialogLife(this);
         CloseButtonText = strings["action.close"];
         DefaultButton = ContentDialogButton.None;
         Label(NameBox, "node.name");
@@ -324,7 +326,7 @@ public sealed partial class NodeDialog : ContentDialog
     public void Close()
     {
         closingForGood = true;
-        Hide();
+        life.Hide();
     }
 
     private static void Write(TextBlock block, string? text)

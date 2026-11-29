@@ -337,6 +337,19 @@ public sealed class AppSession : IDisposable
         return process.ExitCode;
     }
 
+    /// <summary>Whether the app's process has ended.</summary>
+    public bool HasExited
+    {
+        get
+        {
+            process.Refresh();
+            return process.HasExited;
+        }
+    }
+
+    /// <summary>Asks the main window to close, as the user does with its close button.</summary>
+    public void CloseWindow() => process.CloseMainWindow();
+
     /// <summary>The directory for screenshots and other things worth keeping from a run, or null.</summary>
     public static string? KeepDirectory()
     {
