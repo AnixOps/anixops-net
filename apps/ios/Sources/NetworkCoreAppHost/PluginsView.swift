@@ -671,8 +671,8 @@ extension PluginsModel {
         var next = MitmPluginLibrary()
         let texts: [(name: String, text: String, url: String?)] = [
             (
-                String(verbatim: "Web Cleaner"),
-                String(verbatim: """
+                "Web Cleaner",
+                """
                 #!name=Web Cleaner
                 [Rewrite]
                 ^https://ads\\.example\\.com/ reject
@@ -681,29 +681,29 @@ extension PluginsModel {
                 http-response ^https://api\\.example\\.com/v1/feed script-path=https://scripts.example.com/feed.js, tag=feed
                 [MITM]
                 hostname = api.example.com, ads.example.com
-                """),
+                """,
                 "https://plugins.example.com/clean.plugin"
             ),
             (
-                String(verbatim: "Header Tidy"),
-                String(verbatim: """
+                "Header Tidy",
+                """
                 #!name=Header Tidy
                 [Rewrite]
                 ^https://news\\.example\\.org/ header-del User-Agent
                 [MITM]
                 hostname = news.example.org
-                """),
+                """,
                 nil
             ),
             (
-                String(verbatim: "Video Ad Block"),
-                String(verbatim: """
+                "Video Ad Block",
+                """
                 #!name=Video Ad Block
                 [Rewrite]
                 ^https://video\\.example\\.net/ad reject
                 [MITM]
                 hostname = video.example.net
-                """),
+                """,
                 "https://plugins.example.com/video.plugin"
             ),
         ]
