@@ -55,6 +55,17 @@ G1, G2, G9, G10), read from the source on every platform:
                       is a pop-up button), or a `.frame(maxWidth: <number>)` there (the window is fixed in width, the
                       content is never capped and centred).
 
+  U14 mac-width       a numeric `.frame(maxWidth:)` in the macOS main window (macos-structure.md X2): content is never capped and
+                      centred. Only an empty-state text block may be capped, at 520 or less, and says so with a trailing
+                      `// empty-state` comment. Checked by `check_mac_width`, which `run` does not call yet: the pages of
+                      other work in progress still cap their width (see docs/ui-ux.md); it is switched on in
+                      `check_structure` once they do not.
+  U15 mac-push        `NavigationLink` or `navigationDestination` in the macOS sources (X4): the main window never pushes
+                      a page; the sidebar selects by tag, detail lives in the inspector.
+  U16 mac-swipe       `.swipeActions` that the macOS compiler sees in apps/ios/Sources/NetworkCoreAppHost (X9): it belongs
+                      inside `#if os(iOS)` with a `.contextMenu` for the Mac. Checked by `check_mac_swipe`, which `run`
+                      does not call yet: MeshViews.swift still has one.
+
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
 (Windows and Linux native). Placeholders (%@, %1$s, {name}) are removed before the words are matched.
@@ -919,6 +930,64 @@ def check_mac_settings(texts: dict[str, str]) -> list[str]:
     return found
 
 
+MAC_CAP = re.compile(r"\.frame\(\s*maxWidth\s*:\s*(\d+(?:\.\d+)?)")
+EMPTY_STATE_MAX = 520
+
+
+def check_mac_width(texts: dict[str, str]) -> list[str]:
+    """U14: no numeric `.frame(maxWidth:)` in the macOS sources, except an empty-state text block of at most 520 whose
+    line ends in `// empty-state`. `texts` is every Swift source by path."""
+    found = []
+    for path, text in texts.items():
+        if not path.startswith(MAC_SOURCES):
+            continue
+        lines = text.splitlines()
+        for m in MAC_CAP.finditer(mask_swift(text)):
+            number = line_of(text, m.start())
+            line = lines[number - 1]
+            if float(m.group(1)) <= EMPTY_STATE_MAX and re.search(r"//\s*empty-state\s*$", line):
+                continue
+            found.append(f"{path}:{number}: U14 mac-width: a numeric `.frame(maxWidth:)` cap; content fills the window "
+                         f"(X2). An empty-state text block of {EMPTY_STATE_MAX} or less is marked `// empty-state`\n"
+                         f"    {line.strip()[:160]}")
+    return found
+
+
+PUSH = re.compile(r"(?<![\w.])NavigationLink\s*[({]|\.navigationDestination\s*\(")
+
+
+def check_mac_push(texts: dict[str, str]) -> list[str]:
+    """U15: no `NavigationLink` and no `navigationDestination` in the macOS sources (the sidebar selects by tag)."""
+    found = []
+    for path, text in texts.items():
+        if not path.startswith(MAC_SOURCES):
+            continue
+        lines = text.splitlines()
+        for m in PUSH.finditer(mask_swift(text)):
+            number = line_of(text, m.start())
+            found.append(f"{path}:{number}: U15 mac-push: the main window never pushes a page; select in the sidebar "
+                         f"and show the detail in the inspector (X4)\n    {lines[number - 1].strip()[:160]}")
+    return found
+
+
+SWIPE = re.compile(r"\.swipeActions\b")
+APP_HOST = "apps/ios/Sources/NetworkCoreAppHost/"
+
+
+def check_mac_swipe(texts: dict[str, str]) -> list[str]:
+    """U16: `.swipeActions` only where the macOS compiler does not see it (`#if os(iOS)`, `#if !os(macOS)`)."""
+    found = []
+    for path, text in texts.items():
+        if not path.startswith(APP_HOST):
+            continue
+        lines = text.splitlines()
+        for m in SWIPE.finditer(macos_view(mask_swift(text))):
+            number = line_of(text, m.start())
+            found.append(f"{path}:{number}: U16 mac-swipe: `.swipeActions` is compiled for macOS; wrap it in "
+                         f"`#if os(iOS)` and give the Mac a `.contextMenu` (X9)\n    {lines[number - 1].strip()[:160]}")
+    return found
+
+
 def tracked(root: Path) -> list[str]:
     out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], check=True, capture_output=True).stdout
     return [p for p in out.decode("utf-8").split("\0") if p]
@@ -965,6 +1034,7 @@ def check_structure(root: Path, files: list[str]) -> list[str]:
     for path, text in texts.items():
         findings.extend(check_toggles(path, text, path in mac))
     findings.extend(check_mac_settings(texts))
+    findings.extend(check_mac_push(texts))
     return findings
 
 
@@ -1268,6 +1338,34 @@ def self_test() -> int:
             failed += 1
             print(f"self-test: U13 {list(texts.values())[-1][:60]!r} gave {got or 'no finding'}, "
                   f"expected {'a finding' if expect else 'none'}")
+    app_file = MAC_SOURCES + "MacProxies.swift"
+    host_file = APP_HOST + "Rows.swift"
+    mac_cases = [
+        (check_mac_width, {app_file: "Form { }\n.frame(maxWidth: 720)"}, True),
+        (check_mac_width, {app_file: "Form { }\n.frame(maxWidth: .infinity)"}, False),
+        (check_mac_width, {app_file: "Text(\"a\")\n.frame(maxWidth: 520) // empty-state"}, False),
+        (check_mac_width, {app_file: "Text(\"a\")\n.frame(maxWidth: 521) // empty-state"}, True),
+        (check_mac_width, {app_file: "Text(\"a\")\n.frame(maxWidth: 480)"}, True),
+        (check_mac_width, {app_file: "// .frame(maxWidth: 720) was here"}, False),
+        (check_mac_width, {host_file: "Form { }\n.frame(maxWidth: 720)"}, False),
+        (check_mac_push, {app_file: "NavigationLink { A() } label: { Text(\"a\") }"}, True),
+        (check_mac_push, {app_file: "NavigationLink(\"a\") { A() }"}, True),
+        (check_mac_push, {app_file: "Page()\n.navigationDestination(for: Int.self) { _ in }"}, True),
+        (check_mac_push, {app_file: "// NavigationLink { } is not used here\nlet s = \"NavigationLink(\""}, False),
+        (check_mac_push, {host_file: "NavigationLink { A() } label: { }"}, False),
+        (check_mac_swipe, {host_file: "Row()\n.swipeActions { Button(\"a\") { } }"}, True),
+        (check_mac_swipe, {host_file: "Row()\n#if os(iOS)\n.swipeActions { Button(\"a\") { } }\n#endif"}, False),
+        (check_mac_swipe, {host_file: "Row()\n#if !os(macOS)\n.swipeActions { }\n#endif"}, False),
+        (check_mac_swipe, {host_file: "Row()\n#if os(macOS)\n.contextMenu { }\n#else\n.swipeActions { }\n#endif"}, False),
+        (check_mac_swipe, {host_file: "Row()\n#if os(macOS)\n.swipeActions { }\n#endif"}, True),
+        (check_mac_swipe, {app_file: "Row()\n.swipeActions { }"}, False),
+    ]
+    for check, texts, expect in mac_cases:
+        got = check(texts)
+        if bool(got) != expect:
+            failed += 1
+            print(f"self-test: {check.__name__} {list(texts.values())[0][:60]!r} gave {got or 'no finding'}, "
+                  f"expected {'a finding' if expect else 'none'}")
     conditions = [("os(macOS)", True), ("os(iOS)", False), ("!os(macOS)", False), ("os(iOS) || os(macOS)", True),
                   ("canImport(UIKit)", False), ("canImport(AppKit)", True), ("DEBUG", True), ("DEBUG && os(iOS)", False),
                   ("compiler(>=6.2)", True), ("targetEnvironment(simulator)", True)]
@@ -1276,7 +1374,7 @@ def self_test() -> int:
             failed += 1
             print(f"self-test: #if {condition} gave {not expected}, expected {expected}")
     total = (len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
-             + len(toggles) + len(conditions) + len(settings_cases))
+             + len(toggles) + len(conditions) + len(settings_cases) + len(mac_cases))
     print(f"ui_lint self-test: {total - failed}/{total} passed")
     return 1 if failed else 0
 
