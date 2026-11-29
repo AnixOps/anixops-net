@@ -135,7 +135,13 @@ struct MacRootView: View {
         case .extensions:
             MacExtensionsPage(tunnel: tunnel)
         case .activity:
-            MacActivityPage(tunnel: tunnel)
+            if tunnel.appMode == .debug {
+                MacActivityPage(tunnel: tunnel)
+            } else {
+                MacActivityDashboardPage(tunnel: tunnel, state: state)
+            }
+        case .requests:
+            MacRequestsPage(tunnel: tunnel, state: state)
         case .exit:
             MacExitPage(tunnel: tunnel, state: state)
         case .settings:

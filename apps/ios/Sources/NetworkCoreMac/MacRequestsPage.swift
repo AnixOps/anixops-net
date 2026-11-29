@@ -1,0 +1,542 @@
+import AppKit
+import NetworkCoreBridge
+import SwiftUI
+
+extension RuntimeControl.Connection {
+    /// Upload and download together, the key of the bytes column.
+    var totalBytes: UInt64 {
+        upload &+ download
+    }
+
+    /// How long the connection lasted or has lasted, the key of the duration column.
+    var elapsed: TimeInterval {
+        duration()
+    }
+}
+
+/// 请求: what exactly happened to each connection (AnixOps Design `guidelines/live-data.md` L15-L25). A compact page
+/// of three panes: the sources, the connections with their timeline, and the inspector of the selected one.
+/// Sources are sites; the engine reports no application per connection, so there is no application grouping and no
+/// source column, and no LAN devices.
+struct MacRequestsPage: View {
+    var tunnel: TunnelController
+    @ObservedObject var state: MacAppState
+    @Environment(\.brand) private var brand
+    @State private var list = RuntimeControl.Connections()
+    @State private var loaded = false
+    @State private var paused = false
+    @State private var query = RequestQuery()
+    @State private var selection: UInt64?
+    @State private var selected: RuntimeControl.Connection?
+    @State private var showsInspector = true
+    @State private var sortOrder = [KeyPathComparator(\RuntimeControl.Connection.startedAt, order: .reverse)]
+
+    private var everything: [RuntimeControl.Connection] {
+        list.active + list.closed
+    }
+
+    private var rows: [RuntimeControl.Connection] {
+        everything.filter(query.matches).sorted(using: sortOrder)
+    }
+
+    private var inspected: RuntimeControl.Connection? {
+        guard let selection else {
+            return nil
+        }
+        return everything.first { $0.id == selection } ?? (selected?.id == selection ? selected : nil)
+    }
+
+    private var commands: RequestListCommands {
+        RequestListCommands(
+            paused: paused,
+            showsDetails: showsInspector,
+            togglePause: { paused.toggle() },
+            toggleDetails: { showsInspector.toggle() }
+        )
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            MacRequestSources(connections: everything, query: $query)
+                .frame(width: 200)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("requests.sourceColumn")
+            Divider()
+            VStack(spacing: 0) {
+                filterBar
+                Divider()
+                table
+                Divider()
+                footer
+            }
+        }
+        .background(brand.bg)
+        .inspector(isPresented: $showsInspector) {
+            inspector
+                .inspectorColumnWidth(min: 300, ideal: 360, max: 560)
+        }
+        .toolbar {
+            ToolbarItemGroup {
+                Button {
+                    showsInspector.toggle()
+                } label: {
+                    Image(systemName: "sidebar.trailing")
+                }
+                .help(showsInspector ? "隐藏详情" : "显示详情")
+                .accessibilityLabel(showsInspector ? "隐藏详情" : "显示详情")
+                Button {
+                    paused.toggle()
+                } label: {
+                    Image(systemName: paused ? "play.fill" : "pause.fill")
+                }
+                .help(paused ? "继续记录" : "暂停记录")
+                .accessibilityLabel(paused ? "继续记录" : "暂停记录")
+            }
+        }
+        .focusedSceneValue(\.requestListCommands, commands)
+        .onAppear(perform: takeSeed)
+        .onChange(of: state.requestSeed) { _, _ in
+            takeSeed()
+        }
+        .onChange(of: selection) { _, id in
+            selected = everything.first { $0.id == id }
+        }
+        .task(id: tunnel.connection) {
+            while !Task.isCancelled {
+                if !paused {
+                    await load()
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    // MARK: Filter field and state (L16)
+
+    private var filterBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "line.3.horizontal.decrease")
+                    .foregroundStyle(brand.text2)
+                    .accessibilityHidden(true)
+                ForEach(query.tokens) { token in
+                    tokenChip(token)
+                }
+                TextField("搜索主机、规则或节点", text: $query.text)
+                    .textFieldStyle(.plain)
+                    .onSubmit {
+                        query.commitText(aliases: LiveText.kindAliases)
+                    }
+                if !query.text.isEmpty {
+                    Button {
+                        query.text = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(brand.text2)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清除搜索")
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(minHeight: 28)
+            .background(brand.raised, in: RoundedRectangle(cornerRadius: BrandRadius.control, style: .continuous))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("requests.filterField")
+            Picker("状态", selection: $query.state) {
+                ForEach(RequestStateFilter.allCases) { option in
+                    Text(verbatim: LiveText.state(option)).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("requests.scope")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private func tokenChip(_ token: RequestToken) -> some View {
+        HStack(spacing: 4) {
+            Text(verbatim: LiveText.tokenLabel(token))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(brand.text)
+                .lineLimit(1)
+            Button {
+                query.remove(token)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(brand.text2)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("移除筛选")
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(brand.surface, in: Capsule())
+        .overlay(Capsule().strokeBorder(brand.border))
+    }
+
+    // MARK: Table (L17-L19)
+
+    private var table: some View {
+        let shown = rows
+        let now = Date()
+        let timeline = RequestTimeline(rows: shown, now: now)
+        return Table(shown, selection: $selection, sortOrder: $sortOrder) {
+            TableColumn("") { connection in
+                Rectangle()
+                    .fill(brand.liveColor(connection.status))
+                    .frame(width: 3)
+                    .frame(maxHeight: .infinity)
+                    .accessibilityLabel(Text(verbatim: LiveText.status(connection.status)))
+                    .accessibilityIdentifier("requests.row.stripe")
+            }
+            .width(8)
+            TableColumn("时间", value: \.startedAt) { connection in
+                Text(connection.startedAt, format: .dateTime.hour().minute().second())
+                    .monospacedDigit()
+                    .foregroundStyle(brand.text2)
+            }
+            .width(min: 64, ideal: 72, max: 96)
+            TableColumn("主机", value: \.hostName) { connection in
+                Text(verbatim: connection.hostName)
+                    .foregroundStyle(brand.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(connection.target)
+                    .accessibilityIdentifier("row-request-\(connection.id)")
+            }
+            .width(min: 180, ideal: 260)
+            TableColumn("规则", value: \.rule) { connection in
+                Text(verbatim: connection.rule)
+                    .foregroundStyle(brand.text2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(connection.rule)
+            }
+            .width(min: 100, ideal: 180)
+            TableColumn("策略") { connection in
+                RouteChip(route: connection.route, node: LiveText.node(of: connection))
+            }
+            .width(min: 90, ideal: 150)
+            TableColumn("流量", value: \.totalBytes) { connection in
+                Text(verbatim: TrafficFormat.bytes(connection.totalBytes))
+                    .monospacedDigit()
+                    .foregroundStyle(brand.text)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 70, ideal: 84, max: 110)
+            TableColumn("时长", value: \.elapsed) { connection in
+                Text(verbatim: LiveText.duration(connection.duration(now: now)))
+                    .monospacedDigit()
+                    .foregroundStyle(brand.text2)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 56, ideal: 68, max: 96)
+            TableColumn("时间线") { connection in
+                RequestTimelineBar(connection: connection, timeline: timeline, now: now)
+            }
+            .width(min: 120, ideal: 200)
+        }
+        .contextMenu(forSelectionType: UInt64.self) { ids in
+            if let id = ids.first, let connection = everything.first(where: { $0.id == id }) {
+                Button("复制为规则") {
+                    Pasteboard.copy(RuleSuggestion.line(for: connection))
+                }
+                Divider()
+                Button("只看这个站点") {
+                    query.add(RequestToken(.site, connection.hostName))
+                }
+                Button("只看这个策略") {
+                    query.add(RequestToken(.policy, RequestToken.policyKey(connection)))
+                }
+                Button("只看这条规则") {
+                    query.add(RequestToken(.rule, connection.rule))
+                }
+            }
+        }
+        .overlay {
+            if shown.isEmpty {
+                Text(emptyText)
+                    .font(.subheadline)
+                    .foregroundStyle(brand.text2)
+            }
+        }
+        .accessibilityIdentifier("requests.table")
+    }
+
+    private var emptyText: LocalizedStringKey {
+        if tunnel.connection != .connected, tunnel.lastConnections == nil {
+            return "连接后显示经过隧道的每个连接。"
+        }
+        if !query.isEmpty {
+            return "没有匹配的连接"
+        }
+        return loaded ? "暂无连接" : "正在读取…"
+    }
+
+    // MARK: Footer (L20)
+
+    private var footer: some View {
+        let totals = RequestTotals(shown: rows, of: everything.count)
+        return HStack(spacing: 12) {
+            Text("显示 \(totals.total) 条中的 \(totals.shown) 条 · 活跃 \(totals.active) · 合计 ▲ \(TrafficFormat.bytes(totals.upload)) ▼ \(TrafficFormat.bytes(totals.download))")
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(brand.text2)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if paused {
+                Text("已暂停记录")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(brand.liveChanged)
+            }
+            Button(paused ? "继续记录" : "暂停记录") {
+                paused.toggle()
+            }
+            .buttonStyle(.link)
+            .font(.footnote)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("requests.footer")
+    }
+
+    // MARK: Inspector (L22-L25)
+
+    @ViewBuilder
+    private var inspector: some View {
+        if let connection = inspected {
+            MacRequestInspector(tunnel: tunnel, connection: connection)
+                .id(connection.id)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("requests.inspector")
+        } else {
+            ContentUnavailableView {
+                Label("选择一条请求", systemImage: "cursorarrow.click.2")
+            } description: {
+                Text("在列表里选一条，这里显示它的路由判定和流量。")
+            }
+        }
+    }
+
+    // MARK: Data
+
+    private func takeSeed() {
+        guard let seed = state.requestSeed else {
+            return
+        }
+        query = seed
+        state.requestSeed = nil
+    }
+
+    private func load() async {
+        #if DEBUG
+        if TunnelController.isDemo {
+            list = tunnel.lastConnections ?? list
+            loaded = true
+            return
+        }
+        #endif
+        guard let data = await tunnel.control(.connections), let next = RuntimeControl.decodeConnections(data) else {
+            if tunnel.connection != .connected, tunnel.viewedCapture == nil {
+                // Keep showing what went through the tunnel before it stopped.
+                list = tunnel.lastConnections ?? RuntimeControl.Connections()
+                loaded = tunnel.lastConnections != nil
+            }
+            return
+        }
+        list = next
+        loaded = true
+        if tunnel.viewedCapture == nil {
+            tunnel.remember(next)
+        }
+    }
+}
+
+/// The timeline column (L18): each connection as a bar between its start and its end on the time range of the visible
+/// rows. An active connection reaches the right edge at full opacity, an ended one is drawn at 60%, a failed one in
+/// the failure colour. It shows overlap and long-lived connections; it carries no labels.
+private struct RequestTimelineBar: View {
+    let connection: RuntimeControl.Connection
+    let timeline: RequestTimeline
+    let now: Date
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        let bar = timeline.bar(for: connection, now: now)
+        let failed = connection.status == .failed || connection.status == .rejected
+        let paint = failed ? brand.liveRejected : brand.liveColor(connection.route)
+        GeometryReader { proxy in
+            Capsule()
+                .fill(paint)
+                .frame(width: max(2, proxy.size.width * (bar.upper - bar.lower)), height: 6)
+                .offset(x: proxy.size.width * bar.lower, y: (proxy.size.height - 6) / 2)
+                .opacity(connection.isActive ? 1 : 0.6)
+        }
+        .frame(height: 14)
+        .accessibilityLabel(Text(verbatim: LiveText.status(connection.status)))
+        .accessibilityIdentifier("requests.row.timeline")
+    }
+}
+
+/// The source column (L15): the sites with their connection counts. Choosing one adds a filter token and keeps the
+/// search; choosing it again removes the token.
+private struct MacRequestSources: View {
+    let connections: [RuntimeControl.Connection]
+    @Binding var query: RequestQuery
+    @Environment(\.brand) private var brand
+
+    private var sites: [HostTraffic] {
+        Array(HostTraffic.summarize(connections).sorted {
+            $0.connections == $1.connections ? $0.host < $1.host : $0.connections > $1.connections
+        }.prefix(200))
+    }
+
+    private var chosen: Set<String> {
+        Set(query.tokens.filter { $0.kind == .site }.map(\.value))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("站点")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(brand.text2)
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    row(id: "all", title: Text("全部"), count: connections.count, isChosen: chosen.isEmpty) {
+                        query.tokens.removeAll { $0.kind == .site }
+                    }
+                    ForEach(sites) { site in
+                        row(id: site.host, title: Text(verbatim: site.host), count: site.connections, isChosen: chosen.contains(site.host)) {
+                            let token = RequestToken(.site, site.host)
+                            if chosen.contains(site.host) {
+                                query.remove(token)
+                            } else {
+                                query.add(token)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(id: String, title: Text, count: Int, isChosen: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                title
+                    .font(.subheadline)
+                    .foregroundStyle(brand.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text(verbatim: String(count))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(brand.text2)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 26)
+            .background(isChosen ? brand.soft : Color.clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .accessibilityIdentifier("row-source-\(id)")
+    }
+}
+
+/// The inspector pane (L22): host, chips, the route decision, throughput, addresses, then the actions. Copy as rule
+/// is a secondary action; disconnect is in the menu and asks first. There is no primary action here.
+private struct MacRequestInspector: View {
+    var tunnel: TunnelController
+    let connection: RuntimeControl.Connection
+    @Environment(\.brand) private var brand
+    @State private var copied = false
+    @State private var confirmingDisconnect = false
+
+    private var canDisconnect: Bool {
+        connection.isActive && tunnel.connection == .connected && tunnel.viewedCapture == nil
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: connection.hostName)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(brand.text)
+                        .textSelection(.enabled)
+                        .lineLimit(2)
+                    Spacer(minLength: 8)
+                    Button {
+                        Pasteboard.copy(RuleSuggestion.line(for: connection))
+                        copied = true
+                    } label: {
+                        Text(copied ? "已复制" : "复制为规则")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("inspector.copyAsRule")
+                    Menu {
+                        Button(role: .destructive) {
+                            confirmingDisconnect = true
+                        } label: {
+                            Text("断开连接")
+                        }
+                        .disabled(!canDisconnect)
+                        .accessibilityIdentifier("inspector.disconnect")
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("更多")
+                    .accessibilityLabel("更多")
+                }
+                InspectorChips(connection: connection)
+                section("路由判定", id: "route") {
+                    RouteDecisionSection(tunnel: tunnel, connection: connection)
+                }
+                section("流量", id: "throughput") {
+                    InspectorThroughput(connection: connection)
+                }
+                section("地址", id: "addresses") {
+                    InspectorAddresses(connection: connection)
+                }
+            }
+            .padding(16)
+        }
+        .confirmationDialog(
+            "断开 \(connection.hostName) 的连接？",
+            isPresented: $confirmingDisconnect,
+            titleVisibility: .visible
+        ) {
+            Button("断开", role: .destructive) {
+                Task {
+                    _ = await tunnel.control(.closeConnection(connection.id))
+                }
+            }
+        }
+    }
+
+    private func section<Content: View>(
+        _ title: LocalizedStringKey,
+        id: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(brand.text2)
+            content()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("section-inspector-\(id)")
+    }
+}

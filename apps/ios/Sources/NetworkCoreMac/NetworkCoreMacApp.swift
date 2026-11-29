@@ -96,6 +96,8 @@ final class MacAppState: ObservableObject {
     /// The command palette (⌘K) lies over the main window; the shortcut list (⌘/) is a sheet of it.
     @Published var showsPalette = false
     @Published var showsShortcuts = false
+    /// A value tapped on the activity page: the request page opens filtered to it, and takes it once.
+    @Published var requestSeed: RequestQuery?
     /// The one dashboard sampler every window shows (the overview page and the dashboard window).
     let dashboard = DashboardModel()
 
@@ -195,6 +197,9 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
     case rules
     case extensions
     case activity
+    /// 请求 (live-data.md L16-L25): the connection list with its inspector; in debug mode the capture list is
+    /// `.activity`.
+    case requests
     /// Debug mode's exit (plan G2): direct or through a node, with the subscriptions, nodes and rules.
     case exit
     case settings
@@ -207,7 +212,7 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
         if mode == .debug {
             return [.activity, .extensions, .exit, .settings]
         }
-        return [.home, .proxies] + (meshShown ? [.mesh] : []) + [.rules, .extensions, .activity, .settings]
+        return [.home, .proxies] + (meshShown ? [.mesh] : []) + [.rules, .extensions, .activity, .requests, .settings]
     }
 
     /// Whether the sidebar has 组网: on an engine that runs mesh networks, and in the demo of debug builds (CI
@@ -251,6 +256,8 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
             return "扩展"
         case .activity:
             return "活动"
+        case .requests:
+            return "请求"
         case .exit:
             return "出口"
         case .settings:
@@ -272,6 +279,8 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
             return "puzzlepiece.extension.fill"
         case .activity:
             return "waveform.path.ecg"
+        case .requests:
+            return "list.bullet.rectangle"
         case .exit:
             return "globe"
         case .settings:
@@ -294,6 +303,8 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
             return MacTileColor.purple
         case .activity:
             return MacTileColor.pink
+        case .requests:
+            return MacTileColor.teal
         case .exit:
             return MacTileColor.sky
         case .settings:

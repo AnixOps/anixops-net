@@ -46,6 +46,8 @@ extension MacSection {
             return String(localized: "扩展")
         case .activity:
             return String(localized: "活动")
+        case .requests:
+            return String(localized: "请求")
         case .exit:
             return String(localized: "出口")
         case .settings:
