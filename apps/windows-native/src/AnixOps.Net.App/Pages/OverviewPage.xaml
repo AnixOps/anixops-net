@@ -177,7 +177,7 @@
                                 AutomationProperties.AutomationId="Overview.OpenConnections"
                                 Click="OnOpenConnections">
                                 <FontIcon
-                                    FontSize="14"
+                                    FontSize="{StaticResource BrandTypeBodySize}"
                                     Glyph="&#xE76C;"
                                     MirroredWhenRightToLeft="True" />
                             </Button>

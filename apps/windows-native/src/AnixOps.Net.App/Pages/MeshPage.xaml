@@ -97,7 +97,7 @@
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
         <Style x:Key="MeshNumber" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="FontFamily" Value="{StaticResource BrandMonoFontFamily}" />
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
         <Style x:Key="MeshCaption" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock">
@@ -305,7 +305,7 @@
                                     AutomationProperties.AutomationId="Mesh.CopyDomain"
                                     Click="OnCopyDomain"
                                     Style="{StaticResource MeshIconButton}">
-                                    <FontIcon FontSize="14" Glyph="&#xE8C8;" />
+                                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE8C8;" />
                                 </Button>
                             </StackPanel>
 
@@ -333,7 +333,7 @@
                                     AutomationProperties.AutomationId="Mesh.CopyAddress"
                                     Click="OnCopyAddress"
                                     Style="{StaticResource MeshIconButton}">
-                                    <FontIcon FontSize="14" Glyph="&#xE8C8;" />
+                                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE8C8;" />
                                 </Button>
                             </StackPanel>
 

@@ -5,6 +5,7 @@ package io.anixops.net.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -174,4 +175,6 @@ object BrandType {
     val callout = TextStyle(fontSize = 13.sp, lineHeight = 17.9.sp, fontWeight = FontWeight.Normal)
     val caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
     val micro = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+    /** The monospace family for addresses, keys and other identifiers: the one place a family is named. */
+    val mono = FontFamily.Monospace
 }

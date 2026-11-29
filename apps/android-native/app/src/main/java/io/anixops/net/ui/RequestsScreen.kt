@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +50,7 @@ import io.anixops.net.core.ConnectionSnapshot
 import io.anixops.net.core.FilterError
 import io.anixops.net.core.RequestRow
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 import java.util.Locale
 
@@ -475,7 +475,7 @@ private fun RequestLine(row: RequestRow, first: Boolean, last: Boolean, onOpen: 
                     if (row.status == null && row.note == "answered_locally") stringResource(R.string.request_local_short) else statusText(row),
                     style = MaterialTheme.typography.labelLarge,
                     // Codes line up in a fixed-width face; the word for a local answer reads better in the text face.
-                    fontFamily = if (row.status != null) FontFamily.Monospace else null,
+                    fontFamily = if (row.status != null) BrandType.mono else null,
                     color = toneColor(row.tone),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

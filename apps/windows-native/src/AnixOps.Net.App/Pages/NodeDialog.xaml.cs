@@ -65,7 +65,9 @@ public sealed partial class NodeDialog : ContentDialog
         ConfirmButton.Content = strings["subscriptions.remove"];
         CancelButton.Content = strings["action.cancel"];
         CheckupHeading.Text = strings["node.checkup"];
-        ThroughputBox.Content = strings["checkup.throughput"];
+        ThroughputBox.Header = strings["checkup.throughput"];
+        ThroughputBox.OnContent = string.Empty;
+        ThroughputBox.OffContent = string.Empty;
         AutomationProperties.SetName(CheckupRing, strings["checkup.running"]);
         ShowCheckup(running: false, sections: null, problem: null);
     }
@@ -84,7 +86,7 @@ public sealed partial class NodeDialog : ContentDialog
         drawnProblem = problem;
         checking = running;
         checkedOnce |= sections is not null || problem is not null;
-        CheckupNote.Text = Checkup.Note(strings, ThroughputBox.IsChecked == true);
+        CheckupNote.Text = Checkup.Note(strings, ThroughputBox.IsOn);
         ThroughputBox.IsEnabled = !running;
         CheckupButton.IsEnabled = !running;
         CheckupButton.Content = strings[running ? "checkup.running" : checkedOnce ? "checkup.again" : "checkup.start"];
@@ -133,13 +135,13 @@ public sealed partial class NodeDialog : ContentDialog
     }
 
     private void OnThroughput(object sender, RoutedEventArgs e) =>
-        CheckupNote.Text = Checkup.Note(strings, ThroughputBox.IsChecked == true);
+        CheckupNote.Text = Checkup.Note(strings, ThroughputBox.IsOn);
 
     private void OnCheckup(object sender, RoutedEventArgs e)
     {
         if (!checking)
         {
-            checkup(ThroughputBox.IsChecked == true);
+            checkup(ThroughputBox.IsOn);
         }
     }
 

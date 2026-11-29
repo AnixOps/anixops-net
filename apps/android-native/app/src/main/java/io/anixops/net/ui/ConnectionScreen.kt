@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import io.anixops.net.R
 import io.anixops.net.core.CaptureChunk
@@ -34,6 +33,7 @@ import io.anixops.net.core.CaptureExchange
 import io.anixops.net.core.DecryptHost
 import io.anixops.net.core.MappingText
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 import java.text.DateFormat
 import java.util.Date
@@ -216,7 +216,7 @@ private fun BytesBox(bytes: ByteArray) {
             Text(
                 shown.ifEmpty { " " },
                 style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = BrandType.mono,
                 softWrap = !hex,
                 modifier = if (hex) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
             )
