@@ -195,13 +195,14 @@ private fun TrafficSection(traffic: Traffic?) {
                 modifier = Modifier.padding(BrandSpacing.md),
             )
         } else {
-            Row(modifier = Modifier.padding(BrandSpacing.md)) {
+            Row(modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md)) {
                 TrafficFigure(stringResource(R.string.home_upload), traffic.uploadRate, traffic.uploadTotal, Modifier.weight(1f))
                 TrafficFigure(
                     stringResource(R.string.home_download),
                     traffic.downloadRate,
                     traffic.downloadTotal,
                     Modifier.weight(1f),
+                    end = true,
                 )
             }
         }
@@ -209,8 +210,12 @@ private fun TrafficSection(traffic: Traffic?) {
 }
 
 @Composable
-private fun TrafficFigure(label: String, rate: Long, total: Long, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+private fun TrafficFigure(label: String, rate: Long, total: Long, modifier: Modifier = Modifier, end: Boolean = false) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
+        horizontalAlignment = if (end) Alignment.End else Alignment.Start,
+    ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = LocalBrandPalette.current.text2)
         Text(formatRate(rate), style = MaterialTheme.typography.titleLarge)
         Text(
@@ -276,6 +281,7 @@ private fun ConnectionsSection(connections: List<ConnectionSnapshot>, actions: H
 private fun ConnectionRow(connection: ConnectionSnapshot, onClose: () -> Unit) {
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
             .padding(start = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),

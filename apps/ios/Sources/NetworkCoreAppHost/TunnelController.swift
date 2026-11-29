@@ -3532,7 +3532,7 @@ extension TunnelController {
         mode = .global
         connection = .connected
         vpnConnection = .connected
-        connectedSince = Date().addingTimeInterval(-4521)
+        connectedSince = Self.demoClock.addingTimeInterval(-4521)
         lastConnections = Self.demoConnections()
         runtimeStatus = Self.demoRuntimeStatus
         diagnostics = Self.demoDiagnostics()
@@ -3554,7 +3554,7 @@ extension TunnelController {
 
     /// The extension's diagnostics for the demo: the status above, memory and a few log lines.
     static func demoDiagnostics() -> TunnelDiagnostics {
-        let now = Date()
+        let now = demoClock
         let lines = [
             (4521.0, "startTunnel"),
             (4520.0, "mode global"),
@@ -3696,7 +3696,7 @@ extension TunnelController {
             ("api.github.com", 443, "tcp", "DOMAIN-SUFFIX,github.com", "日本 01", 640_000, true),
             ("time.apple.com", 123, "udp", "FINAL", "DIRECT", 96, true),
         ]
-        let now = Int(Date().timeIntervalSince1970 * 1000)
+        let now = Int(demoClock.timeIntervalSince1970 * 1000)
         let list = rows.enumerated().map { index, row -> [String: Any] in
             var entry: [String: Any] = [
                 "id": index + 1,

@@ -314,6 +314,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
 | Windows 原生 | 接入中 | |
 | Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
+| Android（几何） | `android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 
 桌面端的密度检查（`audit.cjs` 的 `density`，对应 AnixOps Design 的 N25–N27）直接读页面结构：带 `data-settings-first-screen` 的设置首屏不超过 8 个分组、16 行，
 高度不超过两个参考窗口（2 × 760 px，不是当前截图的视口，因为截图有窄窗口、笔记本等不同尺寸）；带 `data-user-list`（`folded` / `expanded` / `short`）的用户自添加列表，
@@ -351,7 +352,13 @@ G2、G10 由第一层的 `ui_lint.py`（U10、U11）检查，G1、G9 的静态�
 | 平台 | 状态 |
 |---|---|
 | Linux 原生 | 已接入：`linux-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由 `apps/linux-native/src/layout_dump.rs` 写出 |
-| Android、Windows 原生、macOS、iOS | 依次接入，共用同一个检查器 |
+| Android | 已接入：`android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由截图测试里的 `LayoutDump.kt` 从 Compose 语义树（未合并）写到 `app/build/layout-dumps/`（不进已提交的截图目录）；每张截图先在测试自己的 Activity 里组合一次写布局，再由 Roborazzi 录图，图的大小必须等于组合根的大小；检查器读已提交的 PNG 和布局，对不上由 `dump-calibration` 拦下 |
+| Windows 原生、macOS、iOS | 依次接入，共用同一个检查器 |
+
+Android 的布局靠界面代码里的测试标签（`Components.kt`）：`section` 是圆角卡片本身（不含标题），`row` / `row-item` 是卡片里的一行，`separator` 是 `RowDivider`，
+`switch`、`radio` 是控件本身（不是切换它的整行），`icon` 是行内图标；没有标签的节点按语义角色（Switch、Checkbox、RadioButton、Button、Image）或有文字就是 `text`。
+文字节点写字号和两个基线：`baselinePx` 是末行的（文字块底边），`firstBaselinePx` 是首行的，G8 比较首行，因为折行的值与键在首行对齐。
+被图边或滚动区域截断的节点不写（只有整个在图上的才能测）。懒加载列表里每项各画一块卡片（请求、节点列表）的页面没有整张卡片可标，只测其中的行。
 
 失败时的处理：看报告里的 `measured` 和 `tolerance`，改界面而不是改检查。G3 加边距；G4 把分组放进圆角卡片；G5、G7 统一内边距和分隔线的起点；
 G6、G9 让内容在行内垂直居中（文字块和图标取同一个中心）；G8 键值行用同一字号、同一基线；G1 把立即生效的设置换成原生开关；G11 去掉多余的徽标，

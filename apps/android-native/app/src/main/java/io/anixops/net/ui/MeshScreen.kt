@@ -327,6 +327,7 @@ private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions
     Section(null) {
         Row(
             modifier = Modifier
+                .testTag(ROW_ITEM_TAG)
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
@@ -345,6 +346,7 @@ private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions
             RowDivider()
             Row(
                 modifier = Modifier
+                    .testTag(ROW_ITEM_TAG)
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
@@ -401,20 +403,27 @@ private fun RegionRows(panel: MeshRegionPanel, busy: Boolean, actions: MeshActio
     }
     val canRequest = panel.canRequest && !pending
     if (text == null && !canRequest && !panel.canWithdraw) return
-    Column(
+    // The text and, at the row's end, its buttons: a row is one line of content with its controls, not a block with
+    // the buttons under it (alignment.md G6, G7).
+    Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
-            .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
+            .heightIn(min = RowMinHeight)
+            .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {
-        text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2) }
-        if (rejected) {
-            request?.rejectReason?.takeIf { it.isNotEmpty() }?.let {
-                Text(stringResource(R.string.mesh_region_reject_reason, it), style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+            text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2) }
+            if (rejected) {
+                request?.rejectReason?.takeIf { it.isNotEmpty() }?.let {
+                    Text(stringResource(R.string.mesh_region_reject_reason, it), style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
+                }
             }
         }
         if (canRequest || panel.canWithdraw) {
-            Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+            Column(horizontalAlignment = Alignment.End) {
                 if (canRequest) {
                     TextButton(onClick = { openRegion(true) }, enabled = !busy) { Text(stringResource(R.string.mesh_region_request)) }
                 }
@@ -581,6 +590,7 @@ private fun SummaryRow(name: String, summary: MeshRegionSummary) {
     ).joinToString(" · ")
     Column(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
@@ -613,6 +623,7 @@ private fun SummarySubnetLine(subnet: MeshSubnetRow) {
     val palette = LocalBrandPalette.current
     Row(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -649,6 +660,7 @@ private fun MemberRow(page: MeshPage, row: MeshMemberRow, expanded: Boolean, tog
     var all by remember(row.id) { mutableStateOf(false) }
     Column(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .clickable(onClick = toggle)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
@@ -781,6 +793,7 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
     val expandable = row.kind == "host_group" && row.vms.isNotEmpty()
     Column(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .then(if (expandable) Modifier.clickable { open = !open } else Modifier)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
@@ -862,27 +875,22 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
 @Composable
 private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPath: () -> Unit) {
     val paths = page.paths
-    Section(stringResource(R.string.mesh_default_routing)) {
-        Column(Modifier.padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm)) {
-            Text(stringResource(R.string.mesh_policy), style = MaterialTheme.typography.bodyLarge)
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = BrandSpacing.xs),
-            ) {
-                val options = listOf(
-                    "latency" to stringResource(R.string.mesh_policy_latency),
-                    "hops" to stringResource(R.string.mesh_policy_hops),
-                )
-                val selected = if (paths.policy == "hops") "hops" else "latency"
-                options.forEachIndexed { index, (value, label) ->
-                    SegmentedButton(
-                        selected = value == selected,
-                        onClick = { if (value != selected) actions.setPolicy(value) },
-                        enabled = !state.busy,
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
+    // A label and a choice between two are a control, not a row of a card (alignment.md G5, G7).
+    FormGroup(stringResource(R.string.mesh_default_routing)) {
+        Text(stringResource(R.string.mesh_policy), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = BrandSpacing.md))
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            val options = listOf(
+                "latency" to stringResource(R.string.mesh_policy_latency),
+                "hops" to stringResource(R.string.mesh_policy_hops),
+            )
+            val selected = if (paths.policy == "hops") "hops" else "latency"
+            options.forEachIndexed { index, (value, label) ->
+                SegmentedButton(
+                    selected = value == selected,
+                    onClick = { if (value != selected) actions.setPolicy(value) },
+                    enabled = !state.busy,
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
@@ -939,6 +947,7 @@ private fun LinkRow(link: MeshLink) {
     link.loss?.let { parts += stringResource(R.string.mesh_loss, Math.round(it * 100).toString()) }
     Column(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
@@ -976,6 +985,7 @@ private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, remove: () -> 
     }
     Column(
         Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
@@ -1044,13 +1054,14 @@ private fun StateDot(state: String?) {
 }
 
 @Composable
-private fun Tag(text: String, foreground: Color, background: Color) {
+internal fun Tag(text: String, foreground: Color, background: Color) {
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,
         color = foreground,
         maxLines = 1,
         modifier = Modifier
+            .testTag(BADGE_TAG)
             .clip(MaterialTheme.shapes.extraSmall)
             .background(background)
             .padding(horizontal = 6.dp, vertical = 2.dp),
