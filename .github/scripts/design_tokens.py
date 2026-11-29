@@ -192,6 +192,7 @@ def kotlin(tokens: dict, upstream: dict, version: str) -> str:
         "",
         "import androidx.compose.ui.graphics.Color",
         "import androidx.compose.ui.text.TextStyle",
+        "import androidx.compose.ui.text.font.FontFamily",
         "import androidx.compose.ui.text.font.FontWeight",
         "import androidx.compose.ui.unit.dp",
         "import androidx.compose.ui.unit.sp",
@@ -260,7 +261,8 @@ def kotlin(tokens: dict, upstream: dict, version: str) -> str:
             f"    val {camel(name)} = TextStyle(fontSize = {number(size)}.sp, lineHeight = {number(round(size * line, 1))}.sp, "
             f"fontWeight = FontWeight.{weights[style['weight']]})"
         )
-    out += ["}", ""]
+    out += ["    /** The monospace family for addresses, keys and other identifiers: the one place a family is named. */",
+            "    val mono = FontFamily.Monospace", "}", ""]
     return "\n".join(out)
 
 

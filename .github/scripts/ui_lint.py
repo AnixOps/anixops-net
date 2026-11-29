@@ -44,7 +44,7 @@ G1, G2, G9, G10), read from the source on every platform:
                       Slider with its own Template, Foreground, Background or BorderBrush, a GTK CSS rule on switch /
                       check / radio / scale with a colour, a background or a border (G2).
   U11 text-styles     a point size or font family written in the code: Swift `.system(size:` and `Font.custom(`,
-                      Compose `N.sp`, `fontSize =` and `FontFamily(`, XAML and C# literal `FontSize` and
+                      Compose `N.sp`, `fontSize =`, `FontFamily(` and `FontFamily.Monospace` and the like, XAML and C# literal `FontSize` and
                       `FontFamily`, GTK CSS `font-size` and `font-family` (G10). Text takes the platform's text styles
                       and the type tokens (BrandFont, BrandType, BrandTypeBodySize ..., BrandMonoFontFamily); the
                       token files are the only place a size or a family is written.
@@ -130,8 +130,8 @@ KOTLIN = (
     r("U3", rf"\balpha\([^)]*\b{DISABLED_WORDS}\b|\balpha\s*=\s*if\s*\(\s*!?\s*{DISABLED_WORDS}",
       "disabled state drawn by fading; use the theme's disabled colours"),
     r("U10", r"\bSwitchDefaults\.colors\(", "custom switch colours; the Material switch takes the theme unchanged (G2)"),
-    r("U11", r"\b\d+(?:\.\d+)?\.sp\b|\bfontSize\s*=|\bFontFamily\(",
-      "text size or font family written in code; use MaterialTheme.typography / BrandType (G10)"),
+    r("U11", r"\b\d+(?:\.\d+)?\.sp\b|\bfontSize\s*=|\bFontFamily\(|\bFontFamily\.(?:Monospace|Serif|SansSerif|Cursive)\b",
+      "text size or font family written in code; use MaterialTheme.typography / BrandType, and BrandType.mono for identifiers (G10)"),
 )
 XAML = (
     r("U1", r"""=\s*"#[0-9A-Fa-f]{3,8}"|>\s*#[0-9A-Fa-f]{6,8}\s*<|\bColor\s*=\s*"(?:White|Black|Red|Gray|Transparent)\"""",
@@ -1015,7 +1015,12 @@ def self_test() -> int:
         (kotlin, "a.kt", "Text(x, fontSize = 14.sp)", "U11"),
         (kotlin, "a.kt", "val s = 12.sp", "U11"),
         (kotlin, "a.kt", "val f = FontFamily(Font(R.font.x))", "U11"),
-        (kotlin, "a.kt", "Text(x, fontFamily = FontFamily.Monospace)", None),
+        (kotlin, "a.kt", "Text(x, fontFamily = FontFamily.Monospace)", "U11"),
+        (kotlin, "a.kt", "Text(x, fontFamily = FontFamily.Serif)", "U11"),
+        (kotlin, "a.kt", "style = s.copy(fontFamily = FontFamily.SansSerif)", "U11"),
+        (kotlin, "a.kt", "if (a) FontFamily.Cursive else null", "U11"),
+        (kotlin, "a.kt", "Text(x, fontFamily = BrandType.mono)", None),
+        (kotlin, "a.kt", "fontFamily = if (a) BrandType.mono else FontFamily.Default", None),
         (kotlin, "a.kt", "colors = SwitchDefaults.colors(checkedTrackColor = c)", "U10"),
         (csharp, "a.cs", "new TextBlock { FontFamily = new FontFamily(\"Consolas\") }", "U11"),
         (csharp, "a.cs", "new FontIcon { FontSize = 12, Glyph = g }", "U12"),

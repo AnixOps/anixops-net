@@ -70,6 +70,7 @@ import io.anixops.net.core.MeshRegionPanel
 import io.anixops.net.core.MeshRegionSummary
 import io.anixops.net.core.MeshSubnetRow
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -465,7 +466,7 @@ private fun NoticeCard(text: String, detail: String?, dismiss: (() -> Unit)?, ac
                 }
             }
             if (detail != null) {
-                Text(detail, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = palette.text2)
+                Text(detail, style = MaterialTheme.typography.bodySmall, fontFamily = BrandType.mono, color = palette.text2)
             }
             if (action != null) TextButton(onClick = onAction) { Text(action) }
         }
@@ -617,7 +618,7 @@ private fun SummarySubnetLine(subnet: MeshSubnetRow) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
     ) {
-        Text(subnet.display ?: subnet.cidr, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+        Text(subnet.display ?: subnet.cidr, style = MaterialTheme.typography.bodyMedium, fontFamily = BrandType.mono)
         Tag(stringResource(R.string.mesh_kind_summary), palette.text2, palette.raised)
     }
 }
@@ -699,10 +700,10 @@ private fun ChildLine(child: MeshChild) {
             child.name,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = if (child.match) FontWeight.SemiBold else FontWeight.Normal,
-            fontFamily = if (child.kind == "subnet") FontFamily.Monospace else FontFamily.Default,
+            fontFamily = if (child.kind == "subnet") BrandType.mono else FontFamily.Default,
         )
         (child.domain ?: child.address)?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2, fontFamily = FontFamily.Monospace)
+            Text(it, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2, fontFamily = BrandType.mono)
         }
     }
 }
@@ -749,7 +750,7 @@ private fun MemberDetail(page: MeshPage, row: MeshMemberRow) {
 private fun DetailLine(label: String, value: String, copy: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
-        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = BrandType.mono, modifier = Modifier.weight(1f))
         if (copy != null) TextButton(onClick = copy) { Text(stringResource(R.string.action_copy)) }
     }
 }
@@ -792,7 +793,7 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
-                fontFamily = if (row.kind == "external" && row.label != null) FontFamily.Default else FontFamily.Monospace,
+                fontFamily = if (row.kind == "external" && row.label != null) FontFamily.Default else BrandType.mono,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -816,7 +817,7 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
             listOfNotNull(advertiser, row.regionName?.let { regionLabel(it) }, row.path.takeIf { it.size > 1 }?.joinToString(" → ")).joinToString(" · ")
         }
         if (row.kind == "external" && row.label != null) {
-            Text(address, style = MaterialTheme.typography.bodySmall, color = palette.text2, fontFamily = FontFamily.Monospace)
+            Text(address, style = MaterialTheme.typography.bodySmall, color = palette.text2, fontFamily = BrandType.mono)
         }
         Text(detail, style = MaterialTheme.typography.bodySmall, color = palette.text2)
         if (row.hostGroup?.hasBackup == true) {
@@ -827,7 +828,7 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
                 Column(Modifier.padding(start = BrandSpacing.md)) {
                     Text(vm.name, style = MaterialTheme.typography.bodyMedium)
                     listOfNotNull(vm.domain, vm.address).takeIf { it.isNotEmpty() }?.let {
-                        Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = palette.text2, fontFamily = FontFamily.Monospace)
+                        Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = palette.text2, fontFamily = BrandType.mono)
                     }
                 }
             }
