@@ -426,8 +426,7 @@ impl Members {
                     .filter(|summary| summary.is_object())
                     .map(|summary| RegionSummary {
                         state: text(summary, "state").unwrap_or_else(|| "ok".to_owned()),
-                        exit_border: member(summary, "exitBorder")
-                            .and_then(|border| text(border, "name")),
+                        exit_border: member(summary, "exitBorder").and_then(border_name),
                         via: text(summary, "via"),
                         latency_ms: int(summary, "latencyMs"),
                         loss: member(summary, "loss").and_then(Value::as_f64),
@@ -776,6 +775,7 @@ fn header(
     own_domain: Option<&str>,
 ) -> HeaderShown {
     let state = network.state.as_str();
+    let joining = state == "joining";
     let word = state_word(words, state);
     let line = if state == "joining"
         && network.joining_stage.as_deref() == Some("connecting")
@@ -814,10 +814,14 @@ fn header(
         status_tone: state_tone(state),
         security: security(words, network.security.as_deref()),
         security_tone: security_tone(network.security.as_deref()),
+        // While the device is still joining it has neither: the dash of what is missing, not an old or a guessed value.
         domain: own
             .and_then(|own| own.domain.clone())
-            .or_else(|| own_domain.map(str::to_owned)),
-        address: own.and_then(|own| own.address.clone()),
+            .or_else(|| own_domain.map(str::to_owned))
+            .or_else(|| joining.then(|| UNKNOWN.to_owned())),
+        address: own
+            .and_then(|own| own.address.clone())
+            .or_else(|| joining.then(|| UNKNOWN.to_owned())),
         region,
         joined: matches!(state, "joined" | "joining" | "partial"),
     }
@@ -1361,8 +1365,12 @@ pub mod demo {
                 network.insert("state".into(), json!("joining"));
                 network.insert("joining".into(), json!({ "stage": "assigning_address" }));
             }
-            if let Some(members) = root.get_mut("members").and_then(Value::as_array_mut) {
-                members.clear();
+            // Before the first member list the device has no address, no region and no members yet: the snapshot has
+            // none of them, so that the page shows the dash and the skeleton rows (docs/mesh-ui.md, F5).
+            if let Some(root) = root.as_object_mut() {
+                for key in ["self", "members", "regions", "subnets", "links"] {
+                    root.remove(key);
+                }
             }
             return root;
         }
@@ -1399,6 +1407,13 @@ fn text(value: &Value, name: &str) -> Option<String> {
         .and_then(Value::as_str)
         .filter(|text| !text.is_empty())
         .map(str::to_owned)
+}
+
+/// The name of a member the shared layer sends as `{ id, name }`. Where it knows no name it sends the id in its
+/// place; an id is not something to show, so that reads as absent.
+fn border_name(border: &Value) -> Option<String> {
+    let name = text(border, "name")?;
+    (text(border, "id").as_deref() != Some(name.as_str())).then_some(name)
 }
 
 fn int(value: &Value, name: &str) -> Option<i64> {
@@ -2008,13 +2023,26 @@ mod tests {
     }
 
     #[test]
+    fn a_border_without_a_name_is_not_shown_by_its_id() {
+        assert_eq!(
+            border_name(&json!({ "id": "m-1", "name": "fra-border" })),
+            Some("fra-border".to_owned())
+        );
+        assert_eq!(border_name(&json!({ "id": "m-1", "name": "m-1" })), None);
+        assert_eq!(border_name(&json!({ "id": "m-1" })), None);
+    }
+
+    #[test]
     fn a_network_that_is_still_joining_is_loading_not_empty() {
         let joining = demo::status(Language::English, Some("joining"));
         let status = Status::read(&joining);
         let network = status.network.as_ref().unwrap();
         assert_eq!(network.state, "joining");
         assert_eq!(network.joining_stage.as_deref(), Some("assigning_address"));
-        assert!(joining["members"].as_array().unwrap().is_empty());
+        // Nothing of this device or of the other members is known yet.
+        for key in ["self", "members", "regions", "subnets", "links"] {
+            assert!(joining.get(key).is_none(), "{key}");
+        }
 
         let answers = Answers {
             status,
@@ -2031,6 +2059,10 @@ mod tests {
             &Query::default(),
             None,
         );
+        // The address is still being acquired: the dash, not a value.
+        let header = page.header.as_ref().unwrap();
+        assert_eq!(header.address.as_deref(), Some(UNKNOWN));
+        assert_eq!(header.domain.as_deref(), Some(UNKNOWN));
         let members = page.members.unwrap();
         assert!(members.loading);
         assert!(members.empty.is_none());

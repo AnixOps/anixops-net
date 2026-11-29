@@ -42,9 +42,17 @@ const COLUMN: i32 = 960;
 const ROW_HEIGHT: i32 = 40;
 /// The height of a row that belongs to a member (a virtual machine, a subnet, a summary range).
 const CHILD_HEIGHT: i32 = 36;
+/// The height of the row that holds the network's name.
+const TITLE_HEIGHT: i32 = 48;
 /// The width of the arrow that unfolds a row, and of the dot of its state.
 const ARROW: i32 = 16;
 const DOT: i32 = 10;
+/// The space between a latency's dot and its number, and between a column's name and its arrow.
+const DOT_GAP: i32 = 6;
+/// The margin of the content of a row, and the padding a boxed list gives its rows. What stands over a table,
+/// the names of the columns, has both on each side, so that it begins and ends where the rows' content does.
+const ROW_MARGIN: i32 = 12;
+const ROW_PADDING: i32 = 2;
 
 /// The names of what the page area shows.
 const MESSAGE: &str = "message";
@@ -129,20 +137,22 @@ struct ColumnActions {
     later: gio::SimpleAction,
 }
 
-/// A line of the header under the network's name: its name and its value.
+/// A line of the header card under the status: the name of a fact and its value, one row of the card. The names
+/// of all the facts are one size group, so that the values stand in one column.
 struct Fact {
-    line: gtk::Box,
+    row: gtk::ListBoxRow,
     key: gtk::Label,
     value: gtk::Label,
 }
 
 impl Fact {
     /// `name` is the widget name of the value. An identifier is in the monospace face and can be selected.
-    fn new(name: &str, identifier: bool) -> Self {
+    fn new(name: &str, identifier: bool, keys: &gtk::SizeGroup) -> Self {
         let key = gtk::Label::new(None);
         key.set_xalign(0.0);
         key.set_valign(gtk::Align::BaselineFill);
         key.add_css_class("mesh-quiet");
+        keys.add_widget(&key);
         let value = gtk::Label::new(None);
         value.set_widget_name(name);
         value.set_xalign(0.0);
@@ -154,16 +164,49 @@ impl Fact {
             value.add_css_class("numeric");
         }
         // The name and the value are one pair on one line: the same size and the same baseline.
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let line = line();
         line.append(&key);
         line.append(&value);
-        Self { line, key, value }
+        let row = frame_with(&line, &key, &[&value], true, ROW_HEIGHT);
+        row.set_focusable(false);
+        Self { row, key, value }
     }
 
     fn set(&self, name: &str, value: Option<&str>) {
-        self.key.set_label(&format!("{name} ·"));
+        self.key.set_label(name);
         self.value.set_label(value.unwrap_or_default());
-        self.line.set_visible(value.is_some());
+        // A value that is missing is the dash of every other table, in the colour of what carries nothing.
+        if value == Some(crate::mesh::UNKNOWN) {
+            self.value.add_css_class("mesh-missing");
+        } else {
+            self.value.remove_css_class("mesh-missing");
+        }
+        self.row.update_property(&[
+            gtk::accessible::Property::Label(name),
+            gtk::accessible::Property::Description(value.unwrap_or_default()),
+        ]);
+        self.row.set_visible(value.is_some());
+    }
+}
+
+/// One size group for each column after the member's: every cell of a column, its name too, is as wide as the
+/// widest of them, so that the name stands where the cells under it stand whatever the language or the width.
+#[derive(Clone)]
+struct Sizes([gtk::SizeGroup; 4]);
+
+impl Sizes {
+    fn new() -> Self {
+        Self(std::array::from_fn(|_| {
+            gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal)
+        }))
+    }
+
+    fn of(&self, column: Column) -> &gtk::SizeGroup {
+        let place = Column::ALL
+            .iter()
+            .position(|known| *known == column)
+            .unwrap_or(0);
+        &self.0[place]
     }
 }
 
@@ -174,6 +217,10 @@ struct Inner {
     demo: gtk::Label,
     stack: gtk::Stack,
     message: adw::StatusPage,
+    /// The card of the header and its rows: the name, the status with the join switch, and the facts.
+    card: gtk::ListBox,
+    name_row: gtk::ListBoxRow,
+    status_row: gtk::ListBoxRow,
     name: gtk::Label,
     status_dot: gtk::Image,
     status: gtk::Label,
@@ -211,6 +258,8 @@ struct Inner {
     /// Set when the page is shown, until the search field has the focus (K6).
     focus_wanted: Cell<bool>,
     state: RefCell<Drawn>,
+    /// The size groups of the columns of the table as drawn.
+    sizes: RefCell<Sizes>,
 }
 
 pub struct MeshPage {
@@ -269,25 +318,38 @@ fn data_cell(text: &str, chars: i32, numeric: bool, monospace: bool) -> gtk::Lab
     label
 }
 
-/// A latency cell: a dot in the tone and, after it, the number, which is not coloured (docs/mesh-ui.md); a value
-/// that is missing is the quiet "—" of every other column, and has no dot. The dot stands in a slot as wide as
-/// the arrow of the column's name, so that the two line up. Returns the cell and its number.
-fn latency_cell(text: &str, tone: Tone, chars: i32) -> (gtk::Box, gtk::Label) {
+/// A latency cell: a dot in the tone and, right before the number, the number, which is not coloured
+/// (docs/mesh-ui.md); the two are one unit against the right edge of the column. A value that is missing is the
+/// quiet "—" of every other column, and has no dot. The cell is in the column's size group, as wide as the
+/// column in characters asks. Returns the cell and its number.
+fn latency_cell(
+    group: &gtk::SizeGroup,
+    text: &str,
+    tone: Tone,
+    chars: i32,
+) -> (gtk::Overlay, gtk::Label) {
     let missing = text == crate::mesh::UNKNOWN;
-    let number = cell(text, chars, true, true);
+    let number = gtk::Label::new(Some(text));
+    number.set_xalign(1.0);
     number.set_valign(gtk::Align::Center);
+    number.add_css_class("numeric");
     if missing {
         number.add_css_class("mesh-missing");
     }
-    let slot = spacer(ARROW);
+    let pair = gtk::Box::new(gtk::Orientation::Horizontal, DOT_GAP);
+    pair.set_halign(gtk::Align::End);
+    pair.set_valign(gtk::Align::Center);
     if !missing {
-        let mark = dot(tone);
-        mark.set_halign(gtk::Align::Center);
-        slot.append(&mark);
+        pair.append(&dot(tone));
     }
-    let both = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    both.append(&slot);
-    both.append(&number);
+    pair.append(&number);
+    // The cell is as wide as its column and the pair stands against its right edge.
+    let width = cell("", chars, true, true);
+    let both = gtk::Overlay::new();
+    both.set_child(Some(&width));
+    both.add_overlay(&pair);
+    both.set_measure_overlay(&pair, true);
+    group.add_widget(&both);
     (both, number)
 }
 
@@ -360,8 +422,8 @@ fn frame_with(
     content.set_vexpand(true);
     content.set_margin_top(5);
     content.set_margin_bottom(5);
-    content.set_margin_start(12);
-    content.set_margin_end(12);
+    content.set_margin_start(ROW_MARGIN);
+    content.set_margin_end(ROW_MARGIN);
     let centred = OpticalBox::new(line, reference);
     centred.count_also(also);
     centred.set_valign(gtk::Align::Fill);
@@ -415,8 +477,8 @@ fn skeleton_row(widths: &[i32; 4], separated: bool) -> gtk::ListBoxRow {
     let content = line();
     content.set_margin_top(5);
     content.set_margin_bottom(5);
-    content.set_margin_start(12);
-    content.set_margin_end(12);
+    content.set_margin_start(ROW_MARGIN);
+    content.set_margin_end(ROW_MARGIN);
     content.append(&spacer(ARROW));
     content.append(&skeleton_bar(DOT));
     content.append(&skeleton_bar(widths[0]));
@@ -467,36 +529,26 @@ impl MeshPage {
             descending: false,
         }));
 
-        // The header: the network's name and state on the left, the switch that joins on the right.
+        // The header is one card of rows: the network's name; its status with the switch that joins; then the facts,
+        // each a name and a value, the names in one column and the values in another.
         let name = gtk::Label::new(None);
         name.set_widget_name("mesh-network");
         name.set_xalign(0.0);
-        name.set_wrap(true);
+        name.set_ellipsize(gtk::pango::EllipsizeMode::End);
         name.set_selectable(true);
         name.add_css_class("title-2");
+        let name_line = line();
+        name_line.append(&name);
+        let name_row = frame(&name_line, &name, false, TITLE_HEIGHT);
+        name_row.set_focusable(false);
+
         let status_dot = dot(Tone::Neutral);
         let status = gtk::Label::new(None);
         status.set_widget_name("mesh-status");
         status.set_xalign(0.0);
-        status.set_wrap(true);
-        let status_line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        status_line.append(&status_dot);
-        status_line.append(&status);
-        let security = Fact::new("mesh-security", false);
-        let domain = Fact::new("mesh-domain", true);
-        let address = Fact::new("mesh-address", true);
-        let region = Fact::new("mesh-region", false);
-        let facts = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        facts.append(&security.line);
-        facts.append(&domain.line);
-        facts.append(&address.line);
-        facts.append(&region.line);
-        let identity = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        identity.set_hexpand(true);
-        identity.append(&name);
-        identity.append(&status_line);
-        identity.append(&facts);
-
+        status.set_hexpand(true);
+        status.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        status.set_valign(gtk::Align::Center);
         let join = gtk::Switch::new();
         join.set_widget_name("mesh-join");
         join.set_valign(gtk::Align::Center);
@@ -515,13 +567,28 @@ impl MeshPage {
         });
         let join_caption = gtk::Label::new(Some(words.get("mesh.join").as_str()));
         join_caption.set_valign(gtk::Align::Center);
-        let join_line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        join_line.set_valign(gtk::Align::Start);
-        join_line.append(&join_caption);
-        join_line.append(&join);
-        let header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        header.append(&identity);
-        header.append(&join_line);
+        let status_line = line();
+        status_line.append(&status_dot);
+        status_line.append(&status);
+        status_line.append(&join_caption);
+        status_line.append(&join);
+        let status_row = frame_with(&status_line, &status, &[&join_caption], true, ROW_HEIGHT);
+        status_row.set_focusable(false);
+
+        let keys = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+        let security = Fact::new("mesh-security", false, &keys);
+        let domain = Fact::new("mesh-domain", true, &keys);
+        let address = Fact::new("mesh-address", true, &keys);
+        let region = Fact::new("mesh-region", false, &keys);
+        let card = gtk::ListBox::new();
+        card.set_selection_mode(gtk::SelectionMode::None);
+        card.add_css_class("boxed-list");
+        card.set_widget_name("mesh-header");
+        card.append(&name_row);
+        card.append(&status_row);
+        for fact in [&security, &domain, &address, &region] {
+            card.append(&fact.row);
+        }
 
         let refusal = gtk::Label::new(None);
         refusal.set_widget_name("mesh-refusal");
@@ -532,6 +599,7 @@ impl MeshPage {
         refusal.set_visible(false);
         let notices = gtk::Box::new(gtk::Orientation::Vertical, 8);
         notices.set_widget_name("mesh-notices");
+        notices.set_visible(false);
 
         // The four segments. Only the members are built in this step; the others say so.
         let views = gtk::Stack::new();
@@ -702,9 +770,10 @@ impl MeshPage {
         demo.set_visible(false);
 
         let network = gtk::Box::new(gtk::Orientation::Vertical, 16);
-        network.append(&header);
-        network.append(&refusal);
+        // The notices are what is wrong with the network: at the top of the page, over what they are about.
         network.append(&notices);
+        network.append(&card);
+        network.append(&refusal);
         network.append(&segments);
         network.append(&views);
 
@@ -763,6 +832,9 @@ impl MeshPage {
             demo,
             stack,
             message,
+            card,
+            name_row,
+            status_row,
             name,
             status_dot,
             status,
@@ -793,6 +865,7 @@ impl MeshPage {
             sticky_action: RefCell::new(None),
             focus_wanted: Cell::new(false),
             state: RefCell::new(Drawn::default()),
+            sizes: RefCell::new(Sizes::new()),
         });
         inner.build_columns_menu(&words);
         inner.connect_sticky();
@@ -901,6 +974,12 @@ impl Inner {
     fn draw_header(&self, words: &Words, header: &HeaderShown, join_enabled: bool) {
         self.name.set_label(&header.name);
         self.status.set_label(&header.status);
+        self.card
+            .update_property(&[gtk::accessible::Property::Label(header.name.as_str())]);
+        self.name_row
+            .update_property(&[gtk::accessible::Property::Label(header.name.as_str())]);
+        self.status_row
+            .update_property(&[gtk::accessible::Property::Label(header.status.as_str())]);
         paint(&self.status_dot, header.status_tone);
         if header.status_tone == Tone::Neutral {
             self.status_dot.add_css_class("mesh-quiet");
@@ -1008,9 +1087,13 @@ impl Inner {
         self.count.set_visible(true);
         let columns = self.columns.borrow().clone();
         let descending = self.sorting.get().descending;
-        self.members.append(&self.columns_head(&words, &columns));
+        // Every column has a new size group, so that the cells of this drawing and the names of its columns agree.
+        let sizes = Sizes::new();
+        *self.sizes.borrow_mut() = sizes.clone();
+        self.members
+            .append(&self.columns_head(&words, &columns, &sizes));
         for (index, group) in members.groups.iter().enumerate() {
-            let list = self.draw_group(&words, &state, group, &columns, descending);
+            let list = self.draw_group(&words, &state, group, &columns, &sizes, descending);
             if group.title.is_some() {
                 self.drawn_groups.borrow_mut().push(DrawnGroup {
                     list: list.clone(),
@@ -1030,12 +1113,15 @@ impl Inner {
         self.queue_sticky();
     }
 
-    /// The names of the columns, above the first group, in the widths of the rows below. The ones the daemon can
-    /// sort by are buttons; the one the table is sorted by has the arrow.
-    fn columns_head(self: &Rc<Self>, words: &Words, columns: &Columns) -> gtk::Box {
+    /// The names of the columns, above the first group, in the widths of the rows below. They begin and end where
+    /// the content of the rows does (the margin and the padding of a row), and each is in the size group of its
+    /// column, so that it is as wide as the cells under it: the left edge of a name is the left edge of the text
+    /// below it, the right edge of a number's name is the right edge of the numbers. The ones the daemon can sort
+    /// by are buttons; the one the table is sorted by has the arrow.
+    fn columns_head(self: &Rc<Self>, words: &Words, columns: &Columns, sizes: &Sizes) -> gtk::Box {
         let head = line();
-        head.set_margin_start(12);
-        head.set_margin_end(12);
+        head.set_margin_start(ROW_MARGIN + ROW_PADDING);
+        head.set_margin_end(ROW_MARGIN + ROW_PADDING);
         head.set_widget_name("mesh-columns");
         head.append(&spacer(ARROW));
         head.append(&spacer(DOT));
@@ -1045,53 +1131,60 @@ impl Inner {
             Some("name"),
             None,
             false,
-            false,
         );
         member.set_hexpand(true);
         head.append(&member);
         for entry in columns.shown() {
             let column = entry.column;
-            head.append(&self.head_cell(
+            let name = self.head_cell(
                 words,
                 words.get(column.title_id()).as_str(),
                 column.sort(),
-                Some(column.chars(entry.width)),
+                Some(sizes.of(column)),
                 column.right(),
-                column == Column::Address,
-            ));
+            );
+            head.append(&name);
         }
         head
     }
 
-    /// The name of one column. `chars` is its width, or `None` for the member's, which takes what is left.
+    /// The name of one column: the same weight and colour whether it sorts or not, the arrow only on the column
+    /// the table is sorted by. `group` is the column's size group, or `None` for the member's, which takes what is
+    /// left.
     fn head_cell(
         self: &Rc<Self>,
         words: &Words,
         title: &str,
         sort: Option<&'static str>,
-        chars: Option<i32>,
+        group: Option<&gtk::SizeGroup>,
         right: bool,
-        monospace: bool,
     ) -> gtk::Widget {
-        let sorting = self.sorting.get();
-        let label = match chars {
-            Some(chars) => cell(title, chars, right, false),
-            None => {
-                let label = gtk::Label::new(Some(title));
-                label.set_xalign(0.0);
-                label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                label
-            }
-        };
+        let label = gtk::Label::new(Some(title));
+        label.set_xalign(if right { 1.0 } else { 0.0 });
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
         label.set_valign(gtk::Align::Center);
         label.add_css_class("mesh-quiet");
-        if monospace {
-            // The cells below are in the monospace face, whose width in characters is not the other face's.
-            label.add_css_class("monospace");
-        }
-        let Some(id) = sort else {
-            return label.upcast();
+        let widget: gtk::Widget = match sort {
+            None => label.upcast(),
+            Some(id) => self.sort_button(words, title, id, label, right),
         };
+        if let Some(group) = group {
+            group.add_widget(&widget);
+        }
+        widget
+    }
+
+    /// The name of a column that sorts: a flat button with the text of the other names. The arrow stands after
+    /// the name, or before it in a column of numbers, which end at the right edge.
+    fn sort_button(
+        self: &Rc<Self>,
+        words: &Words,
+        title: &str,
+        id: &'static str,
+        label: gtk::Label,
+        right: bool,
+    ) -> gtk::Widget {
+        let sorting = self.sorting.get();
         let current = sorting.id == id;
         let mark = gtk::Image::from_icon_name(if sorting.descending {
             "pan-down-symbolic"
@@ -1103,27 +1196,19 @@ impl Inner {
         mark.add_css_class("mesh-quiet");
         mark.set_accessible_role(gtk::AccessibleRole::Presentation);
         mark.set_visible(current);
-        let content: gtk::Widget = if right {
-            // The arrow stands where the dots of the cells below stand, before the number.
-            let slot = spacer(ARROW);
-            slot.append(&mark);
-            let both = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            both.append(&slot);
-            both.append(&label);
-            both.upcast()
-        } else if chars.is_some() {
-            // The arrow stands at the end of the column, over the width the cells below have.
-            mark.set_halign(gtk::Align::End);
-            let over = gtk::Overlay::new();
-            over.set_child(Some(&label));
-            over.add_overlay(&mark);
-            over.upcast()
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, DOT_GAP);
+        content.set_halign(if right {
+            gtk::Align::End
         } else {
-            let both = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-            both.append(&label);
-            both.append(&mark);
-            both.upcast()
-        };
+            gtk::Align::Start
+        });
+        if right {
+            content.append(&mark);
+            content.append(&label);
+        } else {
+            content.append(&label);
+            content.append(&mark);
+        }
         let button = gtk::Button::new();
         button.set_child(Some(&content));
         button.add_css_class("flat");
@@ -1184,6 +1269,7 @@ impl Inner {
         state: &Drawn,
         group: &GroupShown,
         columns: &Columns,
+        sizes: &Sizes,
         descending: bool,
     ) -> gtk::ListBox {
         let list = gtk::ListBox::new();
@@ -1217,7 +1303,7 @@ impl Inner {
         let group_key = format!("g:{}", group.key);
         let open = state.open.get(&group_key).copied().unwrap_or(group.open);
         if let Some(title) = &group.title {
-            let row = group_header(words, title, group, open, columns);
+            let row = group_header(words, title, group, open, columns, sizes);
             self.remember(&row);
             add(
                 &list,
@@ -1231,7 +1317,7 @@ impl Inner {
             }
             if let Some(summary) = &group.summary {
                 for range in &summary.ranges {
-                    let row = range_row(range, columns);
+                    let row = range_row(range, columns, sizes);
                     add(&list, &mut actions, row, None);
                 }
             }
@@ -1252,6 +1338,7 @@ impl Inner {
                 member_open,
                 !actions.is_empty(),
                 columns,
+                sizes,
             );
             self.remember(&row);
             add(
@@ -1586,7 +1673,8 @@ impl Inner {
         let open = state.open.get(&key).copied().unwrap_or(group.open);
         let words = Words(self.language);
         let columns = self.columns.borrow();
-        let row = group_header(&words, title, group, open, &columns);
+        let sizes = self.sizes.borrow().clone();
+        let row = group_header(&words, title, group, open, &columns, &sizes);
         row.set_widget_name("mesh-sticky-group");
         row.set_focusable(false);
         row.set_activatable(true);
@@ -1604,10 +1692,11 @@ fn group_header(
     group: &GroupShown,
     open: bool,
     columns: &Columns,
+    sizes: &Sizes,
 ) -> gtk::ListBoxRow {
     let separated = false;
     let row = match &group.summary {
-        Some(summary) => summary_row(words, title, summary, open, separated, columns),
+        Some(summary) => summary_row(words, title, summary, open, separated, columns, sizes),
         None => heading_row(title, group, open, separated),
     };
     row.set_widget_name(&format!("mesh-group-{}", group.key));
@@ -1656,6 +1745,7 @@ fn summary_row(
     open: bool,
     separated: bool,
     columns: &Columns,
+    sizes: &Sizes,
 ) -> gtk::ListBoxRow {
     let row = line();
     row.append(&arrow(open));
@@ -1682,6 +1772,7 @@ fn summary_row(
         .find(|entry| entry.column == Column::Latency)
     {
         let (latency, number) = latency_cell(
+            sizes.of(Column::Latency),
             &summary.latency,
             summary.latency_tone,
             Column::Latency.chars(entry.width),
@@ -1695,7 +1786,7 @@ fn summary_row(
 }
 
 /// A summary range of another region: its network, its kind and the latency.
-fn range_row(range: &crate::mesh::RangeShown, columns: &Columns) -> gtk::ListBoxRow {
+fn range_row(range: &crate::mesh::RangeShown, columns: &Columns, sizes: &Sizes) -> gtk::ListBoxRow {
     let row = line();
     row.append(&spacer(ARROW));
     row.append(&dot(range.state));
@@ -1713,6 +1804,7 @@ fn range_row(range: &crate::mesh::RangeShown, columns: &Columns) -> gtk::ListBox
         .find(|entry| entry.column == Column::Latency)
     {
         let (latency, number) = latency_cell(
+            sizes.of(Column::Latency),
             &range.latency,
             range.latency_tone,
             Column::Latency.chars(entry.width),
@@ -1734,6 +1826,7 @@ fn member_row(
     open: bool,
     separated: bool,
     columns: &Columns,
+    sizes: &Sizes,
 ) -> gtk::ListBoxRow {
     let row = line();
     if expandable {
@@ -1795,21 +1888,29 @@ fn member_row(
         match entry.column {
             Column::Address => {
                 let address = data_cell(&member.address, chars, true, true);
+                sizes.of(entry.column).add_widget(&address);
                 row.append(&address);
                 also.push(address);
             }
             Column::Connection => {
                 let connection = cell(&member.connection, chars, false, false);
+                sizes.of(entry.column).add_widget(&connection);
                 row.append(&connection);
                 also.push(connection);
             }
             Column::Transport => {
                 let transport = data_cell(&member.transport, chars, false, false);
+                sizes.of(entry.column).add_widget(&transport);
                 row.append(&transport);
                 also.push(transport);
             }
             Column::Latency => {
-                let (latency, number) = latency_cell(&member.latency, member.latency_tone, chars);
+                let (latency, number) = latency_cell(
+                    sizes.of(entry.column),
+                    &member.latency,
+                    member.latency_tone,
+                    chars,
+                );
                 row.append(&latency);
                 also.push(number);
             }

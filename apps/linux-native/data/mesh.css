@@ -33,9 +33,15 @@
 }
 
 /* A column's name that sorts the table: the text of a button without the button's own padding, so that it stands
-   where the text of the cells below it stands. */
+   where the text of the cells below it stands, and in the weight of the names that do not sort (a button's text is
+   heavier than a label's). Its colour is the label's, label-2. */
 button.mesh-head {
   padding: 0;
   min-height: 0;
   min-width: 0;
+  font-weight: normal;
+}
+
+button.mesh-head label {
+  font-weight: normal;
 }
