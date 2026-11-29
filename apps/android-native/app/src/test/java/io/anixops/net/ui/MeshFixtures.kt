@@ -243,7 +243,7 @@ internal object MeshFixtures {
     /** A refused request for 亚太: the reason shows and the request can be made again or withdrawn. */
     private val rejectedRegion = suggestionRegion.copy(
         suggestion = null,
-        request = MeshRegionRequest(region = "ap", regionName = "", state = "rejected", rejectReason = "该地区暂不接收新成员"),
+        request = MeshRegionRequest(region = "ap", regionName = "", state = "rejected", rejectReason = "亚太暂不接收新成员。"),
         canWithdraw = true,
     )
 
@@ -259,7 +259,7 @@ internal object MeshFixtures {
     private val rejectedNotice = MeshNotice(
         id = "mesh.notice.region_rejected",
         key = "region_rejected:ap",
-        values = listOf(JsonPrimitive("ap"), JsonPrimitive("该地区暂不接收新成员")),
+        values = listOf(JsonPrimitive("ap"), JsonPrimitive("亚太暂不接收新成员。")),
         notify = true,
     )
 

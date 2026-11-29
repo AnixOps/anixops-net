@@ -66,6 +66,7 @@ import io.anixops.net.core.MeshLink
 import io.anixops.net.core.MeshMemberRow
 import io.anixops.net.core.MeshNotice
 import io.anixops.net.core.MeshPage
+import io.anixops.net.core.MeshRegionPanel
 import io.anixops.net.core.MeshRegionSummary
 import io.anixops.net.core.MeshSubnetRow
 import io.anixops.net.ui.theme.BrandSpacing
@@ -219,11 +220,12 @@ fun MeshScreen(
             Note(stringResource(R.string.mesh_unavailable))
             return@Page
         }
-        StatusSection(page, state, actions) {
-            regionForm = false
+        StatusSection(page, state, actions) { form ->
+            regionForm = form
             region = true
         }
-        Notices(page.notices, page.region?.canRequest == true) { notice ->
+        // The region suggestion and a refused request show in the 地区 row of the status card, not as banners.
+        Notices(page.notices.filter { it.id !in RegionRowNotices }, page.region?.canRequest == true) { notice ->
             if (notice.action == "request_region" && page.region?.canRequest == true) {
                 regionForm = true
                 region = true
@@ -312,7 +314,7 @@ private fun ActionRow(label: String, color: Color, tag: String, onClick: () -> U
 }
 
 @Composable
-private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions, openRegion: () -> Unit) {
+private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions, openRegion: (form: Boolean) -> Unit) {
     val network = page.head.network
     if (network == null) {
         Section(null) { InfoRow(stringResource(R.string.mesh_title), stringResource(R.string.mesh_no_network)) }
@@ -369,11 +371,58 @@ private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions
                     else -> name
                 },
                 divider = true,
-                onClick = if (page.region?.canRequest == true) openRegion else null,
+                onClick = if (page.region?.canRequest == true) ({ openRegion(false) }) else null,
             )
+            page.region?.let { panel -> RegionRows(panel, state.busy, actions, openRegion) }
         }
     }
     state.refusal?.let { refusal -> NoticeCard(failureText(refusal.code), refusal.detail, actions.dismissRefusal) }
+}
+
+/** The notices that belong to the 地区 row of the status card ([RegionRows]) rather than to the banners. */
+private val RegionRowNotices = setOf("mesh.notice.region_suggestion", "mesh.notice.region_rejected")
+
+/**
+ * Under the 地区 row (docs/mesh-ui.md, 提示): a pending request, else a refused one with its reason, else the
+ * suggestion; then 申请变更 (opening the region screen on the form, the target preselected) and 撤回申请.
+ */
+@Composable
+private fun RegionRows(panel: MeshRegionPanel, busy: Boolean, actions: MeshActions, openRegion: (form: Boolean) -> Unit) {
+    val request = panel.request
+    val pending = request?.state == "pending"
+    val rejected = request?.state == "rejected"
+    val suggestion = panel.suggestion
+    val text = when {
+        pending && request != null -> stringResource(R.string.mesh_region_pending_text, regionLabel(request.regionName.ifEmpty { request.region }))
+        rejected -> stringResource(R.string.mesh_region_rejected)
+        suggestion != null -> stringResource(R.string.mesh_region_suggestion, regionLabel(suggestion.regionName.ifEmpty { suggestion.region }))
+        else -> null
+    }
+    val canRequest = panel.canRequest && !pending
+    if (text == null && !canRequest && !panel.canWithdraw) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
+    ) {
+        text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2) }
+        if (rejected) {
+            request?.rejectReason?.takeIf { it.isNotEmpty() }?.let {
+                Text(stringResource(R.string.mesh_region_reject_reason, it), style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
+            }
+        }
+        if (canRequest || panel.canWithdraw) {
+            Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+                if (canRequest) {
+                    TextButton(onClick = { openRegion(true) }, enabled = !busy) { Text(stringResource(R.string.mesh_region_request)) }
+                }
+                if (panel.canWithdraw) {
+                    TextButton(onClick = actions.withdrawRegionRequest, enabled = !busy) { Text(stringResource(R.string.mesh_region_withdraw)) }
+                }
+            }
+        }
+    }
 }
 
 @Composable
