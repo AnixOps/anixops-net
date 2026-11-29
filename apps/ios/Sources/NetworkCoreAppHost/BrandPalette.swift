@@ -411,8 +411,12 @@ struct BrandIconWell: View {
     var size: CGFloat = 32
 
     var body: some View {
+        // The glyph is a share of the tile, not a point size of its own: it is resized with the tile.
         Image(systemName: systemImage)
-            .font(.system(size: size * 0.47, weight: .semibold))
+            .resizable()
+            .scaledToFit()
+            .fontWeight(.semibold)
+            .frame(width: size * 0.5, height: size * 0.5)
             .foregroundStyle(brand.primary)
             .frame(width: size, height: size)
             .background(brand.soft, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))

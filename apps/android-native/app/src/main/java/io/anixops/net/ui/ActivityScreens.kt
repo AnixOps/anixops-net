@@ -43,7 +43,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
@@ -51,6 +50,7 @@ import io.anixops.net.core.LogEntry
 import io.anixops.net.core.TrafficBar
 import io.anixops.net.core.TrafficShare
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -242,7 +242,7 @@ private fun LogLine(entry: LogEntry) {
         }
         Text(
             entry.message,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = BrandType.mono),
             color = when (entry.level) {
                 "error" -> palette.danger
                 "warn" -> palette.warning

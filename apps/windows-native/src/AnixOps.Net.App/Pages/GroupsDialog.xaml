@@ -62,7 +62,7 @@
                             ToolTipService.ToolTip="{x:Bind ChooseSays}"
                             Visibility="{x:Bind CanChoose, Mode=OneWay}">
                             <FontIcon
-                                FontSize="14"
+                                FontSize="{StaticResource BrandTypeBodySize}"
                                 Glyph="&#xE76C;"
                                 MirroredWhenRightToLeft="True" />
                         </Button>
@@ -108,7 +108,7 @@
                     AutomationProperties.AutomationId="Groups.Back"
                     Click="OnBack">
                     <FontIcon
-                        FontSize="14"
+                        FontSize="{StaticResource BrandTypeBodySize}"
                         Glyph="&#xE72B;"
                         MirroredWhenRightToLeft="True" />
                 </Button>

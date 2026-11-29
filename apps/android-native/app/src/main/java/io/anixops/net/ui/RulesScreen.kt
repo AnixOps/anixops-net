@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import io.anixops.net.CodeTexts
 import io.anixops.net.R
@@ -46,6 +45,7 @@ import io.anixops.net.core.RuntimeSnapshot
 import io.anixops.net.core.hasProcessRules
 import io.anixops.net.core.hasRuleKind
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 
 /** What the rules page can ask for. */
@@ -438,9 +438,9 @@ private fun Editor(value: String, onChange: (String) -> Unit, label: String, pla
         value = value,
         onValueChange = onChange,
         minLines = EditorLines,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = BrandType.mono),
         placeholder = {
-            Text(placeholder, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
+            Text(placeholder, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = BrandType.mono))
         },
         label = { Text(label) },
         modifier = modifier.fillMaxWidth(),

@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import io.anixops.net.R
 import io.anixops.net.core.DebugMapping
@@ -46,6 +45,7 @@ import io.anixops.net.core.RedirectDraft
 import io.anixops.net.core.RuntimeSnapshot
 import io.anixops.net.core.TrafficRedirect
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 
 /** What 扩展 asks of the app. */
@@ -462,7 +462,7 @@ private fun DomainRow(
             Text(
                 if (domain.exclude) "-" + domain.pattern else domain.pattern,
                 style = MaterialTheme.typography.bodyLarge,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = BrandType.mono,
                 color = if (domain.enabled) palette.text else palette.text2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -750,7 +750,7 @@ private fun PluginInspector(
                     Fact(stringResource(R.string.plugin_resources), details.resources.joinToString("\n"))
                 }
                 if (details.report.isNotBlank()) {
-                    Text(details.report, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    Text(details.report, style = MaterialTheme.typography.bodySmall, fontFamily = BrandType.mono)
                 }
             }
         },
@@ -788,8 +788,8 @@ private fun PasteDialog(onImport: (String) -> Unit, onDismiss: () -> Unit) {
                 value = text,
                 onValueChange = { text = it },
                 label = { Text(stringResource(R.string.plugin_text)) },
-                placeholder = { Text("#!name = …\n[Rewrite]\n…\n[MITM]\nhostname = …", fontFamily = FontFamily.Monospace) },
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                placeholder = { Text("#!name = …\n[Rewrite]\n…\n[MITM]\nhostname = …", fontFamily = BrandType.mono) },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = BrandType.mono),
                 minLines = 6,
                 maxLines = 12,
                 modifier = Modifier.fillMaxWidth(),

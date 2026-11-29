@@ -59,7 +59,6 @@ struct DebugConnectBar: View {
                 }
                 .toggleStyle(.switch)
                 .labelsHidden()
-                .tint(brand.success)
                 .disabled(phase == .unconfigured || phase == .disconnecting)
                 .accessibilityLabel(Text("连接"))
                 .accessibilityIdentifier("connect-switch")

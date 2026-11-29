@@ -95,7 +95,7 @@
                             Click="OnClose"
                             IsEnabled="{x:Bind CanClose, Mode=OneWay}"
                             ToolTipService.ToolTip="{x:Bind CloseSays}">
-                            <FontIcon FontSize="12" Glyph="&#xE711;" />
+                            <FontIcon FontSize="{StaticResource BrandTypeCaptionSize}" Glyph="&#xE711;" />
                         </Button>
                     </Grid>
                 </DataTemplate>

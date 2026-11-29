@@ -535,7 +535,7 @@ public sealed partial class MeshPage : Page
 
     private string OpenWord(bool open) => strings![open ? "mesh.expanded" : "mesh.collapsed"];
 
-    private static FontIcon Chevron(bool open) => new() { FontSize = 12, Glyph = open ? "" : "" };
+    private static FontIcon Chevron(bool open) => new() { FontSize = TypeSize("Caption"), Glyph = open ? "" : "" };
 
     // A group's title with how many it holds, and what is worst in it.
     private FrameworkElement BuildHeader(MeshGroupShown group, bool open)
@@ -594,7 +594,7 @@ public sealed partial class MeshPage : Page
         var line = NewLine();
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(36, 0, 0, 0) };
         name.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(range.State)) });
-        name.Children.Add(new TextBlock { Text = range.Text, Style = Look("MeshCell"), FontFamily = new FontFamily("Consolas") });
+        name.Children.Add(new TextBlock { Text = range.Text, Style = Look("MeshCell"), FontFamily = Mono });
         if (range.Kind is { } kind)
         {
             name.Children.Add(MakeTag(kind));
@@ -644,7 +644,7 @@ public sealed partial class MeshPage : Page
         }
         name.Children.Add(At(tags, 3));
         line.Children.Add(At(name, 0));
-        line.Children.Add(At(new TextBlock { Text = row.Address, Style = Look("MeshCellSecondary"), FontFamily = new FontFamily("Consolas") }, 1));
+        line.Children.Add(At(new TextBlock { Text = row.Address, Style = Look("MeshCellSecondary"), FontFamily = Mono }, 1));
         line.Children.Add(At(new TextBlock { Text = row.Connection, Style = Look("MeshCell") }, 2));
         line.Children.Add(At(new TextBlock { Text = row.Transport, Style = Look("MeshCellSecondary") }, 3));
         line.Children.Add(At(LatencyCell(row.Latency, row.LatencyTone), 4));
@@ -681,7 +681,7 @@ public sealed partial class MeshPage : Page
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(36, 2, 0, 2) };
         line.Children.Add(new FontIcon
         {
-            FontSize = 14,
+            FontSize = TypeSize("Body"),
             VerticalAlignment = VerticalAlignment.Center,
             Glyph = child.Kind switch
             {
@@ -693,7 +693,7 @@ public sealed partial class MeshPage : Page
         var text = new TextBlock { Text = child.Name, Style = Look(child.Match ? "MeshStrong" : "MeshCell") };
         if (child.Kind == "subnet")
         {
-            text.FontFamily = new FontFamily("Consolas");
+            text.FontFamily = Mono;
         }
         line.Children.Add(text);
         if (child.Detail is { } detail)
@@ -727,6 +727,12 @@ public sealed partial class MeshPage : Page
     }
 
     private Style Look(string key) => (Style)Resources[key];
+
+    // The type scale and the monospace stack of BrandTokens.xaml: the size of text and of the icon next to it, and the
+    // font of addresses and other identifiers.
+    private static double TypeSize(string step) => (double)Application.Current.Resources["BrandType" + step + "Size"];
+
+    private static FontFamily Mono => (FontFamily)Application.Current.Resources["BrandMonoFontFamily"];
 
     private static string DotName(MeshTone tone) => "MeshDot" + (tone switch
     {
