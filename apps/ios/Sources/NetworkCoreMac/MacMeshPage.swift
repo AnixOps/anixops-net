@@ -84,7 +84,7 @@ enum MacMeshSection: String, CaseIterable, Identifiable, Hashable {
 
 /// 组网 on the Mac (docs/mesh-ui.md): the page the sidebar's child rows choose, in the window's detail column.
 /// 概览 is the connection card, the regions, the notices and the members with the lowest latency; 成员, 子网 and
-/// 路径 are the lists of the shared mesh page; 本机 (kernel 0.4) is this Mac's identity, region, roles, advertised
+/// 路径 are the lists of the shared mesh page (成员 and 子网 as tables, `MacMeshTables`); 本机 (kernel 0.4) is this Mac's identity, region, roles, advertised
 /// subnets and how it runs. The 更多 menu is on every page, the search field on the lists.
 struct MacMeshPage: View {
     var tunnel: TunnelController
@@ -113,7 +113,13 @@ struct MacMeshPage: View {
                         )
                     )
                 },
-                subtitle: current.title
+                subtitle: current.title,
+                membersTable: { answer in
+                    AnyView(MacMeshMembers(answer: answer, tunnel: tunnel, model: model))
+                },
+                subnetsTable: { answer, filtered in
+                    AnyView(MacMeshSubnets(answer: answer, filtered: filtered, tunnel: tunnel, model: model))
+                }
             )
         }
     }
