@@ -281,6 +281,11 @@ struct MacRequestsPage: View {
                         Button("只看这条规则") {
                             query.add(RequestToken(.rule, connection.rule))
                         }
+                        if let app = connection.app {
+                            Button("只看这个应用") {
+                                query.add(RequestToken(.app, app.name))
+                            }
+                        }
                     }
                 }
                 .overlay {
@@ -377,7 +382,7 @@ struct MacRequestsPage: View {
             RouteChip(route: connection.route, node: LiveText.node(of: connection))
                 .frame(width: Self.policyWidth, alignment: .leading)
                 .clipped()
-            Text(verbatim: TrafficFormat.bytes(connection.totalBytes))
+            Text(verbatim: TrafficFormat.traffic(connection.totalBytes, of: connection))
                 .monospacedDigit()
                 .foregroundStyle(brand.text)
                 .lineLimit(1)
@@ -506,12 +511,19 @@ private struct RequestTimelineBar: View {
     }
 }
 
-/// The source column (L15): the sites with their connection counts. Choosing one adds a filter token and keeps the
-/// search; choosing it again removes the token.
+/// The source column (L15): applications when the engine reports a process per connection, otherwise the sites, with
+/// the devices of the shared network below. Choosing a row adds a filter token and keeps the search; choosing it again
+/// removes the token.
 private struct MacRequestSources: View {
+    enum Grouping: Hashable {
+        case apps
+        case sites
+    }
+
     let connections: [RuntimeControl.Connection]
     @Binding var query: RequestQuery
     @Environment(\.brand) private var brand
+    @State private var grouping = Grouping.apps
 
     private var sites: [HostTraffic] {
         Array(HostTraffic.summarize(connections).sorted {
@@ -519,30 +531,87 @@ private struct MacRequestSources: View {
         }.prefix(200))
     }
 
-    private var chosen: Set<String> {
-        Set(query.tokens.filter { $0.kind == .site }.map(\.value))
+    private var apps: [AppTraffic] {
+        Array(AppTraffic.summarize(connections).prefix(200))
+    }
+
+    private var devices: [DeviceTraffic] {
+        DeviceTraffic.summarize(connections)
+    }
+
+    private func chosen(_ kind: RequestToken.Kind) -> Set<String> {
+        Set(query.tokens.filter { $0.kind == kind }.map(\.value))
+    }
+
+    /// Apps are the default whenever the engine reports a process; without one the list is the sites alone.
+    private var shownGrouping: Grouping {
+        apps.isEmpty ? .sites : grouping
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("站点")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(brand.text2)
+            if apps.isEmpty {
+                Text("站点")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(brand.text2)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 10)
+                    .padding(.bottom, 6)
+            } else {
+                Picker("来源", selection: $grouping) {
+                    Text("按应用").tag(Grouping.apps)
+                    Text("按站点").tag(Grouping.sites)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
                 .padding(.bottom, 6)
+                .accessibilityIdentifier("requests.sourceGrouping")
+            }
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    row(id: "all", title: Text("全部"), count: connections.count, isChosen: chosen.isEmpty) {
-                        query.tokens.removeAll { $0.kind == .site }
+                    if !devices.isEmpty {
+                        Text("本机")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(brand.text2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 4)
+                            .accessibilityIdentifier("section-sources-local")
                     }
-                    ForEach(sites) { site in
-                        row(id: site.host, title: Text(verbatim: site.host), count: site.connections, isChosen: chosen.contains(site.host)) {
-                            let token = RequestToken(.site, site.host)
-                            if chosen.contains(site.host) {
-                                query.remove(token)
-                            } else {
-                                query.add(token)
+                    switch shownGrouping {
+                    case .apps:
+                        row(id: "all", title: Text("全部"), icon: nil, count: connections.count, isChosen: chosen(.app).isEmpty) {
+                            query.tokens.removeAll { $0.kind == .app }
+                        }
+                        ForEach(apps) { item in
+                            row(id: "app-\(item.app.name)", title: Text(verbatim: item.app.name), icon: item.app.path, count: item.connections, isChosen: chosen(.app).contains(item.app.name)) {
+                                toggle(RequestToken(.app, item.app.name))
+                            }
+                        }
+                    case .sites:
+                        row(id: "all", title: Text("全部"), icon: nil, count: connections.count, isChosen: chosen(.site).isEmpty) {
+                            query.tokens.removeAll { $0.kind == .site }
+                        }
+                        ForEach(sites) { site in
+                            row(id: site.host, title: Text(verbatim: site.host), icon: nil, count: site.connections, isChosen: chosen(.site).contains(site.host)) {
+                                toggle(RequestToken(.site, site.host))
+                            }
+                        }
+                    }
+                    if !devices.isEmpty {
+                        Text("局域网设备")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(brand.text2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.top, 12)
+                            .padding(.bottom, 4)
+                            .accessibilityIdentifier("section-sources-devices")
+                        ForEach(devices) { device in
+                            row(id: "device-\(device.name)", title: Text(verbatim: device.name), icon: nil, count: device.connections, isChosen: chosen(.device).contains(device.name)) {
+                                toggle(RequestToken(.device, device.name))
                             }
                         }
                     }
@@ -551,9 +620,23 @@ private struct MacRequestSources: View {
         }
     }
 
-    private func row(id: String, title: Text, count: Int, isChosen: Bool, action: @escaping () -> Void) -> some View {
+    private func toggle(_ token: RequestToken) {
+        if query.tokens.contains(token) {
+            query.remove(token)
+        } else {
+            query.add(token)
+        }
+    }
+
+    private func row(id: String, title: Text, icon: String?, count: Int, isChosen: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
+                if let icon {
+                    Image(nsImage: Self.icon(at: icon))
+                        .resizable()
+                        .frame(width: 16, height: 16)
+                        .accessibilityHidden(true)
+                }
                 title
                     .font(.subheadline)
                     .foregroundStyle(brand.text)
@@ -572,6 +655,11 @@ private struct MacRequestSources: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
         .accessibilityIdentifier("row-source-\(id)")
+    }
+
+    /// The application's own icon; the system's generic one for a path that is gone.
+    private static func icon(at path: String) -> NSImage {
+        NSWorkspace.shared.icon(forFile: path)
     }
 }
 
@@ -598,6 +686,17 @@ private struct MacRequestInspector: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(connection.hostName)
+                InspectorChips(connection: connection)
+                InspectorIdentity(connection: connection)
+                section("路由判定", id: "route") {
+                    RouteDecisionSection(tunnel: tunnel, connection: connection)
+                }
+                section("流量", id: "throughput") {
+                    InspectorThroughput(connection: connection)
+                }
+                section("地址", id: "addresses") {
+                    InspectorAddresses(connection: connection)
+                }
                 HStack(spacing: 8) {
                     Button {
                         Pasteboard.copy(RuleSuggestion.line(for: connection))
@@ -623,16 +722,6 @@ private struct MacRequestInspector: View {
                     .help("更多")
                     .accessibilityLabel("更多")
                     Spacer(minLength: 0)
-                }
-                InspectorChips(connection: connection)
-                section("路由判定", id: "route") {
-                    RouteDecisionSection(tunnel: tunnel, connection: connection)
-                }
-                section("流量", id: "throughput") {
-                    InspectorThroughput(connection: connection)
-                }
-                section("地址", id: "addresses") {
-                    InspectorAddresses(connection: connection)
                 }
             }
             .padding(16)

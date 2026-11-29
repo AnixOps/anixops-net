@@ -38,7 +38,7 @@ struct MacActivityDashboardPage: View {
                     MacLiveCard(title: "链路时延") {
                         if connected {
                             let current = LatencyPath.currentNode(nodeName: tunnel.nodeName, groups: model.groups)
-                            LatencyPathView(path: LatencyPath(node: current.milliseconds)) {
+                            LatencyPathView(path: LatencyPath(node: current.milliseconds, probe: model.pathProbe)) {
                                 state.section = .proxies
                             }
                         } else {

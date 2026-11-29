@@ -266,7 +266,7 @@ private struct LatencyTile: View {
         Tile(card: .latency) {
             if tunnel.connection == .connected {
                 let current = LatencyPath.currentNode(nodeName: tunnel.nodeName, groups: model.groups)
-                LatencyPathView(path: LatencyPath(node: current.milliseconds), openNode: showProxies)
+                LatencyPathView(path: LatencyPath(node: current.milliseconds, probe: model.pathProbe), openNode: showProxies)
             } else {
                 TilePlaceholder(text: "连接后显示链路时延")
             }
@@ -490,6 +490,8 @@ private struct TopHostsTile: View {
     enum Grouping: Hashable {
         case sites
         case policies
+        /// Only where the engine reports the process of a connection (L10).
+        case apps
     }
 
     var tunnel: TunnelController
@@ -499,6 +501,9 @@ private struct TopHostsTile: View {
     @Environment(\.brand) private var brand
 
     private var rows: [TrafficStats.Share] {
+        if grouping == .apps {
+            return model.topApps.map { TrafficStats.Share(name: $0.app.name, bytes: $0.bytes) }
+        }
         guard let stats = model.stats else {
             return []
         }
@@ -508,6 +513,8 @@ private struct TopHostsTile: View {
             return TrafficStats.hosts(hours, limit: 5)
         case .policies:
             return TrafficStats.policies(hours, limit: 5)
+        case .apps:
+            return []
         }
     }
 
@@ -527,6 +534,9 @@ private struct TopHostsTile: View {
                 TilePlaceholder(text: "连接后按站点统计流量")
             } else {
                 Picker("分组", selection: $grouping) {
+                    if !model.topApps.isEmpty {
+                        Text("按应用").tag(Grouping.apps)
+                    }
                     Text("按站点").tag(Grouping.sites)
                     Text("按策略").tag(Grouping.policies)
                 }
@@ -536,6 +546,11 @@ private struct TopHostsTile: View {
                     TilePlaceholder(text: "暂无流量")
                 } else {
                     bars(rows)
+                    if grouping == .apps {
+                        Text("按当前和最近的连接统计")
+                            .font(.footnote)
+                            .foregroundStyle(brand.text2)
+                    }
                 }
             }
         }
@@ -605,7 +620,14 @@ private struct TopHostsTile: View {
 
     private func query(for row: TrafficStats.Share) -> RequestQuery {
         var query = RequestQuery()
-        query.add(RequestToken(grouping == .sites ? .site : .policy, row.name))
+        switch grouping {
+        case .sites:
+            query.add(RequestToken(.site, row.name))
+        case .policies:
+            query.add(RequestToken(.policy, row.name))
+        case .apps:
+            query.add(RequestToken(.app, row.name))
+        }
         return query
     }
 }

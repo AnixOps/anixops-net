@@ -3716,6 +3716,33 @@ extension TunnelController {
             if row.outbound == "REJECT" {
                 entry["error"] = "rejected"
             }
+            // The details a desktop engine reports once they are on (kernel connection-details.md).
+            let apps = ["Browser", "Player", "Editor"]
+            let app = apps[index % apps.count]
+            entry["process_path"] = "/Applications/\(app).app/Contents/MacOS/\(app)"
+            entry["pid"] = 4_100 + index % apps.count * 37
+            entry["source"] = index == 4 ? ["kind": "lan", "address": "192.168.1.23", "device": "living-room-tv"] : ["kind": "local"]
+            if index != 6 {
+                entry["remote_ip"] = "203.0.113.\(index + 10)"
+                entry["remote_geo"] = index.isMultiple(of: 2) ? ["country": "HK", "asn": 64_500] : ["country": "JP"]
+            }
+            if index == 0 {
+                entry["route_trace"] = [
+                    "mode": "rule",
+                    "checked": [
+                        ["index": 0, "rule": "DOMAIN-SUFFIX,ads.example", "result": "no_match"],
+                        ["index": 1, "rule": "RULE-SET,ads", "result": "no_match"],
+                        ["index": 2, "rule": "IP-CIDR,10.0.0.0/8,no-resolve", "result": "skipped_no_address"],
+                    ],
+                    "checked_total": 22,
+                    "skipped_by_index": 140,
+                    "matched": ["index": 3, "rule": row.rule],
+                    "groups": [
+                        ["group": "节点选择", "kind": "select", "picked": row.outbound, "reason": "selected"],
+                    ],
+                    "outbound": row.outbound,
+                ] as [String: Any]
+            }
             return entry
         }
         let answer: [String: Any] = [

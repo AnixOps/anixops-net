@@ -84,7 +84,8 @@ final class LiveActivityTests: XCTestCase {
     }
 
     func testTheSlowestHopHasItsShare() throws {
-        let path = LatencyPath(node: 40, gateway: 5, dns: 15)
+        let probe = PathLatency(gateway: .init(address: "192.168.1.1", milliseconds: 5), dns: [.init(address: "223.5.5.5", milliseconds: 15)])
+        let path = LatencyPath(node: 40, probe: probe)
         XCTAssertEqual(path.total, 60)
         let slowest = try XCTUnwrap(path.slowest)
         XCTAssertEqual(slowest.kind, .node)
@@ -387,5 +388,158 @@ final class LiveActivityTests: XCTestCase {
         """
         let connection = try JSONDecoder().decode(RuntimeControl.Connection.self, from: Data(bare.utf8))
         XCTAssertEqual(RuleSuggestion.line(for: connection), "IP-CIDR,203.0.113.7/32,DIRECT,no-resolve")
+    }
+
+    // MARK: Connection details and path latency (kernel connection-details.md)
+
+    private func make(_ extra: String) throws -> RuntimeControl.Connection {
+        let json = """
+        {"id":7,"network":"tcp","host":"example.com","destination":"example.com:443","rule":"DOMAIN-SUFFIX,example.com",
+         "chain":["Proxy","Auto","node-a"],"outbound":"node-a","started_at_ms":1000,"ended_at_ms":null,"upload":1,"download":2,
+         "error":null\(extra)}
+        """
+        return try JSONDecoder().decode(RuntimeControl.Connection.self, from: Data(json.utf8))
+    }
+
+    func testAConnectionWithoutDetailsHasNone() throws {
+        let plain = try make("")
+        XCTAssertNil(plain.processPath)
+        XCTAssertNil(plain.pid)
+        XCTAssertNil(plain.app)
+        XCTAssertNil(plain.lanDevice)
+        XCTAssertNil(plain.routeTrace)
+        XCTAssertNil(plain.details.remoteIP)
+        XCTAssertNil(plain.details.remoteGeo)
+    }
+
+    func testProcessSourceAndAddressDecode() throws {
+        let local = try make("""
+        ,"process_path":"/Applications/Browser.app/Contents/MacOS/Browser","pid":412,"source":{"kind":"local"},
+        "remote_ip":"203.0.113.9","remote_geo":{"country":"CN","asn":13335}
+        """)
+        XCTAssertEqual(local.pid, 412)
+        XCTAssertEqual(local.app?.name, "Browser")
+        XCTAssertEqual(local.app?.path, "/Applications/Browser.app")
+        XCTAssertEqual(local.details.source?.isLocal, true)
+        XCTAssertNil(local.lanDevice)
+        XCTAssertEqual(local.details.remoteIP, "203.0.113.9")
+        XCTAssertEqual(local.details.remoteGeo?.label, "CN · AS13335")
+
+        let lan = try make(#","source":{"kind":"lan","address":"192.168.1.23","device":"living-room-tv"},"remote_geo":{"asn":64500}"#)
+        XCTAssertEqual(lan.lanDevice, "living-room-tv")
+        XCTAssertEqual(lan.details.remoteGeo?.label, "AS64500")
+        let bare = try make(#","source":{"kind":"lan","address":"192.168.1.40"}"#)
+        XCTAssertEqual(bare.lanDevice, "192.168.1.40")
+    }
+
+    func testAnApplicationIsNamedFromItsPath() {
+        XCTAssertEqual(AppIdentity(processPath: "/usr/bin/curl")?.name, "curl")
+        XCTAssertEqual(AppIdentity(processPath: "/usr/bin/curl")?.path, "/usr/bin/curl")
+        XCTAssertEqual(AppIdentity(processPath: #"C:\Program Files\Tool\tool.exe"#)?.name, "tool")
+        XCTAssertEqual(AppIdentity(processPath: "/Applications/Suite.app/Contents/Helpers/Helper.app/Contents/MacOS/Helper")?.name, "Suite")
+        XCTAssertNil(AppIdentity(processPath: ""))
+    }
+
+    func testTheRouteTraceDecodes() throws {
+        let connection = try make("""
+        ,"route_trace":{"mode":"rule","checked":[
+          {"index":3,"rule":"GEOIP,CN","result":"no_match"},
+          {"index":7,"rule":"IP-CIDR,10.0.0.0/8,no-resolve","result":"skipped_no_address"}],
+         "checked_total":12,"skipped_by_index":3480,
+         "matched":{"index":3491,"rule":"DOMAIN-SUFFIX,example.com"},
+         "groups":[{"group":"Proxy","kind":"select","picked":"Auto","reason":"selected"},
+                   {"group":"Auto","kind":"url-test","picked":"node-a","reason":"fastest"}],
+         "outbound":"node-a"}
+        """)
+        let trace = try XCTUnwrap(connection.routeTrace)
+        XCTAssertEqual(trace.mode, "rule")
+        XCTAssertEqual(trace.checked.map(\.result), [.noMatch, .skippedNoAddress])
+        XCTAssertEqual(trace.checkedTotal, 12)
+        XCTAssertEqual(trace.omitted, 10)
+        XCTAssertEqual(trace.skippedByIndex, 3480)
+        XCTAssertEqual(trace.matched?.index, 3491)
+        XCTAssertEqual(trace.groups.map(\.reason), [.selected, .fastest])
+        XCTAssertEqual(trace.outbound, "node-a")
+        let decision = RouteDecision(for: connection)
+        XCTAssertEqual(decision.position, 3492, "counted from 1, like the rule hits")
+        XCTAssertNotNil(decision.trace)
+    }
+
+    func testAFinalRuleTraceAndUnknownValuesDecode() throws {
+        let connection = try make("""
+        ,"route_trace":{"mode":"global","checked":[{"index":0,"rule":"X","result":"later_kind"}],"checked_total":1,
+         "skipped_by_index":0,"matched":{"index":null,"rule":"FINAL"},
+         "groups":[{"group":"G","kind":"select","picked":"n","reason":"new_reason"}],"outbound":"n"}
+        """)
+        let trace = try XCTUnwrap(connection.routeTrace)
+        XCTAssertNil(trace.matched?.index)
+        XCTAssertEqual(trace.checked.first?.result, .noMatch)
+        XCTAssertNil(trace.groups.first?.reason)
+        XCTAssertNil(RouteDecision(for: connection).position)
+    }
+
+    func testPathLatencyDecodesAndFeedsTheHops() throws {
+        let json = """
+        {"measured_at_ms":1764380000000,"gateway":{"address":"192.168.1.1","ms":2},
+         "dns":[{"server":"223.5.5.5","ms":14},{"server":"https://dns.example/dns-query","error":"timeout"}]}
+        """
+        let probe = try XCTUnwrap(RuntimeControl.decode(PathLatency.self, from: Data(json.utf8)))
+        XCTAssertEqual(probe.gateway?.milliseconds, 2)
+        XCTAssertEqual(probe.dns[1].failure, .timeout)
+        XCTAssertEqual(probe.fastestDNS?.address, "223.5.5.5")
+        XCTAssertNotNil(probe.measuredAt)
+        let path = LatencyPath(node: 40, probe: probe)
+        XCTAssertEqual(path.hops[0].measurement, .milliseconds(2))
+        XCTAssertEqual(path.hops[1].measurement, .milliseconds(14))
+        XCTAssertEqual(path.hops[1].probes.count, 2)
+        XCTAssertEqual(path.total, 56)
+    }
+
+    func testAFailedProbeIsNotMeasurableWithItsReason() throws {
+        let json = """
+        {"measured_at_ms":1,"gateway":{"address":"192.168.1.1","error":"not_permitted"},
+         "dns":[{"server":"223.5.5.5","error":"unreachable"},{"server":"8.8.8.8","error":"timeout"}]}
+        """
+        let probe = try XCTUnwrap(RuntimeControl.decode(PathLatency.self, from: Data(json.utf8)))
+        let path = LatencyPath(node: nil, probe: probe)
+        XCTAssertEqual(path.hops[0].measurement, .unavailable)
+        XCTAssertEqual(path.hops[0].failure, .notPermitted)
+        XCTAssertEqual(path.hops[1].measurement, .unavailable)
+        XCTAssertEqual(path.hops[1].failure, .unreachable)
+        XCTAssertNil(path.total)
+        let none = try XCTUnwrap(RuntimeControl.decode(PathLatency.self, from: Data(#"{"measured_at_ms":1,"gateway":null,"dns":[]}"#.utf8)))
+        XCTAssertNil(none.gateway)
+        XCTAssertEqual(LatencyPath(node: 1, probe: none).hops[0].measurement, .unavailable)
+    }
+
+    func testTheDetailCommandsEncode() throws {
+        let on = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: RuntimeControl.setConnectionDetails(process: true, routeTrace: true).request
+        ) as? [String: Any])
+        XCTAssertEqual(on["cmd"] as? String, "set_connection_details")
+        XCTAssertEqual(on["process"] as? Bool, true)
+        XCTAssertEqual(on["route_trace"] as? Bool, true)
+        let probe = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: RuntimeControl.pathLatency(timeoutMs: 500).request
+        ) as? [String: Any])
+        XCTAssertEqual(probe["cmd"] as? String, "path_latency")
+        XCTAssertEqual(probe["timeout_ms"] as? Int, 500)
+        let plain = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: RuntimeControl.pathLatency(timeoutMs: nil).request
+        ) as? [String: Any])
+        XCTAssertNil(plain["timeout_ms"])
+    }
+
+    func testApplicationsAndDevicesAreCounted() throws {
+        let list = [
+            try make(#","process_path":"/Applications/A.app/Contents/MacOS/A","pid":1"#),
+        ]
+        XCTAssertEqual(AppTraffic.summarize(list).first?.app.name, "A")
+        let query = RequestToken(.app, "A")
+        XCTAssertTrue(query.matches(list[0]))
+        XCTAssertFalse(RequestToken(.app, "B").matches(list[0]))
+        let device = try make(#","source":{"kind":"lan","address":"192.168.1.23","device":"tv"}"#)
+        XCTAssertEqual(DeviceTraffic.summarize([device, device]).first?.connections, 2)
+        XCTAssertTrue(RequestToken(.device, "tv").matches(device))
     }
 }

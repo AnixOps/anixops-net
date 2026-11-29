@@ -4,8 +4,22 @@ import SwiftUI
 
 /// Byte counts and rates as the traffic card and the connection list show them.
 enum TrafficFormat {
+    /// The one byte formatter of the app: file style (1 KB is 1000 bytes, as Finder and Settings show), numbers
+    /// always, so zero reads `0 bytes` and never `Zero KB`.
     static func bytes(_ value: UInt64) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .binary)
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.allowsNonnumericFormatting = false
+        return formatter.string(fromByteCount: Int64(clamping: value))
+    }
+
+    /// The traffic of one connection: a dash for one that was refused or failed before moving anything, since
+    /// `0 bytes` would claim a transfer.
+    static func traffic(_ bytes: UInt64, of connection: RuntimeControl.Connection) -> String {
+        if bytes == 0, connection.status == .rejected || connection.status == .failed {
+            return "—"
+        }
+        return Self.bytes(bytes)
     }
 
     static func rate(_ value: UInt64) -> String {
@@ -138,7 +152,7 @@ struct ConnectionsView: View {
                 default:
                     filter = .proxy
                 }
-            case .site, .policy, .rule:
+            case .site, .policy, .rule, .app, .device:
                 if text.isEmpty {
                     text = token.value
                 }
@@ -485,7 +499,7 @@ private struct ConnectionRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 4)
-                Text(verbatim: TrafficFormat.bytes(connection.upload &+ connection.download))
+                Text(verbatim: TrafficFormat.traffic(connection.upload &+ connection.download, of: connection))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(brand.text2)
             }
@@ -561,6 +575,7 @@ private struct ConnectionDetail: View {
                         .foregroundStyle(brand.text)
                         .textSelection(.enabled)
                     InspectorChips(connection: connection)
+                    InspectorIdentity(connection: connection)
                 }
                 .padding(.vertical, 4)
             }

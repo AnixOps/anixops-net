@@ -128,6 +128,10 @@ enum LiveText {
             return String(localized: "规则")
         case .status:
             return String(localized: "状态")
+        case .app:
+            return String(localized: "应用")
+        case .device:
+            return String(localized: "设备")
         }
     }
 
@@ -165,7 +169,7 @@ enum LiveText {
             }
         case .policy:
             return policy(token.value)
-        case .site, .rule:
+        case .site, .rule, .app, .device:
             return token.value
         }
     }
@@ -185,6 +189,56 @@ enum LiveText {
         default:
             return name
         }
+    }
+
+    /// Why a policy group picked its member, in words.
+    static func groupReason(_ reason: ConnectionDetails.RouteTrace.Reason) -> String {
+        switch reason {
+        case .selected:
+            return String(localized: "已选定")
+        case .fastest:
+            return String(localized: "按延迟选出")
+        case .firstHealthy:
+            return String(localized: "首个可用")
+        case .balanced:
+            return String(localized: "按连接均衡分配")
+        case .subnet:
+            return String(localized: "按当前网络选择")
+        case .unavailable:
+            return String(localized: "无可用成员，使用兜底")
+        }
+    }
+
+    /// Why a probe has no delay, in words.
+    static func failure(_ failure: PathLatency.Failure) -> String {
+        switch failure {
+        case .timeout:
+            return String(localized: "超时")
+        case .unreachable:
+            return String(localized: "无法到达")
+        case .notPermitted:
+            return String(localized: "系统不允许无特权探测")
+        case .unsupported:
+            return String(localized: "此平台不支持")
+        }
+    }
+
+    /// The tooltip of a probed hop: the address probed and its delay or the reason it has none; the DNS hop lists every
+    /// server. Empty for a hop nothing was probed for.
+    static func hopHelp(_ hop: LatencyPath.Hop) -> String {
+        var lines: [String] = []
+        for probe in hop.probes {
+            let result: String
+            if let milliseconds = probe.milliseconds {
+                result = "\(milliseconds) ms"
+            } else if let failure = probe.failure {
+                result = Self.failure(failure)
+            } else {
+                continue
+            }
+            lines.append(probe.address.isEmpty ? result : String(localized: "\(probe.address)：\(result)"))
+        }
+        return lines.joined(separator: "\n")
     }
 
     static func hop(_ kind: LatencyPath.HopKind) -> String {
@@ -524,6 +578,7 @@ struct LatencyPathView: View {
             share: isSlowest ? path.slowest?.share : nil,
             identifier: "activity.latency.hop.\(hop.kind.rawValue)"
         )
+        .help(LiveText.hopHelp(hop))
         if hop.kind == .node, let openNode {
             Button(action: openNode) {
                 content
@@ -614,10 +669,11 @@ struct ConnectionsSummary: View {
             .disabled(open == nil)
             bar
             legend
-            if !breakdown.topSites.isEmpty {
+            let sources = breakdown.topApps.isEmpty ? breakdown.topSites : breakdown.topApps
+            if !sources.isEmpty {
                 VStack(spacing: 0) {
-                    ForEach(Array(breakdown.topSites.enumerated()), id: \.element.id) { index, site in
-                        siteRow(site)
+                    ForEach(Array(sources.enumerated()), id: \.element.id) { index, site in
+                        siteRow(site, isApp: !breakdown.topApps.isEmpty)
                             .overlay(alignment: .top) {
                                 if index > 0 {
                                     Rectangle().fill(brand.border).frame(height: 1)
@@ -687,10 +743,10 @@ struct ConnectionsSummary: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func siteRow(_ site: RouteBreakdown.Site) -> some View {
+    private func siteRow(_ site: RouteBreakdown.Site, isApp: Bool) -> some View {
         Button {
             var query = RequestQuery()
-            query.add(RequestToken(.site, site.host))
+            query.add(RequestToken(isApp ? .app : .site, site.host))
             open?(query)
         } label: {
             HStack(spacing: 10) {
@@ -713,7 +769,7 @@ struct ConnectionsSummary: View {
         .buttonStyle(.plain)
         .disabled(open == nil)
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("row-site-\(site.host)")
+        .accessibilityIdentifier(isApp ? "row-app-\(site.host)" : "row-site-\(site.host)")
     }
 }
 
