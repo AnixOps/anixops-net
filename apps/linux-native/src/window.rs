@@ -617,9 +617,8 @@ fn row(section: &Section, name: &str) -> gtk::ListBoxRow {
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     line.append(&icon);
-    line.append(&label);
     // The name's glyphs are centred in the row, as the icon is.
-    crate::optical::centre(&label, label.upcast_ref());
+    line.append(&crate::optical::OpticalBox::new(&label, &label));
     let row = gtk::ListBoxRow::new();
     row.set_child(Some(&line));
     row.set_widget_name(&format!("nav-{}", section.id));

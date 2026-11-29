@@ -71,8 +71,6 @@ impl KeyValue {
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         line.append(&name);
         line.append(&value);
-        // The glyphs of the name, and the value on its baseline, are centred in the row.
-        crate::optical::centre(&name, line.upcast_ref());
         let detail = gtk::Label::new(None);
         detail.set_xalign(0.0);
         detail.set_wrap(true);
@@ -87,14 +85,19 @@ impl KeyValue {
         content.set_margin_bottom(5);
         content.set_margin_start(12);
         content.set_margin_end(12);
-        content.append(&line);
+        // The glyphs of the name, and the value on its baseline, are centred in the row.
+        content.append(&crate::optical::OpticalBox::new(&line, &name));
         content.append(&detail);
-        // A row of a boxed list has no line of its own here: it is drawn with the row.
-        let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        // A row of a boxed list has no line of its own here: it is drawn with the row, over its top edge, so
+        // that it takes no height and the content is centred in the row.
+        let outer = gtk::Overlay::new();
+        outer.set_child(Some(&content));
         if separated {
-            outer.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
+            separator.set_valign(gtk::Align::Start);
+            separator.set_can_target(false);
+            outer.add_overlay(&separator);
         }
-        outer.append(&content);
         let root = gtk::ListBoxRow::new();
         root.set_activatable(false);
         // A screen reader names the row by what it names, as it did the libadwaita row.
