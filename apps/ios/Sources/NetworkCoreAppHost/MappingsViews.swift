@@ -45,7 +45,7 @@ struct MappingsView: View {
     }
 
     var body: some View {
-        List {
+        GroupedForm {
             Section {
                 if mappings.entries.isEmpty {
                     Text("暂无映射。可在请求详情中选择“映射到本地”或“映射到远程”，或点下方添加。")
@@ -483,7 +483,7 @@ struct DecryptHostsView: View {
     }
 
     var body: some View {
-        List {
+        GroupedForm {
             addSection
             if let outcomes, !outcomes.failing.isEmpty {
                 failureSection(outcomes.failing)

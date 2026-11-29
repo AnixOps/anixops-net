@@ -24,6 +24,10 @@
 
 即时生效的设置用 WinUI ToggleSwitch、GTK Switch 或 SwiftUI Toggle。互斥模式用原生分段控件或单选项。
 
+macOS 上 SwiftUI 的 Toggle 默认是复选框，即时生效的开关一律用 .toggleStyle(.switch)；复选框只用于随按钮提交的表单选项或多选列表。
+
+macOS 上设置类页面（带开关、键值行的页面）用分组表单样式（`Form` + `.formStyle(.grouped)`），分割线、行高和分区间距统一；不要把开关行和键值行混在 `List` 里。
+
 ## 桌面端的控件和字体
 
 Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端的布局、信息层级和品牌色为视觉参考，

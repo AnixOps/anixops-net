@@ -24,6 +24,8 @@ struct NetworkCoreMacApp: App {
             MacRootView(tunnel: tunnel, state: state)
                 .environment(updater)
                 .preferredColorScheme(appearance.colorScheme)
+                // SwiftUI's Toggle is a checkbox on macOS; every instant-effect setting in the window is a switch.
+                .toggleStyle(.switch)
                 .onAppear {
                     state.dashboard.startNetworkMonitor()
                 }
@@ -64,6 +66,7 @@ struct NetworkCoreMacApp: App {
         // The live cards alone, for a corner of the screen; shares the overview's sampler (MacAppState.dashboard).
         Window("仪表盘", id: MacAppState.dashboardWindowID) {
             MacDashboardWindow(tunnel: tunnel, state: state)
+                .toggleStyle(.switch)
                 .onAppear {
                     state.dashboard.startNetworkMonitor()
                 }
@@ -92,6 +95,8 @@ final class MacAppState: ObservableObject {
     static let dashboardWindowID = "dashboard"
 
     @Published var section: MacSection? = .home
+    /// The page of 组网 the sidebar's child rows choose; 概览 is the one 组网 itself opens.
+    @Published var meshSection = MacMeshSection.launch
     @Published var importing = false
     /// The command palette (⌘K) lies over the main window; the shortcut list (⌘/) is a sheet of it.
     @Published var showsPalette = false

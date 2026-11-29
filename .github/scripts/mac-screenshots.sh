@@ -45,8 +45,8 @@ SWIFT
 shoot() {
     # A fourth argument opens the command palette (`palette`) or the import sheet (`import`) over the page and
     # names the picture after it.
-    # A fifth argument opens a settings sub-page (`advanced`, `privacy`), or a view of the 组网 page (`members`,
-    # `subnets`, `paths`), and names the picture after it.
+    # A fifth argument opens a settings sub-page (`advanced`, `privacy`), or a page of 组网 (`overview`, `members`,
+    # `subnets`, `paths`, `own`), and names the picture after it.
     local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}" variant="${6:-}"
     local file="${out}/${section}-${appearance}.png"
     if [ "${mode}" != proxy ]; then
@@ -113,7 +113,10 @@ shoot settings light
 shoot settings light proxy "" advanced
 shoot settings light proxy "" privacy
 shoot terms light
-# 组网: members · subnets · paths (docs/mesh-ui.md).
+# 组网 is a folder of the sidebar: 概览 (the page 组网 opens), 成员, 子网, 路径 and, with kernel 0.4, 本机
+# (docs/mesh-ui.md). The fifth argument names the page.
+shoot mesh light proxy "" overview
+shoot mesh dark proxy "" overview
 shoot mesh light proxy "" members
 shoot mesh light proxy "" subnets
 shoot mesh light proxy "" paths
@@ -121,6 +124,8 @@ shoot mesh light proxy "" paths
 shoot mesh light proxy "" own
 shoot mesh light proxy "" region
 shoot mesh light proxy "" own rejected
+shoot mesh dark proxy "" own
+shoot mesh dark proxy "" own rejected
 shoot mesh dark proxy "" members
 # Debug mode (requests · rewrite · exit · settings, opening on the requests table) and the first-launch mode choice.
 shoot activity light debug

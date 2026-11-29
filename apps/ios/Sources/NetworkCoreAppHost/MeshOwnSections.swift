@@ -15,6 +15,7 @@ struct MeshOwnSections: View {
     var body: some View {
         if let own = model.own {
             identity(own)
+            region(own)
             roles(own)
             advertising(own)
             running(own)
@@ -28,8 +29,9 @@ struct MeshOwnSections: View {
         }
     }
 
-    // MARK: Identity
+    // MARK: Identity and region
 
+    /// 身份: name, internal domain and virtual address (both copyable), in this order.
     private func identity(_ own: MeshObject) -> some View {
         Section("身份") {
             if let name = own.string("name") {
@@ -37,22 +39,30 @@ struct MeshOwnSections: View {
                     Text(name).foregroundStyle(brand.text2)
                 }
                 .listRowBackground(brand.surface)
-            }
-            if let address = own.string("address") {
-                MeshCopyRow(title: "虚拟地址", value: address)
+                .accessibilityIdentifier("row-name")
             }
             if let domain = own.string("domain") {
-                MeshCopyRow(title: "内网域名", value: domain)
+                MeshCopyRow(title: "内网域名", value: domain, identifier: "row-domain")
             }
-            if let code = own.string("region") {
-                LabeledContent("地区") {
+            if let address = own.string("address") {
+                MeshCopyRow(title: "虚拟地址", value: address, identifier: "row-address")
+            }
+        }
+    }
+
+    /// 地区: the current region and its basis, then the request row (status, reason, 申请变更, 撤回申请).
+    @ViewBuilder
+    private func region(_ own: MeshObject) -> some View {
+        if let code = own.string("region") {
+            Section("地区") {
+                LabeledContent("当前地区") {
                     Text(model.regionLine(own, code: code))
                         .foregroundStyle(brand.text2)
                 }
                 .listRowBackground(brand.surface)
+                .accessibilityIdentifier("row-region")
                 MeshRegionRows(tunnel: tunnel, model: model, request: requestRegion)
             }
-            // A refused command shows in the status section above, for every segment.
         }
     }
 
@@ -122,7 +132,7 @@ struct MeshOwnSections: View {
                         .listRowBackground(brand.surface)
                 }
                 ForEach(ranges, id: \.self) { cidr in
-                    subnetRow(cidr, hint: String(localized: "已通告")) {
+                    subnetRow(cidr, hint: nil) {
                         Button("停止通告") {
                             Task {
                                 await model.withdraw(cidr, tunnel: tunnel)
@@ -131,7 +141,7 @@ struct MeshOwnSections: View {
                         .disabled(model.busy)
                     }
                 }
-                ForEach(Array(suggested.enumerated()), id: \.offset) { _, item in
+                ForEach(suggested, id: \.id) { item in
                     let cidr = item.string("cidr") ?? ""
                     subnetRow(cidr, hint: suggestionHint(item)) {
                         // A public range cannot be advertised.
@@ -159,22 +169,24 @@ struct MeshOwnSections: View {
         return String(localized: "建议")
     }
 
-    private func subnetRow(_ cidr: String, hint: String, @ViewBuilder action: () -> some View) -> some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(cidr)
-                    .font(.subheadline.weight(.semibold).monospaced())
-                    .foregroundStyle(brand.text)
+    /// One line: the range in monospaced digits at the row's size, the hint after it, the action trailing; all
+    /// centred on one line, with the row's own symmetric padding.
+    private func subnetRow(_ cidr: String, hint: String?, @ViewBuilder action: () -> some View) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(cidr)
+                .monospaced()
+                .foregroundStyle(brand.text)
+            if let hint {
                 Text(hint)
-                    .font(.caption)
                     .foregroundStyle(brand.text2)
             }
             Spacer(minLength: 8)
             action()
-                .buttonStyle(.borderless)
+                .modifier(MeshActionButtons())
         }
-        .padding(.vertical, 2)
         .listRowBackground(brand.surface)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("row-subnet-\(cidr)")
     }
 
     // MARK: Running
@@ -196,7 +208,7 @@ struct MeshOwnSections: View {
                 if !listen.isEmpty {
                     LabeledContent("监听端口") {
                         Text(listen)
-                            .font(.subheadline.monospaced())
+                            .monospaced()
                             .foregroundStyle(brand.text2)
                     }
                     .listRowBackground(brand.surface)
