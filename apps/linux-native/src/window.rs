@@ -25,9 +25,9 @@ use crate::connection_list;
 use crate::connections;
 use crate::groups::{self, Choice, Group};
 use crate::launch::{Appearance, Launch};
+use crate::layout_dump::{self, Meta};
 use crate::mesh::{self, Answers as MeshAnswers, Link as MeshLink, Query as MeshQuery};
 use crate::mesh_page::{Asked as MeshAsked, MeshPage};
-use crate::layout_dump::{self, Meta};
 use crate::node::{self, Details, Draft};
 use crate::node_dialog::Wish;
 use crate::overview::{self, Overview, Pending, Press};
@@ -889,9 +889,7 @@ impl SimpleComponent for Shell {
             },
             // A screenshot of the demo mesh page is taken once the page has what it shows.
             waiting: Arc::new(AtomicBool::new(
-                launch.screenshot.is_some()
-                    && launch.demo_mesh
-                    && launch.page == sections::MESH,
+                launch.screenshot.is_some() && launch.demo_mesh && launch.page == sections::MESH,
             )),
         };
 

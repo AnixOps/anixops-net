@@ -665,7 +665,10 @@ pub struct Shown {
 }
 
 /// The notices that belong to the region row of the own-device segment (a later step), not to the banners.
-const REGION_NOTICES: [&str; 2] = ["mesh.notice.region_rejected", "mesh.notice.region_suggestion"];
+const REGION_NOTICES: [&str; 2] = [
+    "mesh.notice.region_rejected",
+    "mesh.notice.region_suggestion",
+];
 
 /// Works out what the page draws.
 ///
@@ -691,14 +694,22 @@ pub fn shown(
     }
     let Some(answers) = answers else {
         return if unavailable {
-            plain(PageKind::Message, words.get("mesh.failure.unsupported"), note)
+            plain(
+                PageKind::Message,
+                words.get("mesh.failure.unsupported"),
+                note,
+            )
         } else {
             plain(PageKind::Waiting, String::new(), note)
         };
     };
     let status = &answers.status;
     if !status.available {
-        return plain(PageKind::Message, words.get("mesh.failure.unsupported"), note);
+        return plain(
+            PageKind::Message,
+            words.get("mesh.failure.unsupported"),
+            note,
+        );
     }
     let Some(network) = &status.network else {
         return plain(PageKind::NoNetwork, words.get("mesh.empty"), note);
@@ -975,10 +986,7 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
         state: state_tone(&row.state),
         tags,
         contains,
-        address: row
-            .address
-            .clone()
-            .unwrap_or_else(|| UNKNOWN.to_owned()),
+        address: row.address.clone().unwrap_or_else(|| UNKNOWN.to_owned()),
         connection: connection(words, &row.connection, row.hops),
         transport: row
             .transport
@@ -1236,7 +1244,9 @@ pub fn notice_text(words: &Words, notice: &Notice) -> String {
         | "mesh.notice.path_pending_timeout"
         | "mesh.notice.path_no_echo" => words.fmt(id, &[&at(0), &at(1)]),
         "mesh.notice.path_hop_limit" => words.fmt(id, &[&at(0)]),
-        "mesh.notice.detour_loss" => words.fmt(id, &[&region_at(0), &region_at(1), &region_at(2), &at(3)]),
+        "mesh.notice.detour_loss" => {
+            words.fmt(id, &[&region_at(0), &region_at(1), &region_at(2), &at(3)])
+        }
         "mesh.notice.detour_latency" => {
             if matches!(notice.values.get(3), Some(Value::Number(_))) {
                 words.fmt(id, &[&region_at(0), &region_at(1), &region_at(2), &at(3)])
@@ -1258,7 +1268,11 @@ pub fn notice_text(words: &Words, notice: &Notice) -> String {
                     .collect(),
                 _ => Vec::new(),
             };
-            let separator = if words.0 == Language::English { ", " } else { "、" };
+            let separator = if words.0 == Language::English {
+                ", "
+            } else {
+                "、"
+            };
             words.fmt(id, &[&names.len().to_string(), &names.join(separator)])
         }
         "mesh.notice.region_rejected" => {
@@ -1396,7 +1410,8 @@ mod tests {
         cases(Members::COMMAND)
             .into_iter()
             .find(|case| {
-                case["args"].get("status").is_some() && case["args"]["status"].to_string().contains(marker)
+                case["args"].get("status").is_some()
+                    && case["args"]["status"].to_string().contains(marker)
             })
             .expect("a member sample")
     }
@@ -1419,7 +1434,15 @@ mod tests {
     }
 
     fn network(language: Language, answers: &Answers, query: &Query) -> Shown {
-        shown(language, Link::Connected, false, Some(answers), false, query, None)
+        shown(
+            language,
+            Link::Connected,
+            false,
+            Some(answers),
+            false,
+            query,
+            None,
+        )
     }
 
     #[test]
@@ -1429,7 +1452,8 @@ mod tests {
         assert!(!Status::read(&json!([])).available);
         assert!(Status::read(&json!({"available": true})).available);
         assert_eq!(
-            Status::refusal_code(&json!({"ok": false, "error": {"code": "unsupported"}})).as_deref(),
+            Status::refusal_code(&json!({"ok": false, "error": {"code": "unsupported"}}))
+                .as_deref(),
             Some("unsupported")
         );
         assert_eq!(Status::refusal_code(&json!({"ok": true})), None);
@@ -1473,11 +1497,19 @@ mod tests {
         for case in &cases {
             let answer = &case["answer"];
             let read = Entry::read(answer);
-            assert_eq!(Some(read.available), answer["available"].as_bool(), "{case}");
+            assert_eq!(
+                Some(read.available),
+                answer["available"].as_bool(),
+                "{case}"
+            );
             if let Some(online) = answer["online"].as_i64() {
                 assert_eq!(read.online, online, "{case}");
                 assert_eq!(Some(read.total), answer["total"].as_i64(), "{case}");
-                assert_eq!(Some(read.attention), answer["attention"].as_bool(), "{case}");
+                assert_eq!(
+                    Some(read.attention),
+                    answer["attention"].as_bool(),
+                    "{case}"
+                );
             }
         }
     }
@@ -1503,7 +1535,11 @@ mod tests {
         for case in &cases {
             let answer = &case["answer"];
             let read = Members::read(answer);
-            assert_eq!(read.groups.len(), answer["groups"].as_array().unwrap().len(), "{case}");
+            assert_eq!(
+                read.groups.len(),
+                answer["groups"].as_array().unwrap().len(),
+                "{case}"
+            );
             for language in Language::ALL {
                 let members = members_shown(&Words(language), &read, &Query::default());
                 assert_eq!(members.groups.len(), read.groups.len());
@@ -1540,8 +1576,14 @@ mod tests {
         assert_eq!(
             own.tags,
             vec![
-                Tag { text: "Endpoint".into(), tone: Tone::Accent },
-                Tag { text: "This device".into(), tone: Tone::Neutral },
+                Tag {
+                    text: "Endpoint".into(),
+                    tone: Tone::Accent
+                },
+                Tag {
+                    text: "This device".into(),
+                    tone: Tone::Neutral
+                },
             ]
         );
         assert_eq!(own.latency, UNKNOWN);
@@ -1586,7 +1628,10 @@ mod tests {
         assert_eq!(header.status_tone, Tone::Warning);
         assert_eq!(header.security.as_deref(), Some("No forward secrecy"));
         assert_eq!(header.security_tone, Tone::Warning);
-        assert_eq!(header.domain.as_deref(), Some("par-laptop.eu.mesh.internal"));
+        assert_eq!(
+            header.domain.as_deref(),
+            Some("par-laptop.eu.mesh.internal")
+        );
         assert_eq!(header.address.as_deref(), Some("10.144.144.5/24"));
         assert_eq!(header.region.as_deref(), Some("Europe"));
         assert!(header.joined);
@@ -1617,7 +1662,10 @@ mod tests {
             ..Query::default()
         };
         let page = network(Language::English, &answers, &narrowed);
-        assert_eq!(page.members.unwrap().empty.as_deref(), Some("No matching members"));
+        assert_eq!(
+            page.members.unwrap().empty.as_deref(),
+            Some("No matching members")
+        );
     }
 
     #[test]
@@ -1637,7 +1685,9 @@ mod tests {
     fn grouped_by_role_the_title_is_the_role() {
         let sample = cases(Members::COMMAND)
             .into_iter()
-            .find(|case| case["answer"]["groupBy"] == "role" && case["answer"]["groups"][0]["key"] == "host")
+            .find(|case| {
+                case["answer"]["groupBy"] == "role" && case["answer"]["groups"][0]["key"] == "host"
+            })
             .expect("the role sample");
         let read = Members::read(&sample["answer"]);
         let members = members_shown(&zh(), &read, &Query::default());
@@ -1691,10 +1741,19 @@ mod tests {
         assert_eq!(summary.via, None);
         assert_eq!(summary.latency, "190");
         assert_eq!(summary.latency_tone, Tone::Warning);
-        assert_eq!(summary.detail.as_deref(), Some("Exit border fra-border · Loss 1%"));
+        assert_eq!(
+            summary.detail.as_deref(),
+            Some("Exit border fra-border · Loss 1%")
+        );
         assert_eq!(summary.ranges.len(), 1);
         assert_eq!(summary.ranges[0].text, "10.151.0.0/16");
-        assert_eq!(summary.ranges[0].kind.as_ref().map(|kind| kind.text.as_str()), Some("Summary"));
+        assert_eq!(
+            summary.ranges[0]
+                .kind
+                .as_ref()
+                .map(|kind| kind.text.as_str()),
+            Some("Summary")
+        );
         assert_eq!(summary.ranges[0].state, Tone::Good);
     }
 
@@ -1716,8 +1775,14 @@ mod tests {
             region_line(&en(), "eu", Some("auto"), Some("fra-border")),
             "Europe · Lowest latency to fra-border"
         );
-        assert_eq!(region_line(&en(), "ap", Some("pending"), None), "Asia Pacific · Pending approval");
-        assert_eq!(region_line(&en(), "ap", Some("pinned"), None), "Asia Pacific · Pinned");
+        assert_eq!(
+            region_line(&en(), "ap", Some("pending"), None),
+            "Asia Pacific · Pending approval"
+        );
+        assert_eq!(
+            region_line(&en(), "ap", Some("pinned"), None),
+            "Asia Pacific · Pinned"
+        );
     }
 
     #[test]
@@ -1814,21 +1879,67 @@ mod tests {
     #[test]
     fn what_stands_in_place_of_the_page() {
         let query = Query::default();
-        let page = shown(Language::English, Link::Connecting, false, None, false, &query, None);
-        assert_eq!((page.kind, page.message.as_str()), (PageKind::Message, "Connecting to the core service"));
-        let page = shown(Language::English, Link::Unavailable, false, None, false, &query, None);
+        let page = shown(
+            Language::English,
+            Link::Connecting,
+            false,
+            None,
+            false,
+            &query,
+            None,
+        );
+        assert_eq!(
+            (page.kind, page.message.as_str()),
+            (PageKind::Message, "Connecting to the core service")
+        );
+        let page = shown(
+            Language::English,
+            Link::Unavailable,
+            false,
+            None,
+            false,
+            &query,
+            None,
+        );
         assert_eq!(page.message, "The core service is not running");
-        let page = shown(Language::English, Link::Connected, false, None, false, &query, None);
+        let page = shown(
+            Language::English,
+            Link::Connected,
+            false,
+            None,
+            false,
+            &query,
+            None,
+        );
         assert_eq!(page.kind, PageKind::Waiting);
-        let page = shown(Language::English, Link::Connected, false, None, true, &query, None);
-        assert_eq!(page.message, "The current engine does not support this operation.");
+        let page = shown(
+            Language::English,
+            Link::Connected,
+            false,
+            None,
+            true,
+            &query,
+            None,
+        );
+        assert_eq!(
+            page.message,
+            "The current engine does not support this operation."
+        );
         let none = Answers {
             status: Status::read(&json!({"available": true})),
             entry: Entry::read(&json!({})),
             members: Members::read(&json!({})),
             notices: Vec::new(),
         };
-        let page = shown(Language::English, Link::Connected, true, Some(&none), false, &query, None);
+        let page = shown(
+            Language::English,
+            Link::Connected,
+            true,
+            Some(&none),
+            false,
+            &query,
+            None,
+        );
         assert_eq!(page.kind, PageKind::NoNetwork);
         assert_eq!(page.message, "No networks");
         assert_eq!(
@@ -1842,7 +1953,10 @@ mod tests {
         let base = demo::status(Language::English, None);
         let status = Status::read(&base);
         assert!(status.available);
-        assert_eq!(status.network.as_ref().map(|network| network.name.as_str()), Some("office"));
+        assert_eq!(
+            status.network.as_ref().map(|network| network.name.as_str()),
+            Some("office")
+        );
         assert_eq!(
             status.own.as_ref().and_then(|own| own.region.as_deref()),
             Some("eu")
@@ -1866,26 +1980,52 @@ mod tests {
     #[test]
     fn every_id_the_page_uses_has_wording_in_every_language() {
         let mut ids: Vec<String> = [
-            "nav.mesh", "page.mesh.summary", "page.unfinished", "core.connecting", "core.unavailable", "mesh.demo",
-            "mesh.empty", "mesh.empty.detail", "mesh.search", "mesh.group", "mesh.filter", "mesh.sort", "mesh.view",
-            "mesh.join", "mesh.security", "mesh.domain", "mesh.address", "mesh.region", "mesh.expanded",
-            "mesh.collapsed", "mesh.column.member", "mesh.column.connection", "mesh.column.transport",
-            "mesh.column.latency", "mesh.members.empty", "mesh.members.no_match", "mesh.more", "mesh.count",
-            "mesh.self", "mesh.detail", "proxies.delay.ms", "mesh.failure.unsupported", "mesh.failure.other",
-            "mesh.view.members", "mesh.view.subnets", "mesh.view.paths", "mesh.view.own",
+            "nav.mesh",
+            "page.mesh.summary",
+            "page.unfinished",
+            "core.connecting",
+            "core.unavailable",
+            "mesh.demo",
+            "mesh.empty",
+            "mesh.empty.detail",
+            "mesh.search",
+            "mesh.group",
+            "mesh.filter",
+            "mesh.sort",
+            "mesh.view",
+            "mesh.join",
+            "mesh.security",
+            "mesh.domain",
+            "mesh.address",
+            "mesh.region",
+            "mesh.expanded",
+            "mesh.collapsed",
+            "mesh.column.member",
+            "mesh.column.connection",
+            "mesh.column.transport",
+            "mesh.column.latency",
+            "mesh.members.empty",
+            "mesh.members.no_match",
+            "mesh.more",
+            "mesh.count",
+            "mesh.self",
+            "mesh.detail",
+            "proxies.delay.ms",
+            "mesh.failure.unsupported",
+            "mesh.failure.other",
+            "mesh.view.members",
+            "mesh.view.subnets",
+            "mesh.view.paths",
+            "mesh.view.own",
         ]
         .iter()
         .map(|id| (*id).to_owned())
         .collect();
         ids.extend(Query::GROUP_BYS.iter().map(|id| format!("mesh.group.{id}")));
-        ids.extend(
-            Query::FILTERS
-                .iter()
-                .map(|id| match *id {
-                    "gateway" | "host" | "border" => format!("mesh.role.{id}"),
-                    other => format!("mesh.filter.{other}"),
-                }),
-        );
+        ids.extend(Query::FILTERS.iter().map(|id| match *id {
+            "gateway" | "host" | "border" => format!("mesh.role.{id}"),
+            other => format!("mesh.filter.{other}"),
+        }));
         ids.extend(Query::SORTS.iter().map(|id| format!("mesh.sort.{id}")));
         for language in Language::ALL {
             for id in &ids {

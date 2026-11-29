@@ -16,8 +16,8 @@ use adw::prelude::*;
 use gtk::glib;
 
 use crate::mesh::{
-    filter_label, GroupShown, HeaderShown, NoticeShown, PageKind, Query, RowShown,
-    Shown, SummaryShown, Tag, Tone, Words,
+    filter_label, GroupShown, HeaderShown, NoticeShown, PageKind, Query, RowShown, Shown,
+    SummaryShown, Tag, Tone, Words,
 };
 use crate::optical::OpticalBox;
 use crate::Language;
@@ -279,7 +279,9 @@ impl MeshPage {
         let join = gtk::Switch::new();
         join.set_widget_name("mesh-join");
         join.set_valign(gtk::Align::Center);
-        join.update_property(&[gtk::accessible::Property::Label(words.get("mesh.join").as_str())]);
+        join.update_property(&[gtk::accessible::Property::Label(
+            words.get("mesh.join").as_str(),
+        )]);
         join.set_tooltip_text(Some(words.get("mesh.join").as_str()));
         join.connect_active_notify({
             let asked = Rc::clone(&asked);
@@ -344,7 +346,9 @@ impl MeshPage {
         search.set_widget_name("mesh-search");
         search.set_hexpand(true);
         search.set_placeholder_text(Some(words.get("mesh.search").as_str()));
-        search.update_property(&[gtk::accessible::Property::Label(words.get("mesh.search").as_str())]);
+        search.update_property(&[gtk::accessible::Property::Label(
+            words.get("mesh.search").as_str(),
+        )]);
         search.connect_search_changed({
             let asked = Rc::clone(&asked);
             move |search| asked(Asked::Search(search.text().to_string()))
@@ -492,7 +496,9 @@ impl MeshPage {
     pub fn show(&self, shown: &Shown, join_enabled: bool) {
         let inner = &self.inner;
         let words = Words(inner.language);
-        inner.demo.set_label(shown.demo.as_deref().unwrap_or_default());
+        inner
+            .demo
+            .set_label(shown.demo.as_deref().unwrap_or_default());
         inner.demo.set_visible(shown.demo.is_some());
         match shown.kind {
             PageKind::Network => {
@@ -617,7 +623,11 @@ impl Inner {
     fn draw_members(self: &Rc<Self>) {
         clear(&self.members);
         let state = self.state.borrow();
-        let Some(members) = state.shown.as_ref().and_then(|shown| shown.members.as_ref()) else {
+        let Some(members) = state
+            .shown
+            .as_ref()
+            .and_then(|shown| shown.members.as_ref())
+        else {
             return;
         };
         let words = Words(self.language);
@@ -633,18 +643,26 @@ impl Inner {
         }
         self.members.append(&columns(&words));
         for group in &members.groups {
-            self.members
-                .append(&self.draw_group(&words, &state, group));
+            self.members.append(&self.draw_group(&words, &state, group));
         }
     }
 
-    fn draw_group(self: &Rc<Self>, words: &Words, state: &Drawn, group: &GroupShown) -> gtk::ListBox {
+    fn draw_group(
+        self: &Rc<Self>,
+        words: &Words,
+        state: &Drawn,
+        group: &GroupShown,
+    ) -> gtk::ListBox {
         let list = gtk::ListBox::new();
         list.set_selection_mode(gtk::SelectionMode::None);
         list.add_css_class("boxed-list");
         list.set_widget_name(&format!(
             "mesh-section-{}",
-            if group.key.is_empty() { "all" } else { &group.key }
+            if group.key.is_empty() {
+                "all"
+            } else {
+                &group.key
+            }
         ));
         list.update_property(&[gtk::accessible::Property::Label(
             group
@@ -654,7 +672,10 @@ impl Inner {
                 .as_str(),
         )]);
         let mut actions: Vec<Option<Action>> = Vec::new();
-        let add = |list: &gtk::ListBox, actions: &mut Vec<Option<Action>>, row: gtk::ListBoxRow, action: Option<Action>| {
+        let add = |list: &gtk::ListBox,
+                   actions: &mut Vec<Option<Action>>,
+                   row: gtk::ListBoxRow,
+                   action: Option<Action>| {
             row.set_activatable(action.is_some());
             list.append(&row);
             actions.push(action);
@@ -673,11 +694,20 @@ impl Inner {
                 gtk::accessible::Property::Label(title.as_str()),
                 gtk::accessible::Property::Description(
                     words
-                        .get(if open { "mesh.expanded" } else { "mesh.collapsed" })
+                        .get(if open {
+                            "mesh.expanded"
+                        } else {
+                            "mesh.collapsed"
+                        })
                         .as_str(),
                 ),
             ]);
-            add(&list, &mut actions, row, Some(Action::Toggle(group_key, open)));
+            add(
+                &list,
+                &mut actions,
+                row,
+                Some(Action::Toggle(group_key, open)),
+            );
             if !open {
                 self.connect(&list, actions);
                 return list;
@@ -698,7 +728,7 @@ impl Inner {
                 &list,
                 &mut actions,
                 row,
-                expandable.then(|| Action::Toggle(key, member_open)),
+                expandable.then_some(Action::Toggle(key, member_open)),
             );
             if !member_open {
                 continue;
@@ -715,7 +745,12 @@ impl Inner {
             if !everything {
                 if let Some(remaining) = &member.remaining {
                     let row = more_row(remaining);
-                    add(&list, &mut actions, row, Some(Action::More(member.id.clone())));
+                    add(
+                        &list,
+                        &mut actions,
+                        row,
+                        Some(Action::More(member.id.clone())),
+                    );
                 }
             }
         }
@@ -923,15 +958,20 @@ fn member_row(
 
     let frame = frame(&row, &name, separated, ROW_HEIGHT);
     frame.set_widget_name(&format!("mesh-row-{}", member.id));
-    let mut description = vec![member.address.clone(), member.connection.clone(), member.latency.clone()];
+    let mut description = vec![
+        member.address.clone(),
+        member.connection.clone(),
+        member.latency.clone(),
+    ];
     if !mark_text.is_empty() {
         description.push(mark_text);
     }
     if expandable {
-        description.push(
-            words
-                .get(if open { "mesh.expanded" } else { "mesh.collapsed" }),
-        );
+        description.push(words.get(if open {
+            "mesh.expanded"
+        } else {
+            "mesh.collapsed"
+        }));
     }
     frame.update_property(&[
         gtk::accessible::Property::Label(member.name.as_str()),
