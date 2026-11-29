@@ -469,7 +469,7 @@ struct MeshPage: View {
                 }
                 .listRowBackground(brand.surface)
                 if let security = MeshText.security(network.string("security")) {
-                    LabeledContent("加密模式") {
+                    GeoLabeledContent("加密模式") {
                         MeshSecurityTag(security: network.string("security"))
                             .accessibilityLabel(security)
                     }
@@ -483,9 +483,10 @@ struct MeshPage: View {
                         MeshCopyRow(title: "虚拟地址", value: address)
                     }
                     if let region = own.string("region") {
-                        LabeledContent("地区") {
+                        GeoLabeledContent("地区") {
                             Text(regionLine(own, code: region))
                                 .foregroundStyle(brand.text2)
+                                .geometryValue()
                         }
                         .listRowBackground(brand.surface)
                         // The Mac has it in 本机, under 身份.
@@ -958,7 +959,7 @@ struct MeshCopyRow: View {
     @Environment(\.brand) private var brand
 
     var body: some View {
-        LabeledContent(title) {
+        GeoLabeledContent(title) {
             HStack(alignment: .center, spacing: copySpacing) {
                 Text(value)
                     .meshValueMonospaced()
@@ -966,11 +967,13 @@ struct MeshCopyRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
+                    .uiGeometry(role: .text, name: "value", style: .subheadline)
                 Button {
                     Pasteboard.copy(value)
                 } label: {
                     Image(systemName: "doc.on.doc")
                         .meshCopyIconSize()
+                        .uiGeometry(role: .icon, name: "copy-icon")
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("复制")
@@ -1197,7 +1200,7 @@ struct MeshMemberDetail: View {
         GroupedForm {
             if let member {
                 Section {
-                    LabeledContent("状态") {
+                    GeoLabeledContent("状态") {
                         HStack(spacing: 6) {
                             let state = isSelf ? "online" : member.string("state")
                             MeshStateDot(state: state)
@@ -1216,14 +1219,14 @@ struct MeshMemberDetail: View {
                         MeshCopyRow(title: "虚拟地址（IPv6）", value: address)
                     }
                     if let role = MeshText.role(member.string("role")) {
-                        LabeledContent("角色") {
-                            Text(role).foregroundStyle(brand.text2)
+                        GeoLabeledContent("角色") {
+                            Text(role).foregroundStyle(brand.text2).geometryValue()
                         }
                         .listRowBackground(brand.surface)
                     }
                     if let region = member.string("region") {
-                        LabeledContent("地区") {
-                            Text(regionName(region, status: status)).foregroundStyle(brand.text2)
+                        GeoLabeledContent("地区") {
+                            Text(regionName(region, status: status)).foregroundStyle(brand.text2).geometryValue()
                         }
                         .listRowBackground(brand.surface)
                     }
@@ -1231,9 +1234,10 @@ struct MeshMemberDetail: View {
                 notes(member, status: status)
                 if !isSelf {
                     Section("当前路径") {
-                        LabeledContent("连接") {
+                        GeoLabeledContent("连接") {
                             Text(MeshText.connection(member.string("connection"), hops: member.int("hops") ?? 0))
                                 .foregroundStyle(brand.text2)
+                                .geometryValue()
                         }
                         .listRowBackground(brand.surface)
                         let hops = member.strings("path")
@@ -1243,12 +1247,13 @@ struct MeshMemberDetail: View {
                                 .foregroundStyle(brand.text)
                                 .listRowBackground(brand.surface)
                         }
-                        LabeledContent("路径") {
+                        GeoLabeledContent("路径") {
                             Text(MeshText.pathState(member.string("pathState")))
                                 .foregroundStyle(brand.text2)
+                                .geometryValue()
                         }
                         .listRowBackground(brand.surface)
-                        LabeledContent("延迟") {
+                        GeoLabeledContent("延迟") {
                             MeshLatency(milliseconds: member.int("latencyMs"))
                         }
                         .listRowBackground(brand.surface)
@@ -1445,7 +1450,7 @@ struct MeshSubnetRow: View {
             }
         )
         #if os(macOS)
-        LabeledContent("走组网") {
+        GeoLabeledContent("走组网") {
             Toggle("走组网", isOn: isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)

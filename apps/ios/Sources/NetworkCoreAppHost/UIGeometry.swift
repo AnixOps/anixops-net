@@ -135,3 +135,44 @@ extension View {
     }
 }
 #endif
+
+/// `LabeledContent` with its key marked for the geometry check: the key is a `text` with its baselines (G6, G8), as
+/// the value should be (`.geometryValue()`). Same look as `LabeledContent("title") { value }`.
+struct GeoLabeledContent<Value: View>: View {
+    let title: LocalizedStringKey
+    let value: Value
+
+    init(_ title: LocalizedStringKey, @ViewBuilder value: () -> Value) {
+        self.title = title
+        self.value = value()
+    }
+
+    var body: some View {
+        LabeledContent {
+            value
+        } label: {
+            Text(title).uiGeometry(role: .text, name: "key", style: .body)
+        }
+    }
+}
+
+extension Text {
+    /// A text that is the value of a key-value row; `style` is the font the row gives it.
+    func geometryValue(style: Font.TextStyle = .body) -> some View {
+        uiGeometry(role: .text, name: "value", style: style)
+    }
+}
+
+/// A settings row's label with its icon and text marked for the geometry check (G6, G9).
+struct GeoLabel: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+
+    var body: some View {
+        Label {
+            Text(title).uiGeometry(role: .text, name: "key", style: .body)
+        } icon: {
+            Image(systemName: systemImage).uiGeometry(role: .icon, name: "row-icon")
+        }
+    }
+}
