@@ -112,6 +112,62 @@ private struct MacNodeRow: Identifiable {
     }
 }
 
+/// The delay of a node or a policy group's current member: a grade dot and the number, trailing aligned; an empty cell
+/// when there is nothing measured.
+private struct MacDelayCell: View {
+    let latency: NodeLatency?
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    /// Green, amber or orange by the delay's grade (`LatencyGrade`: under 120 ms, under 250 ms, slower).
+    private func gradeColor(_ milliseconds: Int) -> Color {
+        switch LatencyGrade(milliseconds: UInt32(clamping: milliseconds)) {
+        case .good:
+            return brand.success
+        case .fair:
+            return brand.amberText
+        case .poor:
+            return brand.warning
+        case .unknown:
+            return brand.border
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch latency {
+        case .none:
+            Text(verbatim: "")
+        case .measuring:
+            ProgressView()
+                .controlSize(.small)
+                .accessibilityLabel("正在测速")
+        case let .millis(value):
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(gradeColor(value))
+                    .frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
+                Text(verbatim: "\(value)")
+                    .monospacedDigit()
+            }
+        case .timeout:
+            Text("超时")
+                .foregroundStyle(.secondary)
+        case .failed:
+            Text("失败")
+                .foregroundStyle(.secondary)
+        case .unsupported:
+            Text("不支持")
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
 /// One subscription: its nodes as a table, the selected node in the inspector, the actions in the toolbar and the
 /// subscription's usage in the status bar.
 private struct MacSubscriptionPage: View {
@@ -121,7 +177,7 @@ private struct MacSubscriptionPage: View {
     @Environment(\.brand) private var brand
     @State private var selection: Set<String> = []
     @State private var sortOrder: [KeyPathComparator<MacNodeRow>] = []
-    @AppStorage("mac.table.nodes.columns") private var columns: Data?
+    @AppStorage("mac.table.nodes.columns.v2") private var columns: Data?
     @State private var query = ""
     @State private var showsInspector = true
     @State private var inspectorFits = true
@@ -242,7 +298,6 @@ private struct MacSubscriptionPage: View {
                 .formSheetFrame()
                 .brandSheet()
                 .environment(\.brand, brand)
-                .tint(brand.primary)
             }
             .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
                 Button("好", role: .cancel) {}
@@ -281,9 +336,11 @@ private struct MacSubscriptionPage: View {
                     Text(verbatim: row.name)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .layoutPriority(1)
                 }
                 .help(Text(verbatim: row.name))
             }
+            .width(min: 120, ideal: 180)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \MacNodeRow.kind) { (row: MacNodeRow) in
@@ -291,7 +348,7 @@ private struct MacSubscriptionPage: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .width(min: 70, ideal: 110)
+            .width(min: 90, ideal: 110, max: 150)
             .customizationID("kind")
             TableColumn("地址", value: \MacNodeRow.address) { (row: MacNodeRow) in
                 Text(verbatim: row.address)
@@ -299,13 +356,12 @@ private struct MacSubscriptionPage: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .width(min: 100, ideal: 180)
+            .width(min: 160)
             .customizationID("address")
             TableColumn("延迟 ms", value: \MacNodeRow.delay) { (row: MacNodeRow) in
-                delay(row.latency)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                MacDelayCell(latency: row.latency)
             }
-            .width(min: 70, ideal: 84, max: 120)
+            .width(min: 72, ideal: 76, max: 80)
             .customizationID("delay")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -323,52 +379,6 @@ private struct MacSubscriptionPage: View {
             requestDeletion(selection, in: group)
         }
         .accessibilityLabel("节点")
-    }
-
-    /// Green, amber or orange by the delay's grade (`LatencyGrade`: under 120 ms, under 250 ms, slower).
-    private func gradeColor(_ milliseconds: Int) -> Color {
-        switch LatencyGrade(milliseconds: UInt32(clamping: milliseconds)) {
-        case .good:
-            return brand.success
-        case .fair:
-            return brand.amberText
-        case .poor:
-            return brand.warning
-        case .unknown:
-            return brand.border
-        }
-    }
-
-    @ViewBuilder
-    private func delay(_ latency: NodeLatency?) -> some View {
-        switch latency {
-        case .none:
-            Text(verbatim: "—")
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("未测试")
-        case .measuring:
-            ProgressView()
-                .controlSize(.small)
-                .accessibilityLabel("正在测速")
-        case let .millis(value):
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(gradeColor(value))
-                    .frame(width: 6, height: 6)
-                    .accessibilityHidden(true)
-                Text(verbatim: "\(value)")
-                    .monospacedDigit()
-            }
-        case .timeout:
-            Text("超时")
-                .foregroundStyle(.secondary)
-        case .failed:
-            Text("失败")
-                .foregroundStyle(.secondary)
-        case .unsupported:
-            Text("不支持")
-                .foregroundStyle(.secondary)
-        }
     }
 
     // MARK: Menus
@@ -428,6 +438,7 @@ private struct MacSubscriptionPage: View {
     /// The overflow menu of the subscription's own actions (X5); the destructive one is last, after a separator (D1).
     private func groupMenu(_ group: SubscriptionGroup) -> some View {
         Menu {
+            nodeActions(group)
             if group.isUpdatable {
                 Picker(selection: Binding(
                     get: { group.updateIntervalHours },
@@ -450,6 +461,7 @@ private struct MacSubscriptionPage: View {
             Divider()
             MacResetColumnsButton(stored: $columns)
             Divider()
+            nodeDeletion(group)
             Button(role: .destructive) {
                 deletingGroup = true
             } label: {
@@ -461,6 +473,46 @@ private struct MacSubscriptionPage: View {
         }
         .menuIndicator(.hidden)
         .help(Text("订阅组操作"))
+    }
+
+    /// The selected node's own actions in the 更多 menu (the inspector keeps only 设为当前).
+    @ViewBuilder
+    private func nodeActions(_ group: SubscriptionGroup) -> some View {
+        let chosen = group.library.nodes.filter { selection.contains($0.id) }
+        if chosen.count == 1, let node = chosen.first {
+            Button("编辑…") {
+                editingNode = node.id
+                showsInspector = true
+            }
+            Button("节点体检…") {
+                checking = MacEditingNode(groupID: group.id, node: node)
+            }
+            Button("复制分享链接") {
+                share(node)
+            }
+            Divider()
+        }
+    }
+
+    /// 删除节点… of the selection, in the 更多 menu next to 删除订阅… (D1: the destructive items are last).
+    @ViewBuilder
+    private func nodeDeletion(_ group: SubscriptionGroup) -> some View {
+        let chosen = group.library.nodes.filter { selection.contains($0.id) }
+        if chosen.count == 1, let node = chosen.first {
+            if group.library.removal(of: node.id) != nil {
+                Button(role: .destructive) {
+                    requestDeletion([node.id], in: group)
+                } label: {
+                    Label("删除节点…", systemImage: "trash")
+                }
+            }
+        } else if chosen.count > 1 {
+            Button(role: .destructive) {
+                requestDeletion(selection, in: group)
+            } label: {
+                Label("删除 \(chosen.count) 个节点…", systemImage: "trash")
+            }
+        }
     }
 
     // MARK: Actions
@@ -573,16 +625,11 @@ private struct MacSubscriptionPage: View {
                 latency: tunnel.latencies[TunnelController.latencyKey(group: group.id, node: node.id)],
                 isCurrent: tunnel.subscriptions.activeID == group.id && !routed && group.library.selectedID == node.id,
                 routed: routed,
-                testing: testing,
                 editing: Binding(
                     get: { editingNode == node.id },
                     set: { editingNode = $0 ? node.id : nil }
                 ),
                 setCurrent: { setCurrent(node.id, in: group) },
-                test: { testLatency() },
-                checkup: { checking = MacEditingNode(groupID: group.id, node: node) },
-                share: { share(node) },
-                delete: { requestDeletion([node.id], in: group) },
                 save: { edited in
                     await tunnel.updateNode(edited, inGroup: group.id)
                 }
@@ -592,17 +639,6 @@ private struct MacSubscriptionPage: View {
             Form {
                 Section {
                     LabeledContent("已选", value: String(localized: "\(chosen.count) 个节点"))
-                }
-                Section {
-                    Button("测试延迟") {
-                        testLatency()
-                    }
-                    .disabled(testing)
-                }
-                Section {
-                    Button("删除 \(chosen.count) 个节点…", role: .destructive) {
-                        requestDeletion(selection, in: group)
-                    }
                 }
             }
             .formStyle(.grouped)
@@ -626,20 +662,16 @@ private struct MacSubscriptionPage: View {
     }
 }
 
-/// The selected node: its fields, the actions, and the policy groups that list it. Editing is in place.
+/// The selected node: its fields, 设为当前 and the policy groups that list it. Editing is in place; the other actions
+/// are in the row's context menu and the 更多 menu.
 private struct MacNodeInspector: View {
     let node: NativeImportReport.Node
     let group: SubscriptionGroup
     let latency: NodeLatency?
     let isCurrent: Bool
     let routed: Bool
-    let testing: Bool
     @Binding var editing: Bool
     let setCurrent: () -> Void
-    let test: () -> Void
-    let checkup: () -> Void
-    let share: () -> Void
-    let delete: () -> Void
     let save: (NativeImportReport.Node) async -> Bool
 
     private var memberships: [NativeImportReport.Routing.Group] {
@@ -684,26 +716,10 @@ private struct MacNodeInspector: View {
                         }
                     }
                 }
+                // The only action here; the rest are in the row's context menu and the toolbar's 更多 menu.
                 Section {
-                    Button(action: setCurrent) {
-                        Label("设为当前", systemImage: "checkmark.circle")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(isCurrent || routed)
-                    Button(action: test) {
-                        Label("测试延迟", systemImage: "speedometer")
-                    }
-                    .disabled(testing)
-                    Button("编辑…") {
-                        editing = true
-                    }
-                    Button("节点体检…", action: checkup)
-                    Button("复制分享链接", action: share)
-                }
-                if group.library.removal(of: node.id) != nil {
-                    Section {
-                        Button("删除节点…", role: .destructive, action: delete)
-                    }
+                    Button("设为当前", action: setCurrent)
+                        .disabled(isCurrent || routed)
                 }
             }
         }
@@ -821,14 +837,14 @@ private struct MacPolicyRow: Identifiable {
     }
 }
 
-/// 代理 › 策略组: the active subscription's policy groups; a manual group switches its node in its row, and the
-/// inspector lists the candidates.
+/// 代理 › 策略组: the active subscription's policy groups; a manual group switches its node in the inspector, which
+/// lists the candidates with a checkmark on the chosen one.
 private struct MacPolicyGroupsPage: View {
     var tunnel: TunnelController
     @Environment(\.brand) private var brand
     @State private var selection: Set<String> = []
     @State private var sortOrder: [KeyPathComparator<MacPolicyRow>] = []
-    @AppStorage("mac.table.policyGroups.columns") private var columns: Data?
+    @AppStorage("mac.table.policyGroups.columns.v2") private var columns: Data?
     @State private var showsInspector = true
     @State private var inspectorFits = true
     @State private var testing = false
@@ -880,24 +896,29 @@ private struct MacPolicyGroupsPage: View {
         .sorted(using: sortOrder)
     }
 
-    private func picker(_ group: NativeImportReport.Routing.Group, library: NodeLibrary) -> some View {
-        Picker(selection: Binding(
-            get: { library.selection(in: group) ?? "" },
-            set: { member in
+    /// The candidates of a manual group as a list: the group's member has a checkmark, as in System Settings.
+    private func choices(_ group: NativeImportReport.Routing.Group, library: NodeLibrary) -> some View {
+        let chosen = library.selection(in: group)
+        return ForEach(group.members, id: \.self) { member in
+            Button {
                 Task {
                     await tunnel.selectMember(member, inGroup: group.id)
                 }
+            } label: {
+                HStack {
+                    Text(verbatim: name(of: member, in: library))
+                    Spacer()
+                    if member == chosen {
+                        Image(systemName: "checkmark")
+                            .fontWeight(.semibold)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .contentShape(Rectangle())
             }
-        )) {
-            ForEach(group.members, id: \.self) { member in
-                Text(verbatim: name(of: member, in: library))
-                    .tag(member)
-            }
-        } label: {
-            Text("当前节点")
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(member == chosen ? .isSelected : [])
         }
-        .pickerStyle(.menu)
-        .labelsHidden()
         .disabled(tunnel.mode != .rule)
     }
 
@@ -908,6 +929,7 @@ private struct MacPolicyGroupsPage: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
+            .width(min: 120, ideal: 160)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \MacPolicyRow.kind) { (row: MacPolicyRow) in
@@ -915,31 +937,25 @@ private struct MacPolicyGroupsPage: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .width(min: 80, ideal: 110)
+            .width(min: 90, ideal: 110, max: 150)
             .customizationID("kind")
             TableColumn("当前节点", value: \MacPolicyRow.currentName) { (row: MacPolicyRow) in
                 if row.group.isSelectable {
-                    picker(row.group, library: library)
+                    Text(verbatim: row.currentName)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 } else {
                     Text("\(row.group.displayMembers.count) 个成员")
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
             .width(min: 140, ideal: 220)
             .customizationID("current")
             TableColumn("延迟 ms", value: \MacPolicyRow.delay) { (row: MacPolicyRow) in
-                Group {
-                    if case let .millis(value)? = row.latency {
-                        Text(verbatim: "\(value)")
-                            .monospacedDigit()
-                    } else {
-                        Text(verbatim: "—")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                MacDelayCell(latency: row.latency)
             }
-            .width(min: 70, ideal: 84, max: 120)
+            .width(min: 72, ideal: 76, max: 80)
             .customizationID("delay")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -1039,24 +1055,7 @@ private struct MacPolicyGroupsPage: View {
                 }
                 Section {
                     if group.isSelectable {
-                        Picker(selection: Binding(
-                            get: { library.selection(in: group) ?? "" },
-                            set: { member in
-                                Task {
-                                    await tunnel.selectMember(member, inGroup: group.id)
-                                }
-                            }
-                        )) {
-                            ForEach(group.members, id: \.self) { member in
-                                Text(verbatim: name(of: member, in: library))
-                                    .tag(member)
-                            }
-                        } label: {
-                            Text("候选节点")
-                        }
-                        .pickerStyle(.inline)
-                        .labelsHidden()
-                        .disabled(tunnel.mode != .rule)
+                        choices(group, library: library)
                     } else {
                         ForEach(group.displayMembers, id: \.self) { member in
                             Text(verbatim: name(of: member, in: library))
@@ -1274,34 +1273,368 @@ private struct MacMyRulesPage: View {
     }
 }
 
-/// 规则集: the rule sets the active subscription's rules use, with what the engine loaded, then the rule test, hit
-/// counts, GEOIP / IP-ASN data lists and device names.
+/// One rule set the subscription's rules name, as a row of the table.
+private struct MacRuleSetRow: Identifiable {
+    enum Note {
+        case loaded
+        case builtIn
+        /// No source gives the set: the rules that name it are left out or never match.
+        case missing
+        case failed(String)
+    }
+
+    let name: String
+    let url: String?
+    /// Entries the engine loaded; nil before it reports.
+    let entries: Int?
+    let updatedAt: Date?
+    let note: Note
+    let skipped: Int
+    let skippedSummary: String
+
+    var id: String { name }
+    var host: String { url.map(SubscriptionLink.displayHost) ?? "" }
+    var entryCount: Int { entries ?? -1 }
+    var updatedKey: Double { updatedAt?.timeIntervalSince1970 ?? 0 }
+}
+
+/// 规则集: the rule sets the active subscription's rules use, as a table with what the engine loaded; the selected
+/// set in the inspector, 立即更新规则集 and 规则测试… in the toolbar.
 private struct MacRuleSetsPage: View {
     var tunnel: TunnelController
+    @State private var selection: Set<String> = []
+    @State private var sortOrder: [KeyPathComparator<MacRuleSetRow>] = []
+    @AppStorage("mac.table.ruleSets.columns.v1") private var columns: Data?
+    @State private var showsInspector = true
+    @State private var inspectorFits = true
+    @State private var status: [String: RuntimeControl.RuleSets.Status] = [:]
+    @State private var updating = false
+    @State private var testingRoute = false
+    @State private var editingData = false
     @Environment(\.brand) private var brand
 
-    var body: some View {
-        Form {
-            if let library = tunnel.library, let routing = library.routing {
-                RuleSetsSection(tunnel: tunnel, rules: routing.rules, defined: routing.ruleSets, warnings: library.routingWarnings)
-                if RuleSetCatalog.hasProcessRules(routing.rules) {
-                    Section {
-                        Label("订阅含 PROCESS-NAME 规则，iOS 和 macOS 不支持，规则不生效。", systemImage: "exclamationmark.triangle")
-                    }
-                }
-                if RuleSetCatalog.hasRules(of: "CELLULAR-RADIO", in: routing.rules) {
-                    Section {
-                        Label("订阅含 CELLULAR-RADIO 规则，Mac 不支持，规则不生效。", systemImage: "exclamationmark.triangle")
-                    }
-                }
-            }
-            if tunnel.connection == .connected {
-                RuleTestSection(tunnel: tunnel)
-            }
-            RuleHitsSection(tunnel: tunnel)
-            DataListsSection(tunnel: tunnel)
-            DeviceNamesSection(tunnel: tunnel)
+    private var routing: NativeImportReport.Routing? {
+        tunnel.library?.routing
+    }
+
+    private var rows: [MacRuleSetRow] {
+        guard let routing else {
+            return []
         }
-        .formStyle(.grouped)
+        let names: [String] = RuleSetCatalog.referencedNames(in: routing.rules)
+        let built: [MacRuleSetRow] = names.map { (name: String) -> MacRuleSetRow in
+            let loaded = status[name]
+            // The user's data lists replace the subscription's and the built-in set of their name.
+            let added = tunnel.localRules.dataSources.first { $0.name == name }.map { EmbeddedRuntimeConfig.RuleSet(url: $0.url) }
+            let source = added ?? routing.ruleSets?[name] ?? RuleSetCatalog.known[name]
+            var note = MacRuleSetRow.Note.loaded
+            if source == nil {
+                note = RuleSetCatalog.builtIn.contains(name) ? .builtIn : .missing
+            } else if let error = loaded?.lastError {
+                note = .failed(error)
+            }
+            return MacRuleSetRow(
+                name: name,
+                url: source?.url,
+                entries: loaded?.entries,
+                updatedAt: loaded?.updatedAt,
+                note: note,
+                skipped: loaded?.skippedCount ?? 0,
+                skippedSummary: loaded?.skippedSummary ?? ""
+            )
+        }
+        return built.sorted(using: sortOrder)
+    }
+
+    var body: some View {
+        let shown = rows
+        return table(shown)
+            .overlay {
+                if shown.isEmpty {
+                    MacPlaceholderPage(
+                        systemImage: "tray.full",
+                        title: "暂无规则集",
+                        message: "订阅的规则使用规则集后，在此显示内核加载的状态。订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，由内核每天直连下载一次。"
+                    )
+                }
+            }
+            .macInspector(isPresented: $showsInspector, fits: $inspectorFits) {
+                inspector(shown)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                MacStatusBar {
+                    Text("已选 \(selection.count) 项")
+                    Text(verbatim: "·")
+                    Text("\(routing?.rules.count ?? 0) 条规则")
+                    Text(verbatim: "·")
+                    Text("\(shown.count) 个规则集")
+                }
+            }
+            .navigationSubtitle(Text("\(shown.count) 个规则集"))
+            .toolbar {
+                ToolbarItemGroup {
+                    Button {
+                        updateAll()
+                    } label: {
+                        Label("立即更新规则集", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(updating || shown.isEmpty || tunnel.connection != .connected)
+                    Button {
+                        testingRoute = true
+                    } label: {
+                        Label("规则测试…", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                    }
+                    .disabled(tunnel.connection != .connected)
+                    Menu {
+                        Button("GeoIP 数据与设备名…") {
+                            editingData = true
+                        }
+                        Divider()
+                        MacResetColumnsButton(stored: $columns)
+                    } label: {
+                        Label("更多", systemImage: "ellipsis.circle")
+                            .labelStyle(.iconOnly)
+                    }
+                    .menuIndicator(.hidden)
+                    MacInspectorToggle(shown: $showsInspector, fits: inspectorFits)
+                }
+            }
+            .macDetailsCommand(shown: $showsInspector)
+            .focusedSceneValue(\.macPageCommands, MacPageCommands(resetColumns: { columns = nil }))
+            .task(id: tunnel.connection) {
+                await load()
+            }
+            .onAppear {
+                #if DEBUG
+                // Screenshots: the first set is selected, so the inspector shows it (`-AnixOpsDemo YES`).
+                if TunnelController.isDemo, selection.isEmpty, let first = shown.first {
+                    selection = [first.id]
+                }
+                #endif
+            }
+            .sheet(isPresented: $testingRoute) {
+                NavigationStack {
+                    Form {
+                        RuleTestSection(tunnel: tunnel)
+                        RuleHitsSection(tunnel: tunnel)
+                    }
+                    .formStyle(.grouped)
+                    .navigationTitle("规则测试")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("完成") {
+                                testingRoute = false
+                            }
+                        }
+                    }
+                }
+                .frame(minWidth: 520, minHeight: 520)
+                .brandSheet()
+                .environment(\.brand, brand)
+            }
+            .sheet(isPresented: $editingData) {
+                NavigationStack {
+                    Form {
+                        DataListsSection(tunnel: tunnel)
+                        DeviceNamesSection(tunnel: tunnel)
+                    }
+                    .formStyle(.grouped)
+                    .navigationTitle("GeoIP 数据与设备名")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("完成") {
+                                editingData = false
+                            }
+                        }
+                    }
+                }
+                .frame(minWidth: 520, minHeight: 520)
+                .brandSheet()
+                .environment(\.brand, brand)
+            }
+    }
+
+    private func table(_ shown: [MacRuleSetRow]) -> some View {
+        Table(shown, selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
+            TableColumn("名称", value: \MacRuleSetRow.name) { (row: MacRuleSetRow) in
+                Text(verbatim: row.name)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .width(min: 140, ideal: 180)
+            .customizationID("name")
+            .disabledCustomizationBehavior(.visibility)
+            TableColumn("来源", value: \MacRuleSetRow.host) { (row: MacRuleSetRow) in
+                Text(verbatim: row.host)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .width(min: 160, ideal: 240)
+            .customizationID("source")
+            TableColumn("条目", value: \MacRuleSetRow.entryCount) { (row: MacRuleSetRow) in
+                Text(verbatim: row.entries.map { "\($0)" } ?? "")
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 72, ideal: 80, max: 100)
+            .customizationID("entries")
+            TableColumn("更新于", value: \MacRuleSetRow.updatedKey) { (row: MacRuleSetRow) in
+                updated(row)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .width(min: 100, ideal: 120)
+            .customizationID("updated")
+        }
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .contextMenu(forSelectionType: String.self) { ids in
+            if ids.isEmpty {
+                MacResetColumnsButton(stored: $columns)
+            } else {
+                Button("复制") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(
+                        shown.filter { ids.contains($0.id) }.map(\.name).joined(separator: "\n"),
+                        forType: .string
+                    )
+                }
+            }
+            Button("立即更新规则集") {
+                updateAll()
+            }
+            .disabled(updating || tunnel.connection != .connected)
+        }
+        .accessibilityLabel("规则集")
+    }
+
+    @ViewBuilder
+    private func updated(_ row: MacRuleSetRow) -> some View {
+        switch row.note {
+        case .builtIn:
+            Text("内置")
+        case .missing:
+            Text("缺失")
+        case .failed:
+            Text("下载失败")
+        case .loaded:
+            if let date = row.updatedAt {
+                Text("\(AgeText.coarse(since: date))前")
+            } else {
+                Text(verbatim: "")
+            }
+        }
+    }
+
+    // MARK: Inspector
+
+    @ViewBuilder
+    private func inspector(_ shown: [MacRuleSetRow]) -> some View {
+        if selection.count == 1, let id = selection.first, let row = shown.first(where: { $0.id == id }) {
+            Form {
+                Section {
+                    LabeledContent("名称") {
+                        Text(verbatim: row.name)
+                            .textSelection(.enabled)
+                    }
+                    if let url = row.url {
+                        LabeledContent("来源") {
+                            Text(verbatim: url)
+                                .lineLimit(3)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    if let entries = row.entries {
+                        LabeledContent("条目", value: "\(entries)")
+                    }
+                    if let date = row.updatedAt {
+                        LabeledContent("更新于") {
+                            Text("\(AgeText.coarse(since: date))前")
+                        }
+                    }
+                } footer: {
+                    note(row)
+                }
+            }
+            .formStyle(.grouped)
+            .id(row.id)
+        } else {
+            Form {
+                Section {
+                    Text("订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，由内核每天直连下载一次。")
+                        .foregroundStyle(.secondary)
+                }
+                if let library = tunnel.library, let routing = library.routing {
+                    if RuleSetCatalog.hasProcessRules(routing.rules) {
+                        Section {
+                            Label("订阅含 PROCESS-NAME 规则，iOS 和 macOS 不支持，规则不生效。", systemImage: "exclamationmark.triangle")
+                        }
+                    }
+                    if RuleSetCatalog.hasRules(of: "CELLULAR-RADIO", in: routing.rules) {
+                        Section {
+                            Label("订阅含 CELLULAR-RADIO 规则，Mac 不支持，规则不生效。", systemImage: "exclamationmark.triangle")
+                        }
+                    }
+                    if !library.routingWarnings.isEmpty {
+                        Section {
+                            ForEach(Array(library.routingWarnings.enumerated()), id: \.offset) { _, warning in
+                                Text(verbatim: warning)
+                                    .textSelection(.enabled)
+                            }
+                        } header: {
+                            Text("导入时跳过的规则")
+                        } footer: {
+                            Text("这些规则在导入订阅时没有导入，不会生效。")
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+        }
+    }
+
+    /// What is wrong with, or special about, the selected set.
+    @ViewBuilder
+    private func note(_ row: MacRuleSetRow) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            switch row.note {
+            case .builtIn:
+                Text("内置：本机和局域网地址")
+            case .missing:
+                if row.name.hasPrefix("geoip-") || row.name.hasPrefix("asn-") {
+                    Text("没有这份数据，相关规则不会命中。可以在“GeoIP 与 ASN 数据”里按 URL 添加列表。")
+                } else {
+                    Text("订阅没有提供这个规则集，已跳过相关规则")
+                }
+            case let .failed(error):
+                Text("上次下载失败：\(error)")
+            case .loaded:
+                EmptyView()
+            }
+            if row.skipped > 0 {
+                Text("列表里有 \(row.skipped) 条规则不支持，已跳过：\(row.skippedSummary)")
+            }
+        }
+    }
+
+    // MARK: Actions
+
+    private func updateAll() {
+        updating = true
+        Task {
+            _ = await tunnel.control(.updateRuleSets)
+            // Downloads run in the engine; read the result back after a moment.
+            try? await Task.sleep(for: .seconds(3))
+            await load()
+            updating = false
+        }
+    }
+
+    private func load() async {
+        guard let answer = RuntimeControl.decode(RuntimeControl.RuleSets.self, from: await tunnel.control(.ruleSets)) else {
+            status = [:]
+            return
+        }
+        status = Dictionary(answer.ruleSets.map { ($0.name, $0) }) { first, _ in first }
     }
 }
