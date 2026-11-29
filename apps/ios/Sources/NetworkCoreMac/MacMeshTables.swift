@@ -98,6 +98,8 @@ private struct MacMeshInspector<Content: View>: View {
 private struct MacMeshLatencyCell: View {
     let milliseconds: Int?
     let failed: Bool
+    /// A region's group line has no latency of its own: its cell stays empty instead of showing 「—」.
+    var blank = false
     @Environment(\.brand) private var brand
 
     var body: some View {
@@ -112,6 +114,9 @@ private struct MacMeshLatencyCell: View {
     private var text: Text {
         if let milliseconds {
             return Text(verbatim: "\(milliseconds)")
+        }
+        if blank {
+            return Text(verbatim: "")
         }
         return failed ? Text("超时") : Text(verbatim: "—")
     }
@@ -294,7 +299,7 @@ struct MacMeshMembers: View {
             }
             .width(min: 56, ideal: 64)
             TableColumn("延迟 (ms)", value: \MacMeshMemberLine.latencyKey) { line in
-                MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed)
+                MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed, blank: line.isGroup && !line.failed)
             }
             .width(56)
         } rows: {
@@ -319,7 +324,7 @@ struct MacMeshMembers: View {
         .accessibilityIdentifier("list-members")
     }
 
-    /// The status dot, the name, and 「本机」 as secondary text on this Mac's own line. A region's name is bold.
+    /// The status dot and the name (this Mac's own line says 本机 in the 连接 column). A region's name is bold.
     private func nameCell(_ line: MacMeshMemberLine) -> some View {
         HStack(alignment: .center, spacing: BrandSpacing.xs) {
             if line.state != nil {
@@ -334,13 +339,6 @@ struct MacMeshMembers: View {
                     .foregroundStyle(brand.text2)
                     .lineLimit(1)
                     .fixedSize()
-            }
-            if line.isOwn {
-                Text("本机")
-                    .foregroundStyle(brand.text2)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .layoutPriority(2)
             }
         }
         .accessibilityElement(children: .combine)
@@ -464,7 +462,7 @@ struct MacMeshSubnets: View {
             TableColumn("网段", value: \MacMeshSubnetLine.title) { line in
                 titleCell(line)
             }
-            .width(min: 104, ideal: 120)
+            .width(min: 124, ideal: 132)
             TableColumn("类型", value: \MacMeshSubnetLine.kind) { line in
                 Text(verbatim: line.kind)
                     .lineLimit(1)
@@ -474,12 +472,12 @@ struct MacMeshSubnets: View {
                 Text(verbatim: line.advertiser)
                     .lineLimit(1)
             }
-            .width(min: 64, ideal: 72)
+            .width(min: 64, ideal: 68)
             TableColumn("地区", value: \MacMeshSubnetLine.region) { line in
                 Text(verbatim: line.region)
                     .lineLimit(1)
             }
-            .width(min: 44, ideal: 60)
+            .width(min: 44, ideal: 52)
             TableColumn("延迟 (ms)", value: \MacMeshSubnetLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed)
             }
@@ -513,10 +511,12 @@ struct MacMeshSubnets: View {
                 MeshStateDot(state: line.state)
             }
             if line.isAddress {
+                // An address is never cut: "192.1…0.0/24" cannot be read.
                 Text(verbatim: line.title)
                     .monospaced()
                     .lineLimit(1)
-                    .truncationMode(.middle)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(2)
             } else {
                 Text(verbatim: line.title)
                     .lineLimit(1)
