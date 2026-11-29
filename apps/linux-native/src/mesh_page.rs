@@ -827,13 +827,19 @@ fn heading_row(title: &str, group: &GroupShown, open: bool, separated: bool) -> 
     let name = gtk::Label::new(Some(title));
     name.set_xalign(0.0);
     name.add_css_class("heading");
+    name.set_valign(gtk::Align::BaselineFill);
     row.append(&name);
     let detail = [group.count.as_deref(), group.detail.as_deref()]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-    let note = caption(&detail);
+    // The count is the name's pair on one line: the same size and the same baseline, quieter only by its colour.
+    let note = gtk::Label::new(Some(detail.as_str()));
+    note.set_xalign(0.0);
+    note.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    note.add_css_class("dim-label");
+    note.set_valign(gtk::Align::BaselineFill);
     note.set_hexpand(true);
     row.append(&note);
     frame(&row, &name, separated, ROW_HEIGHT)
@@ -939,8 +945,14 @@ fn member_row(
     flags.add_css_class("caption");
     paint(&flags, Tone::Warning);
     flags.set_visible(!mark_text.is_empty());
+    // The name, the tags and the marks sit on one baseline, which is also the one of the columns beside them,
+    // so that a row with a mark is as centred as one without (the marks' line box is taller than the name's).
+    for label in [&name, &tags, &flags] {
+        label.set_valign(gtk::Align::BaselineFill);
+    }
     let who = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     who.set_hexpand(true);
+    who.set_valign(gtk::Align::BaselineFill);
     who.append(&name);
     who.append(&tags);
     who.append(&flags);

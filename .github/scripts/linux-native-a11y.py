@@ -55,6 +55,9 @@ PAGES = (
     ("settings", "nav.settings", "page.settings.summary"),
 )
 WAIT = 20.0
+# The place of the mesh row in the sidebar's first list: right after the proxies. It is visible only while the core has
+# a mesh, so it is not one of PAGES here; the selection interface still counts it.
+MESH_AT = 2
 
 
 def fail(message: str) -> None:
@@ -180,6 +183,10 @@ def check(binary: str, wording: dict, language: str) -> None:
         for index in reversed(range(len(PAGES))):
             _, title, summary = PAGES[index]
             sidebar, at = (footer, 0) if index == len(PAGES) - 1 else (pages, index)
+            if sidebar is pages and at >= MESH_AT:
+                # The mesh row sits in the list at MESH_AT but is hidden (the core has no mesh), so the tree does
+                # not list it while the selection interface counts every row of the list.
+                at += 1
             selection = sidebar.get_selection_iface()
             if selection is None:
                 fail(f"[{language}] the sidebar cannot be operated through the accessibility interface")
