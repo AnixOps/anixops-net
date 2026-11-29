@@ -1,0 +1,137 @@
+import SwiftUI
+
+/// The role of an element in the screenshot geometry check (`.github/scripts/ui_geometry.py`, docs/ui-ux.md, "截图几何检查").
+/// The names are the checker's. A role is written where the element is made (`.uiGeometry(role:)`), never guessed
+/// from the picture.
+enum UIGeometryRole: String {
+    case pageContent = "page-content"
+    case section
+    case row
+    case text
+    case icon
+    case `switch`
+    case badge
+    case separator
+    case other
+
+    /// Who may be inside whom: a node's parent is the smallest node of a higher rank that holds it.
+    var rank: Int {
+        switch self {
+        case .pageContent:
+            return 3
+        case .section:
+            return 2
+        case .row:
+            return 1
+        default:
+            return 0
+        }
+    }
+}
+
+#if DEBUG && canImport(UIKit)
+import UIKit
+
+/// What one marked element tells the dump. The frame is not stored: the probe view that sits behind the element
+/// has the element's frame, and the dump asks it for the frame in window coordinates when it writes, so a scrolled
+/// page is always measured where it is.
+final class GeometryBox: @unchecked Sendable {
+    var role: UIGeometryRole = .other
+    var name = ""
+    var label = ""
+    var style: Font.TextStyle?
+    /// The baselines in points from the top of the element, as the alignment guides of a text report them.
+    var first: CGFloat?
+    var last: CGFloat?
+    weak var view: UIView?
+
+    func configure(role: UIGeometryRole, name: String, label: String, style: Font.TextStyle?) {
+        self.role = role
+        self.name = name
+        self.label = label
+        self.style = style
+    }
+}
+
+/// The marked elements that are on screen now. Weak: an element that leaves the screen leaves the registry.
+final class GeometryRegistry: @unchecked Sendable {
+    static let shared = GeometryRegistry()
+    private let boxes = NSHashTable<GeometryBox>.weakObjects()
+
+    func add(_ box: GeometryBox) {
+        boxes.add(box)
+    }
+
+    var all: [GeometryBox] {
+        boxes.allObjects
+    }
+}
+
+final class GeometryProbeView: UIView {}
+
+/// A clear view behind the marked element, the same size, that the dump measures.
+private struct GeometryProbe: UIViewRepresentable {
+    let box: GeometryBox
+
+    func makeUIView(context: Context) -> GeometryProbeView {
+        let view = GeometryProbeView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        box.view = view
+        GeometryRegistry.shared.add(box)
+        return view
+    }
+
+    func updateUIView(_ view: GeometryProbeView, context: Context) {
+        box.view = view
+    }
+}
+
+private struct GeometryModifier: ViewModifier {
+    let role: UIGeometryRole
+    let name: String
+    let label: String
+    let style: Font.TextStyle?
+    @State private var box = GeometryBox()
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let _ = box.configure(role: role, name: name, label: label, style: style)
+        if style != nil {
+            // A text reports its baselines through the alignment guides. A guide is only asked for when something
+            // aligns on it, so a zero-sized background and overlay align on the first and the last baseline.
+            content
+                .alignmentGuide(.firstTextBaseline) { dimensions in
+                    box.first = dimensions[.firstTextBaseline]
+                    return dimensions[.firstTextBaseline]
+                }
+                .alignmentGuide(.lastTextBaseline) { dimensions in
+                    box.last = dimensions[.lastTextBaseline]
+                    return dimensions[.lastTextBaseline]
+                }
+                .background(alignment: .firstTextBaseline) { Color.clear.frame(width: 0, height: 0) }
+                .overlay(alignment: .lastTextBaseline) { Color.clear.frame(width: 0, height: 0) }
+                .background { GeometryProbe(box: box) }
+        } else {
+            content.background { GeometryProbe(box: box) }
+        }
+    }
+}
+
+extension View {
+    /// Marks the element for the screenshot geometry dump (debug builds, demo data, `-AnixOpsGeometry`). Put it
+    /// after the element's background and padding, so the frame is the one that is drawn. `style` is the font a
+    /// text uses (`.font(.footnote)`), which gives the dump the font size and the line height.
+    func uiGeometry(role: UIGeometryRole, name: String = "", label: String = "", style: Font.TextStyle? = nil) -> some View {
+        modifier(GeometryModifier(role: role, name: name, label: label, style: style))
+    }
+}
+#else
+extension View {
+    /// Release builds, and platforms without the dump: no change.
+    @inline(__always)
+    func uiGeometry(role: UIGeometryRole, name: String = "", label: String = "", style: Font.TextStyle? = nil) -> some View {
+        self
+    }
+}
+#endif

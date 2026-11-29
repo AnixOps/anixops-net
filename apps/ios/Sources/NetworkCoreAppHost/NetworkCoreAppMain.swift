@@ -25,6 +25,8 @@ struct NetworkCoreAppMain: App {
                     // Screenshots: made-up data instead of the saved configuration (`-AnixOpsDemo YES`).
                     if TunnelController.isDemo {
                         tunnel.loadDemo()
+                        // `-AnixOpsGeometry <name>`: writes the page's layout for the geometry check (UIGeometryDump.swift).
+                        UIGeometryDump.startIfRequested()
                         return
                     }
                     #endif
