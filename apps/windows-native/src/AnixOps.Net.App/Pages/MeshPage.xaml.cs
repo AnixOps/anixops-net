@@ -501,6 +501,7 @@ public sealed partial class MeshPage : Page
         var region = header.Region is not null;
         RegionRow.Visibility = region ? Visibility.Visible : Visibility.Collapsed;
         RegionText.Text = header.Region ?? "";
+        ToolTipService.SetToolTip(RegionText, header.Region);
     }
 
     private void DrawNotices(IReadOnlyList<MeshNoticeShown> notices)
@@ -621,13 +622,27 @@ public sealed partial class MeshPage : Page
         ToolTipService.SetToolTip(label, fact.Label);
         line.Children.Add(label);
 
+        // Only the columns that hold something: a grid's column spacing also counts the empty ones, and an empty
+        // column at the end would keep the value 6 px short of the card's trailing inset (alignment.md G7).
         var value = new Grid { ColumnSpacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
-        value.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var dotColumn = -1;
+        var textColumn = 0;
+        var buttonColumn = -1;
+        if (fact.Dot is not null)
+        {
+            dotColumn = value.ColumnDefinitions.Count;
+            value.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            textColumn = value.ColumnDefinitions.Count;
+        }
         value.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        value.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        if (fact.CopyLabel is not null)
+        {
+            buttonColumn = value.ColumnDefinitions.Count;
+            value.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        }
         if (fact.Dot is { } tone)
         {
-            value.Children.Add(At(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(tone)) }, 0));
+            value.Children.Add(At(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(tone)) }, dotColumn));
         }
         string content = fact.Value;
         var text = new TextBlock { Text = content, Style = Look("MeshCell"), IsTextSelectionEnabled = fact.CopyLabel is not null };
@@ -637,7 +652,7 @@ public sealed partial class MeshPage : Page
         }
         ToolTipService.SetToolTip(text, content);
         AutomationProperties.SetAutomationId(text, id);
-        value.Children.Add(At(text, 1));
+        value.Children.Add(At(text, textColumn));
         if (fact.CopyLabel is { } copy)
         {
             var button = new Button { Style = Look("MeshIconButton"), Content = new FontIcon { FontSize = TypeSize("Body"), Glyph = "" } };
@@ -646,7 +661,7 @@ public sealed partial class MeshPage : Page
             ToolTipService.SetToolTip(button, copy);
             button.Click += (_, _) => Copy(content);
             focusable["Mesh.Detail.Copy." + fact.Key] = button;
-            value.Children.Add(At(button, 2));
+            value.Children.Add(At(button, buttonColumn));
         }
         Grid.SetColumn(value, 1);
         line.Children.Add(value);

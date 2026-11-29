@@ -224,7 +224,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
-                <StackPanel Padding="0,0,0,32" Spacing="{StaticResource BrandSpacingSm}">
+                <StackPanel Padding="0,0,0,32" Spacing="{StaticResource BrandSpacingXs}">
                     <!-- Says that what is shown is made up (demo mode). -->
                     <TextBlock
                         x:Name="DemoText"
@@ -405,7 +405,9 @@
                                     Grid.Column="1"
                                     VerticalAlignment="Center"
                                     AutomationProperties.AutomationId="Mesh.Region"
-                                    Style="{StaticResource OpticalBodyTextStyle}" />
+                                    Style="{StaticResource OpticalBodyTextStyle}"
+                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="NoWrap" />
                             </Grid>
                         </StackPanel>
                     </Border>
