@@ -76,7 +76,8 @@ mod imp {
             self.report.set(report);
             let shift = report.map_or(0.0, |report| report.shift_px / report.scale);
             if shift != 0.0 {
-                let transform = gsk::Transform::new().translate(&graphene::Point::new(0.0, shift as f32));
+                let transform =
+                    gsk::Transform::new().translate(&graphene::Point::new(0.0, shift as f32));
                 child.allocate(width, height, baseline, Some(transform));
             }
         }
