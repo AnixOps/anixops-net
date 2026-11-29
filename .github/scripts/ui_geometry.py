@@ -39,17 +39,23 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
 
 G2 and G10 are static checks in ui_lint.py.
 
-The text block of a row (G6, G7, G9). Top: the top of the dense ink of the row's first line of text. "Ink" is what
-differs from the background of the row; the pixel rows of a line that hold less than a quarter of the line's
-densest row (ascenders, accents) are not counted. Bottom: the baselinePx of the last line when every text of the
-row has one, otherwise the bottom of the dense ink (descenders are not counted either). The block's centre is
-(top + bottom) / 2; G6 and G9 compare it with the vertical centre of the row and of the icon, switch or dot.
+The text block of a row (G6, G7, G9): from the top of the first line's glyphs to the baseline of the last line.
+Top: the first pixel row inside the text frames that has ink (a cap, an ascender, an ideograph); "ink" is what
+differs from the background of the row. Bottom: the baselinePx of the last line when every text of the row has
+one, otherwise the bottom of the dense ink (the pixel rows of the last line that hold less than a quarter of its
+densest row, descenders, are not counted). The block's centre is (top + bottom) / 2; G6 and G9 compare it with
+the vertical centre of the row and of the icon, switch or dot.
 G7's insets come from element frames, not ink: leading is the smallest x of the children of the rows minus the
 section's x; trailing is the section's right edge minus the largest right edge of the children of the rows that
 have trailing content (a child whose centre is in the right half of its row).
 
-Chrome. A section with `"chrome": true` (the navigation sidebar) is window chrome, not page content: G3 and G4 do
-not apply to it, every other rule does.
+Chrome. A section with `"chrome": true` (the navigation sidebar) is window chrome, not page content: G3, G4, G5 and
+G7 do not apply to it; the rules of its rows (G6, G8, G9, G11) do.
+
+Calibration (`dump-calibration`, a harness error, not a rule). Before the rules count for a page, the layout must
+agree with the picture: the top and bottom edges of every section that has a background of its own, and of the
+highlighted (selected) row of a chrome section, are looked up in the pixels and must lie within 1 pt of the
+frame. Otherwise the dump is misaligned and the page fails with "layout dump misaligned".
 
 Gutters. Phones keep 16 pt and desktops 24 pt (AnixOps Design guidelines/layout.md); where the platform draws a
 grouped form itself, the form's inset is the gutter:
@@ -349,40 +355,36 @@ def ink_mask(page: Page, box: tuple[int, int, int, int], bg: tuple[int, int, int
 def ink_extent(page: Page, frames: list[Node], within: Node | None = None) -> tuple[int, int, int, int] | None:
     """The ink of the text in these frames as (left, top, right, bottom) in picture pixels, or None.
 
-    The background is what most pixels of `within` (the row; the frames themselves when not given) have, not
-    what most pixels of the text's own frames have, which text can fill. Left and right are the ink's own. Top
-    and bottom are those of the dense part of every line of text, so a descender or an ascender does not move
-    them."""
-    boxes = [pixel_box(page, n.x0, n.y0, n.x1, n.y1) for n in frames]
-    boxes = [box for box in boxes if box]
-    if not boxes:
-        return None
-    union = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    The background is what most pixels of `within` (the row; the frame itself when not given) have, not what
+    most pixels of the text's own frame have, which text can fill. Left, top and right are the ink's own: the
+    top is the first pixel row with ink (a cap, an ascender, an ideograph). The bottom is that of the dense part
+    of the last line of text, so a descender does not move it. The frames are taken one by one; the result
+    spans them."""
     around = pixel_box(page, within.x0, within.y0, within.x1, within.y1) if within else None
-    mask = ink_mask(page, union, background(page, around or union), INK_DELTA)
-    bounds = mask.getbbox()
-    if bounds is None:
-        return None
-    width, height = mask.size
-    # Share of ink pixels per pixel row, 0..255.
-    density = list(mask.resize((1, height), RESAMPLE_BOX).tobytes())
-    top = bottom = None
-    row = 0
-    while row < height:
-        if density[row] == 0:
-            row += 1
+    found = []
+    for frame in frames:
+        box = pixel_box(page, frame.x0, frame.y0, frame.x1, frame.y1)
+        if box is None:
             continue
-        end = row
-        while end < height and density[end] > 0:
-            end += 1
-        peak = max(density[row:end])
-        dense = [i for i in range(row, end) if density[i] >= DENSE_SHARE * peak]
-        if top is None:
-            top = dense[0]
-        bottom = dense[-1] + 1
-        row = end
-    assert top is not None and bottom is not None
-    return union[0] + bounds[0], union[1] + top, union[0] + bounds[2], union[1] + bottom
+        mask = ink_mask(page, box, background(page, around or box), INK_DELTA)
+        bounds = mask.getbbox()
+        if bounds is None:
+            continue
+        height = mask.size[1]
+        # Share of ink pixels per pixel row, 0..255.
+        density = list(mask.resize((1, height), RESAMPLE_BOX).tobytes())
+        last = height
+        while density[last - 1] == 0:
+            last -= 1
+        first = last
+        while first > 0 and density[first - 1] > 0:
+            first -= 1
+        peak = max(density[first:last])
+        bottom = max(i for i in range(first, last) if density[i] >= DENSE_SHARE * peak) + 1
+        found.append((box[0] + bounds[0], box[1] + bounds[1], box[0] + bounds[2], box[1] + bottom))
+    if not found:
+        return None
+    return (min(f[0] for f in found), min(f[1] for f in found), max(f[2] for f in found), max(f[3] for f in found))
 
 
 # ---------------------------------------------------------------- the rules
@@ -417,8 +419,8 @@ class Checker:
         return self._ink[row.id]
 
     def block(self, row: Node) -> tuple[float, float] | None:
-        """Top and bottom of the row's text block: the dense ink's top of the first line, and the baseline of the
-        last line (the dense ink's bottom when a text has no baseline)."""
+        """Top and bottom of the row's text block: the top of the first line's glyphs, and the baseline of the last
+        line (the dense ink's bottom when a text has no baseline)."""
         ink = self.row_ink(row)
         if ink is None:
             return None
@@ -426,7 +428,79 @@ class Checker:
         bottom = max(baselines) if baselines and all(b is not None for b in baselines) else ink[3]
         return float(ink[1]), float(bottom)
 
+    def edges(self, x: float, y0: float, y1: float, inside, outside) -> tuple[int, int] | None:
+        """Where, on the pixel column x, the colour `inside` starts near y0 and ends near y1 (pixel rows, the end
+        exclusive). A pixel is inside when it is closer to `inside` than to `outside`."""
+        width, height = self.page.image.size
+        span = round(8 * self.page.scale)
+        column = round(x)
+        if not 0 <= column < width:
+            return None
+
+        def inner(y: int) -> bool:
+            pixel = self.page.image.getpixel((column, y))
+            return delta_e(pixel, inside) < delta_e(pixel, outside)
+
+        top = [y for y in range(max(0, round(y0) - span), min(height, round(y0) + span + 1)) if inner(y)]
+        bottom = [y for y in range(max(0, round(y1) - span), min(height, round(y1) + span)) if inner(y)]
+        if not top or not bottom:
+            return None
+        return top[0], bottom[-1] + 1
+
+    def calibrate(self) -> None:
+        """The layout must be where the pixels are: see the docstring ("Calibration")."""
+        scale = self.page.scale
+        width, height = self.page.image.size
+        gap = round(6 * scale)
+        for section in (n for n in self.page.nodes if n.role == "section"):
+            if section.chrome:
+                # The selected row of the sidebar: a row with a colour of its own, looked up on a column with no ink.
+                box = pixel_box(self.page, section.x0, section.y0, section.x1, section.y1)
+                if box is None:
+                    continue
+                fill = background(self.page, box)
+                for row in self.tree.rows_of(section):
+                    mid = round((row.y0 + row.y1) / 2)
+                    for share in (0.92, 0.8, 0.65, 0.5):
+                        x = round(row.x0 + share * row.frame[2])
+                        if not (0 <= x < width and 0 <= mid < height):
+                            continue
+                        colour = self.page.image.getpixel((x, mid))
+                        free = all(
+                            delta_e(self.page.image.getpixel((x, y)), colour) < SAME_COLOUR
+                            for y in range(max(0, round(row.y0 + 4 * scale)), min(height, round(row.y1 - 4 * scale)))
+                        )
+                        if not free:
+                            continue
+                        if delta_e(colour, fill) >= SAME_COLOUR:
+                            self.checked["calibration"] += 1
+                            self.check_edges(row, x, colour, fill)
+                        break
+                continue
+            box = pixel_box(self.page, section.x0, section.y0, section.x1, section.y1)
+            if box is None or section.y0 - gap < 0 or section.y1 + gap >= height:
+                continue
+            fill = background(self.page, box)
+            x = (section.x0 + section.x1) / 2
+            above = self.page.image.getpixel((round(x), round(section.y0) - gap))
+            below = self.page.image.getpixel((round(x), round(section.y1) + gap))
+            if delta_e(above, fill) < SAME_COLOUR or delta_e(below, fill) < SAME_COLOUR:
+                # No background of its own to look for.
+                continue
+            self.checked["calibration"] += 1
+            self.check_edges(section, x, fill, above)
+
+    def check_edges(self, node: Node, x: float, inside, outside) -> None:
+        found = self.edges(x, node.y0, node.y1, inside, outside)
+        if found is None:
+            return
+        off = max(abs(found[0] - node.y0), abs(found[1] - node.y1))
+        if off > self.tol + EPS:
+            self.fail("dump-calibration", node, off, self.tol,
+                      f"layout dump misaligned: frame y {node.y0:.1f}px to {node.y1:.1f}px, pixels {found[0]}px to {found[1]}px")
+
     def run(self) -> None:
+        self.calibrate()
         self.g1()
         self.g3()
         self.g4()
@@ -486,7 +560,7 @@ class Checker:
 
     # G5: every separator of a section has the same start and end.
     def g5(self) -> None:
-        for section in (n for n in self.page.nodes if n.role == "section"):
+        for section in (n for n in self.page.nodes if n.role == "section" and not n.chrome):
             lines = [
                 (n.x0, n.x1, describe(n))
                 for n in self.page.nodes
@@ -567,7 +641,7 @@ class Checker:
 
     # G7: a section's padding matches its rows.
     def g7(self) -> None:
-        for section in (n for n in self.page.nodes if n.role == "section"):
+        for section in (n for n in self.page.nodes if n.role == "section" and not n.chrome):
             rows = [(r, self.block(r)) for r in self.tree.rows_of(section)]
             rows = [(r, b) for r, b in rows if b is not None]
             if not rows:
@@ -720,7 +794,8 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     heights (row heights), ink_dy (offset of the text from a centred position, per row), top_pad, gap_x
     (start of each separator), separator_nodes (False: the separators are only in the pixels), font_right,
     base_right, icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
-    (in the first row), checkbox, form and chrome (the section is the sidebar)."""
+    (in the first row), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
+    highlighted) and dump_dy (the layout is this many px lower than the picture)."""
     scale = 2.0
     width, height = 800, 600
     margin = options.get("margin", 48)
@@ -752,6 +827,8 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     y = section_y + top_pad
     for index, h in enumerate(heights):
         rid = f"r{index}"
+        if options.get("selected") == index:
+            draw.rectangle((margin, y, width - margin - 1, y + h - 1), fill=(220, 220, 222))
         nodes.append({"id": rid, "parent": "s", "role": "row", "name": "row", "label": f"Row {index}",
                       "frame": [margin, y, width - 2 * margin, h]})
         top = y + (h - text_h) // 2 + ink_dy[index]
@@ -783,6 +860,10 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             if options.get("separator_nodes", True):
                 nodes.append({"id": f"sep{index}", "parent": "s", "role": "separator", "name": "line",
                               "label": "", "frame": [x0, boundary - 1, width - margin - 32 - x0, 2]})
+    for node in nodes:
+        node["frame"][1] += options.get("dump_dy", 0)
+        if "baselinePx" in node:
+            node["baselinePx"] += options.get("dump_dy", 0)
     if options.get("chrome"):
         # The navigation sidebar: a section that is window chrome, not page content.
         nodes.pop(0)
@@ -822,6 +903,10 @@ def self_test() -> int:
     expect("G4 square corners", rules(radius=0), {"G4"})
     expect("G4 full-width band", rules(margin=0), {"G3", "G4"})
     expect("chrome section is exempt from G3 and G4", rules(margin=0, radius=0, chrome=True), set())
+    expect("a selected sidebar row is where its frame is", rules(margin=0, radius=0, chrome=True, selected=1), set())
+    expect("a layout lower than the picture", rules(dump_dy=8), {"dump-calibration"})
+    expect("a sidebar highlight lower than its frame", rules(margin=0, radius=0, chrome=True, selected=1, dump_dy=8),
+           {"dump-calibration"})
     expect("chrome section still has G6", rules(ink_dy=[0, 0, 12], chrome=True), {"G6"})
     # G5, once from the separator nodes and once from the pixels
     expect("G5 separators start apart (nodes)", rules(sep_x=[80, 120]), {"G5"})
