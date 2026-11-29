@@ -202,6 +202,7 @@ private fun TrafficSection(traffic: Traffic?) {
                     traffic.downloadRate,
                     traffic.downloadTotal,
                     Modifier.weight(1f),
+                    end = true,
                 )
             }
         }
@@ -209,8 +210,12 @@ private fun TrafficSection(traffic: Traffic?) {
 }
 
 @Composable
-private fun TrafficFigure(label: String, rate: Long, total: Long, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+private fun TrafficFigure(label: String, rate: Long, total: Long, modifier: Modifier = Modifier, end: Boolean = false) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
+        horizontalAlignment = if (end) Alignment.End else Alignment.Start,
+    ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = LocalBrandPalette.current.text2)
         Text(formatRate(rate), style = MaterialTheme.typography.titleLarge)
         Text(

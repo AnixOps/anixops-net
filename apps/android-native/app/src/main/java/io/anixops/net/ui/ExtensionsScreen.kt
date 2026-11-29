@@ -282,24 +282,25 @@ private fun DecryptionSection(
                 onChange = onToggle,
             )
             RowDivider()
-            // The steps are long: the button goes under them rather than squeezing them.
-            Column(
+            // The button ends the row, as every other row's trailing control: a row is one line of text and its control.
+            Row(
                 modifier = Modifier
                     .testTag(ROW_ITEM_TAG)
                     .fillMaxWidth()
-                    .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
+                    .heightIn(min = RowMinHeight)
+                    .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
             ) {
-                Text(stringResource(R.string.decryption_root), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.decryption_root_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LocalBrandPalette.current.text2,
-                )
-                OutlinedButton(
-                    onClick = openSecuritySettings,
-                    modifier = Modifier.padding(top = BrandSpacing.xs),
-                ) { Text(stringResource(R.string.decryption_root_open)) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+                    Text(stringResource(R.string.decryption_root), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(R.string.decryption_root_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalBrandPalette.current.text2,
+                    )
+                }
+                OutlinedButton(onClick = openSecuritySettings) { Text(stringResource(R.string.decryption_root_open)) }
             }
         }
         Note(stringResource(R.string.decryption_note))
@@ -330,16 +331,13 @@ private fun HostsSection(state: ExtensionsState, enabled: Boolean, actions: Exte
     val count = state.hosts.size
     val failing = state.outcomes.filter { it.failing }
     val excluded = state.domains.filter { it.enabled && it.exclude }.map { it.pattern }
-    Column {
-        Section(
-            stringResource(R.string.decrypt_hosts) +
-                if (count == 0) "" else " · " + pluralStringResource(R.plurals.decrypt_host_count, count, count),
+    Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+        // The form is not a row of the card (a card holds rows, alignment.md G7): it sits above the list it adds to.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
         ) {
-            Row(
-                modifier = Modifier.testTag(ROW_ITEM_TAG).padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
-            ) {
                 OutlinedTextField(
                     value = typed,
                     onValueChange = { typed = it },
@@ -350,21 +348,21 @@ private fun HostsSection(state: ExtensionsState, enabled: Boolean, actions: Exte
                 )
                 TextButton(onClick = add, enabled = enabled && typed.isNotBlank()) { Text(stringResource(R.string.action_add)) }
             }
-            KindChoice(
-                exclude = exclude,
-                onChange = { exclude = it },
-                modifier = Modifier.testTag(ROW_ITEM_TAG)
-                    .padding(start = BrandSpacing.md, end = BrandSpacing.md, bottom = BrandSpacing.sm),
-            )
-            FoldedList(state.domains.filter { !it.exclude } + state.domains.filter { it.exclude }, leadingDivider = true) { domain ->
-                DomainRow(
-                    domain = domain,
-                    status = domainStatus(domain, state.outcomes),
-                    enabled = enabled,
-                    onEdit = { editing = domain },
-                    onToggle = { actions.setHostEnabled(domain.pattern, it) },
-                    onRemove = { actions.removeHost(domain.pattern) },
-                )
+        KindChoice(exclude = exclude, onChange = { exclude = it })
+        if (count > 0) {
+            Section(
+                stringResource(R.string.decrypt_hosts) + " · " + pluralStringResource(R.plurals.decrypt_host_count, count, count),
+            ) {
+                FoldedList(state.domains.filter { !it.exclude } + state.domains.filter { it.exclude }) { domain ->
+                    DomainRow(
+                        domain = domain,
+                        status = domainStatus(domain, state.outcomes),
+                        enabled = enabled,
+                        onEdit = { editing = domain },
+                        onToggle = { actions.setHostEnabled(domain.pattern, it) },
+                        onRemove = { actions.removeHost(domain.pattern) },
+                    )
+                }
             }
         }
         Note(stringResource(R.string.decrypt_hosts_note))
@@ -381,7 +379,7 @@ private fun HostsSection(state: ExtensionsState, enabled: Boolean, actions: Exte
                             .testTag(ROW_ITEM_TAG)
                             .fillMaxWidth()
                             .heightIn(min = RowMinHeight)
-                            .padding(start = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
+                            .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
@@ -398,7 +396,6 @@ private fun HostsSection(state: ExtensionsState, enabled: Boolean, actions: Exte
                                 stringResource(R.string.decrypt_excluded),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = LocalBrandPalette.current.text2,
-                                modifier = Modifier.padding(end = BrandSpacing.md),
                             )
                         } else {
                             TextButton(onClick = { actions.addHost(outcome.host, true) }, enabled = enabled) {
@@ -453,7 +450,7 @@ private fun DomainRow(
             .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
     ) {

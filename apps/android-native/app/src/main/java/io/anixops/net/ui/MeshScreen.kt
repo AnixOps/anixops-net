@@ -403,21 +403,27 @@ private fun RegionRows(panel: MeshRegionPanel, busy: Boolean, actions: MeshActio
     }
     val canRequest = panel.canRequest && !pending
     if (text == null && !canRequest && !panel.canWithdraw) return
-    Column(
+    // The text and, at the row's end, its buttons: a row is one line of content with its controls, not a block with
+    // the buttons under it (alignment.md G6, G7).
+    Row(
         modifier = Modifier
             .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
-            .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
+            .heightIn(min = RowMinHeight)
+            .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {
-        text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2) }
-        if (rejected) {
-            request?.rejectReason?.takeIf { it.isNotEmpty() }?.let {
-                Text(stringResource(R.string.mesh_region_reject_reason, it), style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+            text?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2) }
+            if (rejected) {
+                request?.rejectReason?.takeIf { it.isNotEmpty() }?.let {
+                    Text(stringResource(R.string.mesh_region_reject_reason, it), style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
+                }
             }
         }
         if (canRequest || panel.canWithdraw) {
-            Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+            Column(horizontalAlignment = Alignment.End) {
                 if (canRequest) {
                     TextButton(onClick = { openRegion(true) }, enabled = !busy) { Text(stringResource(R.string.mesh_region_request)) }
                 }

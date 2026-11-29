@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -49,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import io.anixops.net.R
 import io.anixops.net.core.NodeForm
 import io.anixops.net.core.NodeRow
@@ -394,7 +396,7 @@ private fun SubscriptionLine(
             .fillMaxWidth()
             .clickable(enabled = enabled && !subscription.selected, onClick = onUse)
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
@@ -456,11 +458,16 @@ private fun NodeLine(
             .fillMaxWidth()
             .selectable(selected = node.selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+        // The two lines' glyph block (cap top to the second line's baseline) sits 1.25dp below the line boxes'
+        // centre, so the column is lifted by that much to put the glyphs on the row's centre (alignment.md G6, G9).
+        Column(
+            modifier = Modifier.weight(1f).offset(y = (-1.25).dp),
+            verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
+        ) {
             Text(node.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(node.protocol, style = MaterialTheme.typography.bodySmall, color = palette.text2)
         }

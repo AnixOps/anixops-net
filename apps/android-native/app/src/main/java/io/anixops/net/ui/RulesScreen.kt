@@ -162,18 +162,9 @@ private fun MyRulesSection(saved: MyRules, enabled: Boolean, onSave: (String) ->
     val changed = draft != saved.text
     val title = stringResource(R.string.rules_mine)
     Column {
-        Section(
-            title,
-            action = {
-                Text(
-                    pluralStringResource(R.plurals.rules_count, saved.count, saved.count),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LocalBrandPalette.current.text2,
-                    modifier = Modifier.padding(end = BrandSpacing.md),
-                )
-            },
-        ) {
-            Editor(draft, { draft = it }, title, RulesPlaceholder, Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md))
+        // An editor and its buttons are a form, not rows: it sits on the page, not on a card (alignment.md G7).
+        FormGroup(title + " · " + pluralStringResource(R.plurals.rules_count, saved.count, saved.count)) {
+            Editor(draft, { draft = it }, title, RulesPlaceholder)
             SaveRow(changed, enabled, onRevert = { draft = saved.text }, onSave = { onSave(draft) })
         }
         if (hasProcessRules(saved.text)) ProcessRulesWarning()
@@ -395,15 +386,10 @@ private fun CustomDnsSection(saved: DnsText, enabled: Boolean, onSave: (DnsText)
     var hosts by rememberSaveable(saved.hosts) { mutableStateOf(saved.hosts) }
     val changed = servers != saved.servers || rules != saved.rules || hosts != saved.hosts
     Column {
-        Section(stringResource(R.string.dns_custom)) {
-            Column(
-                modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(BrandSpacing.md),
-            ) {
-                LabelledEditor(R.string.dns_servers, R.string.dns_servers_hint, servers, { servers = it }, ServersPlaceholder)
-                LabelledEditor(R.string.dns_rules, R.string.dns_rules_hint, rules, { rules = it }, DnsRulesPlaceholder)
-                LabelledEditor(R.string.dns_hosts, R.string.dns_hosts_hint, hosts, { hosts = it }, HostsPlaceholder)
-            }
+        FormGroup(stringResource(R.string.dns_custom)) {
+            LabelledEditor(R.string.dns_servers, R.string.dns_servers_hint, servers, { servers = it }, ServersPlaceholder)
+            LabelledEditor(R.string.dns_rules, R.string.dns_rules_hint, rules, { rules = it }, DnsRulesPlaceholder)
+            LabelledEditor(R.string.dns_hosts, R.string.dns_hosts_hint, hosts, { hosts = it }, HostsPlaceholder)
             SaveRow(
                 changed,
                 enabled,
@@ -457,10 +443,7 @@ private const val EditorLines = 4
 @Composable
 private fun SaveRow(changed: Boolean, enabled: Boolean, onRevert: () -> Unit, onSave: () -> Unit) {
     Row(
-        modifier = Modifier
-            .testTag(ROW_ITEM_TAG)
-            .fillMaxWidth()
-            .padding(start = BrandSpacing.md, end = BrandSpacing.md, bottom = BrandSpacing.sm),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs, Alignment.End),
     ) {
         TextButton(onClick = onRevert, enabled = changed) { Text(stringResource(R.string.action_revert)) }

@@ -107,7 +107,7 @@ fun MeshRegionScreen(
                         RadioButton(selected = option.code == target, onClick = null, modifier = Modifier.testTag(RADIO_TAG))
                         Text(regionLabel(option.name.ifEmpty { option.code }), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         option.latencyMs?.let {
-                            Text(stringResource(R.string.mesh_latency_ms, it.toString()), style = MaterialTheme.typography.bodySmall, color = palette.text2)
+                            Text(stringResource(R.string.mesh_latency_ms, it.toString()), style = MaterialTheme.typography.bodyLarge, color = palette.text2)
                         }
                     }
                 }

@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -234,11 +235,12 @@ private fun LogLine(entry: LogEntry) {
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
             Text(
                 if (entry.timeMs > 0) logTime(entry.timeMs, locale) else "-",
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.text2,
+                modifier = Modifier.weight(1f),
             )
             Text(moduleLabel(entry.module), style = MaterialTheme.typography.labelMedium, color = palette.text2)
         }
@@ -304,17 +306,21 @@ fun TrafficScreen(state: TrafficState, actions: ActivityActions, modifier: Modif
                         Text(stringResource(R.string.traffic_clear), color = if (page?.recorded == true) palette.danger else palette.text2)
                     }
                 }
-                RowDivider()
-                when {
-                    view == null || view.upload + view.download == 0L -> Text(
-                        stringResource(if (page?.recorded == true) R.string.traffic_none else R.string.traffic_after_connect),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.text2,
-                        modifier = Modifier.padding(BrandSpacing.md),
-                    )
-                    state.view == StatsView.Time -> Bars(view.bars)
-                    else -> Shares(if (state.view == StatsView.Hosts) view.hosts else view.policies)
+                if (view != null && view.upload + view.download > 0L && state.view != StatsView.Time) {
+                    RowDivider()
+                    Shares(if (state.view == StatsView.Hosts) view.hosts else view.policies)
                 }
+            }
+            // The chart is not a row (a card holds rows, alignment.md G7): it has its own card under the totals.
+            if (view != null && view.upload + view.download > 0L && state.view == StatsView.Time) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = palette.surface,
+                    modifier = Modifier.fillMaxWidth().padding(top = BrandSpacing.sm),
+                ) { Column { Bars(view.bars) } }
+            }
+            if (view == null || view.upload + view.download == 0L) {
+                Note(stringResource(if (page?.recorded == true) R.string.traffic_none else R.string.traffic_after_connect))
             }
             Note(stringResource(R.string.traffic_note))
         }

@@ -102,16 +102,6 @@ private fun ConnectionContent(capture: CaptureConnection, decrypt: DecryptHost?,
     if (capture.http.isEmpty() && capture.chunks.isEmpty()) Note(stringResource(R.string.connection_nothing))
     Column {
         Section(stringResource(R.string.connection_export)) {
-            Row(
-                modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md),
-                horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
-            ) {
-                OutlinedButton(onClick = { actions.exportConnection("pcapng") }) { Text(stringResource(R.string.connection_export_pcapng)) }
-                if (capture.http.isNotEmpty()) {
-                    OutlinedButton(onClick = { actions.exportConnection("har") }) { Text(stringResource(R.string.connection_export_har)) }
-                }
-            }
-            RowDivider()
             SwitchRow(
                 stringResource(R.string.export_redact),
                 stringResource(R.string.export_redact_hint),
@@ -119,6 +109,16 @@ private fun ConnectionContent(capture: CaptureConnection, decrypt: DecryptHost?,
                 enabled = true,
                 onChange = actions.setRedact,
             )
+        }
+        // The buttons are not rows of the card: a card holds rows (alignment.md G7), the actions sit under it.
+        Row(
+            modifier = Modifier.padding(top = BrandSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
+        ) {
+            OutlinedButton(onClick = { actions.exportConnection("pcapng") }) { Text(stringResource(R.string.connection_export_pcapng)) }
+            if (capture.http.isNotEmpty()) {
+                OutlinedButton(onClick = { actions.exportConnection("har") }) { Text(stringResource(R.string.connection_export_har)) }
+            }
         }
         Note(stringResource(R.string.connection_export_note))
     }

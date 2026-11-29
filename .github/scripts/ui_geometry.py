@@ -34,7 +34,8 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
                       row's text block from its own row's top (median over the section's rows), the last row's
                       text block ends at another distance from the section's bottom than a row's from its
                       own row's bottom; or the leading and trailing insets of the rows' content differ
-  G8  key-value row   a row with exactly one text on the left and one on the right: different font size or a
+  G8  key-value row   a row with exactly one text on the left and one on the right, on the same line (a title
+                      with a sentence under it is not a pair): different font size or a
                       different baseline
   G9  icon centre     an icon, switch or status dot whose vertical centre is not the centre of the row's text
   G11 badges          more than one badge in a row
@@ -697,8 +698,12 @@ class Checker:
             right = [t for t in texts if (t.x0 + t.x1) / 2 >= middle]
             if len(left) != 1 or len(right) != 1:
                 continue
-            self.checked["G8"] += 1
             key, value = left[0], right[0]
+            # A key and its value share a line: a title with a long sentence under it is two lines of the left
+            # column, even when the sentence's centre falls in the row's right half.
+            if min(key.y1, value.y1) - max(key.y0, value.y0) <= EPS:
+                continue
+            self.checked["G8"] += 1
             if key.font_px is not None and value.font_px is not None:
                 difference = abs(key.font_px - value.font_px)
                 if difference > FONT_EPS_PT * self.page.scale + EPS:
@@ -855,11 +860,12 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         for side, (x, w, font, base) in {
             "key": (ink_x, 180, 28.0, 0), "value": (540, 180, right_font, right_base),
         }.items():
-            draw.rectangle((x, top, x + w - 1, top + text_h - 1), fill=ink)
+            at = top + (options.get("value_dy", 0) if side == "value" else 0)
+            draw.rectangle((x, at, x + w - 1, at + text_h - 1), fill=ink)
             nodes.append({"id": f"{rid}{side}", "parent": rid, "role": "text", "name": side, "label": side,
-                          "frame": [x, top, w, text_h], "fontPx": font, "baselinePx": top + text_h + base})
+                          "frame": [x, at, w, text_h], "fontPx": font, "baselinePx": at + text_h + base})
             if "first_baseline_right" in options:
-                nodes[-1]["firstBaselinePx"] = top + text_h + (options["first_baseline_right"] if side == "value" else 0)
+                nodes[-1]["firstBaselinePx"] = at + text_h + (options["first_baseline_right"] if side == "value" else 0)
         if index == 0 and "icon_dy" in options:
             cy = top + text_h / 2 + options["icon_dy"]
             draw.rectangle((300, cy - 20, 339, cy + 19), fill=(0, 100, 220))
@@ -943,6 +949,7 @@ def self_test() -> int:
     # G8
     expect("G8 value in another size", rules(font_right=36.0), {"G8"})
     expect("G8 value on another baseline", rules(base_right=8), {"G8"})
+    expect("G8 a title with a sentence under it is not a pair", rules(font_right=20.0, value_dy=40) - {"G6", "G7"}, set())
     expect("G8 compares the first lines when they are given", rules(first_baseline_right=8), {"G8"})
     expect("G8 a wrapped value on the key's first line", rules(base_right=1, first_baseline_right=0), set())
     # G9

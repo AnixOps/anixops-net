@@ -163,6 +163,23 @@ fun Section(
     }
 }
 
+/**
+ * A titled group of controls that is not a list of rows (a form: fields, then the button that sends them): the title
+ * as [Section]'s, the controls on the page itself and not on a card, as a card holds rows (alignment.md G7).
+ */
+@Composable
+fun FormGroup(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelMedium,
+            color = LocalBrandPalette.current.text2,
+            modifier = Modifier.padding(start = BrandSpacing.md),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm), content = content)
+    }
+}
+
 /** One label and value line in a [Section]; [divider] draws the hairline above it, [onClick] makes it a button. */
 @Composable
 fun InfoRow(
