@@ -40,7 +40,9 @@ public sealed class MeshTests
         app.Find("Mesh.SubnetRow.192.168.20.0/24");
         // The host group unfolds into its virtual machines.
         app.Select("Mesh.SubnetToggle.10.127.3.0/24");
-        app.Find("Mesh.SubnetRow.100.101.2.3");
+        app.Find("Mesh.Child.subnet.10.127.3.0/24.build-1");
+        // The external range is a row of its own, named by its whole range.
+        app.Find("Mesh.SubnetRow.100.101.2.3/32");
         app.Screenshot($"mesh-subnets-{theme}-{language}");
     }
 

@@ -740,7 +740,7 @@ public sealed partial class MeshPage : Page
             var count = shownAll ? row.Children.Count : row.Visible;
             for (var index = 0; index < count; index++)
             {
-                stack.Children.Add(BuildChild(row.Children[index]));
+                stack.Children.Add(BuildChild(row.Children[index], "subnet." + row.Id));
             }
             if (!shownAll && row.Remaining is { } remaining)
             {
@@ -1178,7 +1178,7 @@ public sealed partial class MeshPage : Page
             var count = shownAll ? row.Children.Count : row.Visible;
             for (var index = 0; index < count; index++)
             {
-                stack.Children.Add(BuildChild(row.Children[index]));
+                stack.Children.Add(BuildChild(row.Children[index], "member." + row.Id));
             }
             if (!shownAll && row.Remaining is { } remaining)
             {
@@ -1240,10 +1240,12 @@ public sealed partial class MeshPage : Page
         };
     }
 
-    private FrameworkElement BuildChild(MeshChildShown child)
+    private FrameworkElement BuildChild(MeshChildShown child, string owner)
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(36, 2, 0, 2) };
         UiGeometry.SetRole(line, "row");
+        AutomationProperties.SetAutomationId(line, "Mesh.Child." + owner + "." + child.Name);
+        AutomationProperties.SetName(line, child.Detail is { } said ? child.Name + " " + said : child.Name);
         line.Children.Add(new FontIcon
         {
             FontSize = TypeSize("Body"),

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace AnixOps.Net.Presentation.Tests;
@@ -686,7 +687,8 @@ public sealed class MeshTests
         var sample = Cases("view.mesh_subnets").First(HasStatus);
         var args = MeshSubnets.Args(Status(sample), "10.1");
         Assert.Equal("10.1", args.GetProperty("query").GetString());
-        Assert.Equal(Status(sample).GetRawText(), args.GetProperty("status").GetRawText());
+        // The text of the snapshot depends on how the sample file is laid out, so the two are compared as JSON.
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Status(sample).GetRawText()), JsonNode.Parse(args.GetProperty("status").GetRawText())));
         Assert.Equal("view.mesh_subnets", MeshSubnets.Command);
         Assert.Equal("view.mesh_paths", MeshPaths.Command);
     }
