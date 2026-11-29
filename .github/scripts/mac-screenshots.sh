@@ -71,7 +71,8 @@ shoot() {
     if [ "${section}" = terms ]; then
         accepted="none"
     fi
-    open -n "${app}" --args -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" -appearance "${appearance}" \
+    # The text caret is always drawn: a blinking one is on or off at random in the picture.
+    open -n "${app}" --args -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" -appearance "${appearance}" \
         -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${subpage}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     for _ in 1 2 3 4 5 6 7 8 9 10; do
