@@ -17,7 +17,7 @@ struct MacMeshPaths: View {
 
     var body: some View {
         let answer = MeshObject(MeshView.paths(status: model.status))
-        GroupedForm(maxWidth: 720) {
+        GroupedForm(maxWidth: .infinity) {
             refusal
             policy(answer)
             links(answer)
