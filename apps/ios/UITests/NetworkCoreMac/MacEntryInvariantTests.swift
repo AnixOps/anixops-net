@@ -38,47 +38,53 @@ final class MacEntryInvariantTests: XCTestCase {
         }
     }
 
-    /// The accessibility audit over the tables of 组网 (docs/ui-ux.md, accessibility#testing): 成员 with ams-gw
-    /// selected and 子网 with 192.168.20.0/24 selected, so the table and the inspector are both on screen.
+    /// The accessibility audit over the tables of 组网 (docs/ui-ux.md, accessibility#testing): 成员 and 子网, each
+    /// with a row selected (table and inspector on screen) and without (table only), one launch per state.
     func testMeshTablesPassTheAccessibilityAudit() throws {
+        // A recorded audit issue must not stop the test: every state is audited and dumped, the final XCTFail fails it.
+        continueAfterFailure = true
         var failures: [String] = []
         for (subpage, row) in [("members", "ams-gw"), ("subnets", "192.168.20.0/24")] {
-            let app = try launch(mode: "proxy", page: "mesh", extra: ["-AnixOpsMesh", subpage, "-AnixOpsMeshSelect", row])
-            assertOne("list-\(subpage)", in: app, on: "mesh \(subpage)")
-            var found = 0
-            // Every issue still fails (the handler returns false); it only attaches what the audit found.
-            // A thrown audit error is collected so the other page is still audited.
-            do {
-                try app.performAccessibilityAudit { [self] issue in
-                    found += 1
-                    let element = issue.element
-                    let text = [
-                        "page: mesh \(subpage)",
-                        "auditType: \(issue.auditType)",
-                        "compactDescription: \(issue.compactDescription)",
-                        "detailedDescription: \(issue.detailedDescription)",
-                        "element: \(element?.debugDescription ?? "nil")",
-                        "elementType: \(element.map { String(describing: $0.elementType) } ?? "nil")",
-                        "frame: \(element.map { String(describing: $0.frame) } ?? "nil")",
-                        "identifier: \(element?.identifier ?? "nil")",
-                        "label: \(element?.label ?? "nil")",
-                    ].joined(separator: "\n")
-                    let attachment = XCTAttachment(string: text)
-                    attachment.name = "audit-\(subpage)-\(issue.compactDescription)"
-                    attachment.lifetime = .keepAlways
-                    add(attachment)
-                    return false
+            for selected in [true, false] {
+                let state = selected ? "\(subpage)+inspector" : subpage
+                let extra = ["-AnixOpsMesh", subpage] + (selected ? ["-AnixOpsMeshSelect", row] : [])
+                let app = try launch(mode: "proxy", page: "mesh", extra: extra)
+                assertOne("list-\(subpage)", in: app, on: "mesh \(state)")
+                var found = 0
+                // Every issue still fails (the handler returns false); it only attaches what the audit found.
+                // A thrown audit error is collected so the other states are still audited.
+                do {
+                    try app.performAccessibilityAudit { [self] issue in
+                        found += 1
+                        let element = issue.element
+                        let text = [
+                            "page: mesh \(state)",
+                            "auditType: \(issue.auditType)",
+                            "compactDescription: \(issue.compactDescription)",
+                            "detailedDescription: \(issue.detailedDescription)",
+                            "element: \(element?.debugDescription ?? "nil")",
+                            "elementType: \(element.map { String(describing: $0.elementType) } ?? "nil")",
+                            "frame: \(element.map { String(describing: $0.frame) } ?? "nil")",
+                            "identifier: \(element?.identifier ?? "nil")",
+                            "label: \(element?.label ?? "nil")",
+                        ].joined(separator: "\n")
+                        let attachment = XCTAttachment(string: text)
+                        attachment.name = "audit-\(state)-\(issue.compactDescription)"
+                        attachment.lifetime = .keepAlways
+                        add(attachment)
+                        return false
+                    }
+                } catch {
+                    failures.append("mesh \(state): \(error)")
                 }
-            } catch {
-                failures.append("mesh \(subpage): \(error)")
+                if found > 0 {
+                    let dump = XCTAttachment(string: String(app.windows.firstMatch.debugDescription.prefix(60000)))
+                    dump.name = "audit-\(state)-window-dump"
+                    dump.lifetime = .keepAlways
+                    add(dump)
+                }
+                app.terminate()
             }
-            if found > 0 {
-                let dump = XCTAttachment(string: String(app.tables.firstMatch.debugDescription.prefix(20000)))
-                dump.name = "audit-\(subpage)-table-dump"
-                dump.lifetime = .keepAlways
-                add(dump)
-            }
-            app.terminate()
         }
         if !failures.isEmpty {
             XCTFail("accessibility audit failed:\n" + failures.joined(separator: "\n"))
