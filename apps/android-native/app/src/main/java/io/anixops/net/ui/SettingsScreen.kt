@@ -238,12 +238,13 @@ fun PrivacyScreen(state: SettingsState, actions: SettingsActions, onBack: () -> 
 @Composable
 private fun GeneralSection(mode: AppMode, actions: SettingsActions) {
     Section(stringResource(R.string.settings_general)) {
-        Column(
-            Modifier.testTag(ROW_TAG).padding(BrandSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
+        Row(
+            Modifier.testTag(ROW_TAG).fillMaxWidth().heightIn(min = RowMinHeight).padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BrandSpacing.md),
         ) {
-            Text(stringResource(R.string.settings_usage), style = MaterialTheme.typography.bodyLarge)
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.settings_usage), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            SingleChoiceSegmentedButtonRow {
                 AppMode.entries.forEachIndexed { index, option ->
                     SegmentedButton(
                         selected = option == mode,
@@ -300,6 +301,29 @@ private fun WifiRulesSection(
         }
     }
     Column {
+        // The form is not a row of the card (a card holds rows, alignment.md G7): it sits above the list it adds to.
+        Column(
+            modifier = Modifier.padding(bottom = BrandSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.wifi_name)) },
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { add() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
+                OutlinedButton(onClick = actions.fillCurrentNetwork, enabled = enabled) {
+                    Text(stringResource(R.string.wifi_current_network))
+                }
+                OutlinedButton(onClick = add, enabled = enabled && canAdd) {
+                    Text(stringResource(R.string.wifi_add))
+                }
+            }
+        }
         Section(stringResource(R.string.wifi_rules)) {
             FoldedList(settings.wifi) { rule ->
                 ActionRow(rule.ssid, rule.action, enabled, { actions.setWifiRule(rule.ssid, it) }) {
@@ -309,29 +333,6 @@ private fun WifiRulesSection(
                 }
             }
             if (settings.wifi.isNotEmpty()) RowDivider()
-            Column(
-                modifier = Modifier.padding(BrandSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
-            ) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.wifi_name)) },
-                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { add() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
-                    OutlinedButton(onClick = actions.fillCurrentNetwork, enabled = enabled) {
-                        Text(stringResource(R.string.wifi_current_network))
-                    }
-                    OutlinedButton(onClick = add, enabled = enabled && canAdd) {
-                        Text(stringResource(R.string.wifi_add))
-                    }
-                }
-            }
-            RowDivider()
             ActionRow(stringResource(R.string.wifi_other), settings.otherWifi, enabled, actions.setOtherWifi)
             RowDivider()
             ActionRow(stringResource(R.string.wifi_cellular), settings.cellular, enabled, actions.setCellular)
@@ -403,7 +404,7 @@ private fun ActionRow(
             .testTag(ROW_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

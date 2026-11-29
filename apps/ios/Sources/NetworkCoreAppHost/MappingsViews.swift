@@ -45,7 +45,7 @@ struct MappingsView: View {
     }
 
     var body: some View {
-        List {
+        GroupedForm {
             Section {
                 if mappings.entries.isEmpty {
                     Text("暂无映射。可在请求详情中选择“映射到本地”或“映射到远程”，或点下方添加。")
@@ -174,6 +174,7 @@ struct MappingsView: View {
                 }
             ))
             .labelsHidden()
+            .toggleStyle(.switch)
         }
         .listRowBackground(brand.surface)
         .swipeActions(edge: .trailing) {
@@ -483,7 +484,7 @@ struct DecryptHostsView: View {
     }
 
     var body: some View {
-        List {
+        GroupedForm {
             addSection
             if let outcomes, !outcomes.failing.isEmpty {
                 failureSection(outcomes.failing)
@@ -657,6 +658,7 @@ struct DecryptHostsView: View {
                 Text(verbatim: domain.pattern)
             }
             .labelsHidden()
+            .toggleStyle(.switch)
         }
         .contextMenu {
             Button {

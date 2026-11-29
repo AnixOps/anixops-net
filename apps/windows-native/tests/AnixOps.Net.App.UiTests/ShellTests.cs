@@ -13,6 +13,9 @@ public sealed class ShellTests
 {
     private const string PageTitle = "Page.Title";
 
+    /// <summary>The pages every start shows: the mesh entry appears only when the core offers a mesh, or in demo mode.</summary>
+    private static IEnumerable<Section> WithoutCore => Sections.All.Where(section => section.Id != Sections.Mesh);
+
     public static IEnumerable<object[]> Languages() => Strings.Languages.Select(language => new object[] { language });
 
     public static IEnumerable<object[]> Looks() =>
@@ -28,7 +31,7 @@ public sealed class ShellTests
         using var app = AppSession.Start("--language", language);
         app.WaitForName(PageTitle, strings[Sections.All[0].Title]);
         // Backwards, so that the first step already leaves the page the app opened on.
-        foreach (var section in Sections.All.Reverse())
+        foreach (var section in WithoutCore.Reverse())
         {
             app.Select(section.AutomationId);
             app.WaitForName(PageTitle, strings[section.Title]);
@@ -41,10 +44,30 @@ public sealed class ShellTests
     {
         var strings = Strings.For(language);
         using var app = AppSession.Start("--language", language);
-        foreach (var section in Sections.All)
+        foreach (var section in WithoutCore)
         {
             Assert.Equal(strings[section.Title], app.Find(section.AutomationId).Current.Name);
         }
+    }
+
+    [Fact]
+    public void TheMeshEntryIsAbsentWithoutAMesh()
+    {
+        using var app = AppSession.Start("--language", "en", "--pipe", "anixops-net-no-such-core");
+        app.WaitForName(PageTitle, Strings.For(Strings.English)[Sections.All[0].Title]);
+        var mesh = Sections.All.First(section => section.Id == Sections.Mesh).AutomationId;
+        Assert.DoesNotContain(app.Elements(), element => element.Current.AutomationId == mesh);
+    }
+
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void TheMeshEntryAppearsInDemoMode(string language)
+    {
+        var strings = Strings.For(language);
+        using var app = AppSession.Start("--language", language, "--demo-mesh");
+        var mesh = Sections.All.First(section => section.Id == Sections.Mesh);
+        app.Select(mesh.AutomationId);
+        app.WaitForName(PageTitle, strings[mesh.Title]);
     }
 
     [Fact]
@@ -100,7 +123,7 @@ public sealed class ShellTests
     public void EveryPageIsPictured(string language, string theme)
     {
         var strings = Strings.For(language);
-        foreach (var section in Sections.All)
+        foreach (var section in WithoutCore)
         {
             // The request list is pictured with demo requests in it.
             using var app = AppSession.Start("--language", language, "--theme", theme, "--page", section.Id, "--demo-rows", "2000");

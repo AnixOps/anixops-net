@@ -12,7 +12,7 @@
 | 1.2 | 0.4 | 地区分组与归属依据、迁区建议与申请（R24）、边界与宿主组（组地址段，R21、R26）、地址分配（固定 / 自动）、其他地区与骨干的可达状态（R19）、外部网络（R36） |
 | 1.3 | 0.5 | 自定义路径与回落提示、个人电脑用入网凭据加入 |
 
-内核没有组网能力（`capabilities.mesh` 不存在或为 `false`）时，各平台不显示组网入口。版本内尚未提供的字段缺省即可，
+内核没有组网能力（`capabilities.mesh` 不存在或为 `false`，见「发布闸门」）时，各平台不显示组网入口。版本内尚未提供的字段缺省即可，
 界面按缺省值降级：没有 `regions` 时成员不分组，没有 `links` 时路径页不显示跨区链路，没有 `paths` 时不显示自定义路径。
 
 ## 读取：状态快照
@@ -117,6 +117,9 @@
 | `pathState` | `auto`、`custom`、`fallback`（已回落，`unreachable` 为不可达成员的 id）、`first_hop_only` |
 | `vms` | `[{ "name", "domain", "address" }]`，宿主行的虚拟机 |
 | `duplicateOf` | 同一地区内重名成员的 id |
+| `names[]` | 嵌入式内核从 0.3.1 起在当前 `network.id` 的快照下提供 `name`、`addresses`、`source`、`answerable`、`duplicate`，以及可选的 `duplicateNetworks`（其他网络 id）。`duplicateNetworks` 非空时显示这些网络，优先使用 `networks[]` 的名称。仅有 `duplicate: true` 时提示本网络有同名记录。 |
+
+0.3.0 和 0.3.1-rc.1 的嵌入式快照均不写成员 `domain`。共用 Rust 投影先使用显式域名。缺省时，仅在当前网络有唯一可应答的成员来源条目，且其主机标签和虚拟地址均匹配时，将条目名与该网络的 `dnsSuffix` 组合为完整域名。面板别名、歧义条目及只有地址的数据保留原显示。`duplicateOf` 仍提供同地区重名提示。多个地区有同一主机名的可应答记录时，提示这些记录同时存在。RC.1 未提供有效的本地区字段，因此界面无法据此判断短名会优先命中本地区还是合并其他地区的地址。
 | `subnet.state` | `ok`、`unreachable`、`refused`（公网网段，未安装路由） |
 | `subnet.overlaps` | 与之重叠的其他通告网段 |
 | `subnet.localOverlap` | 与本机所在网络重叠；此时 `route` 默认为 `local`（使用本机网络），用户可改为 `mesh` |
@@ -137,16 +140,16 @@
 | 字段 | 形态 | 用途 |
 |---|---|---|
 | `subnets[].kind` | `lan`（缺省）、`host_group`、`external`、`summary`；未知按 `lan` | 子网类型标记 |
-| `subnets[].hostGroup` | `{ "gateway": 实例 id, "backupGateway": 实例 id 或 null }`，仅 `host_group`；取自配置 `host_groups` | 「网关 X 通告的组地址段」，X 取 `advertisers` 中 `inUse` 的成员（备用网关只在主网关离线时通告） |
+| `subnets[].hostGroup` | `{ "gateway": 设备实例 id, "backupGateway": 设备实例 id 或 null }`，仅 `host_group`；取自配置 `host_groups`。设备实例 id 与成员 `id` 不是同一命名空间（成员 `id` 只在对端一次运行内稳定），界面不拿它查成员 | 「网关 X 通告的组地址段」，X 取 `advertisers` 中 `inUse` 的成员（备用网关只在主网关离线时通告）；`backupGateway` 只用于判断是否配置了备用网关（`view.mesh_subnets` 的 `hostGroup.hasBackup`） |
 | `members[].vms[].cidr` | 所属组地址段；`vms` 来自面板下发的名单，挂在当前通告该组地址段的成员下 | 组地址段行展开列出虚拟机 |
-| `subnets[].bridge`、`subnets[].name` | 桥接成员 id；面板给出的名称（可缺省），仅 `external` | 「经 X 桥接」 |
+| `subnets[].bridge`、`subnets[].name` | 桥接节点的设备实例 id（不查成员）；面板给出的名称（可缺省），仅 `external` | 「经 X 桥接」，X 取 `advertisers` 中 `inUse` 的成员 |
 | `members[].bridgesExternal` | 布尔，缺省 `false`（顶层的 `externalBridge` 是另一个对象） | 「外部网络桥接」标记 |
 | `self.regionRequest` | `null` 或 `{ "id", "region", "state": "pending" \| "rejected", "reason", "rejectReason" }`；批准后为 `null`。`rejected` 与撤回只在内核 `features` 列出 `mesh_region_request_state` 时出现 | 待批准的目标地区、已拒绝及管理者原因 |
 | `self.regionSuggestion` | `null` 或 `{ "region", "currentMedianMs", "suggestedMedianMs", "since" }`（中位 RTT） | 迁区建议 |
 | `self.regionState` | `auto`、`pinned`、`pending`；可能另有 `migrating`、`measuring`、`unassigned`，一律按 `other` | 地区行 |
 | `self.regionBasis` | `{ "border", "latencyMs" }`，可能另加 `kind` | 归属依据 |
 | `self.backbone` | `null` 或 `{ "state": "ok" \| "partial" \| "down" \| "unavailable", "linksUp", "linksTotal", "failure" }`，仅边界成员 | 本机页「骨干」行 |
-| `regions[]` | `{ "code", "name", "local" }`，另有可选的 `prefixes[]`、`borders[]`（本地区边界成员 id）、`remoteBorders[]`、`reachable`（布尔） | 其他地区的可达状态（没有 `links` 时） |
+| `regions[]` | `{ "code", "name", "local" }`（`name` 内核恒为空串，共用层的 `regionName` 因此给出代码，窗口按代码本地化默认四个地区），另有可选的 `prefixes[]`、`borders[]`（本地区边界成员 id）、`remoteBorders[]`、`reachable`（布尔） | 其他地区的可达状态（没有 `links` 时） |
 | `links[]` | `{ "from", "to", "via", "borders", "latencyMs", "loss", "state", "reason" }`，另有 `localBorder`、`remoteBorder`；仅边界成员给出 | 其他地区的状态、出口边界成员、绕行 |
 | `mesh_withdraw_region_request` | 命令，参数 `network`；需 `mesh_region_request_state` | 「撤回申请」 |
 
@@ -184,7 +187,7 @@
 各平台的通道（命令名在三条通道上相同，未编进组网时返回 `unsupported`）：
 
 - iOS、macOS：组网与代理共用一个 VPN 和一个引擎实例，命令走现有的 `networkcore_ios_runtime_control`，
-  请求体 `{ "cmd": "mesh_status", … }`；引擎带组网时 `networkcore_ios_feature_set_version` 为 7。
+  请求体 `{ "cmd": "mesh_status", … }`；`networkcore_ios_feature_set_version` 为 7，与是否带组网无关；组网是否可用问引擎（`capabilities.mesh`，见发布闸门）。
   App 经 NetworkExtension 消息转发。
 - Android：JNI 桥转到 `client-core` 的同名命令。
 - Windows、Linux：窗口经 `client-ipc` 帧发同名命令到后台服务。
@@ -213,7 +216,7 @@
 - iOS、macOS 只开组网：代理断开而有网络已加入时，隧道配置标记 `networkcore.mesh-only`，VPN 重启为只带组网出站的配置
   （`rules` 为 `["FINAL,DIRECT"]`，`mode` 为 `rule`，不需要节点密钥）；`includedRoutes` 只放 `tunnel.routes`，
   内网域名开启时 DNS 只对 `tunnel.dns.matchDomains` 生效。扩展每 2 秒读一次 `mesh_status`，`routesVersion` 变化时重新应用，
-  间隔至少 1 秒。代理连上时去掉标记并重启；退出最后一个网络时关闭 VPN。入口在 `feature_set_version` ≥ 7 时显示。
+  间隔至少 1 秒。代理连上时去掉标记并重启；退出最后一个网络时关闭 VPN。入口在 `MeshSupport.available`（发布门打开且引擎回答 `capabilities.mesh` 为 `true`）时显示。
 - Android 只开组网：代理断开（或连接失败、Wi-Fi 规则断开）而有网络已加入时，`client-core` 不关 VPN，改为以只带组网的接口
   重新打开（地址与 MTU 同代理，起初没有路由），再在该描述符上启动只带组网出站的引擎（`rules` 为 `["FINAL,DIRECT"]`），
   与代理引擎分开，连接状态仍为未连接。每 2 秒读一次 `mesh_status`，接口所需的路由或 DNS 变化时重新打开接口，间隔至少 1 秒；
@@ -300,6 +303,43 @@
 - CI 只在测试步骤里打开（`ci.yml`）。`.github/scripts/mesh-release-gate.sh` 在 `release.yml`、`ios-testflight.yml`、
   `play-bundle.yml` 与 `ci.yml` 中运行：运行环境设了该变量，或发布构建读取的文件（其余 workflow、composite action、
   `.github/scripts`、`.cargo`、各 `build.rs`、Tauri 配置、Apple 工程与 Package、Android 构建脚本）在非注释行打开闸门时失败。
+- 发布门关闭时，客户端拒绝启动包含 `"type":"mesh"` 出站的配置（含用户手写或导入的配置），因为内核默认编入组网且没有运行时开关。
+  检测口径与内核构建出站的位置一致，共三处：顶层 `outbound`；`routing.outbounds` 的每个条目（对象或数组形式）；以及前两者的内联
+  `via` 对象（递归）。拒绝不删除（规则可能引用该 tag），错误码固定为 `error.mesh_gated`，各端自行用本地语言措辞，不含配置内容。
+  每个启动入口都调用同一道门：client-core 的 `Engine::start` 与 `MeshOnly::start`（安卓、Linux、Windows 原生）、Windows 桌面端的
+  `DesktopTun::start_with`（TUN 模式与仅组网）、Apple 扩展的 `launchTunnel` 与 `beginMeshOnly`；被拒绝的重启先停掉旧引擎，不留旧连接；
+  按需连接把它当作不可重试的失败。门检查的调用点由 `mesh-release-gate.sh` 断言存在。Windows 桌面的系统代理模式（本地代理）同样拒绝
+  （`start_embedded`），与 TUN 模式一致。内联 `via` 的递归最多跟 64 层，更深的按「含组网」处理（内核本来就拒绝超过 4 层的链）。
+- 内核层的第二道门（内核固定在 v0.3.1-rc.1（`ef52978586ce43e8c5a7376f987eb435650d9019`，release/0.3），core#424、#425）：内核的信封字段
+  `allow_mesh`（布尔，缺省 `false`）为 `false` 或缺省时，`RuntimeConfig::from_json` 以 `config_rejected`、固定消息
+  `mesh outbounds are not allowed by this config` 拒绝任何位置的组网出站，该运行实例 `capabilities.mesh` 为 `false`，所有
+  `mesh_*` 命令返回 `unsupported`。两层都保留，不得以「内核已有开关」为由删掉客户端门：客户端门先拒绝，保证各端错误码都是
+  `error.mesh_gated`、文案一致；`allow_mesh` 覆盖客户端解析与内核解析的差异（审计 #351 L-f）、将来的新入口和新的出站构建位置。
+  交给引擎的每一份最终信封都带 `"allow_mesh": <发布门是否打开>`（client-core 为 `mesh::ENABLED`，Apple 为 `MeshSupport.enabled`），
+  用户手写或导入的配置里的 `allow_mesh` 一律被覆盖，不存在写死 `true` 的位置：client-core 的 `mesh::with_allow_mesh`
+  （文本与字节形式，`Engine::start`、`MeshOnly::start`、`through_temporary_proxy`、Windows 桌面的 `DesktopTun::start_with` 与本地代理的
+  `start_embedded`）；Apple 的 `EmbeddedRuntimeConfig.withAllowMesh()`，由 `EngineBudget.encoded` 统一调用，扩展里每一次交给引擎的编码都经过它。
+  带取值的变体（Rust 的 `prepared_start`、`allow_mesh_text`、`start_gated`、`through_proxy_gated`，Swift 的 `settingAllowMesh`、`MeshSupport.available(enabled:)`）
+  不公开（Rust 最多 `pub(crate)`，Swift 为 internal，测试用 `@testable import`），调用方只能走绑定发布门的包装；测试用它们验证门打开时 `true` 确实到达引擎信封。
+  信封无法解析而含 `mesh` 时，发布门关闭则拒绝，但按「配置无效」报（无错误码的普通英文），不报 `error.mesh_gated`。client-core 与 Windows 中
+  内核自己的 `MESH_NOT_ALLOWED` 拒绝映射为同一条 `error.mesh_gated` 文案（`map_kernel_refusal`）；Apple 不映射：C ABI 的
+  `networkcore_ios_runtime_init` 只返回 `CONFIG_REJECTED` 而不带消息，漏过客户端门的配置在 Apple 上显示为通用的「配置被拒绝」。
+  只做校验的 `from_json`（保存 DNS、规则、数据列表、设备名、重定向，Windows 的「检查配置」）经 `mesh::check_envelope`，同样写入 `allow_mesh`。
+  Windows 的本地代理模式与 client-core 的本地代理不带组网（`capabilities.mesh` 恒为 `false`）：运行的引擎是本地代理时，`mesh_*` 答
+  `unsupported`（`Backend::runtime_control` 的捷径，引擎自己也这样答）；`Backend::mesh_supported` 只在没有引擎运行时被问到，那时等于 `mesh::supported()`。
+  `mesh-release-gate.sh` 断言各启动文件里这些调用都在预期的函数内（不计注释行），锁定两处写入点的取值（`set_allow_mesh(config, ENABLED)`、
+  Swift 的 `settingAllowMesh(MeshSupport.enabled)`），并在非测试源码里拦截把 `allow_mesh` 写成 `true` 的字面写法（同一行出现 `allow_mesh`、`allowMesh` 或 `AllowMesh` 与单词 `true`，含带参数的助手、
+  `Value::Bool(true)`、下标赋值与转义的 JSON 文本）。拦不住的是变量传值、`!false`、常量、宏、折行的 `insert`、改名的 serde 字段；所以脚本另外按整个仓库
+  统计各写入助手（`allow_mesh_text`、`prepared_start`、`check_envelope`、`withAllowMesh` 等）在非测试代码里的调用次数，要求与清单**恰好相等**，新增启动路径必须同时改脚本。
+  测试代码的边界以脚本为准：Rust 跳过每个 `#[cfg(test)]` 条目（`mod`、`use`、`fn`、`impl`），从该条目起到与它配对的右花括号（无花括号的到分号）为止，
+  花括号在字符串和注释之外计数，之后的生产代码照常扫描；`#![cfg(test)]` 的文件整个跳过。Swift、Kotlin、TypeScript 不按条目区分，只排除路径中含
+  `test`、`tests`、`Tests`、`androidTest` 的目录。行尾 `//` 注释在字符串字面量之外才剥离（只认单行的 `"..."`，TypeScript 另认 `'...'`；原始字符串与跨行字符串不处理）。
+- 组网是否可用由引擎回答，不由特性集版本推断：内核固定后 `networkcore_ios_feature_set_version` 为 7，且不随 `mesh` feature 变化。Apple 的
+  `MeshSupport.available` 为 `enabled`（发布门）且引擎对 `{"cmd":"capabilities"}` 回答 `capabilities.mesh` 为 `true`；应用在启动时
+  （`EngineCapabilities.install`）装上探测：在应用进程内以带发布门 `allow_mesh` 的最小配置建一个不启动的运行时，在后台线程问，成功的回答才缓存，失败（无应答或不是应答）不缓存，之后的读取隔 5 秒再问；不在主线程等引擎。
+  client-core 与引擎同进程，`mesh::supported()` 用同一份配置解析探测（带发布门 `allow_mesh` 的仅组网配置能否被引擎构建）。
+- 发布门关闭时，Apple 扩展的控制通道拒绝除 `mesh_engine_stop` 以外的所有 `mesh_*` 命令，请求含 `mesh_` 而无法解析时同样拒绝，答
+  `error.mesh_gated`；client-core 的窗口请求在 `activity_request` 中同样拒绝所有 `mesh_*`。
 - 解除闸门：内核线程确认内核 0.3 完成并通过审计后，随下一次内核固定一起修改。
 
 客户端 1.2 的界面另有一道闸门，在内核 0.4 完成并通过审计之前不进入发布版（先开上一道闸门，这一道才有意义）：
@@ -320,11 +360,15 @@
 |---|---|---|
 | `view.mesh_entry` | `status` | 概览与侧栏入口：名称、状态、在线数 / 总数、加密模式标记、是否有提示 |
 | `view.mesh_members` | `status`、`groupBy`（`region` \| `role` \| `none`）、`filter`、`sort`、`query` | 分组后的成员行，含折叠、所含数量、最差状态和标记 |
-| `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`、`bridge`、`vms` |
+| `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`（`gateway`、`hasBackup`）、`bridge`、`vms`；界面不以成员 `id` 持久保存任何设置 |
 | `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |
 | `view.mesh_region` | `status` | 地区面板：本地区与归属依据、变更申请、迁区建议、可选目标地区（含延迟）、能否申请与撤回、骨干 |
 | `view.mesh_latency_tone` | `latencyMs` | `fast`（< 120 ms）、`medium`（< 250 ms）、`slow`、`timeout` |
+
+macOS 的组网页在 `apps/ios/Sources/NetworkCoreMac/MacMeshPage.swift`：侧栏「组网」可展开，子页概览、成员、子网、路径、本机（`MacMeshSection`，
+本机只在 `MeshSupport.showsV04` 为真时出现）各为一页，共用 `MeshPage` 的 `fixed` 参数选页；概览由 `MacMeshOverview` 画，数据只来自 `MeshModel` 与共用层的
+`view.mesh_members`、`view.mesh_notices`。iOS 仍是带分段与状态页头的同一页。
 
 Windows、Linux 的组网页在共用界面里（`apps/windows-gui/ui/src/pages/MeshPage.tsx`，文案与表单规则在 `mesh.ts`）：
 侧栏「组网」在「代理」之后，引擎回答 `mesh_status` 时显示；页面顶部是网络选择、状态条与加入开关，分段「成员 · 子网 · 路径 · 本机」，

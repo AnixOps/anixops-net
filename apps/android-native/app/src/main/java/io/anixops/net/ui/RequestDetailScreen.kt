@@ -34,16 +34,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
 import io.anixops.net.core.CaptureMessage
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 import java.text.DateFormat
 import java.util.Date
@@ -117,10 +118,10 @@ private fun ExportSection(requests: RequestsState, actions: RequestsActions) {
                 enabled = true,
                 onChange = actions.setRedact,
             )
-            RowDivider()
-            Row(Modifier.padding(BrandSpacing.md)) {
-                Button(onClick = actions.export) { Text(stringResource(R.string.export_save)) }
-            }
+        }
+        // The button is not a row of the card: a card holds rows (alignment.md G7), the action sits under it.
+        Row(Modifier.padding(top = BrandSpacing.sm)) {
+            Button(onClick = actions.export) { Text(stringResource(R.string.export_save)) }
         }
         Note(stringResource(R.string.export_note))
     }
@@ -134,6 +135,7 @@ private fun SummarySection(opened: OpenedRequest) {
     Section(stringResource(R.string.request_summary)) {
         Column(
             modifier = Modifier
+                .testTag(ROW_ITEM_TAG)
                 .fillMaxWidth()
                 .padding(BrandSpacing.md),
             verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
@@ -143,7 +145,7 @@ private fun SummarySection(opened: OpenedRequest) {
                 Text(
                     statusText(row),
                     style = MaterialTheme.typography.titleMedium,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = BrandType.mono,
                     color = toneColor(row.tone),
                 )
             }
@@ -194,11 +196,12 @@ internal fun MessageSections(@StringRes headersTitle: Int, @StringRes bodyTitle:
                     if (index > 0) RowDivider()
                     Column(
                         modifier = Modifier
+                            .testTag(ROW_ITEM_TAG)
                             .fillMaxWidth()
                             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
                     ) {
                         Text(name, style = MaterialTheme.typography.labelMedium, color = palette.text2)
-                        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = BrandType.mono)
                     }
                 }
             }
@@ -296,9 +299,9 @@ private fun BodyContent(body: BodyText, mode: BodyMode) {
                 Column {
                     pairs.forEachIndexed { index, (name, value) ->
                         if (index > 0) RowDivider()
-                        Column(Modifier.fillMaxWidth().padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs)) {
+                        Column(Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs)) {
                             Text(name, style = MaterialTheme.typography.labelMedium, color = LocalBrandPalette.current.text2)
-                            Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                            Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = BrandType.mono)
                         }
                     }
                 }
@@ -367,7 +370,7 @@ private fun Code(text: String) {
         Text(
             shown,
             style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = BrandType.mono,
             modifier = Modifier.padding(BrandSpacing.md),
         )
     }

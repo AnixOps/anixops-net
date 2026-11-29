@@ -11,6 +11,7 @@ struct NetworkCoreAppMain: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        EngineCapabilities.install()
         ClientHealthMonitor.shared.start()
         AppNotifications.install()
     }
@@ -118,7 +119,7 @@ enum AppTab: Hashable, CaseIterable, Identifiable {
     var title: LocalizedStringKey {
         switch self {
         case .home:
-            return "首页"
+            return "活动"
         case .requests:
             return "请求"
         case .proxies:

@@ -6,7 +6,7 @@ import io.anixops.net.core.CoreTexts
 
 /**
  * The client's result and refusal codes in the app's language (finding ux-i18n-a11y-02): the same words as the
- * desktop window (`apps/windows-gui/ui/src/operation-text.ts`, `error-text.ts`), from the string resources, so they
+ * shared client core, using Android string resources, so they
  * follow the app's language. Read through [context] on every call, so a language change applies at once.
  * CodeTextsTest checks that every code `crates/client-core` sends is here in all three languages.
  */
@@ -139,6 +139,7 @@ class CodeTexts(private val context: Context) : CoreTexts {
             "error.no_default_route" to R.string.code_error_no_default_route,
             "error.vpn_off" to R.string.code_error_vpn_off,
             "error.rules_rejected" to R.string.code_error_rules_rejected,
+            "error.mesh_gated" to R.string.code_error_mesh_gated,
             "config.core.routing_import.rule_skipped" to R.string.code_config_core_routing_import_rule_skipped,
             "config.core.routing_import.group_skipped" to R.string.code_config_core_routing_import_group_skipped,
             "config.core.routing_import.member_skipped" to R.string.code_config_core_routing_import_member_skipped,

@@ -1,4 +1,4 @@
-//! The window: a sidebar with the six pages and the page that is chosen, in GTK 4 and libadwaita.
+//! The window: a sidebar with the pages and the page that is chosen, in GTK 4 and libadwaita.
 //!
 //! The layout is libadwaita's own (a split view that folds into one column on a narrow window), the colours
 //! are the system's with the brand's accent on top, and every sentence comes from the shared catalogue.
@@ -25,6 +25,7 @@ use crate::connection_list;
 use crate::connections;
 use crate::groups::{self, Choice, Group};
 use crate::launch::{Appearance, Launch};
+use crate::layout_dump::{self, Meta};
 use crate::node::{self, Details, Draft};
 use crate::node_dialog::Wish;
 use crate::overview::{self, Overview, Pending, Press};
@@ -589,8 +590,7 @@ impl Shell {
 /// desktop's proxy settings); each change of the link comes back to the window as [`Show::Core`].
 fn link(socket: Option<String>, sender: &ComponentSender<Shell>) -> CoreLink {
     let desktop = Desktop::from_env();
-    let executable =
-        std::env::current_exe().unwrap_or_else(|_| PathBuf::from("anixops-net-preview"));
+    let executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("anixops-net"));
     // No login entry while this is the preview: the window that starts after login is still the old one.
     let session = LocalSession::new(desktop, None, executable);
     // What the daemon tells the window without being asked (notifications) is shown once the pages are.
@@ -616,7 +616,8 @@ fn row(section: &Section, name: &str) -> gtk::ListBoxRow {
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     line.append(&icon);
-    line.append(&label);
+    // The name's glyphs are centred in the row, as the icon is.
+    line.append(&crate::optical::OpticalBox::new(&label, &label));
     let row = gtk::ListBoxRow::new();
     row.set_child(Some(&line));
     row.set_widget_name(&format!("nav-{}", section.id));
@@ -629,7 +630,7 @@ fn place(index: usize) -> (bool, i32) {
     let footer = sections::ALL[index].footer;
     let before = sections::ALL[..index]
         .iter()
-        .filter(|section| section.footer == footer)
+        .filter(|section| sections::is_shown(section) && section.footer == footer)
         .count();
     (footer, before as i32)
 }
@@ -639,7 +640,7 @@ fn section_at(footer: bool, row: i32) -> Option<usize> {
     sections::ALL
         .iter()
         .enumerate()
-        .filter(|(_, section)| section.footer == footer)
+        .filter(|(_, section)| sections::is_shown(section) && section.footer == footer)
         .nth(usize::try_from(row).ok()?)
         .map(|(index, _)| index)
 }
@@ -724,7 +725,7 @@ impl SimpleComponent for Shell {
             list.add_css_class("navigation-sidebar");
             list.update_property(&[gtk::accessible::Property::Label(model.text("nav.label"))]);
         }
-        for section in &sections::ALL {
+        for section in sections::shown() {
             let list = if section.footer { &footer } else { &pages };
             list.append(&row(section, model.text(section.title)));
         }
@@ -733,10 +734,7 @@ impl SimpleComponent for Shell {
         scroller.set_child(Some(&pages));
 
         let sidebar_bar = adw::HeaderBar::new();
-        sidebar_bar.set_title_widget(Some(&adw::WindowTitle::new(
-            model.text("app.name"),
-            model.text("app.preview"),
-        )));
+        sidebar_bar.set_title_widget(Some(&adw::WindowTitle::new(model.text("app.name"), "")));
         let sidebar_view = adw::ToolbarView::new();
         sidebar_view.add_top_bar(&sidebar_bar);
         sidebar_view.set_content(Some(&scroller));
@@ -860,8 +858,15 @@ impl SimpleComponent for Shell {
             // The page the screenshot is of, not the sidebar, when only one of them fits.
             split.set_show_content(true);
             let window = window.clone();
+            // What the picture's layout file says about it. The node's details are a dialog with a button
+            // that saves them, a form; the pages are not.
+            let meta = Meta {
+                page: launch.page,
+                language: model.language.id(),
+                form: launch.node,
+            };
             glib::timeout_add_local_once(SETTLE, move || {
-                shoot(window, file, Instant::now() + SIZE_PATIENCE);
+                shoot(window, file, meta, Instant::now() + SIZE_PATIENCE);
             });
         }
 
@@ -1233,20 +1238,22 @@ fn brand(style: &adw::StyleManager) {
 
 /// Draws the window into `file` and then destroys it. A window that has no size yet is waited for, up
 /// to `deadline`, and then given `SETTLE` again so the page it shows has laid out before it is drawn.
-fn shoot(window: adw::ApplicationWindow, file: PathBuf, deadline: Instant) {
+fn shoot(window: adw::ApplicationWindow, file: PathBuf, meta: Meta, deadline: Instant) {
     if !has_size(&window) && Instant::now() < deadline {
         glib::timeout_add_local_once(SIZE_POLL, move || {
             if has_size(&window) {
-                glib::timeout_add_local_once(SETTLE, move || shoot(window, file, deadline));
+                glib::timeout_add_local_once(SETTLE, move || {
+                    shoot(window, file, meta, deadline);
+                });
             } else {
-                shoot(window, file, deadline);
+                shoot(window, file, meta, deadline);
             }
         });
         return;
     }
-    if let Err(problem) = draw(&window, &file) {
+    if let Err(problem) = draw(&window, &file, meta) {
         eprintln!(
-            "anixops-net-preview: no screenshot at {}: {problem}",
+            "anixops-net: no screenshot at {}: {problem}",
             file.display()
         );
         FAILED.store(true, Ordering::SeqCst);
@@ -1260,8 +1267,9 @@ fn has_size(window: &adw::ApplicationWindow) -> bool {
     window.width() > 0 && window.height() > 0
 }
 
-/// Draws the window as it is now into a PNG file, with the window's own renderer.
-fn draw(window: &adw::ApplicationWindow, file: &std::path::Path) -> Result<(), String> {
+/// Draws the window as it is now into a PNG file, with the window's own renderer, and writes the layout of
+/// its widgets next to it (`<name>.layout.json`).
+fn draw(window: &adw::ApplicationWindow, file: &std::path::Path, meta: Meta) -> Result<(), String> {
     let (width, height) = (window.width(), window.height());
     if width <= 0 || height <= 0 {
         return Err("the window has no size yet".to_owned());
@@ -1270,11 +1278,15 @@ fn draw(window: &adw::ApplicationWindow, file: &std::path::Path) -> Result<(), S
     // One file pixel per device pixel: on a display scaled by two the picture has twice the pixels.
     let scale = window.scale_factor().max(1) as f32;
     snapshot.scale(scale, scale);
-    gtk::WidgetPaintable::new(Some(window)).snapshot(
-        &snapshot,
-        f64::from(width),
-        f64::from(height),
-    );
+    // At the paintable's own size, which is the window with its decoration around the `width` x `height` of
+    // its content: any other size scales the picture.
+    let paintable = gtk::WidgetPaintable::new(Some(window));
+    let (full_width, full_height) =
+        match (paintable.intrinsic_width(), paintable.intrinsic_height()) {
+            (w, h) if w > 0 && h > 0 => (f64::from(w), f64::from(h)),
+            _ => (f64::from(width), f64::from(height)),
+        };
+    paintable.snapshot(&snapshot, full_width, full_height);
     let node = snapshot.to_node().ok_or("the window drew nothing")?;
     let renderer = window.renderer().ok_or("the window has no renderer")?;
     let texture = renderer.render_texture(node, None);
@@ -1284,5 +1296,8 @@ fn draw(window: &adw::ApplicationWindow, file: &std::path::Path) -> Result<(), S
     {
         std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     }
-    texture.save_to_png(file).map_err(|error| error.to_string())
+    texture
+        .save_to_png(file)
+        .map_err(|error| error.to_string())?;
+    layout_dump::write(window, file, meta, (full_width, full_height))
 }

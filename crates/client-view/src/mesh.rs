@@ -140,7 +140,136 @@ fn all_members(status: &Value) -> Vec<Value> {
         members.push(own);
     }
     members.extend(list(status, "members").iter().cloned());
+    for member in &mut members {
+        project_member_name(status, member);
+    }
     members
+}
+
+/// Core's `names[]` belongs to the selected `network`; `networks[]` only labels other network IDs.
+/// A fallback identity needs an answerable member-source record with the same host label and virtual
+/// address. Panel aliases, address matches alone, and multiple possible keys cannot supply a domain.
+fn project_member_name(status: &Value, member: &mut Value) {
+    let names = list(status, "names");
+    let network = &status["network"];
+    let suffix = text(network, "dnsSuffix");
+    let suffix = suffix.strip_suffix('.').unwrap_or(suffix);
+    let explicit = opt_text(member, "domain");
+    let mut domain = None;
+    let mut key = explicit.and_then(|domain| name_key(domain, suffix));
+    if explicit.is_none()
+        && opt_text(network, "id").is_some()
+        && network["dnsEnabled"].as_bool() != Some(false)
+        && suffix.len() <= 172
+        && suffix.to_ascii_lowercase().ends_with(".internal")
+        && suffix.split('.').all(dns_label)
+        && dns_label(text(member, "name"))
+    {
+        let host = text(member, "name");
+        let address = bare_address(text(member, "address")).parse::<IpAddr>().ok();
+        let mut keys = names.iter().filter_map(|entry| {
+            let name = text(entry, "name");
+            (text(entry, "source") == "member"
+                && entry["answerable"].as_bool() == Some(true)
+                && name.len() + 1 + suffix.len() <= 253
+                && name.split('.').all(dns_label)
+                && name.split('.').count() <= 2
+                && host.eq_ignore_ascii_case(name.split('.').next().unwrap_or_default())
+                && address.is_some_and(|address| name_addresses(entry).any(|ip| ip == address)))
+            .then_some(name)
+        });
+        if let Some(first) = keys
+            .next()
+            .filter(|first| keys.all(|key| key.eq_ignore_ascii_case(first)))
+        {
+            domain = Some(format!("{first}.{suffix}"));
+            key = Some(first.to_ascii_lowercase());
+        }
+    }
+    let Some(key) = key else { return };
+    let entries = names
+        .iter()
+        .filter(|entry| text(entry, "name").eq_ignore_ascii_case(&key));
+    let mut in_network = false;
+    let mut shown: Vec<String> = Vec::new();
+    for entry in entries.clone() {
+        let networks = list(entry, "duplicateNetworks");
+        in_network |= networks.is_empty() && entry["duplicate"].as_bool() == Some(true);
+        for id in networks.iter().filter_map(Value::as_str) {
+            let label = list(status, "networks")
+                .iter()
+                .find(|network| text(network, "id") == id)
+                .and_then(|network| opt_text(network, "name"))
+                .unwrap_or(id);
+            if !shown.iter().any(|known| known == label) {
+                shown.push(label.to_owned());
+            }
+        }
+    }
+    // This describes the records, not how a short query resolves. RC.1 does not expose the effective
+    // local DNS region, so the client cannot tell whether a local answer takes precedence.
+    let across_regions = key.split_once('.').is_some_and(|(host, _)| {
+        entries
+            .filter(|entry| entry["answerable"].as_bool() == Some(true))
+            .any(|entry| {
+                names.iter().any(|other| {
+                    let other_key = text(other, "name");
+                    !other_key.eq_ignore_ascii_case(&key)
+                        && other_key.split_once('.').is_some_and(|(label, region)| {
+                            label.eq_ignore_ascii_case(host) && dns_label(region)
+                        })
+                        && other["answerable"].as_bool() == Some(true)
+                        && name_addresses(entry)
+                            .any(|ip| name_addresses(other).any(|other_ip| ip != other_ip))
+                })
+            })
+    });
+    if let Some(object) = member.as_object_mut() {
+        if let Some(domain) = domain {
+            object.insert("domain".into(), json!(domain));
+        }
+        if in_network {
+            object.insert("duplicateInNetwork".into(), json!(true));
+        }
+        if across_regions {
+            object.insert("duplicateAcrossRegions".into(), json!(true));
+        }
+        if !shown.is_empty() {
+            object.insert("duplicateNetworks".into(), json!(shown));
+        }
+    }
+}
+
+fn dns_label(label: &str) -> bool {
+    !label.is_empty()
+        && label.len() <= 63
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+fn name_addresses(entry: &Value) -> impl Iterator<Item = IpAddr> + '_ {
+    list(entry, "addresses")
+        .iter()
+        .filter_map(|ip| ip.as_str()?.parse().ok())
+}
+
+/// Where an older snapshot provides an explicit domain, retain its first two labels when the suffix is absent.
+fn name_key(domain: &str, suffix: &str) -> Option<String> {
+    let domain = domain
+        .strip_suffix('.')
+        .unwrap_or(domain)
+        .to_ascii_lowercase();
+    if !suffix.is_empty() {
+        if let Some(key) = domain.strip_suffix(&format!(".{}", suffix.to_ascii_lowercase())) {
+            return Some(key.to_owned());
+        }
+        return None;
+    }
+    let labels: Vec<&str> = domain.split('.').collect();
+    (labels.len() >= 2).then(|| labels[..2].join("."))
 }
 
 fn member_name<'a>(members: &'a [Value], id: &'a str) -> &'a str {
@@ -244,12 +373,17 @@ fn passes(member: &Value, filter: &str) -> bool {
     }
 }
 
-/// The pills a row carries besides its role: `duplicate` (N34 rows sharing a host name in one region),
+/// The pills a row carries besides its role: `duplicate` (N34 rows sharing a host name in one region, or
+/// duplicate DNS records in one network, or a name another network answers too: `duplicateNetworks`),
 /// `unmanaged` (an infrastructure member whose address is not fixed), `external_bridge` (it imports
 /// addresses of an external network), `fallback` (its custom path fell back), `first_hop_only`.
 fn marks(member: &Value) -> Vec<&'static str> {
     let mut marks = Vec::new();
-    if !list(member, "duplicateOf").is_empty() {
+    if !list(member, "duplicateOf").is_empty()
+        || !list(member, "duplicateNetworks").is_empty()
+        || member["duplicateInNetwork"].as_bool() == Some(true)
+        || member["duplicateAcrossRegions"].as_bool() == Some(true)
+    {
         marks.push("duplicate");
     }
     let infrastructure = matches!(
@@ -333,7 +467,7 @@ fn member_row(
     } else {
         json!(latency_tone(latency(member)))
     };
-    Some(json!({
+    let mut row = json!({
         "id": text(member, "id"),
         "name": text(member, "name"),
         "self": member.get("self").and_then(Value::as_bool).unwrap_or(false),
@@ -353,7 +487,25 @@ fn member_row(
         "visibleChildren": visible,
         "open": child_match,
         "marks": marks(member),
-    }))
+    });
+    // Only given when set, so rows without a duplicate keep their shape: `duplicateInRegion` for a member
+    // sharing its name in this network's region, `duplicateNetworks` when another network answers the name.
+    let networks = list(member, "duplicateNetworks");
+    let in_region = !list(member, "duplicateOf").is_empty();
+    if let Some(object) = row.as_object_mut() {
+        if in_region {
+            object.insert("duplicateInRegion".into(), json!(true));
+        }
+        if !networks.is_empty() {
+            object.insert("duplicateNetworks".into(), json!(networks));
+        }
+        for flag in ["duplicateInNetwork", "duplicateAcrossRegions"] {
+            if member[flag].as_bool() == Some(true) {
+                object.insert(flag.into(), json!(true));
+            }
+        }
+    }
+    Some(row)
 }
 
 /// The worst status among rows (N33): unreachable members first, then fallen-back paths.
@@ -403,18 +555,18 @@ fn in_use_member(subnet: &Value) -> Option<&str> {
         .and_then(|advertiser| opt_text(advertiser, "member"))
 }
 
-/// A host group's gateway and backup, `null` for other kinds. The gateway shown is the member that
-/// advertises the range now (the backup gateway advertises only while the main one is offline), the
-/// configured one when none does.
+/// A host group's gateway, `null` for other kinds: `{ gateway, hasBackup }`. The gateway shown is the member
+/// that advertises the range now (the backup gateway advertises only while the main one is offline); the
+/// configured `hostGroup.gateway` and `backupGateway` are device instance ids, not member ids, so they are
+/// never looked up among the members (they only tell whether a backup is configured).
 fn host_group(members: &[Value], subnet: &Value) -> Value {
     if subnet_kind(subnet) != "host_group" {
         return Value::Null;
     }
     let config = subnet.get("hostGroup").unwrap_or(&Value::Null);
-    let gateway = in_use_member(subnet).or_else(|| opt_text(config, "gateway"));
     json!({
-        "gateway": gateway.map_or(Value::Null, |id| named(members, id)),
-        "backup": opt_text(config, "backupGateway").map_or(Value::Null, |id| named(members, id)),
+        "gateway": in_use_member(subnet).map_or(Value::Null, |id| named(members, id)),
+        "hasBackup": opt_text(config, "backupGateway").is_some(),
     })
 }
 
@@ -481,7 +633,8 @@ fn subnet_row(status: &Value, members: &[Value], subnet: &Value) -> Value {
         json!(latency_tone(latency(subnet)))
     };
     let bridge = if kind == "external" {
-        opt_text(subnet, "bridge").map_or(Value::Null, |id| named(members, id))
+        // `bridge` is a device instance id, not a member id: the bridge shown is the advertiser in use.
+        in_use_member(subnet).map_or(Value::Null, |id| named(members, id))
     } else {
         Value::Null
     };
@@ -647,7 +800,8 @@ fn region_summaries(status: &Value, members: &[Value]) -> Vec<(String, Value)> {
 /// - `devices`: the subnet devices named on this device.
 ///
 /// Answer: `{ groupBy, groups: [{ key, count, matched, open, worst, link, summary, rows }], total,
-/// matched }`. `key` is a region code, a role, or `null` for the single group of `none`. `link` is the
+/// matched }`, with optional `ownDomain` when the own record supplies a domain missing from the snapshot's `self`.
+/// `key` is a region code, a role, or `null` for the single group of `none`. `link` is the
 /// cross-region link from the local region, for the folded summary. `summary` (region groups of other
 /// regions only, else `null`) is `region_summary`: other regions are listed from their link and summary
 /// ranges even when the snapshot names no member in them, and their rows are only the members the
@@ -774,12 +928,22 @@ pub fn members(
             }))
         })
         .collect();
-    json!({
+    let mut answer = json!({
         "groupBy": group_by,
         "groups": groups,
         "total": everyone.len(),
         "matched": matched_total,
-    })
+    });
+    if opt_text(&status["self"], "domain").is_none() {
+        if let Some(domain) = everyone
+            .first()
+            .filter(|member| member["self"].as_bool() == Some(true))
+            .and_then(|member| opt_text(member, "domain"))
+        {
+            answer["ownDomain"] = json!(domain);
+        }
+    }
+    answer
 }
 
 /// The subnet list. Each row: `{ cidr, display, kind, label, hostGroup, bridge, vms, region, regionName,
@@ -788,8 +952,9 @@ pub fn members(
 ///
 /// - `kind` is `lan`, `host_group`, `external` or `summary` (`mesh-ui.md`, 子网类型); `display` is the
 ///   address alone for an external one-address network, else `cidr`; `label` is the panel's name for it.
-/// - `hostGroup` is `{ gateway, backup }` (each `{ id, name }` or `null`) for a host group, whose `vms`
-///   list its virtual machines; `bridge` is the `{ id, name }` an external network is imported through.
+/// - `hostGroup` is `{ gateway, hasBackup }` for a host group (`gateway` is `{ id, name }` of the advertiser
+///   in use, or `null`), whose `vms` list its virtual machines; `bridge` is the `{ id, name }` of the
+///   advertiser in use an external network is imported through.
 /// - `marks` are `multi_source`, `overlap`, `local_overlap` and `refused`; refused subnets come last.
 ///
 /// `query` matches the subnet, its name, an advertiser's name, or an address inside the subnet.
@@ -1410,5 +1575,143 @@ mod tests {
         assert_eq!(row["visibleChildren"], 7);
         assert_eq!(row["open"], true);
         assert_eq!(row["children"][6]["match"], true);
+    }
+
+    #[test]
+    fn a_name_another_network_answers_marks_the_member() {
+        let status = json!({
+            "network": { "id": "office", "dnsSuffix": "mesh.internal" },
+            "self": { "id": "m-self", "name": "Par-Laptop", "domain": "Par-Laptop.lon.mesh.internal" },
+            "members": [
+                { "id": "m-1", "name": "nas", "domain": "nas.lon.mesh.internal", "state": "online" },
+                { "id": "m-2", "name": "tv", "domain": "tv.lon.mesh.internal" },
+                { "id": "m-3", "name": "nas", "domain": "nas.par.mesh.internal" },
+                { "id": "m-4", "name": "cam" },
+            ],
+            "networks": [{ "id": "home", "name": "Home" }],
+            "names": [
+                { "name": "par-laptop.lon", "addresses": ["10.0.0.5"], "source": "member", "duplicate": true,
+                  "answerable": true, "duplicateNetworks": ["lab", "home"] },
+                { "name": "nas.lon", "addresses": ["10.0.0.6"], "source": "member", "duplicate": true,
+                  "answerable": true, "duplicateNetworks": ["home"] },
+                { "name": "tv.lon", "addresses": ["10.0.0.7"], "source": "member", "duplicate": true,
+                  "answerable": true },
+                { "name": "cam.lon", "addresses": ["10.0.0.8"], "source": "member", "duplicate": true,
+                  "answerable": true, "duplicateNetworks": ["home"] },
+            ],
+        });
+        let everyone = all_members(&status);
+        let own = member_row(&everyone[0], &[], "", None).unwrap();
+        assert_eq!(own["marks"], json!(["duplicate"]));
+        // Network names where `networks[]` has them, else ids.
+        assert_eq!(own["duplicateNetworks"], json!(["lab", "Home"]));
+        let nas = member_row(&everyone[1], &[], "", None).unwrap();
+        assert_eq!(nas["marks"], json!(["duplicate"]));
+        assert_eq!(nas["duplicateNetworks"], json!(["Home"]));
+        assert!(nas.get("duplicateInRegion").is_none());
+        // Core also reports duplicate records without a `duplicateOf` member list.
+        let tv = member_row(&everyone[2], &[], "", None).unwrap();
+        assert_eq!(tv["marks"], json!(["duplicate"]));
+        assert_eq!(tv["duplicateInNetwork"], true);
+        assert!(tv.get("duplicateNetworks").is_none());
+        // The same host name in another region is another entry (`nas.par`), not `nas.lon`.
+        let other_region = member_row(&everyone[3], &[], "", None).unwrap();
+        assert_eq!(other_region["marks"], json!([]));
+        // Without a domain the member has no entry to match.
+        let no_domain = member_row(&everyone[4], &[], "", None).unwrap();
+        assert_eq!(no_domain["marks"], json!([]));
+    }
+
+    #[test]
+    fn accepts_only_an_unambiguous_answerable_member_name_in_the_selected_network() {
+        let status = json!({
+            "network": { "id": "office", "dnsEnabled": true, "dnsSuffix": "mesh.internal" },
+            "self": { "id": "local", "name": "LOCAL", "address": "10.144.0.1" },
+            "members": [
+                { "id": "printer", "name": "Printer", "address": "10.144.0.2/24" },
+                { "id": "alias", "name": "Alias", "address": "10.144.0.3" },
+                { "id": "other", "name": "Other", "address": "10.144.0.4" },
+                { "id": "ambiguous", "name": "Ambiguous", "address": "10.144.0.5" },
+                { "id": "partial", "name": "Partial", "address": "10.144.0.6" },
+            ],
+            "names": [
+                { "name": "local.lon", "source": "member", "addresses": ["10.144.0.1"], "answerable": true },
+                { "name": "printer.lon", "source": "member", "addresses": ["10.144.0.2"], "answerable": true,
+                    "duplicate": true, "duplicateNetworks": ["lab"] },
+                { "name": "printer.par", "source": "panel", "addresses": ["10.144.0.8"], "answerable": true },
+                { "name": "alias.lon", "source": "panel", "addresses": ["10.144.0.3"], "answerable": true },
+                { "name": "somebody.lon", "source": "member", "addresses": ["10.144.0.4"], "answerable": true },
+                { "name": "ambiguous.lon", "source": "member", "addresses": ["10.144.0.5"], "answerable": true },
+                { "name": "ambiguous.par", "source": "member", "addresses": ["10.144.0.5"], "answerable": true },
+                { "name": "partial.lon", "source": "member", "addresses": ["10.144.0.6"], "answerable": false },
+            ],
+            "networks": [{ "id": "lab", "name": "Lab" }],
+        });
+        let view = members(&status, "none", "all", "name", "", &[]);
+        let rows = view["groups"][0]["rows"].as_array().unwrap();
+        let row = |id: &str| rows.iter().find(|row| row["id"] == id).unwrap();
+        assert_eq!(view["ownDomain"], "local.lon.mesh.internal");
+        assert_eq!(row("printer")["domain"], "printer.lon.mesh.internal");
+        assert_eq!(row("printer")["duplicateAcrossRegions"], true);
+        assert_eq!(row("printer")["duplicateNetworks"], json!(["Lab"]));
+        assert!(row("printer").get("duplicateInNetwork").is_none());
+        for id in ["alias", "other", "ambiguous", "partial"] {
+            assert!(row(id)["domain"].is_null());
+            assert!(row(id)["address"].is_string());
+            assert_eq!(row(id)["marks"], json!([]));
+        }
+        let view = members(
+            &status,
+            "none",
+            "all",
+            "name",
+            "printer.lon.mesh.internal",
+            &[],
+        );
+        assert_eq!(view["matched"], 1);
+        assert_eq!(view["ownDomain"], "local.lon.mesh.internal");
+
+        let mut status = status;
+        status["network"]["dnsSuffix"] = json!("mesh.internal.");
+        assert_eq!(
+            members(&status, "none", "all", "name", "", &[])["ownDomain"],
+            "local.lon.mesh.internal"
+        );
+        status["network"]["dnsSuffix"] = json!("mesh.internal..");
+        let invalid = members(&status, "none", "all", "name", "", &[]);
+        assert!(invalid.get("ownDomain").is_none());
+        assert!(invalid["groups"][0]["rows"][0]["domain"].is_null());
+    }
+
+    #[test]
+    fn without_a_known_suffix_the_entry_is_the_first_two_labels() {
+        let status = json!({
+            "members": [{ "id": "m-1", "name": "nas", "domain": "nas.lon.corp.internal" }],
+            "names": [{ "name": "nas.lon", "addresses": [], "source": "member", "duplicate": true,
+                        "answerable": true, "duplicateNetworks": ["lab"] }],
+        });
+        let everyone = all_members(&status);
+        assert_eq!(
+            member_row(&everyone[0], &[], "", None).unwrap()["duplicateNetworks"],
+            json!(["lab"])
+        );
+    }
+
+    #[test]
+    fn without_names_the_duplicate_mark_comes_from_duplicate_of_only() {
+        let status = json!({
+            "members": [
+                { "id": "m-1", "name": "nas", "duplicateOf": ["m-2"] },
+                { "id": "m-2", "name": "nas" },
+            ],
+        });
+        let everyone = all_members(&status);
+        let first = member_row(&everyone[0], &[], "", None).unwrap();
+        assert_eq!(first["marks"], json!(["duplicate"]));
+        assert_eq!(first["duplicateInRegion"], true);
+        assert!(first.get("duplicateNetworks").is_none());
+        let second = member_row(&everyone[1], &[], "", None).unwrap();
+        assert_eq!(second["marks"], json!([]));
+        assert!(second.get("duplicateInRegion").is_none());
     }
 }

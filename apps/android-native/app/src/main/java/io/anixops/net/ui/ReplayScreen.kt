@@ -16,15 +16,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
 import io.anixops.net.core.MappingText
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 
 /** Width of the method field, room for "OPTIONS". */
@@ -39,71 +40,70 @@ private val BoxMinHeight = 120.dp
  */
 @Composable
 fun ReplayScreen(draft: ReplayDraft, actions: RequestsActions, modifier: Modifier = Modifier) {
-    val mono = MaterialTheme.typography.bodySmall.merge(TextStyle(fontFamily = FontFamily.Monospace))
+    val mono = MaterialTheme.typography.bodySmall.merge(TextStyle(fontFamily = BrandType.mono))
     Page(stringResource(R.string.replay), modifier, actions.closeReplay) {
         Column {
-            Section(title = null) {
-                Column(
-                    modifier = Modifier.padding(BrandSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs), verticalAlignment = Alignment.Top) {
-                        OutlinedTextField(
-                            value = draft.method,
-                            onValueChange = { text -> actions.editReplay { it.copy(method = text.uppercase()) } },
-                            label = { Text(stringResource(R.string.replay_method)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                            modifier = Modifier.width(MethodWidth),
-                        )
-                        OutlinedTextField(
-                            value = draft.url,
-                            onValueChange = { text -> actions.editReplay { it.copy(url = text) } },
-                            label = { Text(stringResource(R.string.replay_url)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+            // The request is a form, not a row: it sits on the page, not on a card (alignment.md G7).
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs), verticalAlignment = Alignment.Top) {
                     OutlinedTextField(
-                        value = draft.headers,
-                        onValueChange = { text -> actions.editReplay { it.copy(headers = text) } },
-                        label = { Text(stringResource(R.string.replay_headers)) },
+                        value = draft.method,
+                        onValueChange = { text -> actions.editReplay { it.copy(method = text.uppercase()) } },
+                        label = { Text(stringResource(R.string.replay_method)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                        modifier = Modifier.width(MethodWidth),
+                    )
+                    OutlinedTextField(
+                        value = draft.url,
+                        onValueChange = { text -> actions.editReplay { it.copy(url = text) } },
+                        label = { Text(stringResource(R.string.replay_url)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                OutlinedTextField(
+                    value = draft.headers,
+                    onValueChange = { text -> actions.editReplay { it.copy(headers = text) } },
+                    label = { Text(stringResource(R.string.replay_headers)) },
+                    textStyle = mono,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = BoxMinHeight),
+                )
+                val body = draft.body
+                if (body != null) {
+                    OutlinedTextField(
+                        value = body,
+                        onValueChange = { text -> actions.editReplay { it.copy(body = text) } },
+                        label = { Text(stringResource(if (draft.cut) R.string.replay_body_cut else R.string.replay_body)) },
                         textStyle = mono,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = BoxMinHeight),
                     )
-                    val body = draft.body
-                    if (body != null) {
-                        OutlinedTextField(
-                            value = body,
-                            onValueChange = { text -> actions.editReplay { it.copy(body = text) } },
-                            label = { Text(stringResource(if (draft.cut) R.string.replay_body_cut else R.string.replay_body)) },
-                            textStyle = mono,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = BoxMinHeight),
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+                        Text(
+                            stringResource(
+                                R.string.replay_binary_body,
+                                formatBytes(MappingText.bytes(draft.binaryBase64).size.toLong()),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = LocalBrandPalette.current.text2,
+                            modifier = Modifier.weight(1f),
                         )
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
-                            Text(
-                                stringResource(
-                                    R.string.replay_binary_body,
-                                    formatBytes(MappingText.bytes(draft.binaryBase64).size.toLong()),
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = LocalBrandPalette.current.text2,
-                                modifier = Modifier.weight(1f),
-                            )
-                            OutlinedButton(onClick = { actions.editReplay { it.copy(body = "", binaryBase64 = "") } }) {
-                                Text(stringResource(R.string.replay_clear_body))
-                            }
+                        OutlinedButton(onClick = { actions.editReplay { it.copy(body = "", binaryBase64 = "") } }) {
+                            Text(stringResource(R.string.replay_clear_body))
                         }
                     }
-                    Button(onClick = actions.sendReplay, enabled = !draft.sending && draft.url.isNotBlank()) {
-                        Text(stringResource(if (draft.sending) R.string.replay_sending else R.string.replay_send))
-                    }
+                }
+                Button(onClick = actions.sendReplay, enabled = !draft.sending && draft.url.isNotBlank()) {
+                    Text(stringResource(if (draft.sending) R.string.replay_sending else R.string.replay_send))
                 }
             }
             Note(stringResource(R.string.replay_note))

@@ -5,7 +5,7 @@
 抓包、HTTPS 解密、改写和重放放在前面，按规则分流的代理是它的底座。
 
 [下载](https://anixops.github.io/anixops-net/) · [全部版本](https://github.com/AnixOps/anixops-net/releases) ·
-[架构总览](docs/architecture.md) · [全平台功能对照](docs/platform-parity.md) · [客户端会发出哪些连接](docs/network-behavior.md)
+[架构总览](docs/architecture.md) · [全平台功能对照](docs/platform-parity.md) · [客户端会发出哪些连接](docs/network-behavior.md) · [发展路线](docs/roadmap.md)
 
 <table>
   <tr>
@@ -66,8 +66,8 @@ AnixOps Net 把这两件事放进同一个 App：
 | 平台 | 安装包 | 说明 |
 |---|---|---|
 | Windows 10 / 11 | `.msi`（推荐）或便携版 `.zip` | 安装包未做代码签名。安装前先按下方步骤核对摘要和来源证明，通过后再在 SmartScreen 提示中选择“更多信息 → 仍要运行”。 |
-| Debian / Ubuntu | `.deb` | `sudo apt install ./<文件名>`，需要 WebKitGTK 4.1。 |
-| 其他 Linux | `.tar.gz` | 解压后运行 `bin/anixops-net`，需要 WebKitGTK 4.1。 |
+| Debian / Ubuntu | `.deb` | `sudo apt install ./<文件名>`，系统依赖见对应版本的发布说明。 |
+| 其他 Linux | `.tar.gz` | 按压缩包内的 `INSTALL.md` 安装并启动。 |
 | 安卓 8.0 及以上 | `.apk`（arm64） | 下载后直接安装。 |
 
 每个版本都附 `SHA256SUMS`（`sha256sum -c SHA256SUMS` 校验；Windows 用 `Get-FileHash <文件> -Algorithm SHA256`
@@ -114,9 +114,8 @@ AnixOps Net 把这两件事放进同一个 App：
 |---|---|
 | `apps/ios` | iOS + macOS App、Packet Tunnel、Widget（Swift，XcodeGen 生成工程） |
 | `apps/android-native` | 安卓 App（Kotlin + Jetpack Compose，VpnService，经 JNI 调 `crates/client-core`），见 [README](apps/android-native/README.md) |
-| `apps/windows-gui` | Windows 桌面 App；`ui/` 是 Windows 与 Linux 共用的界面 |
-| `apps/linux-gui` | Linux 桌面 App |
-| `apps/windows-native`、`apps/linux-native` | 正在开发的原生桌面界面（WinUI 3、GTK 4 + libadwaita），见 [desktop-native.md](docs/architecture/desktop-native.md) |
+| `apps/windows-native` · `apps/windows-service` | Windows WinUI 3 客户端与核心服务 |
+| `apps/linux-native` · `apps/linux-daemon` | Linux GTK 4／libadwaita 客户端与守护进程 |
 | `apps/windows-service`、`apps/linux-daemon` | 原生桌面界面用的系统服务，在后台运行内核 |
 | `crates/` | 共用的客户端服务层：状态与内核控制（`client-core`）、DNS 与规则数据、MITM 映射、流量统计、日志、通知等 |
 | `installer/windows` | WiX MSI 安装器 |

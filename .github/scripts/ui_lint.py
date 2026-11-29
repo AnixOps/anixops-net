@@ -5,12 +5,13 @@
     python3 .github/scripts/ui_lint.py --self-test
 
 Colours reach the interface only through the generated token files (.github/scripts/design_tokens.py): the
-Swift `brand.*` / `Brand.*` palette, the desktop CSS variables, BrandTokens.kt, BrandTokens.xaml and the GTK
+Swift `brand.*` / `Brand.*` palette, BrandTokens.kt, BrandTokens.xaml and the GTK
 brand-*.css. Every pair of those tokens is checked for contrast in AnixOps Design (guidelines/color.md), so a
 colour written anywhere else is a colour nobody checked, in one theme at least. Six rules, the first three about
 colour on every platform, the next three about the structure of the SwiftUI screens (Apple has no cheap runtime
-harness, so what the other platforms measure by running the page is read from the source here), the last two about
-the words in every platform's string tables:
+harness, so what the other platforms measure by running the page is read from the source here), two about the words
+in every platform's string tables, and four about the system controls and the text and icon sizes (alignment.md
+G1, G2, G9, G10), read from the source on every platform:
 
   U1 colour-literal   a colour written in the code: hex, rgb(), Color(red:), Color.orange, Color(0xFF...), "#AARRGGBB"
   U2 derived-colour   a token made lighter or mixed: `.opacity()` on a colour, color-mix(), .copy(alpha = ...).
@@ -31,6 +32,24 @@ the words in every platform's string tables:
                       list is formal-copy.json, a byte-identical copy of AnixOps Design guidelines/formal-copy.json.
   U8 no-explanation   such a string explains instead of stating: an explanatory connective (because, so that,
                       这样, 以便 ... W5) or more than two sentences (W6). Cut the reason and the mechanism (W4).
+
+  U9 native-switch    a setting that takes effect at once drawn as anything but the platform's switch: a SwiftUI `Toggle`
+                      compiled into the macOS app that is not in a Form / List / Section / GroupedForm and has no
+                      `.toggleStyle(.switch)` on itself or an ancestor (macOS draws a checkbox there); a checkbox
+                      (`.toggleStyle(.checkbox)`, Compose `Checkbox`, XAML `<CheckBox>`, GTK `CheckButton` that is not a
+                      radio) in a file whose name has no Dialog, Confirmation or Sheet in it (G1: a checkbox is for
+                      an option submitted with a button).
+  U10 system-controls a switch, checkbox, radio or slider that is not drawn by the system: a custom `ToggleStyle`,
+                      `.tint(` on a `Toggle`, `SwitchDefaults.colors(`, a XAML ToggleSwitch / CheckBox / RadioButton /
+                      Slider with its own Template, Foreground, Background or BorderBrush, a GTK CSS rule on switch /
+                      check / radio / scale with a colour, a background or a border (G2).
+  U11 text-styles     a point size or font family written in the code: Swift `.system(size:` and `Font.custom(`,
+                      Compose `N.sp`, `fontSize =`, `FontFamily(` and `FontFamily.Monospace` and the like, XAML and C# literal `FontSize` and
+                      `FontFamily`, GTK CSS `font-size` and `font-family` (G10). Text takes the platform's text styles
+                      and the type tokens (BrandFont, BrandType, BrandTypeBodySize ..., BrandMonoFontFamily); the
+                      token files are the only place a size or a family is written.
+  U12 icon-size       a XAML `FontIcon` / `SymbolIcon` with a literal FontSize, Width or Height (G9): the icon takes the
+                      size of the type token of the text next to it (BrandTypeBodySize, BrandTypeCaptionSize ...).
 
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
@@ -92,21 +111,27 @@ SWIFT = (
       "colour made lighter with .opacity(); use a tint token (soft, fill-1/2/3, text2/text3, border)"),
     r("U3", rf"\.opacity\(\s*!?\s*(?:[\w.]+\.)?{DISABLED_WORDS}\s*\?",
       "disabled state drawn by fading; use raised (fill-1) behind text3 (label-3)"),
+    r("U10", r"\b(?:struct|class|enum)\s+\w+\s*:[^{]*\bToggleStyle\b|\bSwitchToggleStyle\(\s*tint\b",
+      "custom switch style; the system switch is drawn unchanged (G2)"),
+    r("U11", r"\.system\(\s*size\s*:",
+      "point size written in code; use a text style (.body, .footnote ...) or BrandFont.*, or resize the symbol with its tile (G10)"),
+    r("U11", r"\bFont\.custom\(|\.font\(\s*\.custom\(", "custom font; use the system font through a text style or BrandFont.* (G10)"),
 )
 
 CSS_COLOUR = r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(|(?<![-\w])(?:white|black)\b(?![-\w])"
 CSS = (
-    r("U1", CSS_COLOUR, "colour literal; use a token variable from design/tokens.css or the vendored tokens.css"),
+    r("U1", CSS_COLOUR, "colour literal; use a token variable from the generated GTK styles"),
     r("U2", r"\bcolor-mix\(|\balpha\(|\bmix\(", "derived colour; use a tint token (fill-1/2/3, *-soft, label-2/3, separator)"),
-)
-TSX = (
-    r("U1", r"""["'`]\s*(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?)\()""", "colour literal in a component; use a CSS token variable"),
+    r("U11", r"(?<![-\w])font(?:-size|-family)?\s*:", "font size or family written in a stylesheet; the text styles of the toolkit are the only source (G10)"),
 )
 KOTLIN = (
     r("U1", rf"\bColor\(\s*0x|\bColor\.(?:{KOTLIN_HUES})\b|\bColor\(\s*(?:red|0\.\d|\d+\s*,)", "colour literal; use a BrandTokens / MaterialTheme colour"),
     r("U2", r"\.copy\(\s*alpha\s*=", "colour made lighter with copy(alpha); use a tint token"),
     r("U3", rf"\balpha\([^)]*\b{DISABLED_WORDS}\b|\balpha\s*=\s*if\s*\(\s*!?\s*{DISABLED_WORDS}",
       "disabled state drawn by fading; use the theme's disabled colours"),
+    r("U10", r"\bSwitchDefaults\.colors\(", "custom switch colours; the Material switch takes the theme unchanged (G2)"),
+    r("U11", r"\b\d+(?:\.\d+)?\.sp\b|\bfontSize\s*=|\bFontFamily\(|\bFontFamily\.(?:Monospace|Serif|SansSerif|Cursive)\b",
+      "text size or font family written in code; use MaterialTheme.typography / BrandType, and BrandType.mono for identifiers (G10)"),
 )
 XAML = (
     r("U1", r"""=\s*"#[0-9A-Fa-f]{3,8}"|>\s*#[0-9A-Fa-f]{6,8}\s*<|\bColor\s*=\s*"(?:White|Black|Red|Gray|Transparent)\"""",
@@ -115,19 +140,20 @@ XAML = (
 )
 CSHARP = (
     r("U1", r"\bColor\.FromArgb\(|\bColors\.\w+|\bColorHelper\.FromArgb\(", "colour literal; use a BrandTokens.xaml resource"),
+    r("U12", r"\bnew\s+(?:FontIcon|SymbolIcon)\b[^;]*\b(?:FontSize|Width|Height)\s*=\s*\d",
+      "icon size written as a number; use a BrandType*Size resource of BrandTokens.xaml (G9)"),
+    r("U11", r"\bFontSize\s*=\s*\d|\bnew\s+FontFamily\(\s*\"",
+      "text size or font family written in code; use the BrandType*Size and BrandMonoFontFamily resources of BrandTokens.xaml (G10)"),
 )
 RUST_GTK = (
     r("U1", r"\bgdk::RGBA::(?:new|parse)\(|\bRGBA::(?:new|parse)\(", "colour literal; use a style class from brand-*.css"),
     r("U1", r"""["']\s*#[0-9a-fA-F]{3,8}\b""", "colour literal; use a style class from brand-*.css"),
+    r("U11", r"font-size\s*:|font-family\s*:", "font size or family written in CSS text; the text styles of GTK are the only source (G10)"),
 )
 
 SCOPES = (
     Scope("Apple", ("apps/ios/Sources",), (".swift",),
           ("apps/ios/Sources/NetworkCoreAppHost/BrandTokens.swift",), SWIFT),
-    Scope("Desktop (Windows / Linux, web view)", ("apps/windows-gui/ui/src",), (".css",),
-          ("apps/windows-gui/ui/src/design/",), CSS),
-    Scope("Desktop components", ("apps/windows-gui/ui/src",), (".tsx",),
-          ("apps/windows-gui/ui/src/design/",), TSX),
     Scope("Android", ("apps/android-native/app/src/main",), (".kt",),
           ("apps/android-native/app/src/main/java/io/anixops/net/ui/theme/BrandTokens.kt",), KOTLIN),
     Scope("Windows native", ("apps/windows-native/src",), (".xaml",),
@@ -422,9 +448,9 @@ def pushed_pages(masked: str) -> set[str]:
 
 
 def is_list_page(masked: str, name: str) -> bool:
-    """A page that is the list: the root of its body is a List or a Form."""
+    """A page that is the list: the root of its body is a List, a Form or a GroupedForm (the Form wrapper)."""
     body = struct_body(masked, name)
-    return bool(body and re.compile(r"\s*(?:List|Form)\s*[({]").match(masked, body[0] + 1))
+    return bool(body and re.compile(r"\s*(?:List|Form|GroupedForm)\s*[({]").match(masked, body[0] + 1))
 
 
 def user_list_foreach(masked: str) -> list[tuple[int, int, str]]:
@@ -552,22 +578,6 @@ def xcstrings_entries(path: str, text: str) -> list[CopyEntry]:
     return out
 
 
-TS_PAIR = re.compile(r'^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")\s*,?\s*$', re.M)
-
-
-def ts_entries(path: str, text: str, lang: str, keys: bool) -> list[CopyEntry]:
-    """Desktop tables map the Chinese source text (the key) to English or Traditional Chinese."""
-    import json
-
-    out = []
-    for m in TS_PAIR.finditer(text):
-        key, value = json.loads(m.group(1)), json.loads(m.group(2))
-        if keys:
-            out.append(CopyEntry(path, key, "zh", key.split("|")[0]))
-        out.append(CopyEntry(path, key, lang, value))
-    return out
-
-
 def android_entries(path: str, text: str) -> list[CopyEntry]:
     import xml.etree.ElementTree as ET
 
@@ -599,10 +609,6 @@ def copy_entries(root: Path, files: list[str]) -> list[CopyEntry]:
     for path in files:
         if path.startswith("apps/ios/Sources/") and path.endswith(".xcstrings"):
             out.extend(xcstrings_entries(path, (root / path).read_text(encoding="utf-8")))
-        elif path == "apps/windows-gui/ui/src/i18n-en.ts":
-            out.extend(ts_entries(path, (root / path).read_text(encoding="utf-8"), "en", keys=True))
-        elif path == "apps/windows-gui/ui/src/i18n-zh-hant.ts":
-            out.extend(ts_entries(path, (root / path).read_text(encoding="utf-8"), "zh", keys=False))
         elif re.fullmatch(r"apps/android-native/app/src/main/res/values(?:-zh(?:-r\w+)?)?/strings\.xml", path):
             out.extend(android_entries(path, (root / path).read_text(encoding="utf-8")))
         elif path == "crates/client-strings/catalogue.json":
@@ -629,6 +635,257 @@ def check_copy(entries: list[CopyEntry]) -> list[str]:
         if problems:
             findings.append(f"{entry.path}: {lints[0]} [{entry.key[:60]}] {'; '.join(problems)}\n    {entry.text[:160]}")
     return findings
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# U9-U12: system controls and text / icon sizes (alignment.md G1, G2, G9, G10)
+
+# A checkbox is for an option submitted with a button, which lives in a dialog, a confirmation or a sheet: the name of
+# the file says so. Everywhere else an instant setting is a switch.
+FORM_FILE = re.compile(r"dialog|confirmation|sheet", re.I)
+CHECKBOX_LINES = {
+    ".swift": re.compile(r"\.toggleStyle\(\s*\.checkbox\s*\)"),
+    ".kt": re.compile(r"\b(?:Checkbox|TriStateCheckbox)\s*\("),
+}
+CHECKBOX_MESSAGE = ("U9 native-switch checkbox outside a dialog, confirmation or sheet; a setting that takes effect "
+                    "at once is the platform's switch (G1)")
+
+SWITCH_CONTAINERS = "GroupedForm|Form|List|Section"
+TOGGLE = re.compile(r"(?<![\w.])Toggle\s*\(")
+MODIFIER = re.compile(r"\s*\.(\w+)")
+
+
+def modifier_chain(masked: str, k: int) -> list[tuple[str, str]]:
+    """(name, arguments) of the modifiers that follow the view ending at masked[k], in order."""
+    chain = []
+    while True:
+        m = MODIFIER.match(masked, k)
+        if not m:
+            return chain
+        k = m.end()
+        opening = bracket_after(masked, k)
+        args = ""
+        if opening is not None:
+            end = call_end(masked, opening)
+            args = masked[opening:end]
+            k = end
+        chain.append((m.group(1), args))
+
+
+def open_groups(masked: str, at: int) -> list[int]:
+    """Positions of the ( and { groups that are still open at masked[at]: the views and calls around it."""
+    stack: list[int] = []
+    for k in range(at):
+        if masked[k] in "({":
+            stack.append(k)
+        elif masked[k] in ")}" and stack:
+            stack.pop()
+    return stack
+
+
+def swift_condition(condition: str) -> bool:
+    """Whether `#if condition` holds when the file is compiled for macOS. What it cannot tell (DEBUG, a compiler
+    version, a platform it does not know) counts as true, so no code goes unread."""
+    expr = re.sub(r"\bos\(\s*(\w+)\s*\)", lambda m: " True " if m.group(1) == "macOS" else " False ", condition)
+    expr = re.sub(r"\bcanImport\(\s*(\w+)\s*\)", lambda m: " True " if m.group(1) == "AppKit" else " False ", expr)
+    expr = re.sub(r"\b(?:compiler|swift)\([^)]*\)", " True ", expr)
+    expr = re.sub(r"\b(?!True\b|False\b)[A-Za-z_]\w*(?:\([^()]*\))?", " True ", expr)
+    expr = expr.replace("&&", " and ").replace("||", " or ")
+    expr = re.sub(r"!(?!=)", " not ", expr)
+    if not re.fullmatch(r"(?:\s|True|False|and|or|not|\(|\))*", expr):
+        return True
+    try:
+        return bool(eval(expr, {"__builtins__": {}}, {}))
+    except SyntaxError:
+        return True
+
+
+def macos_view(masked: str) -> str:
+    """The masked source as the macOS compiler sees it: the branches of #if / #elseif / #else that do not apply to
+    macOS, and the directives themselves, are blanked (same length, so lines still match)."""
+    out: list[str] = []
+    stack: list[tuple[bool, bool]] = []  # (the enclosing branch is active, a branch of this #if was taken)
+    active = True
+    for line in masked.split("\n"):
+        s = line.strip()
+        if s.startswith("#if"):
+            taken = swift_condition(s[3:])
+            stack.append((active, taken))
+            active = active and taken
+        elif s.startswith("#elseif") and stack:
+            parent, taken = stack[-1]
+            holds = swift_condition(s[7:]) and not taken
+            stack[-1] = (parent, taken or holds)
+            active = parent and holds
+        elif s.startswith("#else") and stack:
+            parent, taken = stack[-1]
+            stack[-1] = (parent, True)
+            active = parent and not taken
+        elif s.startswith("#endif") and stack:
+            active = stack.pop()[0]
+        else:
+            out.append(line if active else " " * len(line))
+            continue
+        out.append(" " * len(line))
+    return "\n".join(out)
+
+
+def mac_swift_files(root: Path, files: list[str]) -> set[str] | None:
+    """Swift files compiled into the NetworkCoreMac target, read from apps/ios/project.yml; None when the target is
+    not there, which is a finding, so a rename cannot switch U9 off."""
+    spec = root / "apps/ios/project.yml"
+    if not spec.exists():
+        return None
+    m = re.search(r"^  NetworkCoreMac:\n    type: application\n((?:    .*\n|[ \t]*\n)+)", spec.read_text(encoding="utf-8"), re.M)
+    if not m:
+        return None
+    sources = ["apps/ios/" + p for p in re.findall(r"^\s*-\s*path:\s*(\S+)", m.group(1), re.M)]
+    swift = [f for f in files if f.endswith(".swift")]
+    return {f for f in swift if any(f == s or f.startswith(s + "/") for s in sources)}
+
+
+def check_toggles(path: str, text: str, macos: bool) -> list[str]:
+    """U10 for a Toggle with .tint (every Swift file), U9 for a Toggle that macOS would draw as a checkbox."""
+    masked = mask_swift(text)
+    found = []
+    for m in TOGGLE.finditer(masked):
+        chain = modifier_chain(masked, call_end(masked, m.end() - 1))
+        if any(name == "tint" for name, _ in chain):
+            found.append(f"{path}:{line_of(text, m.start())}: U10 system-controls Toggle with .tint(); the switch "
+                         "takes the system accent unchanged (G2)")
+    if not macos:
+        return found
+    view = macos_view(masked)
+    holders = containers(view, SWITCH_CONTAINERS)
+    for m in TOGGLE.finditer(view):
+        styles = [args for name, args in modifier_chain(view, call_end(view, m.end() - 1)) if name == "toggleStyle"]
+        if styles and any(".switch" in args or ".checkbox" in args for args in styles):
+            continue  # a checkbox is judged by the name of the file
+        if any(start < m.start() < end for start, end in holders):
+            continue
+        if any(name == "toggleStyle" and ".switch" in args
+               for group in open_groups(view, m.start())
+               for name, args in modifier_chain(view, call_end(view, group))):
+            continue
+        found.append(f"{path}:{line_of(text, m.start())}: U9 native-switch Toggle outside a Form, List or Section "
+                     "without .toggleStyle(.switch); macOS draws a checkbox there (G1)")
+    return found
+
+
+XAML_TAG = re.compile(r"<([A-Za-z][\w:.]*)((?:\s+[\w:.]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*)\s*/?>")
+XAML_ATTR = re.compile(r"([\w:.]+)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')")
+XAML_STYLE = re.compile(r"<Style\b([^>]*)>(.*?)</Style>", re.S)
+XAML_SETTER = re.compile(r"<Setter\b[^>]*?\bProperty\s*=\s*\"(\w+)\"(?:[^>]*?\bValue\s*=\s*\"([^\"]*)\")?")
+SYSTEM_CONTROLS = ("ToggleSwitch", "CheckBox", "RadioButton", "Slider")
+OWN_LOOK = ("Template", "Foreground", "Background", "BorderBrush")
+NUMBER = re.compile(r"\s*\d+(?:\.\d+)?\s*")
+ICONS = ("FontIcon", "SymbolIcon")
+
+
+def check_xaml(path: str, text: str) -> list[str]:
+    """U9 for <CheckBox>, U10 for a system control with a look of its own, U11 / U12 for a literal size or family."""
+    cleaned = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    lines = text.splitlines()
+    found: list[tuple[int, str]] = []
+
+    def add(offset: int, message: str) -> None:
+        found.append((cleaned.count("\n", 0, offset) + 1, message))
+
+    for tag in XAML_TAG.finditer(cleaned):
+        name = tag.group(1).split(":")[-1]
+        base, _, prop = name.partition(".")
+        if prop and base in SYSTEM_CONTROLS and prop in OWN_LOOK:
+            add(tag.start(), f"U10 system-controls {base}.{prop}; the control is drawn by the system unchanged (G2)")
+        if name == "CheckBox" and not FORM_FILE.search(Path(path).name):
+            add(tag.start(), CHECKBOX_MESSAGE)
+        for attr in XAML_ATTR.finditer(tag.group(2)):
+            key = attr.group(1)
+            value = attr.group(2) if attr.group(2) is not None else attr.group(3)
+            at = tag.start(2) + attr.start()
+            if name in SYSTEM_CONTROLS and key in OWN_LOOK:
+                add(at, f"U10 system-controls {name} sets {key}; the control is drawn by the system unchanged (G2)")
+            elif name in ICONS and key in ("FontSize", "Width", "Height") and NUMBER.fullmatch(value):
+                add(at, f"U12 icon-size {name} {key}=\"{value}\"; use a BrandType*Size resource of BrandTokens.xaml (G9)")
+            elif name not in ICONS and key == "FontSize" and NUMBER.fullmatch(value):
+                add(at, f"U11 text-styles FontSize=\"{value}\"; use a text style or a BrandType*Size resource (G10)")
+            elif key == "FontFamily" and name not in ICONS and not value.lstrip().startswith("{"):
+                add(at, f"U11 text-styles FontFamily=\"{value}\"; use the BrandMonoFontFamily resource (G10)")
+    for style in XAML_STYLE.finditer(cleaned):
+        target = re.search(r"TargetType\s*=\s*\"(?:\w+:)?(\w+)\"", style.group(1))
+        if not target:
+            continue
+        for setter in XAML_SETTER.finditer(style.group(2)):
+            prop, value = setter.group(1), setter.group(2) or ""
+            at = style.start(2) + setter.start()
+            if target.group(1) in SYSTEM_CONTROLS and prop in OWN_LOOK:
+                add(at, f"U10 system-controls style of {target.group(1)} sets {prop}; the control is drawn by the "
+                        "system unchanged (G2)")
+            elif target.group(1) in ICONS and prop in ("FontSize", "Width", "Height") and NUMBER.fullmatch(value):
+                add(at, f"U12 icon-size style of {target.group(1)} sets {prop} to {value}; use a BrandType*Size resource (G9)")
+            elif prop == "FontSize" and NUMBER.fullmatch(value):
+                add(at, f"U11 text-styles style sets FontSize to {value}; use a BrandType*Size resource (G10)")
+            elif prop == "FontFamily" and value and not value.startswith("{"):
+                add(at, f"U11 text-styles style sets FontFamily to {value}; use the BrandMonoFontFamily resource (G10)")
+    return [f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}" for number, message in sorted(found)]
+
+
+CSS_CONTROL = re.compile(r"(?<![-\w])(?:switch|check|radio|scale)(?![-\w])")
+CSS_LOOK = re.compile(r"(?<![-\w])(?:color|background(?:-[\w-]+)?|border(?:-[\w-]+)?|outline(?:-[\w-]+)?|box-shadow)\s*:")
+
+
+def css_system_controls(text: str) -> list[tuple[int, str]]:
+    """U10 for stylesheets: a rule on switch, check, radio or scale that sets a colour, a background or a border."""
+    found = []
+    for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", text):
+        selector, body = match.group(1), match.group(2)
+        look = CSS_LOOK.search(body)
+        if look and CSS_CONTROL.search(selector):
+            line = text.count("\n", 0, match.start(2) + look.start()) + 1
+            found.append((line, selector.strip().splitlines()[-1].strip()))
+    return found
+
+
+GTK_CHECK = re.compile(r"\bCheckButton::(?:new|with_label|with_mnemonic|builder)\b")
+
+
+def gtk_checkboxes(text: str) -> list[int]:
+    """Lines where a GTK CheckButton that is not a radio (no group) is made."""
+    lines = []
+    in_block = False
+    cleaned = []
+    for raw in text.splitlines():
+        code, in_block = strip_comments(raw, ".rs", in_block)
+        cleaned.append(code)
+    body = "\n".join(cleaned)
+    for m in GTK_CHECK.finditer(body):
+        end = body.find(";", m.end())
+        statement = body[m.start():end if end >= 0 else len(body)]
+        if not re.search(r"\bgroup\(|\bset_group\(", statement):
+            lines.append(body.count("\n", 0, m.start()) + 1)
+    return lines
+
+
+def check_controls(path: str, text: str) -> list[str]:
+    """The file-level parts of U9-U12 that one line cannot decide, by file type."""
+    suffix = Path(path).suffix
+    lines = text.splitlines()
+    found: list[tuple[int, str]] = []
+    form_file = bool(FORM_FILE.search(Path(path).name))
+    if suffix in CHECKBOX_LINES and not form_file:
+        in_block = False
+        for number, raw in enumerate(lines, 1):
+            code, in_block = strip_comments(raw, suffix, in_block)
+            if CHECKBOX_LINES[suffix].search(code):
+                found.append((number, CHECKBOX_MESSAGE))
+    elif suffix == ".rs" and not form_file:
+        found.extend((number, CHECKBOX_MESSAGE) for number in gtk_checkboxes(text))
+    elif suffix == ".css":
+        cleaned = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+        found.extend((number, f"U10 system-controls {selector}: a colour, background or border on a system control; "
+                              "GTK draws it from the theme (G2)") for number, selector in css_system_controls(cleaned))
+    elif suffix == ".xaml":
+        return check_xaml(path, text)
+    return [f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}" for number, message in sorted(found)]
 
 
 def tracked(root: Path) -> list[str]:
@@ -669,6 +926,13 @@ def check_structure(root: Path, files: list[str]) -> list[str]:
         findings.extend(check_settings(path, texts[path], name))
     for path, text in texts.items():
         findings.extend(check_lists(path, text, pages))
+    mac = mac_swift_files(root, files)
+    if mac is None:
+        findings.append("apps/ios/project.yml:1: U9 native-switch: the NetworkCoreMac target is not there; "
+                        "update mac_swift_files in ui_lint.py")
+        mac = set()
+    for path, text in texts.items():
+        findings.extend(check_toggles(path, text, path in mac))
     return findings
 
 
@@ -681,10 +945,11 @@ def run(root: Path) -> int:
                 continue
             if any(path.startswith(s) for s in scope.skip):
                 continue
-            if "/test/" in path or "/androidTest/" in path or path.endswith((".test.ts", ".test.tsx")):
+            if "/test/" in path or "/androidTest/" in path:
                 continue
             text = (root / path).read_text(encoding="utf-8")
             findings.extend(check_file(path, text, scope))
+            findings.extend(check_controls(path, text))
     findings.extend(check_structure(root, files))
     findings.extend(check_copy(copy_entries(root, files)))
     for finding in findings:
@@ -704,7 +969,7 @@ def settings_form(sections: int = 1, rows: int = 1, extra: str = "") -> str:
 
 def self_test() -> int:
     swift = next(s for s in SCOPES if s.name == "Apple")
-    css = next(s for s in SCOPES if s.name.startswith("Desktop (W"))
+    css = next(s for s in SCOPES if s.name == "Linux native")
     kotlin = next(s for s in SCOPES if s.name == "Android")
     cases = [
         (swift, "a.swift", "static let red = Color(red: 0.9, green: 0.2, blue: 0.3)", "U1"),
@@ -732,6 +997,36 @@ def self_test() -> int:
         (kotlin, "a.kt", "val c = Color(0xFF5B63E6)", "U1"),
         (kotlin, "a.kt", "tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)", "U2"),
         (kotlin, "a.kt", "color = MaterialTheme.colorScheme.onSurfaceVariant", None),
+    ]
+    csharp = next(s for s in SCOPES if s.name == "Windows native code")
+    rust = next(s for s in SCOPES if s.name == "Linux native code")
+    cases += [
+        (swift, "a.swift", "struct Pill: ToggleStyle {", "U10"),
+        (swift, "a.swift", "struct Pill: View, ToggleStyle {", "U10"),
+        (swift, "a.swift", ".toggleStyle(SwitchToggleStyle(tint: brand.primary))", "U10"),
+        (swift, "a.swift", "struct Row: View {", None),
+        (swift, "a.swift", ".font(.system(size: 9, weight: .semibold))", "U11"),
+        (swift, "a.swift", "let f = Font.custom(\"Menlo\", size: 12)", "U11"),
+        (swift, "a.swift", ".font(.system(.caption, design: .monospaced))", None),
+        (swift, "a.swift", ".font(.footnote.monospaced())", None),
+        (css, "a.css", ".x { font-size: 12px; }", "U11"),
+        (css, "a.css", ".x { font-family: monospace; }", "U11"),
+        (css, "a.css", ".x { font-weight: 600; }", None),
+        (kotlin, "a.kt", "Text(x, fontSize = 14.sp)", "U11"),
+        (kotlin, "a.kt", "val s = 12.sp", "U11"),
+        (kotlin, "a.kt", "val f = FontFamily(Font(R.font.x))", "U11"),
+        (kotlin, "a.kt", "Text(x, fontFamily = FontFamily.Monospace)", "U11"),
+        (kotlin, "a.kt", "Text(x, fontFamily = FontFamily.Serif)", "U11"),
+        (kotlin, "a.kt", "style = s.copy(fontFamily = FontFamily.SansSerif)", "U11"),
+        (kotlin, "a.kt", "if (a) FontFamily.Cursive else null", "U11"),
+        (kotlin, "a.kt", "Text(x, fontFamily = BrandType.mono)", None),
+        (kotlin, "a.kt", "fontFamily = if (a) BrandType.mono else FontFamily.Default", None),
+        (kotlin, "a.kt", "colors = SwitchDefaults.colors(checkedTrackColor = c)", "U10"),
+        (csharp, "a.cs", "new TextBlock { FontFamily = new FontFamily(\"Consolas\") }", "U11"),
+        (csharp, "a.cs", "new FontIcon { FontSize = 12, Glyph = g }", "U12"),
+        (csharp, "a.cs", "text.FontSize = 14;", "U11"),
+        (csharp, "a.cs", "text.FontSize = TypeSize(\"Body\");", None),
+        (rust, "a.rs", "provider.load_from_string(\"label { font-size: 12px; }\");", "U11"),
     ]
     failed = 0
     for scope, path, line, expected in cases:
@@ -768,6 +1063,8 @@ def self_test() -> int:
         # The page that is the list, pushed by a NavigationLink: every row shows. Not pushed, or not a List root: fold.
         ("U5", "struct RulesPage: View { var body: some View { List { Section { ForEach(rules.rules) { r in Text(r) } } } } }", {"RulesPage"}, False),
         ("U5", "struct RulesPage: View { var body: some View { List { Section { ForEach(rules.rules) { r in Text(r) } } } } }", set(), True),
+        ("U5", "struct RulesPage: View { var body: some View { GroupedForm { Section { ForEach(rules.rules) { r in Text(r) } } } } }", {"RulesPage"}, False),
+        ("U5", "struct RulesPage: View { var body: some View { GroupedForm { Section { ForEach(rules.rules) { r in Text(r) } } } } }", set(), True),
         ("U5", "struct RulesPage: View { var body: some View { VStack { Section { ForEach(rules.rules) { r in Text(r) } } } } }", {"RulesPage"}, True),
         # Not a user list, or not in a Form / List / Section.
         ("U5", "struct P: View { var body: some View { Form { Section { ForEach(Appearance.choices) { p in Text(p) } } } } }", set(), False),
@@ -837,11 +1134,94 @@ def self_test() -> int:
         if len(entries) != count:
             failed += 1
             print(f"self-test: {reader.__name__} read {len(entries)} entries, expected {count}")
-    ts = ts_entries("i18n-en.ts", '  "关闭|verb": "Close",\n  "你好": "Hello",\n', "en", keys=True)
-    if [(e.lang, e.text) for e in ts] != [("zh", "关闭"), ("en", "Close"), ("zh", "你好"), ("en", "Hello")]:
-        failed += 1
-        print(f"self-test: ts_entries gave {ts}")
-    total = len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + 1
+    controls = [
+        ("MacPage.swift", ".toggleStyle(.checkbox)", "U9"),
+        ("MacAgentConfirmation.swift", ".toggleStyle(.checkbox)", None),
+        ("MacPage.swift", "// .toggleStyle(.checkbox) was the old look", None),
+        ("MacPage.swift", ".toggleStyle(.switch)", None),
+        ("Screen.kt", "Checkbox(checked = c, onCheckedChange = f)", "U9"),
+        ("Screen.kt", "TriStateCheckbox(state = s, onClick = f)", "U9"),
+        ("CheckupDialog.kt", "Checkbox(checked = c, onCheckedChange = f)", None),
+        ("Screen.kt", "// Checkbox(checked = c)", None),
+        ("Screen.kt", "RadioButton(selected = s, onClick = f)", None),
+        ("page.rs", "let c = gtk::CheckButton::builder().label(\"a\").build();", "U9"),
+        ("page.rs", "let c = gtk::CheckButton::with_label(\"a\");", "U9"),
+        ("node_dialog.rs", "let c = gtk::CheckButton::builder().label(\"a\").build();", None),
+        ("page.rs", "let r = gtk::CheckButton::builder().group(&first).build();", None),
+        ("page.rs", "if widget.is::<gtk::CheckButton>() {", None),
+        ("a.css", "switch slider { background: red; }", "U10"),
+        ("a.css", "scale trough { border-color: @x; }", "U10"),
+        ("a.css", "check { color: @x; }", "U10"),
+        ("a.css", "switch { min-width: 40px; }", None),
+        ("a.css", ".brand-switch-row { color: @x; }", None),
+        ("a.css", "/* switch { color: red; } */", None),
+        ("Page.xaml", "<FontIcon FontSize=\"16\" Glyph=\"&#xE70F;\" />", "U12"),
+        ("Page.xaml", "<FontIcon\n    Glyph=\"x\"\n    Width=\"20\" />", "U12"),
+        ("Page.xaml", "<SymbolIcon Symbol=\"Add\" Height=\"20\" />", "U12"),
+        ("Page.xaml", "<FontIcon FontSize=\"{StaticResource BrandTypeBodySize}\" Glyph=\"x\" />", None),
+        ("Page.xaml", "<TextBlock FontSize=\"14\" />", "U11"),
+        ("Page.xaml", "<TextBlock FontFamily=\"Consolas\" />", "U11"),
+        ("Page.xaml", "<TextBlock FontFamily=\"{StaticResource BrandMonoFontFamily}\" />", None),
+        ("Page.xaml", "<FontIcon FontFamily=\"Segoe Fluent Icons\" Glyph=\"x\" />", None),
+        ("Page.xaml", "<Style TargetType=\"TextBlock\"><Setter Property=\"FontSize\" Value=\"13\" /></Style>", "U11"),
+        ("Page.xaml", "<ToggleSwitch Foreground=\"{ThemeResource X}\" />", "U10"),
+        ("Page.xaml", "<ToggleSwitch><ToggleSwitch.Template></ToggleSwitch.Template></ToggleSwitch>", "U10"),
+        ("Page.xaml", "<Slider Background=\"{ThemeResource X}\" />", "U10"),
+        ("Page.xaml", "<Style TargetType=\"CheckBox\"><Setter Property=\"Foreground\" Value=\"Red\" /></Style>", "U10"),
+        ("Page.xaml", "<ToggleSwitch x:Name=\"A\" Toggled=\"B\" />", None),
+        ("Page.xaml", "<Button Foreground=\"{ThemeResource X}\" />", None),
+        ("Page.xaml", "<CheckBox x:Name=\"A\" />", "U9"),
+        ("NodeDialog.xaml", "<CheckBox x:Name=\"A\" />", None),
+        ("Page.xaml", "<!-- <CheckBox /> -->", None),
+        ("Page.xaml", "<RadioButton GroupName=\"A\" />", None),
+    ]
+    for path, source, expected in controls:
+        got = check_controls(path, source)
+        rule = got[0].split(": ", 2)[1].split(" ")[0] if got else None
+        if rule != expected:
+            failed += 1
+            print(f"self-test: {path} {source!r} gave {rule}, expected {expected}")
+    view = "struct R: View {{ var body: some View {{\n{}\n}} }}"
+    toggles = [
+        (view.format('HStack { Toggle("a", isOn: $a) }'), True, "U9"),
+        (view.format('Toggle("a", isOn: $a)\n.labelsHidden()'), True, "U9"),
+        (view.format('Toggle("a", isOn: $a)\n.labelsHidden()\n.toggleStyle(.switch)'), True, None),
+        (view.format('Toggle(isOn: $a) { Text("a") }\n.toggleStyle(.switch)'), True, None),
+        (view.format('Form { Section { Toggle("a", isOn: $a) } }'), True, None),
+        (view.format('Section("x") { Toggle("a", isOn: $a) }'), True, None),
+        (view.format('GroupedForm { Toggle("a", isOn: $a) }'), True, None),
+        (view.format('List { HStack { Toggle("a", isOn: $a) } }'), True, None),
+        (view.format('VStack { Toggle("a", isOn: $a) }\n.toggleStyle(.switch)'), True, None),
+        (view.format('VStack { HStack { Toggle("a", isOn: $a) } }\n.padding()\n.toggleStyle(.switch)'), True, None),
+        (view.format('VStack { Toggle("a", isOn: $a) }\n.padding()'), True, "U9"),
+        (view.format('VStack { Toggle("a", isOn: $a).toggleStyle(.checkbox) }'), True, None),
+        (view.format('HStack { Toggle("a", isOn: $a) }'), False, None),
+        (view.format('#if os(macOS)\nToggle("a", isOn: $a).toggleStyle(.switch)\n#else\nToggle("a", isOn: $a)\n#endif'), True, None),
+        (view.format('#if os(macOS)\nToggle("a", isOn: $a)\n#else\nToggle("a", isOn: $a).toggleStyle(.switch)\n#endif'), True, "U9"),
+        (view.format('#if os(iOS)\nToggle("a", isOn: $a)\n#endif'), True, None),
+        (view.format('#if !os(macOS)\nToggle("a", isOn: $a)\n#elseif DEBUG\nText("a")\n#endif'), True, None),
+        (view.format('ControlWidgetToggle("a", isOn: on, action: x) { on in Text("a") }'), True, None),
+        (view.format('Text("Toggle(\\"a\\")") // Toggle("a", isOn: $a)'), True, None),
+        (view.format('Form { Section { Toggle("a", isOn: $a)\n.tint(brand.primary) } }'), True, "U10"),
+        (view.format('Toggle("a", isOn: $a)\n.labelsHidden()\n.tint(brand.success)\n.toggleStyle(.switch)'), False, "U10"),
+        (view.format('Toggle(isOn: $a) { Text("a") }\n.tint(brand.primary)'), True, "U10"),
+        (view.format('Form { Section { Toggle("a", isOn: $a) }\n.tint(brand.primary) }'), True, None),
+    ]
+    for source, macos, expected in toggles:
+        got = check_toggles("T.swift", source, macos)
+        rule = got[0].split(": ", 2)[1].split(" ")[0] if got else None
+        if rule != expected:
+            failed += 1
+            print(f"self-test: {source[27:110]!r} (macOS {macos}) gave {rule}, expected {expected}")
+    conditions = [("os(macOS)", True), ("os(iOS)", False), ("!os(macOS)", False), ("os(iOS) || os(macOS)", True),
+                  ("canImport(UIKit)", False), ("canImport(AppKit)", True), ("DEBUG", True), ("DEBUG && os(iOS)", False),
+                  ("compiler(>=6.2)", True), ("targetEnvironment(simulator)", True)]
+    for condition, expected in conditions:
+        if swift_condition(condition) != expected:
+            failed += 1
+            print(f"self-test: #if {condition} gave {not expected}, expected {expected}")
+    total = (len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
+             + len(toggles) + len(conditions))
     print(f"ui_lint self-test: {total - failed}/{total} passed")
     return 1 if failed else 0
 

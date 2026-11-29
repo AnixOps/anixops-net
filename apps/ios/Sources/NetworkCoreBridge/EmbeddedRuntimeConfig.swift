@@ -210,6 +210,10 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
     /// extension adds it with `withBlockQuic(_:)`; the app switches it later without a restart
     /// (`RuntimeControl.setBlockQuic`).
     public private(set) var blockQuic: Bool?
+    /// The engine's `allow_mesh` (kernel: default `false`, and while `false` the engine refuses any mesh outbound and
+    /// answers no `mesh_*` command). Never stored in the tunnel profile; every config handed to the engine gets the
+    /// release gate's value (`withAllowMesh(_:)`, `EngineBudget.encoded`), whatever the config said before.
+    public private(set) var allowMesh: Bool?
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version"
@@ -222,6 +226,7 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         case dns
         case redirects
         case blockQuic = "block_quic"
+        case allowMesh = "allow_mesh"
     }
 
     /// Only the extension encodes a routed config, and only for the runtime; nothing decodes one.
@@ -240,6 +245,7 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         try container.encodeIfPresent(dns, forKey: .dns)
         try container.encodeIfPresent(redirects, forKey: .redirects)
         try container.encodeIfPresent(blockQuic, forKey: .blockQuic)
+        try container.encodeIfPresent(allowMesh, forKey: .allowMesh)
     }
 
     public init(node: ShadowsocksNode, profileID: String, mtu: Int = 1500) {
@@ -318,6 +324,35 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         copy.dns = nil
         copy.redirects = nil
         copy.blockQuic = nil
+        copy.allowMesh = nil
+        return copy
+    }
+
+    /// The same config telling the engine whether mesh is allowed: the release gate (`MeshSupport.enabled`), the
+    /// second layer behind the client's own refusal (`meshGateFailure`). Whatever `allowMesh` held before is replaced,
+    /// so a config can never open the engine's gate by itself. Takes no value: the only way to write another one is
+    /// `settingAllowMesh(_:)`, which only tests reach (it is not public).
+    public func withAllowMesh() -> EmbeddedRuntimeConfig {
+        settingAllowMesh(MeshSupport.enabled)
+    }
+
+    /// `withAllowMesh()` with the gate as a value, for tests.
+    func settingAllowMesh(_ open: Bool) -> EmbeddedRuntimeConfig {
+        var copy = self
+        copy.allowMesh = open
+        return copy
+    }
+
+    /// `object`, a decoded envelope, with `allow_mesh` set to the release gate (the same as `withAllowMesh()`, for
+    /// an envelope that is not an `EmbeddedRuntimeConfig`).
+    public static func withAllowMesh(_ object: [String: Any]) -> [String: Any] {
+        settingAllowMesh(object, MeshSupport.enabled)
+    }
+
+    /// `withAllowMesh(_:)` with the gate as a value, for tests.
+    static func settingAllowMesh(_ object: [String: Any], _ open: Bool) -> [String: Any] {
+        var copy = object
+        copy["allow_mesh"] = open
         return copy
     }
 
@@ -523,6 +558,107 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(self)
+    }
+
+    /// The code of the refusal while the release gate is closed (`MeshSupport.enabled`), the same as client-core's
+    /// `mesh::GATED_CODE`. The extension's English reason starts with it; the app words it in the user's language
+    /// (`isMeshGated`), and a refused control request answers with it.
+    public static let meshGatedCode = "error.mesh_gated"
+
+    /// Why the engine must not start a profile with a mesh outbound while the release gate is closed: the engine
+    /// has mesh compiled in and its only switch is `allow_mesh` (written closed with the gate, the second layer behind
+    /// this refusal). Nothing is stripped (a rule may name the tag).
+    public static let meshGatedReason = "\(meshGatedCode): this profile contains a mesh outbound; mesh networks are not available in this version"
+
+    /// Whether `text` is the extension's refusal `meshGatedReason` (the failure's description). The kernel's own
+    /// refusal of a mesh outbound while `allow_mesh` is off is not mapped here: through the C ABI it is only
+    /// `NETWORKCORE_IOS_ERR_CONFIG_REJECTED` with no message (`EmbeddedRuntimeSession.Failure` carries the code alone),
+    /// so a profile the client's gate missed reads as a rejected configuration, never as this one.
+    public static func isMeshGated(_ text: String) -> Bool {
+        text.contains(meshGatedCode + ":")
+    }
+
+    /// The refusal for `data`, the final engine profile; `nil` when it may start.
+    public static func meshGateFailure(_ data: Data, enabled: Bool = MeshSupport.enabled) -> String? {
+        !enabled && containsMeshOutbound(data) ? meshGatedReason : nil
+    }
+
+    /// The refusal for `config`; `nil` when it may start. A config that cannot be encoded to check is refused too:
+    /// the gate fails closed.
+    public static func meshGateFailure(of config: EmbeddedRuntimeConfig, enabled: Bool = MeshSupport.enabled) -> String? {
+        guard !enabled else {
+            return nil
+        }
+        do {
+            return meshGateFailure(try config.encoded(), enabled: enabled)
+        } catch {
+            return meshGatedReason
+        }
+    }
+
+    /// The one control command a closed gate lets through among the `mesh_*` ones: it only releases the mesh engine.
+    static let meshGateAllowedCommand = "mesh_engine_stop"
+
+    /// A refusal (`{"ok":false,"error":{"code":"error.mesh_gated",...}}`) for a control request while the release gate
+    /// is closed: every `mesh_*` command but `mesh_engine_stop` (which of them build the engine is the kernel's to
+    /// change, so none is listed), and a request that names `mesh_` but cannot be read as a command. `nil` for every
+    /// other request, or when the gate is open.
+    public static func meshGateControlRefusal(_ request: Data, enabled: Bool = MeshSupport.enabled) -> Data? {
+        guard !enabled, request.range(of: Data("mesh_".utf8)) != nil else {
+            return nil
+        }
+        if let object = (try? JSONSerialization.jsonObject(with: request)) as? [String: Any],
+           let command = object["cmd"] as? String,
+           !command.hasPrefix("mesh_") || command == meshGateAllowedCommand {
+            return nil
+        }
+        let refusal: [String: Any] = [
+            "ok": false,
+            "error": ["code": meshGatedCode, "detail": "mesh networks are not available in this version"],
+        ]
+        return (try? JSONSerialization.data(withJSONObject: refusal))
+            ?? Data(#"{"ok":false,"error":{"code":"error.mesh_gated"}}"#.utf8)
+    }
+
+    /// Whether the envelope in `data` builds a mesh outbound, where the kernel builds one: the top-level `outbound`,
+    /// every entry of `routing.outbounds` (an object of tag to entry, or an array of entries), and the inline `via`
+    /// objects of either, however deep. Text that is not a JSON object has none.
+    public static func containsMeshOutbound(_ data: Data) -> Bool {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return false
+        }
+        if let outbound = root["outbound"], entryIsMesh(outbound, depth: 0) {
+            return true
+        }
+        let entries: [Any]
+        switch (root["routing"] as? [String: Any])?["outbounds"] {
+        case let object as [String: Any]:
+            entries = Array(object.values)
+        case let array as [Any]:
+            entries = array
+        default:
+            return false
+        }
+        return entries.contains { entryIsMesh($0, depth: 0) }
+    }
+
+    /// How deep an inline `via` chain is followed. The kernel refuses a chain over 4, so a deeper one is not a
+    /// config it would run; it counts as holding a mesh outbound (fail closed) so the gate never depends on the
+    /// JSON parser's own nesting limit.
+    static let maxViaDepth = 64
+
+    /// An outbound entry of type `mesh`, or whose inline `via` chain holds one (or is deeper than `maxViaDepth`).
+    private static func entryIsMesh(_ entry: Any, depth: Int) -> Bool {
+        guard depth <= maxViaDepth else {
+            return true
+        }
+        guard let object = entry as? [String: Any] else {
+            return false
+        }
+        if object["type"] as? String == "mesh" {
+            return true
+        }
+        return object["via"].map { entryIsMesh($0, depth: depth + 1) } ?? false
     }
 }
 

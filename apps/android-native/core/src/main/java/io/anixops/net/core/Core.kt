@@ -23,7 +23,7 @@ import kotlinx.serialization.json.putJsonObject
 /**
  * Typed commands over the client. Every call runs on [dispatcher] (commands may block for long: downloads,
  * delay tests, the VPN consent) and throws [CoreException] when the client refuses. Names and arguments are the
- * shared interface's (`apps/windows-gui/ui/src/bridge.ts`); page logic is the client's `view.*` commands
+ * shared client core's; page logic is the client's `view.*` commands
  * (crates/client-view), so every client shows the same thing. Results and refusals come back in the app's language
  * ([texts]): a screen shows [OperationResult.message] and [CoreException.message] as they are.
  */
@@ -121,8 +121,10 @@ class Core(
         )
         val paths = call("view.mesh_paths", MeshPaths.serializer(), withStatus)
         val notices = call("view.mesh_notices", ListSerializer(MeshNotice.serializer()), withStatus)
+        // A core without the region panel leaves it out; the page then has no 地区 entry.
+        val region = orNull { call("view.mesh_region", MeshRegionPanel.serializer(), withStatus) }
         val head = withContext(dispatcher) { decode(MeshStatusHead.serializer(), status, "mesh_status") }
-        return MeshPage(status, head, entry, members, subnets, paths, notices)
+        return MeshPage(status, head, entry, members, subnets, paths, notices, region)
     }
 
     /** The networks saved on this device, without their secrets. */
@@ -183,6 +185,24 @@ class Core(
             put("cmd", "mesh_set_paths")
             put("network", network)
             put("paths", paths)
+        },
+    )
+
+    /** Asks to change this device's region to [region] (kernel 0.4), with an optional [reason] of at most 500 characters. */
+    suspend fun requestMeshRegion(network: String, region: String, reason: String?): MeshRefusal? = meshCommand(
+        buildJsonObject {
+            put("cmd", "mesh_request_region")
+            put("network", network)
+            put("region", region)
+            reason?.trim()?.take(500)?.takeIf { it.isNotEmpty() }?.let { put("reason", it) }
+        },
+    )
+
+    /** Withdraws the pending or rejected region change request. */
+    suspend fun withdrawMeshRegionRequest(network: String): MeshRefusal? = meshCommand(
+        buildJsonObject {
+            put("cmd", "mesh_withdraw_region_request")
+            put("network", network)
         },
     )
 

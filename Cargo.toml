@@ -2,10 +2,7 @@
 members = [
     "apps/android-native/rust",
     "apps/linux-daemon",
-    "apps/linux-gui",
     "apps/linux-native",
-    "apps/windows-gui",
-    "apps/windows-link",
     "apps/windows-service",
     "crates/app-log",
     "crates/app-notifications",
@@ -41,12 +38,12 @@ repository = "https://github.com/AnixOps/anixops-net"
 # CI also builds the iOS runtime and the Windows CLI from this same checkout (.github/scripts/kernel-root.sh).
 # For local kernel work, uncomment the [patch] section at the end and point it at a kernel checkout.
 [workspace.dependencies]
-config-core = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "bf2e4ba8e5686eeefb96ef6fe5e3e9ac2f0d2138" }
-control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "bf2e4ba8e5686eeefb96ef6fe5e3e9ac2f0d2138" }
-engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "bf2e4ba8e5686eeefb96ef6fe5e3e9ac2f0d2138" }
-inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "bf2e4ba8e5686eeefb96ef6fe5e3e9ac2f0d2138" }
-node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "bf2e4ba8e5686eeefb96ef6fe5e3e9ac2f0d2138" }
-platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "bf2e4ba8e5686eeefb96ef6fe5e3e9ac2f0d2138" }
+config-core = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "ef52978586ce43e8c5a7376f987eb435650d9019" }
+control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "ef52978586ce43e8c5a7376f987eb435650d9019" }
+engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "ef52978586ce43e8c5a7376f987eb435650d9019" }
+inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "ef52978586ce43e8c5a7376f987eb435650d9019" }
+node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "ef52978586ce43e8c5a7376f987eb435650d9019" }
+platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "ef52978586ce43e8c5a7376f987eb435650d9019" }
 
 # [patch."https://github.com/AnixOps/networkcore_anixops"]
 # config-core = { path = "../networkcore_anixops/crates/config-core" }

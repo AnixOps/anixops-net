@@ -1,0 +1,242 @@
+import NetworkCoreBridge
+import SwiftUI
+
+/// 本机 on the Mac (docs/mesh-ui.md, 本机; kernel 0.4): the identity with the region and its change request, the
+/// roles, the subnets this device advertises with the local networks found as suggestions, and how it runs. The
+/// roles and the subnets are left out while the snapshot has none of their fields. The same sections as the
+/// desktop client's 本机 page (`MeshPage.tsx`).
+struct MeshOwnSections: View {
+    var tunnel: TunnelController
+    var model: MeshModel
+    /// Opens the region request sheet on a target region (nil: the first one).
+    let requestRegion: (String?) -> Void
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        if let own = model.own {
+            identity(own)
+            region(own)
+            roles(own)
+            advertising(own)
+            running(own)
+        } else {
+            Section {
+                Text("加入网络后显示本机身份。")
+                    .font(.subheadline)
+                    .foregroundStyle(brand.text2)
+                    .listRowBackground(brand.surface)
+            }
+        }
+    }
+
+    // MARK: Identity and region
+
+    /// 身份: name, internal domain and virtual address (both copyable), in this order.
+    private func identity(_ own: MeshObject) -> some View {
+        Section("身份") {
+            if let name = own.string("name") {
+                LabeledContent("名称") {
+                    Text(name).foregroundStyle(brand.text2)
+                }
+                .listRowBackground(brand.surface)
+                .accessibilityIdentifier("row-name")
+            }
+            if let domain = own.string("domain") {
+                MeshCopyRow(title: "内网域名", value: domain, identifier: "row-domain")
+            }
+            if let address = own.string("address") {
+                MeshCopyRow(title: "虚拟地址", value: address, identifier: "row-address")
+            }
+        }
+    }
+
+    /// 地区: the current region and its basis, then the request row (status, reason, 申请变更, 撤回申请).
+    @ViewBuilder
+    private func region(_ own: MeshObject) -> some View {
+        if let code = own.string("region") {
+            Section("地区") {
+                LabeledContent("当前地区") {
+                    Text(model.regionLine(own, code: code))
+                        .foregroundStyle(brand.text2)
+                }
+                .listRowBackground(brand.surface)
+                .accessibilityIdentifier("row-region")
+                MeshRegionRows(tunnel: tunnel, model: model, request: requestRegion)
+            }
+        }
+    }
+
+    // MARK: Roles
+
+    @ViewBuilder
+    private func roles(_ own: MeshObject) -> some View {
+        let relay = own.raw["relay"] as? Bool
+        let host = own.raw["hostMode"] as? Bool
+        if relay != nil || host != nil {
+            Section("角色") {
+                if let relay {
+                    Toggle(
+                        "为其他成员中转",
+                        isOn: Binding(
+                            get: { relay },
+                            set: { value in
+                                Task {
+                                    await model.setRelay(value, tunnel: tunnel)
+                                }
+                            }
+                        )
+                    )
+                    .disabled(model.busy)
+                    .listRowBackground(brand.surface)
+                    .accessibilityIdentifier("mesh-relay")
+                }
+                if let host {
+                    Toggle(
+                        "宿主模式",
+                        isOn: Binding(
+                            get: { host },
+                            set: { value in
+                                Task {
+                                    await model.setHostMode(value, tunnel: tunnel)
+                                }
+                            }
+                        )
+                    )
+                    .disabled(model.busy)
+                    .listRowBackground(brand.surface)
+                    .accessibilityIdentifier("mesh-host-mode")
+                }
+            }
+        }
+    }
+
+    // MARK: Advertised subnets
+
+    /// The CIDR of an `advertised` entry, which the kernel may give as a string or as `{ cidr }`.
+    private func advertisedRanges(_ own: MeshObject) -> [String] {
+        own.values("advertised").compactMap { entry in
+            (entry as? String) ?? (entry as? [String: Any])?["cidr"] as? String
+        }
+    }
+
+    @ViewBuilder
+    private func advertising(_ own: MeshObject) -> some View {
+        if own.raw["advertised"] != nil || own.raw["suggestedSubnets"] != nil {
+            let ranges = advertisedRanges(own)
+            let suggested = own.objects("suggestedSubnets").filter { !ranges.contains($0.string("cidr") ?? "") }
+            Section("通告子网") {
+                if ranges.isEmpty, suggested.isEmpty {
+                    Text("暂无通告子网")
+                        .font(.subheadline)
+                        .foregroundStyle(brand.text2)
+                        .listRowBackground(brand.surface)
+                }
+                ForEach(ranges, id: \.self) { cidr in
+                    subnetRow(cidr, hint: nil) {
+                        Button("停止通告") {
+                            Task {
+                                await model.withdraw(cidr, tunnel: tunnel)
+                            }
+                        }
+                        .disabled(model.busy)
+                    }
+                }
+                ForEach(suggested, id: \.id) { item in
+                    let cidr = item.string("cidr") ?? ""
+                    subnetRow(cidr, hint: suggestionHint(item)) {
+                        // A public range cannot be advertised.
+                        if !item.bool("public") {
+                            Button("通告") {
+                                Task {
+                                    await model.advertise(cidr, tunnel: tunnel)
+                                }
+                            }
+                            .disabled(model.busy)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func suggestionHint(_ item: MeshObject) -> String {
+        if item.bool("public") {
+            return String(localized: "公网网段，不可通告")
+        }
+        if let name = item.string("interface") {
+            return String(localized: "建议 · \(name)")
+        }
+        return String(localized: "建议")
+    }
+
+    /// One line: the range in monospaced digits at the row's size, the hint after it, the action trailing; all
+    /// centred on one line, with the row's own symmetric padding.
+    private func subnetRow(_ cidr: String, hint: String?, @ViewBuilder action: () -> some View) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(cidr)
+                .monospaced()
+                .foregroundStyle(brand.text)
+            if let hint {
+                Text(hint)
+                    .foregroundStyle(brand.text2)
+            }
+            Spacer(minLength: 8)
+            action()
+                .modifier(MeshActionButtons())
+        }
+        .listRowBackground(brand.surface)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("row-subnet-\(cidr)")
+    }
+
+    // MARK: Running
+
+    @ViewBuilder
+    private func running(_ own: MeshObject) -> some View {
+        let listen = own.objects("listen")
+            .compactMap { entry -> String? in
+                guard let transport = entry.string("transport"), let port = entry.int("port") else {
+                    return nil
+                }
+                return "\(transport.uppercased()) \(port)"
+            }
+            .joined(separator: " · ")
+        let forwarding = MeshText.ipForwarding(own.string("ipForwarding"))
+        let backbone = own.object("backbone")
+        if !listen.isEmpty || forwarding != nil || backbone != nil {
+            Section("运行") {
+                if !listen.isEmpty {
+                    LabeledContent("监听端口") {
+                        Text(listen)
+                            .monospaced()
+                            .foregroundStyle(brand.text2)
+                    }
+                    .listRowBackground(brand.surface)
+                }
+                if let forwarding {
+                    LabeledContent("系统 IP 转发") {
+                        Text(forwarding).foregroundStyle(brand.text2)
+                    }
+                    .listRowBackground(brand.surface)
+                }
+                if let backbone {
+                    LabeledContent("骨干") {
+                        Text(backboneText(backbone))
+                            .foregroundStyle(brand.text2)
+                    }
+                    .listRowBackground(brand.surface)
+                    .accessibilityIdentifier("mesh-backbone")
+                }
+            }
+        }
+    }
+
+    /// 已连通 3/4 · 部分中断; the state alone when the kernel gives no link counts.
+    private func backboneText(_ backbone: MeshObject) -> String {
+        let state = MeshText.backbone(backbone.string("state"))
+        guard let up = backbone.int("linksUp"), let total = backbone.int("linksTotal") else {
+            return state
+        }
+        return "\(String(localized: "已连通 \(up)/\(total)")) · \(state)"
+    }
+}

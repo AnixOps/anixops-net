@@ -51,11 +51,16 @@ struct HomeView: View {
                     if mesh.available {
                         MeshEntryCard(tunnel: tunnel, model: mesh)
                     }
+                    // Network, profile, mode, node and exit as plain values (live-data L6).
+                    ActivityContextLine(tunnel: tunnel, model: dashboard)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 4)
                     DashboardGrid(
                         tunnel: tunnel,
                         model: dashboard,
                         layout: DashboardLayout(storage: layoutStorage),
-                        showProxies: { tab = nodesTab }
+                        showProxies: { tab = nodesTab },
+                        showRules: { tab = .rules }
                     )
                 }
                 .padding(.horizontal, 16)
@@ -92,6 +97,11 @@ struct HomeView: View {
                 .brandSheet()
             }
             .task(id: tunnel.connection) {
+                #if DEBUG
+                if TunnelController.isDemo, tunnel.connection == .connected {
+                    dashboard.loadDemo()
+                }
+                #endif
                 await dashboard.poll(tunnel)
             }
             .task(id: tunnel.vpnConnection) {
@@ -155,7 +165,7 @@ struct HomeView: View {
                     .frame(width: headerButton, height: headerButton)
                     .brandGlass(Circle(), fallback: brand.raised)
             }
-            .accessibilityLabel("编辑首页")
+            .accessibilityLabel("编辑活动")
             // Importing nodes is a proxy-mode action; debug mode imports them under Settings › Exit.
             if tunnel.appMode != .debug {
                 importButton

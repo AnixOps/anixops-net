@@ -140,6 +140,7 @@ private struct MacAgentConfirmationView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             Toggle("15 分钟内允许此类操作", isOn: $forKind)
+                // Kept a checkbox: a choice submitted with the 允许/拒绝 buttons, not a setting that takes effect at once.
                 .toggleStyle(.checkbox)
             Text("60 秒内未选择视为拒绝。")
                 .font(.caption)

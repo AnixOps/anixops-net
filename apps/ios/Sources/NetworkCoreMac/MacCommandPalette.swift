@@ -46,6 +46,8 @@ extension MacSection {
             return String(localized: "扩展")
         case .activity:
             return String(localized: "活动")
+        case .requests:
+            return String(localized: "请求")
         case .exit:
             return String(localized: "出口")
         case .settings:
@@ -248,8 +250,28 @@ struct MacCommandPalette: View {
                     id: "page.\(section.rawValue)", kind: .page, title: section.name(in: mode), detail: pageWord,
                     shortcut: shortcut
                 ),
-                run: { state.section = section }
+                run: {
+                    state.section = section
+                    if section == .mesh {
+                        state.meshSection = .overview
+                    }
+                }
             ))
+            // 组网's pages after it, each found by its own name.
+            if section == .mesh {
+                for page in MacMeshSection.children() where page != .overview {
+                    list.append(Entry(
+                        item: .init(
+                            id: "page.mesh.\(page.rawValue)", kind: .page, title: "\(section.name(in: mode)) › \(page.name)",
+                            detail: pageWord
+                        ),
+                        run: {
+                            state.section = .mesh
+                            state.meshSection = page
+                        }
+                    ))
+                }
+            }
         }
         if tunnel.phase != .unconfigured, tunnel.phase != .disconnecting {
             let title = tunnel.isConnected ? String(localized: "断开") : String(localized: "action.connect")

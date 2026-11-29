@@ -67,12 +67,23 @@ internal val ContentMaxWidth = 640.dp
 val RowMinHeight = 48.dp
 
 /**
- * Test tags the density checks count (DensityTest, docs/ui-ux.md N25-N27): a page's content column, each [Section] and
- * each row in one, and the list of things the user adds with its items. They change no layout.
+ * Test tags the density checks count (DensityTest, docs/ui-ux.md N25-N27): a page's content column, each [Section]'s
+ * card and each row in one, and the list of things the user adds with its items. They change no layout.
+ *
+ * The screenshot geometry gate (LayoutDump, docs/ui-ux.md second layer) reads the same tags to find what is on the
+ * picture, by their prefix: `section` (the rounded card, not its title), `row` (one line of a card), `icon`,
+ * `badge`, `separator`, `switch` and `radio` (the control itself, not the row that toggles it). A row that is
+ * not counted by the density checks carries [ROW_ITEM_TAG] instead of [ROW_TAG].
  */
 internal const val PAGE_CONTENT_TAG = "page-content"
 internal const val SECTION_TAG = "section"
 internal const val ROW_TAG = "row"
+internal const val ROW_ITEM_TAG = "row-item"
+internal const val ICON_TAG = "icon"
+internal const val SEPARATOR_TAG = "separator"
+internal const val BADGE_TAG = "badge"
+internal const val SWITCH_TAG = "switch"
+internal const val RADIO_TAG = "radio"
 internal const val USER_LIST_TAG = "user-list"
 internal const val USER_ITEM_TAG = "user-item"
 
@@ -96,10 +107,11 @@ fun Page(
     ) {
         Column(
             modifier = Modifier
-                .testTag(PAGE_CONTENT_TAG)
                 .widthIn(max = ContentMaxWidth)
                 .fillMaxWidth()
-                .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.lg),
+                .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.lg)
+                // After the padding: the tagged frame is the content inside the gutter, as on Linux.
+                .testTag(PAGE_CONTENT_TAG),
             verticalArrangement = Arrangement.spacedBy(BrandSpacing.lg),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -123,7 +135,7 @@ fun Section(
     action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier = modifier.testTag(SECTION_TAG), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
         if (title != null || action != null) {
             Row(
                 modifier = Modifier
@@ -144,10 +156,35 @@ fun Section(
             shape = MaterialTheme.shapes.medium,
             color = LocalBrandPalette.current.surface,
             contentColor = LocalBrandPalette.current.text,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag(SECTION_TAG),
         ) {
             Column(content = content)
         }
+    }
+}
+
+/**
+ * A titled group of controls that is not a list of rows (a form: fields, then the button that sends them): the title
+ * as [Section]'s, the controls on the page itself and not on a card, as a card holds rows (alignment.md G7).
+ */
+@Composable
+fun FormGroup(
+    title: String,
+    modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+        Row(modifier = Modifier.fillMaxWidth().padding(start = BrandSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium,
+                color = LocalBrandPalette.current.text2,
+                modifier = Modifier.weight(1f),
+            )
+            action?.invoke()
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm), content = content)
     }
 }
 
@@ -189,7 +226,7 @@ fun InfoRow(
 fun RowDivider() {
     HorizontalDivider(
         color = LocalBrandPalette.current.border,
-        modifier = Modifier.padding(start = BrandSpacing.md),
+        modifier = Modifier.padding(start = BrandSpacing.md).testTag(SEPARATOR_TAG),
     )
 }
 
@@ -206,11 +243,11 @@ fun SwitchRow(label: String, hint: String?, checked: Boolean, enabled: Boolean, 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+        OpticalColumn(label, Modifier.weight(1f), spacing = BrandSpacing.xxs) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.testTag(SWITCH_TAG))
     }
 }
 
@@ -242,7 +279,7 @@ fun <T> FoldedList(
     }
     if (foldable) {
         RowDivider()
-        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth().testTag(ROW_ITEM_TAG)) {
             Text(if (expanded) stringResource(R.string.plugins_show_less) else showAll(items.size))
         }
     }

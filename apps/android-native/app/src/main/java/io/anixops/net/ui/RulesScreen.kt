@@ -29,12 +29,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import io.anixops.net.CodeTexts
 import io.anixops.net.R
@@ -46,6 +46,7 @@ import io.anixops.net.core.RuntimeSnapshot
 import io.anixops.net.core.hasProcessRules
 import io.anixops.net.core.hasRuleKind
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 
 /** What the rules page can ask for. */
@@ -161,7 +162,8 @@ private fun MyRulesSection(saved: MyRules, enabled: Boolean, onSave: (String) ->
     val changed = draft != saved.text
     val title = stringResource(R.string.rules_mine)
     Column {
-        Section(
+        // An editor and its buttons are a form, not rows: it sits on the page, not on a card (alignment.md G7).
+        FormGroup(
             title,
             action = {
                 Text(
@@ -172,7 +174,7 @@ private fun MyRulesSection(saved: MyRules, enabled: Boolean, onSave: (String) ->
                 )
             },
         ) {
-            Editor(draft, { draft = it }, title, RulesPlaceholder, Modifier.padding(BrandSpacing.md))
+            Editor(draft, { draft = it }, title, RulesPlaceholder)
             SaveRow(changed, enabled, onRevert = { draft = saved.text }, onSave = { onSave(draft) })
         }
         if (hasProcessRules(saved.text)) ProcessRulesWarning()
@@ -224,6 +226,7 @@ private fun GroupRow(group: NativeGroup, enabled: Boolean, onSelect: (String) ->
     Box {
         Row(
             modifier = Modifier
+                .testTag(ROW_ITEM_TAG)
                 .fillMaxWidth()
                 .then(if (selector && enabled) Modifier.clickable(role = Role.DropdownList) { open = true } else Modifier)
                 .heightIn(min = RowMinHeight)
@@ -241,7 +244,6 @@ private fun GroupRow(group: NativeGroup, enabled: Boolean, onSelect: (String) ->
                 color = if (selector && enabled) palette.primary else palette.text2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -281,6 +283,7 @@ private fun RuleSetsSection(sets: List<RuleSetStatus>, enabled: Boolean, onUpdat
                 if (index > 0) RowDivider()
                 Column(
                     modifier = Modifier
+                        .testTag(ROW_ITEM_TAG)
                         .fillMaxWidth()
                         .heightIn(min = RowMinHeight)
                         .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
@@ -317,6 +320,7 @@ private fun RoutingWarningsSection(warnings: List<String>) {
                 val (kind, detail) = texts.routingWarning(warning)
                 Column(
                     modifier = Modifier
+                        .testTag(ROW_ITEM_TAG)
                         .fillMaxWidth()
                         .heightIn(min = RowMinHeight)
                         .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
@@ -391,15 +395,10 @@ private fun CustomDnsSection(saved: DnsText, enabled: Boolean, onSave: (DnsText)
     var hosts by rememberSaveable(saved.hosts) { mutableStateOf(saved.hosts) }
     val changed = servers != saved.servers || rules != saved.rules || hosts != saved.hosts
     Column {
-        Section(stringResource(R.string.dns_custom)) {
-            Column(
-                modifier = Modifier.padding(BrandSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(BrandSpacing.md),
-            ) {
-                LabelledEditor(R.string.dns_servers, R.string.dns_servers_hint, servers, { servers = it }, ServersPlaceholder)
-                LabelledEditor(R.string.dns_rules, R.string.dns_rules_hint, rules, { rules = it }, DnsRulesPlaceholder)
-                LabelledEditor(R.string.dns_hosts, R.string.dns_hosts_hint, hosts, { hosts = it }, HostsPlaceholder)
-            }
+        FormGroup(stringResource(R.string.dns_custom)) {
+            LabelledEditor(R.string.dns_servers, R.string.dns_servers_hint, servers, { servers = it }, ServersPlaceholder)
+            LabelledEditor(R.string.dns_rules, R.string.dns_rules_hint, rules, { rules = it }, DnsRulesPlaceholder)
+            LabelledEditor(R.string.dns_hosts, R.string.dns_hosts_hint, hosts, { hosts = it }, HostsPlaceholder)
             SaveRow(
                 changed,
                 enabled,
@@ -438,9 +437,9 @@ private fun Editor(value: String, onChange: (String) -> Unit, label: String, pla
         value = value,
         onValueChange = onChange,
         minLines = EditorLines,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = BrandType.mono),
         placeholder = {
-            Text(placeholder, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
+            Text(placeholder, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = BrandType.mono))
         },
         label = { Text(label) },
         modifier = modifier.fillMaxWidth(),
@@ -453,9 +452,7 @@ private const val EditorLines = 4
 @Composable
 private fun SaveRow(changed: Boolean, enabled: Boolean, onRevert: () -> Unit, onSave: () -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = BrandSpacing.md, end = BrandSpacing.md, bottom = BrandSpacing.sm),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs, Alignment.End),
     ) {
         TextButton(onClick = onRevert, enabled = changed) { Text(stringResource(R.string.action_revert)) }
@@ -469,6 +466,7 @@ internal fun ChoiceRow(label: String, hint: String, selected: Boolean, enabled: 
     val palette = LocalBrandPalette.current
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = RowMinHeight)
@@ -476,10 +474,12 @@ internal fun ChoiceRow(label: String, hint: String, selected: Boolean, enabled: 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+        OpticalColumn(label, Modifier.weight(1f), spacing = BrandSpacing.xxs) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = palette.text2)
         }
-        if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = palette.primary)
+        if (selected) {
+            Icon(Icons.Filled.Check, contentDescription = null, tint = palette.primary, modifier = Modifier.testTag(ICON_TAG))
+        }
     }
 }

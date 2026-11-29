@@ -39,6 +39,34 @@ final class RuntimeControlTests: XCTestCase {
                 + #"{"to_peer":"10.144.1.1","via":[]}]}"#
         )
         XCTAssertEqual(
+            text(.meshRequestRegion(network: "office", region: "ap", reason: "出差")),
+            #"{"cmd":"mesh_request_region","network":"office","reason":"出差","region":"ap"}"#
+        )
+        XCTAssertEqual(
+            text(.meshRequestRegion(network: "office", region: "ap", reason: nil)),
+            #"{"cmd":"mesh_request_region","network":"office","region":"ap"}"#
+        )
+        XCTAssertEqual(
+            text(.meshWithdrawRegionRequest(network: "office")),
+            #"{"cmd":"mesh_withdraw_region_request","network":"office"}"#
+        )
+        XCTAssertEqual(
+            text(.meshSetRelay(network: "office", enabled: true)),
+            #"{"cmd":"mesh_set_relay","enabled":true,"network":"office"}"#
+        )
+        XCTAssertEqual(
+            text(.meshSetHostMode(network: "office", enabled: false)),
+            #"{"cmd":"mesh_set_host_mode","enabled":false,"network":"office"}"#
+        )
+        XCTAssertEqual(
+            text(.meshAdvertise(network: "office", cidr: "192.168.1.0/24")),
+            #"{"cidr":"192.168.1.0\/24","cmd":"mesh_advertise","network":"office"}"#
+        )
+        XCTAssertEqual(
+            text(.meshWithdraw(network: "office", cidr: "192.168.1.0/24")),
+            #"{"cidr":"192.168.1.0\/24","cmd":"mesh_withdraw","network":"office"}"#
+        )
+        XCTAssertEqual(
             text(.meshSaveNetwork(configJSON: #"{"config_version":1}"#)),
             #"{"cmd":"mesh_save_network","config":{"config_version":1}}"#
         )

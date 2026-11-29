@@ -6,6 +6,11 @@ import Observation
 struct MeshObject {
     let raw: [String: Any]
 
+    /// A list id for a row of the shared answers: a notice's `key`, a member's `id`, a subnet's `cidr`.
+    var id: String {
+        string("key") ?? string("id") ?? string("cidr") ?? ""
+    }
+
     init(_ value: Any?) {
         raw = value as? [String: Any] ?? [:]
     }
@@ -64,6 +69,18 @@ final class MeshModel {
     private(set) var busy = false
     /// The networks saved on this device (`MeshNetworkLibrary`).
     private(set) var saved = MeshNetworkLibrary.load()
+    /// Counts the engine's answers to the capabilities probe (`MeshSupport.availabilityDidChange`): `shown` reads it, so
+    /// the entry is read again once the first answer arrives, which `MeshSupport.available` itself cannot announce.
+    private(set) var availabilityVersion = 0
+
+    init() {
+        // The block holds the model weakly; the observer itself lives as long as the process (a handful of models).
+        NotificationCenter.default.addObserver(
+            forName: MeshSupport.availabilityDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.availabilityVersion += 1 }
+        }
+    }
 
     /// The snapshot the entry and page show: the engine's while it runs; otherwise, with an engine that runs mesh
     /// networks, one made from the saved networks (the joined one, else the first), without members.
@@ -71,6 +88,7 @@ final class MeshModel {
         if let status {
             return status
         }
+        _ = availabilityVersion
         guard MeshSupport.available else {
             return nil
         }
@@ -107,6 +125,12 @@ final class MeshModel {
 
     var notices: [MeshObject] {
         MeshView.notices(status: status).map { MeshObject($0) }
+    }
+
+    /// The region panel's answer (`view.mesh_region`): region and basis, the change request, the suggestion, the
+    /// targets, whether a request can be made or withdrawn, and the backbone. Empty while there is no snapshot.
+    var region: MeshObject {
+        MeshObject(MeshView.region(status: status))
     }
 
     /// Reads the snapshot while the VPN runs, for the proxy or for the mesh alone.
@@ -218,6 +242,59 @@ final class MeshModel {
         await send(.meshSetPolicy(network: id, policy: policy), tunnel: tunnel)
     }
 
+    /// Asks for a move to another region (kernel 0.4); the reason is trimmed and cut at 500 characters. True when the
+    /// engine took it.
+    func requestRegion(_ region: String, reason: String, tunnel: TunnelController) async -> Bool {
+        guard MeshSupport.v04Enabled, let id = network?.string("id") else {
+            return false
+        }
+        await send(.meshRequestRegion(network: id, region: region, reason: MeshRegionRequest.reason(reason)), tunnel: tunnel)
+        return refusal == nil
+    }
+
+    /// Withdraws a pending or refused request (T0, no confirmation). An `unsupported` or `not_found` answer stays in
+    /// `refusal` and is not retried.
+    func withdrawRegionRequest(tunnel: TunnelController) async {
+        guard MeshSupport.v04Enabled, let id = network?.string("id") else {
+            return
+        }
+        await send(.meshWithdrawRegionRequest(network: id), tunnel: tunnel)
+        // `not_found` here is the request, already decided or gone, not the network.
+        if refusal?.code == "not_found" {
+            refusal = RuntimeControl.Refusal(code: "region_request_not_found", detail: refusal?.detail)
+        }
+    }
+
+    /// Relaying for other members on or off (full nodes, kernel 0.4).
+    func setRelay(_ enabled: Bool, tunnel: TunnelController) async {
+        guard MeshSupport.v04Enabled, let id = network?.string("id") else {
+            return
+        }
+        await send(.meshSetRelay(network: id, enabled: enabled), tunnel: tunnel)
+    }
+
+    func setHostMode(_ enabled: Bool, tunnel: TunnelController) async {
+        guard MeshSupport.v04Enabled, let id = network?.string("id") else {
+            return
+        }
+        await send(.meshSetHostMode(network: id, enabled: enabled), tunnel: tunnel)
+    }
+
+    /// Advertises a local subnet to the network (full nodes, kernel 0.4), or stops.
+    func advertise(_ cidr: String, tunnel: TunnelController) async {
+        guard MeshSupport.v04Enabled, let id = network?.string("id") else {
+            return
+        }
+        await send(.meshAdvertise(network: id, cidr: cidr), tunnel: tunnel)
+    }
+
+    func withdraw(_ cidr: String, tunnel: TunnelController) async {
+        guard MeshSupport.v04Enabled, let id = network?.string("id") else {
+            return
+        }
+        await send(.meshWithdraw(network: id, cidr: cidr), tunnel: tunnel)
+    }
+
     /// The custom paths before the last removal, for 撤销 (T0); nil when there is nothing to undo.
     private(set) var removedPaths: [MeshRoutingPath]?
 
@@ -266,6 +343,24 @@ final class MeshModel {
 
 /// The words for the mesh status values (`docs/mesh-ui.md`, 用词 and 状态).
 enum MeshText {
+    /// The name of a region as shown: the kernel sends no display name (`regions[].name` is empty), so the shared
+    /// answers carry the code. The four default regions (docs/mesh-ui.md, 地区) are named in the window's language;
+    /// another code, or a name the snapshot does give, shows as it is.
+    static func region(_ name: String?) -> String {
+        switch name {
+        case "cn":
+            return String(localized: "中国大陆")
+        case "ap":
+            return String(localized: "亚太")
+        case "eu":
+            return String(localized: "欧洲")
+        case "na":
+            return String(localized: "北美")
+        default:
+            return name ?? ""
+        }
+    }
+
     static func state(_ state: String?) -> String {
         switch state {
         case "joined":
@@ -357,9 +452,71 @@ enum MeshText {
             return String(localized: "与本机网络重叠")
         case "refused":
             return String(localized: "已拒绝")
+        case "external_bridge":
+            return String(localized: "外部网络桥接")
         default:
             return nil
         }
+    }
+
+    /// The tag of a subnet kind (`host_group`, `external`, `summary`); a LAN subnet has none.
+    static func subnetKind(_ kind: String?) -> String? {
+        switch kind {
+        case "host_group":
+            return String(localized: "宿主组")
+        case "external":
+            return String(localized: "外部网络")
+        case "summary":
+            return String(localized: "汇总")
+        default:
+            return nil
+        }
+    }
+
+    /// The state of another region's summary row: `ok`, `detour` or `down`.
+    static func regionLinkState(_ state: String?) -> String {
+        switch state {
+        case "detour":
+            return String(localized: "已绕行")
+        case "down":
+            return String(localized: "中断")
+        default:
+            return String(localized: "可达")
+        }
+    }
+
+    /// The state of the backbone (`self.backbone.state`).
+    static func backbone(_ state: String?) -> String {
+        switch state {
+        case "ok":
+            return String(localized: "正常")
+        case "partial":
+            return String(localized: "部分中断")
+        case "down":
+            return String(localized: "中断")
+        default:
+            return String(localized: "不可用")
+        }
+    }
+
+    /// `self.ipForwarding`: `on`, `off` or `not_needed`; nil when the kernel does not say.
+    static func ipForwarding(_ state: String?) -> String? {
+        switch state {
+        case "on":
+            return String(localized: "已开启")
+        case "off":
+            return String(localized: "未开启")
+        case "not_needed":
+            return String(localized: "无需开启")
+        default:
+            return nil
+        }
+    }
+
+    /// A loss ratio (0.012) as a percentage with at most one decimal: 1.2%.
+    static func loss(_ ratio: Double) -> String {
+        let percent = (ratio * 1000).rounded() / 10
+        return "\(percent.formatted(.number.precision(.fractionLength(0 ... 1))))%"
     }
 
     static func pathState(_ state: String?) -> String {
@@ -427,11 +584,36 @@ enum MeshText {
             return String(localized: "操作未完成：参数无效。")
         case "not_found":
             return String(localized: "操作未完成：网络不存在。")
+        case "region_request_not_found":
+            return String(localized: "操作未完成：没有可撤回的申请。")
         case "not_allowed":
             return String(localized: "操作未完成：网络不允许此操作。")
+        case "instance_id_changed":
+            return String(localized: "无法加入：本机实例标识已变更，请重新加入。")
+        case "engine_unavailable":
+            return String(localized: "操作未完成：组网引擎未运行。")
         default:
             return String(localized: "操作未完成。")
         }
+    }
+
+    static func regionPending(_ name: String) -> String {
+        let name = region(name)
+        return String(localized: "已申请变更至\(name)，待管理者批准。")
+    }
+
+    /// 变更地区的申请已被拒绝。, then 原因：… when the administrator gave one.
+    static func regionRejected(reason: String?) -> String {
+        let line = String(localized: "变更地区的申请已被拒绝。")
+        guard let reason else {
+            return line
+        }
+        return line + String(localized: "原因：\(reason)")
+    }
+
+    static func regionSuggestion(_ name: String) -> String {
+        let name = region(name)
+        return String(localized: "至\(name)的延迟持续较低，可申请变更至\(name)。")
     }
 
     /// The text of a `view.mesh_notices` entry (`docs/mesh-ui.md`, 提示).
@@ -449,6 +631,10 @@ enum MeshText {
             }
             return value.intValue
         }
+        // A region, in the notices that name one (detour 0–2, link_down 0).
+        func region(_ index: Int) -> String {
+            MeshText.region(text(index))
+        }
         let id = notice.string("id") ?? ""
         switch id {
         case "mesh.notice.path_fallback":
@@ -463,16 +649,29 @@ enum MeshText {
             return String(localized: "自定义路径已回落：跳数超出上限。\(text(0)) 使用默认路径。")
         case "mesh.notice.detour_loss":
             let loss = number(3) ?? 0
-            return String(localized: "\(text(0))至\(text(1))已改经\(text(2))：直连链路丢包 \(loss)%。")
+            return String(localized: "\(region(0))至\(region(1))已改经\(region(2))：直连链路丢包 \(loss)%。")
         case "mesh.notice.detour_latency":
             if let latency = number(3) {
-                return String(localized: "\(text(0))至\(text(1))已改经\(text(2))：直连链路延迟 \(latency) ms。")
+                return String(localized: "\(region(0))至\(region(1))已改经\(region(2))：直连链路延迟 \(latency) ms。")
             }
-            return String(localized: "\(text(0))至\(text(1))已改经\(text(2))：直连链路延迟过高。")
+            return String(localized: "\(region(0))至\(region(1))已改经\(region(2))：直连链路延迟过高。")
         case "mesh.notice.partial":
             let names = (values.count > 1 ? values[1] as? [String] : nil) ?? []
             let list = names.formatted(.list(type: .and))
             return String(localized: "\(names.count) 台成员不可达：\(list)。")
+        case "mesh.notice.region_rejected":
+            // The reason, when the administrator gave one, follows on its own line (`regionRejected`).
+            return regionRejected(reason: values.count > 1 ? text(1) : nil)
+        case "mesh.notice.region_suggestion":
+            return regionSuggestion(text(0))
+        case "mesh.notice.link_down":
+            let name = region(0)
+            return String(localized: "至\(name)的跨区链路中断：\(name)的成员与子网暂不可达。")
+        case "mesh.notice.host_group_unreachable":
+            if values.count > 1, values[1] is String {
+                return String(localized: "宿主组 \(text(0)) 不可达：网关 \(text(1)) 不可达。")
+            }
+            return String(localized: "宿主组 \(text(0)) 不可达。")
         default:
             // `failure:<code>`, or `failure:<code>:<peer>` for a refused peer.
             let code = notice.string("key").flatMap {
@@ -494,7 +693,32 @@ enum MeshText {
 #if DEBUG
 /// The mesh status of the demo (`-AnixOpsDemo YES`, screenshots): a joined network with members in two regions.
 enum MeshDemo {
-    static let status = #"{"statusVersion":1,"available":true,"network":{"id":"office","name":"office","state":"joined","security":"forward_secrecy","failure":null,"joining":null,"routingPolicy":"latency","dnsSuffix":"mesh.internal","dnsEnabled":true},"self":{"id":"m-self","name":"par-phone","role":"client","address":"10.144.144.5/24","addressManaged":true,"domain":"par-phone.eu.mesh.internal","region":"eu","regionBasis":{"border":"fra-border","latencyMs":12},"regionState":"auto"},"regions":[{"code":"eu","name":"欧洲","local":true},{"code":"ap","name":"亚太","local":false}],"members":[{"id":"m-1","name":"fra-border","role":"border","region":"eu","state":"online","address":"10.144.144.1/24","domain":"fra-border.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"udp","latencyMs":11,"path":["m-1"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[]},{"id":"m-2","name":"ams-gw","role":"gateway","region":"eu","state":"online","address":"10.144.144.2/24","domain":"ams-gw.eu.mesh.internal","addressManaged":true,"connection":"relay","hops":1,"transport":"udp","latencyMs":24,"path":["m-1","m-2"],"pathState":"auto","subnets":["192.168.20.0/24"],"vms":[],"duplicateOf":[]},{"id":"m-3","name":"lon-host","role":"host","region":"eu","state":"online","address":"10.144.144.3/24","domain":"lon-host.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"tcp","latencyMs":9,"path":["m-3"],"pathState":"auto","subnets":[],"vms":[{"name":"build-1","domain":"build-1.eu.mesh.internal","address":"10.144.150.2"},{"name":"db-1","domain":"db-1.eu.mesh.internal","address":"10.144.150.3"}],"duplicateOf":[]},{"id":"m-4","name":"tyo-border","role":"border","region":"ap","state":"online","address":"10.144.146.1/24","domain":"tyo-border.ap.mesh.internal","addressManaged":true,"connection":"cross_region","hops":1,"transport":"udp","latencyMs":228,"path":["m-1","m-4"],"pathState":"auto","subnets":["192.168.30.0/24"],"vms":[],"duplicateOf":[]}],"subnets":[{"cidr":"192.168.20.0/24","region":"eu","advertisers":[{"member":"m-2","inUse":true}],"latencyMs":26,"path":["m-1","m-2"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"192.168.30.0/24","region":"ap","advertisers":[{"member":"m-4","inUse":true}],"latencyMs":231,"path":["m-1","m-4"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"}],"links":[{"from":"eu","to":"ap","via":null,"borders":["m-1","m-4"],"latencyMs":214,"loss":0.0,"state":"ok","reason":null}],"refusedAdvertisements":0}"#
+    private static let base = #"{"statusVersion":1,"available":true,"network":{"id":"office","name":"office","state":"joined","security":"forward_secrecy","failure":null,"joining":null,"routingPolicy":"latency","dnsSuffix":"mesh.internal","dnsEnabled":true},"self":{"id":"m-self","name":"par-phone","role":"client","address":"10.144.144.5/24","addressManaged":true,"domain":"par-phone.eu.mesh.internal","region":"eu","regionBasis":{"border":"fra-border","latencyMs":12},"regionState":"auto","regionSuggestion":{"region":"ap","currentMedianMs":120,"suggestedMedianMs":80},"relay":true,"hostMode":false,"listen":[{"transport":"tcp","port":11010},{"transport":"udp","port":11010}],"advertised":["192.168.50.0/24"],"suggestedSubnets":[{"cidr":"10.8.0.0/24","interface":"en0","public":false},{"cidr":"203.0.113.0/24","interface":"en1","public":true}],"ipForwarding":"on"},"regions":[{"code":"eu","name":"","local":true},{"code":"ap","name":"","local":false,"reachable":true},{"code":"cn","name":"","local":false,"reachable":false}],"members":[{"id":"m-1","name":"fra-border","role":"border","region":"eu","state":"online","address":"10.144.144.1/24","domain":"fra-border.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"udp","latencyMs":11,"path":["m-1"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[]},{"id":"m-2","name":"ams-gw","role":"gateway","region":"eu","state":"online","address":"10.144.144.2/24","domain":"ams-gw.eu.mesh.internal","addressManaged":true,"connection":"relay","hops":1,"transport":"udp","latencyMs":24,"path":["m-1","m-2"],"pathState":"auto","subnets":["192.168.20.0/24"],"vms":[],"duplicateOf":[]},{"id":"m-3","name":"lon-host","role":"host","region":"eu","state":"online","address":"10.144.144.3/24","domain":"lon-host.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"tcp","latencyMs":9,"path":["m-3"],"pathState":"auto","subnets":[],"vms":[{"name":"build-1","cidr":"10.127.3.0/24","domain":"build-1.eu.mesh.internal","address":"10.127.3.2"},{"name":"db-1","cidr":"10.127.3.0/24","domain":"db-1.eu.mesh.internal","address":"10.127.3.3"}],"duplicateOf":[]},{"id":"m-5","name":"pve-home","role":"host","region":"eu","state":"online","address":"10.144.144.6/24","domain":"pve-home.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"udp","latencyMs":15,"path":["m-5"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[],"bridgesExternal":true}],"subnets":[{"cidr":"192.168.20.0/24","region":"eu","advertisers":[{"member":"m-2","inUse":true}],"latencyMs":26,"path":["m-1","m-2"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.127.3.0/24","region":"eu","kind":"host_group","hostGroup":{"gateway":"dev-7f2a","backupGateway":"dev-91c4"},"advertisers":[{"member":"m-3","inUse":true}],"latencyMs":9,"path":["m-3"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"100.101.2.3/32","region":"eu","kind":"external","name":"nas","bridge":"dev-3b10","advertisers":[{"member":"m-5","inUse":true}],"latencyMs":15,"path":["m-5"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.151.0.0/16","region":"ap","kind":"summary","advertisers":[{"member":"m-1","inUse":true}],"latencyMs":231,"path":["m-1"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.152.0.0/16","region":"cn","kind":"summary","advertisers":[{"member":"m-1","inUse":true}],"latencyMs":null,"path":[],"state":"unreachable","overlaps":[],"localOverlap":false,"route":"mesh"}],"links":[],"refusedAdvertisements":0}"#
+
+    /// The snapshot, or with `-AnixOpsMeshVariant pending` / `rejected` the one with a region change request made, or
+    /// refused with the administrator's reason (screenshots of the region row and the request panel).
+    static var status: String {
+        guard let variant = UserDefaults.standard.string(forKey: "AnixOpsMeshVariant"),
+              ["pending", "rejected"].contains(variant),
+              var object = try? JSONSerialization.jsonObject(with: Data(base.utf8)) as? [String: Any],
+              var own = object["self"] as? [String: Any]
+        else {
+            return base
+        }
+        own.removeValue(forKey: "regionSuggestion")
+        var request: [String: Any] = ["id": "req-1", "region": "ap", "state": variant]
+        if variant == "pending" {
+            own["regionState"] = "pending"
+        } else {
+            request["rejectReason"] = String(localized: "亚太暂不接收新成员。")
+        }
+        own["regionRequest"] = request
+        object["self"] = own
+        guard let data = try? JSONSerialization.data(withJSONObject: object), let text = String(data: data, encoding: .utf8) else {
+            return base
+        }
+        return text
+    }
 }
 #endif
 
@@ -502,8 +726,14 @@ extension MeshSupport {
     /// Whether the page shows the kernel 0.4 parts: the release gate (`v04Enabled`), or the made-up demo snapshot of
     /// the screenshots (`-AnixOpsDemo YES`), which has no engine behind it and sends no 0.4 command.
     @MainActor static var showsV04: Bool {
+        // The demo flag exists only in debug builds (`TunnelController.isDemo` is `#if DEBUG`), like the other demo
+        // checks; a release archive sees the release gate alone.
+        #if DEBUG
         // `||` takes its right side as a nonisolated autoclosure, so read the main-actor flag first.
         let demo = TunnelController.isDemo
         return v04Enabled || demo
+        #else
+        return v04Enabled
+        #endif
     }
 }
