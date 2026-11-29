@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 /// A column after the member's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
