@@ -1118,7 +1118,8 @@ struct MeshMemberDetail: View {
     }
 
     private func regionName(_ code: String, status: MeshObject) -> String {
-        status.objects("regions").first { $0.string("code") == code }?.string("name") ?? code
+        let name = status.objects("regions").first { $0.string("code") == code }?.string("name")
+        return MeshText.region(name?.isEmpty == false ? name : code)
     }
 }
 
@@ -1170,8 +1171,8 @@ struct MeshSubnetRow: View {
                 .foregroundStyle(brand.text2)
                 .lineLimit(2)
                 .padding(.leading, 14)
-            if let backup = row.object("hostGroup")?.object("backup")?.string("name") {
-                Text(verbatim: "\(String(localized: "备用网关")) \(backup)")
+            if row.object("hostGroup")?.bool("hasBackup") == true {
+                Text("已配置备用网关")
                     .font(.caption)
                     .foregroundStyle(brand.text2)
                     .padding(.leading, 14)
@@ -1263,7 +1264,7 @@ struct MeshSubnetRow: View {
             }
         }
         if let region = row.string("regionName") {
-            parts.append(region)
+            parts.append(MeshText.region(region))
         }
         let path = row.strings("path")
         if !path.isEmpty {
@@ -1285,7 +1286,7 @@ struct MeshLinkRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 MeshStateDot(state: link.string("state") == "down" ? "unreachable" : (link.string("state") == "detour" ? "partial" : "online"))
-                Text("\(link.string("fromName") ?? "") – \(link.string("toName") ?? "")")
+                Text("\(MeshText.region(link.string("fromName"))) – \(MeshText.region(link.string("toName")))")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(brand.text)
                 Spacer(minLength: 4)
@@ -1304,7 +1305,7 @@ struct MeshLinkRow: View {
         var parts: [String] = []
         switch link.string("state") {
         case "detour":
-            parts.append(String(localized: "已自动切换，经\(link.string("viaName") ?? "")"))
+            parts.append(String(localized: "已自动切换，经\(MeshText.region(link.string("viaName")))"))
         case "down":
             parts.append(String(localized: "中断"))
         default:

@@ -254,6 +254,10 @@ final class MeshModel {
             return
         }
         await send(.meshWithdrawRegionRequest(network: id), tunnel: tunnel)
+        // `not_found` here is the request, already decided or gone, not the network.
+        if refusal?.code == "not_found" {
+            refusal = RuntimeControl.Refusal(code: "region_request_not_found", detail: refusal?.detail)
+        }
     }
 
     /// Relaying for other members on or off (full nodes, kernel 0.4).
@@ -334,6 +338,24 @@ final class MeshModel {
 
 /// The words for the mesh status values (`docs/mesh-ui.md`, 用词 and 状态).
 enum MeshText {
+    /// The name of a region as shown: the kernel sends no display name (`regions[].name` is empty), so the shared
+    /// answers carry the code. The four default regions (docs/mesh-ui.md, 地区) are named in the window's language;
+    /// another code, or a name the snapshot does give, shows as it is.
+    static func region(_ name: String?) -> String {
+        switch name {
+        case "cn":
+            return String(localized: "中国大陆")
+        case "ap":
+            return String(localized: "亚太")
+        case "eu":
+            return String(localized: "欧洲")
+        case "na":
+            return String(localized: "北美")
+        default:
+            return name ?? ""
+        }
+    }
+
     static func state(_ state: String?) -> String {
         switch state {
         case "joined":
@@ -557,6 +579,8 @@ enum MeshText {
             return String(localized: "操作未完成：参数无效。")
         case "not_found":
             return String(localized: "操作未完成：网络不存在。")
+        case "region_request_not_found":
+            return String(localized: "操作未完成：没有可撤回的申请。")
         case "not_allowed":
             return String(localized: "操作未完成：网络不允许此操作。")
         case "instance_id_changed":
@@ -569,7 +593,8 @@ enum MeshText {
     }
 
     static func regionPending(_ name: String) -> String {
-        String(localized: "已申请变更至\(name)，待管理者批准。")
+        let name = region(name)
+        return String(localized: "已申请变更至\(name)，待管理者批准。")
     }
 
     /// 变更地区的申请已被拒绝。, then 原因：… when the administrator gave one.
@@ -582,7 +607,8 @@ enum MeshText {
     }
 
     static func regionSuggestion(_ name: String) -> String {
-        String(localized: "至\(name)的延迟持续较低，可申请变更至\(name)。")
+        let name = region(name)
+        return String(localized: "至\(name)的延迟持续较低，可申请变更至\(name)。")
     }
 
     /// The text of a `view.mesh_notices` entry (`docs/mesh-ui.md`, 提示).
@@ -600,6 +626,10 @@ enum MeshText {
             }
             return value.intValue
         }
+        // A region, in the notices that name one (detour 0–2, link_down 0).
+        func region(_ index: Int) -> String {
+            MeshText.region(text(index))
+        }
         let id = notice.string("id") ?? ""
         switch id {
         case "mesh.notice.path_fallback":
@@ -614,12 +644,12 @@ enum MeshText {
             return String(localized: "自定义路径已回落：跳数超出上限。\(text(0)) 使用默认路径。")
         case "mesh.notice.detour_loss":
             let loss = number(3) ?? 0
-            return String(localized: "\(text(0))至\(text(1))已改经\(text(2))：直连链路丢包 \(loss)%。")
+            return String(localized: "\(region(0))至\(region(1))已改经\(region(2))：直连链路丢包 \(loss)%。")
         case "mesh.notice.detour_latency":
             if let latency = number(3) {
-                return String(localized: "\(text(0))至\(text(1))已改经\(text(2))：直连链路延迟 \(latency) ms。")
+                return String(localized: "\(region(0))至\(region(1))已改经\(region(2))：直连链路延迟 \(latency) ms。")
             }
-            return String(localized: "\(text(0))至\(text(1))已改经\(text(2))：直连链路延迟过高。")
+            return String(localized: "\(region(0))至\(region(1))已改经\(region(2))：直连链路延迟过高。")
         case "mesh.notice.partial":
             let names = (values.count > 1 ? values[1] as? [String] : nil) ?? []
             let list = names.formatted(.list(type: .and))
@@ -630,7 +660,8 @@ enum MeshText {
         case "mesh.notice.region_suggestion":
             return regionSuggestion(text(0))
         case "mesh.notice.link_down":
-            return String(localized: "至\(text(0))的跨区链路中断：\(text(0))的成员与子网暂不可达。")
+            let name = region(0)
+            return String(localized: "至\(name)的跨区链路中断：\(name)的成员与子网暂不可达。")
         case "mesh.notice.host_group_unreachable":
             if values.count > 1, values[1] is String {
                 return String(localized: "宿主组 \(text(0)) 不可达：网关 \(text(1)) 不可达。")
@@ -657,7 +688,7 @@ enum MeshText {
 #if DEBUG
 /// The mesh status of the demo (`-AnixOpsDemo YES`, screenshots): a joined network with members in two regions.
 enum MeshDemo {
-    private static let base = #"{"statusVersion":1,"available":true,"network":{"id":"office","name":"office","state":"joined","security":"forward_secrecy","failure":null,"joining":null,"routingPolicy":"latency","dnsSuffix":"mesh.internal","dnsEnabled":true},"self":{"id":"m-self","name":"par-phone","role":"client","address":"10.144.144.5/24","addressManaged":true,"domain":"par-phone.eu.mesh.internal","region":"eu","regionBasis":{"border":"fra-border","latencyMs":12},"regionState":"auto","regionSuggestion":{"region":"ap","currentMedianMs":120,"suggestedMedianMs":80},"backbone":{"state":"partial","linksUp":3,"linksTotal":4,"failure":null},"relay":true,"hostMode":false,"listen":[{"transport":"tcp","port":11010},{"transport":"udp","port":11010}],"advertised":["192.168.50.0/24"],"suggestedSubnets":[{"cidr":"10.8.0.0/24","interface":"en0","public":false},{"cidr":"203.0.113.0/24","interface":"en1","public":true}],"ipForwarding":"on"},"regions":[{"code":"eu","name":"欧洲","local":true},{"code":"ap","name":"亚太","local":false,"reachable":true},{"code":"cn","name":"中国大陆","local":false,"reachable":false}],"members":[{"id":"m-1","name":"fra-border","role":"border","region":"eu","state":"online","address":"10.144.144.1/24","domain":"fra-border.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"udp","latencyMs":11,"path":["m-1"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[]},{"id":"m-2","name":"ams-gw","role":"gateway","region":"eu","state":"online","address":"10.144.144.2/24","domain":"ams-gw.eu.mesh.internal","addressManaged":true,"connection":"relay","hops":1,"transport":"udp","latencyMs":24,"path":["m-1","m-2"],"pathState":"auto","subnets":["192.168.20.0/24"],"vms":[],"duplicateOf":[]},{"id":"m-3","name":"lon-host","role":"host","region":"eu","state":"online","address":"10.144.144.3/24","domain":"lon-host.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"tcp","latencyMs":9,"path":["m-3"],"pathState":"auto","subnets":[],"vms":[{"name":"build-1","cidr":"10.127.3.0/24","domain":"build-1.eu.mesh.internal","address":"10.127.3.2"},{"name":"db-1","cidr":"10.127.3.0/24","domain":"db-1.eu.mesh.internal","address":"10.127.3.3"}],"duplicateOf":[]},{"id":"m-4","name":"tyo-border","role":"border","region":"ap","state":"online","address":"10.144.146.1/24","domain":"tyo-border.ap.mesh.internal","addressManaged":true,"connection":"cross_region","hops":1,"transport":"udp","latencyMs":228,"path":["m-1","m-4"],"pathState":"auto","subnets":["192.168.30.0/24"],"vms":[],"duplicateOf":[]},{"id":"m-5","name":"pve-home","role":"host","region":"eu","state":"online","address":"10.144.144.6/24","domain":"pve-home.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"udp","latencyMs":15,"path":["m-5"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[],"bridgesExternal":true}],"subnets":[{"cidr":"192.168.20.0/24","region":"eu","advertisers":[{"member":"m-2","inUse":true}],"latencyMs":26,"path":["m-1","m-2"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"192.168.30.0/24","region":"ap","advertisers":[{"member":"m-4","inUse":true}],"latencyMs":231,"path":["m-1","m-4"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.127.3.0/24","region":"eu","kind":"host_group","hostGroup":{"gateway":"m-3","backupGateway":"m-2"},"advertisers":[{"member":"m-3","inUse":true}],"latencyMs":9,"path":["m-3"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"100.101.2.3/32","region":"eu","kind":"external","name":"nas","bridge":"m-5","advertisers":[{"member":"m-5","inUse":true}],"latencyMs":15,"path":["m-5"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.151.0.0/16","region":"ap","kind":"summary","advertisers":[{"member":"m-1","inUse":true}],"latencyMs":231,"path":["m-1","m-4"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.152.0.0/16","region":"cn","kind":"summary","advertisers":[{"member":"m-1","inUse":true}],"latencyMs":null,"path":[],"state":"unreachable","overlaps":[],"localOverlap":false,"route":"mesh"}],"links":[{"from":"eu","to":"ap","via":null,"borders":["m-1","m-4"],"latencyMs":214,"loss":0.012,"state":"ok","reason":null,"localBorder":"m-1"},{"from":"eu","to":"cn","via":null,"borders":["m-1"],"latencyMs":null,"loss":null,"state":"down","reason":null,"localBorder":"m-1"}],"refusedAdvertisements":0}"#
+    private static let base = #"{"statusVersion":1,"available":true,"network":{"id":"office","name":"office","state":"joined","security":"forward_secrecy","failure":null,"joining":null,"routingPolicy":"latency","dnsSuffix":"mesh.internal","dnsEnabled":true},"self":{"id":"m-self","name":"par-phone","role":"client","address":"10.144.144.5/24","addressManaged":true,"domain":"par-phone.eu.mesh.internal","region":"eu","regionBasis":{"border":"fra-border","latencyMs":12},"regionState":"auto","regionSuggestion":{"region":"ap","currentMedianMs":120,"suggestedMedianMs":80},"relay":true,"hostMode":false,"listen":[{"transport":"tcp","port":11010},{"transport":"udp","port":11010}],"advertised":["192.168.50.0/24"],"suggestedSubnets":[{"cidr":"10.8.0.0/24","interface":"en0","public":false},{"cidr":"203.0.113.0/24","interface":"en1","public":true}],"ipForwarding":"on"},"regions":[{"code":"eu","name":"","local":true},{"code":"ap","name":"","local":false,"reachable":true},{"code":"cn","name":"","local":false,"reachable":false}],"members":[{"id":"m-1","name":"fra-border","role":"border","region":"eu","state":"online","address":"10.144.144.1/24","domain":"fra-border.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"udp","latencyMs":11,"path":["m-1"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[]},{"id":"m-2","name":"ams-gw","role":"gateway","region":"eu","state":"online","address":"10.144.144.2/24","domain":"ams-gw.eu.mesh.internal","addressManaged":true,"connection":"relay","hops":1,"transport":"udp","latencyMs":24,"path":["m-1","m-2"],"pathState":"auto","subnets":["192.168.20.0/24"],"vms":[],"duplicateOf":[]},{"id":"m-3","name":"lon-host","role":"host","region":"eu","state":"online","address":"10.144.144.3/24","domain":"lon-host.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"tcp","latencyMs":9,"path":["m-3"],"pathState":"auto","subnets":[],"vms":[{"name":"build-1","cidr":"10.127.3.0/24","domain":"build-1.eu.mesh.internal","address":"10.127.3.2"},{"name":"db-1","cidr":"10.127.3.0/24","domain":"db-1.eu.mesh.internal","address":"10.127.3.3"}],"duplicateOf":[]},{"id":"m-5","name":"pve-home","role":"host","region":"eu","state":"online","address":"10.144.144.6/24","domain":"pve-home.eu.mesh.internal","addressManaged":true,"connection":"direct","hops":0,"transport":"udp","latencyMs":15,"path":["m-5"],"pathState":"auto","subnets":[],"vms":[],"duplicateOf":[],"bridgesExternal":true}],"subnets":[{"cidr":"192.168.20.0/24","region":"eu","advertisers":[{"member":"m-2","inUse":true}],"latencyMs":26,"path":["m-1","m-2"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.127.3.0/24","region":"eu","kind":"host_group","hostGroup":{"gateway":"dev-7f2a","backupGateway":"dev-91c4"},"advertisers":[{"member":"m-3","inUse":true}],"latencyMs":9,"path":["m-3"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"100.101.2.3/32","region":"eu","kind":"external","name":"nas","bridge":"dev-3b10","advertisers":[{"member":"m-5","inUse":true}],"latencyMs":15,"path":["m-5"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.151.0.0/16","region":"ap","kind":"summary","advertisers":[{"member":"m-1","inUse":true}],"latencyMs":231,"path":["m-1"],"state":"ok","overlaps":[],"localOverlap":false,"route":"mesh"},{"cidr":"10.152.0.0/16","region":"cn","kind":"summary","advertisers":[{"member":"m-1","inUse":true}],"latencyMs":null,"path":[],"state":"unreachable","overlaps":[],"localOverlap":false,"route":"mesh"}],"links":[],"refusedAdvertisements":0}"#
 
     /// The snapshot, or with `-AnixOpsMeshVariant pending` / `rejected` the one with a region change request made, or
     /// refused with the administrator's reason (screenshots of the region row and the request panel).

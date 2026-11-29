@@ -12,7 +12,8 @@ extension MeshModel {
             return ""
         }
         let regions = MeshObject(status).objects("regions")
-        return regions.first { $0.string("code") == code }?.string("name") ?? code
+        let name = regions.first { $0.string("code") == code }?.string("name")
+        return MeshText.region(name?.isEmpty == false ? name : code)
     }
 
     /// The 地区 value: the region, and why this one (到 fra-border 延迟最低), 待批准 or 已固定.
@@ -140,7 +141,7 @@ struct MeshRegionSheet: View {
                             chosen = code
                         } label: {
                             HStack(spacing: 8) {
-                                Text(target.string("name") ?? code)
+                                Text(MeshText.region(target.string("name") ?? code))
                                     .foregroundStyle(brand.text)
                                 Spacer(minLength: 8)
                                 if let latency = target.int("latencyMs") {
@@ -259,7 +260,7 @@ struct MeshRegionSummaryRow: View {
                         .foregroundStyle(brand.text)
                         .lineLimit(1)
                     MeshTag(text: MeshText.regionLinkState(state), foreground: foreground(state), background: background(state))
-                    if state == "detour", let via = summary.string("viaName") {
+                    if state == "detour", let via = summary.string("viaName").map(MeshText.region) {
                         Text("经\(via)")
                             .font(.caption)
                             .foregroundStyle(brand.text2)
