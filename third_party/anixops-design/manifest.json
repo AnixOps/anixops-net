@@ -3,6 +3,7 @@
   "repository": "https://github.com/AnixOps/anixops-design",
   "version": "1.2.0",
   "ref": "c345b8ee0f35d1ffd09ddd529688756d40dbe8c1",
+  "rules_ref": "da0c0299b90bb4cb8bc55fd13c877d084eb956b8",
   "files": [
     {
       "path": "LICENSE",
@@ -51,6 +52,12 @@
       "source": "brand/assets/products/net/icon.ico",
       "bytes": 12937,
       "sha256": "1b499d3d7e78a6f6664b8497a6a38e3f1da22d9a952fb92f0b589cc3da7454b8"
+    },
+    {
+      "path": "guidelines/rules.json",
+      "source": "guidelines/rules.json",
+      "bytes": 48864,
+      "sha256": "da5bb7095ca8a3d171cd24dd4fb8476d80c268b0fcd13120d8678f40946afe17"
     },
     {
       "path": "tokens.json",

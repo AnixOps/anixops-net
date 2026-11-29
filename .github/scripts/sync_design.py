@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Vendor AnixOps Design (github.com/AnixOps/anixops-design) into the client, and check the vendored copy.
 
-    python3 .github/scripts/sync_design.py --source ../anixops-design --ref <tag-or-commit>
+    python3 .github/scripts/sync_design.py --source ../anixops-design --ref <tag-or-commit> [--rules-ref <commit>]
     python3 .github/scripts/sync_design.py --check      # offline, for CI
 
 --source is a git checkout of the design repository; files are read from --ref with `git show`, so the working
@@ -26,12 +26,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DESIGN_DIR = ROOT / "third_party/anixops-design"
 REPOSITORY = "AnixOps/anixops-design"
+RULES = "guidelines/rules.json"
 
 # Vendored path (relative to DESIGN_DIR) -> path in the design repository.
 FILES = {
     "LICENSE": "LICENSE",
     "LICENSE-BRAND.md": "LICENSE-BRAND.md",
     "tokens.json": "tokens/tokens.json",
+    # The stable-id rule ledger (198 rules): docs/ui-rules.json must cover every id (.github/scripts/ui_rules.py).
+    RULES: "guidelines/rules.json",
     # The AnixOps Net product icon (brand.md 2.6): the app icon on every platform.
     "brand/products/net/icon-256.png": "brand/assets/products/net/icon-256.png",
     "brand/products/net/icon-512.png": "brand/assets/products/net/icon-512.png",
@@ -83,7 +86,7 @@ CI (`sync_design.py --check`) verifies them against `manifest.json`.
 
 Licences:
 
-- `tokens.json`: MIT, see `LICENSE`.
+- `tokens.json` and `guidelines/rules.json`: MIT, see `LICENSE`.
 - `brand/` (the AnixOps app icons) and the name
   "AnixOps": **not** MIT. All rights reserved; use is limited to official
   AnixOps products, see `LICENSE-BRAND.md` and `/TRADEMARKS.md`. Forks and
@@ -92,28 +95,37 @@ Licences:
 """
 
 
-def manifest(version: str, ref: str, files: dict[str, bytes]) -> str:
+def manifest(version: str, ref: str, files: dict[str, bytes], rules_ref: str) -> str:
     entries = [
         {"path": path, "source": FILES[path], "bytes": len(data), "sha256": sha256(data)}
         for path, data in sorted(files.items())
     ]
     body = {"name": "AnixOps Design", "repository": f"https://github.com/{REPOSITORY}", "version": version,
-            "ref": ref, "files": entries}
+            "ref": ref, "rules_ref": rules_ref, "files": entries}
     return json.dumps(body, indent=2) + "\n"
 
 
-def sync(source: Path, ref: str) -> None:
-    files: dict[str, bytes] = {}
-    for vendored, upstream in FILES.items():
-        try:
-            files[vendored] = subprocess.run(
-                ["git", "-C", str(source), "show", f"{ref}:{upstream}"], check=True, capture_output=True
-            ).stdout
-        except subprocess.CalledProcessError as error:
-            fail(f"cannot read {upstream} at {ref}: {error.stderr.decode().strip()}")
+def pin(source: Path, ref: str) -> str:
     commit = subprocess.run(["git", "-C", str(source), "rev-parse", f"{ref}^{{commit}}"], check=True,
                             capture_output=True, text=True).stdout.strip()
-    pinned = ref if ref.startswith("v") else commit
+    return ref if ref.startswith("v") else commit
+
+
+def sync(source: Path, ref: str, rules_ref: str | None) -> None:
+    # The rule ledger can be newer than the tokens: a newer tokens.json changes the generated colours of every
+    # client, so --rules-ref moves only guidelines/rules.json.
+    rules_ref = rules_ref or ref
+    files: dict[str, bytes] = {}
+    for vendored, upstream in FILES.items():
+        at = rules_ref if vendored == RULES else ref
+        try:
+            files[vendored] = subprocess.run(
+                ["git", "-C", str(source), "show", f"{at}:{upstream}"], check=True, capture_output=True
+            ).stdout
+        except subprocess.CalledProcessError as error:
+            fail(f"cannot read {upstream} at {at}: {error.stderr.decode().strip()}")
+    pinned = pin(source, ref)
+    pinned_rules = pin(source, rules_ref)
     version = version_of(files["tokens.json"])
     if DESIGN_DIR.exists():
         shutil.rmtree(DESIGN_DIR)
@@ -123,7 +135,7 @@ def sync(source: Path, ref: str) -> None:
         target.write_bytes(data)
     (DESIGN_DIR / "VERSION").write_text(version + "\n", encoding="utf-8")
     (DESIGN_DIR / "NOTICE.md").write_text(notice(version, pinned), encoding="utf-8")
-    (DESIGN_DIR / "manifest.json").write_text(manifest(version, pinned, files), encoding="utf-8")
+    (DESIGN_DIR / "manifest.json").write_text(manifest(version, pinned, files, pinned_rules), encoding="utf-8")
     print(f"vendored AnixOps Design {version} ({pinned}) into {DESIGN_DIR.relative_to(ROOT)}")
 
 
@@ -182,7 +194,8 @@ def check() -> None:
             problems.append("VERSION differs from manifest.json")
         if (DESIGN_DIR / "NOTICE.md").read_text(encoding="utf-8") != notice(version, recorded["ref"]):
             problems.append("NOTICE.md differs from what the sync writes")
-        if manifest_path.read_text(encoding="utf-8") != manifest(version, recorded["ref"], files):
+        if manifest_path.read_text(encoding="utf-8") != manifest(version, recorded["ref"], files,
+                                                                 recorded.get("rules_ref", recorded["ref"])):
             problems.append("manifest.json is not in the sync's format")
         for target, vendored in ICONS.items():
             if (ROOT / target).read_bytes() != files[vendored]:
@@ -197,13 +210,14 @@ def main() -> None:
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--source", type=Path)
     parser.add_argument("--ref")
+    parser.add_argument("--rules-ref", help="ref for guidelines/rules.json when it is newer than --ref")
     parser.add_argument("--icons", action="store_true", help="also copy the product icons from the vendored set")
     args = parser.parse_args()
     if args.check:
         check()
         return
     if args.source and args.ref:
-        sync(args.source, args.ref)
+        sync(args.source, args.ref, args.rules_ref)
     elif not args.icons:
         parser.error("--source and --ref, --icons or --check is required")
     if args.icons:

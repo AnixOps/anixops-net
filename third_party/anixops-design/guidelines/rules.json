@@ -1,0 +1,1193 @@
+{
+  "version": "1.2.0",
+  "rules": [
+    {
+      "id": "actions:A1",
+      "file": "guidelines/actions.md",
+      "section": "1. Emphasis levels",
+      "text": "A view (a page, a dialog, a card) has at most one E1."
+    },
+    {
+      "id": "actions:A2",
+      "file": "guidelines/actions.md",
+      "section": "1. Emphasis levels",
+      "text": "Buttons in one group differ by at most one level, and at most one of them is the strongest."
+    },
+    {
+      "id": "actions:A3",
+      "file": "guidelines/actions.md",
+      "section": "1. Emphasis levels",
+      "text": "An icon-only button is always E3."
+    },
+    {
+      "id": "actions:A4",
+      "file": "guidelines/actions.md",
+      "section": "1. Emphasis levels",
+      "text": "Navigation (\"全部 ›\", \"连接记录 ›\") is not an action."
+    },
+    {
+      "id": "actions:A5",
+      "file": "guidelines/actions.md",
+      "section": "1. Emphasis levels",
+      "text": "A toggle that takes effect immediately is a switch, not a button."
+    },
+    {
+      "id": "actions:A6",
+      "file": "guidelines/actions.md",
+      "section": "1. Emphasis levels",
+      "text": "There are four looks and no others."
+    },
+    {
+      "id": "actions:A7",
+      "file": "guidelines/actions.md",
+      "section": "1. Emphasis levels",
+      "text": "One action has one level, one label and one icon wherever it appears in a product and across products."
+    },
+    {
+      "id": "actions:A8",
+      "file": "guidelines/actions.md",
+      "section": "1. Emphasis levels",
+      "text": "Size does not add a level."
+    },
+    {
+      "id": "actions:A9",
+      "file": "guidelines/actions.md",
+      "section": "1. Emphasis levels",
+      "text": "Every icon-only button has a tooltip on pointer platforms and an accessibility label everywhere, using the same words as the labelled form of that action."
+    },
+    {
+      "id": "actions:C1",
+      "file": "guidelines/actions.md",
+      "section": "7. Dialogs, sheets and forms",
+      "text": "A dialog, sheet or form footer holds only its own actions: one E1 (or one filled red button for a confirmation), cancel as E2 or E3, and at most one further E3 on the leading edge (\"了解更多\")."
+    },
+    {
+      "id": "actions:C2",
+      "file": "guidelines/actions.md",
+      "section": "7. Dialogs, sheets and forms",
+      "text": "Use the lightest container that works: inline edit for one field, a popover or menu for a choice, a side sheet for details and editing beside a list, a dialog only when the user must decide before going on."
+    },
+    {
+      "id": "actions:C3",
+      "file": "guidelines/actions.md",
+      "section": "7. Dialogs, sheets and forms",
+      "text": "Settings that are safe to apply take effect at once, with switches and pickers and no save button."
+    },
+    {
+      "id": "actions:C4",
+      "file": "guidelines/actions.md",
+      "section": "7. Dialogs, sheets and forms",
+      "text": "Leaving a dirty form asks once: \"放弃更改？"
+    },
+    {
+      "id": "actions:C5",
+      "file": "guidelines/actions.md",
+      "section": "7. Dialogs, sheets and forms",
+      "text": "The title of a dialog is the question or the task (\"删除订阅 Example？"
+    },
+    {
+      "id": "actions:C6",
+      "file": "guidelines/actions.md",
+      "section": "7. Dialogs, sheets and forms",
+      "text": "Enter triggers the E1 of a dialog or form unless it is destructive (D6); Esc cancels."
+    },
+    {
+      "id": "actions:C7",
+      "file": "guidelines/actions.md",
+      "section": "7. Dialogs, sheets and forms",
+      "text": "A wizard shows \"上一步 / Back\" (E2 or E3) and \"下一步 / Next\" (E1) in fixed places; the last step renames Next to the verb that finishes the task (\"导入\", \"创建\")."
+    },
+    {
+      "id": "actions:D1",
+      "file": "guidelines/actions.md",
+      "section": "4. Destructive and irreversible actions",
+      "text": "A destructive action is never the strongest control in a group and never sits directly beside the primary action."
+    },
+    {
+      "id": "actions:D10",
+      "file": "guidelines/actions.md",
+      "section": "4. Destructive and irreversible actions",
+      "text": "Red is reserved."
+    },
+    {
+      "id": "actions:D2",
+      "file": "guidelines/actions.md",
+      "section": "4. Destructive and irreversible actions",
+      "text": "It asks for confirmation that names the thing: \"删除订阅 Example？"
+    },
+    {
+      "id": "actions:D3",
+      "file": "guidelines/actions.md",
+      "section": "4. Destructive and irreversible actions",
+      "text": "Actions that change the system (install a driver, a service, a root certificate, change system proxy settings) say so before they run and state what will be changed."
+    },
+    {
+      "id": "actions:D4",
+      "file": "guidelines/actions.md",
+      "section": "4. Destructive and irreversible actions",
+      "text": "Where it is cheap, prefer undo over confirmation (remove a rule, close a connection)."
+    },
+    {
+      "id": "actions:D5",
+      "file": "guidelines/actions.md",
+      "section": "4. Destructive and irreversible actions",
+      "text": "The confirmation matches the damage."
+    },
+    {
+      "id": "actions:D6",
+      "file": "guidelines/actions.md",
+      "section": "4. Destructive and irreversible actions",
+      "text": "In a destructive confirmation, cancel is always present, is the default for Enter and has the initial focus; Esc cancels."
+    },
+    {
+      "id": "actions:D7",
+      "file": "guidelines/actions.md",
+      "section": "4. Destructive and irreversible actions",
+      "text": "A bulk destructive action states the count in the title (\"删除 12 个 节点？"
+    },
+    {
+      "id": "actions:D8",
+      "file": "guidelines/actions.md",
+      "section": "4. Destructive and irreversible actions",
+      "text": "After a destructive action, a toast confirms what was done by name."
+    },
+    {
+      "id": "actions:D9",
+      "file": "guidelines/actions.md",
+      "section": "4. Destructive and irreversible actions",
+      "text": "A destructive action is never triggered by a single keystroke, a hover, or a gesture alone without T0 undo or a confirmation."
+    },
+    {
+      "id": "actions:F1",
+      "file": "guidelines/actions.md",
+      "section": "8. Feedback",
+      "text": "The result of an action appears where the action was: the row updates, the button returns from busy."
+    },
+    {
+      "id": "actions:F2",
+      "file": "guidelines/actions.md",
+      "section": "8. Feedback",
+      "text": "Use one channel per kind of message:"
+    },
+    {
+      "id": "actions:F3",
+      "file": "guidelines/actions.md",
+      "section": "8. Feedback",
+      "text": "An error says what happened and what to do, and offers the fix as its one action."
+    },
+    {
+      "id": "actions:F4",
+      "file": "guidelines/actions.md",
+      "section": "8. Feedback",
+      "text": "Banners and toasts follow the same levels: at most one action each, E3 in a toast, E2 in a banner, never E1."
+    },
+    {
+      "id": "actions:F5",
+      "file": "guidelines/actions.md",
+      "section": "8. Feedback",
+      "text": "Empty, loading and error are designed states of every list and card."
+    },
+    {
+      "id": "actions:H1",
+      "file": "guidelines/actions.md",
+      "section": "6. Information hierarchy",
+      "text": "Four text levels and no more on a screen: page title, section title, row label or value, hint."
+    },
+    {
+      "id": "actions:H10",
+      "file": "guidelines/actions.md",
+      "section": "6. Information hierarchy",
+      "text": "Colour and weight follow the level, not the wish to be noticed: --label-1 for titles and values, --label-2 for labels and supporting text, --label-3 for hints and disabled text."
+    },
+    {
+      "id": "actions:H2",
+      "file": "guidelines/actions.md",
+      "section": "6. Information hierarchy",
+      "text": "One hero per page at most: the single most important state and its one primary action."
+    },
+    {
+      "id": "actions:H3",
+      "file": "guidelines/actions.md",
+      "section": "6. Information hierarchy",
+      "text": "A section has a title, optionally one sentence, then its content."
+    },
+    {
+      "id": "actions:H4",
+      "file": "guidelines/actions.md",
+      "section": "6. Information hierarchy",
+      "text": "Status is shown by a dot or a pill beside the value, with the status colours from color.md, never by colouring a button."
+    },
+    {
+      "id": "actions:H5",
+      "file": "guidelines/actions.md",
+      "section": "6. Information hierarchy",
+      "text": "Advanced or rarely used settings are grouped at the bottom or behind \"更多 / More\", never mixed among everyday ones."
+    },
+    {
+      "id": "actions:H6",
+      "file": "guidelines/actions.md",
+      "section": "6. Information hierarchy",
+      "text": "A page reads in one order: what state am I in, what can I do about it, then the details."
+    },
+    {
+      "id": "actions:H7",
+      "file": "guidelines/actions.md",
+      "section": "6. Information hierarchy",
+      "text": "A card or panel is about one object or one question, and its title says which."
+    },
+    {
+      "id": "actions:H8",
+      "file": "guidelines/actions.md",
+      "section": "6. Information hierarchy",
+      "text": "A card shows one key value at the largest size it uses; supporting values are row-level text."
+    },
+    {
+      "id": "actions:H9",
+      "file": "guidelines/actions.md",
+      "section": "6. Information hierarchy",
+      "text": "Nesting stops at three: page, section, row."
+    },
+    {
+      "id": "actions:O1",
+      "file": "guidelines/actions.md",
+      "section": "3. Order and spacing",
+      "text": "Within a group the strongest action is at the trailing edge (right in left-to-right layouts): quiet, then secondary, then primary."
+    },
+    {
+      "id": "actions:O2",
+      "file": "guidelines/actions.md",
+      "section": "3. Order and spacing",
+      "text": "Buttons of one group are 8 px apart (--space-2)."
+    },
+    {
+      "id": "actions:O3",
+      "file": "guidelines/actions.md",
+      "section": "3. Order and spacing",
+      "text": "Inside a \"more\" menu: everyday items first, then a separator, then destructive items last."
+    },
+    {
+      "id": "actions:O4",
+      "file": "guidelines/actions.md",
+      "section": "3. Order and spacing",
+      "text": "A toolbar reads, from the leading edge: title, search and filters, then quiet actions, the \"more\" menu, secondary, and the primary last."
+    },
+    {
+      "id": "actions:O5",
+      "file": "guidelines/actions.md",
+      "section": "3. Order and spacing",
+      "text": "On a phone, a group that does not fit in one line stacks at full width with the primary on top and cancel at the bottom."
+    },
+    {
+      "id": "actions:O6",
+      "file": "guidelines/actions.md",
+      "section": "3. Order and spacing",
+      "text": "The order of a group is the same on every screen of a product."
+    },
+    {
+      "id": "actions:P1",
+      "file": "guidelines/actions.md",
+      "section": "9. Platforms",
+      "text": "Use the platform's own control and place for a scope before inventing one."
+    },
+    {
+      "id": "actions:P2",
+      "file": "guidelines/actions.md",
+      "section": "9. Platforms",
+      "text": "iOS: a navigation bar shows at most two trailing items; more go into a ⋯ menu."
+    },
+    {
+      "id": "actions:P3",
+      "file": "guidelines/actions.md",
+      "section": "9. Platforms",
+      "text": "iOS: the hero action and form submit sit in the thumb zone at the bottom, full width, 44 pt or taller."
+    },
+    {
+      "id": "actions:P4",
+      "file": "guidelines/actions.md",
+      "section": "9. Platforms",
+      "text": "macOS: the main window follows the same levels; the menu bar item and its menu hold S1 actions only, plus \"打开主窗口\" and \"退出\"."
+    },
+    {
+      "id": "actions:P5",
+      "file": "guidelines/actions.md",
+      "section": "9. Platforms",
+      "text": "Windows and Linux share one UI and therefore one layout."
+    },
+    {
+      "id": "actions:P6",
+      "file": "guidelines/actions.md",
+      "section": "9. Platforms",
+      "text": "Panels: a table row has one text action and a ⋯ menu in its action column (S3); several text links in a row are a violation."
+    },
+    {
+      "id": "actions:P7",
+      "file": "guidelines/actions.md",
+      "section": "9. Platforms",
+      "text": "Panels on phones follow the iOS rules for stacking (O5) and touch size; table row actions collapse into the ⋯ menu entirely."
+    },
+    {
+      "id": "actions:P8",
+      "file": "guidelines/actions.md",
+      "section": "9. Platforms",
+      "text": "Every action reachable by pointer is reachable by keyboard and by a screen reader, with the level announced by role and label, not by colour (accessibility.md)."
+    },
+    {
+      "id": "actions:P9",
+      "file": "guidelines/actions.md",
+      "section": "9. Platforms",
+      "text": "Terminal apps (TUI) keep the same levels in the key hint bar: the primary key first, destructive keys last and confirmed by typing (terminal.md)."
+    },
+    {
+      "id": "actions:S1",
+      "file": "guidelines/actions.md",
+      "section": "2. Scope levels",
+      "text": "Actions of different scopes never share a group, a toolbar segment or a row."
+    },
+    {
+      "id": "actions:S2",
+      "file": "guidelines/actions.md",
+      "section": "2. Scope levels",
+      "text": "One action lives in one place."
+    },
+    {
+      "id": "actions:S3",
+      "file": "guidelines/actions.md",
+      "section": "2. Scope levels",
+      "text": "A row shows at most one labelled action and one icon action."
+    },
+    {
+      "id": "actions:S4",
+      "file": "guidelines/actions.md",
+      "section": "2. Scope levels",
+      "text": "A section header shows at most two actions; further ones go into the same kind of menu."
+    },
+    {
+      "id": "actions:S5",
+      "file": "guidelines/actions.md",
+      "section": "2. Scope levels",
+      "text": "Actions on a selection appear only while something is selected, in a bulk bar that states the count (\"已选 3 项\")."
+    },
+    {
+      "id": "actions:S6",
+      "file": "guidelines/actions.md",
+      "section": "2. Scope levels",
+      "text": "A page toolbar holds at most one E1 (usually \"create\" or \"import\"), at most two other labelled actions, then icons and a \"more\" menu."
+    },
+    {
+      "id": "actions:S7",
+      "file": "guidelines/actions.md",
+      "section": "2. Scope levels",
+      "text": "If clicking a row opens or selects the item, that is the row's default action and needs no button."
+    },
+    {
+      "id": "actions:V1",
+      "file": "guidelines/actions.md",
+      "section": "5. Show what applies",
+      "text": "Offer only the actions that make sense in the current state."
+    },
+    {
+      "id": "actions:V2",
+      "file": "guidelines/actions.md",
+      "section": "5. Show what applies",
+      "text": "Hide what cannot apply; disable what applies but is temporarily unavailable (busy, nothing selected), and give the reason in a tooltip or hint when it is not obvious."
+    },
+    {
+      "id": "actions:V3",
+      "file": "guidelines/actions.md",
+      "section": "5. Show what applies",
+      "text": "While an action runs, its own control shows progress and stays in place."
+    },
+    {
+      "id": "actions:V4",
+      "file": "guidelines/actions.md",
+      "section": "5. Show what applies",
+      "text": "An action the user has no permission for is hidden, not disabled, unless seeing it explains how to get it (an upgrade, an administrator setting); then it is disabled with the reason."
+    },
+    {
+      "id": "actions:V5",
+      "file": "guidelines/actions.md",
+      "section": "5. Show what applies",
+      "text": "A running action cannot be started twice: its control is busy until the result arrives."
+    },
+    {
+      "id": "alignment:G1",
+      "file": "guidelines/alignment.md",
+      "section": "1. Native controls",
+      "text": "A setting that takes effect immediately is the platform's native switch, on every platform (A5): SwiftUI Toggle (on macOS with .toggleStyle(.switch), because the macOS default is a checkbox), Compose Switch, WinUI ToggleSwitch, GTK GtkSwitch, role=\"switch\" on the web."
+    },
+    {
+      "id": "alignment:G10",
+      "file": "guidelines/alignment.md",
+      "section": "4. Type and emphasis",
+      "text": "Text uses the platform's text styles mapped to the type scale in typography.md."
+    },
+    {
+      "id": "alignment:G11",
+      "file": "guidelines/alignment.md",
+      "section": "4. Type and emphasis",
+      "text": "Colour in a row carries state only (H4)."
+    },
+    {
+      "id": "alignment:G2",
+      "file": "guidelines/alignment.md",
+      "section": "1. Native controls",
+      "text": "Switches, checkboxes, radio buttons, sliders and segmented controls are drawn by the system: no custom style, no tint, no custom colour, size or border, and no hand-drawn replacement."
+    },
+    {
+      "id": "alignment:G3",
+      "file": "guidelines/alignment.md",
+      "section": "2. Margins and grouped sections",
+      "text": "Page content never touches the window or screen edge."
+    },
+    {
+      "id": "alignment:G4",
+      "file": "guidelines/alignment.md",
+      "section": "2. Margins and grouped sections",
+      "text": "Grouped rows sit inside rounded sections: the platform's inset grouped list or form, or a card on --bg-elevated with --radius-md."
+    },
+    {
+      "id": "alignment:G5",
+      "file": "guidelines/alignment.md",
+      "section": "2. Margins and grouped sections",
+      "text": "Inside one section every separator starts at the same inset: the leading edge of the row text when rows have leading icons or controls, otherwise the section's content inset, and they all end at the same trailing inset."
+    },
+    {
+      "id": "alignment:G6",
+      "file": "guidelines/alignment.md",
+      "section": "3. Rows",
+      "text": "A row's content is centred vertically: the space above the first line of text equals the space below the last line."
+    },
+    {
+      "id": "alignment:G7",
+      "file": "guidelines/alignment.md",
+      "section": "3. Rows",
+      "text": "A section's padding matches its rows: the space above the first row and below the last row equals the row spacing inside the section, and the leading padding equals the trailing padding."
+    },
+    {
+      "id": "alignment:G8",
+      "file": "guidelines/alignment.md",
+      "section": "3. Rows",
+      "text": "A key-value row puts the label and the value on one baseline and one vertical centre, in the same font size."
+    },
+    {
+      "id": "alignment:G9",
+      "file": "guidelines/alignment.md",
+      "section": "3. Rows",
+      "text": "An icon next to text is centred on the text: on the line's centre for one line, on the centre of the text block for two or more lines."
+    },
+    {
+      "id": "density:N1",
+      "file": "guidelines/density.md",
+      "section": "1. The two tiers",
+      "text": "A page has one tier."
+    },
+    {
+      "id": "density:N10",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "Numbers are right-aligned, tabular (typography.md) and share one unit per column, named in the header when it never changes (\"延迟 ms\") and beside the value when it scales (\"1.2 MB/s\")."
+    },
+    {
+      "id": "density:N11",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "Identifiers the user compares or copies (hosts, addresses, ports, hashes, paths) are in the monospace face (--font-app-mono or --font-mono); names and labels are not."
+    },
+    {
+      "id": "density:N12",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "Truncation: names cut at the end, hosts and paths in the middle so the end stays readable."
+    },
+    {
+      "id": "density:N13",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "An absent value is the placeholder \"—\" in --label-3, never \"0\", \"N/A\" or an empty cell."
+    },
+    {
+      "id": "density:N14",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "Status is a dot before the name or a word in its own column (H4)."
+    },
+    {
+      "id": "density:N15",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "Rows are separated by one hairline (--separator), with no zebra stripes and no vertical rules."
+    },
+    {
+      "id": "density:N16",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "The header is sticky and is the sort control: a click sorts, a second click reverses, an arrow shows the state."
+    },
+    {
+      "id": "density:N17",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "Column widths, order and visibility are the user's to change (drag, and a header context menu that is also in the page's \"more\" menu), remembered per table, with \"恢复默认 / Reset\" in the same menu."
+    },
+    {
+      "id": "density:N18",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "Grouping (by subscription, by region, by host) uses sticky group rows in the section-header style with a count; a group collapses with its disclosure and by keyboard (keyboard.md)."
+    },
+    {
+      "id": "density:N19",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "A table that can hold more than a few hundred rows is virtualised and keeps scrolling at the display's frame rate; filtering and sorting 10 000 rows shows its result within 100 ms."
+    },
+    {
+      "id": "density:N2",
+      "file": "guidelines/density.md",
+      "section": "1. The two tiers",
+      "text": "The tier is not a user preference in the clients."
+    },
+    {
+      "id": "density:N20",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "The filter bar above a compact table is one line: search first, then filter chips, then the count of what is shown (\"128 / 2 040\"); S2 actions sit at its trailing edge (O4)."
+    },
+    {
+      "id": "density:N21",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "Detail belongs beside the table, not inside it: a row opens an inspector pane or a side sheet (C2), the table stays visible and keeps its selection, and the split position is remembered."
+    },
+    {
+      "id": "density:N22",
+      "file": "guidelines/density.md",
+      "section": "3. Comfortable pages",
+      "text": "A comfortable page keeps line length readable: content is capped at --size-content-user (forms and settings at 692 px, --size-content-read) and centred or leading-aligned as the platform does; it does not stretch rows across a wide window."
+    },
+    {
+      "id": "density:N23",
+      "file": "guidelines/density.md",
+      "section": "3. Comfortable pages",
+      "text": "Settings are grouped lists: a row is a label, an optional one-line hint under it, and one control at the trailing edge."
+    },
+    {
+      "id": "density:N24",
+      "file": "guidelines/density.md",
+      "section": "3. Comfortable pages",
+      "text": "A comfortable page shows at most one compact table, and only a short one (ten rows or fewer, with \"全部 ›\" per A4)."
+    },
+    {
+      "id": "density:N25",
+      "file": "guidelines/density.md",
+      "section": "3. Comfortable pages",
+      "text": "A settings page's first screen holds the settings most people change: at most 8 sections and 16 rows, and no taller than two viewports at the reference size (phone 393 × 852, desktop window 1100 × 760)."
+    },
+    {
+      "id": "density:N26",
+      "file": "guidelines/density.md",
+      "section": "3. Comfortable pages",
+      "text": "A list of things the user adds (plugins, scripts, rules, Wi-Fi rules, hosts) on a comfortable page shows at most five rows."
+    },
+    {
+      "id": "density:N27",
+      "file": "guidelines/density.md",
+      "section": "3. Comfortable pages",
+      "text": "A master switch that turns a feature on or off sits in its own section, above the content it governs, never as one row among the items it controls (H7)."
+    },
+    {
+      "id": "density:N28",
+      "file": "guidelines/density.md",
+      "section": "4. Grouped and nested lists",
+      "text": "A list that can pass about twenty rows is grouped by one dimension at a time."
+    },
+    {
+      "id": "density:N29",
+      "file": "guidelines/density.md",
+      "section": "4. Grouped and nested lists",
+      "text": "A group header states the group's name and its count (\"欧洲 · 9 台\"), is sticky, and folds its rows."
+    },
+    {
+      "id": "density:N3",
+      "file": "guidelines/density.md",
+      "section": "1. The two tiers",
+      "text": "A compact page may contain a comfortable part and the reverse only as a separate pane with its own purpose: a compact request list with a comfortable inspector summary, a comfortable overview with one compact \"recent\" table."
+    },
+    {
+      "id": "density:N30",
+      "file": "guidelines/density.md",
+      "section": "4. Grouped and nested lists",
+      "text": "A row may unfold in place to show the things it stands for, one level only (H9)."
+    },
+    {
+      "id": "density:N31",
+      "file": "guidelines/density.md",
+      "section": "4. Grouped and nested lists",
+      "text": "A parent row summarises what it holds while folded: the count with its noun (\"5 台虚拟机\", \"2 个子网\") in --label-2 after the name."
+    },
+    {
+      "id": "density:N32",
+      "file": "guidelines/density.md",
+      "section": "4. Grouped and nested lists",
+      "text": "Search looks inside folded groups and folded rows."
+    },
+    {
+      "id": "density:N33",
+      "file": "guidelines/density.md",
+      "section": "4. Grouped and nested lists",
+      "text": "A folded group or parent shows the worst status among its rows, as the dot and one word with a count (\"1 台不可达\"), never a colour alone (H4, N14)."
+    },
+    {
+      "id": "density:N34",
+      "file": "guidelines/density.md",
+      "section": "4. Grouped and nested lists",
+      "text": "What a row is (its role or kind) is a neutral pill after the name, one per row; how it is reached and how it is doing stay in their own columns (N8)."
+    },
+    {
+      "id": "density:N4",
+      "file": "guidelines/density.md",
+      "section": "1. The two tiers",
+      "text": "Density changes spacing, row height and text size."
+    },
+    {
+      "id": "density:N5",
+      "file": "guidelines/density.md",
+      "section": "1. The two tiers",
+      "text": "On touch, compact means more information per row, not smaller targets: the row stays 44 or taller and carries a second line (--type-callout-*, --label-2) with the two or three values that matter most."
+    },
+    {
+      "id": "density:N6",
+      "file": "guidelines/density.md",
+      "section": "1. The two tiers",
+      "text": "The smallest text on any page is --type-caption-* (12), used for badges and timestamps only."
+    },
+    {
+      "id": "density:N7",
+      "file": "guidelines/density.md",
+      "section": "1. The two tiers",
+      "text": "Platform metrics win where the platform has them: a macOS table uses the system's row heights nearest to the tier (medium 28 for compact, large for comfortable), Windows and GTK use the toolkit's compact and standard list densities."
+    },
+    {
+      "id": "density:N8",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "Column order is fixed: what it is (name, with its status dot), what kind (type, group, region), how it is doing (latency, speed, traffic, time), then the row's actions at the trailing edge (S3)."
+    },
+    {
+      "id": "density:N9",
+      "file": "guidelines/density.md",
+      "section": "2. Compact tables",
+      "text": "One column is flexible, the name; it takes the spare width and truncates."
+    },
+    {
+      "id": "keyboard:K1",
+      "file": "guidelines/keyboard.md",
+      "section": "1. Principles",
+      "text": "Every action reachable by pointer is reachable by keyboard (actions.md P8), and the keyboard route is discoverable: the shortcut is shown in the menu item, in the tooltip (A9) and in the command palette."
+    },
+    {
+      "id": "keyboard:K10",
+      "file": "guidelines/keyboard.md",
+      "section": "2. Command palette",
+      "text": "The palette lists every S1 and S2 action of the product (actions.md section 2), every page, and the objects the user would otherwise find by navigating (nodes, groups, subscriptions, rules; in a panel users, nodes, plans)."
+    },
+    {
+      "id": "keyboard:K11",
+      "file": "guidelines/keyboard.md",
+      "section": "2. Command palette",
+      "text": "A command's name is the same verb and noun as its button or menu item (A7), shown with its shortcut."
+    },
+    {
+      "id": "keyboard:K12",
+      "file": "guidelines/keyboard.md",
+      "section": "2. Command palette",
+      "text": "Order: an exact match first, then recently used, then the rest by page."
+    },
+    {
+      "id": "keyboard:K13",
+      "file": "guidelines/keyboard.md",
+      "section": "2. Command palette",
+      "text": "Only commands that apply now are offered (V1)."
+    },
+    {
+      "id": "keyboard:K14",
+      "file": "guidelines/keyboard.md",
+      "section": "2. Command palette",
+      "text": "↑ ↓ move, Enter runs, Esc closes and returns focus."
+    },
+    {
+      "id": "keyboard:K15",
+      "file": "guidelines/keyboard.md",
+      "section": "2. Command palette",
+      "text": "A destructive command run from the palette goes through the same confirmation tier as from its button (D5)."
+    },
+    {
+      "id": "keyboard:K16",
+      "file": "guidelines/keyboard.md",
+      "section": "2. Command palette",
+      "text": "The palette opens within 100 ms and filters on every key press without a spinner; it searches what is already loaded."
+    },
+    {
+      "id": "keyboard:K17",
+      "file": "guidelines/keyboard.md",
+      "section": "4. Platforms",
+      "text": "macOS: every S1 and S2 action is a menu-bar command (actions.md P4) and gets its shortcut there; the menu is the shortcut list."
+    },
+    {
+      "id": "keyboard:K18",
+      "file": "guidelines/keyboard.md",
+      "section": "4. Platforms",
+      "text": "Windows and Linux: shortcuts are shown in menus and tooltips; Alt shows access keys where the toolkit provides them; F10 focuses the menu or the title bar tools."
+    },
+    {
+      "id": "keyboard:K19",
+      "file": "guidelines/keyboard.md",
+      "section": "4. Platforms",
+      "text": "Web panels never take a shortcut the browser needs to keep the user safe or oriented (Mod+W, Mod+T, Mod+L, Mod+R, Mod+N, back and forward)."
+    },
+    {
+      "id": "keyboard:K2",
+      "file": "guidelines/keyboard.md",
+      "section": "1. Principles",
+      "text": "A platform's own shortcut always wins."
+    },
+    {
+      "id": "keyboard:K20",
+      "file": "guidelines/keyboard.md",
+      "section": "4. Platforms",
+      "text": "iPad with a keyboard follows the macOS column; holding ⌘ shows the system's shortcut overlay, so commands are declared to the system and grouped by page."
+    },
+    {
+      "id": "keyboard:K21",
+      "file": "guidelines/keyboard.md",
+      "section": "4. Platforms",
+      "text": "The TUI follows terminal.md; where a command exists in both, the letter is the same as the desktop shortcut without its modifier (r refresh, n new, / search, ?"
+    },
+    {
+      "id": "keyboard:K22",
+      "file": "guidelines/keyboard.md",
+      "section": "1. Principles",
+      "text": "No shortcut on Windows or Linux uses Ctrl+Alt: on many keyboard layouts that is AltGr and types a character."
+    },
+    {
+      "id": "keyboard:K3",
+      "file": "guidelines/keyboard.md",
+      "section": "1. Principles",
+      "text": "One command has one shortcut in every AnixOps product, from the reserved list in section 3."
+    },
+    {
+      "id": "keyboard:K4",
+      "file": "guidelines/keyboard.md",
+      "section": "1. Principles",
+      "text": "Single-letter shortcuts without a modifier are allowed only where no text field can have the focus (a list, a table, a tree, the TUI), and never while a field is focused."
+    },
+    {
+      "id": "keyboard:K5",
+      "file": "guidelines/keyboard.md",
+      "section": "1. Principles",
+      "text": "A destructive command is never one keystroke away from done (actions.md D9): its shortcut opens the confirmation or acts with undo."
+    },
+    {
+      "id": "keyboard:K6",
+      "file": "guidelines/keyboard.md",
+      "section": "1. Principles",
+      "text": "Focus is always visible (accessibility.md) and always somewhere sensible: opening a page focuses its list or its first field; closing an overlay returns focus to the control that opened it; removing a row moves focus to the next row (D8)."
+    },
+    {
+      "id": "keyboard:K7",
+      "file": "guidelines/keyboard.md",
+      "section": "1. Principles",
+      "text": "Tab moves between regions and controls; arrow keys move inside one (a list, a table, a tree, a menu, a segmented control, tabs)."
+    },
+    {
+      "id": "keyboard:K8",
+      "file": "guidelines/keyboard.md",
+      "section": "1. Principles",
+      "text": "Shortcuts are layout-independent where the platform allows: they follow the character on the key, and every command that uses a punctuation key also sits in a menu or the palette."
+    },
+    {
+      "id": "keyboard:K9",
+      "file": "guidelines/keyboard.md",
+      "section": "1. Principles",
+      "text": "The product's shortcuts are listed in one place the user can open (Mod / or the Help menu), generated from the same table the code uses."
+    },
+    {
+      "id": "live-data:L1",
+      "file": "guidelines/live-data.md",
+      "section": "1. Information architecture",
+      "text": "Activity and requests are two pages."
+    },
+    {
+      "id": "live-data:L10",
+      "file": "guidelines/live-data.md",
+      "section": "3. Activity page",
+      "text": "Active connections: the count, one stacked bar by route (proxy / direct / rejected) with its numbers, and the top three sources (apps on desktop, sites on a phone)."
+    },
+    {
+      "id": "live-data:L11",
+      "file": "guidelines/live-data.md",
+      "section": "3. Activity page",
+      "text": "Rule hits: the five rules with the most hits in the last hour, each with its route chip and a bar, then the share that fell through to the final rule."
+    },
+    {
+      "id": "live-data:L12",
+      "file": "guidelines/live-data.md",
+      "section": "3. Activity page",
+      "text": "Events: one line with the three latest events, newest first, a dot in the meaning colour, and a quiet \"all events\" link (E3)."
+    },
+    {
+      "id": "live-data:L13",
+      "file": "guidelines/live-data.md",
+      "section": "3. Activity page",
+      "text": "Live values update at most once per second and never animate the number itself; charts slide, numbers swap."
+    },
+    {
+      "id": "live-data:L14",
+      "file": "guidelines/live-data.md",
+      "section": "3. Activity page",
+      "text": "Cards keep their place."
+    },
+    {
+      "id": "live-data:L15",
+      "file": "guidelines/live-data.md",
+      "section": "4. Request page",
+      "text": "Source column (desktop): a segmented control 按应用 / 按站点, then sources with a count, grouped as 本机 and 局域网设备 when the device shares its connection."
+    },
+    {
+      "id": "live-data:L16",
+      "file": "guidelines/live-data.md",
+      "section": "4. Request page",
+      "text": "Filters are tokens in the search field (应用：…, 策略：…, 规则：…, 状态：…), each removable."
+    },
+    {
+      "id": "live-data:L17",
+      "file": "guidelines/live-data.md",
+      "section": "4. Request page",
+      "text": "Columns, in this order: status stripe, time, source, host, rule, policy chip, bytes, duration, timeline."
+    },
+    {
+      "id": "live-data:L18",
+      "file": "guidelines/live-data.md",
+      "section": "4. Request page",
+      "text": "The timeline column draws each connection as a bar between its start and end on the time range of the visible rows."
+    },
+    {
+      "id": "live-data:L19",
+      "file": "guidelines/live-data.md",
+      "section": "4. Request page",
+      "text": "The status stripe is 3 pt at the row's leading edge: success active, label-3 ended, danger failed or rejected."
+    },
+    {
+      "id": "live-data:L2",
+      "file": "guidelines/live-data.md",
+      "section": "1. Information architecture",
+      "text": "Activity is a comfortable page made of cards (density.md N3: a card may hold one short compact list)."
+    },
+    {
+      "id": "live-data:L20",
+      "file": "guidelines/live-data.md",
+      "section": "4. Request page",
+      "text": "A footer states what the list shows: 显示 N 条中的 M 条 · 活跃 K · 合计 ▲ … ▼ …."
+    },
+    {
+      "id": "live-data:L21",
+      "file": "guidelines/live-data.md",
+      "section": "4. Request page",
+      "text": "On a phone each row has two lines: host and duration, then the route chip (with node), the rule in --label-3 and the bytes."
+    },
+    {
+      "id": "live-data:L22",
+      "file": "guidelines/live-data.md",
+      "section": "5. Inspector",
+      "text": "Order: identity (host, source, process ID where known), chips (route, protocol, transport, status with live duration), 路由判定, throughput, addresses, then actions."
+    },
+    {
+      "id": "live-data:L23",
+      "file": "guidelines/live-data.md",
+      "section": "5. Inspector",
+      "text": "路由判定 lists the rules evaluated before the match as quiet lines with ✕, the matched rule in --type-headline with 命中, the rule set and position, then the policy group and the chosen node with the reason it was chosen (按延迟选出 · 42 ms)."
+    },
+    {
+      "id": "live-data:L24",
+      "file": "guidelines/live-data.md",
+      "section": "5. Inspector",
+      "text": "Actions: 复制为规则 as E2; 断开连接 is E4 and goes in the ⋯ menu on desktop (D tier T0: the app reconnects by itself) and as the last button on a phone."
+    },
+    {
+      "id": "live-data:L25",
+      "file": "guidelines/live-data.md",
+      "section": "5. Inspector",
+      "text": "Values the platform cannot know (process on a phone, region without a lookup database) are left out of the inspector, not shown as 「未知」 or N/A."
+    },
+    {
+      "id": "live-data:L3",
+      "file": "guidelines/live-data.md",
+      "section": "1. Information architecture",
+      "text": "Every value on activity links to the place that explains it: a card's count opens the request list filtered to that value; a rule opens the rule; a node opens the node."
+    },
+    {
+      "id": "live-data:L4",
+      "file": "guidelines/live-data.md",
+      "section": "2. Colour meaning",
+      "text": "A meaning keeps its token everywhere in a product."
+    },
+    {
+      "id": "live-data:L5",
+      "file": "guidelines/live-data.md",
+      "section": "2. Colour meaning",
+      "text": "Colour never carries a meaning alone (accessibility): a route is also written in its chip (代理 / 直连 / 拒绝), upload and download also carry ▲ / ▼, a status stripe also has a status filter and a column."
+    },
+    {
+      "id": "live-data:L6",
+      "file": "guidelines/live-data.md",
+      "section": "3. Activity page",
+      "text": "Context line first: network, profile, outbound mode, current node (group › node), exit address."
+    },
+    {
+      "id": "live-data:L7",
+      "file": "guidelines/live-data.md",
+      "section": "3. Activity page",
+      "text": "Throughput is one mirrored chart: upload above the axis, download below, same time scale, a 1 min / 10 min / 1 h segmented control."
+    },
+    {
+      "id": "live-data:L8",
+      "file": "guidelines/live-data.md",
+      "section": "3. Activity page",
+      "text": "Latency is shown as a path, not as unrelated numbers: device → gateway → DNS → node → target, each hop coloured by latency grade, the slowest hop highlighted with its share of the total."
+    },
+    {
+      "id": "live-data:L9",
+      "file": "guidelines/live-data.md",
+      "section": "3. Activity page",
+      "text": "Today's traffic is a 24-hour ribbon: one row of hour cells for proxied bytes, one for direct, opacity by volume."
+    },
+    {
+      "id": "motion:M1",
+      "file": "guidelines/motion.md",
+      "section": "1. Basics",
+      "text": "Animate opacity and transform only."
+    },
+    {
+      "id": "motion:M10",
+      "file": "guidelines/motion.md",
+      "section": "2. What moves and what does not",
+      "text": "Selection is immediate."
+    },
+    {
+      "id": "motion:M11",
+      "file": "guidelines/motion.md",
+      "section": "2. What moves and what does not",
+      "text": "A live list follows its newest row only while the user is at that end."
+    },
+    {
+      "id": "motion:M12",
+      "file": "guidelines/motion.md",
+      "section": "2. What moves and what does not",
+      "text": "Live values update at a steady rhythm: text at most twice a second, charts once a second with the line extended, not redrawn."
+    },
+    {
+      "id": "motion:M13",
+      "file": "guidelines/motion.md",
+      "section": "2. What moves and what does not",
+      "text": "Nothing appears, disappears or moves under the pointer because of hover (actions.md V3)."
+    },
+    {
+      "id": "motion:M14",
+      "file": "guidelines/motion.md",
+      "section": "3. Feedback timing",
+      "text": "A press is acknowledged within 100 ms by the control itself (pressed state, then busy state in place; actions.md V3, F1)."
+    },
+    {
+      "id": "motion:M15",
+      "file": "guidelines/motion.md",
+      "section": "3. Feedback timing",
+      "text": "A busy indicator or skeleton appears only if the work has taken 300 ms, and once shown stays for at least 400 ms, so quick work does not flicker."
+    },
+    {
+      "id": "motion:M16",
+      "file": "guidelines/motion.md",
+      "section": "3. Feedback timing",
+      "text": "A state that takes more than 2 s says what it is doing in words (\"正在连接…\", \"正在测速 12 / 40\"), and offers cancel if one exists (actions.md V5)."
+    },
+    {
+      "id": "motion:M17",
+      "file": "guidelines/motion.md",
+      "section": "3. Feedback timing",
+      "text": "Success is shown by the new state, not by an animation: the button returns from busy with its new label, the status dot changes."
+    },
+    {
+      "id": "motion:M18",
+      "file": "guidelines/motion.md",
+      "section": "3. Feedback timing",
+      "text": "A \"copied\" confirmation swaps the control's icon or label in place for 1.5 s and then returns; it needs no toast."
+    },
+    {
+      "id": "motion:M19",
+      "file": "guidelines/motion.md",
+      "section": "3. Feedback timing",
+      "text": "Tooltips appear after 500 ms of rest and at once when the pointer moves to a neighbouring control; they leave without a fade."
+    },
+    {
+      "id": "motion:M2",
+      "file": "guidelines/motion.md",
+      "section": "1. Basics",
+      "text": "No infinite loops; loading uses skeletons, not spinners on large areas (a small inline spinner in a busy button is fine)."
+    },
+    {
+      "id": "motion:M20",
+      "file": "guidelines/motion.md",
+      "section": "3. Feedback timing",
+      "text": "Haptics (phones) mark only the result of the hero action (connected, failed) and a destructive confirmation."
+    },
+    {
+      "id": "motion:M21",
+      "file": "guidelines/motion.md",
+      "section": "4. Native platforms",
+      "text": "Use the system's own transition for system containers: navigation push, sheets, alerts, menus, popovers, window resize."
+    },
+    {
+      "id": "motion:M22",
+      "file": "guidelines/motion.md",
+      "section": "4. Native platforms",
+      "text": "Where a product does define one, it uses the tokens:"
+    },
+    {
+      "id": "motion:M23",
+      "file": "guidelines/motion.md",
+      "section": "4. Native platforms",
+      "text": "withAnimation, implicit animations and their equivalents are never wrapped around a data refresh."
+    },
+    {
+      "id": "motion:M3",
+      "file": "guidelines/motion.md",
+      "section": "1. Basics",
+      "text": "prefers-reduced-motion: reduce (and the matching system setting on every native platform): remove translation and scale; keep opacity changes of 100 ms or less."
+    },
+    {
+      "id": "motion:M4",
+      "file": "guidelines/motion.md",
+      "section": "1. Basics",
+      "text": "No scroll-driven parallax."
+    },
+    {
+      "id": "motion:M5",
+      "file": "guidelines/motion.md",
+      "section": "1. Basics",
+      "text": "Every transition can be interrupted."
+    },
+    {
+      "id": "motion:M6",
+      "file": "guidelines/motion.md",
+      "section": "1. Basics",
+      "text": "Leaving is faster than entering."
+    },
+    {
+      "id": "motion:M7",
+      "file": "guidelines/motion.md",
+      "section": "1. Basics",
+      "text": "Only the four durations above are used."
+    },
+    {
+      "id": "motion:M8",
+      "file": "guidelines/motion.md",
+      "section": "2. What moves and what does not",
+      "text": "Live data does not animate."
+    },
+    {
+      "id": "motion:M9",
+      "file": "guidelines/motion.md",
+      "section": "2. What moves and what does not",
+      "text": "In a desktop client window, changing page, tab or inspector content is immediate: the user switches between them many times a minute."
+    },
+    {
+      "id": "terminology:T1",
+      "file": "guidelines/terminology.md",
+      "section": "Rules",
+      "text": "Describe the function, not a use."
+    },
+    {
+      "id": "terminology:T2",
+      "file": "guidelines/terminology.md",
+      "section": "Rules",
+      "text": "Name the parties neutrally."
+    },
+    {
+      "id": "terminology:T3",
+      "file": "guidelines/terminology.md",
+      "section": "Rules",
+      "text": "Name the network, not a country's policy."
+    },
+    {
+      "id": "terminology:T4",
+      "file": "guidelines/terminology.md",
+      "section": "Rules",
+      "text": "Describe results, not intent."
+    },
+    {
+      "id": "terminology:T5",
+      "file": "guidelines/terminology.md",
+      "section": "Rules",
+      "text": "Routing describes the rule, not the destination country's politics: 「直连」「经代理」「按规则」."
+    },
+    {
+      "id": "terminology:T6",
+      "file": "guidelines/terminology.md",
+      "section": "Rules",
+      "text": "Review in the code sense is 「评审 / 审核 / 核查」, never 「审查」."
+    },
+    {
+      "id": "terminology:T7",
+      "file": "guidelines/terminology.md",
+      "section": "Rules",
+      "text": "Protocol and threat-model documents describe what a classifier on the path can observe and do, in the terms of T3: 「对手」「流量分类设备」, \"the adversary\", \"an on-path classifier\"."
+    },
+    {
+      "id": "terminology:T8",
+      "file": "guidelines/terminology.md",
+      "section": "Rules",
+      "text": "Values a product must keep reading from users' existing files (an old config key, an old enum value) stay in the parser and its tests, marked on the line with neutral-terms: allow and a one-line reason."
+    },
+    {
+      "id": "voice-and-tone:W1",
+      "file": "guidelines/voice-and-tone.md",
+      "section": "Formal register (W1–W7)",
+      "text": "No second person."
+    },
+    {
+      "id": "voice-and-tone:W2",
+      "file": "guidelines/voice-and-tone.md",
+      "section": "Formal register (W1–W7)",
+      "text": "No colloquial words."
+    },
+    {
+      "id": "voice-and-tone:W3",
+      "file": "guidelines/voice-and-tone.md",
+      "section": "Formal register (W1–W7)",
+      "text": "No exclamation marks, in either language."
+    },
+    {
+      "id": "voice-and-tone:W4",
+      "file": "guidelines/voice-and-tone.md",
+      "section": "Formal register (W1–W7)",
+      "text": "What, not why or how."
+    },
+    {
+      "id": "voice-and-tone:W5",
+      "file": "guidelines/voice-and-tone.md",
+      "section": "Formal register (W1–W7)",
+      "text": "No explanatory connectives."
+    },
+    {
+      "id": "voice-and-tone:W6",
+      "file": "guidelines/voice-and-tone.md",
+      "section": "Formal register (W1–W7)",
+      "text": "At most two sentences per string, one where possible."
+    },
+    {
+      "id": "voice-and-tone:W7",
+      "file": "guidelines/voice-and-tone.md",
+      "section": "Formal register (W1–W7)",
+      "text": "Fixed patterns."
+    }
+  ]
+}
