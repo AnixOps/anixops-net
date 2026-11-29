@@ -35,6 +35,7 @@ struct MacRequestsPage: View {
     @State private var sortOrder = [KeyPathComparator(\RuntimeControl.Connection.startedAt, order: .reverse)]
     @State private var columns = TableColumnCustomization<RuntimeControl.Connection>()
     @State private var shownTier: Int?
+    @State private var widthBand: Int?
     @State private var tableWidth: CGFloat = 700
     /// The column choices, kept between launches.
     @AppStorage("requests.columnCustomization") private var storedColumns = Data()
@@ -295,6 +296,15 @@ struct MacRequestsPage: View {
                 // edge. A new identity per band of widths makes it lay out again from the columns' ideal widths.
                 .id(Int(proxy.size.width / 80))
                 .onChange(of: proxy.size.width, initial: true) { _, width in
+                    // The table records the widths it laid out in the column customization, so a table that shrinks
+                    // (the inspector opens, the window narrows) would keep the wide host and push policy and bytes
+                    // off the edge even under a new identity. Shrinking into a lower band starts from the ideal widths.
+                    let band = Int(width / 80)
+                    if let last = widthBand, band < last {
+                        columns = TableColumnCustomization<RuntimeControl.Connection>()
+                        shownTier = nil
+                    }
+                    widthBand = band
                     tableWidth = width
                     applyTier(width: width)
                 }
@@ -334,7 +344,7 @@ struct MacRequestsPage: View {
                     .help(connection.target)
                     .accessibilityIdentifier("row-request-\(connection.id)")
             }
-            .width(min: 140, ideal: 160)
+            .width(min: 140, ideal: 160, max: 360)
             .customizationID("host")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("规则", value: \.rule) { connection in
