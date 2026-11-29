@@ -191,6 +191,14 @@ enum LiveText {
         }
     }
 
+    /// A rule as the table and the inspector write it: the type, a space, the value (`DOMAIN-SUFFIX youtube.com`).
+    static func rule(_ text: String) -> String {
+        guard let comma = text.firstIndex(of: ",") else {
+            return text
+        }
+        return String(text[..<comma]) + " " + String(text[text.index(after: comma)...])
+    }
+
     static func duration(_ seconds: TimeInterval) -> String {
         if seconds < 1 {
             return String(localized: "不到 1 秒")
@@ -470,8 +478,9 @@ struct LatencyPathView: View {
                     link(for: hop)
                     hopStation(hop)
                 }
-                link(color: brand.liveColor(path.hops.last?.grade ?? .unknown), dashed: false)
-                station(dot: brand.border, title: Text("目标"), value: nil, emphasized: false, identifier: "activity.latency.hop.target")
+                // The engine measures the node hop and nothing beyond it, so the last segment is dashed (L8).
+                link(color: brand.liveEnded, dashed: true)
+                station(dot: brand.liveEnded, title: Text("目标"), value: Text("无法测量"), emphasized: false, identifier: "activity.latency.hop.target")
             }
             if let total = path.total {
                 Text("合计 \(total) ms")

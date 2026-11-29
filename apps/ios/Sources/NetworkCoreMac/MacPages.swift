@@ -5,11 +5,17 @@ import ServiceManagement
 import SwiftUI
 
 /// Overview, a dashboard like the Windows and Linux clients: the connection with the node and mode next to the
-/// subscription's allowance, then the live cards the iOS home screen shows (speed, usage, network, policy
-/// groups, busiest hosts, DNS, exit address, events), four slots a row.
+/// subscription's allowance, then the state cards (policy groups, network, DNS, exit address, events), four slots a row.
 struct MacHomePage: View {
     var tunnel: TunnelController
     @ObservedObject var state: MacAppState
+
+    /// The overview keeps the state cards; throughput, latency, connections, traffic and rule hits live on the activity
+    /// page (live-data.md L14), so the two pages do not repeat each other.
+    private static let overviewLayout: DashboardLayout = {
+        let shown: [DashboardCard] = [.groups, .network, .dns, .exitIP, .events]
+        return DashboardLayout(order: shown, hidden: Set(DashboardCard.allCases).subtracting(shown))
+    }()
 
     /// Shared with the dashboard window, so both show one sampler's numbers.
     private var dashboard: DashboardModel { state.dashboard }
@@ -34,7 +40,7 @@ struct MacHomePage: View {
                     DashboardGrid(
                         tunnel: tunnel,
                         model: dashboard,
-                        layout: DashboardLayout(storage: ""),
+                        layout: Self.overviewLayout,
                         fixedColumns: window.size.width >= 720 ? 4 : 2,
                         showProxies: { state.section = .proxies }
                     )

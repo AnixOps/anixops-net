@@ -96,7 +96,7 @@ struct RouteDecisionSection: View {
         let decision = RouteDecision(for: connection, hits: hits, groups: groups)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: decision.rule)
+                Text(verbatim: LiveText.rule(decision.rule))
                     .font(.headline)
                     .foregroundStyle(brand.text)
                     .textSelection(.enabled)

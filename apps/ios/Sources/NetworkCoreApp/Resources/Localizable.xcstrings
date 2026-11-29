@@ -25157,7 +25157,7 @@
         }
       }
     },
-    "拖动右侧把手调整顺序，关掉的卡片不在活动页显示。": {
+    "拖动右侧把手调整顺序，关闭的卡片不在活动页显示。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -25793,22 +25793,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已暫停記錄"
-          }
-        }
-      }
-    },
-    "在列表里选一条，这里显示它的路由判定和流量。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select a request in the list to see its route decision and traffic here."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在列表中選取一筆，這裡會顯示其路由判定與流量。"
           }
         }
       }

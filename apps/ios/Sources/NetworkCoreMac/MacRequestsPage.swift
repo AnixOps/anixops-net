@@ -58,7 +58,7 @@ struct MacRequestsPage: View {
     var body: some View {
         HStack(spacing: 0) {
             MacRequestSources(connections: everything, query: $query)
-                .frame(width: 200)
+                .frame(width: 180)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("requests.sourceColumn")
             Divider()
@@ -71,9 +71,13 @@ struct MacRequestsPage: View {
             }
         }
         .background(brand.bg)
-        .inspector(isPresented: $showsInspector) {
+        // The inspector opens with a selection and stays closed without one; the toolbar button hides it.
+        .inspector(isPresented: Binding(
+            get: { showsInspector && inspected != nil },
+            set: { showsInspector = $0 }
+        )) {
             inspector
-                .inspectorColumnWidth(min: 300, ideal: 360, max: 560)
+                .inspectorColumnWidth(min: 260, ideal: 300, max: 480)
         }
         .toolbar {
             ToolbarItemGroup {
@@ -84,6 +88,7 @@ struct MacRequestsPage: View {
                 }
                 .help(showsInspector ? "隐藏详情" : "显示详情")
                 .accessibilityLabel(showsInspector ? "隐藏详情" : "显示详情")
+                .disabled(inspected == nil)
                 Button {
                     paused.toggle()
                 } label: {
@@ -181,6 +186,13 @@ struct MacRequestsPage: View {
 
     // MARK: Table (L17-L19)
 
+    /// 24-hour `HH:mm:ss`, whatever the system's clock setting: a fixed-width column has no room for AM and PM.
+    private static let clock = Date.VerbatimFormatStyle(
+        format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
+        timeZone: .current,
+        calendar: .current
+    )
+
     private var table: some View {
         let shown = rows
         let now = Date()
@@ -196,11 +208,12 @@ struct MacRequestsPage: View {
             }
             .width(8)
             TableColumn("时间", value: \.startedAt) { connection in
-                Text(connection.startedAt, format: .dateTime.hour().minute().second())
+                Text(connection.startedAt, format: Self.clock)
                     .monospacedDigit()
                     .foregroundStyle(brand.text2)
+                    .lineLimit(1)
             }
-            .width(min: 64, ideal: 72, max: 96)
+            .width(min: 64, ideal: 64, max: 64)
             TableColumn("主机", value: \.hostName) { connection in
                 Text(verbatim: connection.hostName)
                     .foregroundStyle(brand.text)
@@ -209,37 +222,37 @@ struct MacRequestsPage: View {
                     .help(connection.target)
                     .accessibilityIdentifier("row-request-\(connection.id)")
             }
-            .width(min: 180, ideal: 260)
+            .width(min: 100, ideal: 180)
             TableColumn("规则", value: \.rule) { connection in
-                Text(verbatim: connection.rule)
+                Text(verbatim: LiveText.rule(connection.rule))
                     .foregroundStyle(brand.text2)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .help(connection.rule)
+                    .help(LiveText.rule(connection.rule))
             }
-            .width(min: 100, ideal: 180)
+            .width(min: 80, ideal: 240)
             TableColumn("策略") { connection in
                 RouteChip(route: connection.route, node: LiveText.node(of: connection))
             }
-            .width(min: 90, ideal: 150)
+            .width(min: 96, ideal: 130, max: 160)
             TableColumn("流量", value: \.totalBytes) { connection in
                 Text(verbatim: TrafficFormat.bytes(connection.totalBytes))
                     .monospacedDigit()
                     .foregroundStyle(brand.text)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 70, ideal: 84, max: 110)
+            .width(min: 60, ideal: 72, max: 90)
             TableColumn("时长", value: \.elapsed) { connection in
                 Text(verbatim: LiveText.duration(connection.duration(now: now)))
                     .monospacedDigit()
                     .foregroundStyle(brand.text2)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 56, ideal: 68, max: 96)
+            .width(min: 48, ideal: 56, max: 72)
             TableColumn("时间线") { connection in
                 RequestTimelineBar(connection: connection, timeline: timeline, now: now)
             }
-            .width(min: 120, ideal: 200)
+            .width(min: 72, ideal: 140)
         }
         .contextMenu(forSelectionType: UInt64.self) { ids in
             if let id = ids.first, let connection = everything.first(where: { $0.id == id }) {
@@ -293,11 +306,6 @@ struct MacRequestsPage: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(brand.liveChanged)
             }
-            Button(paused ? "继续记录" : "暂停记录") {
-                paused.toggle()
-            }
-            .buttonStyle(.link)
-            .font(.footnote)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -314,12 +322,6 @@ struct MacRequestsPage: View {
                 .id(connection.id)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("requests.inspector")
-        } else {
-            ContentUnavailableView {
-                Label("选择一条请求", systemImage: "cursorarrow.click.2")
-            } description: {
-                Text("在列表里选一条，这里显示它的路由判定和流量。")
-            }
         }
     }
 
@@ -337,6 +339,10 @@ struct MacRequestsPage: View {
         #if DEBUG
         if TunnelController.isDemo {
             list = tunnel.lastConnections ?? list
+            if !loaded, selection == nil {
+                // The screenshots show the inspector: the demo opens on its first active connection.
+                selection = list.active.first?.id
+            }
             loaded = true
             return
         }
