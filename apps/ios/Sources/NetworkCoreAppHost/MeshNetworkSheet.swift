@@ -56,6 +56,7 @@ struct MeshNetworkSheet: View {
                 }
                 .listRowBackground(brand.surface)
             }
+            .meshFormStyle()
             .scrollContentBackground(.hidden)
             .background(brand.bg.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) {

@@ -81,6 +81,45 @@ struct MeshEntryCard: View {
     }
 }
 
+/// The container of the mesh page and its member detail. iOS keeps the plain list; the Mac draws the same rows as a
+/// grouped form, as System Settings does, so the separators, the row heights and the spacing of the sections are one
+/// system and a switch row lines up with a key-value row. The width is capped like the other Mac pages.
+struct MeshForm<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    @ViewBuilder
+    var body: some View {
+        #if os(macOS)
+        Form {
+            content
+        }
+        .formStyle(.grouped)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        #else
+        List {
+            content
+        }
+        #endif
+    }
+}
+
+extension View {
+    /// The grouped form style on the Mac for the mesh sheets; iOS keeps its own.
+    @ViewBuilder
+    func meshFormStyle() -> some View {
+        #if os(macOS)
+        formStyle(.grouped)
+        #else
+        self
+        #endif
+    }
+}
+
 /// The join switch. Its accessible name is what it controls (加入), not the state.
 struct MeshJoinToggle: View {
     var tunnel: TunnelController
@@ -290,7 +329,7 @@ struct MeshPage: View {
     }
 
     var body: some View {
-        List {
+        MeshForm {
             statusSection
             noticesSection
             if model.network != nil {
@@ -787,8 +826,19 @@ struct MeshNoticeRow: View {
                 .tint(brand.text2)
             }
         }
-        .listRowBackground(brand.warningSoft)
+        .listRowBackground(rowBackground)
         .accessibilityIdentifier("mesh-notice")
+    }
+}
+
+extension MeshNoticeRow {
+    /// A tinted strip on iOS; on the Mac a normal row, the tone shown by the icon alone.
+    fileprivate var rowBackground: Color {
+        #if os(macOS)
+        brand.surface
+        #else
+        brand.warningSoft
+        #endif
     }
 }
 
@@ -989,7 +1039,7 @@ struct MeshMemberDetail: View {
         let own = status.object("self")
         let isSelf = own?.string("id") == id
         let member = isSelf ? own : status.objects("members").first { $0.string("id") == id }
-        List {
+        MeshForm {
             if let member {
                 Section {
                     LabeledContent("状态") {
@@ -1223,23 +1273,36 @@ struct MeshSubnetRow: View {
                     .padding(.leading, 14)
             }
             if row.strings("marks").contains("local_overlap"), let cidr = row.string("cidr") {
-                Toggle(
-                    "走组网",
-                    isOn: Binding(
-                        get: { row.string("route") == "mesh" },
-                        set: { value in
-                            Task {
-                                await model.setRoute(value ? "mesh" : "local", cidr: cidr, tunnel: tunnel)
-                            }
-                        }
-                    )
-                )
-                .font(.footnote)
-                .disabled(model.busy)
-                .padding(.leading, 14)
+                routeToggle(cidr: cidr)
             }
         }
         .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func routeToggle(cidr: String) -> some View {
+        let isOn = Binding(
+            get: { row.string("route") == "mesh" },
+            set: { (value: Bool) in
+                Task {
+                    await model.setRoute(value ? "mesh" : "local", cidr: cidr, tunnel: tunnel)
+                }
+            }
+        )
+        #if os(macOS)
+        LabeledContent("走组网") {
+            Toggle("走组网", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+        }
+        .font(.footnote)
+        .disabled(model.busy)
+        #else
+        Toggle("走组网", isOn: isOn)
+            .font(.footnote)
+            .disabled(model.busy)
+            .padding(.leading, 14)
+        #endif
     }
 
     private var detailLine: String {

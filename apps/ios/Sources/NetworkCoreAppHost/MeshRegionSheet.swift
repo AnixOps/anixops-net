@@ -51,21 +51,23 @@ struct MeshRegionRows: View {
             let canWithdraw = region.bool("canWithdraw")
             let suggestion = region.object("suggestion")
             if state == "pending" || state == "rejected" || suggestion != nil || canRequest {
-                VStack(alignment: .leading, spacing: 8) {
-                    if state == "pending" {
-                        line(MeshText.regionPending(region.object("request")?.string("regionName") ?? ""))
-                    } else if state == "rejected" {
-                        line(String(localized: "变更地区的申请已被拒绝。"))
-                        if let reason = region.object("request")?.string("rejectReason") {
-                            Text("原因：\(reason)")
-                                .font(.footnote)
-                                .foregroundStyle(brand.text2)
-                                .textSelection(.enabled)
+                layout(
+                    status: VStack(alignment: .leading, spacing: 4) {
+                        if state == "pending" {
+                            line(MeshText.regionPending(region.object("request")?.string("regionName") ?? ""))
+                        } else if state == "rejected" {
+                            line(String(localized: "变更地区的申请已被拒绝。"))
+                            if let reason = region.object("request")?.string("rejectReason") {
+                                Text("原因：\(reason)")
+                                    .font(.footnote)
+                                    .foregroundStyle(brand.text2)
+                                    .textSelection(.enabled)
+                            }
+                        } else if let suggestion {
+                            line(MeshText.regionSuggestion(suggestion.string("regionName") ?? ""))
                         }
-                    } else if let suggestion {
-                        line(MeshText.regionSuggestion(suggestion.string("regionName") ?? ""))
-                    }
-                    HStack(spacing: 16) {
+                    },
+                    actions: HStack(spacing: 16) {
                         if canRequest, state != "pending" {
                             Button("申请变更") {
                                 request(suggestion?.string("region") ?? region.object("request")?.string("region"))
@@ -85,12 +87,30 @@ struct MeshRegionRows: View {
                     }
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.borderless)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 2)
+                )
                 .listRowBackground(brand.surface)
             }
         }
+    }
+
+    /// iOS: the status over the actions. The Mac: one row, the status and the reason on the left, the actions
+    /// trailing, so the row lines up with the key-value rows around it.
+    @ViewBuilder
+    private func layout(status: some View, actions: some View) -> some View {
+        #if os(macOS)
+        HStack(alignment: .center, spacing: 12) {
+            status
+                .frame(maxWidth: .infinity, alignment: .leading)
+            actions
+        }
+        #else
+        VStack(alignment: .leading, spacing: 8) {
+            status
+            actions
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 2)
+        #endif
     }
 
     private func line(_ text: String) -> some View {
@@ -182,6 +202,7 @@ struct MeshRegionSheet: View {
                     }
                 }
             }
+            .meshFormStyle()
             .scrollContentBackground(.hidden)
             .background(brand.bg.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) {
