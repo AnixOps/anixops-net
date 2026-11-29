@@ -603,6 +603,9 @@ pub struct MembersShown {
     pub groups: Vec<GroupShown>,
     /// Why there is nothing to list, or `None`.
     pub empty: Option<String>,
+    /// The network is still being joined and has no members to list yet: the page draws skeleton rows in their
+    /// place (docs/mesh-ui.md, "Status"), and no sentence for an empty list.
+    pub loading: bool,
 }
 
 /// A banner.
@@ -737,8 +740,20 @@ pub fn shown(
         )),
         notices,
         refusal: refusal.map(|code| failure(&words, Some(code))),
-        members: Some(members_shown(&words, &answers.members, query)),
+        members: Some(joining_members(
+            network,
+            members_shown(&words, &answers.members, query),
+        )),
     }
+}
+
+/// While the network is being joined and nothing is listed yet, the list is loading and not empty.
+fn joining_members(network: &Network, mut members: MembersShown) -> MembersShown {
+    if network.state == "joining" && members.groups.is_empty() {
+        members.loading = true;
+        members.empty = None;
+    }
+    members
 }
 
 fn plain(kind: PageKind, message: String, demo: Option<String>) -> Shown {
@@ -821,7 +836,11 @@ fn members_shown(words: &Words, members: &Members, query: &Query) -> MembersShow
             "mesh.members.empty"
         })
     });
-    MembersShown { groups, empty }
+    MembersShown {
+        groups,
+        empty,
+        loading: false,
+    }
 }
 
 fn group_shown(words: &Words, group_by: &str, group: &Group) -> GroupShown {
@@ -1327,15 +1346,26 @@ pub mod demo {
         include_str!("../../windows-native/src/AnixOps.Net.Presentation/mesh-demo.json");
 
     /// The variants `--mesh-variant` takes.
-    pub const VARIANTS: [&str; 2] = ["pending", "rejected"];
+    pub const VARIANTS: [&str; 3] = ["pending", "rejected", "joining"];
 
     /// The snapshot, or for a variant the one whose region change request is pending or was refused with the
-    /// administrator's reason (the same changes as the Apple clients and the Windows window make).
+    /// administrator's reason (the same changes as the Apple clients and the Windows window make), or the one of
+    /// a network that is still being joined and has no members yet (the page's loading state).
     pub fn status(language: Language, variant: Option<&str>) -> Value {
         let mut root: Value = serde_json::from_str(BASE).unwrap_or(Value::Null);
         let Some(variant) = variant.filter(|variant| VARIANTS.contains(variant)) else {
             return root;
         };
+        if variant == "joining" {
+            if let Some(network) = root.get_mut("network").and_then(Value::as_object_mut) {
+                network.insert("state".into(), json!("joining"));
+                network.insert("joining".into(), json!({ "stage": "assigning_address" }));
+            }
+            if let Some(members) = root.get_mut("members").and_then(Value::as_array_mut) {
+                members.clear();
+            }
+            return root;
+        }
         if let Some(own) = root.get_mut("self").and_then(Value::as_object_mut) {
             own.remove("regionSuggestion");
             let mut request = Map::new();
@@ -1975,6 +2005,58 @@ mod tests {
         );
         // A variant that is not known is the base snapshot.
         assert_eq!(demo::status(Language::English, Some("sideways")), base);
+    }
+
+    #[test]
+    fn a_network_that_is_still_joining_is_loading_not_empty() {
+        let joining = demo::status(Language::English, Some("joining"));
+        let status = Status::read(&joining);
+        let network = status.network.as_ref().unwrap();
+        assert_eq!(network.state, "joining");
+        assert_eq!(network.joining_stage.as_deref(), Some("assigning_address"));
+        assert!(joining["members"].as_array().unwrap().is_empty());
+
+        let answers = Answers {
+            status,
+            entry: Entry::read(&json!({})),
+            members: Members::read(&json!({})),
+            notices: Vec::new(),
+        };
+        let page = shown(
+            Language::English,
+            Link::Connected,
+            true,
+            Some(&answers),
+            false,
+            &Query::default(),
+            None,
+        );
+        let members = page.members.unwrap();
+        assert!(members.loading);
+        assert!(members.empty.is_none());
+        assert!(members.groups.is_empty());
+
+        // Joined and still without members: the list is empty, not loading.
+        let mut joined = demo::status(Language::English, Some("joining"));
+        joined["network"]["state"] = json!("joined");
+        let answers = Answers {
+            status: Status::read(&joined),
+            entry: Entry::read(&json!({})),
+            members: Members::read(&json!({})),
+            notices: Vec::new(),
+        };
+        let page = shown(
+            Language::English,
+            Link::Connected,
+            true,
+            Some(&answers),
+            false,
+            &Query::default(),
+            None,
+        );
+        let members = page.members.unwrap();
+        assert!(!members.loading);
+        assert_eq!(members.empty.as_deref(), Some("No members"));
     }
 
     #[test]
