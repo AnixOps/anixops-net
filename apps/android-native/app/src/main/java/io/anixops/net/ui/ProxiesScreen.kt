@@ -42,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -389,10 +390,11 @@ private fun SubscriptionLine(
     val name = subscriptionName(subscription)
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .clickable(enabled = enabled && !subscription.selected, onClick = onUse)
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.sm, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
@@ -405,7 +407,8 @@ private fun SubscriptionLine(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (subscription.selected) {
-                    Text(stringResource(R.string.proxies_in_use), style = MaterialTheme.typography.labelMedium, color = palette.primary)
+                    // A pill, as the mesh page's tags: the status of this subscription, not a line of its text.
+                    Tag(stringResource(R.string.proxies_in_use), palette.primary, palette.soft)
                 }
             }
             if (facts.isNotEmpty()) {
@@ -450,14 +453,15 @@ private fun NodeLine(
     val palette = LocalBrandPalette.current
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .selectable(selected = node.selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
+            .padding(start = BrandSpacing.md, end = BrandSpacing.sm, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+        OpticalColumn(node.label, Modifier.weight(1f), spacing = BrandSpacing.xxs) {
             Text(node.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(node.protocol, style = MaterialTheme.typography.bodySmall, color = palette.text2)
         }
@@ -577,6 +581,7 @@ private fun IntervalDialog(subscription: SubscriptionRow, onChoose: (Int) -> Uni
                 choices.forEach { hours ->
                     Row(
                         modifier = Modifier
+                            .testTag(ROW_ITEM_TAG)
                             .fillMaxWidth()
                             .selectable(
                                 selected = hours == subscription.intervalHours,

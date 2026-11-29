@@ -56,10 +56,10 @@ struct InspectorChips: View {
     private var statusChip: some View {
         if connection.isActive {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                statusLabel(LiveText.duration(connection.duration(now: context.date)))
+                statusLabel(LiveText.duration(connection.duration(now: LiveClock.at(context.date))))
             }
         } else {
-            statusLabel(LiveText.duration(connection.duration()))
+            statusLabel(LiveText.duration(connection.duration(now: LiveClock.now)))
         }
     }
 
@@ -185,7 +185,7 @@ struct InspectorThroughput: View {
         VStack(spacing: 8) {
             InspectorThroughputRow(arrow: "▲", title: "上传", bytes: connection.upload, isUpload: true)
             InspectorThroughputRow(arrow: "▼", title: "下载", bytes: connection.download, isUpload: false)
-            InspectorFact(title: "时长", value: LiveText.duration(connection.duration()))
+            InspectorFact(title: "时长", value: LiveText.duration(connection.duration(now: LiveClock.now)))
         }
     }
 }
