@@ -55,6 +55,8 @@ final class MacEntryInvariantTests: XCTestCase {
             XCTAssertLessThanOrEqual(cell.frame.maxX, table.frame.maxX + 1, "\(identifier) is past the table's right edge")
             XCTAssertGreaterThanOrEqual(cell.frame.minX, table.frame.minX, "\(identifier) is before the table's left edge")
         }
+        let sideways = table.scrollBars.allElementsBoundByIndex.filter { $0.frame.width > $0.frame.height }
+        XCTAssertEqual(sideways.count, 0, "the requests table scrolls sideways")
         app.terminate()
     }
 

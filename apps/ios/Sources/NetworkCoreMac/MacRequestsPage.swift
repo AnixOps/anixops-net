@@ -35,7 +35,6 @@ struct MacRequestsPage: View {
     @State private var sortOrder = [KeyPathComparator(\RuntimeControl.Connection.startedAt, order: .reverse)]
     @State private var columns = TableColumnCustomization<RuntimeControl.Connection>()
     @State private var shownTier: Int?
-    @State private var widthBand: Int?
     @State private var tableWidth: CGFloat = 700
     /// The column choices, kept between launches.
     @AppStorage("requests.columnCustomization") private var storedColumns = Data()
@@ -67,7 +66,7 @@ struct MacRequestsPage: View {
     /// The table never scrolls sideways: stripe, time, host, policy and bytes always show, and the rule, the duration
     /// and the timeline join as the table's own width allows. What is hidden stays in the inspector.
     /// The narrowest the table is kept before the sources fold away (table, then inspector, then sources).
-    private static let tableMinimum: CGFloat = 480
+    private static let tableMinimum: CGFloat = 490
     private static let sourcesWidth: CGFloat = 180
 
     /// Whether the sources column shows: the reader's choice, otherwise whenever the table keeps its minimum.
@@ -252,19 +251,34 @@ struct MacRequestsPage: View {
     // table's own width allows (L17): the thresholds are the sum of the minimum widths of the columns shown plus the
     // spacing between them, so nothing is squeezed past its minimum and the table never scrolls sideways.
     private static let columnSpacing: CGFloat = 14
-    private static let coreMinimums: [CGFloat] = [8, 64, 140, 96, 72]
-    private static let ruleMinimum: CGFloat = 120
-    private static let durationMinimum: CGFloat = 56
-    private static let timelineMinimum: CGFloat = 72
+    /// The inset table style's room around the columns: 8 pt of inset on each side and a 16 pt vertical scroller.
+    private static let tableAllowance: CGFloat = 2 * 8 + 16
+    /// Stripe, time, policy and bytes: fixed. The host takes what is left (at least `hostMinimum`).
+    private static let coreFixed: [CGFloat] = [8, 64, 96, 72]
+    private static let hostMinimum: CGFloat = 140
+    /// The optional columns are fixed too, so the widths add up exactly and the table has nothing to scroll.
+    private static let ruleWidth: CGFloat = 160
+    private static let durationWidth: CGFloat = 64
+    private static let timelineWidth: CGFloat = 96
 
-    private static func threshold(adding minimums: [CGFloat]) -> CGFloat {
-        let all = coreMinimums + minimums
-        return all.reduce(0, +) + CGFloat(all.count) * columnSpacing
+    private static func threshold(adding fixed: [CGFloat]) -> CGFloat {
+        let all = coreFixed + [hostMinimum] + fixed
+        return all.reduce(0, +) + CGFloat(all.count) * columnSpacing + tableAllowance
     }
 
-    private static let ruleFrom = threshold(adding: [ruleMinimum])
-    private static let durationFrom = threshold(adding: [ruleMinimum, durationMinimum])
-    private static let timelineFrom = threshold(adding: [ruleMinimum, durationMinimum, timelineMinimum])
+    private static let ruleFrom = threshold(adding: [ruleWidth])
+    private static let durationFrom = threshold(adding: [ruleWidth, durationWidth])
+    private static let timelineFrom = threshold(adding: [ruleWidth, durationWidth, timelineWidth])
+
+    /// The host column's width: the band floor of the measured width, less the other visible columns, their spacing
+    /// and the table's own allowance.
+    private static func hostWidth(for width: CGFloat) -> CGFloat {
+        let usable = CGFloat(Int(width / 80)) * 80
+        let optional = [ruleWidth, durationWidth, timelineWidth].prefix(tier(for: width))
+        let others = coreFixed + optional
+        let count = CGFloat(others.count + 1)
+        return max(hostMinimum, usable - others.reduce(0, +) - count * columnSpacing - tableAllowance)
+    }
 
     /// How many of the optional columns fit, 0 to 3.
     private static func tier(for width: CGFloat) -> Int {
@@ -290,29 +304,20 @@ struct MacRequestsPage: View {
 
     private var table: some View {
         GeometryReader { proxy in
-            columnsTable
-                // A table keeps the widths it laid out at first: the flexible host column grows with a wide pane and
-                // does not give the width back when the inspector opens, which pushed policy and bytes off the
-                // edge. A new identity per band of widths makes it lay out again from the columns' ideal widths.
+            columnsTable(width: proxy.size.width)
+                // The host's width is computed from the band floor of the measured width; a new identity per band
+                // makes the table lay out again with it.
                 .id(Int(proxy.size.width / 80))
                 .onChange(of: proxy.size.width, initial: true) { _, width in
-                    // The table records the widths it laid out in the column customization, so a table that shrinks
-                    // (the inspector opens, the window narrows) would keep the wide host and push policy and bytes
-                    // off the edge even under a new identity. Shrinking into a lower band starts from the ideal widths.
-                    let band = Int(width / 80)
-                    if let last = widthBand, band < last {
-                        columns = TableColumnCustomization<RuntimeControl.Connection>()
-                        shownTier = nil
-                    }
-                    widthBand = band
                     tableWidth = width
                     applyTier(width: width)
                 }
         }
     }
 
-    private var columnsTable: some View {
+    private func columnsTable(width: CGFloat) -> some View {
         let shown = rows
+        let hostWidth = Self.hostWidth(for: width)
         let now = LiveClock.now
         let timeline = RequestTimeline(rows: shown, now: now)
         return Table(shown, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
@@ -344,9 +349,9 @@ struct MacRequestsPage: View {
                     .help(connection.target)
                     .accessibilityIdentifier("row-request-\(connection.id)")
             }
-            .width(min: 140, ideal: 160, max: 360)
+            .width(hostWidth)
             .customizationID("host")
-            .disabledCustomizationBehavior(.visibility)
+            .disabledCustomizationBehavior([.visibility, .resize])
             TableColumn("规则", value: \.rule) { connection in
                 Text(verbatim: LiveText.rule(connection.rule))
                     .foregroundStyle(brand.text2)
@@ -354,8 +359,9 @@ struct MacRequestsPage: View {
                     .truncationMode(.tail)
                     .help(LiveText.rule(connection.rule))
             }
-            .width(min: Self.ruleMinimum, ideal: 180, max: 260)
+            .width(Self.ruleWidth)
             .customizationID("rule")
+            .disabledCustomizationBehavior(.resize)
             TableColumn("策略") { connection in
                 RouteChip(route: connection.route, node: LiveText.node(of: connection))
                     .accessibilityElement(children: .contain)
@@ -380,13 +386,15 @@ struct MacRequestsPage: View {
                     .foregroundStyle(brand.text2)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: Self.durationMinimum, ideal: 64, max: 80)
+            .width(Self.durationWidth)
             .customizationID("duration")
+            .disabledCustomizationBehavior(.resize)
             TableColumn("时间线") { connection in
                 RequestTimelineBar(connection: connection, timeline: timeline, now: now)
             }
-            .width(min: Self.timelineMinimum, ideal: 96, max: 160)
+            .width(Self.timelineWidth)
             .customizationID("timeline")
+            .disabledCustomizationBehavior(.resize)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: UInt64.self) { ids in
