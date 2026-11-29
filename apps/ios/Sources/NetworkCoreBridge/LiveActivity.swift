@@ -185,6 +185,8 @@ public struct LatencyPath: Equatable, Sendable {
     }
 
     public let hops: [Hop]
+    /// When the engine took the gateway and DNS probe; nil without one.
+    public let measuredAt: Date?
 
     /// `probe` is the latest `path_latency` answer; without one the gateway and DNS hops are not measurable.
     public init(node: UInt32?, probe: PathLatency? = nil) {
@@ -217,6 +219,7 @@ public struct LatencyPath: Equatable, Sendable {
             dns = Hop(kind: .dns, measurement: .unavailable)
         }
         hops = [gateway, dns, Hop(kind: .node, measurement: measurement(node, measurable: true))]
+        measuredAt = probe?.measuredAt
     }
 
     /// The sum of the measured hops; nil when none is measured.

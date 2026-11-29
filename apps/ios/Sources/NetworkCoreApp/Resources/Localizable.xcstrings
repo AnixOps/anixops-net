@@ -26324,6 +26324,38 @@
           }
         }
       }
+    },
+    "测量时间": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured at"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "測量時間"
+          }
+        }
+      }
+    },
+    "网络没有提供网关地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The network gave no gateway address"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網路未提供閘道位址"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

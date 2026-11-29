@@ -529,7 +529,10 @@ struct LatencyPathView: View {
     let path: LatencyPath
     /// Opens the node (L3).
     var openNode: (() -> Void)?
+    /// Opens the DNS settings (L3); the gateway opens a popover of its own and the target, unmeasured, has no link.
+    var openDNS: (() -> Void)?
     @Environment(\.brand) private var brand
+    @State private var showsGateway = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -579,14 +582,77 @@ struct LatencyPathView: View {
             identifier: "activity.latency.hop.\(hop.kind.rawValue)"
         )
         .help(LiveText.hopHelp(hop))
-        if hop.kind == .node, let openNode {
-            Button(action: openNode) {
+        switch hop.kind {
+        case .node:
+            if let openNode {
+                Button(action: openNode) {
+                    content
+                }
+                .buttonStyle(.plain)
+            } else {
+                content
+            }
+        case .dns:
+            if let openDNS {
+                Button(action: openDNS) {
+                    content
+                }
+                .buttonStyle(.plain)
+            } else {
+                content
+            }
+        case .gateway:
+            Button {
+                showsGateway = true
+            } label: {
                 content
             }
             .buttonStyle(.plain)
-        } else {
-            content
+            .popover(isPresented: $showsGateway) {
+                gatewayDetails(hop)
+            }
         }
+    }
+
+    /// The gateway's address, its delay or the reason it has none, and when it was measured.
+    private func gatewayDetails(_ hop: LatencyPath.Hop) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: LiveText.hop(.gateway))
+                .font(.headline)
+                .foregroundStyle(brand.text)
+            if let probe = hop.probes.first {
+                if !probe.address.isEmpty {
+                    detailRow("地址", Text(verbatim: probe.address))
+                }
+                if let milliseconds = probe.milliseconds {
+                    detailRow("延迟", Text(verbatim: "\(milliseconds) ms"))
+                } else if let failure = probe.failure {
+                    detailRow("无法测量", Text(verbatim: LiveText.failure(failure)))
+                }
+            } else {
+                Text("网络没有提供网关地址")
+                    .font(.subheadline)
+                    .foregroundStyle(brand.text2)
+            }
+            if let measuredAt = path.measuredAt {
+                detailRow("测量时间", Text(measuredAt, format: LiveText.clock))
+            }
+        }
+        .padding(16)
+        .frame(minWidth: 220, alignment: .leading)
+        .accessibilityIdentifier("activity.latency.gatewayDetails")
+    }
+
+    private func detailRow(_ title: LocalizedStringKey, _ value: Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title)
+                .foregroundStyle(brand.text2)
+            Spacer(minLength: 8)
+            value
+                .monospacedDigit()
+                .foregroundStyle(brand.text)
+        }
+        .font(.subheadline)
     }
 
     private func valueText(_ hop: LatencyPath.Hop) -> Text {

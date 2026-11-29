@@ -124,7 +124,7 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 | L2、L3 数值可点 | `RequestQuery` 作为筛选种子；点击站点、策略、路线、规则、状态都打开按它筛过的请求页 | `LiveActivity.swift`；macOS `MacAppState.requestSeed`，iOS `ConnectionsView(seed:)` |
 | L4 颜色 | `BrandPalette.live*`：上传 chart-3、下载 chart-2、代理 chart-1、直连 success、拒绝 danger、慢和变化 warning、结束 label-3；只用令牌 | `LiveViews.swift` |
 | L5 吞吐 | `ThroughputChart` / `ThroughputPanel`：上下镜像曲线，1 分钟、10 分钟、1 小时窗口；刷新间隔常量 `DashboardModel.throughputRefreshSeconds`（1 秒） | `DashboardModel.swift` |
-| L6–L9 链路时延 | `LatencyPath` / `LatencyPathView`：网关和 DNS 两跳取内核 `path_latency`（DNS 显示最快的服务器，悬停列出全部服务器与失败原因），节点一跳用实测值；失败的一跳写“无法测量”，节点到目标一段内核不提供，画虚线并写“无法测量” | 标识 `activity.latency.hop.*`；`DashboardModel.pathProbe` 每 5 秒一次 |
+| L6–L9 链路时延 | `LatencyPath` / `LatencyPathView`：网关和 DNS 两跳取内核 `path_latency`（DNS 显示最快的服务器，悬停列出全部服务器与失败原因），节点一跳用实测值；网关点开是带地址、延迟或失败原因和测量时间的浮层，DNS 点开 DNS 设置，节点点开代理页，目标一段无链接；失败的一跳写“无法测量”，节点到目标一段内核不提供，画虚线并写“无法测量” | 标识 `activity.latency.hop.*`；`DashboardModel.pathProbe` 每 5 秒一次 |
 | L10、L11 活跃连接 | `ConnectionsSummary`、`RouteBreakdown`：代理、直连、拒绝三类；前三个来源在有进程信息时是应用，否则是站点；流量去向卡增加“按应用” | `activity.card.connections` |
 | L12 流量带 | `TrafficRibbon`：今天 / 7 天，代理与直连分段（`TrafficStats.Hour.direct`） | `activity.card.traffic` |
 | L13 规则命中 | `RuleHitSummary`：标明“自规则载入起累计” | `activity.card.ruleHits` |

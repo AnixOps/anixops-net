@@ -32,16 +32,19 @@ struct MacRequestsPage: View {
     /// nil: the sources show when there is room; true or false once the reader chose.
     @State private var sources: Bool?
     @State private var contentWidth: CGFloat = 1000
-    @State private var newestFirst = true
+    @State private var sortOrder = [KeyPathComparator(\RuntimeControl.Connection.startedAt, order: .reverse)]
+    @State private var columns = TableColumnCustomization<RuntimeControl.Connection>()
+    @State private var shownTier: Int?
+    @State private var tableWidth: CGFloat = 700
+    /// The column choices, kept between launches.
+    @AppStorage("requests.columnCustomization") private var storedColumns = Data()
 
     private var everything: [RuntimeControl.Connection] {
         list.active + list.closed
     }
 
     private var rows: [RuntimeControl.Connection] {
-        everything.filter(query.matches).sorted {
-            newestFirst ? $0.startedAt > $1.startedAt : $0.startedAt < $1.startedAt
-        }
+        everything.filter(query.matches).sorted(using: sortOrder)
     }
 
     private var inspected: RuntimeControl.Connection? {
@@ -128,6 +131,16 @@ struct MacRequestsPage: View {
                 .help(showsInspector ? "隐藏详情" : "显示详情")
                 .accessibilityLabel(showsInspector ? "隐藏详情" : "显示详情")
                 .disabled(inspected == nil)
+                Menu {
+                    Button("恢复默认") {
+                        resetColumns()
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .help("更多")
+                .accessibilityLabel("更多")
+                .accessibilityIdentifier("requests.moreMenu")
                 Button {
                     paused.toggle()
                 } label: {
@@ -138,6 +151,14 @@ struct MacRequestsPage: View {
             }
         }
         .focusedSceneValue(\.requestListCommands, commands)
+        .onAppear {
+            if let saved = try? JSONDecoder().decode(TableColumnCustomization<RuntimeControl.Connection>.self, from: storedColumns) {
+                columns = saved
+            }
+        }
+        .onChange(of: columns) { _, value in
+            storedColumns = (try? JSONEncoder().encode(value)) ?? Data()
+        }
         .onAppear(perform: takeSeed)
         .onChange(of: state.requestSeed) { _, _ in
             takeSeed()
@@ -225,182 +246,166 @@ struct MacRequestsPage: View {
 
     // MARK: Table (L17-L19)
 
-    // Column widths are fixed, host and rule share the rest: the list cannot scroll sideways by construction.
-    private static let stripeWidth: CGFloat = 3
-    private static let timeWidth: CGFloat = 64
-    private static let policyWidth: CGFloat = 88
-    private static let bytesWidth: CGFloat = 72
-    private static let durationWidth: CGFloat = 56
-    private static let timelineWidth: CGFloat = 96
-    private static let rowHeight: CGFloat = 28
+    // The native table, so people can resize, reorder and hide columns (N17); the choice is remembered. The host is
+    // the only flexible column (N9) and cannot be hidden. The rule, the duration and the timeline show as the
+    // table's own width allows (L17): the thresholds are the sum of the minimum widths of the columns shown plus the
+    // spacing between them, so nothing is squeezed past its minimum and the table never scrolls sideways.
+    private static let columnSpacing: CGFloat = 14
+    private static let coreMinimums: [CGFloat] = [8, 64, 140, 96, 72]
+    private static let ruleMinimum: CGFloat = 120
+    private static let durationMinimum: CGFloat = 56
+    private static let timelineMinimum: CGFloat = 72
 
-    /// Which optional columns fit the list's own width; stripe, time, host, policy and bytes always show.
-    private struct Tier {
-        let rule: Bool
-        let duration: Bool
-        let timeline: Bool
+    private static func threshold(adding minimums: [CGFloat]) -> CGFloat {
+        let all = coreMinimums + minimums
+        return all.reduce(0, +) + CGFloat(all.count) * columnSpacing
+    }
 
-        init(width: CGFloat) {
-            rule = width >= 520
-            duration = width >= 600
-            timeline = width >= 710
+    private static let ruleFrom = threshold(adding: [ruleMinimum])
+    private static let durationFrom = threshold(adding: [ruleMinimum, durationMinimum])
+    private static let timelineFrom = threshold(adding: [ruleMinimum, durationMinimum, timelineMinimum])
+
+    /// How many of the optional columns fit, 0 to 3.
+    private static func tier(for width: CGFloat) -> Int {
+        [ruleFrom, durationFrom, timelineFrom].filter { width >= $0 }.count
+    }
+
+    private func applyTier(width: CGFloat) {
+        let tier = Self.tier(for: width)
+        guard tier != shownTier else {
+            return
         }
+        shownTier = tier
+        columns[visibility: "rule"] = tier >= 1 ? .automatic : .hidden
+        columns[visibility: "duration"] = tier >= 2 ? .automatic : .hidden
+        columns[visibility: "timeline"] = tier >= 3 ? .automatic : .hidden
+    }
+
+    private func resetColumns() {
+        columns = TableColumnCustomization<RuntimeControl.Connection>()
+        shownTier = nil
+        applyTier(width: tableWidth)
     }
 
     private var table: some View {
+        GeometryReader { proxy in
+            columnsTable
+                .onChange(of: proxy.size.width, initial: true) { _, width in
+                    tableWidth = width
+                    applyTier(width: width)
+                }
+        }
+    }
+
+    private var columnsTable: some View {
         let shown = rows
         let now = Date()
         let timeline = RequestTimeline(rows: shown, now: now)
-        return GeometryReader { proxy in
-            let tier = Tier(width: proxy.size.width)
-            VStack(spacing: 0) {
-                header(tier)
-                Divider()
-                List(selection: $selection) {
-                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, connection in
-                        row(connection, tier: tier, now: now, timeline: timeline)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(index.isMultiple(of: 2) ? brand.bg : brand.raised)
-                            .listRowSeparatorTint(brand.border)
-                    }
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .contextMenu(forSelectionType: UInt64.self) { ids in
-                    if let id = ids.first, let connection = everything.first(where: { $0.id == id }) {
-                        Button("复制为规则") {
-                            Pasteboard.copy(RuleSuggestion.line(for: connection))
-                        }
-                        Divider()
-                        Button("只看这个站点") {
-                            query.add(RequestToken(.site, connection.hostName))
-                        }
-                        Button("只看这个策略") {
-                            query.add(RequestToken(.policy, RequestToken.policyKey(connection)))
-                        }
-                        Button("只看这条规则") {
-                            query.add(RequestToken(.rule, connection.rule))
-                        }
-                        if let app = connection.app {
-                            Button("只看这个应用") {
-                                query.add(RequestToken(.app, app.name))
-                            }
-                        }
-                    }
-                }
-                .overlay {
-                    if shown.isEmpty {
-                        Text(emptyText)
-                            .font(.subheadline)
-                            .foregroundStyle(brand.text2)
-                    }
-                }
-                .accessibilityIdentifier("requests.table")
+        return Table(shown, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
+            TableColumn("") { connection in
+                Rectangle()
+                    .fill(brand.liveColor(connection.status))
+                    .frame(width: 3)
+                    .frame(maxHeight: .infinity)
+                    .accessibilityLabel(Text(verbatim: LiveText.status(connection.status)))
+                    .accessibilityIdentifier("requests.row.stripe")
             }
-        }
-    }
-
-    private func header(_ tier: Tier) -> some View {
-        HStack(spacing: 8) {
-            Color.clear.frame(width: Self.stripeWidth)
-            Button {
-                newestFirst.toggle()
-            } label: {
-                HStack(spacing: 2) {
-                    Text("时间")
-                    Image(systemName: newestFirst ? "chevron.down" : "chevron.up")
-                        .font(.caption2)
-                }
-                .frame(width: Self.timeWidth, alignment: .leading)
+            .width(8)
+            .customizationID("stripe")
+            .disabledCustomizationBehavior(.all)
+            TableColumn("时间", value: \.startedAt) { connection in
+                Text(connection.startedAt, format: LiveText.clock)
+                    .monospacedDigit()
+                    .foregroundStyle(brand.text2)
+                    .lineLimit(1)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("按时间排序")
-            .accessibilityIdentifier("requests.sortTime")
-            Text("主机")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-            if tier.rule {
-                Text("规则")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            .width(64)
+            .customizationID("time")
+            .disabledCustomizationBehavior([.visibility, .resize])
+            TableColumn("主机", value: \.hostName) { connection in
+                Text(verbatim: connection.hostName)
+                    .foregroundStyle(brand.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(connection.target)
+                    .accessibilityIdentifier("row-request-\(connection.id)")
             }
-            Text("策略")
-                .frame(width: Self.policyWidth, alignment: .leading)
-            Text("流量")
-                .frame(width: Self.bytesWidth, alignment: .trailing)
-            if tier.duration {
-                Text("时长")
-                    .frame(width: Self.durationWidth, alignment: .trailing)
-            }
-            if tier.timeline {
-                Text("时间线")
-                    .frame(width: Self.timelineWidth, alignment: .leading)
-            }
-        }
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(brand.text2)
-        .lineLimit(1)
-        .padding(.trailing, 12)
-        .frame(height: Self.rowHeight)
-        .background(brand.bg)
-        .accessibilityElement(children: .contain)
-    }
-
-    private func row(
-        _ connection: RuntimeControl.Connection,
-        tier: Tier,
-        now: Date,
-        timeline: RequestTimeline
-    ) -> some View {
-        HStack(spacing: 8) {
-            Rectangle()
-                .fill(brand.liveColor(connection.status))
-                .frame(width: Self.stripeWidth)
-                .frame(maxHeight: .infinity)
-                .accessibilityLabel(Text(verbatim: LiveText.status(connection.status)))
-                .accessibilityIdentifier("requests.row.stripe")
-            Text(connection.startedAt, format: LiveText.clock)
-                .monospacedDigit()
-                .foregroundStyle(brand.text2)
-                .lineLimit(1)
-                .frame(width: Self.timeWidth, alignment: .leading)
-            Text(verbatim: connection.hostName)
-                .foregroundStyle(brand.text)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(connection.target)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-                .accessibilityIdentifier("row-request-\(connection.id)")
-            if tier.rule {
+            .width(min: 140)
+            .customizationID("host")
+            .disabledCustomizationBehavior(.visibility)
+            TableColumn("规则", value: \.rule) { connection in
                 Text(verbatim: LiveText.rule(connection.rule))
                     .foregroundStyle(brand.text2)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(LiveText.rule(connection.rule))
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            RouteChip(route: connection.route, node: LiveText.node(of: connection))
-                .frame(width: Self.policyWidth, alignment: .leading)
-                .clipped()
-            Text(verbatim: TrafficFormat.traffic(connection.totalBytes, of: connection))
-                .monospacedDigit()
-                .foregroundStyle(brand.text)
-                .lineLimit(1)
-                .frame(width: Self.bytesWidth, alignment: .trailing)
-            if tier.duration {
+            .width(min: Self.ruleMinimum, ideal: 180, max: 260)
+            .customizationID("rule")
+            TableColumn("策略") { connection in
+                RouteChip(route: connection.route, node: LiveText.node(of: connection))
+            }
+            .width(96)
+            .customizationID("policy")
+            .disabledCustomizationBehavior([.visibility, .resize])
+            TableColumn("流量", value: \.totalBytes) { connection in
+                Text(verbatim: TrafficFormat.traffic(connection.totalBytes, of: connection))
+                    .monospacedDigit()
+                    .foregroundStyle(brand.text)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(72)
+            .customizationID("bytes")
+            .disabledCustomizationBehavior([.visibility, .resize])
+            TableColumn("时长", value: \.elapsed) { connection in
                 Text(verbatim: LiveText.duration(connection.duration(now: now)))
                     .monospacedDigit()
                     .foregroundStyle(brand.text2)
-                    .lineLimit(1)
-                    .frame(width: Self.durationWidth, alignment: .trailing)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            if tier.timeline {
+            .width(min: Self.durationMinimum, ideal: 64, max: 80)
+            .customizationID("duration")
+            TableColumn("时间线") { connection in
                 RequestTimelineBar(connection: connection, timeline: timeline, now: now)
-                    .frame(width: Self.timelineWidth)
+            }
+            .width(min: Self.timelineMinimum, ideal: 96, max: 160)
+            .customizationID("timeline")
+        }
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .contextMenu(forSelectionType: UInt64.self) { ids in
+            if let id = ids.first, let connection = everything.first(where: { $0.id == id }) {
+                Button("复制为规则") {
+                    Pasteboard.copy(RuleSuggestion.line(for: connection))
+                }
+                Divider()
+                Button("只看这个站点") {
+                    query.add(RequestToken(.site, connection.hostName))
+                }
+                Button("只看这个策略") {
+                    query.add(RequestToken(.policy, RequestToken.policyKey(connection)))
+                }
+                Button("只看这条规则") {
+                    query.add(RequestToken(.rule, connection.rule))
+                }
+                if let app = connection.app {
+                    Button("只看这个应用") {
+                        query.add(RequestToken(.app, app.name))
+                    }
+                }
+            } else {
+                Button("恢复默认") {
+                    resetColumns()
+                }
             }
         }
-        .padding(.trailing, 12)
-        .frame(height: Self.rowHeight)
+        .overlay {
+            if shown.isEmpty {
+                Text(emptyText)
+                    .font(.subheadline)
+                    .foregroundStyle(brand.text2)
+            }
+        }
+        .accessibilityIdentifier("requests.table")
     }
 
     private var emptyText: LocalizedStringKey {

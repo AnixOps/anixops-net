@@ -261,14 +261,31 @@ private struct LatencyTile: View {
     var tunnel: TunnelController
     var model: DashboardModel
     let showProxies: () -> Void
+    @State private var showsDNS = false
 
     var body: some View {
         Tile(card: .latency) {
             if tunnel.connection == .connected {
                 let current = LatencyPath.currentNode(nodeName: tunnel.nodeName, groups: model.groups)
-                LatencyPathView(path: LatencyPath(node: current.milliseconds, probe: model.pathProbe), openNode: showProxies)
+                LatencyPathView(
+                    path: LatencyPath(node: current.milliseconds, probe: model.pathProbe),
+                    openNode: showProxies,
+                    openDNS: { showsDNS = true }
+                )
             } else {
                 TilePlaceholder(text: "连接后显示链路时延")
+            }
+        }
+        .sheet(isPresented: $showsDNS) {
+            NavigationStack {
+                DnsSettingsView(tunnel: tunnel)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") {
+                                showsDNS = false
+                            }
+                        }
+                    }
             }
         }
     }
