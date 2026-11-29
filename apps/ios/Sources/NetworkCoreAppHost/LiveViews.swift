@@ -302,8 +302,7 @@ struct ThroughputChart: View {
                 x: .value("t", sample.date),
                 yStart: .value("zero", 0.0),
                 yEnd: .value("up", Double(sample.upload)),
-                series: .value("series", "up"),
-                stacking: .unstacked
+                series: .value("series", "up")
             )
             .foregroundStyle(brand.liveUpload)
         }
@@ -316,8 +315,7 @@ struct ThroughputChart: View {
                 x: .value("t", sample.date),
                 yStart: .value("zero", 0.0),
                 yEnd: .value("down", -Double(sample.download)),
-                series: .value("series", "down"),
-                stacking: .unstacked
+                series: .value("series", "down")
             )
             .foregroundStyle(brand.liveDownload)
         }
