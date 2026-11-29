@@ -246,6 +246,7 @@ private struct MacPrivacySettings: View {
                             Button("完成") {
                                 showsStats = false
                             }
+                            .keyboardShortcut(.defaultAction)
                         }
                     }
             }

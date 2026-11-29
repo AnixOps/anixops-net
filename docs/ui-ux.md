@@ -22,7 +22,7 @@
 | E3 轻操作 | 常用但次要：刷新、复制、打开、“全部 ›” | 原生链接或图标按钮 | `.link`、`.plain`、`.borderless` |
 | E4 破坏性 | 删除数据、断开连接、移除系统组件 | 原生菜单项或对话框，删除前确认 | `Menu` 里的 `Button(role: .destructive)` 加确认 |
 
-即时生效的设置用 WinUI ToggleSwitch、GTK Switch 或 SwiftUI Toggle。互斥模式用原生分段控件或单选项。
+即时生效的设置用 WinUI ToggleSwitch、GTK Switch 或 SwiftUI Toggle。互斥模式用原生分段控件或单选项；macOS 的设置窗口例外，一选一用弹出按钮（`Picker` 的 `.menu` 样式，macos-structure X6）。
 
 macOS 上 SwiftUI 的 Toggle 默认是复选框，即时生效的开关一律用 .toggleStyle(.switch)；复选框只用于随按钮提交的表单选项或多选列表。
 

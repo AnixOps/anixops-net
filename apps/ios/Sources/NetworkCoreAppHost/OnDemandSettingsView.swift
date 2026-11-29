@@ -56,6 +56,7 @@ struct OnDemandSections: View {
                             Button("完成") {
                                 editingRules = false
                             }
+                            .keyboardShortcut(.defaultAction)
                         }
                     }
             }
