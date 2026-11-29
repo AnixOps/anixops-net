@@ -626,8 +626,8 @@ public sealed partial class MeshPage : Page
 
         // Only the columns that hold something: a grid's column spacing also counts the empty ones, and an empty
         // column at the end would keep the value 6 px short of the card's trailing inset (alignment.md G7).
-        // A host or an address is cut in the middle (N12): the text then takes the whole column and is right aligned
-        // in it, so the room it is cut to does not shrink with it.
+        // A host or an address is cut in the middle (N12): the cut is made to the width of the column (a cell that
+        // fills it), not to the text's own, so the text grows back when the column does.
         var middle = fact.Mono || fact.Key is "domain" or "vm" or "device";
         var value = new Grid { ColumnSpacing = 6, HorizontalAlignment = middle ? HorizontalAlignment.Stretch : HorizontalAlignment.Right };
         var dotColumn = -1;
@@ -659,10 +659,17 @@ public sealed partial class MeshPage : Page
         AutomationProperties.SetAutomationId(text, id);
         if (middle)
         {
-            text.TextAlignment = TextAlignment.Right;
-            MiddleEllipsis.Set(text, content);
+            // The text sits at the right of its cell like the other values, as a block as wide as its text.
+            text.HorizontalAlignment = HorizontalAlignment.Right;
+            var room = new Grid();
+            room.Children.Add(text);
+            MiddleEllipsis.Set(text, content, room);
+            value.Children.Add(At(room, textColumn));
         }
-        value.Children.Add(At(text, textColumn));
+        else
+        {
+            value.Children.Add(At(text, textColumn));
+        }
         if (fact.CopyLabel is { } copy)
         {
             var button = new Button { Style = Look("MeshIconButton"), Content = new FontIcon { FontSize = TypeSize("Body"), Glyph = "" } };
@@ -721,9 +728,12 @@ public sealed partial class MeshPage : Page
             focusable[id] = button;
             name.Children.Add(At(button, 0));
         }
-        var title = new TextBlock { Text = row.Display, Style = Look("MeshCell"), FontFamily = Mono };
+        var title = new TextBlock { Style = Look("MeshCell"), FontFamily = Mono };
+        var choose = NameButton(title, "Mesh.SubnetSelect." + row.Id, row.Id, row.Display);
+        // Cut to the width of the button, which fills the column whatever the text inside is.
+        MiddleEllipsis.Set(title, row.Display, choose);
         ToolTipService.SetToolTip(title, row.Label is null ? row.Display : row.Display + "\n" + row.Label);
-        name.Children.Add(At(NameButton(title, "Mesh.SubnetSelect." + row.Id, row.Id, row.Display), 1));
+        name.Children.Add(At(choose, 1));
         var tags = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var captions = new List<TextBlock>();
         var notes = new List<string>();
@@ -738,7 +748,7 @@ public sealed partial class MeshPage : Page
             captions.Add(caption);
             tags.Children.Add(caption);
         }
-        YieldToName(name, title, tags, captions);
+        YieldToName(name, title, tags, captions, row.Display);
         name.Children.Add(At(tags, 2));
         line.Children.Add(At(name, 0));
 
@@ -1226,7 +1236,10 @@ public sealed partial class MeshPage : Page
     // The name has priority in the member cell: when the name, the role and the captions together do not fit, the
     // captions give way first (they are repeated in the unfolded row); the name is cut only when it does not fit
     // beside the role either.
-    private static void YieldToName(Grid cell, TextBlock title, StackPanel tags, List<TextBlock> captions)
+    // `full` is the whole text of a title that is cut in the middle: the decision is made from the width the whole text
+    // needs, not from the width of what is shown, or showing the captions would cut the title and cut it would
+    // show them again.
+    private static void YieldToName(Grid cell, TextBlock title, StackPanel tags, List<TextBlock> captions, string? full = null)
     {
         if (captions.Count == 0)
         {
@@ -1241,6 +1254,7 @@ public sealed partial class MeshPage : Page
             var infinite = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
             title.Measure(infinite);
             tags.Measure(infinite);
+            var titleWidth = full is null ? title.DesiredSize.Width : MiddleEllipsis.Width(title, full);
             var fixedWidth = 0.0;
             for (var index = 0; index < cell.ColumnDefinitions.Count; index++)
             {
@@ -1257,7 +1271,7 @@ public sealed partial class MeshPage : Page
                 }
             }
             var gaps = cell.ColumnSpacing * (cell.ColumnDefinitions.Count - 1);
-            var fits = fixedWidth + gaps + title.DesiredSize.Width + tags.DesiredSize.Width <= e.NewSize.Width;
+            var fits = fixedWidth + gaps + titleWidth + tags.DesiredSize.Width <= e.NewSize.Width;
             foreach (var caption in captions)
             {
                 caption.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
