@@ -1037,6 +1037,7 @@
     <string name="mesh_region_suggestion">Latency to %1$s is consistently lower. A change to %1$s can be requested.</string>
     <string name="mesh_notice_link_down">The cross-region link to %1$s is down. Members and subnets in %1$s are unreachable.</string>
     <string name="mesh_notice_host_group_unreachable">Host group %1$s is unreachable. Gateway %2$s is unreachable.</string>
+    <string name="mesh_notice_host_group_unreachable_unnamed">Host group %1$s is unreachable.</string>
     <plurals name="mesh_members_count">
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>

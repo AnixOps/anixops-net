@@ -1169,7 +1169,13 @@ private fun noticeText(notice: MeshNotice): String {
             text(1).takeIf { it.isNotEmpty() }?.let { "\n" + stringResource(R.string.mesh_region_reject_reason, it) }.orEmpty()
         "mesh.notice.region_suggestion" -> stringResource(R.string.mesh_region_suggestion, regionLabel(text(0)))
         "mesh.notice.link_down" -> stringResource(R.string.mesh_notice_link_down, regionLabel(text(0)))
-        "mesh.notice.host_group_unreachable" -> stringResource(R.string.mesh_notice_host_group_unreachable, text(0), text(1))
+        "mesh.notice.host_group_unreachable" ->
+            // The gateway is named only while an advertiser of the range is in use.
+            if (text(1).isEmpty()) {
+                stringResource(R.string.mesh_notice_host_group_unreachable_unnamed, text(0))
+            } else {
+                stringResource(R.string.mesh_notice_host_group_unreachable, text(0), text(1))
+            }
         "mesh.notice.partial" -> {
             val names = (notice.values.getOrNull(1) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
             pluralStringResource(R.plurals.mesh_notice_partial, names.size, names.size, ListFormatter.getInstance().format(names))
