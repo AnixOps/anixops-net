@@ -3484,13 +3484,13 @@ struct AppNotice: Equatable {
 /// made-up subscription instead of reading the VPN configuration and the Keychain. Nothing is saved and no
 /// tunnel starts, so it runs unsigned on a CI machine.
 extension TunnelController {
-    static var isDemo: Bool {
+    nonisolated static var isDemo: Bool {
         UserDefaults.standard.bool(forKey: "AnixOpsDemo")
     }
 
     /// The time of day the demo's requests end at, today: CI compares screenshots pixel by pixel, so what a
     /// picture shows must not depend on when it was taken (.github/scripts/mac-screenshot-compare.sh).
-    static var demoClock: Date {
+    nonisolated static var demoClock: Date {
         // A fixed day and a fixed local time of day, whatever the time zone of the machine: the picture shows 12:36.
         Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 12, minute: 36)) ?? Date()
     }
@@ -3762,7 +3762,7 @@ extension TunnelController {
 extension TunnelController {
     /// The time the pages measure ages and durations against: the clock for real, the demo's fixed clock in the demo,
     /// so that a screenshot of unchanged code is the same picture whenever it is taken.
-    static func displayNow(_ real: Date = Date()) -> Date {
+    nonisolated static func displayNow(_ real: Date = Date()) -> Date {
         #if DEBUG
         return isDemo ? demoClock : real
         #else
