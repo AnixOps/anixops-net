@@ -114,7 +114,7 @@ struct MeshRegionRows: View {
             Image(systemName: tone.symbol)
                 .font(.body)
                 .foregroundStyle(tone.color)
-                .accessibilityIdentifier("icon-region-status")
+                .accessibilityHidden(true)
             status
                 .frame(maxWidth: .infinity, alignment: .leading)
             actions

@@ -219,7 +219,7 @@ private struct MacMeshHero: View {
             .frame(width: 68, height: 68)
             .background(Brand.lineFill, in: Circle())
             .overlay(Circle().strokeBorder(joined ? Brand.sky : Brand.lineRuleStrong, lineWidth: 1.5))
-            .accessibilityIdentifier("icon-hero")
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -412,7 +412,7 @@ private struct MacMeshNoticeCard: View {
             Image(systemName: isFailure ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                 .font(.body)
                 .foregroundStyle(isFailure ? brand.danger : brand.warning)
-                .accessibilityIdentifier("icon-notice-\(key)")
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 Text(text)
                     .foregroundStyle(brand.text)

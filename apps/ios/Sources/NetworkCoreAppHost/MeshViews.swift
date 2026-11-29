@@ -951,7 +951,6 @@ struct MeshCopyRow: View {
                 } label: {
                     Image(systemName: "doc.on.doc")
                         .meshCopyIconSize()
-                        .meshIdentifier(identifier.map { "icon-\($0.dropFirst(4))-copy" })
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("复制")
@@ -963,7 +962,7 @@ struct MeshCopyRow: View {
 }
 
 extension View {
-    /// The identifier the UI-geometry gate measures by (`section-*`, `row-*`, `icon-*`, `badge-*`), where there is one.
+    /// The identifier the UI-geometry gate measures by (`section-*`, `row-*`, `badge-*`), where there is one.
     @ViewBuilder
     func meshIdentifier(_ identifier: String?) -> some View {
         if let identifier {
