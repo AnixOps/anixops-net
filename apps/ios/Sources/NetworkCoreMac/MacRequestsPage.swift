@@ -249,7 +249,7 @@ struct MacRequestsPage: View {
 
     private var table: some View {
         let shown = rows
-        let now = Date()
+        let now = LiveClock.now
         let timeline = RequestTimeline(rows: shown, now: now)
         return GeometryReader { proxy in
             let tier = Tier(width: proxy.size.width)
