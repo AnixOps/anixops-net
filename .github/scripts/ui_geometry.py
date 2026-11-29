@@ -454,7 +454,7 @@ class Checker:
         gap = round(6 * scale)
         for section in (n for n in self.page.nodes if n.role == "section"):
             if section.chrome:
-                # The selected row of the sidebar: a row with a colour of its own, looked up on a column with no ink.
+                # The selected row of the sidebar: a row with a colour of its own, looked up on a column with no ink around the row's middle.
                 box = pixel_box(self.page, section.x0, section.y0, section.x1, section.y1)
                 if box is None:
                     continue
@@ -468,7 +468,7 @@ class Checker:
                         colour = self.page.image.getpixel((x, mid))
                         free = all(
                             delta_e(self.page.image.getpixel((x, y)), colour) < SAME_COLOUR
-                            for y in range(max(0, round(row.y0 + 4 * scale)), min(height, round(row.y1 - 4 * scale)))
+                            for y in range(max(0, mid - round(4 * scale)), min(height, mid + round(4 * scale) + 1))
                         )
                         if not free:
                             continue

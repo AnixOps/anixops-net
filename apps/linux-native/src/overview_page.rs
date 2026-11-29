@@ -86,6 +86,8 @@ impl KeyValue {
         content.append(&detail);
         let root = gtk::ListBoxRow::new();
         root.set_activatable(false);
+        // A screen reader names the row by what it names, as it did the libadwaita row.
+        root.update_property(&[gtk::accessible::Property::Label(title)]);
         // The height of a libadwaita row.
         root.set_height_request(50);
         root.set_child(Some(&content));
