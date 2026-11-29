@@ -249,11 +249,12 @@ private fun LogLine(entry: LogEntry) {
             entry.message,
             // A line is never shorter than the style's line height, and Chinese text (another fallback font) is
             // taller than the caption's 1.33 em: the line height is 1.5 em, which the fallback font fits, so a message
-            // is as high with Chinese in it as without (alignment.md G6, rows of one kind).
+            // is as high with Chinese in it as without (alignment.md G6, rows of one kind); the extra room goes above the
+            // letters, so the baseline is the same distance from the line's bottom in both fonts.
             style = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = BrandType.mono,
                 lineHeight = MaterialTheme.typography.bodySmall.fontSize * LOG_LINE_HEIGHT_EM,
-                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Bottom, LineHeightStyle.Trim.None),
             ),
             color = when (entry.level) {
                 "error" -> palette.danger
