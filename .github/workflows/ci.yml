@@ -960,10 +960,11 @@ jobs:
       # The second layer of docs/ui-ux.md: the screenshot test wrote the page's Compose semantics tree next to each
       # picture's name (app/build/layout-dumps/<name>.layout.json, LayoutDump.kt); ui_geometry.py measures
       # alignment.md G1-G11 on the committed picture and its layout. The two are copied into one folder, so a picture
-      # without a layout (or the other way round) fails. Blocks the job; the steps below still run when it fails.
+      # without a layout (or the other way round) fails. Blocks the job; the steps below still run when it fails. It runs
+      # when the screenshots differ too: the pictures are the freshly recorded ones.
       - name: Screenshot geometry (alignment.md G1–G11)
         id: geometry
-        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
