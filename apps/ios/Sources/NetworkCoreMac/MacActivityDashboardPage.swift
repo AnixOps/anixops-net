@@ -97,8 +97,6 @@ struct MacActivityDashboardPage: View {
                 }
             }
             .padding(20)
-            .frame(maxWidth: 1100)
-            .frame(maxWidth: .infinity)
         }
         .background(brand.bg)
         .toolbar {

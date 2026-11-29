@@ -694,9 +694,9 @@ struct MeshPage: View {
                 Text("虚拟地址").tag("address")
             }
         } label: {
-            Image(systemName: "line.3.horizontal.decrease.circle")
+            Label("分组、筛选与排序", systemImage: "line.3.horizontal.decrease.circle")
         }
-        .accessibilityLabel("分组、筛选与排序")
+        .labelStyle(.iconOnly)
     }
 
     // MARK: Subnets

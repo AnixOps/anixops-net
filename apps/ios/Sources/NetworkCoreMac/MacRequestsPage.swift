@@ -136,10 +136,10 @@ struct MacRequestsPage: View {
                         resetColumns()
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Label("更多", systemImage: "ellipsis.circle")
                 }
+                .labelStyle(.iconOnly)
                 .help("更多")
-                .accessibilityLabel("更多")
                 .accessibilityIdentifier("requests.moreMenu")
                 Button {
                     paused.toggle()
@@ -727,12 +727,12 @@ private struct MacRequestInspector: View {
                         .disabled(!canDisconnect)
                         .accessibilityIdentifier("inspector.disconnect")
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Label("更多", systemImage: "ellipsis.circle")
                     }
+                    .labelStyle(.iconOnly)
                     .menuStyle(.borderlessButton)
                     .fixedSize()
                     .help("更多")
-                    .accessibilityLabel("更多")
                     Spacer(minLength: 0)
                 }
             }
