@@ -480,6 +480,7 @@ public sealed partial class MeshPage : Page
         NetworkName.Text = header.Name;
         StateDot.Style = Look(DotName(header.StatusTone));
         StateText.Text = header.Status;
+        ToolTipService.SetToolTip(StateText, header.Status);
         settingSwitch = true;
         JoinSwitch.IsOn = header.Joined;
         settingSwitch = false;
