@@ -54,7 +54,7 @@ final class MacEntryInvariantTests: XCTestCase {
                 // Scope (gate owner's rule 1): an issue fails the test only if its element lies inside the mesh list
                 // (`list-<subpage>`) or inside the inspector (`mesh-inspector`, on the inspector's content, below the
                 // window toolbar), frame containment with 1 pt tolerance. Every issue is attached; one outside both
-                // returns true (not failed): it is tracked in the issue 「Mac 全应用无障碍审计问题」 and becomes a failure
+                // returns true (not failed): it is tracked in issue #377 and becomes a failure
                 // when the app-wide audit gate lands. This is not an exemption.
                 let listFrame = app.descendants(matching: .any).matching(identifier: "list-\(subpage)").firstMatch.frame
                 let inspector = app.descendants(matching: .any).matching(identifier: "mesh-inspector").firstMatch
@@ -84,18 +84,21 @@ final class MacEntryInvariantTests: XCTestCase {
                         attachment.name = "audit-\(state)-\(issue.compactDescription)"
                         attachment.lifetime = .keepAlways
                         add(attachment)
-                        // Exactly two records are filtered, in scope too; every other in-scope issue fails (no count
-                        // thresholds), including Action is missing, zero height and a missing description.
+                        // Scope first (issue #377 tracks what lies outside): an issue whose element is outside both the
+                        // list and the inspector, such as the window's full-screen traffic-light button, passes whatever
+                        // its type.
+                        if let element, !inScope(element.frame) {
+                            return true
+                        }
+                        // In scope, exactly two records are filtered; every other issue fails (no count thresholds),
+                        // including Action is missing, zero height and a missing description.
                         // (b) Parent/Child mismatch with no element at all.
                         if issue.auditType == .parentChild {
                             return element == nil
                         }
-                        // Without an element nothing places the issue outside the scope, so it fails.
+                        // Without an element nothing places any other issue in a scope, so it fails.
                         guard let element else {
                             return false
-                        }
-                        if !inScope(element.frame) {
-                            return true
                         }
                         // (a) "Element has no description" on a Group that is not interactive (Disabled, group only),
                         // with at least one child, every child having a non-empty label or a non-empty value.

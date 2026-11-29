@@ -78,7 +78,6 @@ struct MacMeshOverview: View {
                 }
             }
             .padding(20)
-            .frame(maxWidth: 1240)
             .frame(maxWidth: .infinity)
         }
     }

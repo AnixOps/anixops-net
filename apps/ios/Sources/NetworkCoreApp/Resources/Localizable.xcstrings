@@ -1027,6 +1027,22 @@
         }
       }
     },
+    "不适用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not applicable"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不適用"
+          }
+        }
+      }
+    },
     "不收集流量和浏览记录": {
       "localizations": {
         "en": {

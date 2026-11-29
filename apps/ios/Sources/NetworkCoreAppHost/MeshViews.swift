@@ -794,6 +794,7 @@ struct MeshPage: View {
                 ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
                     MeshCustomPathRow(path: path)
                         .listRowBackground(brand.surface)
+                    #if os(iOS)
                         .swipeActions {
                             Button("移除", role: .destructive) {
                                 Task {
@@ -801,6 +802,15 @@ struct MeshPage: View {
                                 }
                             }
                         }
+                    #else
+                        .contextMenu {
+                            Button("移除", role: .destructive) {
+                                Task {
+                                    await model.removePath(path.string("id") ?? "", tunnel: tunnel)
+                                }
+                            }
+                        }
+                    #endif
                 }
                 if model.removedPaths != nil {
                     HStack {

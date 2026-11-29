@@ -65,9 +65,10 @@ private struct MacMeshValueCell: View {
 
     var body: some View {
         if !applies {
-            // Nothing is shown, so nothing is exposed: an empty Text would be an empty Group to the audit.
+            // Nothing is shown, but the cell is still read as 「不适用」 (not hidden).
             Text(verbatim: "")
-                .accessibilityHidden(true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("不适用"))
         } else if value.isEmpty {
             Text(verbatim: "—")
                 .foregroundStyle(brand.text3)
@@ -157,6 +158,22 @@ private struct MacMeshInspector<Content: View>: View {
     }
 }
 
+/// Reads a visually empty cell as 「不适用」 instead of leaving it an empty group.
+private struct NotApplicableIf: ViewModifier {
+    let on: Bool
+    init(_ on: Bool) { self.on = on }
+
+    func body(content: Content) -> some View {
+        if on {
+            content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("不适用"))
+        } else {
+            content
+        }
+    }
+}
+
 /// The latency column: the number in monospaced digits, 超时 for a member that does not answer, 「—」 where nothing
 /// was measured. The unit is in the header.
 private struct MacMeshLatencyCell: View {
@@ -173,8 +190,8 @@ private struct MacMeshLatencyCell: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            // A region's blank latency shows nothing, so it exposes nothing (an empty Group otherwise).
-            .accessibilityHidden(blank && milliseconds == nil && !failed)
+            // A region's blank latency shows nothing, but is read as 「不适用」.
+            .modifier(NotApplicableIf(blank && milliseconds == nil && !failed))
     }
 
     private var text: Text {
