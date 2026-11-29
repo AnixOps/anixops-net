@@ -1827,6 +1827,7 @@ jobs:
           test -x target/release/anixops-netd
 
       - name: Screenshots of every page, language and theme
+        id: screenshots
         shell: bash
         run: |
           set -euo pipefail
@@ -1836,7 +1837,8 @@ jobs:
 
       # The second layer of docs/ui-ux.md: every picture has a layout file next to it (the widgets' frames,
       # roles and text metrics), and ui_geometry.py measures alignment.md G1-G11 on the two. Blocks the job.
-      # Runs before the accessibility step, which draws more pictures into the same folder.
+      # Runs before the accessibility step, which draws more pictures into the same folder. The steps after it
+      # still run when it fails (they only need the screenshots), and the job still fails.
       - name: Screenshot geometry (alignment.md G1–G11)
         shell: bash
         run: |
@@ -1848,6 +1850,7 @@ jobs:
       # The last part runs the window against the real daemon: not running, found, connected and disconnected
       # with the overview's button, stopped, found again.
       - name: The window through the accessibility interface, alone and with the daemon
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
         shell: bash
         env:
           GSK_RENDERER: cairo
@@ -1868,6 +1871,7 @@ jobs:
       # The MCP program for AI tools against the same daemon (docs/mcp-desktop.md §9): off until a window turns
       # it on, the state and nodes without addresses, no window command reached, "not running" once it stops.
       - name: anixops-mcp against the daemon
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
