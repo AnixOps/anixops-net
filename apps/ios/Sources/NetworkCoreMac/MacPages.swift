@@ -15,6 +15,8 @@ struct MacHomePage: View {
     @State private var groupSort = [KeyPathComparator(\MacGroupRow.name)]
     @State private var eventSort = [KeyPathComparator(\MacEventRow.date, order: .reverse)]
     @State private var testing = false
+    @AppStorage("mac.table.overviewGroups.columns") private var groupColumns: Data?
+    @AppStorage("mac.table.overviewEvents.columns") private var eventColumns: Data?
     @Environment(\.brand) private var brand
 
     /// Shared with the dashboard window, so both show one sampler's numbers.
@@ -58,21 +60,35 @@ struct MacHomePage: View {
                 }
                 .disabled(!canUpdate)
                 Button {
-                    Task {
-                        await dashboard.lookUpExitAddress()
-                    }
+                    lookUpExitIP()
                 } label: {
                     Label("查询出口 IP", systemImage: "mappin.and.ellipse")
                 }
                 .help("按当前模式和规则发出一次请求，查询网站看到的出口地址")
-                .disabled(!tunnel.isConnected || dashboard.exitLookup == .loading)
+                .disabled(!canLookUp)
+                Menu {
+                    MacResetColumnsButton(stored: Binding(
+                        get: { groupColumns ?? eventColumns },
+                        set: { _ in
+                            groupColumns = nil
+                            eventColumns = nil
+                        }
+                    ))
+                } label: {
+                    Label("更多", systemImage: "ellipsis.circle")
+                }
             }
         }
         .focusedSceneValue(
             \.macPageCommands,
             MacPageCommands(
                 testLatency: testing ? nil : { testLatency() },
-                updateSubscription: canUpdate ? { updateSubscription() } : nil
+                updateSubscription: canUpdate ? { updateSubscription() } : nil,
+                lookUpExitIP: canLookUp ? { lookUpExitIP() } : nil,
+                resetColumns: {
+                    groupColumns = nil
+                    eventColumns = nil
+                }
             )
         )
         .task(id: tunnel.connection) {
@@ -92,6 +108,16 @@ struct MacHomePage: View {
         Task {
             await tunnel.testLatency()
             testing = false
+        }
+    }
+
+    private var canLookUp: Bool {
+        tunnel.isConnected && dashboard.exitLookup != .loading
+    }
+
+    private func lookUpExitIP() {
+        Task {
+            await dashboard.lookUpExitAddress()
         }
     }
 
@@ -215,7 +241,7 @@ struct MacHomePage: View {
                 Text("全局").tag(ProxyMode.global)
                 Text("直连").tag(ProxyMode.direct)
             }
-            .pickerStyle(.menu)
+            .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
             .disabled(tunnel.phase == .unconfigured)
@@ -295,26 +321,26 @@ struct MacHomePage: View {
 
     // MARK: Tables
 
-    /// Side by side while there is room for both, stacked when the window is narrow.
+    /// The policy groups take the height of their rows (capped so the events keep a few rows), the events the rest.
     private var tables: some View {
         GeometryReader { window in
-            if window.size.width >= 760 {
-                HSplitView {
-                    groupsPane
-                        .frame(minWidth: 320)
-                    eventsPane
-                        .frame(minWidth: 300)
-                }
-            } else {
-                VSplitView {
-                    groupsPane
-                        .frame(minHeight: 140)
-                    eventsPane
-                        .frame(minHeight: 140)
-                }
+            let groups = groupRows.count
+            // The pane header, the table's header row and one row per group (the system's medium row, X11).
+            let wanted = Self.paneHeader + Self.rowHeight * CGFloat(max(groups, 2) + 1)
+            let reserved = Self.paneHeader + Self.rowHeight * (Self.minimumEventRows + 1)
+            let height = min(wanted, max(Self.paneHeader + Self.rowHeight * 3, window.size.height - reserved))
+            VStack(spacing: 0) {
+                groupsPane
+                    .frame(height: height)
+                Divider()
+                eventsPane
             }
         }
     }
+
+    private static let rowHeight: CGFloat = 28
+    private static let paneHeader: CGFloat = 36
+    private static let minimumEventRows: CGFloat = 6
 
     private func header(_ title: LocalizedStringKey, count: Int) -> some View {
         HStack(spacing: 4) {
@@ -347,11 +373,13 @@ struct MacHomePage: View {
         let rows = groupRows
         return VStack(spacing: 0) {
             header("策略组", count: rows.count)
-            Table(rows, selection: $groupSelection, sortOrder: $groupSort) {
+            Table(rows, selection: $groupSelection, sortOrder: $groupSort, columnCustomization: macColumnCustomization($groupColumns)) {
                 TableColumn("组", value: \.name) { row in
                     Text(verbatim: row.name)
                         .lineLimit(1)
                 }
+                .customizationID("name")
+                .disabledCustomizationBehavior(.visibility)
                 TableColumn("当前节点", value: \.current) { row in
                     if row.current.isEmpty {
                         Text(verbatim: "—")
@@ -362,6 +390,7 @@ struct MacHomePage: View {
                             .lineLimit(1)
                     }
                 }
+                .customizationID("current")
                 TableColumn("延迟 ms", value: \.delay) { row in
                     Group {
                         if let latency = row.latency {
@@ -374,12 +403,17 @@ struct MacHomePage: View {
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
+                .customizationID("delay")
                 .width(min: 70, ideal: 84, max: 120)
             }
             .tableStyle(.inset(alternatesRowBackgrounds: false))
-            .contextMenu(forSelectionType: String.self) { _ in
-                Button("在“代理”中查看") {
-                    showGroups()
+            .contextMenu(forSelectionType: String.self) { ids in
+                if ids.isEmpty {
+                    MacResetColumnsButton(stored: $groupColumns)
+                } else {
+                    Button("在“代理”中查看") {
+                        showGroups()
+                    }
                 }
             } primaryAction: { _ in
                 showGroups()
@@ -414,25 +448,31 @@ struct MacHomePage: View {
         let rows = eventRows
         return VStack(spacing: 0) {
             header("最近事件", count: rows.count)
-            Table(rows, selection: $eventSelection, sortOrder: $eventSort) {
+            Table(rows, selection: $eventSelection, sortOrder: $eventSort, columnCustomization: macColumnCustomization($eventColumns)) {
                 TableColumn("时间", value: \.date) { row in
                     Text(row.date, format: LiveText.clock)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
+                .customizationID("time")
                 .width(min: 70, ideal: 84, max: 110)
                 TableColumn("事件", value: \.text) { row in
                     Text(verbatim: row.text)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
+                .customizationID("event")
+                .disabledCustomizationBehavior(.visibility)
             }
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .contextMenu(forSelectionType: UUID.self) { ids in
-                Button("拷贝") {
-                    copy(ids)
+                if ids.isEmpty {
+                    MacResetColumnsButton(stored: $eventColumns)
+                } else {
+                    Button("拷贝") {
+                        copy(ids)
+                    }
                 }
-                .disabled(ids.isEmpty)
             }
             .overlay {
                 if rows.isEmpty {

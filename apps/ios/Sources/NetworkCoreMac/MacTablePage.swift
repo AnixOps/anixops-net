@@ -58,6 +58,9 @@ struct MacPageCommands {
     var testLatency: (() -> Void)?
     var updateSubscription: (() -> Void)?
     var editRules: (() -> Void)?
+    var lookUpExitIP: (() -> Void)?
+    var importPlugin: (() -> Void)?
+    var addMapping: (() -> Void)?
     /// 恢复默认列 of the page's table (density N17).
     var resetColumns: (() -> Void)?
 }

@@ -258,6 +258,8 @@ struct MacCommandPalette: View {
                         state.proxiesItem = nil
                     case .rules:
                         state.rulesItem = .mine
+                    case .extensions:
+                        state.extensionsItem = .plugins
                     default:
                         break
                     }
@@ -298,6 +300,20 @@ struct MacCommandPalette: View {
                         run: {
                             state.section = .rules
                             state.rulesItem = page
+                        }
+                    ))
+                }
+            }
+            if section == .extensions {
+                for page in MacExtensionsItem.allCases {
+                    list.append(Entry(
+                        item: .init(
+                            id: "page.extensions.\(page.rawValue)", kind: .page,
+                            title: "\(section.name(in: mode)) › \(page.name)", detail: pageWord
+                        ),
+                        run: {
+                            state.section = .extensions
+                            state.extensionsItem = page
                         }
                     ))
                 }

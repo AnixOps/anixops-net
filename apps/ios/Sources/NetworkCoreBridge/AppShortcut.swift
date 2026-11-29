@@ -84,6 +84,16 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
         id: "rules.edit", title: "编辑规则文本…", key: "e", modifiers: .command, group: .app
     )
 
+    public static let lookUpExitIP = AppShortcut(
+        id: "home.exitIP", title: "查询出口 IP", key: "l", modifiers: [.command, .option], group: .app
+    )
+    public static let importPlugin = AppShortcut(
+        id: "extensions.importPlugin", title: "导入插件…", key: "i", modifiers: [.command, .shift], group: .app
+    )
+    public static let addMapping = AppShortcut(
+        id: "extensions.addMapping", title: "添加映射…", key: "n", modifiers: [.command, .shift], group: .app
+    )
+
     /// How many sidebar pages have a shortcut: ⌘1 to ⌘9.
     public static let pageCount = 9
 
@@ -105,6 +115,6 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
     /// caller, which knows the pages' names.
     public static let all: [AppShortcut] = [
         palette, shortcuts, settings, importNodes, toggle, dashboard, testLatency, updateSubscription, editRules,
-        pauseRequests, requestDetails,
+        lookUpExitIP, importPlugin, addMapping, pauseRequests, requestDetails,
     ]
 }

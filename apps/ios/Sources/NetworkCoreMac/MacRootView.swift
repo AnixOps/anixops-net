@@ -102,6 +102,7 @@ struct MacRootView: View {
         case proxies(MacProxiesItem)
         case mesh(MacMeshSection)
         case rules(MacRulesItem)
+        case extensions(MacExtensionsItem)
     }
 
     /// The window title (X5): the name of the object the sidebar has chosen.
@@ -120,6 +121,8 @@ struct MacRootView: View {
             }
         case .rules:
             return state.rulesItem.title
+        case .extensions:
+            return state.extensionsItem.title
         default:
             break
         }
@@ -142,6 +145,8 @@ struct MacRootView: View {
                         ?? .section(.proxies)
                 case .rules:
                     return .rules(state.rulesItem)
+                case .extensions:
+                    return .extensions(state.extensionsItem)
                 default:
                     return .section(section)
                 }
@@ -157,6 +162,8 @@ struct MacRootView: View {
                         state.proxiesItem = nil
                     case .rules:
                         state.rulesItem = .mine
+                    case .extensions:
+                        state.extensionsItem = .plugins
                     default:
                         break
                     }
@@ -169,6 +176,9 @@ struct MacRootView: View {
                 case .rules(let child):
                     state.section = .rules
                     state.rulesItem = child
+                case .extensions(let child):
+                    state.section = .extensions
+                    state.extensionsItem = child
                 case nil:
                     break
                 }
@@ -211,6 +221,15 @@ struct MacRootView: View {
         }
     }
 
+    @ViewBuilder
+    private var extensionsChildren: some View {
+        ForEach(MacExtensionsItem.allCases) { item in
+            Label(item.title, systemImage: item.systemImage)
+                .tag(SidebarItem.extensions(item))
+                .accessibilityIdentifier(item.sidebarIdentifier)
+        }
+    }
+
     private func sidebarLabel(_ section: MacSection) -> some View {
         Label(section.title(in: tunnel.appMode), systemImage: section.systemImage)
             .tag(SidebarItem.section(section))
@@ -245,6 +264,13 @@ struct MacRootView: View {
             } label: {
                 sidebarLabel(section)
                     .accessibilityIdentifier("sidebar-rules")
+            }
+        case .extensions:
+            DisclosureGroup(isExpanded: folder(.extensions)) {
+                extensionsChildren
+            } label: {
+                sidebarLabel(section)
+                    .accessibilityIdentifier("sidebar-extensions")
             }
         case .exit:
             // Debug mode keeps the proxies and the rules under 出口, where plan G2 puts them.
@@ -285,8 +311,9 @@ struct MacRootView: View {
             guard let section else {
                 return
             }
-            if section == .mesh || section == .proxies || section == .rules {
-                expanded.insert(tunnel.appMode == .debug && section != .mesh ? .exit : section)
+            if section == .mesh || section == .proxies || section == .rules || section == .extensions {
+                let underExit = tunnel.appMode == .debug && (section == .proxies || section == .rules)
+                expanded.insert(underExit ? .exit : section)
             } else if section == .exit {
                 expanded.insert(.exit)
             }
@@ -321,7 +348,7 @@ struct MacRootView: View {
         case .rules:
             MacRulesPage(tunnel: tunnel, state: state)
         case .extensions:
-            MacExtensionsPage(tunnel: tunnel)
+            MacExtensionsPage(tunnel: tunnel, state: state)
         case .activity:
             if tunnel.appMode == .debug {
                 MacActivityPage(tunnel: tunnel)

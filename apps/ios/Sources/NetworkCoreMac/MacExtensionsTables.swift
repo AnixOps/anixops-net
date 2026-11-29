@@ -2,8 +2,9 @@ import AppKit
 import NetworkCoreBridge
 import SwiftUI
 
-// The lists of the extensions page as native tables (macos-structure.md X3): plugins and Map Local / Map Remote
-// mappings, each with its inspector (X4). The page owns the selection, the toolbar and the confirmations.
+// The lists of the extensions pages as native tables (macos-structure.md X3): plugins and Map Local / Map Remote
+// mappings, each with its inspector (X4). Their column layouts are remembered per table (density N17). The page owns
+// the selection, the toolbar and the confirmations.
 
 /// A plugin as a table row.
 struct MacPluginRow: Identifiable {
@@ -17,11 +18,57 @@ struct MacPluginRow: Identifiable {
     var scripts: Int { plugin.counts.scripts }
 }
 
+/// What a delete tells the reader afterwards (actions D8), with 撤销 where the deletion can be taken back (D4): a bar
+/// above the page that goes by itself.
+struct MacFeedback: Identifiable {
+    let id = UUID()
+    let text: String
+    var undo: (() -> Void)?
+}
+
+extension View {
+    func macFeedback(_ feedback: Binding<MacFeedback?>) -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            if let item = feedback.wrappedValue {
+                VStack(spacing: 0) {
+                    HStack(spacing: 12) {
+                        Text(verbatim: item.text)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        if let undo = item.undo {
+                            Button("撤销") {
+                                undo()
+                                feedback.wrappedValue = nil
+                            }
+                        }
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 8)
+                    Divider()
+                }
+                .background(.bar)
+                .accessibilityElement(children: .contain)
+            }
+        }
+        .task(id: feedback.wrappedValue?.id) {
+            guard feedback.wrappedValue != nil else {
+                return
+            }
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled {
+                feedback.wrappedValue = nil
+            }
+        }
+    }
+}
+
 /// The plugins, with a switch each.
 struct MacPluginsTable: View {
     var tunnel: TunnelController
     @ObservedObject var model: PluginsModel
     @Binding var selection: Set<UUID>
+    @Binding var columns: Data?
     /// Asks the page to confirm deleting these.
     let delete: (Set<UUID>) -> Void
     @State private var sortOrder: [KeyPathComparator<MacPluginRow>] = []
@@ -31,31 +78,36 @@ struct MacPluginsTable: View {
     }
 
     var body: some View {
-        Table(rows, selection: $selection, sortOrder: $sortOrder) {
+        Table(rows, selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("名称", value: \.name) { row in
                 Text(verbatim: row.name)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(Text(verbatim: row.name))
             }
+            .customizationID("name")
+            .disabledCustomizationBehavior(.visibility)
             TableColumn("来源", value: \.source) { row in
                 Text(verbatim: row.source)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+            .customizationID("source")
             .width(min: 90, ideal: 160, max: 240)
             TableColumn("主机", value: \.hosts) { row in
                 Text(verbatim: "\(row.hosts)")
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
+            .customizationID("hosts")
             .width(min: 50, ideal: 60, max: 90)
             TableColumn("脚本", value: \.scripts) { row in
                 Text(verbatim: "\(row.scripts)")
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
+            .customizationID("scripts")
             .width(min: 50, ideal: 60, max: 90)
             TableColumn("启用") { row in
                 Toggle("启用", isOn: Binding(
@@ -71,21 +123,25 @@ struct MacPluginsTable: View {
                 .controlSize(.small)
                 .accessibilityLabel(Text(verbatim: row.name))
             }
+            .customizationID("enabled")
             .width(min: 56, ideal: 64, max: 80)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: UUID.self) { ids in
-            Button("删除…", role: .destructive) {
-                delete(ids)
+            if ids.isEmpty {
+                MacResetColumnsButton(stored: $columns)
+            } else {
+                Button("删除…", role: .destructive) {
+                    delete(ids)
+                }
             }
-            .disabled(ids.isEmpty)
         }
         .onDeleteCommand {
             delete(selection)
         }
         .overlay {
             if model.library.plugins.isEmpty {
-                Text("还没有插件。用工具栏的“导入插件”添加。")
+                Text("没有插件。用工具栏的“导入插件…”添加。")
                     .foregroundStyle(.secondary)
             }
         }
@@ -232,7 +288,7 @@ struct MacPluginInspector: View {
             } header: {
                 Text("脚本")
             } footer: {
-                Text("脚本在隧道内的 QuickJS 中运行，可以读取和修改所在插件 [MITM] 主机的请求和响应，不能自行联网。只运行允许时下载的那一份。")
+                Text("脚本可读取和修改本插件 [MITM] 主机的请求和响应，只运行允许时下载的那一份。")
             }
         }
     }
@@ -283,18 +339,13 @@ struct MacMappingRow: Identifiable {
 struct MacMappingsTable: View {
     var tunnel: TunnelController
     @Binding var selection: Set<UUID>
-    let edit: (DebugMappings.Entry) -> Void
+    @Binding var columns: Data?
     let delete: (Set<UUID>) -> Void
 
     private var mappings: DebugMappings { tunnel.debugMappings }
 
     var body: some View {
-        Table(mappings.entries.map(MacMappingRow.init), selection: $selection) {
-            TableColumn("类型") { row in
-                Text(verbatim: row.entry.kind == .local ? "Map Local" : "Map Remote")
-                    .lineLimit(1)
-            }
-            .width(min: 80, ideal: 100, max: 140)
+        Table(mappings.entries.map(MacMappingRow.init), selection: $selection, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("匹配") { row in
                 Text(verbatim: row.entry.pattern)
                     .font(.body.monospaced())
@@ -302,6 +353,14 @@ struct MacMappingsTable: View {
                     .truncationMode(.middle)
                     .help(Text(verbatim: row.entry.pattern))
             }
+            .customizationID("pattern")
+            .disabledCustomizationBehavior(.visibility)
+            TableColumn("类型") { row in
+                Text(verbatim: row.entry.kind == .local ? "Map Local" : "Map Remote")
+                    .lineLimit(1)
+            }
+            .customizationID("kind")
+            .width(min: 80, ideal: 100, max: 140)
             TableColumn("目标") { row in
                 Text(verbatim: MappingsView.result(row.entry))
                     .font(.body.monospaced())
@@ -309,6 +368,7 @@ struct MacMappingsTable: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+            .customizationID("target")
             .width(min: 120, ideal: 220, max: 320)
             TableColumn("启用") { row in
                 Toggle("启用", isOn: Binding(
@@ -328,22 +388,17 @@ struct MacMappingsTable: View {
                 .controlSize(.small)
                 .accessibilityLabel(Text(verbatim: row.entry.pattern))
             }
+            .customizationID("enabled")
             .width(min: 56, ideal: 64, max: 80)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: UUID.self) { ids in
-            if ids.count == 1, let id = ids.first, let entry = mappings.entries.first(where: { $0.id == id }) {
-                Button("编辑…") {
-                    edit(entry)
+            if ids.isEmpty {
+                MacResetColumnsButton(stored: $columns)
+            } else {
+                Button("删除…", role: .destructive) {
+                    delete(ids)
                 }
-            }
-            Button("删除…", role: .destructive) {
-                delete(ids)
-            }
-            .disabled(ids.isEmpty)
-        } primaryAction: { ids in
-            if ids.count == 1, let id = ids.first, let entry = mappings.entries.first(where: { $0.id == id }) {
-                edit(entry)
             }
         }
         .onDeleteCommand {
@@ -351,7 +406,7 @@ struct MacMappingsTable: View {
         }
         .overlay {
             if mappings.entries.isEmpty {
-                Text("还没有映射。可在请求详情中选择“映射到本地”或“映射到远程”，或用工具栏的“添加映射”。")
+                Text("没有映射。可在请求详情中选择“映射到本地”或“映射到远程”，或用工具栏的“添加映射…”。")
                     .foregroundStyle(.secondary)
             }
         }
@@ -359,64 +414,196 @@ struct MacMappingsTable: View {
     }
 }
 
-/// The selected mapping, read-only; editing is the sheet (`MappingEditor`) the button opens.
+/// What the mapping inspector edits: the entry, and its response headers and body as the text the fields hold.
+struct MacMappingDraft: Equatable {
+    var entry: DebugMappings.Entry
+    var headerText: String
+    var bodyText: String
+    /// The body is not UTF-8 text: it is kept as it is and not shown for editing.
+    let binaryBody: Bool
+
+    init(_ entry: DebugMappings.Entry) {
+        self.entry = entry
+        headerText = entry.headers.map { "\($0.name): \($0.value)" }.joined(separator: "\n")
+        let text = entry.bodyText
+        bodyText = text ?? ""
+        binaryBody = text == nil && !entry.body.isEmpty
+    }
+
+    /// The entry the fields describe, trimmed; nil with the reason when a header line has no colon.
+    func built() -> Result<DebugMappings.Entry, DebugMappingsError> {
+        var next = entry
+        next.pattern = next.pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        next.target = next.target.trimmingCharacters(in: .whitespacesAndNewlines)
+        if next.kind == .local {
+            var headers: [DebugMappings.Header] = []
+            for line in headerText.split(whereSeparator: \.isNewline) {
+                let text = line.trimmingCharacters(in: .whitespaces)
+                guard !text.isEmpty else {
+                    continue
+                }
+                guard let colon = text.firstIndex(of: ":") else {
+                    return .failure(.invalidHeader)
+                }
+                headers.append(.init(
+                    name: text[..<colon].trimmingCharacters(in: .whitespaces),
+                    value: text[text.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                ))
+            }
+            next.headers = headers
+            if !binaryBody {
+                next.body = Data(bodyText.utf8)
+            }
+        }
+        return .success(next)
+    }
+}
+
+/// The selected mapping, edited in place (X4): the same fields as the sheet that makes a new one, applied with 应用
+/// because saving restarts a running tunnel.
 struct MacMappingInspector: View {
     var tunnel: TunnelController
     let selection: Set<UUID>
-    let edit: (DebugMappings.Entry) -> Void
+    /// Saves the entry; false when the decryption confirmation was cancelled.
+    let save: @MainActor (DebugMappings.Entry) async throws -> Bool
     let delete: (Set<UUID>) -> Void
 
     var body: some View {
         if selection.count == 1, let entry = tunnel.debugMappings.entries.first(where: { selection.contains($0.id) }) {
-            Form {
-                Section {
-                    LabeledContent("类型") {
-                        Text(verbatim: entry.kind == .local ? "Map Local" : "Map Remote")
-                    }
-                    if !entry.name.isEmpty {
-                        LabeledContent("名称") {
-                            Text(verbatim: entry.name)
-                        }
-                    }
-                    LabeledContent("匹配方式") {
-                        switch entry.match {
-                        case .url:
-                            Text("此 URL")
-                        case .prefix:
-                            Text("以此开头")
-                        case .regex:
-                            Text("正则")
-                        }
-                    }
-                    LabeledContent("匹配") {
-                        Text(verbatim: entry.pattern)
-                            .font(.body.monospaced())
-                            .lineLimit(3)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
-                    LabeledContent(entry.kind == .local ? "应答" : "目标") {
-                        Text(verbatim: MappingsView.result(entry))
-                            .font(.body.monospaced())
-                            .lineLimit(3)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
-                }
-                Section {
-                    Button("编辑…") {
-                        edit(entry)
-                    }
-                    Button("删除映射…", role: .destructive) {
-                        delete([entry.id])
-                    }
-                }
-            }
-            .formStyle(.grouped)
+            MacMappingFields(entry: entry, save: save, delete: delete)
+                .id(entry.id)
         } else {
             Text(selection.isEmpty ? "未选择映射" : "已选 \(selection.count) 条映射")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+private struct MacMappingFields: View {
+    let entry: DebugMappings.Entry
+    let save: @MainActor (DebugMappings.Entry) async throws -> Bool
+    let delete: (Set<UUID>) -> Void
+    @State private var draft: MacMappingDraft
+    @State private var failure: String?
+    @State private var saving = false
+
+    init(
+        entry: DebugMappings.Entry,
+        save: @escaping @MainActor (DebugMappings.Entry) async throws -> Bool,
+        delete: @escaping (Set<UUID>) -> Void
+    ) {
+        self.entry = entry
+        self.save = save
+        self.delete = delete
+        _draft = State(initialValue: MacMappingDraft(entry))
+    }
+
+    private var changed: Bool {
+        draft != MacMappingDraft(entry)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("类型", selection: $draft.entry.kind) {
+                    Text("Map Local").tag(DebugMappings.Kind.local)
+                    Text("Map Remote").tag(DebugMappings.Kind.remote)
+                }
+                .pickerStyle(.segmented)
+                TextField("名称（可选）", text: $draft.entry.name)
+            }
+            Section("匹配请求") {
+                Picker("匹配方式", selection: $draft.entry.match) {
+                    Text("此 URL").tag(DebugMappings.Match.url)
+                    Text("以此开头").tag(DebugMappings.Match.prefix)
+                    Text("正则").tag(DebugMappings.Match.regex)
+                }
+                .pickerStyle(.segmented)
+                TextField(draft.entry.match == .regex ? "正则表达式" : "URL", text: $draft.entry.pattern, axis: .vertical)
+                    .font(.body.monospaced())
+                    .autocorrectionDisabled()
+            }
+            if draft.entry.kind == .local {
+                Section("响应") {
+                    TextField("状态码", value: $draft.entry.status, format: .number.grouping(.never))
+                        .monospacedDigit()
+                    TextField("响应头", text: $draft.headerText, prompt: Text(verbatim: "Content-Type: application/json"), axis: .vertical)
+                        .font(.body.monospaced())
+                        .lineLimit(2...6)
+                        .autocorrectionDisabled()
+                }
+                Section("响应体") {
+                    if draft.binaryBody {
+                        LabeledContent("响应体", value: String(localized: "二进制内容 · \(TrafficFormat.bytes(UInt64(draft.entry.body.count)))"))
+                    } else {
+                        TextEditor(text: $draft.bodyText)
+                            .font(.body.monospaced())
+                            .frame(minHeight: 120)
+                            .autocorrectionDisabled()
+                            .accessibilityLabel("响应体")
+                    }
+                }
+            } else {
+                Section("转到") {
+                    TextField("目标 URL", text: $draft.entry.target, axis: .vertical)
+                        .font(.body.monospaced())
+                        .autocorrectionDisabled()
+                }
+            }
+            if let failure {
+                Section {
+                    Text(failure)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            }
+            Section {
+                HStack {
+                    Spacer()
+                    Button("还原") {
+                        draft = MacMappingDraft(entry)
+                        failure = nil
+                    }
+                    .disabled(!changed || saving)
+                    Button("应用") {
+                        apply()
+                    }
+                    .disabled(!changed || saving)
+                }
+            }
+            Section {
+                Button("删除映射…", role: .destructive) {
+                    delete([entry.id])
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func apply() {
+        let built: DebugMappings.Entry
+        switch draft.built() {
+        case let .success(entry):
+            built = entry
+        case let .failure(error):
+            failure = error.message
+            return
+        }
+        saving = true
+        Task { @MainActor in
+            defer {
+                saving = false
+            }
+            do {
+                if try await save(built) {
+                    failure = nil
+                }
+            } catch let error as DebugMappingsError {
+                failure = error.message
+            } catch {
+                failure = String(localized: "无法保存映射")
+            }
         }
     }
 }
