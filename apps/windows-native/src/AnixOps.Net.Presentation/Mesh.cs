@@ -1,0 +1,974 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace AnixOps.Net.Presentation;
+
+/// <summary>How the page can reach the core service.</summary>
+public enum MeshLink
+{
+    /// <summary>Still looking for the service.</summary>
+    Connecting,
+
+    /// <summary>The service does not answer.</summary>
+    Unavailable,
+
+    /// <summary>The service answers.</summary>
+    Connected,
+}
+
+/// <summary>The colour family of a dot, a mark or a line of text. The window maps each to a brand brush.</summary>
+public enum MeshTone
+{
+    /// <summary>Nothing to say: off, unknown, timed out.</summary>
+    Neutral,
+
+    /// <summary>The brand's own colour: roles, kinds.</summary>
+    Accent,
+
+    /// <summary>Joined, online, fast.</summary>
+    Good,
+
+    /// <summary>Under way.</summary>
+    Info,
+
+    /// <summary>Needs a look: partly unreachable, slow, no forward secrecy.</summary>
+    Warning,
+
+    /// <summary>Failed, unreachable, unencrypted.</summary>
+    Danger,
+}
+
+/// <summary>One short label with its colour: a role, a mark, a kind of subnet.</summary>
+public sealed record MeshTag(string Text, MeshTone Tone);
+
+/// <summary>The network the status snapshot names.</summary>
+/// <param name="Id">The network's id.</param>
+/// <param name="Name">What it is called; the id when the snapshot gives no name.</param>
+/// <param name="State">`joined`, `joining`, `partial`, `not_joined` or `failed`.</param>
+/// <param name="Security">`forward_secrecy`, `standard` or `none`; null when not said.</param>
+/// <param name="JoiningStage">While joining: `connecting`, `assigning_address` or `measuring_regions`.</param>
+/// <param name="PeersConnected">While joining: the peers connected so far.</param>
+public sealed record MeshNetwork(string Id, string Name, string State, string? Security, string? JoiningStage, long? PeersConnected);
+
+/// <summary>This device in the snapshot.</summary>
+public sealed record MeshSelf(string? Name, string? Domain, string? Address, string? Region, string? RegionState, string? RegionBorder);
+
+/// <summary>
+/// The core's answer to <c>mesh_status</c>: whether the core has a mesh at all, the network and this device. The whole
+/// snapshot is kept (<see cref="Raw"/>) because the shared <c>view.mesh_*</c> questions take it as their argument; nothing
+/// else is worked out here that the shared layer already works out.
+/// </summary>
+/// <param name="Available">The core has a mesh. This is what decides whether the sidebar shows the entry.</param>
+/// <param name="Network">The network, or null when there is none.</param>
+/// <param name="Self">This device, when the snapshot has it.</param>
+/// <param name="Raw">The snapshot as the core gave it.</param>
+public sealed record MeshStatus(bool Available, MeshNetwork? Network, MeshSelf? Self, JsonElement Raw)
+{
+    /// <summary>The core's command that forwards a request to the mesh engine.</summary>
+    public const string Command = "runtime_control";
+
+    /// <summary>The arguments of <see cref="Command"/> for the status snapshot.</summary>
+    public static JsonElement Args() =>
+        JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["request"] = new Dictionary<string, string> { ["cmd"] = "mesh_status" } });
+
+    /// <summary>
+    /// Reads the answer. A core without a mesh refuses the command, or answers <c>{"ok": false}</c> or
+    /// <c>"available": false</c>: all of these read as "not available". A snapshot without the field is available.
+    /// </summary>
+    public static MeshStatus Read(JsonElement answer)
+    {
+        if (answer.ValueKind != JsonValueKind.Object || MeshJson.Member(answer, "ok") is { ValueKind: JsonValueKind.False }
+            || MeshJson.Member(answer, "available") is { ValueKind: JsonValueKind.False })
+        {
+            return new MeshStatus(false, null, null, answer.ValueKind == JsonValueKind.Object ? answer.Clone() : default);
+        }
+        MeshNetwork? network = null;
+        if (MeshJson.Member(answer, "network") is { ValueKind: JsonValueKind.Object } found)
+        {
+            var id = MeshJson.Text(found, "id") ?? "";
+            var joining = MeshJson.Member(found, "joining");
+            network = new MeshNetwork(
+                id,
+                MeshJson.Text(found, "name") ?? id,
+                MeshJson.Text(found, "state") ?? "not_joined",
+                MeshJson.Text(found, "security"),
+                joining is { } stage ? MeshJson.Text(stage, "stage") : null,
+                joining is { } peers ? MeshJson.Int(peers, "peersConnected") : null);
+        }
+        MeshSelf? self = null;
+        if (MeshJson.Member(answer, "self") is { ValueKind: JsonValueKind.Object } own)
+        {
+            var basis = MeshJson.Member(own, "regionBasis");
+            self = new MeshSelf(
+                MeshJson.Text(own, "name"),
+                MeshJson.Text(own, "domain"),
+                MeshJson.Text(own, "address"),
+                MeshJson.Text(own, "region"),
+                MeshJson.Text(own, "regionState"),
+                basis is { } border ? MeshJson.Text(border, "border") : null);
+        }
+        return new MeshStatus(true, network, self, answer.Clone());
+    }
+
+    /// <summary>The error code of a refused command (<c>{"ok": false, "error": {"code": …}}</c>), or null when it was taken.</summary>
+    public static string? RefusalCode(JsonElement answer)
+    {
+        if (answer.ValueKind != JsonValueKind.Object || MeshJson.Member(answer, "ok") is not { ValueKind: JsonValueKind.False })
+        {
+            return null;
+        }
+        return MeshJson.Member(answer, "error") is { } error ? MeshJson.Text(error, "code") ?? "other" : "other";
+    }
+
+    /// <summary>The core's command that joins or leaves a saved network (the one the other clients use too).</summary>
+    public const string JoinCommand = "set_mesh_joined";
+
+    /// <summary>The arguments of <see cref="JoinCommand"/>.</summary>
+    public static JsonElement JoinArgs(string network, bool joined) =>
+        JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["network"] = network, ["joined"] = joined });
+}
+
+/// <summary>What the list of members is asked to show: grouping, filter, order and search (S2).</summary>
+/// <param name="GroupBy">`region`, `role` or `none`.</param>
+/// <param name="Filter">`all`, `online`, `unreachable`, `gateway`, `host`, `border` or `custom_path`.</param>
+/// <param name="Sort">`name`, `latency` or `address`.</param>
+/// <param name="Search">What was typed into the search box.</param>
+public sealed record MeshQuery(string GroupBy = "region", string Filter = "all", string Sort = "name", string Search = "")
+{
+    /// <summary>The groupings, in the order of their menu.</summary>
+    public static IReadOnlyList<string> GroupBys { get; } = ["region", "role", "none"];
+
+    /// <summary>The filters, in the order of their menu.</summary>
+    public static IReadOnlyList<string> Filters { get; } = ["all", "online", "unreachable", "gateway", "host", "border", "custom_path"];
+
+    /// <summary>The orders, in the order of their menu.</summary>
+    public static IReadOnlyList<string> Sorts { get; } = ["name", "latency", "address"];
+
+    /// <summary>Whether anything narrows the list down.</summary>
+    public bool Narrowed => Search.Trim().Length > 0 || Filter != "all";
+
+    /// <summary>The arguments of <see cref="MeshMembers.Command"/> for this status.</summary>
+    public JsonElement Args(JsonElement status) =>
+        JsonSerializer.SerializeToElement(new Dictionary<string, object>
+        {
+            ["status"] = status,
+            ["groupBy"] = GroupBy,
+            ["filter"] = Filter,
+            ["sort"] = Sort,
+            ["query"] = Search,
+            ["devices"] = Array.Empty<string>(),
+        });
+}
+
+/// <summary>The entry (<c>view.mesh_entry</c>): what the sidebar and the page header count.</summary>
+/// <param name="Available">The core has a mesh.</param>
+/// <param name="Network">The network's name, or null.</param>
+/// <param name="State">The network's state.</param>
+/// <param name="Security">The encryption mode, when given.</param>
+/// <param name="Online">Other members online.</param>
+/// <param name="Total">Other members.</param>
+/// <param name="Attention">A notice stands.</param>
+public sealed record MeshEntry(bool Available, string? Network, string State, string? Security, long Online, long Total, bool Attention)
+{
+    /// <summary>The shared question.</summary>
+    public const string Command = "view.mesh_entry";
+
+    /// <summary>The arguments of <see cref="Command"/> and of <see cref="MeshNotice.Command"/>.</summary>
+    public static JsonElement Args(JsonElement status) =>
+        JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["status"] = status });
+
+    /// <summary>Reads the answer.</summary>
+    public static MeshEntry Read(JsonElement answer) => new(
+        MeshJson.Member(answer, "available") is { ValueKind: JsonValueKind.True },
+        MeshJson.Text(answer, "network"),
+        MeshJson.Text(answer, "state") ?? "not_joined",
+        MeshJson.Text(answer, "security"),
+        MeshJson.Int(answer, "online") ?? 0,
+        MeshJson.Int(answer, "total") ?? 0,
+        MeshJson.Member(answer, "attention") is { ValueKind: JsonValueKind.True });
+}
+
+/// <summary>One banner of the page (<c>view.mesh_notices</c>): an id and the values that fill its sentence.</summary>
+/// <param name="Id">Names the sentence (<c>mesh.notice.…</c>); the catalogue has an entry of the same id.</param>
+/// <param name="Key">Identifies the notice across answers.</param>
+/// <param name="Values">What fills the sentence, in order.</param>
+/// <param name="Action">The one button it offers (<c>network_settings</c>, <c>take_over</c>, <c>request_region</c>), or null.</param>
+/// <param name="Notify">Whether it asks for one system notification.</param>
+public sealed record MeshNotice(string Id, string Key, IReadOnlyList<JsonElement> Values, string? Action, bool Notify)
+{
+    /// <summary>The shared question; the arguments are those of <see cref="MeshEntry.Args"/>.</summary>
+    public const string Command = "view.mesh_notices";
+
+    /// <summary>Reads the answer, a list.</summary>
+    public static IReadOnlyList<MeshNotice> Read(JsonElement answer)
+    {
+        var notices = new List<MeshNotice>();
+        if (answer.ValueKind != JsonValueKind.Array)
+        {
+            return notices;
+        }
+        foreach (var notice in answer.EnumerateArray())
+        {
+            notices.Add(new MeshNotice(
+                MeshJson.Text(notice, "id") ?? "",
+                MeshJson.Text(notice, "key") ?? "",
+                MeshJson.List(notice, "values"),
+                MeshJson.Text(notice, "action"),
+                MeshJson.Member(notice, "notify") is { ValueKind: JsonValueKind.True }));
+        }
+        return notices;
+    }
+}
+
+/// <summary>Something a row unfolds into: a virtual machine, a subnet or a named device.</summary>
+/// <param name="Kind">`vm`, `subnet` or `device`.</param>
+/// <param name="Name">Its name, or the subnet.</param>
+/// <param name="Address">Its address, when it has one.</param>
+/// <param name="Domain">Its internal domain name, when it has one.</param>
+/// <param name="Match">The search found it here.</param>
+public sealed record MeshChild(string Kind, string Name, string? Address, string? Domain, bool Match);
+
+/// <summary>One member of the list.</summary>
+public sealed record MeshRow(
+    string Id,
+    string Name,
+    bool Self,
+    string? Role,
+    string State,
+    string? Address,
+    string? Domain,
+    string Connection,
+    long Hops,
+    string? Transport,
+    long? LatencyMs,
+    string? Tone,
+    string? ContainsNoun,
+    long ContainsCount,
+    IReadOnlyList<MeshChild> Children,
+    long VisibleChildren,
+    bool Open,
+    IReadOnlyList<string> Marks);
+
+/// <summary>A summary range of another region.</summary>
+public sealed record MeshRange(string Display, string Kind, string State, long? LatencyMs);
+
+/// <summary>Another region as one line (<c>groups[].summary</c>).</summary>
+/// <param name="State">`ok`, `detour` or `down`.</param>
+/// <param name="ExitBorder">The border member traffic leaves through.</param>
+/// <param name="Via">The region a detour goes through (a code).</param>
+/// <param name="LatencyMs">The link's latency.</param>
+/// <param name="Loss">The link's loss as a ratio, only where the link reports it.</param>
+/// <param name="Ranges">The region's summary ranges.</param>
+public sealed record MeshRegionSummary(string State, string? ExitBorder, string? Via, long? LatencyMs, double? Loss, IReadOnlyList<MeshRange> Ranges);
+
+/// <summary>The worst thing in a group: `unreachable` members or `fallback` paths, and how many.</summary>
+public sealed record MeshWorst(string State, long Count);
+
+/// <summary>The cross-region link to a group's region.</summary>
+public sealed record MeshGroupLink(long? LatencyMs, string? Via);
+
+/// <summary>One group of the list.</summary>
+/// <param name="Key">A region code or a role; null for the single group of "no grouping".</param>
+/// <param name="Count">Members in it.</param>
+/// <param name="Open">Whether it opens unfolded.</param>
+public sealed record MeshGroup(string? Key, long Count, bool Open, MeshWorst? Worst, MeshGroupLink? Link, MeshRegionSummary? Summary, IReadOnlyList<MeshRow> Rows);
+
+/// <summary>The list of members (<c>view.mesh_members</c>).</summary>
+/// <param name="GroupBy">What the answer grouped by.</param>
+/// <param name="Groups">The groups.</param>
+/// <param name="OwnDomain">This device's domain, when only the list knows it.</param>
+public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups, string? OwnDomain)
+{
+    /// <summary>The shared question; the arguments are those of <see cref="MeshQuery.Args"/>.</summary>
+    public const string Command = "view.mesh_members";
+
+    /// <summary>Reads the answer.</summary>
+    public static MeshMembers Read(JsonElement answer)
+    {
+        var groups = new List<MeshGroup>();
+        foreach (var group in MeshJson.List(answer, "groups"))
+        {
+            MeshWorst? worst = MeshJson.Member(group, "worst") is { ValueKind: JsonValueKind.Object } w
+                ? new MeshWorst(MeshJson.Text(w, "state") ?? "", MeshJson.Int(w, "count") ?? 0)
+                : null;
+            MeshGroupLink? link = MeshJson.Member(group, "link") is { ValueKind: JsonValueKind.Object } l
+                ? new MeshGroupLink(MeshJson.Int(l, "latencyMs"), MeshJson.Text(l, "via"))
+                : null;
+            MeshRegionSummary? summary = null;
+            if (MeshJson.Member(group, "summary") is { ValueKind: JsonValueKind.Object } s)
+            {
+                var ranges = MeshJson.List(s, "subnets")
+                    .Select(range => new MeshRange(
+                        MeshJson.Text(range, "display") ?? MeshJson.Text(range, "cidr") ?? "",
+                        MeshJson.Text(range, "kind") ?? "summary",
+                        MeshJson.Text(range, "state") ?? "ok",
+                        MeshJson.Int(range, "latencyMs")))
+                    .ToList();
+                summary = new MeshRegionSummary(
+                    MeshJson.Text(s, "state") ?? "ok",
+                    MeshJson.Member(s, "exitBorder") is { } border ? MeshJson.Text(border, "name") : null,
+                    MeshJson.Text(s, "via"),
+                    MeshJson.Int(s, "latencyMs"),
+                    MeshJson.Double(s, "loss"),
+                    ranges);
+            }
+            groups.Add(new MeshGroup(
+                MeshJson.Text(group, "key"),
+                MeshJson.Int(group, "count") ?? 0,
+                MeshJson.Member(group, "open") is { ValueKind: JsonValueKind.True },
+                worst,
+                link,
+                summary,
+                MeshJson.List(group, "rows").Select(ReadRow).ToList()));
+        }
+        return new MeshMembers(MeshJson.Text(answer, "groupBy") ?? "none", groups, MeshJson.Text(answer, "ownDomain"));
+    }
+
+    private static MeshRow ReadRow(JsonElement row)
+    {
+        var contains = MeshJson.Member(row, "contains");
+        return new MeshRow(
+            MeshJson.Text(row, "id") ?? "",
+            MeshJson.Text(row, "name") ?? "",
+            MeshJson.Member(row, "self") is { ValueKind: JsonValueKind.True },
+            MeshJson.Text(row, "role"),
+            MeshJson.Text(row, "state") ?? "",
+            MeshJson.Text(row, "address"),
+            MeshJson.Text(row, "domain"),
+            MeshJson.Text(row, "connection") ?? "unreachable",
+            MeshJson.Int(row, "hops") ?? 0,
+            MeshJson.Text(row, "transport"),
+            MeshJson.Int(row, "latencyMs"),
+            MeshJson.Text(row, "tone"),
+            contains is { } c ? MeshJson.Text(c, "noun") : null,
+            contains is { } n ? MeshJson.Int(n, "count") ?? 0 : 0,
+            MeshJson.List(row, "children")
+                .Select(child => new MeshChild(
+                    MeshJson.Text(child, "kind") ?? "subnet",
+                    MeshJson.Text(child, "name") ?? "",
+                    MeshJson.Text(child, "address"),
+                    MeshJson.Text(child, "domain"),
+                    MeshJson.Member(child, "match") is { ValueKind: JsonValueKind.True }))
+                .ToList(),
+            MeshJson.Int(row, "visibleChildren") ?? 0,
+            MeshJson.Member(row, "open") is { ValueKind: JsonValueKind.True },
+            MeshJson.List(row, "marks").Where(mark => mark.ValueKind == JsonValueKind.String).Select(mark => mark.GetString()!).ToList());
+    }
+}
+
+/// <summary>Everything the page asked the core for in one round.</summary>
+public sealed record MeshAnswers(MeshStatus Status, MeshEntry Entry, MeshMembers Members, IReadOnlyList<MeshNotice> Notices);
+
+// What is drawn, every sentence ready.
+
+/// <summary>A child of an expanded row.</summary>
+/// <param name="Kind">`vm`, `subnet` or `device`: picks the picture.</param>
+public sealed record MeshChildShown(string Kind, string Name, string? Detail, bool Match);
+
+/// <summary>One member row of the compact table.</summary>
+/// <param name="Id">The member's id: what the page remembers an unfolded row by.</param>
+/// <param name="Name">The name.</param>
+/// <param name="Tooltip">The full text of the name cell: name and internal domain name.</param>
+/// <param name="State">The status dot.</param>
+/// <param name="Tags">The role, then the marks.</param>
+/// <param name="Contains">"2 subnets", "3 VMs", or null.</param>
+/// <param name="Address">The virtual address, or the unknown mark.</param>
+/// <param name="Connection">Peer-to-peer, relayed with hops, this device…</param>
+/// <param name="Transport">TCP or UDP, or the unknown mark.</param>
+/// <param name="Latency">The number, the timeout word or the unknown mark: the unit is in the column header.</param>
+/// <param name="LatencyTone">The latency's dot.</param>
+/// <param name="Open">Whether it unfolds by itself (the search found something inside).</param>
+/// <param name="Children">What it unfolds into.</param>
+/// <param name="Visible">How many children show before "N more".</param>
+/// <param name="Remaining">"N more", or null when all show.</param>
+public sealed record MeshRowShown(
+    string Id,
+    string Name,
+    string Tooltip,
+    MeshTone State,
+    IReadOnlyList<MeshTag> Tags,
+    string? Contains,
+    string Address,
+    string Connection,
+    string Transport,
+    string Latency,
+    MeshTone LatencyTone,
+    bool Open,
+    IReadOnlyList<MeshChildShown> Children,
+    int Visible,
+    string? Remaining);
+
+/// <summary>A summary range under another region's line.</summary>
+public sealed record MeshRangeShown(string Text, MeshTag? Kind, MeshTone State, string Latency, MeshTone LatencyTone);
+
+/// <summary>Another region as one line.</summary>
+/// <param name="State">The word: reachable, detoured, down.</param>
+/// <param name="StateTone">Its colour.</param>
+/// <param name="Via">"Via Asia Pacific" while detoured, else null.</param>
+/// <param name="Latency">The number or the unknown mark.</param>
+/// <param name="Detail">"Exit border x · Loss 1.2%", or null.</param>
+public sealed record MeshSummaryShown(string State, MeshTone StateTone, string? Via, string Latency, MeshTone LatencyTone, string? Detail, IReadOnlyList<MeshRangeShown> Ranges);
+
+/// <summary>One group of the list.</summary>
+/// <param name="Key">What the page remembers it unfolded or folded by.</param>
+/// <param name="Title">The region or role; null when the list is not grouped.</param>
+/// <param name="Count">"4 members".</param>
+/// <param name="Detail">Cross-region link, latency and the worst thing in it, or null.</param>
+/// <param name="Open">Unfolded by default.</param>
+/// <param name="Summary">Present for another region: its one line replaces the header.</param>
+public sealed record MeshGroupShown(string Key, string? Title, string? Count, string? Detail, bool Open, MeshSummaryShown? Summary, IReadOnlyList<MeshRowShown> Rows);
+
+/// <summary>The list of members as drawn.</summary>
+/// <param name="Groups">The groups.</param>
+/// <param name="Empty">Why there is nothing to list, or null.</param>
+public sealed record MeshMembersShown(IReadOnlyList<MeshGroupShown> Groups, string? Empty);
+
+/// <summary>A banner.</summary>
+/// <param name="Key">Identifies it across rounds.</param>
+/// <param name="Text">The sentence.</param>
+/// <param name="Detail">The raw detail of a failure (a port, a network), or null.</param>
+public sealed record MeshNoticeShown(string Key, string Text, string? Detail);
+
+/// <summary>The header block of the page.</summary>
+/// <param name="Name">The network's name.</param>
+/// <param name="Status">"Joined · 3/4 online".</param>
+/// <param name="StatusTone">The dot in front of it.</param>
+/// <param name="Security">The encryption mode's word.</param>
+/// <param name="SecurityTone">Danger for unencrypted, warning for no forward secrecy.</param>
+/// <param name="Domain">This device's internal domain name, or null.</param>
+/// <param name="Address">This device's virtual address, or null.</param>
+/// <param name="Region">"Europe · Lowest latency to fra-border", or null.</param>
+/// <param name="Joined">Whether the join switch is on.</param>
+public sealed record MeshHeaderShown(
+    string Name,
+    string Status,
+    MeshTone StatusTone,
+    string? Security,
+    MeshTone SecurityTone,
+    string? Domain,
+    string? Address,
+    string? Region,
+    bool Joined);
+
+/// <summary>What stands in place of the page.</summary>
+public enum MeshPageKind
+{
+    /// <summary>Waiting for the service or for its first answer.</summary>
+    Waiting,
+
+    /// <summary>The service does not answer, or the core has no mesh.</summary>
+    Message,
+
+    /// <summary>The core has a mesh and no network is saved.</summary>
+    NoNetwork,
+
+    /// <summary>A network: header, notices and members.</summary>
+    Network,
+}
+
+/// <summary>The page as it is drawn.</summary>
+/// <param name="Kind">What stands in the page's place.</param>
+/// <param name="Message">The sentence for <see cref="MeshPageKind.Message"/> and <see cref="MeshPageKind.Waiting"/>.</param>
+/// <param name="Demo">The line that says the data is made up, or null.</param>
+/// <param name="Header">The header block.</param>
+/// <param name="Notices">The banners, in order.</param>
+/// <param name="Refusal">Why the last press of the join switch did not work, or null.</param>
+/// <param name="Members">The list.</param>
+public sealed record MeshShown(
+    MeshPageKind Kind,
+    string Message,
+    string? Demo,
+    MeshHeaderShown? Header,
+    IReadOnlyList<MeshNoticeShown> Notices,
+    string? Refusal,
+    MeshMembersShown? Members)
+{
+    /// <summary>What stands where a number is not known.</summary>
+    public const string Unknown = Overview.Unknown;
+
+    /// <summary>The notices that belong to the region row, not to the banners of the page (they come with the region row).</summary>
+    private static readonly string[] RegionNotices = ["mesh.notice.region_rejected", "mesh.notice.region_suggestion"];
+
+    /// <summary>Works out what the page draws.</summary>
+    /// <param name="strings">The interface language's wording.</param>
+    /// <param name="link">Whether the service answers.</param>
+    /// <param name="demo">The demo network is shown.</param>
+    /// <param name="answers">The last round of answers, or null.</param>
+    /// <param name="unavailable">The core said it has no mesh.</param>
+    /// <param name="query">What the list is narrowed by.</param>
+    /// <param name="refusal">The error code of the last refused press, or null.</param>
+    public static MeshShown Show(Strings strings, MeshLink link, bool demo, MeshAnswers? answers, bool unavailable, MeshQuery query, string? refusal)
+    {
+        var note = demo ? strings["mesh.demo"] : null;
+        if (link != MeshLink.Connected)
+        {
+            return Plain(MeshPageKind.Message, strings[link == MeshLink.Unavailable ? "core.unavailable" : "core.connecting"], note);
+        }
+        if (answers is null)
+        {
+            return unavailable
+                ? Plain(MeshPageKind.Message, strings["mesh.failure.unsupported"], note)
+                : Plain(MeshPageKind.Waiting, "", note);
+        }
+        var status = answers.Status;
+        if (!status.Available)
+        {
+            return Plain(MeshPageKind.Message, strings["mesh.failure.unsupported"], note);
+        }
+        if (status.Network is not { } network)
+        {
+            return Plain(MeshPageKind.NoNetwork, strings["mesh.empty"], note);
+        }
+
+        var notices = answers.Notices
+            .Where(notice => !RegionNotices.Contains(notice.Id))
+            .Select(notice => new MeshNoticeShown(notice.Key, MeshText.Notice(strings, notice), MeshText.NoticeDetail(notice)))
+            .ToList();
+        return new MeshShown(
+            MeshPageKind.Network,
+            "",
+            note,
+            HeaderFor(strings, network, status.Self, answers.Entry, answers.Members.OwnDomain),
+            notices,
+            refusal is null ? null : MeshText.Failure(strings, refusal),
+            MembersFor(strings, answers.Members, query));
+    }
+
+    private static MeshShown Plain(MeshPageKind kind, string message, string? demo) =>
+        new(kind, message, demo, null, [], null, null);
+
+    private static MeshHeaderShown HeaderFor(Strings strings, MeshNetwork network, MeshSelf? self, MeshEntry entry, string? ownDomain)
+    {
+        var state = network.State;
+        var word = MeshText.State(strings, state);
+        string line;
+        if (state == "joining" && network.JoiningStage == "connecting" && network.PeersConnected is { } peers)
+        {
+            line = strings.Format("mesh.joining.peers", peers);
+        }
+        else if (state == "joining" && MeshText.JoiningStage(strings, network.JoiningStage) is { } stage)
+        {
+            line = stage;
+        }
+        else if (state is "joined" or "partial")
+        {
+            line = strings.Format("mesh.status.online", word, entry.Online, entry.Total);
+        }
+        else
+        {
+            line = word;
+        }
+        var region = self is { Region: { } code } ? MeshText.RegionLine(strings, code, self.RegionState, self.RegionBorder) : null;
+        return new MeshHeaderShown(
+            network.Name,
+            line,
+            MeshText.StateTone(state),
+            MeshText.Security(strings, network.Security),
+            MeshText.SecurityTone(network.Security),
+            self?.Domain ?? ownDomain,
+            self?.Address,
+            region,
+            state is "joined" or "joining" or "partial");
+    }
+
+    private static MeshMembersShown MembersFor(Strings strings, MeshMembers members, MeshQuery query)
+    {
+        var groups = new List<MeshGroupShown>();
+        foreach (var group in members.Groups)
+        {
+            groups.Add(Group(strings, members.GroupBy, group));
+        }
+        var empty = groups.Count == 0 ? strings[query.Narrowed ? "mesh.members.no_match" : "mesh.members.empty"] : null;
+        return new MeshMembersShown(groups, empty);
+    }
+
+    private static MeshGroupShown Group(Strings strings, string groupBy, MeshGroup group)
+    {
+        var key = group.Key ?? "";
+        var rows = group.Rows.Select(row => Row(strings, row)).ToList();
+        if (groupBy == "none")
+        {
+            return new MeshGroupShown(key, null, null, null, true, null, rows);
+        }
+        var title = groupBy == "role" ? MeshText.Role(strings, key) ?? key : MeshText.Region(strings, key);
+        if (group.Summary is { } summary)
+        {
+            return new MeshGroupShown(key, title, null, null, group.Open, Summary(strings, summary), rows);
+        }
+        var detail = new List<string>();
+        if (group.Link is { } link)
+        {
+            if (link.Via is { } via)
+            {
+                detail.Add(strings.Format("mesh.link.via", MeshText.Region(strings, via)));
+            }
+            if (link.LatencyMs is { } ms)
+            {
+                detail.Add(strings.Format("proxies.delay.ms", ms));
+            }
+        }
+        if (group.Worst is { } worst)
+        {
+            detail.Add(strings.Format(worst.State == "unreachable" ? "mesh.worst.unreachable" : "mesh.worst.fallback", worst.Count));
+        }
+        return new MeshGroupShown(
+            key,
+            title,
+            strings.Format("mesh.count", group.Count),
+            detail.Count == 0 ? null : string.Join(" · ", detail),
+            group.Open,
+            null,
+            rows);
+    }
+
+    /// <summary>Another region's line: its name's state, the way out, the latency and, where the link reports it, the loss.</summary>
+    public static MeshSummaryShown Summary(Strings strings, MeshRegionSummary summary)
+    {
+        var detail = new List<string>();
+        if (summary.ExitBorder is { } border)
+        {
+            detail.Add(strings.Format("mesh.link.exit", border));
+        }
+        if (summary.Loss is { } loss)
+        {
+            detail.Add(strings.Format("mesh.link.loss", MeshText.Loss(loss)));
+        }
+        return new MeshSummaryShown(
+            MeshText.LinkState(strings, summary.State),
+            MeshText.LinkTone(summary.State),
+            summary.State == "detour" && summary.Via is { } via ? strings.Format("mesh.link.via", MeshText.Region(strings, via)) : null,
+            summary.LatencyMs is { } ms ? ms.ToString(CultureInfo.InvariantCulture) : Unknown,
+            MeshText.LatencyTone(summary.LatencyMs),
+            detail.Count == 0 ? null : string.Join(" · ", detail),
+            summary.Ranges.Select(range => new MeshRangeShown(
+                range.Display,
+                MeshText.Kind(strings, range.Kind) is { } kind ? new MeshTag(kind, MeshTone.Accent) : null,
+                range.State == "ok" ? MeshTone.Good : MeshTone.Danger,
+                range.LatencyMs is { } latency ? latency.ToString(CultureInfo.InvariantCulture) : Unknown,
+                MeshText.LatencyTone(range.LatencyMs))).ToList());
+    }
+
+    /// <summary>One member row.</summary>
+    public static MeshRowShown Row(Strings strings, MeshRow row)
+    {
+        var tags = new List<MeshTag>();
+        if (MeshText.Role(strings, row.Role) is { } role)
+        {
+            tags.Add(new MeshTag(role, MeshTone.Accent));
+        }
+        if (row.Self)
+        {
+            tags.Add(new MeshTag(strings["mesh.self"], MeshTone.Neutral));
+        }
+        foreach (var mark in row.Marks)
+        {
+            if (MeshText.Mark(strings, mark) is { } text)
+            {
+                tags.Add(new MeshTag(text, MeshTone.Warning));
+            }
+        }
+        var children = row.Children
+            .Select(child => new MeshChildShown(child.Kind, child.Name, child.Domain ?? child.Address, child.Match))
+            .ToList();
+        var visible = (int)Math.Clamp(row.VisibleChildren, 0, children.Count);
+        string? contains = row.ContainsNoun is null
+            ? null
+            : strings.Format(row.ContainsNoun == "vms" ? "mesh.contains.vms" : "mesh.contains.subnets", row.ContainsCount);
+        return new MeshRowShown(
+            row.Id,
+            row.Name,
+            row.Domain is { } domain ? row.Name + "\n" + domain : row.Name,
+            MeshText.StateTone(row.State),
+            tags,
+            contains,
+            row.Address ?? Unknown,
+            MeshText.Connection(strings, row.Connection, row.Hops),
+            row.Transport?.ToUpperInvariant() ?? Unknown,
+            row.Self ? Unknown : MeshText.Latency(strings, row.LatencyMs),
+            row.Self ? MeshTone.Neutral : MeshText.ToneOf(row.Tone),
+            row.Open,
+            children,
+            visible,
+            visible < children.Count ? strings.Format("mesh.more", children.Count - visible) : null);
+    }
+}
+
+/// <summary>The words for the mesh's ids and values. The shared layer gives ids; the wording is the catalogue's.</summary>
+public static class MeshText
+{
+    /// <summary>The name of a region as shown: the core sends the code, and the four default regions are named in the
+    /// language of the window. Another code is shown as it is.</summary>
+    public static string Region(Strings strings, string? code) => code switch
+    {
+        "cn" or "ap" or "eu" or "na" => strings["mesh.region." + code],
+        _ => code ?? "",
+    };
+
+    /// <summary>The network's state in words.</summary>
+    public static string State(Strings strings, string? state) =>
+        strings["mesh.state." + (state is "joined" or "joining" or "partial" or "failed" ? state : "not_joined")];
+
+    /// <summary>The colour of the dot in front of a state (a network's or a member's).</summary>
+    public static MeshTone StateTone(string? state) => state switch
+    {
+        "joined" or "online" => MeshTone.Good,
+        "joining" => MeshTone.Info,
+        "partial" => MeshTone.Warning,
+        "failed" or "unreachable" => MeshTone.Danger,
+        _ => MeshTone.Neutral,
+    };
+
+    /// <summary>The encryption mode in words, or null when the snapshot does not say.</summary>
+    public static string? Security(Strings strings, string? security) => security switch
+    {
+        "forward_secrecy" or "standard" or "none" => strings["mesh.security." + security],
+        _ => null,
+    };
+
+    /// <summary>Unencrypted is marked dangerous, no forward secrecy a warning.</summary>
+    public static MeshTone SecurityTone(string? security) => security switch
+    {
+        "none" => MeshTone.Danger,
+        "standard" => MeshTone.Warning,
+        _ => MeshTone.Accent,
+    };
+
+    /// <summary>A role in words, or null for none or an unknown one.</summary>
+    public static string? Role(Strings strings, string? role) => role switch
+    {
+        "border" or "gateway" or "host" or "server" or "client" => strings["mesh.role." + role],
+        _ => null,
+    };
+
+    /// <summary>How a member is reached.</summary>
+    public static string Connection(Strings strings, string? connection, long hops) => connection switch
+    {
+        "self" => strings["mesh.connection.self"],
+        "direct" => strings["mesh.connection.direct"],
+        "relay" => strings.Format("mesh.connection.relay", hops),
+        "cross_region" => strings.Format("mesh.connection.cross_region", hops),
+        "via_host" => strings["mesh.connection.via_host"],
+        "via_gateway" => strings["mesh.connection.via_gateway"],
+        _ => strings["mesh.connection.unreachable"],
+    };
+
+    /// <summary>The latency in milliseconds without its unit (the column header has it), or the word for no answer.</summary>
+    public static string Latency(Strings strings, long? milliseconds) =>
+        milliseconds is { } ms ? ms.ToString(CultureInfo.InvariantCulture) : strings["mesh.latency.timeout"];
+
+    /// <summary>The tone of a latency: fast under 120 ms, medium under 250 ms, slow from there, timeout without one. The
+    /// thresholds are the node list's and the shared layer's (<c>view.mesh_latency_tone</c>).</summary>
+    public static string ToneName(long? milliseconds) => milliseconds switch
+    {
+        null => "timeout",
+        < 120 => "fast",
+        < 250 => "medium",
+        _ => "slow",
+    };
+
+    /// <summary>The colour of a latency.</summary>
+    public static MeshTone LatencyTone(long? milliseconds) => ToneOf(ToneName(milliseconds));
+
+    /// <summary>The colour of a tone the shared layer named.</summary>
+    public static MeshTone ToneOf(string? tone) => tone switch
+    {
+        "fast" => MeshTone.Good,
+        "medium" => MeshTone.Warning,
+        "slow" => MeshTone.Danger,
+        _ => MeshTone.Neutral,
+    };
+
+    /// <summary>A mark on a member row, or null for one this version does not know.</summary>
+    public static string? Mark(Strings strings, string mark) => mark switch
+    {
+        "duplicate" or "unmanaged" or "fallback" or "first_hop_only" or "external_bridge" => strings["mesh.mark." + mark],
+        _ => null,
+    };
+
+    /// <summary>The tag of a subnet kind; a LAN subnet has none.</summary>
+    public static string? Kind(Strings strings, string? kind) => kind switch
+    {
+        "host_group" or "external" or "summary" => strings["mesh.kind." + kind],
+        _ => null,
+    };
+
+    /// <summary>Whether another region can be reached: reachable, detoured, down.</summary>
+    public static string LinkState(Strings strings, string? state) =>
+        strings["mesh.link." + (state is "detour" or "down" ? state : "ok")];
+
+    /// <summary>The colour of another region's state.</summary>
+    public static MeshTone LinkTone(string? state) => state switch
+    {
+        "down" => MeshTone.Danger,
+        "detour" => MeshTone.Warning,
+        _ => MeshTone.Good,
+    };
+
+    /// <summary>A loss ratio (0.012) as a percentage with at most one decimal: 1.2%.</summary>
+    public static string Loss(double ratio) =>
+        (Math.Round(ratio * 1000, MidpointRounding.AwayFromZero) / 10).ToString("0.#", CultureInfo.InvariantCulture) + "%";
+
+    /// <summary>What a join stage says, or null for an unknown one.</summary>
+    public static string? JoiningStage(Strings strings, string? stage) => stage switch
+    {
+        "connecting" or "assigning_address" or "measuring_regions" => strings["mesh.joining." + stage],
+        _ => null,
+    };
+
+    /// <summary>The region of this device with why it is there: "Europe · Lowest latency to fra-border".</summary>
+    public static string RegionLine(Strings strings, string code, string? state, string? border)
+    {
+        var name = Region(strings, code);
+        return state switch
+        {
+            "pending" => strings.Format("mesh.region.pending", name),
+            "pinned" => strings.Format("mesh.region.pinned", name),
+            _ => border is null ? name : strings.Format("mesh.region.basis", name, border),
+        };
+    }
+
+    /// <summary>A failure reason (a network's failure code, or the code of a refused command) in one sentence.</summary>
+    public static string Failure(Strings strings, string? code)
+    {
+        var id = "mesh.failure." + code;
+        return code is not null && strings.Keys.Contains(id) ? strings[id] : strings["mesh.failure.other"];
+    }
+
+    /// <summary>The text of a notice (<c>view.mesh_notices</c>).</summary>
+    public static string Notice(Strings strings, MeshNotice notice)
+    {
+        string Text(int index) => index < notice.Values.Count
+            ? notice.Values[index].ValueKind == JsonValueKind.String ? notice.Values[index].GetString() ?? "" : notice.Values[index].ToString()
+            : "";
+        string RegionAt(int index) => Region(strings, Text(index));
+        switch (notice.Id)
+        {
+            case "mesh.notice.path_fallback" or "mesh.notice.path_unsupported" or "mesh.notice.path_pending_timeout" or "mesh.notice.path_no_echo":
+                return strings.Format(notice.Id, Text(0), Text(1));
+            case "mesh.notice.path_hop_limit":
+                return strings.Format(notice.Id, Text(0));
+            case "mesh.notice.detour_loss":
+                return strings.Format(notice.Id, RegionAt(0), RegionAt(1), RegionAt(2), Text(3));
+            case "mesh.notice.detour_latency":
+                return notice.Values.Count > 3 && notice.Values[3].ValueKind == JsonValueKind.Number
+                    ? strings.Format(notice.Id, RegionAt(0), RegionAt(1), RegionAt(2), Text(3))
+                    : strings.Format("mesh.notice.detour_latency_high", RegionAt(0), RegionAt(1), RegionAt(2));
+            case "mesh.notice.partial":
+            {
+                var names = new List<string>();
+                if (notice.Values.Count > 1 && notice.Values[1].ValueKind == JsonValueKind.Array)
+                {
+                    names.AddRange(notice.Values[1].EnumerateArray().Select(name => name.ToString()));
+                }
+                var separator = strings.Language == Strings.English ? ", " : "、";
+                return strings.Format(notice.Id, names.Count, string.Join(separator, names));
+            }
+            case "mesh.notice.region_rejected":
+                return notice.Values.Count > 1
+                    ? strings.Format("mesh.notice.region_rejected_reason", Text(1))
+                    : strings["mesh.notice.region_rejected"];
+            case "mesh.notice.region_suggestion" or "mesh.notice.link_down":
+                return strings.Format(notice.Id, RegionAt(0));
+            case "mesh.notice.host_group_unreachable":
+                return notice.Values.Count > 1 && notice.Values[1].ValueKind == JsonValueKind.String
+                    ? strings.Format(notice.Id, Text(0), Text(1))
+                    : strings.Format("mesh.notice.host_group_unreachable_plain", Text(0));
+            default:
+                // `failure:<code>`, or `failure:<code>:<peer>` for a refused peer.
+                return Failure(strings, FailureCode(notice.Key));
+        }
+    }
+
+    /// <summary>The raw detail of a failure notice (the port, the overlapping network), for people who need to copy it.</summary>
+    public static string? NoticeDetail(MeshNotice notice)
+    {
+        if (!notice.Key.StartsWith("failure:", StringComparison.Ordinal) || notice.Values.Count == 0)
+        {
+            return null;
+        }
+        var value = notice.Values[0];
+        return value.ValueKind == JsonValueKind.String ? value.GetString() : value.ToString();
+    }
+
+    private static string? FailureCode(string key)
+    {
+        const string prefix = "failure:";
+        if (!key.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return key[prefix.Length..].Split(':', 2)[0];
+    }
+}
+
+/// <summary>
+/// The made-up network of the demo mode (<c>--demo-mesh</c>): the snapshot of the Apple clients' demo, built in, and the
+/// variants in which the region change request is waiting or was refused. It replaces the core's answer to
+/// <c>mesh_status</c> only; the shared <c>view.mesh_*</c> questions are still answered by the service.
+/// </summary>
+public static class MeshDemo
+{
+    /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected"];
+
+    private static readonly Lazy<string> Base = new(Load);
+
+    /// <summary>The snapshot, or for a variant the one whose region change request is pending or was refused with the
+    /// administrator's reason (the same changes as the Apple clients make).</summary>
+    public static JsonElement Status(Strings strings, string? variant)
+    {
+        if (variant is null || !Variants.Contains(variant))
+        {
+            return Parse(Base.Value);
+        }
+        var root = JsonNode.Parse(Base.Value)!.AsObject();
+        var self = root["self"]!.AsObject();
+        self.Remove("regionSuggestion");
+        var request = new JsonObject { ["id"] = "req-1", ["region"] = "ap", ["state"] = variant };
+        if (variant == "pending")
+        {
+            self["regionState"] = "pending";
+        }
+        else
+        {
+            request["rejectReason"] = strings["mesh.demo.reject_reason"];
+        }
+        self["regionRequest"] = request;
+        return Parse(root.ToJsonString());
+    }
+
+    private static JsonElement Parse(string text)
+    {
+        using var document = JsonDocument.Parse(text);
+        return document.RootElement.Clone();
+    }
+
+    private static string Load()
+    {
+        using var stream = typeof(MeshDemo).Assembly.GetManifestResourceStream("mesh-demo.json")
+            ?? throw new InvalidDataException("the demo mesh is not built into this library");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+}
+
+/// <summary>Reading JSON by hand: a missing or null member reads as absent.</summary>
+internal static class MeshJson
+{
+    public static JsonElement? Member(JsonElement value, string name) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var found) && found.ValueKind != JsonValueKind.Null ? found : null;
+
+    /// <summary>A string member; an empty one reads as absent.</summary>
+    public static string? Text(JsonElement value, string name) =>
+        Member(value, name) is { ValueKind: JsonValueKind.String } text && text.GetString() is { Length: > 0 } content ? content : null;
+
+    public static long? Int(JsonElement value, string name) =>
+        Member(value, name) is { ValueKind: JsonValueKind.Number } number && number.TryGetInt64(out var whole) ? whole : null;
+
+    public static double? Double(JsonElement value, string name) =>
+        Member(value, name) is { ValueKind: JsonValueKind.Number } number && number.TryGetDouble(out var real) ? real : null;
+
+    public static IReadOnlyList<JsonElement> List(JsonElement value, string name) =>
+        Member(value, name) is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray().ToList() : new List<JsonElement>();
+}
