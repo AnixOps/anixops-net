@@ -185,6 +185,7 @@ struct InspectorThroughput: View {
         VStack(spacing: 8) {
             InspectorThroughputRow(arrow: "▲", title: "上传", bytes: connection.upload, isUpload: true)
             InspectorThroughputRow(arrow: "▼", title: "下载", bytes: connection.download, isUpload: false)
+            InspectorFact(title: "时长", value: LiveText.duration(connection.duration()))
         }
     }
 }
@@ -226,9 +227,9 @@ struct InspectorAddresses: View {
                 InspectorFact(title: "重定向到", value: redirect.destination)
                 InspectorFact(title: "重定向规则", value: redirect.rule)
             }
-            InspectorFact(title: "开始", value: connection.startedAt.formatted(date: .omitted, time: .standard))
+            InspectorFact(title: "开始", value: connection.startedAt.formatted(LiveText.clock))
             if let ended = connection.endedAt {
-                InspectorFact(title: "结束", value: ended.formatted(date: .omitted, time: .standard))
+                InspectorFact(title: "结束", value: ended.formatted(LiveText.clock))
             }
             if let error = connection.error {
                 InspectorFact(

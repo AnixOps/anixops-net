@@ -72,6 +72,13 @@ extension BrandPalette {
 
 /// The words of live data, looked up in the catalogue.
 enum LiveText {
+    /// 24-hour `HH:mm:ss`, whatever the system's clock setting: the table and the inspector show times alike.
+    static let clock = Date.VerbatimFormatStyle(
+        format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
+        timeZone: .current,
+        calendar: .current
+    )
+
     static func route(_ route: RuntimeControl.Connection.Route) -> String {
         switch route {
         case .proxy:

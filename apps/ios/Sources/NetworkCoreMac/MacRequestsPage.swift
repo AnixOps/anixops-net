@@ -32,6 +32,7 @@ struct MacRequestsPage: View {
     /// nil: the sources show when there is room; true or false once the reader chose.
     @State private var sources: Bool?
     @State private var contentWidth: CGFloat = 1000
+    @State private var columns = TableColumnCustomization<RuntimeControl.Connection>()
     @State private var sortOrder = [KeyPathComparator(\RuntimeControl.Connection.startedAt, order: .reverse)]
 
     private var everything: [RuntimeControl.Connection] {
@@ -58,9 +59,13 @@ struct MacRequestsPage: View {
         )
     }
 
-    /// The widest the table needs for its eight columns; below it the sources fold away (table, then inspector,
-    /// then sources).
-    private static let tableMinimum: CGFloat = 600
+    /// The table never scrolls sideways: stripe, time, host, policy and bytes always show, and the rule, the duration
+    /// and the timeline join as the table's own width allows. What is hidden stays in the inspector.
+    private static let ruleFrom: CGFloat = 540
+    private static let durationFrom: CGFloat = 620
+    private static let timelineFrom: CGFloat = 700
+    /// The narrowest the table is kept before the sources fold away (table, then inspector, then sources).
+    private static let tableMinimum: CGFloat = 480
     private static let sourcesWidth: CGFloat = 180
 
     /// Whether the sources column shows: the reader's choice, otherwise whenever the table keeps its minimum.
@@ -70,6 +75,17 @@ struct MacRequestsPage: View {
 
     private var hasRoomForSources: Bool {
         contentWidth - Self.sourcesWidth - 1 >= Self.tableMinimum
+    }
+
+    private var tableWidth: CGFloat {
+        contentWidth - (sourcesShown ? Self.sourcesWidth + 1 : 0)
+    }
+
+    private func applyTiers() {
+        let width = tableWidth
+        columns[visibility: "rule"] = width >= Self.ruleFrom ? .automatic : .hidden
+        columns[visibility: "duration"] = width >= Self.durationFrom ? .automatic : .hidden
+        columns[visibility: "timeline"] = width >= Self.timelineFrom ? .automatic : .hidden
     }
 
     var body: some View {
@@ -92,6 +108,10 @@ struct MacRequestsPage: View {
             }
             .onChange(of: geometry.size.width, initial: true) { _, width in
                 contentWidth = width
+                applyTiers()
+            }
+            .onChange(of: sourcesShown, initial: true) { _, _ in
+                applyTiers()
             }
         }
         .background(brand.bg)
@@ -222,18 +242,11 @@ struct MacRequestsPage: View {
 
     // MARK: Table (L17-L19)
 
-    /// 24-hour `HH:mm:ss`, whatever the system's clock setting: a fixed-width column has no room for AM and PM.
-    private static let clock = Date.VerbatimFormatStyle(
-        format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
-        timeZone: .current,
-        calendar: .current
-    )
-
     private var table: some View {
         let shown = rows
         let now = Date()
         let timeline = RequestTimeline(rows: shown, now: now)
-        return Table(shown, selection: $selection, sortOrder: $sortOrder) {
+        return Table(shown, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
             TableColumn("") { connection in
                 Rectangle()
                     .fill(brand.liveColor(connection.status))
@@ -244,7 +257,7 @@ struct MacRequestsPage: View {
             }
             .width(8)
             TableColumn("时间", value: \.startedAt) { connection in
-                Text(connection.startedAt, format: Self.clock)
+                Text(connection.startedAt, format: LiveText.clock)
                     .monospacedDigit()
                     .foregroundStyle(brand.text2)
                     .lineLimit(1)
@@ -267,6 +280,7 @@ struct MacRequestsPage: View {
                     .help(LiveText.rule(connection.rule))
             }
             .width(min: 80, ideal: 240)
+            .customizationID("rule")
             TableColumn("策略") { connection in
                 RouteChip(route: connection.route, node: LiveText.node(of: connection))
             }
@@ -285,10 +299,12 @@ struct MacRequestsPage: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(min: 48, ideal: 56, max: 72)
+            .customizationID("duration")
             TableColumn("时间线") { connection in
                 RequestTimelineBar(connection: connection, timeline: timeline, now: now)
             }
             .width(min: 72, ideal: 140)
+            .customizationID("timeline")
         }
         .contextMenu(forSelectionType: UInt64.self) { ids in
             if let id = ids.first, let connection = everything.first(where: { $0.id == id }) {
@@ -515,7 +531,9 @@ private struct MacRequestInspector: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(brand.text)
                         .textSelection(.enabled)
-                        .lineLimit(2)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(connection.hostName)
                     Spacer(minLength: 8)
                     Button {
                         Pasteboard.copy(RuleSuggestion.line(for: connection))
