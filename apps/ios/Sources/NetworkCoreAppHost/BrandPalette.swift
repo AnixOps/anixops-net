@@ -419,3 +419,42 @@ struct BrandIconWell: View {
             .accessibilityHidden(true)
     }
 }
+
+/// The container of a settings-like page. iOS keeps the plain list; the Mac draws the same rows as a
+/// grouped form, as System Settings does, so the separators, the row heights and the spacing of the sections are one
+/// system and a switch row lines up with a key-value row. The width is capped like the other Mac pages.
+struct GroupedForm<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    @ViewBuilder
+    var body: some View {
+        #if os(macOS)
+        Form {
+            content
+        }
+        .formStyle(.grouped)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        #else
+        List {
+            content
+        }
+        #endif
+    }
+}
+
+extension View {
+    /// The grouped form style on the Mac for a sheet; iOS keeps its own.
+    @ViewBuilder
+    func groupedFormStyle() -> some View {
+        #if os(macOS)
+        formStyle(.grouped)
+        #else
+        self
+        #endif
+    }
+}

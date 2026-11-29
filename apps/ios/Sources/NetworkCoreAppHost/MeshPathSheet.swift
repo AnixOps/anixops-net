@@ -110,7 +110,7 @@ struct MeshPathSheet: View {
                     .listRowBackground(brand.surface)
                 }
             }
-            .meshFormStyle()
+            .groupedFormStyle()
             .scrollContentBackground(.hidden)
             .background(brand.bg.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) {

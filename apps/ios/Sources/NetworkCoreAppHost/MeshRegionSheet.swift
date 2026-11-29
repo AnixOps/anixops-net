@@ -202,7 +202,7 @@ struct MeshRegionSheet: View {
                     }
                 }
             }
-            .meshFormStyle()
+            .groupedFormStyle()
             .scrollContentBackground(.hidden)
             .background(brand.bg.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) {
