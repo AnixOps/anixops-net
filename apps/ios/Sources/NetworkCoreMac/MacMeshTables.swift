@@ -441,7 +441,7 @@ struct MacMeshMembers: View {
                     .fixedSize()
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(line.isGroup ? "row-region-\(line.id)" : "row-member-\(line.name)")
     }
 }
@@ -575,7 +575,7 @@ struct MacMeshSubnets: View {
             TableColumn("网段", value: \MacMeshSubnetLine.title) { line in
                 titleCell(line)
             }
-            .width(min: 136, ideal: 176)
+            .width(min: 152, ideal: 176)
             .customizationID("subnet")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \MacMeshSubnetLine.kind) { line in
@@ -586,17 +586,17 @@ struct MacMeshSubnets: View {
             TableColumn("通告者", value: \MacMeshSubnetLine.advertiser) { line in
                 MacMeshValueCell(value: line.advertiser)
             }
-            .width(min: 80, ideal: 80, max: 80)
+            .width(min: 72, ideal: 72, max: 72)
             .customizationID("advertiser")
             TableColumn("地区", value: \MacMeshSubnetLine.region) { line in
                 MacMeshValueCell(value: line.region)
             }
-            .width(min: 60, ideal: 60, max: 60)
+            .width(min: 56, ideal: 56, max: 56)
             .customizationID("region")
             TableColumn("延迟 (ms)", value: \MacMeshSubnetLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed)
             }
-            .width(min: 64, ideal: 64, max: 64)
+            .width(min: 60, ideal: 60, max: 60)
             .customizationID("latency")
         } rows: {
             ForEach(lines) { line in
@@ -654,7 +654,7 @@ struct MacMeshSubnets: View {
                     .help(line.title)
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(line.isMachine ? "row-vm-\(line.title)" : "row-subnet-\(line.cidr)")
     }
 }
