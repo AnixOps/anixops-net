@@ -47,35 +47,28 @@ struct DnsSettingsView: View {
     @State private var addingHost = false
     @State private var confirmingReset = false
     @State private var failure: String?
+    #if os(macOS)
+    @State private var serverSelection: Set<String> = []
+    @State private var ruleSelection: Set<Int> = []
+    @State private var hostSelection: Set<String> = []
+    #endif
 
     private var dns: DnsSettings {
         tunnel.dns
     }
 
     var body: some View {
+        // On the Mac the system's grouped form fills the page edge to edge, as the Settings window does.
         GroupedForm(maxWidth: .infinity) {
-            fakeIPSection
-            serversSection
-            if !dns.servers.isEmpty {
-                rulesSection
-            }
-            hostsSection
-            Section {
-                if !dns.isEmpty {
-                    Button("恢复默认", role: .destructive) {
-                        confirmingReset = true
-                    }
-                    .listRowBackground(brand.surface)
-                }
-            } footer: {
-                Text("默认设置下所有查询经代理发往 1.1.1.1。")
-            }
+            sections
         }
+        #if !os(macOS)
         .scrollContentBackground(.hidden)
         .background(brand.bg.ignoresSafeArea())
-        .navigationTitle("DNS")
-        .inlineNavigationTitle()
-        .sheet(item: $editing) { edit in
+        #endif
+            .navigationTitle("DNS")
+            .inlineNavigationTitle()
+            .sheet(item: $editing) { edit in
             DnsServerSheet(edit: edit) { server in
                 try save(server, replacing: edit.original?.name)
             }
@@ -110,7 +103,54 @@ struct DnsSettingsView: View {
         }
     }
 
+    @ViewBuilder
+    private var sections: some View {
+        fakeIPSection
+        serversSection
+        if !dns.servers.isEmpty {
+            rulesSection
+        }
+        hostsSection
+        Section {
+            if !dns.isEmpty {
+                Button("恢复默认", role: .destructive) {
+                    confirmingReset = true
+                }
+                .dnsRowBackground(brand.surface)
+            }
+        } footer: {
+            Text("默认设置下所有查询经代理发往 1.1.1.1。")
+        }
+    }
+
+    @ViewBuilder
     private var serversSection: some View {
+        #if os(macOS)
+        macServersSection
+        #else
+        touchServersSection
+        #endif
+    }
+
+    @ViewBuilder
+    private var rulesSection: some View {
+        #if os(macOS)
+        macRulesSection
+        #else
+        touchRulesSection
+        #endif
+    }
+
+    @ViewBuilder
+    private var hostsSection: some View {
+        #if os(macOS)
+        macHostsSection
+        #else
+        touchHostsSection
+        #endif
+    }
+
+    private var touchServersSection: some View {
         Section {
             ForEach(dns.servers) { server in
                 Button {
@@ -118,7 +158,7 @@ struct DnsSettingsView: View {
                 } label: {
                     serverRow(server)
                 }
-                .listRowBackground(brand.surface)
+                .dnsRowBackground(brand.surface)
                 #if os(iOS)
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
@@ -129,46 +169,7 @@ struct DnsSettingsView: View {
                 }
                 #endif
                 .contextMenu {
-                    let defaults = dns.effectiveDefaults
-                    if defaults != [server.name] {
-                        Button {
-                            commit { try dns.settingDefault(server.name) }
-                        } label: {
-                            Label("设为默认", systemImage: "checkmark.circle")
-                        }
-                    }
-                    if !defaults.contains(server.name), defaults.count < DnsSettings.maxRace {
-                        Button {
-                            commit { try dns.settingRacing(server.name, true) }
-                        } label: {
-                            Label("加入默认竞速", systemImage: "flag.2.crossed")
-                        }
-                    }
-                    if defaults.contains(server.name), defaults.count > 1 {
-                        Button {
-                            commit { try dns.settingRacing(server.name, false) }
-                        } label: {
-                            Label("退出默认竞速", systemImage: "flag.slash")
-                        }
-                    }
-                    if dns.fallbackServer == server.name {
-                        Button {
-                            commit { try dns.settingFallback(nil) }
-                        } label: {
-                            Label("取消备用", systemImage: "arrow.uturn.backward.circle")
-                        }
-                    } else {
-                        Button {
-                            commit { try dns.settingFallback(server.name) }
-                        } label: {
-                            Label("设为备用", systemImage: "arrow.uturn.forward.circle")
-                        }
-                    }
-                    Button(role: .destructive) {
-                        commit(dns.removingServer(server.name))
-                    } label: {
-                        Label("删除", systemImage: "trash")
-                    }
+                    serverMenu(server)
                 }
             }
             if dns.servers.count < DnsSettings.maxServers {
@@ -184,13 +185,61 @@ struct DnsSettingsView: View {
                 } label: {
                     Label("添加 DNS 服务器", systemImage: "plus")
                 }
-                .listRowBackground(brand.surface)
+                .dnsRowBackground(brand.surface)
             }
         } header: {
             Text("服务器")
         } footer: {
             Text("未命中规则的域名由默认服务器解析。长按服务器可设为默认、加入默认竞速（最多 4 个同时查询）或设为备用。")
         }
+    }
+
+    @ViewBuilder
+    private func serverMenu(_ server: DnsSettings.Server) -> some View {
+        let defaults = dns.effectiveDefaults
+        if defaults != [server.name] {
+            Button {
+                commit { try dns.settingDefault(server.name) }
+            } label: {
+                Label("设为默认", systemImage: "checkmark.circle")
+            }
+        }
+        if !defaults.contains(server.name), defaults.count < DnsSettings.maxRace {
+            Button {
+                commit { try dns.settingRacing(server.name, true) }
+            } label: {
+                Label("加入默认竞速", systemImage: "flag.2.crossed")
+            }
+        }
+        if defaults.contains(server.name), defaults.count > 1 {
+            Button {
+                commit { try dns.settingRacing(server.name, false) }
+            } label: {
+                Label("退出默认竞速", systemImage: "flag.slash")
+            }
+        }
+        if dns.fallbackServer == server.name {
+            Button {
+                commit { try dns.settingFallback(nil) }
+            } label: {
+                Label("取消备用", systemImage: "arrow.uturn.backward.circle")
+            }
+        } else {
+            Button {
+                commit { try dns.settingFallback(server.name) }
+            } label: {
+                Label("设为备用", systemImage: "arrow.uturn.forward.circle")
+            }
+        }
+        Button(role: .destructive) {
+            commit(dns.removingServer(server.name))
+        } label: {
+            Label("删除", systemImage: "trash")
+        }
+    }
+
+    private func serverDetail(_ server: DnsSettings.Server) -> String {
+        server.isSystem ? String(localized: "直连 · 本机网络的 DNS") : server.via == .direct ? String(localized: "直连 · \(server.url)") : String(localized: "经代理 · \(server.url)")
     }
 
     private func serverRow(_ server: DnsSettings.Server) -> some View {
@@ -225,7 +274,7 @@ struct DnsSettingsView: View {
         .padding(.vertical, 2)
     }
 
-    private var rulesSection: some View {
+    private var touchRulesSection: some View {
         Section {
             ForEach(Array(dns.rules.enumerated()), id: \.offset) { index, rule in
                 HStack(alignment: .firstTextBaseline) {
@@ -238,7 +287,7 @@ struct DnsSettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(brand.primary)
                 }
-                .listRowBackground(brand.surface)
+                .dnsRowBackground(brand.surface)
                 #if os(iOS)
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
@@ -273,7 +322,7 @@ struct DnsSettingsView: View {
                 } label: {
                     Label("添加规则", systemImage: "plus")
                 }
-                .listRowBackground(brand.surface)
+                .dnsRowBackground(brand.surface)
             }
         } header: {
             Text("按域名选择服务器")
@@ -301,13 +350,13 @@ struct DnsSettingsView: View {
                     set: { on in commit { try dns.settingFakeIP(on) } }
                 )
             )
-            .listRowBackground(brand.surface)
+            .dnsRowBackground(brand.surface)
         } footer: {
             Text("开启后，应用查询域名时立即获得 198.18.0.0/15（IPv6 为 fc00::/18）内的临时地址，连接时还原为域名并按规则分流；局域网、NTP、STUN、Apple 推送和联网检测等域名仍返回真实地址。更改后个别应用需重新打开。")
         }
     }
 
-    private var hostsSection: some View {
+    private var touchHostsSection: some View {
         Section {
             ForEach(dns.hosts.keys.sorted(), id: \.self) { name in
                 LabeledContent {
@@ -317,7 +366,7 @@ struct DnsSettingsView: View {
                 } label: {
                     Text(verbatim: name)
                 }
-                .listRowBackground(brand.surface)
+                .dnsRowBackground(brand.surface)
                 #if os(iOS)
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
@@ -346,13 +395,255 @@ struct DnsSettingsView: View {
             } label: {
                 Label("添加 Hosts", systemImage: "plus")
             }
-            .listRowBackground(brand.surface)
+            .dnsRowBackground(brand.surface)
         } header: {
             Text("Hosts")
         } footer: {
             Text("这些域名直接返回填写的地址，不查询服务器。*.example.com 匹配它的所有子域名。")
         }
     }
+
+    #if os(macOS)
+    // MARK: macOS lists
+    // One row per entry in a bordered list with the system's + and − under it, as in System Settings.
+
+    private func listHeight(_ count: Int) -> CGFloat {
+        CGFloat(min(max(count, 2), 8)) * 28 + 4
+    }
+
+    /// + and − under a list; `add` is the + control.
+    private func listControls<Add: View>(canRemove: Bool, remove: @escaping () -> Void, @ViewBuilder add: () -> Add) -> some View {
+        HStack(spacing: 2) {
+            add()
+            Button(action: remove) {
+                Image(systemName: "minus")
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.borderless)
+            .disabled(!canRemove)
+            .help(Text("删除"))
+            .accessibilityLabel("删除")
+            Spacer()
+        }
+        .padding(.top, 6)
+    }
+
+    private var macServersSection: some View {
+        Section {
+            VStack(spacing: 0) {
+                List(selection: $serverSelection) {
+                    ForEach(dns.servers) { server in
+                        HStack(spacing: 8) {
+                            Text(verbatim: server.name)
+                            Text(verbatim: server.kind)
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 8)
+                            if dns.effectiveDefaults.contains(server.name) {
+                                Text("默认")
+                                    .foregroundStyle(.secondary)
+                            }
+                            if dns.fallbackServer == server.name {
+                                Text("备用")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .lineLimit(1)
+                        .frame(height: 28)
+                        .help(Text(verbatim: serverDetail(server)))
+                        .tag(server.name)
+                    }
+                }
+                .listStyle(.bordered)
+                .contextMenu(forSelectionType: String.self) { names in
+                    if names.count == 1, let name = names.first, let server = dns.servers.first(where: { $0.name == name }) {
+                        serverMenu(server)
+                    }
+                } primaryAction: { names in
+                    if names.count == 1, let name = names.first, let server = dns.servers.first(where: { $0.name == name }) {
+                        editing = ServerEdit(original: server)
+                    }
+                }
+                .onDeleteCommand {
+                    removeServers(serverSelection)
+                }
+                .frame(height: listHeight(dns.servers.count))
+                .accessibilityLabel("服务器")
+                listControls(canRemove: !serverSelection.isEmpty, remove: { removeServers(serverSelection) }) {
+                    Menu {
+                        ForEach(DnsSettings.presets.filter { preset in !dns.servers.contains { $0.name == preset.server.name } }) { preset in
+                            Button(preset.title) {
+                                commit { try dns.saving(preset.server) }
+                            }
+                        }
+                        Button("自定义…") {
+                            editing = ServerEdit(original: nil)
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .frame(width: 22, height: 22)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .disabled(dns.servers.count >= DnsSettings.maxServers)
+                    .help(Text("添加 DNS 服务器"))
+                    .accessibilityLabel("添加 DNS 服务器")
+                }
+            }
+        } header: {
+            Text("服务器")
+        } footer: {
+            Text("未命中规则的域名由默认服务器解析。双击服务器编辑，右键菜单可设为默认、加入默认竞速（最多 4 个同时查询）或设为备用。")
+        }
+    }
+
+    private var macRulesSection: some View {
+        Section {
+            VStack(spacing: 0) {
+                List(selection: $ruleSelection) {
+                    ForEach(Array(dns.rules.enumerated()), id: \.offset) { index, rule in
+                        HStack(spacing: 8) {
+                            Text(verbatim: rule.summary)
+                                .font(.footnote.monospaced())
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Spacer(minLength: 8)
+                            Text(verbatim: rule.server)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(height: 28)
+                        .help(Text(verbatim: rule.summary))
+                        .tag(index)
+                    }
+                    .onMove { from, to in
+                        var next = dns
+                        next.rules.move(fromOffsets: from, toOffset: to)
+                        ruleSelection = []
+                        commit(next)
+                    }
+                }
+                .listStyle(.bordered)
+                .contextMenu(forSelectionType: Int.self) { indices in
+                    if !indices.isEmpty {
+                        Button(role: .destructive) {
+                            removeRules(indices)
+                        } label: {
+                            Label("删除", systemImage: "trash")
+                        }
+                    }
+                }
+                .onDeleteCommand {
+                    removeRules(ruleSelection)
+                }
+                .frame(height: listHeight(dns.rules.count))
+                .accessibilityLabel("按域名选择服务器")
+                listControls(canRemove: !ruleSelection.isEmpty, remove: { removeRules(ruleSelection) }) {
+                    Button {
+                        addingRule = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(dns.rules.count >= DnsSettings.maxRules)
+                    .help(Text("添加规则"))
+                    .accessibilityLabel("添加规则")
+                }
+            }
+        } header: {
+            Text("按域名选择服务器")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("从上到下第一条命中的规则生效。RULE-SET 使用规则页的规则集，如 geosite-cn。")
+                if !dns.rules.isEmpty {
+                    Text("已用 \(dns.ruleDomainCount) / \(DnsSettings.maxRuleDomains) 个域名、后缀和关键词")
+                }
+                // Saved over the limit by an earlier version: the tunnel leaves the last rules out.
+                if dns.ruleDomainCount > DnsSettings.maxRuleDomains {
+                    Text("超出上限，排在后面的规则不会生效。请删除一些规则，较长的列表改用 RULE-SET 或 GEOSITE 规则集。")
+                        .foregroundStyle(brand.warning)
+                }
+            }
+        }
+    }
+
+    private var macHostsSection: some View {
+        Section {
+            VStack(spacing: 0) {
+                List(selection: $hostSelection) {
+                    ForEach(dns.hosts.keys.sorted(), id: \.self) { name in
+                        HStack(spacing: 8) {
+                            Text(verbatim: name)
+                            Spacer(minLength: 8)
+                            Text(verbatim: (dns.hosts[name] ?? []).joined(separator: ", "))
+                                .font(.footnote.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        .frame(height: 28)
+                        .tag(name)
+                    }
+                }
+                .listStyle(.bordered)
+                .contextMenu(forSelectionType: String.self) { names in
+                    if !names.isEmpty {
+                        Button(role: .destructive) {
+                            removeHosts(names)
+                        } label: {
+                            Label("删除", systemImage: "trash")
+                        }
+                    }
+                }
+                .onDeleteCommand {
+                    removeHosts(hostSelection)
+                }
+                .frame(height: listHeight(dns.hosts.count))
+                .accessibilityLabel("Hosts")
+                listControls(canRemove: !hostSelection.isEmpty, remove: { removeHosts(hostSelection) }) {
+                    Button {
+                        addingHost = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(Text("添加 Hosts"))
+                    .accessibilityLabel("添加 Hosts")
+                }
+            }
+        } header: {
+            Text("Hosts")
+        } footer: {
+            Text("这些域名直接返回填写的地址，不查询服务器。*.example.com 匹配它的所有子域名。")
+        }
+    }
+
+    private func removeServers(_ names: Set<String>) {
+        var next = dns
+        for name in names {
+            next = next.removingServer(name)
+        }
+        serverSelection = []
+        commit(next)
+    }
+
+    private func removeRules(_ indices: Set<Int>) {
+        var next = dns
+        next.rules = dns.rules.enumerated().filter { !indices.contains($0.offset) }.map(\.element)
+        ruleSelection = []
+        commit(next)
+    }
+
+    private func removeHosts(_ names: Set<String>) {
+        var next = dns
+        for name in names {
+            next.hosts.removeValue(forKey: name)
+        }
+        hostSelection = []
+        commit(next)
+    }
+    #endif
 
     private func save(_ server: DnsSettings.Server, replacing old: String?) throws {
         let next = try dns.saving(server, replacing: old)
@@ -601,5 +892,17 @@ private struct DnsHostSheet: View {
                 failure = nil
             }
         }
+    }
+}
+
+private extension View {
+    /// The brand's row colour on iOS; the Mac's grouped form keeps the system's.
+    @ViewBuilder
+    func dnsRowBackground(_ color: Color) -> some View {
+        #if os(macOS)
+        self
+        #else
+        listRowBackground(color)
+        #endif
     }
 }

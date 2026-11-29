@@ -2084,6 +2084,13 @@ final class TunnelController {
     /// Returns whether they were saved.
     @discardableResult
     func applyDns(_ next: DnsSettings) async -> Bool {
+        #if DEBUG
+        if Self.isDemo {
+            // The demo saves nothing and has no tunnel to reconnect.
+            dns = next
+            return true
+        }
+        #endif
         do {
             try next.save(to: DnsSettings.defaultURL)
         } catch {
@@ -3538,6 +3545,19 @@ extension TunnelController {
             for (index, node) in group.library.nodes.enumerated() {
                 latencies[Self.latencyKey(group: group.id, node: node.id)] = .millis(delays[index % delays.count])
             }
+        }
+        // The DNS page shows made-up servers and hosts, so its lists are not empty in the screenshot.
+        if UserDefaults.standard.string(forKey: "AnixOpsSubpage") == "dns" {
+            dns = DnsSettings(
+                servers: [
+                    DnsSettings.Server(name: "cloudflare", url: "https://1.1.1.1/dns-query", serverName: "cloudflare-dns.com"),
+                    DnsSettings.Server(name: "alidns", url: "https://223.5.5.5/dns-query", serverName: "dns.alidns.com", via: .direct),
+                    DnsSettings.Server(name: "system", url: DnsSettings.systemURL, via: .direct),
+                ],
+                defaultServers: ["cloudflare"],
+                fallbackServer: "system",
+                hosts: ["nas.lan": ["192.168.1.20"], "*.example.lan": ["192.168.1.30"]]
+            )
         }
         // The made-up subscription has no rules (except for the pages that show them), so the mode switch offers
         // global and direct.
