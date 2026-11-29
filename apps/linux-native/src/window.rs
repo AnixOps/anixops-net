@@ -25,6 +25,7 @@ use crate::connection_list;
 use crate::connections;
 use crate::groups::{self, Choice, Group};
 use crate::launch::{Appearance, Launch};
+use crate::layout_dump::{self, Meta};
 use crate::node::{self, Details, Draft};
 use crate::node_dialog::Wish;
 use crate::overview::{self, Overview, Pending, Press};
@@ -860,8 +861,15 @@ impl SimpleComponent for Shell {
             // The page the screenshot is of, not the sidebar, when only one of them fits.
             split.set_show_content(true);
             let window = window.clone();
+            // What the picture's layout file says about it. The node's details are a dialog with a button
+            // that saves them, a form; the pages are not.
+            let meta = Meta {
+                page: launch.page,
+                language: model.language.id(),
+                form: launch.node,
+            };
             glib::timeout_add_local_once(SETTLE, move || {
-                shoot(window, file, Instant::now() + SIZE_PATIENCE);
+                shoot(window, file, meta, Instant::now() + SIZE_PATIENCE);
             });
         }
 
@@ -1233,18 +1241,20 @@ fn brand(style: &adw::StyleManager) {
 
 /// Draws the window into `file` and then destroys it. A window that has no size yet is waited for, up
 /// to `deadline`, and then given `SETTLE` again so the page it shows has laid out before it is drawn.
-fn shoot(window: adw::ApplicationWindow, file: PathBuf, deadline: Instant) {
+fn shoot(window: adw::ApplicationWindow, file: PathBuf, meta: Meta, deadline: Instant) {
     if !has_size(&window) && Instant::now() < deadline {
         glib::timeout_add_local_once(SIZE_POLL, move || {
             if has_size(&window) {
-                glib::timeout_add_local_once(SETTLE, move || shoot(window, file, deadline));
+                glib::timeout_add_local_once(SETTLE, move || {
+                    shoot(window, file, meta, deadline);
+                });
             } else {
-                shoot(window, file, deadline);
+                shoot(window, file, meta, deadline);
             }
         });
         return;
     }
-    if let Err(problem) = draw(&window, &file) {
+    if let Err(problem) = draw(&window, &file, meta) {
         eprintln!(
             "anixops-net-preview: no screenshot at {}: {problem}",
             file.display()
@@ -1260,8 +1270,9 @@ fn has_size(window: &adw::ApplicationWindow) -> bool {
     window.width() > 0 && window.height() > 0
 }
 
-/// Draws the window as it is now into a PNG file, with the window's own renderer.
-fn draw(window: &adw::ApplicationWindow, file: &std::path::Path) -> Result<(), String> {
+/// Draws the window as it is now into a PNG file, with the window's own renderer, and writes the layout of
+/// its widgets next to it (`<name>.layout.json`).
+fn draw(window: &adw::ApplicationWindow, file: &std::path::Path, meta: Meta) -> Result<(), String> {
     let (width, height) = (window.width(), window.height());
     if width <= 0 || height <= 0 {
         return Err("the window has no size yet".to_owned());
@@ -1284,5 +1295,8 @@ fn draw(window: &adw::ApplicationWindow, file: &std::path::Path) -> Result<(), S
     {
         std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     }
-    texture.save_to_png(file).map_err(|error| error.to_string())
+    texture
+        .save_to_png(file)
+        .map_err(|error| error.to_string())?;
+    layout_dump::write(window, file, meta)
 }

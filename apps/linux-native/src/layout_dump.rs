@@ -1,0 +1,263 @@
+//! The geometry of a screenshot: next to `<name>.png` the window writes `<name>.layout.json`, the widgets that
+//! are on the picture with their frames in picture pixels. `.github/scripts/ui_geometry.py` reads both and
+//! checks the alignment rules of AnixOps Design (`guidelines/alignment.md`, G1-G11).
+//!
+//! Only widgets that are mapped and have a size are written; the sidebar is not (it is not a page). A widget
+//! becomes a node when it has a role: switch, checkbox, radio, button, badge, text, icon, separator, row,
+//! section (a boxed list, or a list view of rows) and page-content (what a page's scroller shows). Texts carry
+//! the font size and the baseline from their Pango layout.
+
+use std::path::Path;
+
+use adw::prelude::*;
+use gtk::pango;
+use serde_json::{json, Value};
+
+/// What the checker has to know about the picture besides the widgets.
+#[derive(Clone, Copy, Debug)]
+pub struct Meta {
+    /// The id of the page the window is on.
+    pub page: &'static str,
+    /// The language id the window shows.
+    pub language: &'static str,
+    /// The picture is a form that is sent with a button (a dialog), where a checkbox is allowed (G1).
+    pub form: bool,
+}
+
+/// Writes the layout of `window` next to `picture`, as `<file stem>.layout.json`.
+pub fn write(window: &adw::ApplicationWindow, picture: &Path, meta: Meta) -> Result<(), String> {
+    let scale = f64::from(window.scale_factor().max(1));
+    let dpi = gtk::Settings::default()
+        .map(|settings| f64::from(settings.gtk_xft_dpi()) / 1024.0)
+        .filter(|dpi| *dpi > 0.0)
+        .unwrap_or(96.0);
+    let root: &gtk::Widget = window.upcast_ref();
+    let mut dump = Dump {
+        root,
+        scale,
+        dpi,
+        nodes: Vec::new(),
+    };
+    dump.walk(root, None);
+    let theme = if adw::StyleManager::default().is_dark() {
+        "dark"
+    } else {
+        "light"
+    };
+    let document = json!({
+        "schema": 1,
+        "platform": "linux",
+        "page": meta.page,
+        "theme": theme,
+        "language": meta.language,
+        "scale": scale,
+        "size": [
+            (f64::from(window.width()) * scale).round() as i64,
+            (f64::from(window.height()) * scale).round() as i64,
+        ],
+        "form": meta.form,
+        "nodes": dump.nodes,
+    });
+    let stem = picture
+        .file_stem()
+        .ok_or("the picture has no file name")?
+        .to_string_lossy();
+    let file = picture.with_file_name(format!("{stem}.layout.json"));
+    let bytes = serde_json::to_vec(&document).map_err(|error| error.to_string())?;
+    std::fs::write(&file, bytes).map_err(|error| format!("{}: {error}", file.display()))
+}
+
+struct Dump<'a> {
+    root: &'a gtk::Widget,
+    /// Picture pixels per logical pixel.
+    scale: f64,
+    /// The dots per inch the text sizes are given in.
+    dpi: f64,
+    nodes: Vec<Value>,
+}
+
+impl Dump<'_> {
+    fn walk(&mut self, widget: &gtk::Widget, parent: Option<&str>) {
+        // Not on the picture, or the sidebar, which is the way to the pages and not a page.
+        if !widget.is_mapped() || widget.has_css_class("navigation-sidebar") {
+            return;
+        }
+        let mut here = parent.map(str::to_owned);
+        if let Some(role) = role_of(widget) {
+            here = self.emit(widget, role, parent).or(here);
+        } else if let Some(content) = page_content(widget) {
+            here = self.emit(&content, "page-content", parent).or(here);
+        }
+        let mut child = widget.first_child();
+        while let Some(current) = child {
+            self.walk(&current, here.as_deref());
+            child = current.next_sibling();
+        }
+    }
+
+    /// Adds a node and returns its id; a widget without a size on the picture is not a node.
+    fn emit(
+        &mut self,
+        widget: &gtk::Widget,
+        role: &'static str,
+        parent: Option<&str>,
+    ) -> Option<String> {
+        let bounds = widget.compute_bounds(self.root)?;
+        let frame = [
+            f64::from(bounds.x()) * self.scale,
+            f64::from(bounds.y()) * self.scale,
+            f64::from(bounds.width()) * self.scale,
+            f64::from(bounds.height()) * self.scale,
+        ];
+        if frame[2] <= 0.0 || frame[3] <= 0.0 {
+            return None;
+        }
+        let id = format!("n{}", self.nodes.len());
+        let mut node = json!({
+            "id": id,
+            "parent": parent,
+            "role": role,
+            "name": widget.widget_name().as_str(),
+            "label": label_of(widget),
+            "frame": frame,
+        });
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            let (font_px, monospace) = self.font(label);
+            if let Some(font_px) = font_px {
+                node["fontPx"] = json!(font_px);
+            }
+            node["monospace"] = json!(monospace);
+            // The baseline of the first line: where the layout starts inside the label, plus the layout's own.
+            let (_, offset) = label.layout_offsets();
+            let baseline = frame[1]
+                + (f64::from(offset)
+                    + f64::from(label.layout().baseline()) / f64::from(pango::SCALE))
+                    * self.scale;
+            node["baselinePx"] = json!(baseline);
+        }
+        self.nodes.push(node);
+        Some(id)
+    }
+
+    /// The size of the label's letters in picture pixels, and whether they are monospaced.
+    fn font(&self, label: &gtk::Label) -> (Option<f64>, bool) {
+        let by_class = label.has_css_class("monospace");
+        let Some(description) = label.pango_context().font_description() else {
+            return (None, by_class);
+        };
+        let text = description.to_str().to_string();
+        // Pango writes an absolute size (the CSS pixels) with a "px" after it, a size in points without.
+        let absolute = text
+            .split('@')
+            .next()
+            .unwrap_or_default()
+            .trim_end()
+            .ends_with("px");
+        let size = f64::from(description.size()) / f64::from(pango::SCALE);
+        if size <= 0.0 {
+            return (None, by_class);
+        }
+        let logical = if absolute {
+            size
+        } else {
+            size * self.dpi / 72.0
+        };
+        (
+            Some(logical * self.scale),
+            by_class || text.to_lowercase().contains("mono"),
+        )
+    }
+}
+
+/// What the widget is to the checker, or `None` when it is only a container.
+fn role_of(widget: &gtk::Widget) -> Option<&'static str> {
+    if widget.is::<gtk::Switch>() {
+        return Some("switch");
+    }
+    if widget.is::<gtk::CheckButton>() {
+        return Some(if is_radio(widget) {
+            "radio"
+        } else {
+            "checkbox"
+        });
+    }
+    if widget.is::<gtk::Separator>() {
+        return Some("separator");
+    }
+    // A button with the `pill` class is still a button; only a label can be a badge.
+    if widget.is::<gtk::Button>() || widget.is::<gtk::MenuButton>() {
+        return Some("button");
+    }
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        if label.text().is_empty() {
+            return None;
+        }
+        let badge = widget.has_css_class("badge") || widget.has_css_class("pill");
+        return Some(if badge { "badge" } else { "text" });
+    }
+    if widget.is::<gtk::Image>() {
+        return Some("icon");
+    }
+    // The rounded card of a group is its list box; a list view of rows is the same thing, drawn or not.
+    if widget.is::<gtk::ListBox>()
+        && (widget.has_css_class("boxed-list") || widget.has_css_class("boxed-list-separate"))
+    {
+        return Some("section");
+    }
+    if widget.is::<gtk::ListView>() {
+        return Some("section");
+    }
+    if widget.is::<gtk::ListBoxRow>() || widget.css_name() == "row" {
+        return Some("row");
+    }
+    None
+}
+
+/// A grouped check button draws its indicator as a `radio` instead of a `check`.
+fn is_radio(widget: &gtk::Widget) -> bool {
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if current.css_name() == "radio" {
+            return true;
+        }
+        child = current.next_sibling();
+    }
+    false
+}
+
+/// What a page's scroller shows: its child, with the viewport and the clamps around it taken away. A child
+/// that is a section or a row on its own is not page content in addition.
+fn page_content(widget: &gtk::Widget) -> Option<gtk::Widget> {
+    let scroller = widget.downcast_ref::<gtk::ScrolledWindow>()?;
+    let mut content = scroller.child()?;
+    while content.is::<gtk::Viewport>()
+        || content.is::<adw::Clamp>()
+        || content.is::<adw::ClampScrollable>()
+    {
+        content = content.first_child()?;
+    }
+    (content.is_mapped()
+        && !content.has_css_class("navigation-sidebar")
+        && role_of(&content).is_none())
+    .then_some(content)
+}
+
+/// The words that name the widget in a failure message.
+fn label_of(widget: &gtk::Widget) -> String {
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        return label.text().to_string();
+    }
+    if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+        if let Some(text) = button.label() {
+            return text.to_string();
+        }
+        return button
+            .tooltip_text()
+            .map(|text| text.to_string())
+            .unwrap_or_default();
+    }
+    if let Some(row) = widget.downcast_ref::<adw::PreferencesRow>() {
+        return row.title().to_string();
+    }
+    String::new()
+}
