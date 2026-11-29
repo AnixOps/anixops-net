@@ -305,7 +305,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被
 | 桌面端（Windows、Linux 共用的界面） | `UI screenshots` 工作流的 “Draw and check the screenshots”：`screenshots/render.cjs` 每画一张就调 `screenshots/audit.cjs` | axe（WCAG 2.2 A/AA，serious、critical 为 0，含对比度）；文字被截断而没有省略号、文字出了窗口；对话框、菜单、弹出列表、提示、Toast 和下面的窗口分不开（截图上测：表面与外侧 ΔL* ≥ 4，或边缘 ΔL* ≥ 6）。结果和每个弹层的测量值在产物的 `after/audit.json` |
 | macOS、iOS | 接入中：XCUITest 的 `performAccessibilityAudit(for: .all)`，两种模式的每一页 × 浅色、深色 × 中文、英文 | 第一次运行列出的问题（对比度、元素说明、点击区域、动态字体、文字截断等）修完后，作为阻断检查接入 iOS、macOS 的 UI 测试 job；不设豁免，只排除系统自带的 Touch Bar |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
-| Windows 原生 | 接入中 | |
+| Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | Android（几何） | `android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 
@@ -346,7 +346,8 @@ G2、G10 由第一层的 `ui_lint.py`（U10、U11）检查，G1、G9 的静态�
 |---|---|
 | Linux 原生 | 已接入：`linux-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由 `apps/linux-native/src/layout_dump.rs` 写出 |
 | Android | 已接入：`android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由截图测试里的 `LayoutDump.kt` 从 Compose 语义树（未合并）写到 `app/build/layout-dumps/`（不进已提交的截图目录）；每张截图先在测试自己的 Activity 里组合一次写布局，再由 Roborazzi 录图，图的大小必须等于组合根的大小；检查器读已提交的 PNG 和布局，对不上由 `dump-calibration` 拦下 |
-| Windows 原生、macOS、iOS | 依次接入，共用同一个检查器 |
+| Windows 原生 | 已接入：`windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，在安装测试之后跑，`Test` 步骤成功才跑；UI 测试每拍一张图就通过 WM_COPYDATA 请求窗口写同名布局（`Layout/LayoutDump.cs`，遍历 XAML 可视树，换算为图的像素；窗口的客户区原点与图左上角的差由窗口自己用 `ClientToScreen` 算），`form` 由测试声明（对话框的截图只量对话框）；产物 `windows-native-geometry-<sha>` |
+| macOS、iOS | 依次接入，共用同一个检查器 |
 
 Android 的布局靠界面代码里的测试标签（`Components.kt`）：`section` 是圆角卡片本身（不含标题），`row` / `row-item` 是卡片里的一行，`separator` 是 `RowDivider`，
 `switch`、`radio` 是控件本身（不是切换它的整行），`icon` 是行内图标；没有标签的节点按语义角色（Switch、Checkbox、RadioButton、Button、Image）或有文字就是 `text`。
@@ -387,3 +388,5 @@ CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.j
   前后图和差异图在产物 `mac-screenshot-report-<sha>` 里。改完描述后重跑这个 job 即可，它会重新读描述。演示数据的时钟是固定的（请求时间、在线时长、到期日），同一份代码截多少次像素都一样。找不到 main 的截图（过期，或这台机器截不了图）时只给警告，不让 PR 失败。新页面或新状态在 `mac-screenshots.sh` 里加一行 `shoot`。
 - **iOS**：“iOS screenshots” job（和 macOS 的并行）用 `.github/scripts/ios-screenshots.sh` 新建一台 iPhone 模拟器，装上模拟器版 App，用演示数据逐个标签页截图；状态栏固定为 9:41、满电。产物是 `ios-screenshots-<sha>`，比对方式和 macOS 完全一样，截图名前面加 `ios-`（例如 `ios-proxies-light`），报告在 `ios-screenshot-report-<sha>`。runner 换了新机型时所有截图尺寸都会变，报告里是“尺寸变了”，确认一次即可。
 - 比对工具（`.github/scripts/screenshot-diff/diff.cjs`）只认两个目录的 PNG，不管截图怎么来的。macOS、iOS 模拟器和真实 Windows / Linux 窗口在不同缩放下的截图，都按“同样的方法拍两遍，再交给它比”接入。
+
+Windows 的角色写在 XAML 和创建元素的代码里（`Layout/UiGeometry.cs` 的附加属性 `UiGeometry.Role`）：`page-content` 是页面内容列（在页边距之内），`section` 是圆角卡片本身（卡片自己不带内边距，内边距在行上，对应 G7），`row` 是卡片或列表里的一行（`ListViewItem` 通过共用的 `ItemContainerStyle`，侧边栏的 `NavigationViewItem` 在创建处标），`badge` 是 Mesh 的标签边框，状态点（`Ellipse`）标 `icon`；`ToggleSwitch`、`CheckBox`、`RadioButton`、按钮、`FontIcon`、有文字的 `TextBlock` 按类型就是对应角色。`NavigationView` 标 `UiGeometry.Chrome`，它的条目列表是 `chrome` 分组。文字的基线用同一段文字去掉基线下方空白后的排版高度求得，行数由 `TextPointer` 的字符矩形求得。

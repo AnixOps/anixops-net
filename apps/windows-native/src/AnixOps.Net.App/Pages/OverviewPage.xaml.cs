@@ -398,8 +398,8 @@ public sealed partial class OverviewPage : Page
         DownloadRate.Text = shown.DownloadRate;
         UploadRate.Text = shown.UploadRate;
         // A space keeps the line's height while there is no total to show.
-        DownloadTotal.Text = shown.DownloadTotal ?? " ";
-        UploadTotal.Text = shown.UploadTotal ?? " ";
+        Write(DownloadTotal, shown.DownloadTotal);
+        Write(UploadTotal, shown.UploadTotal);
         ConnectionsText.Text = shown.Connections;
         DrawConnections();
     }
