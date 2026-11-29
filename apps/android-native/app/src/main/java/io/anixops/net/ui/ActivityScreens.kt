@@ -247,13 +247,14 @@ private fun LogLine(entry: LogEntry) {
         }
         Text(
             entry.message,
-            // The line box is the style's line height whichever font draws it: a message with Chinese in it (another
-            // fallback font) is as high as one without (alignment.md G6, rows of one kind).
+            // A line is never shorter than the style's line height, and Chinese text (another fallback font) is
+            // taller than the caption's 1.33 em: the line height is 1.5 em, which the fallback font fits, so a message
+            // is as high with Chinese in it as without (alignment.md G6, rows of one kind).
             style = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = BrandType.mono,
+                lineHeight = MaterialTheme.typography.bodySmall.fontSize * LOG_LINE_HEIGHT_EM,
                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
             ),
-            modifier = Modifier.heightIn(min = MessageLineHeight),
             color = when (entry.level) {
                 "error" -> palette.danger
                 "warn" -> palette.warning
@@ -263,8 +264,7 @@ private fun LogLine(entry: LogEntry) {
     }
 }
 
-/** A line of the caption style in Chinese: the fallback font draws it taller than the style's line height. */
-private val MessageLineHeight = 18.dp
+private const val LOG_LINE_HEIGHT_EM = 1.5f
 
 private fun logTime(ms: Long, locale: Locale): String =
     DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM, locale).format(Date(ms))

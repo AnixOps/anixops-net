@@ -875,31 +875,22 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
 @Composable
 private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPath: () -> Unit) {
     val paths = page.paths
-    Section(stringResource(R.string.mesh_default_routing)) {
-        Row(
-            Modifier
-                .testTag(ROW_ITEM_TAG)
-                .fillMaxWidth()
-                .heightIn(min = RowMinHeight)
-                .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xxs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(BrandSpacing.md),
-        ) {
-            Text(stringResource(R.string.mesh_policy), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            SingleChoiceSegmentedButtonRow {
-                val options = listOf(
-                    "latency" to stringResource(R.string.mesh_policy_latency),
-                    "hops" to stringResource(R.string.mesh_policy_hops),
-                )
-                val selected = if (paths.policy == "hops") "hops" else "latency"
-                options.forEachIndexed { index, (value, label) ->
-                    SegmentedButton(
-                        selected = value == selected,
-                        onClick = { if (value != selected) actions.setPolicy(value) },
-                        enabled = !state.busy,
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
+    // A label and a choice between two are a control, not a row of a card (alignment.md G5, G7).
+    FormGroup(stringResource(R.string.mesh_default_routing)) {
+        Text(stringResource(R.string.mesh_policy), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = BrandSpacing.md))
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            val options = listOf(
+                "latency" to stringResource(R.string.mesh_policy_latency),
+                "hops" to stringResource(R.string.mesh_policy_hops),
+            )
+            val selected = if (paths.policy == "hops") "hops" else "latency"
+            options.forEachIndexed { index, (value, label) ->
+                SegmentedButton(
+                    selected = value == selected,
+                    onClick = { if (value != selected) actions.setPolicy(value) },
+                    enabled = !state.busy,
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
