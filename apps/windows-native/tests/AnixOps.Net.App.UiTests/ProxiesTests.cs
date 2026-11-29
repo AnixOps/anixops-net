@@ -449,7 +449,7 @@ public sealed class ProxiesTests
         Press(app, Confirm);
         await UntilAsync(subscription => subscription?.Name == renamed, $"the core does not call the subscription '{renamed}'");
         Wait(() => Row(app, renamed) is not null && Row(app, title) is null, () => $"the list does not show the subscription as '{renamed}'");
-        app.Screenshot($"proxies-subscriptions-{language}-{theme}");
+        app.Screenshot($"proxies-subscriptions-{language}-{theme}", form: true);
 
         // Remove: asked first, and "cancel" leaves everything as it is.
         PressIn(app, renamed, Remove);
@@ -600,7 +600,7 @@ public sealed class ProxiesTests
         Wait(
             () => Members(app).SequenceEqual(chosen),
             () => $"the members are [{string.Join(", ", Members(app))}], expected [{string.Join(", ", chosen)}]");
-        app.Screenshot($"proxies-group-members-{language}-{theme}");
+        app.Screenshot($"proxies-group-members-{language}-{theme}", form: true);
 
         // Back at the groups, the row says what the group uses now.
         Press(app, Back);
@@ -608,7 +608,7 @@ public sealed class ProxiesTests
         Wait(
             () => Says(RowOfGroup(app, "Proxy")).Contains(uses),
             () => $"the row of 'Proxy' says [{string.Join(" | ", Says(RowOfGroup(app, "Proxy")))}], expected '{uses}'");
-        app.Screenshot($"proxies-groups-{language}-{theme}");
+        app.Screenshot($"proxies-groups-{language}-{theme}", form: true);
 
         // Without the subscription there are no groups: the dialog goes, and the page's button with it.
         await second.AskAsync("remove_subscription", JsonSerializer.Serialize(new { id = mine.Id }));
@@ -750,7 +750,7 @@ public sealed class ProxiesTests
         // Copying puts the link on the clipboard, and the button says so.
         Press(app, NodeCopy);
         app.WaitForName(NodeCopy, strings["node.copied"]);
-        app.Screenshot($"proxies-node-{language}-{theme}");
+        app.Screenshot($"proxies-node-{language}-{theme}", form: true);
 
         // Remove: asked first, and "cancel" leaves everything as it is.
         WaitForEnabled(app, NodeRemove);
