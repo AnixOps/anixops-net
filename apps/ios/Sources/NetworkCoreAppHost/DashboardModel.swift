@@ -287,7 +287,9 @@ final class DashboardModel {
     }
 
     private func record(_ kind: DashboardEventLog.Kind, _ text: String) {
-        events.record(kind, text)
+        // The demo (screenshots, UI tests) runs on its fixed clock: an event stamped with the wall clock would put
+        // the minute the picture was taken into it, and no two runs would match.
+        events.record(kind, text, at: TunnelController.isDemo ? TunnelController.demoClock : Date())
         save()
     }
 
