@@ -1,4 +1,5 @@
 using AnixOps.Net.Presentation;
+using AnixOps.Net.Testing;
 using Xunit;
 
 namespace AnixOps.Net.App.UiTests;
@@ -13,7 +14,10 @@ public sealed class MeshTests
     public void TheMembersViewIsPictured(string language, string theme)
     {
         var strings = Strings.For(language);
-        using var app = AppSession.Start("--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh");
+        // The demo snapshot is made in the app, but the shared views that read it are the core's: the service is needed.
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
         app.WaitForName("Page.Title", strings["nav.mesh"]);
         // The header appears once the demo answers have been read.
         app.Find("Mesh.Network");
@@ -24,7 +28,8 @@ public sealed class MeshTests
     [Fact]
     public void TheJoinSwitchIsOffInDemoMode()
     {
-        using var app = AppSession.Start("--language", "en", "--page", Sections.Mesh, "--demo-mesh");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
         var join = app.Find("Mesh.Join");
         Assert.False(join.Current.IsEnabled);
     }
