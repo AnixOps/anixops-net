@@ -562,8 +562,34 @@ class ScreenshotTest {
     @Test
     fun meshMembersTabletLightZh() = captureMesh("mesh-members-tablet-light-zh", TABLET, "zh-rCN", dark = false, MeshTab.Members)
 
+    @Test
+    fun meshRegionPhoneLightZh() = captureMeshRegion("mesh-region-phone-light-zh", "zh-rCN", dark = false, MeshFixtures.state)
+
+    @Test
+    fun meshRegionPhoneDarkZh() = captureMeshRegion("mesh-region-phone-dark-zh", "zh-rCN", dark = true, MeshFixtures.state)
+
+    @Test
+    fun meshRegionPhoneLightEn() = captureMeshRegion("mesh-region-phone-light-en", "en", dark = false, MeshFixtures.state)
+
+    @Test
+    fun meshRegionRejectedPhoneLightZh() =
+        captureMeshRegion("mesh-region-rejected-phone-light-zh", "zh-rCN", dark = false, MeshFixtures.rejectedState)
+
+    @Test
+    fun meshMembersRejectedPhoneLightZh() =
+        capture("mesh-members-rejected-phone-light-zh", PHONE, "zh-rCN", dark = false, mesh = MeshFixtures.rejectedState, meshTab = MeshTab.Members)
+
+    @Test
+    fun meshSubnetsPhoneDarkZh() = captureMesh("mesh-subnets-phone-dark-zh", PHONE, "zh-rCN", dark = true, MeshTab.Subnets)
+
+    @Test
+    fun meshSubnetsPhoneLightEn() = captureMesh("mesh-subnets-phone-light-en", PHONE, "en", dark = false, MeshTab.Subnets)
+
     private fun captureMesh(name: String, device: String, locale: String, dark: Boolean, tab: MeshTab) =
         capture(name, device, locale, dark, mesh = MeshFixtures.state, meshTab = tab)
+
+    private fun captureMeshRegion(name: String, locale: String, dark: Boolean, mesh: MeshState) =
+        capture(name, PHONE, locale, dark, mesh = mesh, meshTab = MeshTab.Members, meshRegion = true)
 
     private fun capture(
         name: String,
@@ -583,6 +609,7 @@ class ScreenshotTest {
         requests: RequestsState = requestsState,
         mesh: MeshState = MeshState(),
         meshTab: MeshTab? = null,
+        meshRegion: Boolean = false,
     ) {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         RuntimeEnvironment.setQualifiers("$locale-$device-${if (dark) "night" else "notnight"}-xhdpi")
@@ -608,6 +635,7 @@ class ScreenshotTest {
                     initial = destination,
                     meshState = mesh,
                     initialMesh = meshTab,
+                    initialMeshRegion = meshRegion,
                 )
             }
         }

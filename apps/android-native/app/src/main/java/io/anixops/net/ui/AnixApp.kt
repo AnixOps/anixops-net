@@ -470,6 +470,8 @@ fun AnixApp(
             removePath = mesh::removePath,
             undoPathRemoval = mesh::undoPathRemoval,
             addPath = mesh::addPath,
+            requestRegion = mesh::requestRegion,
+            withdrawRegionRequest = mesh::withdrawRegionRequest,
         ),
         pollMesh = {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { mesh.poll() }
@@ -795,6 +797,7 @@ fun AnixScaffold(
     initialEgressRules: Boolean = false,
     /** Opens 首页's 组网 page on this view (screenshots). */
     initialMesh: MeshTab? = null,
+    initialMeshRegion: Boolean = false,
 ) {
     var settingsPage by rememberSaveable { mutableStateOf(initialSettingsPage) }
     val closePage = {
@@ -849,7 +852,7 @@ fun AnixScaffold(
                             if (meshOpen) {
                                 val closeMesh = { meshOpen = false }
                                 BackTo(closeMesh)
-                                MeshScreen(meshState, mesh, onBack = closeMesh, initialTab = initialMesh ?: MeshTab.Members)
+                                MeshScreen(meshState, mesh, onBack = closeMesh, initialTab = initialMesh ?: MeshTab.Members, initialRegion = initialMeshRegion)
                             } else {
                                 HomeScreen(state, home, mesh = meshState, meshActions = mesh, openMesh = { meshOpen = true })
                             }
