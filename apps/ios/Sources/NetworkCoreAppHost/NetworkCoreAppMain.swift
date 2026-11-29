@@ -208,7 +208,6 @@ struct RootView: View {
                 tabView
             }
         }
-        .tint(brand.primary)
         .environment(\.brand, brand)
         // Every way of starting HTTPS decryption asks here first (`TunnelController.requireDecryptionConsent()`).
         .decryptionConsentAlert(tunnel)
@@ -216,7 +215,6 @@ struct RootView: View {
             ImportView(tunnel: tunnel)
                 .brandSheet()
                 .environment(\.brand, brand)
-                .tint(brand.primary)
         }
         // `anixops://` links from Shortcuts, other apps and web pages (`AppURLCommand`).
         .onOpenURL { url in
@@ -279,7 +277,6 @@ struct RootView: View {
                 onboardingDone = true
             }
             .environment(\.brand, brand)
-            .tint(brand.primary)
         }
     }
 

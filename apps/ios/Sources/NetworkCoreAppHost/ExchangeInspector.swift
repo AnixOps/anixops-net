@@ -136,7 +136,6 @@ struct HttpExchangeView: View {
             .formSheetFrame()
             .brandSheet()
             .environment(\.brand, brand)
-            .tint(brand.primary)
             .decryptionConsentAlert(tunnel, inSheet: true)
         }
     }

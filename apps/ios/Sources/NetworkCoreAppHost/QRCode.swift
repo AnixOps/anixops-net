@@ -64,7 +64,7 @@ struct QRScannerSheet: View {
                         .accessibilityHidden(true)
                 case .notDetermined:
                     ProgressView()
-                        .tint(Brand.line)
+                        .environment(\.colorScheme, .dark)
                 default:
                     VStack(spacing: 12) {
                         Image(systemName: "camera.fill")

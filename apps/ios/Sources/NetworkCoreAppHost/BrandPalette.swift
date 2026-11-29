@@ -231,7 +231,6 @@ private struct BrandSheetModifier: ViewModifier {
         let palette = brand.elevated(in: scheme)
         content
             .environment(\.brand, palette)
-            .tint(palette.primary)
     }
 }
 

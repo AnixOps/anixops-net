@@ -911,7 +911,6 @@ struct MeshNoticeRow: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(brand.text2)
                 }
-                .tint(brand.text2)
             }
         }
         .listRowBackground(rowBackground)
