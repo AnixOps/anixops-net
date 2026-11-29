@@ -914,6 +914,7 @@ fn range_row(range: &crate::mesh::RangeShown) -> gtk::ListBoxRow {
     let text = gtk::Label::new(Some(range.text.as_str()));
     text.set_xalign(0.0);
     text.add_css_class("numeric");
+    text.add_css_class("monospace");
     row.append(&text);
     let kind = caption(range.kind.as_ref().map_or("", |kind| kind.text.as_str()));
     kind.set_hexpand(true);
@@ -979,6 +980,8 @@ fn member_row(
     row.append(&who);
     let address = cell(&member.address, ADDRESS_CHARS, false, true);
     address.add_css_class("dim-label");
+    // An address is something to compare and copy: the monospace face (N11).
+    address.add_css_class("monospace");
     row.append(&address);
     let connection = cell(&member.connection, CONNECTION_CHARS, false, false);
     row.append(&connection);
