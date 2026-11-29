@@ -26,13 +26,16 @@ public sealed class MeshTests
 
     private static JsonElement Status(JsonElement sample) => sample.GetProperty("args").GetProperty("status");
 
+    // Some samples ask without any status at all (the entry of a core that answers nothing); they have no snapshot to match.
+    private static bool HasStatus(JsonElement sample) => sample.GetProperty("args").TryGetProperty("status", out _);
+
     // The members, the notices and the entry the shared layer made of one and the same snapshot.
     private static MeshAnswers Answers(string snapshotMarker)
     {
-        var members = Cases("view.mesh_members").First(sample => Status(sample).GetRawText().Contains(snapshotMarker));
+        var members = Cases("view.mesh_members").Where(HasStatus).First(sample => Status(sample).GetRawText().Contains(snapshotMarker));
         var status = Status(members).GetRawText();
-        var notices = Cases("view.mesh_notices").First(sample => Status(sample).GetRawText() == status);
-        var entry = Cases("view.mesh_entry").First(sample => Status(sample).GetRawText() == status);
+        var notices = Cases("view.mesh_notices").Where(HasStatus).First(sample => Status(sample).GetRawText() == status);
+        var entry = Cases("view.mesh_entry").Where(HasStatus).First(sample => Status(sample).GetRawText() == status);
         return new MeshAnswers(
             MeshStatus.Read(Status(members)),
             MeshEntry.Read(entry.GetProperty("answer")),
@@ -138,6 +141,11 @@ public sealed class MeshTests
                 var group = answer.GetProperty("groups")[index];
                 Assert.Equal(group.GetProperty("rows").GetArrayLength(), read.Groups[index].Rows.Count);
                 Assert.Equal(group.GetProperty("summary").ValueKind == JsonValueKind.Object, read.Groups[index].Summary is not null);
+            }
+            // A sample whose status names no network is read, but the page shows no network for it.
+            if (!Status(sample).TryGetProperty("network", out _))
+            {
+                continue;
             }
             foreach (var strings in new[] { English, Chinese, Traditional })
             {
