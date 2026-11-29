@@ -849,7 +849,7 @@ public sealed partial class MeshPage : Page
         var value = new TextBlock { Text = paths.Policy, Style = Look("MeshCell"), HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetAutomationId(value, "Mesh.Paths.Policy");
         line.Children.Add(At(value, 1));
-        return Card([line]);
+        return Card(new List<FrameworkElement> { line });
     }
 
     private Border LinksCard(MeshPathsShown paths)
