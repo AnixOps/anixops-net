@@ -1,0 +1,31 @@
+import SwiftUI
+
+// Column widths, order and visibility of the native tables are the user's to change and are remembered per table
+// (AnixOps Design `guidelines/density.md` N17): dragging and the header's context menu come with `Table`'s
+// `columnCustomization`; the same reset is in the page's 更多 menu and in the table's own context menu.
+
+/// The stored column layout of one table, as `TableColumnCustomization` encoded in `UserDefaults` under the table's key.
+/// Nothing stored means the defaults; a layout that no longer decodes falls back to them too.
+func macColumnCustomization<Row: Identifiable>(_ stored: Binding<Data?>) -> Binding<TableColumnCustomization<Row>> {
+    Binding(
+        get: {
+            stored.wrappedValue.flatMap { try? JSONDecoder().decode(TableColumnCustomization<Row>.self, from: $0) }
+                ?? TableColumnCustomization<Row>()
+        },
+        set: { stored.wrappedValue = try? JSONEncoder().encode($0) }
+    )
+}
+
+/// 恢复默认列: forgets the table's stored layout.
+struct MacResetColumnsButton: View {
+    @Binding var stored: Data?
+
+    var body: some View {
+        Button {
+            stored = nil
+        } label: {
+            Label("恢复默认列", systemImage: "arrow.uturn.backward")
+        }
+        .disabled(stored == nil)
+    }
+}

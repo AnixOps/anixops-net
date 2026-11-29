@@ -8755,6 +8755,22 @@
         }
       }
     },
+    "恢复默认列": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Columns"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復預設欄"
+          }
+        }
+      }
+    },
     "更多": {
       "localizations": {
         "en": {
