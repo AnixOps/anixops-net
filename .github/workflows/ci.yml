@@ -5,12 +5,15 @@ on:
     branches:
       - main
   pull_request:
-    # `labeled` so adding `ci:apple` starts the macOS jobs on the pull request.
-    types: [opened, synchronize, reopened, labeled]
+    # `ci:apple` must be on the pull request before a commit is pushed: a re-run reuses the original event
+    # payload, so a label added later is not seen until the next push.
   # The merge queue runs the full set (every macOS job) on the exact commit that will reach main.
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
+  # Daily full run on main: refreshes the caches the Apple jobs (skipped on pushes the merge queue verified) save.
+  schedule:
+    - cron: "17 2 * * *"
 
 permissions:
   contents: read
@@ -155,7 +158,8 @@ jobs:
       # jobs (apple=false, apple_deferred=true) only when the main ruleset has a merge_queue rule; if the rules
       # cannot be read or have no such rule, macOS runs on the pull request as before (fail closed). The label
       # `ci:apple` runs them on the pull request anyway. A push to main whose exact commit already passed CI in
-      # the merge queue rebuilds nothing; if that lookup fails the push is classified as before.
+      # the merge queue skips only the macOS jobs; if that lookup fails the push is classified as before. A scheduled run
+      # (daily, main) runs everything like a manual run.
       - name: Classify changed paths
         id: changes
         shell: bash
@@ -208,16 +212,8 @@ jobs:
             done
           }
           if [[ "${EVENT_NAME}" == push ]]; then
-            if queue_run="$(merge_queue_run)" && [[ -n "${queue_run}" ]]; then
-              verified_by_merge_queue="${queue_run}"
-              echo "Commit ${SHA} already passed the full CI in merge queue run ${queue_run}; nothing is rebuilt."
-              {
-                echo "### Verified by the merge queue"
-                echo
-                echo "Run ${queue_run}: ${GITHUB_SERVER_URL}/${REPO}/actions/runs/${queue_run}"
-              } >> "${GITHUB_STEP_SUMMARY}"
             # A new branch, or a force push whose old commit is gone, cannot be diffed: run everything.
-            elif [[ "${PUSH_BEFORE}" =~ ^0+$ ]] || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+            if [[ "${PUSH_BEFORE}" =~ ^0+$ ]] || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
               all
             elif ! changed="$(git diff --name-only "${PUSH_BEFORE}" "${PUSH_AFTER}")" || [[ -z "${changed}" ]]; then
               all
@@ -226,6 +222,18 @@ jobs:
               echo "${changed}"
             else
               all
+            fi
+            # The macOS jobs of a commit that already passed in the merge queue are not repeated (the other jobs
+            # still run: they refresh caches and baselines and are not runner-constrained). Any API error keeps them.
+            if [[ "${apple}" == true ]] && queue_run="$(merge_queue_run)" && [[ -n "${queue_run}" ]]; then
+              apple=false
+              verified_by_merge_queue="${queue_run}"
+              echo "Commit ${SHA} already passed the macOS jobs in merge queue run ${queue_run}; they are not repeated."
+              {
+                echo "### Verified by the merge queue"
+                echo
+                echo "Run ${queue_run}: ${GITHUB_SERVER_URL}/${REPO}/actions/runs/${queue_run}"
+              } >> "${GITHUB_STEP_SUMMARY}"
             fi
           elif [[ "${EVENT_NAME}" == merge_group ]]; then
             # Fails closed: a path the script does not name runs every job. Nothing is deferred here.
@@ -348,7 +356,7 @@ jobs:
       - name: Restore Rust build cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Format
         shell: bash
@@ -440,7 +448,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows-gnu
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Restore windres compatibility shim
         id: windres-shim-cache
@@ -539,7 +547,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ios-runtime
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Build the embedded runtime XCFramework
         shell: bash
@@ -882,7 +890,7 @@ jobs:
           path: ${{ runner.temp }}/mac-screenshots
           include-hidden-files: true
           if-no-files-found: ignore
-          retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 30 || 3 }}
+          retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') && 30 || 3 }}
 
       - name: Upload the macOS screenshot comparison
         if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
@@ -969,7 +977,7 @@ jobs:
           path: ${{ runner.temp }}/ios-screenshots
           include-hidden-files: true
           if-no-files-found: ignore
-          retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 30 || 3 }}
+          retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') && 30 || 3 }}
 
       - name: Upload the iOS screenshot comparison
         if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
@@ -1055,7 +1063,7 @@ jobs:
           # The Google Play bundle is built too (left unsigned here: the upload key lives in the google-play
           # environment, used only by play-bundle.yml).
           bundle: "true"
-          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-cache: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Screenshots match the committed baselines
         id: screenshots
@@ -1183,7 +1191,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows-gnu-service-release
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Restore windres compatibility shim
         id: windres-shim-cache
@@ -1399,7 +1407,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: linux-native
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Lint, test and build the window
         shell: bash
@@ -1531,7 +1539,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: android-native-x86_64
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --version 3.5.4 --locked
@@ -1549,7 +1557,7 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           gradle-version: "8.14.3"
-          cache-read-only: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+          cache-read-only: ${{ !((github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main') }}
 
       - name: Build the app and its smoke test
         run: gradle -p apps/android-native --no-daemon -Panixops.abis=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
@@ -1631,5 +1639,10 @@ jobs:
             done
           fi
           if [[ -n "${VERIFIED_BY}" ]]; then
-            echo "Verified by merge queue run ${VERIFIED_BY}; this push rebuilt nothing."
+            for job in swift ios-xcode-build apple-mac apple-ios-screenshots apple-ios-tests; do
+              if grep -qx "${job}=skipped" "${RUNNER_TEMP}/results.txt"; then
+                echo "${job}: verified in merge queue run ${VERIFIED_BY}"
+                echo "- ${job}: verified in merge queue run ${VERIFIED_BY}" >> "${GITHUB_STEP_SUMMARY}"
+              fi
+            done
           fi

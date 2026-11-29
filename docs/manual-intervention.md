@@ -15,7 +15,7 @@ PR 只跑快速检查，macOS / iOS 任务在 GitHub 合并队列里跑，通过
   - 添加 "Require merge queue"：Merge method = Squash；Build concurrency = 3；Min group size = 1；Max group size = 5；Wait time to meet minimum group size = 5 minutes；Status check timeout = 120 minutes；勾选 "Only merge non-failing pull requests"。
 - 在启用队列规则之前，PR 仍照旧运行 macOS 任务（检测不到队列规则时不跳过），所以可先合并本改动再设置。
 - `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
-- 队列运行产生的 main 提交没有 push 构建缓存：cargo / gradle 缓存只在 main 的 push 运行里保存（`save-if`），队列接管后这些缓存不再刷新，必要时手动触发一次 CI（workflow_dispatch）。
+- main 的 push 运行照常分类，只跳过已在队列验证过的 macOS / iOS 任务；Apple 缓存改由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 和队列的 merge_group 运行，不接受 schedule。
 
 ## 仓库迁移后的设置（2026-10-26）
 
