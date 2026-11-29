@@ -40,6 +40,8 @@ use crate::{Language, APP_ID};
 
 const BRAND_LIGHT: &str = include_str!("../data/brand-light.css");
 const BRAND_DARK: &str = include_str!("../data/brand-dark.css");
+/// The style classes of the mesh page, in the brand's colour names.
+const MESH_STYLE: &str = include_str!("../data/mesh.css");
 
 /// The usual size of the window, in logical pixels.
 const DEFAULT_SIZE: (i32, i32) = (1080, 720);
@@ -964,6 +966,10 @@ impl SimpleComponent for Shell {
             let sender = sender.clone();
             move |asked| sender.input(Show::MeshAsk(asked))
         });
+        // The search field has the focus when the page opens (K6); a screenshot is drawn as it is.
+        if launch.screenshot.is_none() {
+            mesh.focus_on_open();
+        }
         let status = adw::StatusPage::new();
         status.set_widget_name("page");
         let stack = gtk::Stack::new();
@@ -1496,8 +1502,8 @@ impl SimpleComponent for Shell {
     }
 }
 
-/// Puts the brand's accent over libadwaita's colours, for the scheme that is showing. High contrast keeps
-/// the system's colours.
+/// Puts the brand's accent over libadwaita's colours, for the scheme that is showing, and with it the style classes
+/// of the mesh page. High contrast keeps the system's colours.
 fn brand(style: &adw::StyleManager) {
     let Some(display) = gdk::Display::default() else {
         return;
@@ -1509,13 +1515,19 @@ fn brand(style: &adw::StyleManager) {
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
     let apply = move |style: &adw::StyleManager| {
-        provider.load_from_string(if style.is_high_contrast() {
-            ""
-        } else if style.is_dark() {
-            BRAND_DARK
+        let css = if style.is_high_contrast() {
+            String::new()
         } else {
-            BRAND_LIGHT
-        });
+            format!(
+                "{}\n{MESH_STYLE}",
+                if style.is_dark() {
+                    BRAND_DARK
+                } else {
+                    BRAND_LIGHT
+                }
+            )
+        };
+        provider.load_from_string(&css);
     };
     apply(style);
     style.connect_dark_notify(apply.clone());
