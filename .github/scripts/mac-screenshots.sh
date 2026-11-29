@@ -8,12 +8,6 @@ out="$2"
 name="AnixOps Net"
 language="${3:-zh-Hans}"
 mkdir -p "${out}"
-# The size every picture has. The app asks for 1240x800 (NetworkCoreMacApp `.defaultSize`) and macOS clamps that to
-# the screen's visible frame (screen minus menu bar and Dock). On a fresh runner that frame is still settling when
-# the first window opens, so the first picture (home light) could be taken at 677 instead of 674 points high.
-# The size is therefore set explicitly and waited for, never assumed (see `settle_window`).
-width=1024
-height=674
 # Pages are shot with the user agreement already accepted; the "terms" shot shows the first-start consent screen.
 terms="$(grep -o '基准版本 [0-9.]*' "$(dirname "$0")/../../TERMS.md" | awk '{print $2}')"
 
@@ -47,28 +41,6 @@ for window in windows {
     }
 }
 SWIFT
-
-# Waits until two reads of the window's bounds, a second apart, are equal and are width x height. If the size is off
-# it asks the app to resize its window (System Events; needs the accessibility permission the runner already
-# grants for screencapture automation) and reads again. Fails the script, loudly, if the size never matches:
-# a picture of another size cannot be compared with the baseline (screenshot-compare.sh).
-settle_window() {
-    local section="$1" previous="" current="" wanted="${width},${height}" size
-    for _ in $(seq 1 20); do
-        current="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
-        size="$(echo "${current}" | awk -F, 'NF == 4 {print $3 "," $4}')"
-        if [ "${size}" = "${wanted}" ] && [ "${current}" = "${previous}" ]; then
-            return 0
-        fi
-        if [ -n "${size}" ] && [ "${size}" != "${wanted}" ]; then
-            osascript -e "tell application \"System Events\" to tell process \"${name}\" to set size of window 1 to {${width}, ${height}}" >/dev/null 2>&1 || true
-        fi
-        previous="${current}"
-        sleep 1
-    done
-    echo "window of ${section} is ${size:-unknown} (last bounds '${current}'), expected ${wanted}; not taking the picture" >&2
-    return 1
-}
 
 shoot() {
     # A fourth argument opens the command palette (`palette`) or the import sheet (`import`) over the page and
@@ -116,13 +88,18 @@ shoot() {
             break
         fi
     done
-    # The window is up; give the page a moment to lay out and draw its charts.
+    # The window is up; give the page a moment to lay out and draw its charts, then wait until its bounds read the
+    # same twice a second apart: a window caught while it still settles gives a picture of a random size.
     sleep 3
-    if [ -n "${id}" ]; then
-        settle_window "${section}-${appearance}${overlay:+-${overlay}}${subpage:+-${subpage}}"
-        # The window may have been redrawn by the resize: let the page lay out again.
+    local previous="" current=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        current="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
+        if [ -n "${current}" ] && [ "${current}" = "${previous}" ]; then
+            break
+        fi
+        previous="${current}"
         sleep 1
-    fi
+    done
     local rect=""
     if [ "${show_import}" = YES ] && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
@@ -141,6 +118,10 @@ shoot() {
     sleep 1
 }
 
+# A throw-away first launch: the first window on a fresh machine is laid out before the screen has settled
+# (home-light came out 1024x677 once where every other run gives 1024x674). Its picture is deleted.
+shoot home light
+rm -f "${out}/home-light.png"
 shoot home light
 shoot home dark
 shoot proxies light

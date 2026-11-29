@@ -7,7 +7,7 @@ CI (`sync_design.py --check`) verifies them against `manifest.json`.
 
 Licences:
 
-- `tokens.json`: MIT, see `LICENSE`.
+- `tokens.json` and `guidelines/rules.json`: MIT, see `LICENSE`.
 - `brand/` (the AnixOps app icons) and the name
   "AnixOps": **not** MIT. All rights reserved; use is limited to official
   AnixOps products, see `LICENSE-BRAND.md` and `/TRADEMARKS.md`. Forks and
