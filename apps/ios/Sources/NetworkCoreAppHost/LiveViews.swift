@@ -256,7 +256,10 @@ struct RouteChip: View {
 struct ThroughputChart: View {
     let samples: [ThroughputSample]
     let window: ThroughputWindow
-    let scale: UInt64
+    /// The peaks of the window: each half of the chart is scaled to its own, so a quiet upload stays visible beside
+    /// a busy download.
+    let uploadPeak: UInt64
+    let downloadPeak: UInt64
     let markers: [DashboardEventLog.Event]
     var height: CGFloat = 120
     @Environment(\.brand) private var brand
@@ -265,7 +268,6 @@ struct ThroughputChart: View {
     var body: some View {
         let end = samples.last?.date ?? Date()
         let start = end.addingTimeInterval(-window.seconds)
-        let limit: Double = Double(scale) * 1.1
         Chart {
             uploadMarks
             downloadMarks
@@ -273,13 +275,20 @@ struct ThroughputChart: View {
             eventMarks
         }
         .chartXScale(domain: start...end)
-        .chartYScale(domain: -limit...limit)
+        .chartYScale(domain: -1.1...1.1)
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine()
                 AxisValueLabel(format: window == .minute ? .dateTime.minute().second() : .dateTime.hour().minute())
             }
+        }
+        .overlay(alignment: .topLeading) {
+            peakLabel(uploadPeak)
+        }
+        .overlay(alignment: .bottomLeading) {
+            peakLabel(downloadPeak)
+                .padding(.bottom, 22)
         }
         // The chart slides a second at a time; with Reduce Motion it redraws.
         .animation(reduceMotion ? nil : .linear(duration: 1), value: samples.last?.date)
@@ -289,22 +298,53 @@ struct ThroughputChart: View {
         .accessibilityValue(Text(summary))
     }
 
+    private func peakLabel(_ bytes: UInt64) -> some View {
+        Text("峰值 \(TrafficFormat.rate(bytes))")
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(brand.text2)
+            .padding(.leading, 4)
+    }
+
     private var summary: String {
         let up: String = TrafficFormat.rate(samples.last?.upload ?? 0)
         let down: String = TrafficFormat.rate(samples.last?.download ?? 0)
         return String(localized: "上传 \(up)，下载 \(down)")
     }
 
+    private var uploadFill: LinearGradient {
+        LinearGradient(colors: [brand.liveUpload, brand.surface], startPoint: .top, endPoint: .bottom)
+    }
+
+    private var downloadFill: LinearGradient {
+        LinearGradient(colors: [brand.liveDownload, brand.surface], startPoint: .bottom, endPoint: .top)
+    }
+
+    private func up(_ sample: ThroughputSample) -> Double {
+        Double(sample.upload) / Double(max(1, uploadPeak))
+    }
+
+    private func down(_ sample: ThroughputSample) -> Double {
+        -Double(sample.download) / Double(max(1, downloadPeak))
+    }
+
+    /// Each half is a fill that fades into the card toward the axis, and a line on the curve.
     @ChartContentBuilder
     private var uploadMarks: some ChartContent {
         ForEach(samples, id: \.date) { (sample: ThroughputSample) in
             AreaMark(
                 x: .value("t", sample.date),
                 yStart: .value("zero", 0.0),
-                yEnd: .value("up", Double(sample.upload)),
-                series: .value("series", "up")
+                yEnd: .value("up", up(sample)),
+                series: .value("series", "up-fill")
+            )
+            .foregroundStyle(uploadFill)
+            LineMark(
+                x: .value("t", sample.date),
+                y: .value("up", up(sample)),
+                series: .value("series", "up-line")
             )
             .foregroundStyle(brand.liveUpload)
+            .lineStyle(StrokeStyle(lineWidth: 1.5))
         }
     }
 
@@ -314,10 +354,17 @@ struct ThroughputChart: View {
             AreaMark(
                 x: .value("t", sample.date),
                 yStart: .value("zero", 0.0),
-                yEnd: .value("down", -Double(sample.download)),
-                series: .value("series", "down")
+                yEnd: .value("down", down(sample)),
+                series: .value("series", "down-fill")
+            )
+            .foregroundStyle(downloadFill)
+            LineMark(
+                x: .value("t", sample.date),
+                y: .value("down", down(sample)),
+                series: .value("series", "down-line")
             )
             .foregroundStyle(brand.liveDownload)
+            .lineStyle(StrokeStyle(lineWidth: 1.5))
         }
     }
 
@@ -325,7 +372,7 @@ struct ThroughputChart: View {
     private var zeroRule: some ChartContent {
         RuleMark(y: .value("zero", 0.0))
             .foregroundStyle(brand.border)
-            .lineStyle(StrokeStyle(lineWidth: 1))
+            .lineStyle(StrokeStyle(lineWidth: 0.5))
     }
 
     @ChartContentBuilder
@@ -338,7 +385,8 @@ struct ThroughputChart: View {
     }
 }
 
-/// The chart with its window control and, beside it, the current rate and the peak of the window in large type.
+/// The current rates above the chart, then the chart with its window control: upload and download side by side in
+/// large type with the peak of the window under each (L7).
 struct ThroughputPanel: View {
     let history: ThroughputHistory
     let traffic: RuntimeControl.Traffic?
@@ -350,10 +398,11 @@ struct ThroughputPanel: View {
     var body: some View {
         let samples = history.samples(window)
         let peak = history.peak(window)
-        let layout = compact
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 20))
         VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 24) {
+                figure("▲", "上传", traffic?.uploadRate, peak.upload, brand.liveUpload)
+                figure("▼", "下载", traffic?.downloadRate, peak.download, brand.liveDownload)
+            }
             Picker("时间范围", selection: $window) {
                 ForEach(ThroughputWindow.allCases) { option in
                     Text(verbatim: LiveText.window(option)).tag(option)
@@ -361,21 +410,14 @@ struct ThroughputPanel: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            layout {
-                ThroughputChart(
-                    samples: samples,
-                    window: window,
-                    scale: history.scale(window),
-                    markers: ThroughputHistory.markers(events, window: window, now: samples.last?.date ?? Date()),
-                    height: compact ? 110 : 150
-                )
-                .frame(maxWidth: .infinity)
-                HStack(alignment: .top, spacing: 24) {
-                    figure("▲", "上传", traffic?.uploadRate, peak.upload, brand.liveUpload)
-                    figure("▼", "下载", traffic?.downloadRate, peak.download, brand.liveDownload)
-                }
-                .fixedSize(horizontal: !compact, vertical: false)
-            }
+            ThroughputChart(
+                samples: samples,
+                window: window,
+                uploadPeak: peak.upload,
+                downloadPeak: peak.download,
+                markers: ThroughputHistory.markers(events, window: window, now: samples.last?.date ?? Date()),
+                height: compact ? 130 : 170
+            )
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("activity.card.throughput")
@@ -397,7 +439,7 @@ struct ThroughputPanel: View {
             }
             .font(.caption)
             Text(verbatim: current.map(TrafficFormat.rate) ?? "–")
-                .font((compact ? Font.title2 : Font.title).weight(.semibold).monospacedDigit())
+                .font(Font.title.weight(.semibold).monospacedDigit())
                 .foregroundStyle(brand.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -405,6 +447,7 @@ struct ThroughputPanel: View {
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(brand.text2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
