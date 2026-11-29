@@ -956,7 +956,8 @@ private struct JsonTree: View {
             Group {
                 if let open = row.open {
                     Image(systemName: open ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.caption2.weight(.semibold))
+                        .imageScale(.small)
                         .foregroundStyle(brand.text2)
                 } else {
                     Color.clear

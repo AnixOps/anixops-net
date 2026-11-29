@@ -421,7 +421,6 @@ struct LocalRulesView: View {
                     commit(next)
                 }
             ))
-            .tint(brand.primary)
         } header: {
             Text("其余流量")
         } footer: {

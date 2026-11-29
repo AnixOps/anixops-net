@@ -757,7 +757,6 @@ struct DashboardEditSheet: View {
                         Toggle(isOn: shown(card)) {
                             Label(card.title, systemImage: card.systemImage)
                         }
-                        .tint(brand.primary)
                         .listRowBackground(brand.surface)
                     }
                     .onMove { offsets, destination in

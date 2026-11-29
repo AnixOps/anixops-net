@@ -174,6 +174,7 @@ struct MappingsView: View {
                 }
             ))
             .labelsHidden()
+            .toggleStyle(.switch)
         }
         .listRowBackground(brand.surface)
         .swipeActions(edge: .trailing) {
@@ -657,6 +658,7 @@ struct DecryptHostsView: View {
                 Text(verbatim: domain.pattern)
             }
             .labelsHidden()
+            .toggleStyle(.switch)
         }
         .contextMenu {
             Button {

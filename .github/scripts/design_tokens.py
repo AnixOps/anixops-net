@@ -275,14 +275,20 @@ def xaml_color(value: str, where: str) -> str:
     return ""
 
 
+# Names of the app-mono stack that are CSS keywords or Apple-only fonts, which a WinUI font list has no use for.
+XAML_MONO_SKIP = ("ui-monospace", "SF Mono", "Menlo", "monospace")
+
+
 def pascal(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in re.split(r"[-_]", name))
 
 
 def xaml(tokens: dict, upstream: dict, version: str) -> str:
-    """A WinUI resource dictionary: Brand<Name>Color / Brand<Name>Brush per theme, radii, spacing, durations.
+    """A WinUI resource dictionary: Brand<Name>Color / Brand<Name>Brush per theme, radii, spacing, type sizes, the
+    monospace stack and durations.
 
-    The app keeps the system's own type ramp and control styles; these are the colours and measures on top.
+    The app keeps the system's own type ramp and control styles; these are the colours, measures, type sizes and
+    the monospace stack on top.
     """
     out = [
         f"<!-- {HEADER.format(version=version)} -->",
@@ -322,6 +328,23 @@ def xaml(tokens: dict, upstream: dict, version: str) -> str:
     for name, step in tokens["spacing"].items():
         value = number(px(lookup(space, step, "spacing." + name), step))
         out.append(f'    <x:Double x:Key="BrandSpacing{pascal(name)}">{value}</x:Double>')
+    out.append("")
+
+    type_steps = upstream["type"]
+    out.append("    <!-- The type scale (AnixOps Design desktop type steps), in effective pixels. Text, and the icon next to it,")
+    out.append("         take their size from these: no size is written as a number in a page. -->")
+    for name, style in tokens["typography"].items():
+        step = type_steps.get(style["desktop"])
+        if step is None:
+            fail(f"typography.{name}.desktop = {style['desktop']!r} is not an AnixOps Design type step")
+        size = px(value_of(step, style["desktop"])["fontSize"], style["desktop"])
+        out.append(f'    <x:Double x:Key="BrandType{pascal(name)}Size">{number(size)}</x:Double>')
+    out.append("")
+
+    mono = [name for name in lookup(upstream, "font.family.app-mono", "font.family.app-mono")
+            if name not in XAML_MONO_SKIP]
+    out.append("    <!-- The monospace stack (AnixOps Design app-mono) for addresses, keys and other identifiers. -->")
+    out.append(f'    <FontFamily x:Key="BrandMonoFontFamily">{", ".join(mono)}</FontFamily>')
     out.append("")
 
     motion = tokens["motion"]

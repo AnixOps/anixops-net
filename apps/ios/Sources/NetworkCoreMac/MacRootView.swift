@@ -238,8 +238,12 @@ struct MacTile: View {
     var size: CGFloat = 20
 
     var body: some View {
+        // The glyph is a share of the tile, not a point size of its own: it is resized with the tile.
         Image(systemName: systemImage)
-            .font(.system(size: size * 0.55, weight: .semibold))
+            .resizable()
+            .scaledToFit()
+            .fontWeight(.semibold)
+            .frame(width: size * 0.55, height: size * 0.55)
             .foregroundStyle(Brand.onTile)
             .frame(width: size, height: size)
             .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
@@ -328,8 +332,6 @@ struct MacConnectSwitch: View {
         .toggleStyle(.switch)
         .labelsHidden()
         .controlSize(controlSize)
-        // Connected is a status, so the switch takes the theme's success colour.
-        .tint(brand.success)
         .disabled(tunnel.phase == .unconfigured || tunnel.phase == .disconnecting)
         .help("连接或断开（⇧⌘C）")
         .accessibilityIdentifier(identifier)
