@@ -461,7 +461,7 @@
       "id": "alignment:G7",
       "file": "guidelines/alignment.md",
       "section": "3. Rows",
-      "text": "A section's padding matches its rows: the space above the first row and below the last row equals the row spacing inside the section, and the leading padding equals the trailing padding."
+      "text": "A section's padding matches its rows: the section adds no space of its own above the first row or below the last row, so the space above the first row's text equals that row's own padding (the space below its text), and likewise for the last row."
     },
     {
       "id": "alignment:G8",

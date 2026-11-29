@@ -876,13 +876,17 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
 private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPath: () -> Unit) {
     val paths = page.paths
     Section(stringResource(R.string.mesh_default_routing)) {
-        Column(Modifier.testTag(ROW_ITEM_TAG).padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm)) {
-            Text(stringResource(R.string.mesh_policy), style = MaterialTheme.typography.bodyLarge)
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = BrandSpacing.xs),
-            ) {
+        Row(
+            Modifier
+                .testTag(ROW_ITEM_TAG)
+                .fillMaxWidth()
+                .heightIn(min = RowMinHeight)
+                .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BrandSpacing.md),
+        ) {
+            Text(stringResource(R.string.mesh_policy), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            SingleChoiceSegmentedButtonRow {
                 val options = listOf(
                     "latency" to stringResource(R.string.mesh_policy_latency),
                     "hops" to stringResource(R.string.mesh_policy_hops),

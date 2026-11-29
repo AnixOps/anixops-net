@@ -253,6 +253,7 @@ private fun LogLine(entry: LogEntry) {
                 fontFamily = BrandType.mono,
                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
             ),
+            modifier = Modifier.heightIn(min = MessageLineHeight),
             color = when (entry.level) {
                 "error" -> palette.danger
                 "warn" -> palette.warning
@@ -261,6 +262,9 @@ private fun LogLine(entry: LogEntry) {
         )
     }
 }
+
+/** A line of the caption style in Chinese: the fallback font draws it taller than the style's line height. */
+private val MessageLineHeight = 18.dp
 
 private fun logTime(ms: Long, locale: Locale): String =
     DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM, locale).format(Date(ms))
