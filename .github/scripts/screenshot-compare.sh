@@ -5,7 +5,8 @@
 # Usage: screenshot-compare.sh <directory of this run's screenshots> <working directory> <platform> <label>
 #   <platform> names the artifact main uploads (`<platform>-screenshots-<commit>`) and prefixes every shot's name
 #   (`<platform>-home-light`), so one acknowledgement never covers the same page on another platform.
-# Needs GH_TOKEN, REPO (owner/name), PR (number) and BASE_SHA (the pull request's base commit).
+# Needs GH_TOKEN, REPO (owner/name), PR (number; several, space separated, in a merge queue group) and BASE_SHA
+# (the pull request's base commit, or the merge queue run's base).
 #
 # The base pictures are not taken again: every push to main that touches the Apple apps uploads its screenshots,
 # so the newest such artifact at or before the base commit shows main as it is. When none can be found (expired,
@@ -69,7 +70,14 @@ done
 
 npm install --prefix "${work}/tools" --no-audit --no-fund pixelmatch@5.3.0 pngjs@7.0.0 > /dev/null
 # Read now, not from the event: re-running the job after editing the description must see the new text.
-PR_BODY="$(gh api "repos/${REPO}/pulls/${PR}" --jq '.body // ""')"
+if [ -z "${PR// /}" ]; then
+    echo "::error::no pull request to read the description of"
+    exit 1
+fi
+PR_BODY=""
+for number in ${PR}; do
+    PR_BODY="${PR_BODY}"$'\n'"$(gh api "repos/${REPO}/pulls/${number}" --jq '.body // ""')"
+done
 export PR_BODY
 NODE_PATH="${work}/tools/node_modules" node "$(dirname "$0")/screenshot-diff/diff.cjs" \
     --before "${work}/before" --after "${work}/after" --report "${work}/report" --label "${label}"
