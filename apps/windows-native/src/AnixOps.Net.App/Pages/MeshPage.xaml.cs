@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using AnixOps.Net.App.Controls;
 using AnixOps.Net.Ipc;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Session;
@@ -495,12 +496,10 @@ public sealed partial class MeshPage : Page
 
         var domain = header.Domain is not null;
         DomainRow.Visibility = domain ? Visibility.Visible : Visibility.Collapsed;
-        DomainText.Text = header.Domain ?? "";
-        ToolTipService.SetToolTip(DomainText, header.Domain);
+        MiddleEllipsis.Set(DomainText, header.Domain);
         var address = header.Address is not null;
         AddressRow.Visibility = address ? Visibility.Visible : Visibility.Collapsed;
-        AddressText.Text = header.Address ?? "";
-        ToolTipService.SetToolTip(AddressText, header.Address);
+        MiddleEllipsis.Set(AddressText, header.Address);
         var region = header.Region is not null;
         RegionRow.Visibility = region ? Visibility.Visible : Visibility.Collapsed;
         RegionText.Text = header.Region ?? "";
@@ -627,7 +626,10 @@ public sealed partial class MeshPage : Page
 
         // Only the columns that hold something: a grid's column spacing also counts the empty ones, and an empty
         // column at the end would keep the value 6 px short of the card's trailing inset (alignment.md G7).
-        var value = new Grid { ColumnSpacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
+        // A host or an address is cut in the middle (N12): the text then takes the whole column and is right aligned
+        // in it, so the room it is cut to does not shrink with it.
+        var middle = fact.Mono || fact.Key is "domain" or "vm" or "device";
+        var value = new Grid { ColumnSpacing = 6, HorizontalAlignment = middle ? HorizontalAlignment.Stretch : HorizontalAlignment.Right };
         var dotColumn = -1;
         var textColumn = 0;
         var buttonColumn = -1;
@@ -655,6 +657,11 @@ public sealed partial class MeshPage : Page
         }
         ToolTipService.SetToolTip(text, content);
         AutomationProperties.SetAutomationId(text, id);
+        if (middle)
+        {
+            text.TextAlignment = TextAlignment.Right;
+            MiddleEllipsis.Set(text, content);
+        }
         value.Children.Add(At(text, textColumn));
         if (fact.CopyLabel is { } copy)
         {
