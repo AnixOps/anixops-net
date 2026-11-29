@@ -164,3 +164,8 @@ shoot home dark proxy import
 
 rm -f "${finder}"
 ls -l "${out}"
+# The positive marker screenshot-compare.sh looks for: only a run that took every shot gets here. A cancelled run
+# (the upload step still runs) leaves a few pictures and no marker, and is never taken for a baseline.
+if [ ! -e "${out}/.incomplete" ]; then
+    touch "${out}/.complete"
+fi

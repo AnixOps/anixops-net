@@ -134,3 +134,7 @@ shoot exit light debug
 shoot home dark
 shoot home dark proxy "" members
 shoot requests dark debug
+
+# The positive marker screenshot-compare.sh looks for: only a run that took every shot gets here (a failure ends
+# the script through the ERR trap, a cancelled run is killed before this line).
+touch "${out}/.complete"
