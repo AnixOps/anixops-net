@@ -20,6 +20,9 @@ public sealed class AppSession : IDisposable
     /// <summary>Where screenshots go; without it they are not taken.</summary>
     public const string ScreenshotsVariable = "ANIXOPS_NET_SCREENSHOTS";
 
+    /// <summary>Tells the app to answer layout requests; the same name as LayoutDump.Variable in the app.</summary>
+    private const string LayoutVariable = "ANIXOPS_NET_LAYOUT_DUMP";
+
     private const string ExecutableName = "AnixOpsNet.exe";
 #if DEBUG
     private const string Configuration = "Debug";
@@ -45,6 +48,11 @@ public sealed class AppSession : IDisposable
     public static AppSession Start(params string[] arguments)
     {
         var start = new ProcessStartInfo(Executable()) { UseShellExecute = false };
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(ScreenshotsVariable)))
+        {
+            // The window then answers the request for the layout of each picture (LayoutDump in the app).
+            start.Environment[LayoutVariable] = "1";
+        }
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
@@ -119,8 +127,12 @@ public sealed class AppSession : IDisposable
     public IReadOnlyList<AutomationElement> Elements() =>
         Window.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().ToList();
 
-    /// <summary>Saves a picture of the window as <paramref name="name"/>.png, if a screenshot directory is set.</summary>
-    public string? Screenshot(string name)
+    /// <summary>
+    /// Saves a picture of the window as <paramref name="name"/>.png, if a screenshot directory is set, and the layout of
+    /// what is on it as <paramref name="name"/>.layout.json (ui_geometry.py). <paramref name="form"/> declares a picture
+    /// of a dialog, a form that a button sends: the dialog is what is measured.
+    /// </summary>
+    public string? Screenshot(string name, bool form = false)
     {
         var directory = Environment.GetEnvironmentVariable(ScreenshotsVariable);
         if (string.IsNullOrEmpty(directory))
@@ -139,7 +151,32 @@ public sealed class AppSession : IDisposable
         }
         var path = Path.Combine(directory, name + ".png");
         bitmap.Save(path, ImageFormat.Png);
+        WriteLayout(path, bounds, bitmap.Size, form);
         return path;
+    }
+
+    private void WriteLayout(string picture, System.Windows.Rect bounds, Size size, bool form)
+    {
+        var request = string.Join('|', (int)bounds.Left, (int)bounds.Top, size.Width, size.Height, form ? 1 : 0, picture);
+        var text = Marshal.StringToHGlobalUni(request);
+        try
+        {
+            var copy = new CopyData { Tag = new IntPtr(LayoutTag), Size = request.Length * 2, Data = text };
+            if (SendMessageTimeout(process.MainWindowHandle, CopyDataMessage, IntPtr.Zero, ref copy, AbortIfHung, 30000, out var answer) == IntPtr.Zero)
+            {
+                throw new InvalidOperationException($"the window did not answer the layout request for {picture}");
+            }
+            if (answer == IntPtr.Zero)
+            {
+                var reason = Path.ChangeExtension(picture, null) + ".layout.json.error";
+                throw new InvalidOperationException(
+                    $"the window could not write the layout of {picture}: " + (File.Exists(reason) ? File.ReadAllText(reason) : "no reason was left"));
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(text);
+        }
     }
 
     /// <summary>Types into a text box the way assistive technology does.</summary>
@@ -248,4 +285,20 @@ public sealed class AppSession : IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr window);
+
+    // The tag of the request, "ANXL": the same as LayoutHook.Tag in the app.
+    private const int LayoutTag = 0x4C584E41;
+    private const uint CopyDataMessage = 0x004A;
+    private const uint AbortIfHung = 0x0002;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CopyData
+    {
+        public IntPtr Tag;
+        public int Size;
+        public IntPtr Data;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, ref CopyData lParam, uint flags, uint timeout, out IntPtr result);
 }
