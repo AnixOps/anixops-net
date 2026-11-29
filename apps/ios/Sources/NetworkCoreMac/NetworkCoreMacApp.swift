@@ -95,6 +95,8 @@ final class MacAppState: ObservableObject {
     static let dashboardWindowID = "dashboard"
 
     @Published var section: MacSection? = .home
+    /// The page of 组网 the sidebar's child rows choose; 概览 is the one 组网 itself opens.
+    @Published var meshSection = MacMeshSection.launch
     @Published var importing = false
     /// The command palette (⌘K) lies over the main window; the shortcut list (⌘/) is a sheet of it.
     @Published var showsPalette = false
