@@ -89,7 +89,7 @@ private struct MacMeshInspector<Content: View>: View {
             content
         }
         .environment(\.inspectorEmbedded, true)
-        .inspectorColumnWidth(min: 260, ideal: 280, max: 300)
+        .inspectorColumnWidth(min: 280, ideal: 320, max: 400)
     }
 }
 
@@ -128,6 +128,8 @@ struct MacMeshMemberLine: Identifiable {
     let state: String?
     let isOwn: Bool
     let isGroup: Bool
+    /// The members of an open region, shown after its name; nil for a member and for a summary line.
+    var count: Int?
     let latency: Int?
     let failed: Bool
     let open: Bool
@@ -159,6 +161,7 @@ struct MacMeshMemberLine: Identifiable {
     init(group key: String, title: String, summary: MeshObject?, link: MeshObject?, count: Int, open: Bool, children: [MacMeshMemberLine]) {
         id = "region:\(key)"
         name = title
+        self.count = summary == nil ? count : nil
         role = ""
         address = ""
         isOwn = false
@@ -176,9 +179,9 @@ struct MacMeshMemberLine: Identifiable {
             latency = summary.int("latencyMs")
             failed = state == "down"
         } else {
-            connection = String(localized: "\(count) 台")
+            connection = ""
             state = nil
-            latency = link?.int("latencyMs")
+            latency = nil
             failed = false
         }
     }
@@ -302,6 +305,7 @@ struct MacMeshMembers: View {
                 }
             }
         }
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
         .overlay {
             if lines.isEmpty {
                 MacMeshEmpty(text: (answer.int("total") ?? 0) == 0 ? Text("暂无成员") : Text("无匹配的成员"))
@@ -319,9 +323,18 @@ struct MacMeshMembers: View {
             Text(verbatim: line.name)
                 .fontWeight(line.isGroup ? .semibold : .regular)
                 .lineLimit(1)
+                .layoutPriority(1)
+            if let count = line.count {
+                (Text(verbatim: "· ") + Text("\(count) 台"))
+                    .foregroundStyle(brand.text2)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
             if line.isOwn {
                 Text("本机")
                     .foregroundStyle(brand.text2)
+                    .lineLimit(1)
+                    .fixedSize()
             }
         }
         .accessibilityElement(children: .combine)
@@ -475,6 +488,7 @@ struct MacMeshSubnets: View {
                 }
             }
         }
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
         .overlay {
             if lines.isEmpty {
                 MacMeshEmpty(text: filtered ? Text("无匹配的子网") : Text("暂无子网"))
@@ -574,6 +588,7 @@ struct MacMeshSubnetDetail: View {
         LabeledContent(title) {
             Text(verbatim: text)
                 .foregroundStyle(brand.text2)
+                .meshSingleLine(text, when: true)
         }
         .listRowBackground(brand.surface)
     }

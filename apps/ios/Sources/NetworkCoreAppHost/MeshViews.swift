@@ -966,28 +966,67 @@ struct MeshCopyRow: View {
     /// The row's UI-geometry identifier (`row-domain`); none where the page has no gate for it.
     var identifier: String?
     @Environment(\.brand) private var brand
+    @Environment(\.inspectorEmbedded) private var embedded
 
     var body: some View {
-        LabeledContent(title) {
-            HStack(alignment: .center, spacing: copySpacing) {
-                Text(value)
-                    .meshValueMonospaced()
-                    .foregroundStyle(brand.text2)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                Button {
-                    Pasteboard.copy(value)
-                } label: {
-                    Image(systemName: "doc.on.doc")
-                        .meshCopyIconSize()
+        Group {
+            if embedded {
+                // In the Mac inspector the row is one line: label, then the value trailing, cut in the middle
+                // when it does not fit (a `LabeledContent` would wrap the value under the label).
+                HStack(alignment: .center, spacing: copySpacing) {
+                    Text(title)
+                        .layoutPriority(1)
+                        .fixedSize()
+                    Spacer(minLength: copySpacing)
+                    valueText
+                    copyButton
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("复制")
+            } else {
+                LabeledContent(title) {
+                    HStack(alignment: .center, spacing: copySpacing) {
+                        valueText
+                        copyButton
+                    }
+                }
             }
         }
         .listRowBackground(brand.surface)
         .meshIdentifier(identifier)
+    }
+
+    private var valueText: some View {
+        Text(value)
+            .meshValueMonospaced()
+            .foregroundStyle(brand.text2)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(value)
+            .textSelection(.enabled)
+    }
+
+    private var copyButton: some View {
+        Button {
+            Pasteboard.copy(value)
+        } label: {
+            Image(systemName: "doc.on.doc")
+                .meshCopyIconSize()
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("复制")
+    }
+}
+
+extension View {
+    /// A key-value row's value on one line in the Mac inspector: cut in the middle, the whole text on hover.
+    @ViewBuilder
+    func meshSingleLine(_ full: String, when single: Bool) -> some View {
+        if single {
+            lineLimit(1)
+                .truncationMode(.middle)
+                .help(full)
+        } else {
+            self
+        }
     }
 }
 
@@ -1239,6 +1278,7 @@ struct MeshMemberDetail: View {
                         LabeledContent("名称") {
                             Text(verbatim: member.string("name") ?? "")
                                 .foregroundStyle(brand.text2)
+                                .meshSingleLine(member.string("name") ?? "", when: embedded)
                         }
                         .listRowBackground(brand.surface)
                     }
@@ -1263,12 +1303,14 @@ struct MeshMemberDetail: View {
                     if let role = MeshText.role(member.string("role")) {
                         LabeledContent("角色") {
                             Text(role).foregroundStyle(brand.text2)
+                                .meshSingleLine(role, when: embedded)
                         }
                         .listRowBackground(brand.surface)
                     }
                     if let region = member.string("region") {
                         LabeledContent("地区") {
                             Text(regionName(region, status: status)).foregroundStyle(brand.text2)
+                                .meshSingleLine(regionName(region, status: status), when: embedded)
                         }
                         .listRowBackground(brand.surface)
                     }
@@ -1279,6 +1321,7 @@ struct MeshMemberDetail: View {
                         LabeledContent("连接") {
                             Text(MeshText.connection(member.string("connection"), hops: member.int("hops") ?? 0))
                                 .foregroundStyle(brand.text2)
+                                .meshSingleLine(MeshText.connection(member.string("connection"), hops: member.int("hops") ?? 0), when: embedded)
                         }
                         .listRowBackground(brand.surface)
                         let hops = member.strings("path")
