@@ -358,7 +358,19 @@ public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups
 }
 
 /// <summary>Everything the page asked the core for in one round.</summary>
-public sealed record MeshAnswers(MeshStatus Status, MeshEntry Entry, MeshMembers Members, IReadOnlyList<MeshNotice> Notices);
+/// <param name="Status">The core's status snapshot.</param>
+/// <param name="Entry">The entry.</param>
+/// <param name="Members">The list of members.</param>
+/// <param name="Notices">The banners.</param>
+/// <param name="Subnets">The list of subnets, or null when it was not asked for.</param>
+/// <param name="Paths">The paths, or null when they were not asked for.</param>
+public sealed record MeshAnswers(
+    MeshStatus Status,
+    MeshEntry Entry,
+    MeshMembers Members,
+    IReadOnlyList<MeshNotice> Notices,
+    MeshSubnets? Subnets = null,
+    MeshPaths? Paths = null);
 
 // What is drawn, every sentence ready.
 
@@ -475,6 +487,8 @@ public enum MeshPageKind
 /// <param name="Notices">The banners, in order.</param>
 /// <param name="Refusal">Why the last press of the join switch did not work, or null.</param>
 /// <param name="Members">The list.</param>
+/// <param name="Subnets">The subnets view, when the answers have it.</param>
+/// <param name="Paths">The paths view, when the answers have it.</param>
 public sealed record MeshShown(
     MeshPageKind Kind,
     string Message,
@@ -482,8 +496,13 @@ public sealed record MeshShown(
     MeshHeaderShown? Header,
     IReadOnlyList<MeshNoticeShown> Notices,
     string? Refusal,
-    MeshMembersShown? Members)
+    MeshMembersShown? Members,
+    MeshSubnetsShown? Subnets = null,
+    MeshPathsShown? Paths = null)
 {
+    /// <summary>How many children of a row show before "N more" (docs/mesh-ui.md, N30, N31).</summary>
+    public const int FoldedChildren = 5;
+
     /// <summary>What stands where a number is not known.</summary>
     public const string Unknown = Overview.Unknown;
 
@@ -532,7 +551,9 @@ public sealed record MeshShown(
             HeaderFor(strings, network, status.Self, answers.Entry, answers.Members.OwnDomain),
             notices,
             refusal is null ? null : MeshText.Failure(strings, refusal),
-            MembersFor(strings, answers.Members, query));
+            MembersFor(strings, answers.Members, query),
+            answers.Subnets is { } subnets ? MeshSubnetsShown.From(strings, subnets, query) : null,
+            answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) : null);
     }
 
     private static MeshShown Plain(MeshPageKind kind, string message, string? demo) =>
@@ -904,13 +925,13 @@ public static class MeshText
 
 /// <summary>
 /// The made-up network of the demo mode (<c>--demo-mesh</c>): the snapshot of the Apple clients' demo, built in, and the
-/// variants in which the region change request is waiting or was refused. It replaces the core's answer to
+/// variants in which the region change request is waiting or was refused, and one with links and custom paths. It replaces the core's answer to
 /// <c>mesh_status</c> only; the shared <c>view.mesh_*</c> questions are still answered by the service.
 /// </summary>
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths"];
 
     private static readonly Lazy<string> Base = new(Load);
 
@@ -923,6 +944,23 @@ public static class MeshDemo
             return Parse(Base.Value);
         }
         var root = JsonNode.Parse(Base.Value)!.AsObject();
+        if (variant == "paths")
+        {
+            // Two cross-region links, one of them down, and two custom paths: the paths view has something to show.
+            root["links"] = JsonNode.Parse("""
+                [
+                  {"from": "eu", "to": "ap", "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok"},
+                  {"from": "eu", "to": "cn", "borders": ["m-1"], "latencyMs": null, "state": "down"}
+                ]
+                """);
+            root["paths"] = JsonNode.Parse("""
+                [
+                  {"id": "p-1", "target": {"subnet": "192.168.20.0/24"}, "via": ["m-3"], "state": "active"},
+                  {"id": "p-2", "target": {"peer": "m-5"}, "via": ["m-1", "m-3"], "state": "active"}
+                ]
+                """);
+            return Parse(root.ToJsonString());
+        }
         var self = root["self"]!.AsObject();
         self.Remove("regionSuggestion");
         var request = new JsonObject { ["id"] = "req-1", ["region"] = "ap", ["state"] = variant };

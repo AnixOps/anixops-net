@@ -537,4 +537,429 @@ public sealed class MeshTests
         Assert.Equal("office", join.GetProperty("network").GetString());
         Assert.True(join.GetProperty("joined").GetBoolean());
     }
+
+    // W2: subnets, paths and the details of a member or a subnet.
+
+    // The shared answer of the subnets view whose snapshot or answer holds the marker.
+    private static MeshSubnets Subnets(string marker) =>
+        MeshSubnets.Read(Cases("view.mesh_subnets").First(sample => sample.GetProperty("answer").GetRawText().Contains(marker)).GetProperty("answer"));
+
+    [Fact]
+    public void EverySampleListOfSubnetsIsReadAndShownInEveryLanguage()
+    {
+        var cases = Cases("view.mesh_subnets");
+        Assert.True(cases.Count >= 5, "the subnet samples are missing");
+        foreach (var sample in cases)
+        {
+            var answer = sample.GetProperty("answer");
+            var read = MeshSubnets.Read(answer);
+            Assert.Equal(answer.GetProperty("rows").GetArrayLength(), read.Rows.Count);
+            Assert.Equal(answer.GetProperty("refused").GetInt64(), read.Refused);
+            foreach (var strings in new[] { English, Chinese, Traditional })
+            {
+                var shown = MeshSubnetsShown.From(strings, read, new MeshQuery());
+                Assert.Equal(read.Rows.Count, shown.Rows.Count);
+                foreach (var row in shown.Rows)
+                {
+                    Assert.False(string.IsNullOrWhiteSpace(row.Display));
+                    Assert.False(string.IsNullOrWhiteSpace(row.Advertiser));
+                    Assert.False(string.IsNullOrWhiteSpace(row.Region));
+                    Assert.False(string.IsNullOrWhiteSpace(row.Latency));
+                    Assert.All(row.Marks, mark => Assert.False(string.IsNullOrWhiteSpace(mark)));
+                    Assert.All(row.Children, child => Assert.False(string.IsNullOrWhiteSpace(child.Name)));
+                    Assert.True(row.Visible <= MeshShown.FoldedChildren);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void TheTypeOfASubnetIsTextAndAHostGroupCountsItsVirtualMachines()
+    {
+        var rows = MeshSubnetsShown.From(English, Subnets("host_group"), new MeshQuery()).Rows;
+        Assert.Equal(["10.127.3.0/24", "100.101.2.3", "192.168.50.0/24", "10.151.0.0/16", "10.152.0.0/16"], rows.Select(row => row.Display));
+        Assert.Equal(["Host group · 2", "External network", "Summary", "Summary"], rows.Where(row => row.Type is not null).Select(row => row.Type));
+        // A LAN subnet has no type: the cell holds the unknown mark and says "not applicable" to assistive technology.
+        Assert.Null(rows[2].Type);
+
+        var chinese = MeshSubnetsShown.From(Chinese, Subnets("host_group"), new MeshQuery()).Rows;
+        Assert.Equal(["宿主组 · 2", "外部网络", "汇总", "汇总"], chinese.Where(row => row.Type is not null).Select(row => row.Type));
+        Assert.Equal("宿主組 · 2", MeshSubnetsShown.From(Traditional, Subnets("host_group"), new MeshQuery()).Rows[0].Type);
+
+        // A host group with no virtual machine listed is a host group still.
+        var empty = new MeshSubnetRow("10.1.0.0/24", "10.1.0.0/24", "host_group", null, null, false, null, [], "eu", null, [], [], null, null, "ok", "mesh", [], []);
+        Assert.Equal("Host group", MeshSubnetsShown.TypeText(English, empty));
+    }
+
+    [Fact]
+    public void ASubnetRowSaysWhoAdvertisesItWhereItIsAndHowFast()
+    {
+        var rows = MeshSubnetsShown.From(English, Subnets("host_group"), new MeshQuery()).Rows;
+        var group = rows[0];
+        Assert.Equal("lon-host", group.Advertiser);
+        Assert.Equal("Europe", group.Region);
+        // Not answering is said in words, and has no colour of its own.
+        Assert.Equal("Timed out", group.Latency);
+        Assert.Equal(MeshTone.Neutral, group.LatencyTone);
+
+        var external = rows[1];
+        Assert.Equal("nas", external.Label);
+        Assert.Equal("35", external.Latency);
+        Assert.Equal(MeshTone.Good, external.LatencyTone);
+
+        Assert.Equal("190", rows[3].Latency);
+        Assert.Equal(MeshTone.Warning, rows[3].LatencyTone);
+        Assert.Equal("Asia Pacific", rows[3].Region);
+        Assert.Equal("Mainland China", rows[4].Region);
+        Assert.Equal("Timed out", rows[4].Latency);
+    }
+
+    [Fact]
+    public void AHostGroupUnfoldsIntoItsVirtualMachines()
+    {
+        var group = MeshSubnetsShown.From(English, Subnets("host_group"), new MeshQuery()).Rows[0];
+        Assert.Equal(["build-1", "db-1"], group.Children.Select(child => child.Name));
+        Assert.All(group.Children, child => Assert.Equal("vm", child.Kind));
+        Assert.Equal("build-1.eu.mesh.internal", group.Children[0].Detail);
+        Assert.Equal(2, group.Visible);
+        Assert.Null(group.Remaining);
+
+        // Other rows have nothing to unfold.
+        var rest = MeshSubnetsShown.From(English, Subnets("host_group"), new MeshQuery()).Rows.Skip(1);
+        Assert.All(rest, row => Assert.Empty(row.Children));
+    }
+
+    [Fact]
+    public void MoreThanFiveChildrenAreFoldedIntoAMoreLine()
+    {
+        var machines = Enumerable.Range(1, 7).Select(number => new MeshVm("vm-" + number, "10.127.3." + (number + 1), null)).ToList();
+        var row = new MeshSubnetRow("10.127.3.0/24", "10.127.3.0/24", "host_group", null, "lon-host", false, null, machines, "eu", "lon-host", [], [], 9, "fast", "ok", "mesh", [], []);
+        var shown = MeshSubnetsShown.Row(English, row);
+        Assert.Equal(7, shown.Children.Count);
+        Assert.Equal(5, shown.Visible);
+        Assert.Equal("2 more", shown.Remaining);
+        Assert.Equal("Host group · 7", shown.Type);
+        Assert.Equal("10.127.3.2", shown.Children[0].Detail);
+        Assert.Equal("另 2 项", MeshSubnetsShown.Row(Chinese, row).Remaining);
+    }
+
+    [Fact]
+    public void MarksAreSaidAsTextAndOtherAdvertisersAreListed()
+    {
+        var rows = MeshSubnetsShown.From(English, Subnets("multi_source"), new MeshQuery()).Rows;
+        var multi = rows[0];
+        Assert.Equal(["Multiple sources"], multi.Marks);
+        Assert.Equal(["ams-gw", "fra-border"], multi.Children.Select(child => child.Name));
+        Assert.Equal(["In use", "Standby"], multi.Children.Select(child => child.Detail));
+
+        var overlap = rows[1];
+        Assert.Equal(["Overlap", "Overlaps this device's network"], overlap.Marks);
+        Assert.Equal("Overlaps 192.168.0.0/16", Assert.Single(overlap.Children).Name);
+
+        var refused = rows[2];
+        Assert.Equal(["Refused"], refused.Marks);
+        // A refused range was never measured: the cell holds the unknown mark, which says "not applicable" to assistive technology.
+        Assert.Equal(MeshShown.Unknown, refused.Latency);
+        Assert.Equal(MeshTone.Neutral, refused.LatencyTone);
+        Assert.Equal("Not applicable", English["mesh.not_applicable"]);
+        Assert.Equal("不适用", Chinese["mesh.not_applicable"]);
+
+        Assert.Equal(["多源"], MeshSubnetsShown.From(Chinese, Subnets("multi_source"), new MeshQuery()).Rows[0].Marks);
+    }
+
+    [Fact]
+    public void RefusedRangesAreCountedAndAnEmptyListSaysWhy()
+    {
+        var shown = MeshSubnetsShown.From(English, MeshSubnets.Read(Cases("view.mesh_subnets").First(sample => sample.GetProperty("answer").GetProperty("refused").GetInt64() == 1).GetProperty("answer")), new MeshQuery());
+        Assert.Equal("Public ranges refused: 1. No routes installed.", shown.Refused);
+        Assert.Null(shown.Empty);
+
+        var nothing = new MeshSubnets([], 0);
+        Assert.Equal("No subnets", MeshSubnetsShown.From(English, nothing, new MeshQuery()).Empty);
+        Assert.Equal("无匹配的子网", MeshSubnetsShown.From(Chinese, nothing, new MeshQuery(Search: "10.9")).Empty);
+        Assert.Null(MeshSubnetsShown.From(English, nothing, new MeshQuery()).Refused);
+    }
+
+    [Fact]
+    public void TheSubnetsAreAskedWithTheSnapshotAndTheSearch()
+    {
+        var sample = Cases("view.mesh_subnets").First(HasStatus);
+        var args = MeshSubnets.Args(Status(sample), "10.1");
+        Assert.Equal("10.1", args.GetProperty("query").GetString());
+        Assert.Equal(Status(sample).GetRawText(), args.GetProperty("status").GetRawText());
+        Assert.Equal("view.mesh_subnets", MeshSubnets.Command);
+        Assert.Equal("view.mesh_paths", MeshPaths.Command);
+    }
+
+    [Fact]
+    public void EverySampleOfThePathsIsReadAndShownInEveryLanguage()
+    {
+        var cases = Cases("view.mesh_paths");
+        Assert.True(cases.Count >= 2, "the path samples are missing");
+        foreach (var sample in cases)
+        {
+            var answer = sample.GetProperty("answer");
+            var read = MeshPaths.Read(answer);
+            Assert.Equal(answer.GetProperty("links").ValueKind == JsonValueKind.Array, read.Links is not null);
+            Assert.Equal(answer.GetProperty("custom").ValueKind == JsonValueKind.Array, read.Custom is not null);
+            foreach (var strings in new[] { English, Chinese, Traditional })
+            {
+                var shown = MeshPathsShown.From(strings, read);
+                Assert.False(string.IsNullOrWhiteSpace(shown.Policy));
+                Assert.All(shown.Links, link => Assert.False(string.IsNullOrWhiteSpace(link.Title)));
+                Assert.All(shown.Custom, path => Assert.False(string.IsNullOrWhiteSpace(path.Target)));
+            }
+        }
+    }
+
+    [Fact]
+    public void TheCrossRegionLinksAndTheCustomPathsAreSaidInWords()
+    {
+        var sample = Cases("view.mesh_paths").First(candidate => candidate.GetProperty("answer").GetProperty("links").ValueKind == JsonValueKind.Array);
+        var read = MeshPaths.Read(sample.GetProperty("answer"));
+        var shown = MeshPathsShown.From(English, read);
+        Assert.Equal("Lowest latency", shown.Policy);
+
+        var link = Assert.Single(shown.Links);
+        Assert.Equal("Europe to Mainland China", link.Title);
+        Assert.Equal("Detoured", link.State);
+        Assert.Equal(MeshTone.Warning, link.StateTone);
+        Assert.Equal("Via Asia Pacific", link.Via);
+        Assert.Equal("fra-border", link.Borders);
+        Assert.Equal("210", link.Latency);
+        Assert.Equal(MeshTone.Warning, link.LatencyTone);
+        Assert.Equal("12%", link.Loss);
+        Assert.Null(shown.LinksEmpty);
+
+        var path = Assert.Single(shown.Custom);
+        Assert.Equal("192.168.20.0/24", path.Target);
+        Assert.True(path.Mono);
+        Assert.Equal("Advertised by ams-gw", path.Detail);
+        Assert.Equal("sha-host", path.Via);
+        Assert.Equal("Fallen back", path.State);
+        Assert.Equal(MeshTone.Warning, path.StateTone);
+        Assert.Equal("sha-host unreachable", path.Problem);
+
+        var chinese = MeshPathsShown.From(Chinese, read);
+        Assert.Equal("延迟最低", chinese.Policy);
+        Assert.Equal("欧洲至中国大陆", chinese.Links[0].Title);
+        Assert.Equal("已绕行", chinese.Links[0].State);
+        Assert.Equal("经亚太", chinese.Links[0].Via);
+        Assert.Equal("由 ams-gw 通告", chinese.Custom[0].Detail);
+        Assert.Equal("已回落", chinese.Custom[0].State);
+        Assert.Equal("sha-host 不可达", chinese.Custom[0].Problem);
+    }
+
+    [Fact]
+    public void WithoutLinksOrCustomPathsEachSectionSaysSo()
+    {
+        var sample = Cases("view.mesh_paths").First(candidate => candidate.GetProperty("answer").GetProperty("links").ValueKind != JsonValueKind.Array);
+        var shown = MeshPathsShown.From(English, MeshPaths.Read(sample.GetProperty("answer")));
+        Assert.Equal("Fewest hops", shown.Policy);
+        Assert.Empty(shown.Links);
+        Assert.Empty(shown.Custom);
+        Assert.Equal("No cross-region links", shown.LinksEmpty);
+        Assert.Equal("No custom paths", shown.CustomEmpty);
+        Assert.Equal("暂无跨区链路", MeshPathsShown.From(Chinese, MeshPaths.Read(sample.GetProperty("answer"))).LinksEmpty);
+        Assert.Equal("跳数最低", MeshPathsShown.PolicyText(Chinese, "hops"));
+    }
+
+    [Fact]
+    public void ALinkThatIsDownAndOneWithNoLossFigureAreShownPlainly()
+    {
+        var read = MeshPaths.Read(JsonDocument.Parse("""
+            {"policy": "latency",
+             "links": [{"from": "eu", "to": "cn", "via": null, "borders": [], "latencyMs": null, "tone": "timeout", "loss": null, "state": "down"}],
+             "custom": []}
+            """).RootElement);
+        var link = Assert.Single(MeshPathsShown.From(English, read).Links);
+        Assert.Equal("Down", link.State);
+        Assert.Equal(MeshTone.Danger, link.StateTone);
+        Assert.Null(link.Via);
+        Assert.Equal(MeshShown.Unknown, link.Borders);
+        Assert.Equal(MeshShown.Unknown, link.Latency);
+        Assert.Equal(MeshTone.Neutral, link.LatencyTone);
+        Assert.Equal(MeshShown.Unknown, link.Loss);
+        Assert.Equal("No custom paths", MeshPathsShown.From(English, read).CustomEmpty);
+    }
+
+    [Fact]
+    public void TheDemoVariantWithPathsHasLinksAndCustomPaths()
+    {
+        Assert.Contains("paths", MeshDemo.Variants);
+        Assert.Equal("paths", Launch.Parse(["--demo-mesh", "--mesh-variant", "paths"]).MeshVariant);
+        var plain = MeshDemo.Status(English, null);
+        Assert.Equal(0, plain.GetProperty("links").GetArrayLength());
+        Assert.False(plain.TryGetProperty("paths", out _));
+        var demo = MeshDemo.Status(English, "paths");
+        Assert.Equal(2, demo.GetProperty("links").GetArrayLength());
+        Assert.Equal(2, demo.GetProperty("paths").GetArrayLength());
+        Assert.True(MeshStatus.Read(demo).Available);
+        // The other variants are still the ones of the Apple clients.
+        Assert.Equal("pending", MeshDemo.Status(English, "pending").GetProperty("self").GetProperty("regionState").GetString());
+    }
+
+    // A small snapshot and the list the shared layer would make of it, for the details of a member.
+    private const string DetailSnapshot = """
+        {"available": true,
+         "network": {"id": "office", "name": "office", "state": "joined"},
+         "self": {"id": "m-self", "name": "par-laptop", "role": "client", "address": "10.144.144.5/24", "domain": "par-laptop.eu.mesh.internal",
+                  "region": "eu", "regionState": "auto", "regionBasis": {"border": "fra-border", "latencyMs": 12}},
+         "members": [
+           {"id": "m-1", "name": "fra-border", "region": "eu", "path": ["m-1"], "pathState": "auto"},
+           {"id": "m-9", "name": "sha-host", "region": "cn", "path": ["m-1", "m-9"], "pathState": "fallback"}]}
+        """;
+
+    private const string DetailRows = """
+        {"groupBy": "region", "groups": [{"key": "cn", "count": 1, "open": true, "rows": [
+          {"id": "m-9", "name": "sha-host", "role": "host", "state": "online", "address": "10.144.144.9/24", "domain": "sha-host.cn.mesh.internal",
+           "connection": "cross_region", "hops": 2, "transport": "udp", "latencyMs": 140, "tone": "medium",
+           "children": [{"kind": "vm", "name": "build-1", "domain": "build-1.cn.mesh.internal"}, {"kind": "subnet", "name": "192.168.1.0/24"},
+                        {"kind": "device", "name": "printer", "address": "192.168.1.9"}],
+           "marks": ["unmanaged"]},
+          {"id": "m-self", "name": "par-laptop", "self": true, "role": "client", "state": "online", "address": "10.144.144.5/24",
+           "domain": "par-laptop.eu.mesh.internal", "connection": "self", "hops": 0}]}]}
+        """;
+
+    private static (MeshStatus Status, IReadOnlyList<MeshRow> Rows) DetailSample() =>
+        (MeshStatus.Read(JsonDocument.Parse(DetailSnapshot).RootElement),
+            MeshMembers.Read(JsonDocument.Parse(DetailRows).RootElement).Groups.SelectMany(group => group.Rows).ToList());
+
+    private static MeshFact Fact(MeshDetailShown detail, string key) =>
+        detail.Sections.SelectMany(section => section.Facts).First(fact => fact.Key == key);
+
+    [Fact]
+    public void TheDetailsOfAMemberNameItsAddressesItsRegionItsPathAndWhatItAdvertises()
+    {
+        var (status, rows) = DetailSample();
+        var detail = MeshDetailShown.ForMember(English, rows[0], status);
+        Assert.Equal("Member details", detail.Heading);
+        Assert.Equal("sha-host", detail.Title);
+        Assert.Equal("m-9", detail.Id);
+
+        var state = Fact(detail, "state");
+        Assert.Equal("Online", state.Value);
+        Assert.Equal(MeshTone.Good, state.Dot);
+
+        // The domain and the address can be copied; nothing else can.
+        var domain = Fact(detail, "domain");
+        Assert.Equal("sha-host.cn.mesh.internal", domain.Value);
+        Assert.Equal("Copy internal domain name", domain.CopyLabel);
+        var address = Fact(detail, "address");
+        Assert.Equal("10.144.144.9/24", address.Value);
+        Assert.Equal("Copy virtual address", address.CopyLabel);
+        Assert.True(address.Mono);
+        Assert.Equal(["domain", "address"], detail.Sections.SelectMany(section => section.Facts).Where(fact => fact.CopyLabel is not null).Select(fact => fact.Key));
+
+        Assert.Equal("Host", Fact(detail, "role").Value);
+        Assert.Equal("Mainland China", Fact(detail, "region").Value);
+        // The mark of the shared layer is a line of its own.
+        Assert.Equal("Address unmanaged", Fact(detail, "mark").Label);
+
+        Assert.Equal("Cross-region, 2 hops", Fact(detail, "connection").Value);
+        Assert.Equal("Fallen back", Fact(detail, "path_state").Value);
+        Assert.Equal("140", Fact(detail, "latency").Value);
+        Assert.Equal(MeshTone.Warning, Fact(detail, "latency").Dot);
+
+        var hops = detail.Sections.Single(section => section.Key == "hops");
+        Assert.Equal(["fra-border", "sha-host"], hops.Facts.Select(fact => fact.Label));
+        Assert.Equal(["Europe", "Mainland China · Cross-region link"], hops.Facts.Select(fact => fact.Value));
+
+        Assert.Equal(["192.168.1.0/24"], detail.Sections.Single(section => section.Key == "subnets").Facts.Select(fact => fact.Label));
+        var vm = Assert.Single(detail.Sections.Single(section => section.Key == "vms").Facts);
+        Assert.Equal("build-1", vm.Label);
+        Assert.Equal("build-1.cn.mesh.internal", vm.Value);
+        var device = Assert.Single(detail.Sections.Single(section => section.Key == "devices").Facts);
+        Assert.Equal("printer", device.Label);
+        Assert.Equal("192.168.1.9", device.Value);
+    }
+
+    [Fact]
+    public void TheDetailsOfThisDeviceGiveTheBasisOfItsRegionAndNoPath()
+    {
+        var (status, rows) = DetailSample();
+        var detail = MeshDetailShown.ForMember(English, rows[1], status);
+        Assert.Equal("Europe · Lowest latency to fra-border", Fact(detail, "region").Value);
+        Assert.DoesNotContain(detail.Sections, section => section.Key is "path" or "hops");
+        Assert.Equal("Endpoint", Fact(detail, "role").Value);
+    }
+
+    [Fact]
+    public void TheDetailsOfAMemberReadInChinese()
+    {
+        var (status, rows) = DetailSample();
+        var detail = MeshDetailShown.ForMember(Chinese, rows[0], status);
+        Assert.Equal("成员详情", detail.Heading);
+        Assert.Equal("在线", Fact(detail, "state").Value);
+        Assert.Equal("内网域名", Fact(detail, "domain").Label);
+        Assert.Equal("跨区 2 跳", Fact(detail, "connection").Value);
+        Assert.Equal("已回落", Fact(detail, "path_state").Value);
+        Assert.Equal("中国大陆 · 跨区链路", detail.Sections.Single(section => section.Key == "hops").Facts[1].Value);
+        Assert.Equal("当前路径", detail.Sections.Single(section => section.Key == "path").Title);
+    }
+
+    [Fact]
+    public void AMemberThatCannotBeReachedIsSaidToBe()
+    {
+        var (status, rows) = DetailSample();
+        var down = rows[0] with { State = "unreachable", Connection = "unreachable", LatencyMs = null, Tone = "timeout" };
+        var detail = MeshDetailShown.ForMember(English, down, status);
+        Assert.Equal("Unreachable", Fact(detail, "state").Value);
+        Assert.Equal(MeshTone.Danger, Fact(detail, "state").Dot);
+        Assert.Equal("Timed out", Fact(detail, "latency").Value);
+        Assert.Equal(MeshTone.Neutral, Fact(detail, "latency").Dot);
+        Assert.Equal("Unreachable", Fact(detail, "connection").Value);
+    }
+
+    [Fact]
+    public void ThePathStatesAreNamed()
+    {
+        Assert.Equal("Automatic", MeshDetailShown.PathState(English, "auto"));
+        Assert.Equal("Automatic", MeshDetailShown.PathState(English, null));
+        Assert.Equal("Custom", MeshDetailShown.PathState(English, "custom"));
+        Assert.Equal("Fallen back", MeshDetailShown.PathState(English, "fallback"));
+        Assert.Equal("First hop only", MeshDetailShown.PathState(English, "first_hop_only"));
+        Assert.Equal("仅首跳生效", MeshDetailShown.PathState(Chinese, "first_hop_only"));
+    }
+
+    [Fact]
+    public void TheDetailsOfASubnetNameItsGatewayItsVirtualMachinesAndItsOverlaps()
+    {
+        var group = Subnets("host_group").Rows[0];
+        var detail = MeshDetailShown.ForSubnet(English, group);
+        Assert.Equal("Subnet details", detail.Heading);
+        Assert.Equal("10.127.3.0/24", detail.Title);
+        Assert.Equal("Host group · 2", Fact(detail, "type").Value);
+        Assert.Equal("lon-host", Fact(detail, "advertiser").Value);
+        Assert.Equal("lon-host", Fact(detail, "gateway").Value);
+        Assert.Equal("Backup gateway configured", Fact(detail, "backup").Label);
+        Assert.Null(Fact(detail, "backup").Value);
+        Assert.Equal("Timed out", Fact(detail, "latency").Value);
+        Assert.Equal(["build-1", "db-1"], detail.Sections.Single(section => section.Key == "vms").Facts.Select(fact => fact.Label));
+
+        var external = MeshDetailShown.ForSubnet(English, Subnets("host_group").Rows[1]);
+        Assert.Equal("nas", Fact(external, "label").Value);
+        Assert.Equal("pve-home", Fact(external, "bridge").Value);
+        Assert.Equal(["pve-home"], external.Sections.Single(section => section.Key == "hops").Facts.Select(fact => fact.Label));
+
+        var overlapping = MeshDetailShown.ForSubnet(English, Subnets("multi_source").Rows[1]);
+        Assert.Equal(["192.168.0.0/16"], overlapping.Sections.Single(section => section.Key == "overlaps").Facts.Select(fact => fact.Label));
+        Assert.Equal(["Overlap", "Overlaps this device's network"], overlapping.Sections.SelectMany(section => section.Facts).Where(fact => fact.Key == "mark").Select(fact => fact.Label));
+        var shared = MeshDetailShown.ForSubnet(English, Subnets("multi_source").Rows[0]);
+        Assert.Equal(["In use", "Standby"], shared.Sections.Single(section => section.Key == "advertisers").Facts.Select(fact => fact.Value));
+        Assert.Equal("子网详情", MeshDetailShown.ForSubnet(Chinese, group).Heading);
+    }
+
+    [Fact]
+    public void TheShownPageCarriesTheSubnetsAndThePathsOfTheAnswers()
+    {
+        var plain = Network(English, Regions());
+        Assert.Null(plain.Subnets);
+        Assert.Null(plain.Paths);
+
+        var answers = Regions() with { Subnets = Subnets("host_group"), Paths = MeshPaths.Read(Cases("view.mesh_paths")[0].GetProperty("answer")) };
+        var shown = Network(English, answers);
+        Assert.Equal(5, shown.Subnets!.Rows.Count);
+        Assert.Equal("Lowest latency", shown.Paths!.Policy);
+    }
 }

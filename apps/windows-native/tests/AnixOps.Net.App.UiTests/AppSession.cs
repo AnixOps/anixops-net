@@ -96,6 +96,13 @@ public sealed class AppSession : IDisposable
         return found!;
     }
 
+    /// <summary>Waits until no element has this automation id: a closed pane, a folded row.</summary>
+    public void WaitUntilGone(string automationId)
+    {
+        var condition = new PropertyCondition(AutomationElement.AutomationIdProperty, automationId);
+        Wait(() => Window.FindFirst(TreeScope.Descendants, condition) is null, $"'{automationId}' is still there");
+    }
+
     /// <summary>Selects a sidebar entry the way assistive technology does.</summary>
     public void Select(string automationId)
     {

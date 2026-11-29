@@ -25,6 +25,76 @@ public sealed class MeshTests
         app.Screenshot($"mesh-members-{theme}-{language}");
     }
 
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    [InlineData("en", "dark")]
+    public void TheSubnetsViewIsPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Subnets");
+        app.Find("Mesh.SubnetRow.192.168.20.0/24");
+        // The host group unfolds into its virtual machines.
+        app.Select("Mesh.SubnetToggle.10.127.3.0/24");
+        app.Find("Mesh.SubnetRow.100.101.2.3");
+        app.Screenshot($"mesh-subnets-{theme}-{language}");
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    [InlineData("en", "dark")]
+    public void ThePathsViewIsPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "paths", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Paths");
+        app.Find("Mesh.Paths.Policy");
+        app.Find("Mesh.Paths.Link.0");
+        app.Find("Mesh.Paths.Custom.p-1");
+        app.Screenshot($"mesh-paths-{theme}-{language}");
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheDetailsOfAMemberArePictured(string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        // lon-host is a host: it advertises virtual machines.
+        app.Select("Mesh.Select.m-3");
+        app.WaitForName("Mesh.Detail.Title", "lon-host");
+        app.Find("Mesh.Detail.Copy.domain");
+        app.Find("Mesh.Detail.Copy.address");
+        Assert.Equal(strings["mesh.detail.close"], app.Find("Mesh.Detail.Close").Current.Name);
+        app.Screenshot($"mesh-detail-{theme}-{language}");
+    }
+
+    [Fact]
+    public void TheDetailsOfASubnetAreOpenedAndClosed()
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Subnets");
+        app.Select("Mesh.SubnetSelect.10.127.3.0/24");
+        app.WaitForName("Mesh.Detail.Title", "10.127.3.0/24");
+        app.Select("Mesh.Detail.Close");
+        app.WaitUntilGone("Mesh.Detail.Title");
+    }
+
     [Fact]
     public void TheJoinSwitchIsOffInDemoMode()
     {
