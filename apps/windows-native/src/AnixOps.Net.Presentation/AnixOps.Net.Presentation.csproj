@@ -6,7 +6,7 @@
   <ItemGroup>
     <!-- The wording every native window shares; built in as it is, so there is no copy to keep in step. -->
     <EmbeddedResource Include="..\..\..\..\crates\client-strings\catalogue.json" LogicalName="catalogue.json" Link="catalogue.json" />
-    <!-- The made-up mesh the demo mode shows (--demo-mesh): the same snapshot the Apple clients' demo uses. -->
+    <!-- The made-up mesh the demo mode shows (the demo-mesh option): the same snapshot the Apple clients' demo uses. -->
     <EmbeddedResource Include="mesh-demo.json" LogicalName="mesh-demo.json" />
   </ItemGroup>
 </Project>
