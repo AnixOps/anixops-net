@@ -272,6 +272,9 @@ struct MeshPage: View {
     var subnetsTable: ((_ answer: MeshObject, _ filtered: Bool) -> AnyView)?
     /// The Mac's tables remember their columns under a key; 更多 offers 恢复默认 for the page's table (N17). nil on iOS.
     var tableColumnsKey: ((_ segment: Segment) -> String?)?
+    /// 路径 on the Mac (a grouped form, `MacMeshPaths`): given the action that opens the editor on a new path, or on
+    /// the path of that id. nil on iOS.
+    var pathsPage: ((_ editPath: @escaping (String?) -> Void) -> AnyView)?
     @Environment(\.brand) private var brand
     @State private var segment = Segment.launch ?? .members
     @State private var query = ""
@@ -287,6 +290,8 @@ struct MeshPage: View {
     @State private var removing: String?
     /// 添加路径 (a panel on phones).
     @State private var addingPath = false
+    /// The Mac's 编辑 of a custom path, by id.
+    @State private var editingPath: MeshPathEdit?
     /// The region request sheet (kernel 0.4), with the region it opens on; nil target is the first one.
     @State private var requestingRegion = MeshPage.Segment.launchRegion
     @State private var regionTarget: String?
@@ -306,6 +311,13 @@ struct MeshPage: View {
     /// Search is for the lists: every iOS segment, and on the Mac the 成员 and 子网 pages.
     private var searchShown: Bool {
         fixed == nil || fixed == .members || fixed == .subnets
+    }
+
+    private func confirmRemoval() {
+        removing = nil
+        Task {
+            await model.removeNetwork(tunnel: tunnel)
+        }
     }
 
     private func openRegionRequest(_ target: String?) {
@@ -338,6 +350,11 @@ struct MeshPage: View {
                 await model.addPath(draft, tunnel: tunnel)
             }
         }
+        .sheet(item: $editingPath) { edit in
+            MeshPathSheet(status: model.status, editing: MeshPaths.current(status: model.status).first { $0.id == edit.id }?.draft) { draft in
+                await model.editPath(edit.id, with: draft, tunnel: tunnel)
+            }
+        }
         .sheet(isPresented: $adding) {
             MeshNetworkSheet(taken: Set(model.saved.map(\.name))) { network, secret in
                 await model.addNetwork(network, secret: secret, tunnel: tunnel)
@@ -348,12 +365,16 @@ struct MeshPage: View {
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             titleVisibility: .visible
         ) {
-            Button("移除网络", role: .destructive) {
-                removing = nil
-                Task {
-                    await model.removeNetwork(tunnel: tunnel)
-                }
+            #if os(macOS)
+            // The button names the object and the verb, as the title does.
+            Button("移除“\(removing ?? "")”", role: .destructive) {
+                confirmRemoval()
             }
+            #else
+            Button("移除网络", role: .destructive) {
+                confirmRemoval()
+            }
+            #endif
         } message: {
             Text("本机退出该网络并删除其密钥。")
         }
@@ -378,6 +399,14 @@ struct MeshPage: View {
             membersTable(members)
         } else if fixed == .subnets, model.network != nil, let subnetsTable {
             subnetsTable(MeshObject(MeshView.subnets(status: model.status, query: query)), !query.isEmpty)
+        } else if fixed == .paths, model.network != nil, let pathsPage {
+            pathsPage { id in
+                if let id {
+                    editingPath = MeshPathEdit(id: id)
+                } else {
+                    addingPath = true
+                }
+            }
         } else if fixed == nil {
             form.topControlBar(brand) {
                 segmentPicker
@@ -1635,6 +1664,11 @@ struct MeshSubnetRow: View {
 }
 
 /// A pair of regions: the current path (直连 or via a third region), the border members, latency, loss and state.
+/// The custom path the Mac's editor is open on.
+struct MeshPathEdit: Identifiable {
+    let id: String
+}
+
 struct MeshLinkRow: View {
     let link: MeshObject
     @Environment(\.brand) private var brand
@@ -1705,6 +1739,10 @@ struct MeshCustomPathRow: View {
     }
 
     private var stateText: String {
+        Self.stateText(path)
+    }
+
+    static func stateText(_ path: MeshObject) -> String {
         switch path.string("state") {
         case "fallback":
             return String(localized: "已回落")
@@ -1726,7 +1764,14 @@ struct MeshCustomPathRow: View {
         if let advertiser = path.string("advertiser") {
             parts.append(String(localized: "由 \(advertiser) 通告"))
         }
-        // `reason` (mesh-status.md): a node that does not forward on this path is not an unreachable one.
+        parts.append(contentsOf: Self.reasonParts(path))
+        return parts.joined(separator: " · ")
+    }
+
+    /// Why the path fell back (`reason`, mesh-status.md): a node that does not forward on this path is not an
+    /// unreachable one. Nothing while the path is in effect.
+    static func reasonParts(_ path: MeshObject) -> [String] {
+        var parts: [String] = []
         let state = path.string("state")
         if state == "fallback" || (state == "first_hop_only" && path.string("reason") != nil) {
             switch path.string("reason") {
@@ -1750,6 +1795,6 @@ struct MeshCustomPathRow: View {
                 }
             }
         }
-        return parts.joined(separator: " · ")
+        return parts
     }
 }

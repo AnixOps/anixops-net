@@ -328,6 +328,19 @@ final class MeshModel {
         return true
     }
 
+    /// Replaces the custom path `pathID` with `draft` (the Mac's 编辑); the target may change. False when a member on
+    /// it has no virtual address.
+    func editPath(_ pathID: String, with draft: MeshPaths.Draft, tunnel: TunnelController) async -> Bool {
+        guard let id = network?.string("id"),
+              let paths = MeshPaths.routing(status: status, remove: pathID, add: draft)
+        else {
+            return false
+        }
+        removedPaths = nil
+        await send(.meshSetPaths(network: id, paths: paths), tunnel: tunnel)
+        return true
+    }
+
     func clearRefusal() {
         refusal = nil
     }

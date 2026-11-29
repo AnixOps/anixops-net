@@ -143,9 +143,11 @@ shoot mesh light proxy "" members
 shoot mesh light proxy "" subnets
 shoot mesh dark proxy "" subnets
 shoot mesh light proxy "" paths
+shoot mesh dark proxy "" paths
 # 组网 with kernel 0.4: this device (本机), the region change request sheet, and the refused request.
 shoot mesh light proxy "" own
 shoot mesh light proxy "" region
+shoot mesh dark proxy "" region
 shoot mesh light proxy "" own rejected
 shoot mesh dark proxy "" own
 shoot mesh dark proxy "" own rejected

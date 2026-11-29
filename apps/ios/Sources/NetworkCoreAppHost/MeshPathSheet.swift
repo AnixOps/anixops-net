@@ -8,11 +8,22 @@ struct MeshPathSheet: View {
     let save: (MeshPaths.Draft) async -> Bool
     @Environment(\.brand) private var brand
     @Environment(\.dismiss) private var dismiss
-    @State private var isMember = true
-    @State private var target = ""
-    @State private var via: [String] = []
+    /// The path being edited (the Mac's 编辑); nil for a new one.
+    let editing: MeshPaths.Draft?
+    @State private var isMember: Bool
+    @State private var target: String
+    @State private var via: [String]
     @State private var error: String?
     @State private var saving = false
+
+    init(status: [String: Any]?, editing: MeshPaths.Draft? = nil, save: @escaping (MeshPaths.Draft) async -> Bool) {
+        self.status = status
+        self.editing = editing
+        self.save = save
+        _isMember = State(initialValue: editing?.isMember ?? true)
+        _target = State(initialValue: editing?.target ?? "")
+        _via = State(initialValue: editing?.via ?? [])
+    }
 
     /// Members other than this device, by id: name.
     private var members: [(id: String, name: String)] {
@@ -41,7 +52,16 @@ struct MeshPathSheet: View {
         return ([String(localized: "本机")] + via.map(name) + (end.isEmpty ? [] : [end])).joined(separator: " → ")
     }
 
+    @ViewBuilder
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        phoneBody
+        #endif
+    }
+
+    private var phoneBody: some View {
         NavigationStack {
             Form {
                 Section {
@@ -137,6 +157,128 @@ struct MeshPathSheet: View {
             }
         }
     }
+
+    #if os(macOS)
+    /// The Mac's editor (docs/mesh-ui.md, 路径): the target kind and the target, the waypoints as rows that move
+    /// and go with buttons, the path they give as a row, an error as a row; 取消 and the default action 保存 at
+    /// the trailing edge.
+    private var macBody: some View {
+        MeshSheetFrame(
+            title: editing == nil ? "添加路径" : "编辑路径",
+            confirm: "保存",
+            confirmIdentifier: "mesh-path-save",
+            confirmDisabled: saving,
+            height: 540,
+            onConfirm: submit
+        ) {
+            Section {
+                Picker("目标类型", selection: $isMember) {
+                    Text("成员").tag(true)
+                    Text("子网").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: isMember) {
+                    target = ""
+                }
+                .accessibilityIdentifier("row-path-kind")
+                Picker("目标", selection: $target) {
+                    Text("选择目标").tag("")
+                    if isMember {
+                        ForEach(members, id: \.id) { member in
+                            Text(verbatim: member.name).tag(member.id)
+                        }
+                    } else {
+                        ForEach(subnets, id: \.cidr) { subnet in
+                            Text(verbatim: subnet.cidr).tag(subnet.cidr)
+                        }
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: target) {
+                    via.removeAll { $0 == target }
+                }
+                .accessibilityIdentifier("row-path-target")
+                if !isMember, let advertiser = subnets.first(where: { $0.cidr == target })?.advertiser {
+                    LabeledContent("通告者") {
+                        Text(verbatim: advertiser)
+                            .foregroundStyle(brand.text2)
+                    }
+                }
+            }
+            .listRowBackground(brand.surface)
+            Section("途经点") {
+                ForEach(Array(via.enumerated()), id: \.offset) { index, id in
+                    waypointRow(index: index, id: id)
+                }
+                Menu {
+                    ForEach(members.filter { $0.id != target }, id: \.id) { member in
+                        Button {
+                            via.append(member.id)
+                        } label: {
+                            Text(verbatim: member.name)
+                        }
+                    }
+                } label: {
+                    Label("添加途经点", systemImage: "plus")
+                }
+                .disabled(via.count >= MeshPaths.maxWaypoints)
+                .accessibilityIdentifier("row-path-add-waypoint")
+                LabeledContent("路径") {
+                    Text(verbatim: preview)
+                        .foregroundStyle(brand.text2)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.trailing)
+                }
+                .accessibilityIdentifier("row-path-preview")
+            }
+            .listRowBackground(brand.surface)
+            if let error {
+                Section {
+                    Label {
+                        Text(error)
+                    } icon: {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundStyle(brand.danger)
+                    }
+                    .accessibilityIdentifier("row-path-error")
+                }
+                .listRowBackground(brand.surface)
+            }
+        }
+    }
+
+    /// A waypoint: its name, and borderless buttons that move it up or down or take it out.
+    private func waypointRow(index: Int, id: String) -> some View {
+        LabeledContent {
+            HStack(alignment: .center, spacing: 8) {
+                Button {
+                    via.swapAt(index, index - 1)
+                } label: {
+                    Image(systemName: "chevron.up")
+                }
+                .disabled(index == 0)
+                .accessibilityLabel("上移")
+                Button {
+                    via.swapAt(index, index + 1)
+                } label: {
+                    Image(systemName: "chevron.down")
+                }
+                .disabled(index == via.count - 1)
+                .accessibilityLabel("下移")
+                Button {
+                    via.remove(at: index)
+                } label: {
+                    Image(systemName: "minus.circle")
+                }
+                .accessibilityLabel("移除")
+            }
+            .buttonStyle(.borderless)
+        } label: {
+            Text(verbatim: name(id))
+        }
+        .accessibilityIdentifier("row-path-waypoint-\(index)")
+    }
+    #endif
 
     private func submit() {
         if target.isEmpty {

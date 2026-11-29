@@ -129,6 +129,9 @@ struct MacMeshPage: View {
                     default:
                         return nil
                     }
+                },
+                pathsPage: { edit in
+                    AnyView(MacMeshPaths(tunnel: tunnel, model: model, edit: edit))
                 }
             )
         }
