@@ -144,6 +144,27 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 | L16–L21 请求列表 | macOS 三栏：来源、列表、检查器；iOS 列表与详情。状态筛选（全部 / 活跃 / 已结束 / 失败）、筛选框、时间线条、页脚合计 | `MacRequestsPage.swift`、`ConnectionsView.swift` |
 | L22–L25 检查器 | `RouteDecisionSection`（命中规则与策略链）、`InspectorThroughput`、`InspectorAddresses`、复制为规则、断开 | `RequestInspector.swift` |
 
+### macOS 主窗口：三栏原生（macos-structure X1–X5、X8–X10）
+
+主窗口是 `NavigationSplitView`：侧栏、内容、可选的右侧检查器，外观照 Mail 和访达，侧栏只用单色 SF Symbols，没有彩色图块；表格是默认样式的系统 `Table`，工具栏按钮是系统按钮，检查器是 `Form` + `.formStyle(.grouped)` + `LabeledContent`，字体只用系统文字样式。侧栏列的是对象，不只是页面：
+
+| 侧栏项 | 子项 | 内容区 |
+|---|---|---|
+| 概览 | | 概览 |
+| 代理 | 每个订阅一行；策略组 | 订阅：节点表；策略组：策略组表（当前节点在行内用弹出按钮切换） |
+| 组网 | 概览、成员、子网、路径、本机 | 见 `mesh-ui.md` |
+| 规则 | 我的规则、规则集、DNS | 规则文本编辑器（有订阅规则时下方并排列出订阅的全部规则）；规则集及其状态、规则测试、命中、数据列表、设备名；DNS 设置 |
+| 观察 | 活动、请求 | 见上 |
+| 扩展 | | 扩展 |
+
+调试模式的侧栏是“请求 · 改写 · 出口”，代理和规则的子项在“出口”下面展开（`docs/debug-mode.md`）。`⌘1` … `⌘9` 仍对应一级项；命令面板列出每个订阅和每个规则子页。
+
+- 窗口标题是侧栏所选对象的名称，副标题是“N 个节点 · 更新于 …”；页面操作（测试延迟、更新订阅、更多菜单、检查器开关）和 `.searchable` 筛选在工具栏里，检查器开关是 `sidebar.trailing`，`⌥⌘I` 由菜单栏的“显示详情 / 隐藏详情”提供。
+- 内容区不设最大宽度；只有空状态文字块可以封顶（≤ 520，行尾 `// empty-state`）。主窗口默认 1240 × 800，最小 900 × 560，内容区窄于 740 时检查器先收起。
+- 表格行的右键菜单、`Delete` 键与工具栏、检查器一致；删除按 actions.md D2、D7 先确认并写出数量和名称。主窗口不推页：没有 `NavigationLink` 和 `navigationDestination`（U15），`.swipeActions` 只在 iOS（U16）。
+- 底部状态栏 28 pt、`.footnote`：已选 N 项，订阅的已用 / 总量和到期日。
+- 演示数据：截图 `proxies-light`、`proxies-dark`（第一个订阅，选中一个节点，检查器打开）、`policy-groups-light`、`rules-mine-light`、`rules-sets-light`、`rules-dns-light` 由 `-AnixOpsSubpage groups|mine|sets|dns` 打开，此时演示订阅带规则和策略组。
+
 macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；侧栏里没有设置。macOS 的概览页只留策略组、网络、DNS、出口地址和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
 
 ### 无障碍标识
@@ -188,10 +209,7 @@ anixops-design 的颜色规则 6 和 layout.md「Elevation」：深色页面是�
 
 组网（成员按地区分组、网关和宿主行可展开）的页面说明在 [`mesh-ui.md`](mesh-ui.md)，分组与展开遵守 `density.md` 第 4 节（N28–N34）。
 
-macOS 的节点表（`MacNodeRow`）是紧凑表格的样板：行高 28，名称列占剩余宽度并截断、悬停显示全名（N9、N12）；
-类型和延迟是定宽列，延迟右对齐、等宽数字、单位写在表头（N10）；没测过显示“—”，测不通显示“超时”“失败”这样的词而不是红色数字
-（N13、N14）；延迟旁的色点按 `LatencyGrade` 的阈值（120 ms、250 ms）着色；表头就是排序控件，点一次按该列排序，
-再点一次回到订阅顺序，选择会记住（N16）。
+macOS 的节点表是系统 `Table`（`MacSubscriptionPages.swift`），不再画卡片：列为名称（当前节点打勾）、类型、地址、延迟，名称列占剩余宽度并截断、悬停显示全名（N9、N12），延迟右对齐、等宽数字、单位写在表头（N10）；没测过显示“—”，测不通显示“超时”“失败”这样的词而不是红色数字（N13、N14）；延迟旁的色点按 `LatencyGrade` 的阈值（120 ms、250 ms）着色。表头点击排序（`KeyPathComparator`），列宽可拖，可多选，`⌘A` 全选；选中节点的详情和就地编辑在右侧检查器。
 
 ### 快捷键（K3、K9）
 
@@ -240,7 +258,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 |---|---|
 | Windows、Linux | `screenshots/render.cjs` 每张截图都检查侧栏底部有且只有一个连接开关；`labels.test.ts` 检查失败原因和侧栏说明 |
 | Android | `apps/android-native/app/src/test/java/io/anixops/net/ui/EntryTest.kt`：每个模式的每个页面检查连接开关和失败提示，没节点时首页给出导入按钮 |
-| macOS | `apps/ios/UITests/NetworkCoreMac/MacEntryInvariantTests.swift`（XCUITest，CI 用演示数据运行）：两个模式的每一页检查侧栏底部有且只有一个连接开关（概览上的大开关另有标识 `home-connect-switch`），注入的失败提示在每一页都能看到 |
+| macOS | `apps/ios/UITests/NetworkCoreMac/MacEntryInvariantTests.swift`（XCUITest，CI 用演示数据运行）：两个模式的每一页检查侧栏底部有且只有一个连接开关（概览上的大开关另有标识 `home-connect-switch`），注入的失败提示在每一页都能看到（页面含代理 › 策略组和规则的三个子页）；`testSidebarListsTheObjects` 检查侧栏有订阅、策略组、我的规则、规则集、DNS 各一行 |
 | iOS | `apps/ios/UITests/NetworkCoreApp/EntryInvariantTests.swift`（XCUITest，CI 的 iOS 模拟器上用演示数据运行）：每个模式的每个标签检查连接开关（`connect-switch`）和失败提示（`app-notice`） |
 
 ## 自动检查
@@ -267,6 +285,9 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U11 文字样式 | Swift `.system(size:`、`Font.custom(`；Compose `N.sp`、`fontSize =`、`FontFamily(`；XAML 和 C# 字面量 `FontSize`、`FontFamily`；GTK CSS `font-size`、`font-family`（G10） | 平台文字样式和字阶令牌：`BrandFont.*`、`BrandType`、XAML `BrandType*Size`、等宽字体 `BrandMonoFontFamily`；令牌文件本身按路径排除 |
 | U12 图标尺寸 | XAML `FontIcon` / `SymbolIcon` 字面量的 `FontSize`、`Width`、`Height`（G9） | 取旁边文字所用字阶的 `BrandType*Size` 资源 |
 | U13 macOS 设置窗口 | macOS 应用里没有 `Settings {` 场景；`MacSettingsView.swift` 里有 `.pickerStyle(.segmented)` 或数字的 `.frame(maxWidth:)`（macos-structure X2、X6） | 设置做成独立的 `Settings {}` 窗口；多选一用 `.pickerStyle(.menu)`；窗口定宽，内容撑满，不加宽度封顶 |
+| U14 macOS 内容宽度封顶 | macOS 主窗口 Swift 里数字的 `.frame(maxWidth:)`；只有行尾带 `// empty-state` 注释、宽度不超过 520 的空状态文字块可以（macos-structure X2）。检查函数 `check_mac_width` 已有自测，`MacActivityDashboardPage.swift`、`MacMeshOverview.swift`、`MacPages.swift` 还有封顶，所以尚未接入 `run` | 表格和表单撑满窗口；空状态文字块加 `// empty-state` |
+| U15 macOS 推页 | `NetworkCoreMac` 里的 `NavigationLink`、`navigationDestination`（macos-structure X4） | 侧栏用 tag 选择，详情放右侧检查器，新建用表单 sheet |
+| U16 macOS 滑动操作 | `NetworkCoreAppHost` 里 macOS 编译器看得到的 `.swipeActions`（macos-structure X9）。检查函数 `check_mac_swipe` 已有自测，`MeshViews.swift` 还有一处，所以尚未接入 `run` | 放进 `#if os(iOS)`，Mac 用 `.contextMenu` |
 
 U9 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
@@ -276,7 +297,7 @@ U9 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按
   和 `--overlay-surface`（bg-elevated 加一层 fill-1，再加 `--highlight` 一像素亮边）；Apple 端用 `.brandSheet()`。
 - 板岩色主卡、小组件、实时活动永远是深色：文字 `Brand.line` / `lineMuted` / `lineFaint`，底 `lineFill` / `lineFill2`，线 `lineRule` / `lineRuleStrong`，
   外边 `lineEdge`，都是深色主题的令牌。
-- 侧栏和设置行的彩色图标块用 `tile*`（浅色图表色，白色图形在两种主题下都不低于 3:1），图形颜色 `onTile`。
+- 设置行的彩色图标块用 `tile*`（侧栏不用，侧栏是单色 SF Symbols）（浅色图表色，白色图形在两种主题下都不低于 3:1），图形颜色 `onTile`。
 - 相机画面上的文字用 `Brand.line`，背后衬 `mediaScrim`；二维码底色 `qrPaper`（两种主题都是白）。
 
 需要的颜色令牌里没有时，在 `apps/ios/Design/tokens.json` 里引用 AnixOps Design 已有的令牌加一个名字，再运行 `design_tokens.py` 生成；

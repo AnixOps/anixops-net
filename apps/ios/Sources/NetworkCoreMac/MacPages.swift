@@ -395,7 +395,7 @@ struct MacPlaceholderPage: View {
 
     var body: some View {
         BrandEmptyState(systemImage: systemImage, title: title, message: message)
-            .frame(maxWidth: 520)
+            .frame(maxWidth: 520) // empty-state
             .padding(.top, 80)
     }
 }
@@ -515,8 +515,8 @@ extension View {
     }
 }
 
-/// Debug mode's Exit (plan G2): whether captured traffic goes straight out or through a node, with the
-/// subscriptions, nodes and rules that proxy mode shows in the sidebar.
+/// Debug mode's Exit (plan G2): whether captured traffic goes straight out or through a node. The subscriptions,
+/// nodes and rules that proxy mode lists in the sidebar are children of 出口 there.
 struct MacExitPage: View {
     var tunnel: TunnelController
     @ObservedObject var state: MacAppState
@@ -529,26 +529,14 @@ struct MacExitPage: View {
                 Text(DebugExitPicker.footer(tunnel))
             }
             Section {
-                NavigationLink {
-                    MacProxiesPage(tunnel: tunnel, state: state)
-                        .navigationTitle("订阅与节点")
-                } label: {
-                    MacTileLabel(title: "订阅与节点", systemImage: "globe", color: MacTileColor.sky)
-                }
-                NavigationLink {
-                    MacRulesPage(tunnel: tunnel)
-                        .navigationTitle("规则")
-                } label: {
-                    MacTileLabel(title: "规则与 DNS", systemImage: "arrow.triangle.branch", color: MacTileColor.orange)
-                }
-            } footer: {
                 Text("出口为“经过节点”时才用到订阅、节点和规则；直连时它们原样保留。")
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("订阅、节点与规则")
             }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
     }
 }
 

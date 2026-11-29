@@ -2,629 +2,63 @@ import AppKit
 import NetworkCoreBridge
 import SwiftUI
 
-/// Proxies: every subscription group with its nodes, traffic, expiry and update settings, or the single saved
-/// node; delay tests, switching across groups, manual and automatic updates.
+// 代理 and 规则 of the main window (AnixOps Design `guidelines/macos-structure.md` X1-X5, X8, X9): every subscription
+// is a native table of its nodes with the selected node in the inspector, the policy groups are a table of their own,
+// and 规则 is three pages (我的规则, 规则集, DNS). Nothing here pushes a page.
+
+/// 代理: the sidebar's choice among the subscriptions and the policy groups.
 struct MacProxiesPage: View {
     var tunnel: TunnelController
     @ObservedObject var state: MacAppState
-    @Environment(\.brand) private var brand
-    @State private var testing = false
-    @State private var updatingAll = false
-    @State private var collapsed: Set<String> = []
-    @State private var renaming: SubscriptionGroup?
-    @State private var newName = ""
-    @State private var deleting: SubscriptionGroup?
-    @State private var query = ""
-    @AppStorage("proxies.sort") private var sort = NodeSort.original
-    @State private var editing: MacEditingNode?
-    @State private var checking: MacEditingNode?
-    @State private var notice: String?
-    /// A node deletion that takes the nodes connecting through it along, until the user confirms.
-    @State private var deletingNode: PendingNodeDeletion?
 
     var body: some View {
-        Group {
-            if !tunnel.subscriptions.groups.isEmpty {
-                groups
-            } else if let name = tunnel.nodeName {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        MacCard(title: "节点") {
-                            singleNodeRow(name)
-                        }
-                        Text("导入订阅链接后，每个订阅成为一个订阅组，支持测延迟、切换节点和更新。")
-                            .font(.caption)
-                            .foregroundStyle(brand.text2)
-                            .padding(.horizontal, 4)
-                    }
-                    .padding(24)
-                    .frame(maxWidth: 860)
-                    .frame(maxWidth: .infinity)
-                }
-            } else {
-                BrandEmptyState(
-                    systemImage: "globe",
-                    title: "暂无节点",
-                    message: "粘贴订阅链接，或 ss://、vless://、trojan://、vmess://、hysteria2://、tuic:// 等链接和订阅内容，或导入 WireGuard 配置。"
-                ) {
-                    Button("导入节点") {
-                        state.importing = true
-                    }
-                    .buttonStyle(.brandPrimary)
-                    .padding(.top, 6)
-                }
-                .frame(maxWidth: 520)
-                .padding(.top, 80)
-            }
-        }
-        .alert("重命名订阅组", isPresented: Binding(
-            get: { renaming != nil },
-            set: { if !$0 { renaming = nil } }
-        )) {
-            TextField("名称", text: $newName)
-            Button("取消", role: .cancel) {
-                renaming = nil
-            }
-            Button("保存") {
-                if let group = renaming {
-                    tunnel.renameSubscription(group.id, to: newName)
-                }
-                renaming = nil
-            }
-        }
-        .confirmationDialog(
-            "删除订阅组“\(deleting?.name ?? "")”？",
-            isPresented: Binding(
-                get: { deleting != nil },
-                set: { if !$0 { deleting = nil } }
-            )
-        ) {
-            Button("删除", role: .destructive) {
-                if let group = deleting {
-                    Task {
-                        await tunnel.deleteSubscription(group.id)
-                    }
-                }
-                deleting = nil
-            }
-        } message: {
-            Text("会删除这个订阅组的全部节点。正在使用它时，会切换到下一个订阅组。")
-        }
-        .confirmationDialog(
-            "删除节点“\(deletingNode?.node.displayName ?? "")”？",
-            isPresented: Binding(
-                get: { deletingNode != nil },
-                set: { if !$0 { deletingNode = nil } }
-            )
-        ) {
-            Button("一并删除 \((deletingNode?.dependents.count ?? 0) + 1) 个节点", role: .destructive) {
-                if let pending = deletingNode {
-                    Task {
-                        await tunnel.deleteNode(pending.node.id, inGroup: pending.groupID)
-                    }
-                }
-                deletingNode = nil
-            }
-        } message: {
-            Text("“\(deletingNode?.dependentNames ?? "")”经由这个节点连接，删除后无法使用，会一并删除。")
-        }
-        .sheet(item: $editing) { item in
-            NodeEditSheet(node: item.node) { edited in
-                await tunnel.updateNode(edited, inGroup: item.groupID)
-            }
-            .formSheetFrame()
-            .brandSheet()
-            .environment(\.brand, brand)
-            .tint(brand.primary)
-        }
-        .sheet(item: $checking) { item in
-            NodeCheckupSheet(node: item.node) { throughput in
-                await tunnel.checkup(item.node.id, inGroup: item.groupID, throughput: throughput)
-            }
-            .formSheetFrame()
-            .brandSheet()
-            .environment(\.brand, brand)
-            .tint(brand.primary)
-        }
-        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
-            Button("好", role: .cancel) {}
+        switch MacProxiesItem.resolve(state.proxiesItem, in: tunnel.subscriptions) {
+        case .policyGroups?:
+            MacPolicyGroupsPage(tunnel: tunnel)
+        case let .subscription(id)?:
+            // A new identity per subscription, so one's selection and search do not carry over to the next.
+            MacSubscriptionPage(tunnel: tunnel, state: state, groupID: id)
+                .id(id)
+        case nil:
+            noSubscriptions
         }
     }
 
-    private var groups: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    Button {
-                        testing = true
-                        Task {
-                            await tunnel.testLatency()
-                            testing = false
-                        }
-                    } label: {
-                        Label("测试延迟", systemImage: "speedometer")
-                    }
-                    .disabled(testing)
-                    Button {
-                        updatingAll = true
-                        Task {
-                            await tunnel.refreshAllSubscriptions()
-                            updatingAll = false
-                        }
-                    } label: {
-                        Label("更新全部订阅", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(updatingAll)
-                    Spacer()
-                }
-
-                if tunnel.subscriptions.activeID == nil, let name = tunnel.nodeName {
-                    MacCard(title: "当前节点") {
-                        singleNodeRow(name)
-                    }
-                }
-
-                ForEach(tunnel.subscriptions.groups) { group in
-                    groupCard(group)
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    if tunnel.library?.routesByRules == true {
-                        Text("按订阅规则分流，节点由策略组决定。可在“规则”页切换策略组或关闭规则。")
-                    }
-                    Text("延迟为经该节点请求 `http://www.gstatic.com/generate_204` 的耗时，5 秒无响应显示超时。")
-                }
-                .font(.caption)
-                .foregroundStyle(brand.text2)
-                .padding(.horizontal, 4)
-            }
-            .padding(24)
-            .frame(maxWidth: 860)
-            .frame(maxWidth: .infinity)
-        }
-        .searchable(text: $query, prompt: Text("筛选节点，/正则/ 匹配名称"))
-    }
-
-    private func groupCard(_ group: SubscriptionGroup) -> some View {
-        let isActive = tunnel.subscriptions.activeID == group.id
-        let routed = isActive && group.library.routesByRules
-        let isCollapsed = collapsed.contains(group.id)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        if isCollapsed {
-                            collapsed.remove(group.id)
-                        } else {
-                            collapsed.insert(group.id)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                            .font(.caption.weight(.semibold))
-                            .frame(width: 12)
-                        Text(verbatim: group.name)
-                            .font(.headline)
-                            .foregroundStyle(brand.text)
-                            .lineLimit(1)
-                        if isActive {
-                            Text("使用中")
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(brand.soft, in: Capsule())
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isCollapsed ? "展开 \(group.name)" : "收起 \(group.name)")
-                Spacer()
-                SubscriptionGroupMenu(tunnel: tunnel, group: group) {
-                    newName = group.name
-                    renaming = group
-                } delete: {
-                    deleting = group
-                }
-                .menuStyle(.button)
-                .buttonStyle(.borderless)
-                .menuIndicator(.hidden)
-                .fixedSize()
-            }
-
-            SubscriptionGroupSummary(group: group, updating: tunnel.updatingGroups.contains(group.id))
-
-            if !isCollapsed {
-                Divider()
-                VStack(spacing: 0) {
-                    nodeHeader
-                    ForEach(shownNodes(group)) { node in
-                        Button {
-                            guard !routed else {
-                                return
-                            }
-                            Task {
-                                await tunnel.selectNode(node.id, inGroup: group.id)
-                            }
-                        } label: {
-                            MacNodeRow(
-                                node: node,
-                                latency: tunnel.latencies[TunnelController.latencyKey(group: group.id, node: node.id)],
-                                selected: isActive && !routed && node.id == group.library.selectedID
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        // Not `.disabled`: nodes the rules pick stay editable from the menu.
-                        .opacity(routed ? 0.6 : 1)
-                        .contextMenu {
-                            nodeMenu(node, in: group)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
-                .strokeBorder(isActive ? brand.primary : brand.border)
-        )
-    }
-
-    /// A group's nodes in the chosen order, narrowed by the search field.
-    private func shownNodes(_ group: SubscriptionGroup) -> [NativeImportReport.Node] {
-        let sorted = sort.sorted(group.library.nodes) { node in
-            if case let .millis(value)? = tunnel.latencies[TunnelController.latencyKey(group: group.id, node: node.id)] {
-                return value
-            }
-            return nil
-        }
-        return NodeFilter(query).apply(sorted)
-    }
-
+    /// No subscription: the one pasted node, or the way to import.
     @ViewBuilder
-    private func nodeMenu(_ node: NativeImportReport.Node, in group: SubscriptionGroup) -> some View {
-        Button("编辑…") {
-            editing = MacEditingNode(groupID: group.id, node: node)
-        }
-        Button("节点体检…") {
-            checking = MacEditingNode(groupID: group.id, node: node)
-        }
-        Button("复制分享链接") {
-            do {
-                let link = try NativeNodeImporterFFI.shareLink(for: node)
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(link, forType: .string)
-                notice = String(localized: "已复制分享链接。链接含节点密码，请仅分享给可信任的人。")
-            } catch let failure as NodeShareFailure {
-                notice = failure.message
-            } catch {
-                notice = NodeShareFailure.unavailable.message
-            }
-        }
-        if let dependents = group.library.removal(of: node.id) {
-            Divider()
-            Button(dependents.isEmpty ? LocalizedStringKey("删除节点") : LocalizedStringKey("删除节点…"), role: .destructive) {
-                if dependents.isEmpty {
-                    Task {
-                        await tunnel.deleteNode(node.id, inGroup: group.id)
+    private var noSubscriptions: some View {
+        if let name = tunnel.nodeName {
+            Form {
+                Section {
+                    LabeledContent("当前节点") {
+                        Text(verbatim: name)
+                            .textSelection(.enabled)
                     }
-                } else {
-                    deletingNode = PendingNodeDeletion(groupID: group.id, node: node, dependents: dependents)
+                    LabeledContent("协议", value: ProtocolBadge.spokenName(for: tunnel.outboundKind))
+                } footer: {
+                    Text("导入订阅链接后，每个订阅成为一个订阅组，支持测延迟、切换节点和更新。")
                 }
             }
-        }
-    }
-
-    /// The node table's header, which is also its sort control: a click sorts by the column, a second click goes
-    /// back to the subscription's own order (AnixOps Design `guidelines/density.md` N16).
-    private var nodeHeader: some View {
-        HStack(spacing: MacNodeRow.spacing) {
-            Color.clear
-                .frame(width: MacNodeRow.dotWidth, height: 1)
-            sortHeader("名称", .name)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text("类型")
-                .frame(width: MacNodeRow.typeWidth, alignment: .leading)
-            sortHeader("延迟 ms", .latency)
-                .frame(width: MacNodeRow.latencyWidth, alignment: .trailing)
-        }
-        .font(.callout)
-        .foregroundStyle(brand.text2)
-        .padding(.horizontal, MacNodeRow.inset)
-        .frame(height: 24)
-    }
-
-    private func sortHeader(_ title: LocalizedStringKey, _ order: NodeSort) -> some View {
-        Button {
-            sort = sort == order ? .original : order
-        } label: {
-            HStack(spacing: 3) {
-                Text(title)
-                if sort == order {
-                    Image(systemName: "chevron.up")
-                        .font(.caption2.weight(.semibold))
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(sort == order ? Text("恢复订阅顺序") : Text("按这一列排序"))
-        .accessibilityAddTraits(sort == order ? .isSelected : [])
-    }
-
-    private func singleNodeRow(_ name: String) -> some View {
-        HStack(spacing: 12) {
-            ProtocolBadge(outboundKind: tunnel.outboundKind)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(brand.text)
-                Text(ProtocolBadge.spokenName(for: tunnel.outboundKind))
-                    .font(.caption)
-                    .foregroundStyle(brand.text2)
-            }
-            Spacer()
-            Circle()
-                .fill(Brand.amber)
-                .frame(width: 8, height: 8)
-                .accessibilityLabel("当前节点")
-        }
-    }
-}
-
-/// Rules: the proxy mode (rules, global or direct), the active subscription's policy groups (including the other
-/// subscription groups as "订阅·名称" groups), its rules and rule sets, and the DNS settings.
-struct MacRulesPage: View {
-    var tunnel: TunnelController
-    @Environment(\.brand) private var brand
-    /// Whether the running tunnel took the rules (`RoutingState`); nil while disconnected.
-    @State private var routingState: RoutingState?
-
-    var body: some View {
-        content
-            .task(id: tunnel.connection) {
-                while !Task.isCancelled, tunnel.connection == .connected {
-                    routingState = await tunnel.routingState()
-                    try? await Task.sleep(for: .seconds(5))
-                }
-                routingState = nil
-            }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if let library = tunnel.library, let routing = library.routing {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    modeCard(hasRules: true)
-                    MacCard(title: "策略组") {
-                        ForEach(routing.groups) { group in
-                            groupRow(group, library: library)
-                            if group.id != routing.groups.last?.id {
-                                Divider()
-                            }
-                        }
-                        Text("自动选择和故障转移的组由内核按延迟和可用性挑选节点。")
-                            .font(.caption)
-                            .foregroundStyle(brand.text2)
-                    }
-                    .disabled(tunnel.mode != .rule)
-                    MacCard(title: "规则与 DNS") {
-                        NavigationLink {
-                            RuleListView(rules: routing.rules)
-                        } label: {
-                            LabeledContent("全部规则", value: "\(routing.rules.count)")
-                        }
-                        Divider()
-                        NavigationLink {
-                            MacRuleSetsPage(tunnel: tunnel, rules: routing.rules, defined: routing.ruleSets,
-                                            warnings: library.routingWarnings)
-                        } label: {
-                            LabeledContent("规则集", value: "\(RuleSetCatalog.referencedNames(in: routing.rules).count)")
-                        }
-                        Divider()
-                        ruleToolsLink
-                        Divider()
-                        dnsLink
-                        if RuleSetCatalog.hasProcessRules(routing.rules) {
-                            Text("订阅含 PROCESS-NAME 规则，iOS 和 macOS 不支持，规则不生效。")
-                                .font(.caption)
-                                .foregroundStyle(brand.warning)
-                        }
-                        if RuleSetCatalog.hasRules(of: "CELLULAR-RADIO", in: routing.rules) {
-                            Text("订阅含 CELLULAR-RADIO 规则，Mac 不支持，规则不生效。")
-                                .font(.caption)
-                                .foregroundStyle(brand.warning)
-                        }
-                    }
-                    myRulesCard(hasSubscriptionRules: true)
-                }
-                .padding(24)
-                .frame(maxWidth: 860)
-                .frame(maxWidth: .infinity)
-            }
-        } else if tunnel.nodeName != nil {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    modeCard(hasRules: false)
-                    MacCard(title: "规则与 DNS") {
-                        ruleToolsLink
-                        Divider()
-                        dnsLink
-                    }
-                    myRulesCard(hasSubscriptionRules: false)
-                    Text("导入带规则和策略组的订阅后，可以按订阅规则分流和切换策略组。")
-                        .font(.caption)
-                        .foregroundStyle(brand.text2)
-                        .padding(.horizontal, 4)
-                }
-                .padding(24)
-                .frame(maxWidth: 860)
-                .frame(maxWidth: .infinity)
-            }
+            .formStyle(.grouped)
         } else {
-            MacPlaceholderPage(
-                systemImage: "arrow.triangle.branch",
-                title: "规则与分流",
-                message: "导入带规则和策略组的订阅后，可在此按订阅规则分流并切换策略组。当前全部流量走所选节点。"
-            )
-        }
-    }
-
-    /// The user's own rules as text, matched before the subscription's (or, for a plain node list, before everything else goes through the selected node).
-    private func myRulesCard(hasSubscriptionRules: Bool) -> some View {
-        MacCard(title: "我的规则") {
-            NavigationLink {
-                RuleTextEditorView(tunnel: tunnel)
-                    .frame(minWidth: 520, minHeight: 420)
-            } label: {
-                LabeledContent("编辑规则文本", value: "\(tunnel.localRules.rules.count)")
-            }
-            Text(hasSubscriptionRules
-                ? "排在订阅规则前面，从上到下匹配。连接中保存会直接换上新规则，已有连接不断开。"
-                : "规则模式下排在预设前面，从上到下匹配。连接中保存会直接换上新规则，已有连接不断开。")
-                .font(.caption)
-                .foregroundStyle(brand.text2)
-        }
-    }
-
-    private func modeCard(hasRules: Bool) -> some View {
-        MacCard(title: "代理模式") {
-            Picker("代理模式", selection: Binding(
-                get: { tunnel.mode },
-                set: { mode in
-                    Task {
-                        await tunnel.setMode(mode)
-                    }
+            BrandEmptyState(
+                systemImage: "globe",
+                title: "暂无节点",
+                message: "粘贴订阅链接，或 ss://、vless://、trojan://、vmess://、hysteria2://、tuic:// 等链接和订阅内容，或导入 WireGuard 配置。"
+            ) {
+                Button("导入节点") {
+                    state.importing = true
                 }
-            )) {
-                if hasRules {
-                    Text("规则").tag(ProxyMode.rule)
-                }
-                Text("全局").tag(ProxyMode.global)
-                Text("直连").tag(ProxyMode.direct)
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 6)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            Text(ProxyModeText.footer(tunnel.mode))
-                .font(.caption)
-                .foregroundStyle(brand.text2)
-            // Why the running tunnel does not route by every rule (`RoutingState.notice`).
-            if tunnel.connection == .connected, let text = routingState?.notice {
-                Text(text)
-                    .font(.caption)
-                    .foregroundStyle(brand.warning)
-            }
-        }
-    }
-
-    /// The rule test, hit counts and the GEOIP / IP-ASN data lists.
-    private var ruleToolsLink: some View {
-        NavigationLink {
-            MacRuleToolsPage(tunnel: tunnel)
-        } label: {
-            LabeledContent("规则测试、命中与 GeoIP 数据", value: "\(tunnel.localRules.dataSources.count)")
-        }
-    }
-
-    private var dnsLink: some View {
-        NavigationLink {
-            DnsSettingsView(tunnel: tunnel)
-        } label: {
-            LabeledContent("DNS", value: tunnel.dns.isEmpty ? String(localized: "默认") : (tunnel.dns.effectiveDefault ?? (tunnel.dns.hosts.isEmpty ? "Fake-IP" : String(localized: "Hosts"))))
-        }
-    }
-
-    @ViewBuilder
-    private func groupRow(_ group: NativeImportReport.Routing.Group, library: NodeLibrary) -> some View {
-        if group.isSelectable {
-            Picker(selection: Binding(
-                get: { library.selection(in: group) ?? "" },
-                set: { member in
-                    Task {
-                        await tunnel.selectMember(member, inGroup: group.id)
-                    }
-                }
-            )) {
-                ForEach(group.members, id: \.self) { member in
-                    Text(verbatim: name(of: member, in: library))
-                        .tag(member)
-                }
-            } label: {
-                Text(verbatim: group.id)
-            }
-            .pickerStyle(.menu)
-        } else {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: group.id)
-                        .foregroundStyle(brand.text)
-                    Text(group.typeTitle)
-                        .font(.caption)
-                        .foregroundStyle(brand.text2)
-                }
-                Spacer()
-                Text("\(group.displayMembers.count) 个成员")
-                    .font(.caption)
-                    .foregroundStyle(brand.text2)
-            }
-        }
-    }
-
-    private func name(of member: String, in library: NodeLibrary) -> String {
-        switch member {
-        case "DIRECT":
-            return String(localized: "直连")
-        case "REJECT":
-            return String(localized: "拒绝")
-        default:
-            return library.displayName(ofMember: member)
+            .frame(maxWidth: 520) // empty-state
+            .padding(.top, 80)
         }
     }
 }
 
-/// The rule sets the active subscription's rules use, with what the engine loaded.
-private struct MacRuleSetsPage: View {
-    var tunnel: TunnelController
-    let rules: [String]
-    let defined: [String: EmbeddedRuntimeConfig.RuleSet]?
-    let warnings: [String]
-    @Environment(\.brand) private var brand
-
-    var body: some View {
-        List {
-            RuleSetsSection(tunnel: tunnel, rules: rules, defined: defined, warnings: warnings)
-        }
-        .scrollContentBackground(.hidden)
-        .background(brand.bg)
-        .navigationTitle("规则集")
-    }
-}
-
-/// The rule test and hit counts while connected, then the GEOIP / IP-ASN data lists and the device names.
-private struct MacRuleToolsPage: View {
-    var tunnel: TunnelController
-    @Environment(\.brand) private var brand
-
-    var body: some View {
-        List {
-            if tunnel.connection == .connected {
-                RuleTestSection(tunnel: tunnel)
-            }
-            RuleHitsSection(tunnel: tunnel)
-            DataListsSection(tunnel: tunnel)
-            DeviceNamesSection(tunnel: tunnel)
-        }
-        .scrollContentBackground(.hidden)
-        .background(brand.bg)
-        .navigationTitle("规则工具")
-    }
-}
-
-/// The node an edit sheet is open for.
+/// The node an edit or checkup sheet is open for.
 private struct MacEditingNode: Identifiable {
     let groupID: String
     let node: NativeImportReport.Node
@@ -634,59 +68,244 @@ private struct MacEditingNode: Identifiable {
     }
 }
 
-/// One node as a row of the compact node table (AnixOps Design `guidelines/density.md`): the name takes the spare
-/// width and truncates (N9, N12), the type and the delay keep fixed columns so numbers never move sideways, the
-/// delay is right-aligned in tabular digits with its unit in the header (N10), a failed test is a word and an
-/// untested node a dash (N13, N14).
-private struct MacNodeRow: View {
-    static let spacing: CGFloat = 8
-    static let inset: CGFloat = 8
-    static let dotWidth: CGFloat = 6
-    static let typeWidth: CGFloat = 120
-    static let latencyWidth: CGFloat = 72
+/// A node deletion waiting for the user's confirmation (actions.md D2, D7): the chosen nodes, and with them the nodes
+/// that connect through them.
+private struct MacNodeDeletion {
+    let groupID: String
+    let chosen: [NativeImportReport.Node]
+    let removed: [NativeImportReport.Node]
 
+    var title: LocalizedStringKey {
+        if removed.count == 1, let node = removed.first {
+            return "删除节点“\(node.displayName)”？"
+        }
+        return "删除 \(removed.count) 个节点？"
+    }
+
+    var names: String {
+        let shown = removed.prefix(3).map(\.displayName).formatted(.list(type: .and))
+        return removed.count > 3 ? "\(shown) …" : shown
+    }
+
+    var hasDependents: Bool {
+        removed.count > chosen.count
+    }
+}
+
+/// One node as a row of the table.
+private struct MacNodeRow: Identifiable {
     let node: NativeImportReport.Node
     let latency: NodeLatency?
-    let selected: Bool
-    @Environment(\.brand) private var brand
-    @State private var hovering = false
+    let isCurrent: Bool
 
-    private var name: String {
-        node.name.isEmpty ? ImportPreview.mask(node.server) : node.name
+    var id: String { node.id }
+    var name: String { node.displayName }
+    var kind: String { ProtocolBadge.spokenName(for: node.protocol) }
+    var address: String { "\(node.server):\(node.port)" }
+
+    /// The sort key of the delay column: untested and failed nodes after the measured ones.
+    var delay: Int {
+        if case let .millis(value)? = latency {
+            return value
+        }
+        return Int.max
+    }
+}
+
+/// One subscription: its nodes as a table, the selected node in the inspector, the actions in the toolbar and the
+/// subscription's usage in the status bar.
+private struct MacSubscriptionPage: View {
+    var tunnel: TunnelController
+    @ObservedObject var state: MacAppState
+    let groupID: String
+    @Environment(\.brand) private var brand
+    @State private var selection: Set<String> = []
+    @State private var sortOrder: [KeyPathComparator<MacNodeRow>] = []
+    @State private var query = ""
+    @State private var showsInspector = true
+    @State private var inspectorFits = true
+    @State private var testing = false
+    @State private var updating = false
+    @State private var renaming = false
+    @State private var newName = ""
+    @State private var deletingGroup = false
+    @State private var deletion: MacNodeDeletion?
+    @State private var editingNode: String?
+    @State private var checking: MacEditingNode?
+    @State private var notice: String?
+
+    private var group: SubscriptionGroup? {
+        tunnel.subscriptions.group(id: groupID)
     }
 
     var body: some View {
-        HStack(spacing: Self.spacing) {
-            Circle()
-                .fill(selected ? Brand.amber : Color.clear)
-                .frame(width: Self.dotWidth, height: Self.dotWidth)
-                .accessibilityLabel("当前节点")
-                .accessibilityHidden(!selected)
-            Text(verbatim: name)
-                .font(.callout.weight(selected ? .semibold : .regular))
-                .foregroundStyle(brand.text)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(ProtocolBadge.spokenName(for: node.protocol))
-                .font(.callout)
-                .foregroundStyle(brand.text2)
-                .lineLimit(1)
-                .frame(width: Self.typeWidth, alignment: .leading)
-            delay
-                .frame(width: Self.latencyWidth, alignment: .trailing)
+        if let group {
+            page(group)
         }
-        .padding(.horizontal, Self.inset)
-        .frame(height: 28)
-        .background(
-            selected ? brand.soft : (hovering ? brand.raised : Color.clear),
-            in: RoundedRectangle(cornerRadius: 5)
-        )
-        .contentShape(Rectangle())
-        .onHover { inside in
-            hovering = inside
+    }
+
+    // MARK: Page
+
+    private func page(_ group: SubscriptionGroup) -> some View {
+        let routed = isRouted(group)
+        return table(group, routed: routed)
+            .macInspector(isPresented: $showsInspector, fits: $inspectorFits) {
+                inspector(group, routed: routed)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                statusBar(group)
+            }
+            .searchable(text: $query, prompt: Text("筛选节点，/正则/ 匹配名称"))
+            .navigationSubtitle(subtitle(group))
+            .toolbar {
+                ToolbarItemGroup {
+                    Button {
+                        testLatency()
+                    } label: {
+                        Label("测试延迟", systemImage: "speedometer")
+                    }
+                    .disabled(testing)
+                    Button {
+                        update(group)
+                    } label: {
+                        Label("更新订阅", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(updating || !group.isUpdatable)
+                    groupMenu(group)
+                    MacInspectorToggle(shown: $showsInspector, fits: inspectorFits)
+                }
+            }
+            .macDetailsCommand(shown: $showsInspector)
+            .onAppear {
+                #if DEBUG
+                // Screenshots: a node is selected, so the inspector shows it (`-AnixOpsDemo YES`).
+                if TunnelController.isDemo, selection.isEmpty, let node = group.library.nodes.dropFirst().first {
+                    selection = [node.id]
+                }
+                #endif
+            }
+            .onChange(of: selection) { _, chosen in
+                if let editing = editingNode, chosen != [editing] {
+                    editingNode = nil
+                }
+            }
+            .alert("重命名订阅组", isPresented: $renaming) {
+                TextField("名称", text: $newName)
+                Button("取消", role: .cancel) {}
+                Button("保存") {
+                    tunnel.renameSubscription(group.id, to: newName)
+                }
+            }
+            .confirmationDialog(
+                "删除订阅组“\(group.name)”？",
+                isPresented: $deletingGroup,
+                titleVisibility: .visible
+            ) {
+                Button("删除", role: .destructive) {
+                    Task {
+                        await tunnel.deleteSubscription(group.id)
+                    }
+                }
+            } message: {
+                Text("会删除这个订阅组的全部节点。正在使用它时，会切换到下一个订阅组。")
+            }
+            .confirmationDialog(
+                deletion?.title ?? "",
+                isPresented: Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button(deletion?.hasDependents == true ? LocalizedStringKey("一并删除 \(deletion?.removed.count ?? 0) 个节点") : LocalizedStringKey("删除"), role: .destructive) {
+                    if let pending = deletion {
+                        perform(pending)
+                    }
+                }
+            } message: {
+                if deletion?.hasDependents == true {
+                    Text("“\(deletion?.names ?? "")”经由这个节点连接，删除后无法使用，会一并删除。")
+                } else {
+                    Text(verbatim: deletion?.names ?? "")
+                }
+            }
+            .sheet(item: $checking) { item in
+                NodeCheckupSheet(node: item.node) { throughput in
+                    await tunnel.checkup(item.node.id, inGroup: item.groupID, throughput: throughput)
+                }
+                .formSheetFrame()
+                .brandSheet()
+                .environment(\.brand, brand)
+                .tint(brand.primary)
+            }
+            .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+                Button("好", role: .cancel) {}
+            }
+    }
+
+    // MARK: Table
+
+    private func isRouted(_ group: SubscriptionGroup) -> Bool {
+        tunnel.subscriptions.activeID == group.id && group.library.routesByRules
+    }
+
+    private func rows(_ group: SubscriptionGroup, routed: Bool) -> [MacNodeRow] {
+        let active = tunnel.subscriptions.activeID == group.id
+        let nodes = NodeFilter(query).apply(group.library.nodes)
+        return nodes.map { node in
+            MacNodeRow(
+                node: node,
+                latency: tunnel.latencies[TunnelController.latencyKey(group: group.id, node: node.id)],
+                isCurrent: active && !routed && node.id == group.library.selectedID
+            )
         }
-        .help(Text(verbatim: name))
+        .sorted(using: sortOrder)
+    }
+
+    private func table(_ group: SubscriptionGroup, routed: Bool) -> some View {
+        Table(rows(group, routed: routed), selection: $selection, sortOrder: $sortOrder) {
+            TableColumn("名称", value: \.name) { row in
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark")
+                        .font(.footnote.weight(.semibold))
+                        .frame(width: 12)
+                        .opacity(row.isCurrent ? 1 : 0)
+                        .accessibilityLabel("当前节点")
+                        .accessibilityHidden(!row.isCurrent)
+                    Text(verbatim: row.name)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .help(Text(verbatim: row.name))
+            }
+            TableColumn("类型", value: \.kind) { row in
+                Text(verbatim: row.kind)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .width(min: 70, ideal: 110)
+            TableColumn("地址", value: \.address) { row in
+                Text(verbatim: row.address)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .width(min: 100, ideal: 180)
+            TableColumn("延迟 ms", value: \.delay) { row in
+                delay(row.latency)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 70, ideal: 84, max: 120)
+        }
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .contextMenu(forSelectionType: String.self) { ids in
+            menu(for: ids, in: group, routed: routed)
+        } primaryAction: { ids in
+            if ids.count == 1, let id = ids.first, !routed {
+                setCurrent(id, in: group)
+            }
+        }
+        .onDeleteCommand {
+            requestDeletion(selection, in: group)
+        }
+        .accessibilityLabel("节点")
     }
 
     /// Green, amber or orange by the delay's grade (`LatencyGrade`: under 120 ms, under 250 ms, slower).
@@ -704,16 +323,15 @@ private struct MacNodeRow: View {
     }
 
     @ViewBuilder
-    private var delay: some View {
+    private func delay(_ latency: NodeLatency?) -> some View {
         switch latency {
         case .none:
             Text(verbatim: "—")
-                .font(.callout)
-                .foregroundStyle(brand.text2)
+                .foregroundStyle(.secondary)
                 .accessibilityLabel("未测试")
         case .measuring:
             ProgressView()
-                .controlSize(.mini)
+                .controlSize(.small)
                 .accessibilityLabel("正在测速")
         case let .millis(value):
             HStack(spacing: 5) {
@@ -722,21 +340,783 @@ private struct MacNodeRow: View {
                     .frame(width: 6, height: 6)
                     .accessibilityHidden(true)
                 Text(verbatim: "\(value)")
-                    .font(.callout.monospacedDigit())
-                    .foregroundStyle(brand.text)
+                    .monospacedDigit()
             }
         case .timeout:
             Text("超时")
-                .font(.callout)
-                .foregroundStyle(brand.text2)
+                .foregroundStyle(.secondary)
         case .failed:
             Text("失败")
-                .font(.callout)
-                .foregroundStyle(brand.text2)
+                .foregroundStyle(.secondary)
         case .unsupported:
             Text("不支持")
-                .font(.callout)
-                .foregroundStyle(brand.text2)
+                .foregroundStyle(.secondary)
         }
+    }
+
+    // MARK: Menus
+
+    /// The context menu of the rows: the same actions as the inspector and the toolbar (X9).
+    @ViewBuilder
+    private func menu(for ids: Set<String>, in group: SubscriptionGroup, routed: Bool) -> some View {
+        let nodes = group.library.nodes.filter { ids.contains($0.id) }
+        if nodes.count == 1, let node = nodes.first {
+            Button("设为当前") {
+                setCurrent(node.id, in: group)
+            }
+            .disabled(routed || group.library.selectedID == node.id && tunnel.subscriptions.activeID == group.id)
+            Button("测试延迟") {
+                testLatency()
+            }
+            .disabled(testing)
+            Divider()
+            Button("编辑…") {
+                selection = [node.id]
+                editingNode = node.id
+                showsInspector = true
+            }
+            Button("节点体检…") {
+                checking = MacEditingNode(groupID: group.id, node: node)
+            }
+            Button("复制分享链接") {
+                share(node)
+            }
+            if group.library.removal(of: node.id) != nil {
+                Divider()
+                Button("删除节点…", role: .destructive) {
+                    requestDeletion([node.id], in: group)
+                }
+            }
+        } else if nodes.count > 1 {
+            Button("测试延迟") {
+                testLatency()
+            }
+            .disabled(testing)
+            Divider()
+            Button("删除 \(nodes.count) 个节点…", role: .destructive) {
+                requestDeletion(ids, in: group)
+            }
+        } else {
+            Button("测试延迟") {
+                testLatency()
+            }
+            .disabled(testing)
+            Button("更新订阅") {
+                update(group)
+            }
+            .disabled(updating || !group.isUpdatable)
+        }
+    }
+
+    /// The overflow menu of the subscription's own actions (X5); the destructive one is last, after a separator (D1).
+    private func groupMenu(_ group: SubscriptionGroup) -> some View {
+        Menu {
+            if group.isUpdatable {
+                Picker(selection: Binding(
+                    get: { group.updateIntervalHours },
+                    set: { tunnel.setUpdateInterval(group.id, hours: $0) }
+                )) {
+                    ForEach(UpdateInterval.choices(including: group.updateIntervalHours), id: \.self) { hours in
+                        Text(UpdateInterval.label(hours)).tag(hours)
+                    }
+                } label: {
+                    Label("自动更新", systemImage: "clock.arrow.circlepath")
+                }
+                .pickerStyle(.menu)
+            }
+            Button {
+                newName = group.name
+                renaming = true
+            } label: {
+                Label("重命名", systemImage: "pencil")
+            }
+            Divider()
+            Button(role: .destructive) {
+                deletingGroup = true
+            } label: {
+                Label("删除订阅…", systemImage: "trash")
+            }
+        } label: {
+            Label("更多", systemImage: "ellipsis.circle")
+        }
+        .accessibilityLabel("订阅组操作")
+        .help(Text("订阅组操作"))
+    }
+
+    // MARK: Actions
+
+    private func setCurrent(_ id: String, in group: SubscriptionGroup) {
+        Task {
+            await tunnel.selectNode(id, inGroup: group.id)
+        }
+    }
+
+    private func testLatency() {
+        testing = true
+        Task {
+            await tunnel.testLatency()
+            testing = false
+        }
+    }
+
+    private func update(_ group: SubscriptionGroup) {
+        updating = true
+        Task {
+            _ = await tunnel.refreshSubscription(group.id)
+            updating = false
+        }
+    }
+
+    private func share(_ node: NativeImportReport.Node) {
+        do {
+            let link = try NativeNodeImporterFFI.shareLink(for: node)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(link, forType: .string)
+            notice = String(localized: "已复制分享链接。链接含节点密码，请仅分享给可信任的人。")
+        } catch let failure as NodeShareFailure {
+            notice = failure.message
+        } catch {
+            notice = NodeShareFailure.unavailable.message
+        }
+    }
+
+    /// Asks before deleting (D2): the chosen nodes that can go, with the nodes that connect through them.
+    private func requestDeletion(_ ids: Set<String>, in group: SubscriptionGroup) {
+        var library = group.library
+        var chosen: [NativeImportReport.Node] = []
+        var removed: [NativeImportReport.Node] = []
+        for node in group.library.nodes where ids.contains(node.id) {
+            guard library.node(id: node.id) != nil, let dependents = library.removal(of: node.id) else {
+                continue
+            }
+            library = library.removingWithDependents(node.id)
+            chosen.append(node)
+            removed.append(node)
+            removed.append(contentsOf: dependents)
+        }
+        guard !chosen.isEmpty else {
+            if !ids.isEmpty {
+                notice = String(localized: "这些节点无法删除：订阅的规则在用，或是最后一个节点。")
+            }
+            return
+        }
+        deletion = MacNodeDeletion(groupID: group.id, chosen: chosen, removed: removed)
+    }
+
+    private func perform(_ pending: MacNodeDeletion) {
+        selection = []
+        Task {
+            for node in pending.chosen {
+                await tunnel.deleteNode(node.id, inGroup: pending.groupID)
+            }
+        }
+    }
+
+    // MARK: Title, status bar
+
+    private func subtitle(_ group: SubscriptionGroup) -> Text {
+        if tunnel.updatingGroups.contains(group.id) {
+            return Text("\(group.library.nodes.count) 个节点 · 正在更新")
+        }
+        return Text("\(group.library.nodes.count) 个节点 · 更新于 \(AgeText.coarse(since: group.library.updatedAt))前")
+    }
+
+    private func statusBar(_ group: SubscriptionGroup) -> some View {
+        MacStatusBar {
+            Text("已选 \(selection.count) 项")
+            if let info = group.userInfo {
+                if let used = info.used {
+                    Text(verbatim: "·")
+                    if let total = info.total, total > 0 {
+                        Text("已用 \(SubscriptionGroupSummary.bytes(used)) / \(SubscriptionGroupSummary.bytes(total))")
+                    } else {
+                        Text("已用 \(SubscriptionGroupSummary.bytes(used))")
+                    }
+                }
+                if let expire = info.expire {
+                    Text(verbatim: "·")
+                    Text("到期 \(expire, format: .dateTime.year().month().day())")
+                }
+            }
+        }
+    }
+
+    // MARK: Inspector
+
+    @ViewBuilder
+    private func inspector(_ group: SubscriptionGroup, routed: Bool) -> some View {
+        let chosen = group.library.nodes.filter { selection.contains($0.id) }
+        if chosen.count == 1, let node = chosen.first {
+            MacNodeInspector(
+                node: node,
+                group: group,
+                latency: tunnel.latencies[TunnelController.latencyKey(group: group.id, node: node.id)],
+                isCurrent: tunnel.subscriptions.activeID == group.id && !routed && group.library.selectedID == node.id,
+                routed: routed,
+                testing: testing,
+                editing: Binding(
+                    get: { editingNode == node.id },
+                    set: { editingNode = $0 ? node.id : nil }
+                ),
+                setCurrent: { setCurrent(node.id, in: group) },
+                test: { testLatency() },
+                checkup: { checking = MacEditingNode(groupID: group.id, node: node) },
+                share: { share(node) },
+                delete: { requestDeletion([node.id], in: group) },
+                save: { edited in
+                    await tunnel.updateNode(edited, inGroup: group.id)
+                }
+            )
+            .id(node.id)
+        } else if chosen.count > 1 {
+            Form {
+                Section {
+                    LabeledContent("已选", value: String(localized: "\(chosen.count) 个节点"))
+                }
+                Section {
+                    Button("测试延迟") {
+                        testLatency()
+                    }
+                    .disabled(testing)
+                }
+                Section {
+                    Button("删除 \(chosen.count) 个节点…", role: .destructive) {
+                        requestDeletion(selection, in: group)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+        } else {
+            Form {
+                Section {
+                    SubscriptionGroupSummary(group: group, updating: tunnel.updatingGroups.contains(group.id))
+                } header: {
+                    Text(verbatim: group.name)
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if tunnel.library?.routesByRules == true {
+                            Text("按订阅规则分流，节点由策略组决定。可在“规则”页切换策略组或关闭规则。")
+                        }
+                        Text("延迟为经该节点请求 `http://www.gstatic.com/generate_204` 的耗时，5 秒无响应显示超时。")
+                    }
+                }
+            }
+            .formStyle(.grouped)
+        }
+    }
+}
+
+/// The selected node: its fields, the actions, and the policy groups that list it. Editing is in place.
+private struct MacNodeInspector: View {
+    let node: NativeImportReport.Node
+    let group: SubscriptionGroup
+    let latency: NodeLatency?
+    let isCurrent: Bool
+    let routed: Bool
+    let testing: Bool
+    @Binding var editing: Bool
+    let setCurrent: () -> Void
+    let test: () -> Void
+    let checkup: () -> Void
+    let share: () -> Void
+    let delete: () -> Void
+    let save: (NativeImportReport.Node) async -> Bool
+
+    private var memberships: [NativeImportReport.Routing.Group] {
+        (group.library.routing?.groups ?? []).filter { $0.members.contains(node.id) }
+    }
+
+    var body: some View {
+        Form {
+            if editing {
+                MacNodeEditor(node: node, save: save) {
+                    editing = false
+                }
+            } else {
+                Section {
+                    LabeledContent("名称") {
+                        Text(verbatim: node.displayName)
+                            .textSelection(.enabled)
+                    }
+                    LabeledContent("协议", value: ProtocolBadge.spokenName(for: node.protocol))
+                    LabeledContent("地址") {
+                        Text(verbatim: node.server)
+                            .textSelection(.enabled)
+                    }
+                    LabeledContent("端口") {
+                        Text(verbatim: String(node.port))
+                            .monospacedDigit()
+                    }
+                    LabeledContent("延迟") {
+                        latencyValue
+                    }
+                } footer: {
+                    if routed {
+                        Text("按订阅规则分流，节点由策略组决定。可在“规则”页切换策略组或关闭规则。")
+                    } else if isCurrent {
+                        Text("当前节点")
+                    }
+                }
+                if !memberships.isEmpty {
+                    Section("所属策略组") {
+                        ForEach(memberships) { member in
+                            Text(verbatim: member.id)
+                        }
+                    }
+                }
+                Section {
+                    Button(action: setCurrent) {
+                        Label("设为当前", systemImage: "checkmark.circle")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isCurrent || routed)
+                    Button(action: test) {
+                        Label("测试延迟", systemImage: "speedometer")
+                    }
+                    .disabled(testing)
+                    Button("编辑…") {
+                        editing = true
+                    }
+                    Button("节点体检…", action: checkup)
+                    Button("复制分享链接", action: share)
+                }
+                if group.library.removal(of: node.id) != nil {
+                    Section {
+                        Button("删除节点…", role: .destructive, action: delete)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .accessibilityIdentifier("node-inspector")
+    }
+
+    @ViewBuilder
+    private var latencyValue: some View {
+        switch latency {
+        case .none:
+            Text(verbatim: "—")
+                .foregroundStyle(.secondary)
+        case .measuring:
+            ProgressView()
+                .controlSize(.small)
+        case let .millis(value):
+            Text("\(value) ms")
+                .monospacedDigit()
+        case .timeout:
+            Text("超时")
+        case .failed:
+            Text("失败")
+        case .unsupported:
+            Text("不支持")
+        }
+    }
+}
+
+/// The edit fields of a node, in the inspector in place of its values: name, server and port; the credentials and the
+/// transport keep the imported values.
+private struct MacNodeEditor: View {
+    let node: NativeImportReport.Node
+    let save: (NativeImportReport.Node) async -> Bool
+    let done: () -> Void
+    @State private var name: String
+    @State private var server: String
+    @State private var port: String
+    @State private var error: String?
+    @State private var saving = false
+
+    init(node: NativeImportReport.Node, save: @escaping (NativeImportReport.Node) async -> Bool, done: @escaping () -> Void) {
+        self.node = node
+        self.save = save
+        self.done = done
+        _name = State(initialValue: node.name)
+        _server = State(initialValue: node.server)
+        _port = State(initialValue: String(node.port))
+    }
+
+    var body: some View {
+        Section {
+            TextField("名称", text: $name)
+            TextField("服务器", text: $server)
+            TextField("端口", text: $port)
+        } header: {
+            Text(verbatim: ProtocolBadge.spokenName(for: node.protocol))
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                if let error {
+                    Label(error, systemImage: "exclamationmark.circle.fill")
+                }
+                Text("密码、密钥和传输设置保持导入时的值。订阅更新后会恢复为订阅里的节点。")
+            }
+        }
+        Section {
+            Button("保存") {
+                submit()
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(saving)
+            Button("取消", action: done)
+                .keyboardShortcut(.cancelAction)
+        }
+    }
+
+    private func submit() {
+        switch NodeEdit.apply(to: node, name: name, server: server, port: port) {
+        case let .failure(failure):
+            error = failure.message
+        case let .success(edited):
+            saving = true
+            Task {
+                let saved = await save(edited)
+                saving = false
+                if saved {
+                    done()
+                } else {
+                    error = String(localized: "保存失败")
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Policy groups
+
+/// One policy group as a row of the table.
+private struct MacPolicyRow: Identifiable {
+    let group: NativeImportReport.Routing.Group
+    /// The member the group uses now, as its name; nil for a group the engine picks for.
+    let current: String?
+    let latency: NodeLatency?
+
+    var id: String { group.id }
+    var name: String { group.id }
+    var kind: String { group.isSelectable ? String(localized: "手动选择") : group.typeTitle }
+    var currentName: String { current ?? "" }
+    var delay: Int {
+        if case let .millis(value)? = latency {
+            return value
+        }
+        return Int.max
+    }
+}
+
+/// 代理 › 策略组: the active subscription's policy groups; a manual group switches its node in its row, and the
+/// inspector lists the candidates.
+private struct MacPolicyGroupsPage: View {
+    var tunnel: TunnelController
+    @Environment(\.brand) private var brand
+    @State private var selection: Set<String> = []
+    @State private var sortOrder: [KeyPathComparator<MacPolicyRow>] = []
+    @State private var showsInspector = true
+    @State private var inspectorFits = true
+    @State private var testing = false
+    /// Whether the running tunnel took the rules (`RoutingState`); nil while disconnected.
+    @State private var routingState: RoutingState?
+
+    var body: some View {
+        Group {
+            if let library = tunnel.library, let routing = library.routing {
+                page(library, routing)
+            } else {
+                MacPlaceholderPage(
+                    systemImage: "rectangle.3.group",
+                    title: "策略组",
+                    message: "导入带规则和策略组的订阅后，可在此按订阅规则分流并切换策略组。当前全部流量走所选节点。"
+                )
+            }
+        }
+        .task(id: tunnel.connection) {
+            while !Task.isCancelled, tunnel.connection == .connected {
+                routingState = await tunnel.routingState()
+                try? await Task.sleep(for: .seconds(5))
+            }
+            routingState = nil
+        }
+    }
+
+    private func name(of member: String, in library: NodeLibrary) -> String {
+        switch member {
+        case "DIRECT":
+            return String(localized: "直连")
+        case "REJECT":
+            return String(localized: "拒绝")
+        default:
+            return library.displayName(ofMember: member)
+        }
+    }
+
+    private func rows(_ library: NodeLibrary, _ routing: NativeImportReport.Routing) -> [MacPolicyRow] {
+        let activeID = tunnel.subscriptions.activeID
+        return routing.groups.map { group in
+            let member = group.isSelectable ? library.selection(in: group) : nil
+            var latency: NodeLatency?
+            if let member, let activeID, library.node(id: member) != nil {
+                latency = tunnel.latencies[TunnelController.latencyKey(group: activeID, node: member)]
+            }
+            return MacPolicyRow(group: group, current: member.map { name(of: $0, in: library) }, latency: latency)
+        }
+        .sorted(using: sortOrder)
+    }
+
+    private func picker(_ group: NativeImportReport.Routing.Group, library: NodeLibrary) -> some View {
+        Picker(selection: Binding(
+            get: { library.selection(in: group) ?? "" },
+            set: { member in
+                Task {
+                    await tunnel.selectMember(member, inGroup: group.id)
+                }
+            }
+        )) {
+            ForEach(group.members, id: \.self) { member in
+                Text(verbatim: name(of: member, in: library))
+                    .tag(member)
+            }
+        } label: {
+            Text("当前节点")
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .disabled(tunnel.mode != .rule)
+    }
+
+    private func page(_ library: NodeLibrary, _ routing: NativeImportReport.Routing) -> some View {
+        Table(rows(library, routing), selection: $selection, sortOrder: $sortOrder) {
+            TableColumn("组", value: \.name) { row in
+                Text(verbatim: row.name)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            TableColumn("类型", value: \.kind) { row in
+                Text(verbatim: row.kind)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .width(min: 80, ideal: 110)
+            TableColumn("当前节点", value: \.currentName) { row in
+                if row.group.isSelectable {
+                    picker(row.group, library: library)
+                } else {
+                    Text("\(row.group.displayMembers.count) 个成员")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .width(min: 140, ideal: 220)
+            TableColumn("延迟 ms", value: \.delay) { row in
+                Group {
+                    if case let .millis(value)? = row.latency {
+                        Text(verbatim: "\(value)")
+                            .monospacedDigit()
+                    } else {
+                        Text(verbatim: "—")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 70, ideal: 84, max: 120)
+        }
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .contextMenu(forSelectionType: String.self) { ids in
+            if ids.count == 1, let id = ids.first,
+               let group = routing.groups.first(where: { $0.id == id }), group.isSelectable {
+                Menu("切换节点") {
+                    ForEach(group.members, id: \.self) { member in
+                        Button(name(of: member, in: library)) {
+                            Task {
+                                await tunnel.selectMember(member, inGroup: group.id)
+                            }
+                        }
+                    }
+                }
+                .disabled(tunnel.mode != .rule)
+            }
+            Button("测试延迟") {
+                testLatency()
+            }
+            .disabled(testing)
+        }
+        .accessibilityLabel("策略组")
+        .macInspector(isPresented: $showsInspector, fits: $inspectorFits) {
+            inspector(library, routing)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            MacStatusBar {
+                Text("已选 \(selection.count) 项")
+                Text(verbatim: "·")
+                Text("\(routing.groups.count) 个策略组")
+            }
+        }
+        .navigationSubtitle(Text("\(routing.groups.count) 个策略组"))
+        .toolbar {
+            ToolbarItemGroup {
+                Picker("代理模式", selection: Binding(
+                    get: { tunnel.mode },
+                    set: { mode in
+                        Task {
+                            await tunnel.setMode(mode)
+                        }
+                    }
+                )) {
+                    Text("规则").tag(ProxyMode.rule)
+                    Text("全局").tag(ProxyMode.global)
+                    Text("直连").tag(ProxyMode.direct)
+                }
+                .pickerStyle(.menu)
+                Button {
+                    testLatency()
+                } label: {
+                    Label("测试延迟", systemImage: "speedometer")
+                }
+                .disabled(testing)
+                MacInspectorToggle(shown: $showsInspector, fits: inspectorFits)
+            }
+        }
+        .macDetailsCommand(shown: $showsInspector)
+        .onAppear {
+            #if DEBUG
+            // Screenshots: the first group is selected, so the inspector lists its candidates.
+            if TunnelController.isDemo, selection.isEmpty, let first = routing.groups.first {
+                selection = [first.id]
+            }
+            #endif
+        }
+    }
+
+    private func testLatency() {
+        testing = true
+        Task {
+            await tunnel.testLatency()
+            testing = false
+        }
+    }
+
+    /// The candidates of the selected group; the group's own state when none is selected.
+    @ViewBuilder
+    private func inspector(_ library: NodeLibrary, _ routing: NativeImportReport.Routing) -> some View {
+        if selection.count == 1, let id = selection.first, let group = routing.groups.first(where: { $0.id == id }) {
+            Form {
+                Section {
+                    LabeledContent("类型", value: group.isSelectable ? String(localized: "手动选择") : group.typeTitle)
+                    LabeledContent("成员", value: String(localized: "\(group.displayMembers.count) 个成员"))
+                }
+                Section("候选节点") {
+                    if group.isSelectable {
+                        Picker(selection: Binding(
+                            get: { library.selection(in: group) ?? "" },
+                            set: { member in
+                                Task {
+                                    await tunnel.selectMember(member, inGroup: group.id)
+                                }
+                            }
+                        )) {
+                            ForEach(group.members, id: \.self) { member in
+                                Text(verbatim: name(of: member, in: library))
+                                    .tag(member)
+                            }
+                        } label: {
+                            Text("候选节点")
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
+                        .disabled(tunnel.mode != .rule)
+                    } else {
+                        ForEach(group.displayMembers, id: \.self) { member in
+                            Text(verbatim: name(of: member, in: library))
+                        }
+                    }
+                } footer: {
+                    if !group.isSelectable {
+                        Text("自动选择和故障转移的组由内核按延迟和可用性挑选节点。")
+                    }
+                }
+            }
+            .formStyle(.grouped)
+        } else {
+            Form {
+                Section {
+                    Text(ProxyModeText.footer(tunnel.mode))
+                        .foregroundStyle(.secondary)
+                    // Why the running tunnel does not route by every rule (`RoutingState.notice`).
+                    if tunnel.connection == .connected, let text = routingState?.notice {
+                        Text(text)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+        }
+    }
+}
+
+// MARK: - Rules
+
+/// 规则: the sidebar's choice among 我的规则, 规则集 and DNS, each full width.
+struct MacRulesPage: View {
+    var tunnel: TunnelController
+    @ObservedObject var state: MacAppState
+
+    var body: some View {
+        switch state.rulesItem {
+        case .mine:
+            MacMyRulesPage(tunnel: tunnel)
+        case .sets:
+            MacRuleSetsPage(tunnel: tunnel)
+        case .dns:
+            DnsSettingsView(tunnel: tunnel)
+        }
+    }
+}
+
+/// 我的规则: the user's own rules as text, matched before the subscription's, with the subscription's rules under
+/// them when it has any.
+private struct MacMyRulesPage: View {
+    var tunnel: TunnelController
+
+    var body: some View {
+        Group {
+            if let routing = tunnel.library?.routing {
+                VSplitView {
+                    RuleTextEditorView(tunnel: tunnel)
+                        .frame(minHeight: 200)
+                    RuleListView(rules: routing.rules)
+                        .frame(minHeight: 160)
+                }
+            } else {
+                RuleTextEditorView(tunnel: tunnel)
+            }
+        }
+        .navigationSubtitle(Text("\(tunnel.localRules.rules.count) 条规则"))
+    }
+}
+
+/// 规则集: the rule sets the active subscription's rules use, with what the engine loaded, then the rule test, hit
+/// counts, GEOIP / IP-ASN data lists and device names.
+private struct MacRuleSetsPage: View {
+    var tunnel: TunnelController
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        Form {
+            if let library = tunnel.library, let routing = library.routing {
+                RuleSetsSection(tunnel: tunnel, rules: routing.rules, defined: routing.ruleSets, warnings: library.routingWarnings)
+                if RuleSetCatalog.hasProcessRules(routing.rules) {
+                    Section {
+                        Label("订阅含 PROCESS-NAME 规则，iOS 和 macOS 不支持，规则不生效。", systemImage: "exclamationmark.triangle")
+                    }
+                }
+                if RuleSetCatalog.hasRules(of: "CELLULAR-RADIO", in: routing.rules) {
+                    Section {
+                        Label("订阅含 CELLULAR-RADIO 规则，Mac 不支持，规则不生效。", systemImage: "exclamationmark.triangle")
+                    }
+                }
+            }
+            if tunnel.connection == .connected {
+                RuleTestSection(tunnel: tunnel)
+            }
+            RuleHitsSection(tunnel: tunnel)
+            DataListsSection(tunnel: tunnel)
+            DeviceNamesSection(tunnel: tunnel)
+        }
+        .formStyle(.grouped)
     }
 }

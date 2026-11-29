@@ -251,11 +251,57 @@ struct MacCommandPalette: View {
                 ),
                 run: {
                     state.section = section
-                    if section == .mesh {
+                    switch section {
+                    case .mesh:
                         state.meshSection = .overview
+                    case .proxies:
+                        state.proxiesItem = nil
+                    case .rules:
+                        state.rulesItem = .mine
+                    default:
+                        break
                     }
                 }
             ))
+            // 代理's subscriptions and policy groups, and 规则's pages, each found by its own name.
+            if section == .proxies {
+                for group in tunnel.subscriptions.groups {
+                    list.append(Entry(
+                        item: .init(
+                            id: "page.proxies.\(group.id)", kind: .page,
+                            title: "\(section.name(in: mode)) › \(group.name)", detail: pageWord
+                        ),
+                        run: {
+                            state.section = .proxies
+                            state.proxiesItem = .subscription(group.id)
+                        }
+                    ))
+                }
+                list.append(Entry(
+                    item: .init(
+                        id: "page.proxies.groups", kind: .page,
+                        title: "\(section.name(in: mode)) › \(String(localized: "策略组"))", detail: pageWord
+                    ),
+                    run: {
+                        state.section = .proxies
+                        state.proxiesItem = .policyGroups
+                    }
+                ))
+            }
+            if section == .rules {
+                for page in MacRulesItem.allCases {
+                    list.append(Entry(
+                        item: .init(
+                            id: "page.rules.\(page.rawValue)", kind: .page,
+                            title: "\(section.name(in: mode)) › \(page.name)", detail: pageWord
+                        ),
+                        run: {
+                            state.section = .rules
+                            state.rulesItem = page
+                        }
+                    ))
+                }
+            }
             // 组网's pages after it, each found by its own name.
             if section == .mesh {
                 for page in MacMeshSection.children() where page != .overview {

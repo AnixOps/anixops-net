@@ -1,17 +1,18 @@
 import NetworkCoreBridge
 import SwiftUI
 
-/// The main window, laid out like System Settings: a sidebar of colored glyph tiles with the connection switch at
-/// its foot, and each page as a grouped form. Import sits in the sidebar's toolbar; a page's toolbar holds only that
-/// page's own actions.
+/// The main window, laid out like Mail and Finder (macos-structure.md X1): a sidebar of plain symbols listing the
+/// objects (subscriptions, policy groups, rule pages) with the connection switch at its foot, native tables in the
+/// content and the selected object's details in an inspector. Import sits in the sidebar's toolbar; a page's toolbar
+/// holds only that page's own actions.
 struct MacRootView: View {
     var tunnel: TunnelController
     @ObservedObject var state: MacAppState
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
     @AppStorage(TermsConsent.storageKey) private var acceptedTerms = ""
     @Environment(\.colorScheme) private var colorScheme
-    /// Whether 组网's pages show under it in the sidebar.
-    @State private var meshExpanded = false
+    /// The sidebar folders that are open: 代理, 组网, 规则, and in debug mode 出口 (which holds the first two there).
+    @State private var expanded: Set<MacSection> = []
 
     var body: some View {
         let brand = BrandPalette.resolve(appearance: appearance, scheme: colorScheme)
@@ -36,7 +37,7 @@ struct MacRootView: View {
                     NavigationStack {
                         page
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                            .navigationTitle(state.section?.title(in: tunnel.appMode) ?? "AnixOps Net")
+                            .navigationTitle(windowTitle)
                     }
                     // The overview shows notices in its own place; every other page, and all of debug mode, which
                     // has no overview, shows them above the page, so a failure is told where it happened (the
@@ -51,6 +52,8 @@ struct MacRootView: View {
                         }
                     }
                 }
+                // Never smaller than the window's minimum (X10); the inspector gives way first, then the columns.
+                .frame(minWidth: 900, minHeight: 560)
                 .overlay {
                     if state.showsPalette {
                         MacCommandPalette(tunnel: tunnel, state: state)
@@ -62,7 +65,6 @@ struct MacRootView: View {
                 }
             }
         }
-        .tint(brand.primary)
         .environment(\.brand, brand)
         // Every way of starting HTTPS decryption asks here first (`TunnelController.requireDecryptionConsent()`).
         .decryptionConsentAlert(tunnel)
@@ -73,9 +75,9 @@ struct MacRootView: View {
             guard mode != nil else {
                 return
             }
-            let sections = MacSection.sections(for: mode)
+            let sections = MacSection.reachable(in: mode)
             if !sections.contains(state.section ?? .home) {
-                state.section = sections.first
+                state.section = MacSection.sections(for: mode).first
             }
         }
         .sheet(isPresented: $state.importing) {
@@ -91,36 +93,167 @@ struct MacRootView: View {
         state.section ?? MacSection.sections(for: tunnel.appMode)[0]
     }
 
-    /// A row of the sidebar: a section, or one of 组网's pages under it.
+    /// A row of the sidebar: a section, or a child of 代理, 组网 or 规则.
     private enum SidebarItem: Hashable {
         case section(MacSection)
+        case proxies(MacProxiesItem)
         case mesh(MacMeshSection)
+        case rules(MacRulesItem)
     }
 
-    /// The chosen row. 组网 shows as its page (概览 right after choosing 组网 itself), never as the parent row.
+    /// The window title (X5): the name of the object the sidebar has chosen.
+    private var windowTitle: LocalizedStringKey {
+        switch currentSection {
+        case .proxies:
+            switch MacProxiesItem.resolve(state.proxiesItem, in: tunnel.subscriptions) {
+            case let .subscription(id)?:
+                if let name = tunnel.subscriptions.group(id: id)?.name {
+                    return "\(name)"
+                }
+            case .policyGroups?:
+                return "策略组"
+            case nil:
+                break
+            }
+        case .rules:
+            return state.rulesItem.title
+        default:
+            break
+        }
+        return currentSection.title(in: tunnel.appMode)
+    }
+
+    /// The chosen row. A folder shows as the page it opens (组网 as 概览, 代理 as its first subscription, 规则 as 我的规则),
+    /// never as the parent row.
     private var sidebarSelection: Binding<SidebarItem?> {
         Binding(
             get: {
                 guard let section = state.section else {
                     return nil
                 }
-                return section == .mesh ? .mesh(state.meshSection) : .section(section)
+                switch section {
+                case .mesh:
+                    return .mesh(state.meshSection)
+                case .proxies:
+                    return MacProxiesItem.resolve(state.proxiesItem, in: tunnel.subscriptions).map { .proxies($0) }
+                        ?? .section(.proxies)
+                case .rules:
+                    return .rules(state.rulesItem)
+                default:
+                    return .section(section)
+                }
             },
             set: { item in
                 switch item {
                 case .section(let section):
                     state.section = section
-                    if section == .mesh {
+                    switch section {
+                    case .mesh:
                         state.meshSection = .overview
+                    case .proxies:
+                        state.proxiesItem = nil
+                    case .rules:
+                        state.rulesItem = .mine
+                    default:
+                        break
                     }
+                case .proxies(let child):
+                    state.section = .proxies
+                    state.proxiesItem = child
                 case .mesh(let page):
                     state.section = .mesh
                     state.meshSection = page
+                case .rules(let child):
+                    state.section = .rules
+                    state.rulesItem = child
                 case nil:
                     break
                 }
             }
         )
+    }
+
+    private func folder(_ section: MacSection) -> Binding<Bool> {
+        Binding(
+            get: { expanded.contains(section) },
+            set: { open in
+                if open {
+                    expanded.insert(section)
+                } else {
+                    expanded.remove(section)
+                }
+            }
+        )
+    }
+
+    /// 代理's children: one row per subscription, then the policy groups.
+    @ViewBuilder
+    private var proxiesChildren: some View {
+        ForEach(tunnel.subscriptions.groups) { group in
+            Label(group.name, systemImage: "link")
+                .tag(SidebarItem.proxies(.subscription(group.id)))
+                .accessibilityIdentifier("sidebar-proxies-subscription")
+        }
+        Label("策略组", systemImage: "rectangle.3.group")
+            .tag(SidebarItem.proxies(.policyGroups))
+            .accessibilityIdentifier("sidebar-proxies-groups")
+    }
+
+    @ViewBuilder
+    private var rulesChildren: some View {
+        ForEach(MacRulesItem.allCases) { item in
+            Label(item.title, systemImage: item.systemImage)
+                .tag(SidebarItem.rules(item))
+                .accessibilityIdentifier(item.sidebarIdentifier)
+        }
+    }
+
+    private func sidebarLabel(_ section: MacSection) -> some View {
+        Label(section.title(in: tunnel.appMode), systemImage: section.systemImage)
+            .tag(SidebarItem.section(section))
+    }
+
+    /// A row of the sidebar's first group: a folder with its children, or a plain row.
+    @ViewBuilder
+    private func sidebarRow(_ section: MacSection) -> some View {
+        switch section {
+        case .proxies:
+            DisclosureGroup(isExpanded: folder(.proxies)) {
+                proxiesChildren
+            } label: {
+                sidebarLabel(section)
+                    .accessibilityIdentifier("sidebar-proxies")
+            }
+        case .mesh:
+            // Like a mailbox with its folders: the pages of 组网 fold under it.
+            DisclosureGroup(isExpanded: folder(.mesh)) {
+                ForEach(MacMeshSection.children()) { page in
+                    Text(page.title)
+                        .tag(SidebarItem.mesh(page))
+                        .accessibilityIdentifier(page.sidebarIdentifier)
+                }
+            } label: {
+                sidebarLabel(section)
+                    .accessibilityIdentifier("sidebar-mesh")
+            }
+        case .rules:
+            DisclosureGroup(isExpanded: folder(.rules)) {
+                rulesChildren
+            } label: {
+                sidebarLabel(section)
+                    .accessibilityIdentifier("sidebar-rules")
+            }
+        case .exit:
+            // Debug mode keeps the proxies and the rules under 出口, where plan G2 puts them.
+            DisclosureGroup(isExpanded: folder(.exit)) {
+                proxiesChildren
+                rulesChildren
+            } label: {
+                sidebarLabel(section)
+            }
+        default:
+            sidebarLabel(section)
+        }
     }
 
     private var sidebar: some View {
@@ -130,40 +263,29 @@ struct MacRootView: View {
             let grouped = tunnel.appMode != .debug
             Section {
                 ForEach(sections.filter { !(grouped && MacSection.observed.contains($0)) }) { section in
-                    if section == .mesh {
-                        // Like a mailbox with its folders: the pages of 组网 fold under it.
-                        DisclosureGroup(isExpanded: $meshExpanded) {
-                            ForEach(MacMeshSection.children()) { page in
-                                Text(page.title)
-                                    .tag(SidebarItem.mesh(page))
-                                    .accessibilityIdentifier(page.sidebarIdentifier)
-                            }
-                        } label: {
-                            MacSidebarLabel(section: section, mode: tunnel.appMode)
-                                .tag(SidebarItem.section(section))
-                                .accessibilityIdentifier("sidebar-mesh")
-                        }
-                    } else {
-                        MacSidebarLabel(section: section, mode: tunnel.appMode)
-                            .tag(SidebarItem.section(section))
-                    }
+                    sidebarRow(section)
                 }
             }
             // 观察 (live-data.md L1): the activity and the requests, in proxy mode, under their own heading.
             if grouped {
                 Section("观察") {
                     ForEach(sections.filter { MacSection.observed.contains($0) }) { section in
-                        MacSidebarLabel(section: section, mode: tunnel.appMode)
-                            .tag(SidebarItem.section(section))
+                        sidebarLabel(section)
                     }
                 }
             }
         }
         .listStyle(.sidebar)
-        // Going to 组网 by the palette, a menu or a link opens its folder, so the chosen page is in view.
+        .accessibilityLabel("侧边栏")
+        // Going to a folder by the palette, a menu or a link opens it, so the chosen page is in view.
         .onChange(of: state.section, initial: true) { _, section in
-            if section == .mesh {
-                meshExpanded = true
+            guard let section else {
+                return
+            }
+            if section == .mesh || section == .proxies || section == .rules {
+                expanded.insert(tunnel.appMode == .debug && section != .mesh ? .exit : section)
+            } else if section == .exit {
+                expanded.insert(.exit)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -194,7 +316,7 @@ struct MacRootView: View {
         case .mesh:
             MacMeshPage(tunnel: tunnel, state: state)
         case .rules:
-            MacRulesPage(tunnel: tunnel)
+            MacRulesPage(tunnel: tunnel, state: state)
         case .extensions:
             MacExtensionsPage(tunnel: tunnel)
         case .activity:
@@ -207,20 +329,6 @@ struct MacRootView: View {
             MacRequestsPage(tunnel: tunnel, state: state)
         case .exit:
             MacExitPage(tunnel: tunnel, state: state)
-        }
-    }
-}
-
-/// A sidebar row: the section's glyph on a colored tile, as System Settings draws its panes.
-private struct MacSidebarLabel: View {
-    let section: MacSection
-    let mode: AppMode?
-
-    var body: some View {
-        Label {
-            Text(section.title(in: mode))
-        } icon: {
-            MacTile(systemImage: section.systemImage, color: section.tileColor)
         }
     }
 }
