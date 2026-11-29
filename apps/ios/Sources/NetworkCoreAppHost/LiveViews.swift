@@ -278,7 +278,7 @@ struct ThroughputChart: View {
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine()
-                AxisValueLabel(format: .dateTime.hour().minute())
+                AxisValueLabel(format: window == .minute ? .dateTime.minute().second() : .dateTime.hour().minute())
             }
         }
         // The chart slides a second at a time; with Reduce Motion it redraws.
