@@ -569,7 +569,7 @@ mod tests {
     }
 
     /// [`ADAPTER_GUID`] copies the private kernel's `tun::ADAPTER_GUID` (platform-windows, `src/tun.rs`; the kernel does
-    /// not export it), pinned in the workspace `Cargo.toml` at rev ef52978586ce43e8c5a7376f987eb435650d9019 (v0.3.1-rc.1). The kernel's
+    /// not export it), pinned in the workspace `Cargo.toml` at rev 7a119716b686c61cc12629d2496d6b0203e6712b (v0.3.1-rc.2). The kernel's
     /// value is `GUID { data1: 0x4e3c_5b8a, data2: 0x7d21, data3: 0x4f0b, data4: [0x9a, 0x6e, 0x1c, 0x2d, 0x3e, 0x4f,
     /// 0x5a, 0x6b] }`: whoever bumps that pin re-checks it against the new `tun.rs`, and this test fails when the copy
     /// here drifts from the literal below.
