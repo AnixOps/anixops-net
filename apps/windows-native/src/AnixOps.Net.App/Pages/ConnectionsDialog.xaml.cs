@@ -57,6 +57,7 @@ public sealed class ConnectionLine : INotifyPropertyChanged
 /// </summary>
 public sealed partial class ConnectionsDialog : ContentDialog
 {
+    private readonly DialogLife life;
     private readonly Strings strings;
     private readonly Action<string> search;
     private readonly Action<ulong> close;
@@ -73,6 +74,7 @@ public sealed partial class ConnectionsDialog : ContentDialog
         this.close = close;
         this.closeAll = closeAll;
         InitializeComponent();
+        life = new DialogLife(this);
         Title = strings["overview.connections"];
         CloseButtonText = strings["action.close"];
         DefaultButton = ContentDialogButton.None;
@@ -146,4 +148,7 @@ public sealed partial class ConnectionsDialog : ContentDialog
     }
 
     private void OnCloseAll(object sender, RoutedEventArgs e) => closeAll();
+
+    /// <summary>Closes the dialog if it is open: what it lists belongs to a core that is gone, or a page that is.</summary>
+    public void Close() => life.Hide();
 }

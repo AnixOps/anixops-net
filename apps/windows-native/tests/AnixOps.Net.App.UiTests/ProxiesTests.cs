@@ -356,6 +356,40 @@ public sealed class ProxiesTests
         ((InvokePattern)invoke).Invoke();
     }
 
+    // Leaving the page with the dialog open, and closing the window with it open, used to end the process with an
+    // access violation in ContentDialog.Hide() (issue 389): the dialog goes with the page, and the app stays up.
+    [Fact]
+    public void SubscriptionsDialogClosesWhenThePageIsLeftAndTheWindowClosesCleanly()
+    {
+        if (!ServiceProcess.Available())
+        {
+            return;
+        }
+        var strings = Strings.For(Strings.English);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", Strings.English, "--theme", "light", "--page", Sections.Proxies, "--pipe", service.PipeName);
+        app.WaitForName(Notice, strings["proxies.empty"]);
+        WaitForEnabled(app, OpenSubscriptions);
+
+        // Leaving the page: the dialog is closed with it, and the window answers.
+        Press(app, OpenSubscriptions);
+        Assert.Equal(strings["proxies.subscriptions"], app.Find(SubscriptionList).Current.Name);
+        app.Select(Sections.All.First(section => section.Id == Sections.Overview).AutomationId);
+        Wait(() => Present(app, SubscriptionList) is null, () => "the subscriptions dialog stayed open after the page was left");
+        Assert.False(app.HasExited, "the app ended when the proxies page was left with the dialog open");
+        Assert.Equal(strings["nav.overview"], app.Find(Sections.All.First(section => section.Id == Sections.Overview).AutomationId).Current.Name);
+
+        // Back on the page the dialog opens again; closing the window with it open ends the app without a crash.
+        app.Select(Sections.All.First(section => section.Id == Sections.Proxies).AutomationId);
+        app.WaitForName(Notice, strings["proxies.empty"]);
+        WaitForEnabled(app, OpenSubscriptions);
+        Press(app, OpenSubscriptions);
+        Assert.Equal(strings["proxies.subscriptions"], app.Find(SubscriptionList).Current.Name);
+        app.CloseWindow();
+        Assert.Equal(0, app.WaitForExit(TimeSpan.FromSeconds(30)));
+    }
+
     [Theory]
     [InlineData(Strings.Chinese, "light")]
     [InlineData(Strings.English, "dark")]
