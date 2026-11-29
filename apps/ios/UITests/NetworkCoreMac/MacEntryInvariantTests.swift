@@ -15,7 +15,8 @@ final class MacEntryInvariantTests: XCTestCase {
     /// A page is a section, or a section and the child of its sidebar folder (`-AnixOpsSubpage`): 代理 › 策略组 and the
     /// three pages of 规则 (macos-structure.md X1).
     private static let proxyPages = [
-        "home", "proxies", "proxies:groups", "rules:mine", "rules:sets", "rules:dns", "extensions", "activity", "requests",
+        "home", "proxies", "proxies:groups", "rules:mine", "rules:sets", "rules:dns", "extensions:plugin", "extensions:mappings",
+        "extensions:decryption", "activity", "requests",
     ]
     private static let debugPages = ["activity", "extensions", "exit"]
     private static let notice = "UI test notice"
@@ -56,6 +57,13 @@ final class MacEntryInvariantTests: XCTestCase {
             assertOne(identifier, in: rules, on: "proxy rules")
         }
         rules.terminate()
+        let extensions = try launch(mode: "proxy", page: "extensions:plugin")
+        for identifier in [
+            "sidebar-extensions", "sidebar-extensions-plugins", "sidebar-extensions-mappings", "sidebar-extensions-decryption",
+        ] {
+            assertOne(identifier, in: extensions, on: "proxy extensions")
+        }
+        extensions.terminate()
     }
 
     private func launch(mode: String, page: String, notice: String? = nil) throws -> XCUIApplication {
