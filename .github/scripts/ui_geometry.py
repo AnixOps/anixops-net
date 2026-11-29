@@ -31,10 +31,11 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
   G6  row centring    the vertical centre of a row's text block is not the row's vertical centre (equal space
                       above and below), or rows of one section with the same kind of children (same role
                       sequence) have different heights
-  G7  section padding the first row's text block starts at another distance from the section's top than a
-                      row's text block from its own row's top (median over the section's rows), the last row's
-                      text block ends at another distance from the section's bottom than a row's from its
-                      own row's bottom; or the leading and trailing insets of the rows' content differ
+  G7  section padding the section adds padding of its own above the first row or below the last row: the
+                      first row's text block starts at another distance from the section's top than from its
+                      own row's top, or the last row's text block ends at another distance from the section's
+                      bottom than from its own row's bottom; or the leading and trailing insets of the rows'
+                      content differ
   G8  key-value row   a row with exactly one text on the left and one on the right, on the same line (a title
                       with a sentence under it is not a pair): different font size or a
                       different baseline
@@ -667,15 +668,16 @@ class Checker:
             if not rows:
                 continue
             self.checked["G7"] += 1
-            tops = [b[0] - r.y0 for r, b in rows]
-            bottoms = [r.y1 - b[1] for r, b in rows]
-            first = rows[0][1][0] - section.y0
-            last = section.y1 - rows[-1][1][1]
-            for label, got, usual in (("top", first, statistics.median(tops)),
-                                      ("bottom", last, statistics.median(bottoms))):
-                if abs(got - usual) > self.tol + EPS:
-                    self.fail("G7", section, abs(got - usual), self.tol,
-                              f"{label} padding {got:.1f}px, rows have {usual:.1f}px")
+            # The section adds nothing of its own: the distance from its edge to the text block is the row's own.
+            first_row, first_block = rows[0]
+            last_row, last_block = rows[-1]
+            for label, got, own in (
+                ("top", first_block[0] - section.y0, first_block[0] - first_row.y0),
+                ("bottom", section.y1 - last_block[1], last_row.y1 - last_block[1]),
+            ):
+                if abs(got - own) > self.tol + EPS:
+                    self.fail("G7", section, abs(got - own), self.tol,
+                              f"{label} padding {got:.1f}px, its row has {own:.1f}px")
             leading = None
             trailing_edge = None
             for row, _ in rows:
@@ -818,7 +820,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     """Draws a page with one section of three rows and writes its picture and layout (scale 2, 800 x 600 px).
 
     Every option breaks one thing: margin (px between the picture's edge and the section), radius (corner, px),
-    heights (row heights), ink_dy (offset of the text from a centred position, per row), top_pad, gap_x
+    heights (row heights), ink_dy (offset of the text from a centred position, per row), top_pad, bottom_pad (section padding below the last row), gap_x
     (start of each separator), separator_nodes (False: the separators are only in the pixels), font_right,
     lines (the key's line count, per row), base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
     (in the first row), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
@@ -830,6 +832,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     heights = options.get("heights", [88, 88, 88])
     ink_dy = options.get("ink_dy", [0, 0, 0])
     top_pad = options.get("top_pad", 0)
+    bottom_pad = options.get("bottom_pad", 0)
     sep_x = options.get("sep_x", [80, 80])
     ink_x = options.get("ink_x", 80)
     text_h = 28
@@ -838,7 +841,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     image = Image.new("RGB", (width, height), page_bg)
     draw = ImageDraw.Draw(image)
     section_y = 100
-    section_h = top_pad + sum(heights)
+    section_h = top_pad + sum(heights) + bottom_pad
     section = (margin, section_y, width - margin, section_y + section_h)
     if radius:
         draw.rounded_rectangle((section[0], section[1], section[2] - 1, section[3] - 1), radius=radius, fill=card)
@@ -953,6 +956,9 @@ def self_test() -> int:
     expect("G6 a row with another line count is another kind", rules(heights=[88, 120, 88], lines=[1, 2, 1]), set())
     # G7
     expect("G7 section padded at the top", rules(top_pad=20), {"G7"})
+    expect("G7 mixed row heights, section flush", rules(heights=[88, 120, 88], lines=[1, 2, 1]), set())
+    expect("G7 mixed row heights, padded at the bottom", rules(heights=[88, 120, 88], lines=[1, 2, 1], bottom_pad=20), {"G7"})
+    expect("G7 mixed row heights, padded at the top", rules(heights=[88, 120, 88], lines=[1, 2, 1], top_pad=20), {"G7"})
     expect("G7 content pushed right", rules(ink_x=140), {"G7"})
     # G8
     expect("G8 value in another size", rules(font_right=36.0), {"G8"})
