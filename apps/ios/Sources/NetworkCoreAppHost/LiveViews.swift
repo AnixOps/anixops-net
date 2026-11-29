@@ -68,6 +68,30 @@ extension BrandPalette {
     }
 }
 
+// MARK: - Clock
+
+/// The "now" the live pages measure elapsed time against. The demo's screenshots are compared pixel by pixel, so
+/// in a demo build it is the demo's fixed clock (`TunnelController.demoClock`); everywhere else it is the wall clock.
+@MainActor
+enum LiveClock {
+    static var now: Date {
+        #if DEBUG
+        TunnelController.isDemo ? TunnelController.demoClock : Date()
+        #else
+        Date()
+        #endif
+    }
+
+    /// `date`, a tick of a `TimelineView`, or the demo's fixed clock.
+    static func at(_ date: Date) -> Date {
+        #if DEBUG
+        TunnelController.isDemo ? TunnelController.demoClock : date
+        #else
+        date
+        #endif
+    }
+}
+
 // MARK: - Words
 
 /// The words of live data, looked up in the catalogue.
@@ -281,7 +305,7 @@ struct ThroughputChart: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let end = samples.last?.date ?? Date()
+        let end = samples.last?.date ?? LiveClock.now
         let start = end.addingTimeInterval(-window.seconds)
         Chart {
             uploadMarks
@@ -430,7 +454,7 @@ struct ThroughputPanel: View {
                 window: window,
                 uploadPeak: peak.upload,
                 downloadPeak: peak.download,
-                markers: ThroughputHistory.markers(events, window: window, now: samples.last?.date ?? Date()),
+                markers: ThroughputHistory.markers(events, window: window, now: samples.last?.date ?? LiveClock.now),
                 height: compact ? 130 : 170
             )
         }

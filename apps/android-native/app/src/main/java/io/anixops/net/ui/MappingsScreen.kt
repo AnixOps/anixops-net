@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,7 +121,7 @@ fun RedirectsSection(
 
 @Composable
 private fun EmptyRows(title: String, body: String) {
-    Column(modifier = Modifier.padding(BrandSpacing.md), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
+    Column(modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = LocalBrandPalette.current.text2)
     }
@@ -138,6 +139,7 @@ private fun ToggleLine(
 ) {
     Row(
         modifier = Modifier
+            .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
             .padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.sm, bottom = BrandSpacing.sm),
