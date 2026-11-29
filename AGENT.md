@@ -15,3 +15,12 @@ AI 编码助手与贡献者在本仓库工作时必须遵守：
 - 清理冗余代码前核对原生客户端、共享后端、数据迁移和发布流程的调用关系，删除已无调用方及兼容用途的实现。
 - 所有平台的界面改动都必须遵守 AnixOps Design 的操作与层级规范（`guidelines/actions.md`），客户端的组件对照和自查清单见
   [`docs/ui-ux.md`](docs/ui-ux.md)。界面 PR 的描述里写明自查结果；要破例先改规范。
+
+## 合并队列
+
+- PR 只跑快速检查（除 macOS runner 以外的任务）；macOS / iOS 任务在合并队列（`merge_group`）里跑，通过后才进入 main。
+  main 上的 push 运行发现同一 commit 已被合并队列完整验证时不再重复构建；发布闸门接受该 `merge_group` 运行。
+- 线程在 PR 其余检查全绿后用自动合并（auto-merge）把 PR 送进队列，不再直接合并。
+- 需要提前看 Apple 结果时，给 PR 加 `ci:apple` 标签，macOS / iOS 任务会在 PR 上运行。
+- 队列失败的 PR 会被移出队列，修好后重新入队。
+- 合并队列规则未启用（或读取失败）时，PR 照旧在本地运行全部任务，不会跳过 macOS。

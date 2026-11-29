@@ -4,6 +4,19 @@
 [AnixOps/networkcore_anixops](https://github.com/AnixOps/networkcore_anixops) 迁出前的历史人工验收记录仍在内核仓库的
 `docs/manual-intervention.md`。
 
+## 合并队列（macOS 任务只在队列里跑）
+
+PR 只跑快速检查，macOS / iOS 任务在 GitHub 合并队列里跑，通过后才进入 main（ci.yml、AGENT.md「合并队列」）。需要仓库管理员一次性设置：
+
+- 仓库 Settings > General > Pull Requests：勾选 "Allow auto-merge"。
+- 创建标签 `ci:apple`（给 PR 加上后，macOS / iOS 任务在 PR 上提前运行）。
+- `main` 的 ruleset：
+  - 添加 "Require status checks to pass"，检查项 `CI summary`（来源 GitHub Actions）。
+  - 添加 "Require merge queue"：Merge method = Squash；Build concurrency = 3；Min group size = 1；Max group size = 5；Wait time to meet minimum group size = 5 minutes；Status check timeout = 120 minutes；勾选 "Only merge non-failing pull requests"。
+- 在启用队列规则之前，PR 仍照旧运行 macOS 任务（检测不到队列规则时不跳过），所以可先合并本改动再设置。
+- `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
+- 队列运行产生的 main 提交没有 push 构建缓存：cargo / gradle 缓存只在 main 的 push 运行里保存（`save-if`），队列接管后这些缓存不再刷新，必要时手动触发一次 CI（workflow_dispatch）。
+
 ## 仓库迁移后的设置（2026-10-26）
 
 客户端于 2026-10-26 从内核仓库迁入本仓库。迁移后需要维护者在本仓库完成：
