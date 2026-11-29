@@ -63,7 +63,7 @@ fun MeshRegionScreen(
     BackTo(onBack)
     Page(stringResource(R.string.mesh_region), modifier, onBack = onBack) {
         Section(null) {
-            val name = panel.name ?: page.head.regionName(panel.code).orEmpty()
+            val name = regionLabel(panel.name?.takeIf { it.isNotEmpty() } ?: page.head.regionName(panel.code))
             val border = panel.basis?.border
             InfoRow(
                 stringResource(R.string.mesh_region),
@@ -71,7 +71,7 @@ fun MeshRegionScreen(
             )
         }
         if (pending && request != null) {
-            Note(stringResource(R.string.mesh_region_pending_text, request.regionName.ifEmpty { request.region }))
+            Note(stringResource(R.string.mesh_region_pending_text, regionLabel(request.regionName.ifEmpty { request.region })))
         }
         if (rejected && request != null) {
             Note(stringResource(R.string.mesh_region_rejected))
@@ -79,7 +79,7 @@ fun MeshRegionScreen(
         }
         val suggestion = panel.suggestion
         if (suggestion != null && !pending) {
-            Note(stringResource(R.string.mesh_region_suggestion, suggestion.regionName.ifEmpty { suggestion.region }))
+            Note(stringResource(R.string.mesh_region_suggestion, regionLabel(suggestion.regionName.ifEmpty { suggestion.region })))
         }
         if (!pending && !formOpen) {
             Button(
@@ -104,7 +104,7 @@ fun MeshRegionScreen(
                         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
                     ) {
                         RadioButton(selected = option.code == target, onClick = null)
-                        Text(option.name.ifEmpty { option.code }, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text(regionLabel(option.name.ifEmpty { option.code }), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         option.latencyMs?.let {
                             Text(stringResource(R.string.mesh_latency_ms, it.toString()), style = MaterialTheme.typography.bodySmall, color = palette.text2)
                         }

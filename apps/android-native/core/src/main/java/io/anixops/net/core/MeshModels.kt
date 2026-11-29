@@ -170,7 +170,7 @@ data class MeshSubnetRow(
 )
 
 @Serializable
-data class MeshHostGroup(val gateway: MeshNamed? = null, val backup: MeshNamed? = null)
+data class MeshHostGroup(val gateway: MeshNamed? = null, val hasBackup: Boolean = false)
 
 @Serializable
 data class MeshSubnetVm(val name: String = "", val domain: String? = null, val address: String? = null)
@@ -289,7 +289,7 @@ data class MeshStatusHead(
     @SerialName("self") val own: MeshSelf? = null,
     val regions: List<MeshRegion> = emptyList(),
 ) {
-    fun regionName(code: String?): String? = code?.let { wanted -> regions.firstOrNull { it.code == wanted }?.name ?: wanted }
+    fun regionName(code: String?): String? = code?.let { wanted -> regions.firstOrNull { it.code == wanted }?.name?.takeIf { it.isNotEmpty() } ?: wanted }
 }
 
 @Serializable

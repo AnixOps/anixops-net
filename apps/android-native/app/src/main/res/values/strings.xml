@@ -980,6 +980,11 @@
     <string name="mesh_failure_unsupported">The current engine does not support this operation.</string>
     <string name="mesh_failure_invalid">Operation not completed: invalid argument.</string>
     <string name="mesh_failure_not_found">Operation not completed: the network does not exist.</string>
+    <string name="mesh_failure_withdraw_not_found">Operation not completed: no request to withdraw.</string>
+    <string name="mesh_region_cn">Mainland China</string>
+    <string name="mesh_region_ap">Asia Pacific</string>
+    <string name="mesh_region_eu">Europe</string>
+    <string name="mesh_region_na">North America</string>
     <string name="mesh_failure_not_allowed">Operation not completed: the network does not allow it.</string>
     <string name="mesh_failure_instance_changed">Cannot join: this device\'s instance ID changed. Join again.</string>
     <string name="mesh_failure_engine_unavailable">Operation not completed: the mesh engine is not running.</string>
@@ -1014,7 +1019,7 @@
     <string name="mesh_kind_host_group">Host group</string>
     <string name="mesh_kind_summary">Summary</string>
     <string name="mesh_host_group_advertised">Group range advertised by gateway %1$s</string>
-    <string name="mesh_backup_gateway">Backup gateway %1$s</string>
+    <string name="mesh_backup_gateway">Backup gateway configured</string>
     <string name="mesh_bridged_via">Bridged via %1$s</string>
     <string name="mesh_summary_reachable">Reachable</string>
     <string name="mesh_summary_detoured">Detoured</string>

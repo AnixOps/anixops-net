@@ -945,6 +945,11 @@
     <string name="mesh_failure_unsupported">当前内核不支持此操作。</string>
     <string name="mesh_failure_invalid">操作未完成：参数无效。</string>
     <string name="mesh_failure_not_found">操作未完成：网络不存在。</string>
+    <string name="mesh_failure_withdraw_not_found">操作未完成：没有可撤回的申请。</string>
+    <string name="mesh_region_cn">中国大陆</string>
+    <string name="mesh_region_ap">亚太</string>
+    <string name="mesh_region_eu">欧洲</string>
+    <string name="mesh_region_na">北美</string>
     <string name="mesh_failure_not_allowed">操作未完成：网络不允许此操作。</string>
     <string name="mesh_failure_instance_changed">无法加入：本机实例标识已变更，请重新加入。</string>
     <string name="mesh_failure_engine_unavailable">操作未完成：组网引擎未运行。</string>
@@ -979,7 +984,7 @@
     <string name="mesh_kind_host_group">宿主组</string>
     <string name="mesh_kind_summary">汇总</string>
     <string name="mesh_host_group_advertised">网关 %1$s 通告的组地址段</string>
-    <string name="mesh_backup_gateway">备用网关 %1$s</string>
+    <string name="mesh_backup_gateway">已配置备用网关</string>
     <string name="mesh_bridged_via">经 %1$s 桥接</string>
     <string name="mesh_summary_reachable">可达</string>
     <string name="mesh_summary_detoured">已绕行</string>

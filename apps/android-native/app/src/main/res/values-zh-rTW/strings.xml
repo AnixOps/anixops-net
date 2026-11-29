@@ -941,6 +941,11 @@
     <string name="mesh_failure_unsupported">目前核心不支援此操作。</string>
     <string name="mesh_failure_invalid">操作未完成：參數無效。</string>
     <string name="mesh_failure_not_found">操作未完成：網路不存在。</string>
+    <string name="mesh_failure_withdraw_not_found">操作未完成：沒有可撤回的申請。</string>
+    <string name="mesh_region_cn">中國大陸</string>
+    <string name="mesh_region_ap">亞太</string>
+    <string name="mesh_region_eu">歐洲</string>
+    <string name="mesh_region_na">北美</string>
     <string name="mesh_failure_not_allowed">操作未完成：網路不允許此操作。</string>
     <string name="mesh_failure_instance_changed">無法加入：本機實例識別碼已變更，請重新加入。</string>
     <string name="mesh_failure_engine_unavailable">操作未完成：組網引擎未執行。</string>
@@ -975,7 +980,7 @@
     <string name="mesh_kind_host_group">宿主組</string>
     <string name="mesh_kind_summary">彙總</string>
     <string name="mesh_host_group_advertised">閘道 %1$s 通告的組位址段</string>
-    <string name="mesh_backup_gateway">備用閘道 %1$s</string>
+    <string name="mesh_backup_gateway">已設定備用閘道</string>
     <string name="mesh_bridged_via">經 %1$s 橋接</string>
     <string name="mesh_summary_reachable">可達</string>
     <string name="mesh_summary_detoured">已繞行</string>

@@ -136,7 +136,9 @@ class MeshViewModel(private val core: Core) : ViewModel() {
 
     fun withdrawRegionRequest() {
         val network = networkId() ?: return
-        perform { core.withdrawMeshRegionRequest(network) }
+        perform {
+            core.withdrawMeshRegionRequest(network)?.let { if (it.code == "not_found") it.copy(code = WITHDRAW_NOT_FOUND) else it }
+        }
     }
 
     fun setGroupBy(value: String) = reread { it.copy(groupBy = value) }

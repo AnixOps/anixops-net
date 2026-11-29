@@ -5,9 +5,7 @@ import io.anixops.net.core.MeshContains
 import io.anixops.net.core.MeshCustomPath
 import io.anixops.net.core.MeshEntry
 import io.anixops.net.core.MeshGroup
-import io.anixops.net.core.MeshGroupLink
 import io.anixops.net.core.MeshHostGroup
-import io.anixops.net.core.MeshLink
 import io.anixops.net.core.MeshMemberRow
 import io.anixops.net.core.MeshMembers
 import io.anixops.net.core.MeshNamed
@@ -39,7 +37,7 @@ internal object MeshFixtures {
     private val status = Json.parseToJsonElement(
         """{"statusVersion":1,"available":true,"members":[""" +
             """{"id":"m-1","name":"fra-border"},{"id":"m-2","name":"ams-gw"},""" +
-            """{"id":"m-3","name":"lon-host"},{"id":"m-4","name":"tyo-border"}]}""",
+            """{"id":"m-3","name":"lon-host"}]}""",
     )
 
     private val head = MeshStatusHead(
@@ -52,7 +50,7 @@ internal object MeshFixtures {
             region = "eu",
             regionBasis = MeshRegionBasis(border = "fra-border", latencyMs = 12),
         ),
-        regions = listOf(MeshRegion("eu", "欧洲", local = true), MeshRegion("ap", "亚太"), MeshRegion("cn", "中国")),
+        regions = listOf(MeshRegion("eu", "", local = true), MeshRegion("ap", ""), MeshRegion("cn", "")),
     )
 
     private val summaryRange = MeshSubnetRow(
@@ -60,18 +58,18 @@ internal object MeshFixtures {
         display = "10.151.0.0/16",
         kind = "summary",
         region = "ap",
-        regionName = "亚太",
+        regionName = "ap",
         advertiser = "fra-border",
         advertisers = listOf(MeshAdvertiser("m-1", "fra-border", inUse = true)),
         path = listOf("fra-border"),
-        latencyMs = 214,
+        latencyMs = 231,
         tone = "medium",
     )
 
     private val members = MeshMembers(
         groupBy = "region",
-        total = 6,
-        matched = 6,
+        total = 5,
+        matched = 5,
         groups = listOf(
             MeshGroup(
                 key = "eu",
@@ -149,32 +147,13 @@ internal object MeshFixtures {
             ),
             MeshGroup(
                 key = "ap",
-                count = 1,
-                matched = 1,
-                link = MeshGroupLink(latencyMs = 214),
+                count = 0,
+                matched = 0,
+                open = false,
                 summary = MeshRegionSummary(
                     state = "ok",
-                    exitBorder = MeshNamed("m-1", "fra-border"),
-                    latencyMs = 214,
-                    loss = 0.012,
+                    latencyMs = 231,
                     subnets = listOf(summaryRange),
-                ),
-                rows = listOf(
-                    MeshMemberRow(
-                        id = "m-4",
-                        name = "tyo-border",
-                        role = "border",
-                        region = "ap",
-                        address = "10.144.146.1",
-                        domain = "tyo-border.ap.mesh.internal",
-                        regionDomain = "ap.mesh.internal",
-                        connection = "cross_region",
-                        hops = 1,
-                        transport = "udp",
-                        latencyMs = 228,
-                        tone = "medium",
-                        contains = MeshContains("subnets", 1),
-                    ),
                 ),
             ),
             MeshGroup(
@@ -182,7 +161,7 @@ internal object MeshFixtures {
                 count = 0,
                 matched = 0,
                 open = false,
-                summary = MeshRegionSummary(state = "down", exitBorder = MeshNamed("m-1", "fra-border")),
+                summary = MeshRegionSummary(state = "down"),
             ),
         ),
     )
@@ -194,10 +173,10 @@ internal object MeshFixtures {
                 display = "10.127.3.0/24",
                 kind = "host_group",
                 region = "eu",
-                regionName = "欧洲",
+                regionName = "eu",
                 advertiser = "lon-host",
                 advertisers = listOf(MeshAdvertiser("m-3", "lon-host", inUse = true)),
-                hostGroup = MeshHostGroup(gateway = MeshNamed("m-3", "lon-host"), backup = MeshNamed("m-2", "ams-gw")),
+                hostGroup = MeshHostGroup(gateway = MeshNamed("m-3", "lon-host"), hasBackup = true),
                 vms = listOf(
                     MeshSubnetVm("build-1", "build-1.eu.mesh.internal", "10.127.3.11"),
                     MeshSubnetVm("db-1", "db-1.eu.mesh.internal", "10.127.3.12"),
@@ -212,7 +191,7 @@ internal object MeshFixtures {
                 kind = "external",
                 label = "nas",
                 region = "eu",
-                regionName = "欧洲",
+                regionName = "eu",
                 advertiser = "pve-home",
                 advertisers = listOf(MeshAdvertiser("m-5", "pve-home", inUse = true)),
                 bridge = MeshNamed("m-5", "pve-home"),
@@ -224,60 +203,39 @@ internal object MeshFixtures {
             MeshSubnetRow(
                 cidr = "192.168.20.0/24",
                 region = "eu",
-                regionName = "欧洲",
+                regionName = "eu",
                 advertiser = "ams-gw",
                 advertisers = listOf(MeshAdvertiser("m-2", "ams-gw", inUse = true)),
                 path = listOf("fra-border", "ams-gw"),
                 latencyMs = 26,
                 tone = "fast",
             ),
-            MeshSubnetRow(
-                cidr = "192.168.30.0/24",
-                region = "ap",
-                regionName = "亚太",
-                advertiser = "tyo-border",
-                advertisers = listOf(MeshAdvertiser("m-4", "tyo-border", inUse = true)),
-                path = listOf("fra-border", "tyo-border"),
-                latencyMs = 231,
-                tone = "medium",
-            ),
         ),
     )
 
     private val paths = MeshPaths(
         policy = "latency",
-        links = listOf(
-            MeshLink(
-                from = "eu",
-                fromName = "欧洲",
-                to = "ap",
-                toName = "亚太",
-                borders = listOf("fra-border", "tyo-border"),
-                latencyMs = 214,
-                tone = "medium",
-                loss = 0.0,
-            ),
-        ),
+        links = null,
         custom = listOf(
             MeshCustomPath(
                 id = "p-1",
                 targetKind = "subnet",
-                target = "192.168.30.0/24",
-                targetLabel = "192.168.30.0/24",
-                advertiser = "tyo-border",
+                target = "192.168.20.0/24",
+                targetLabel = "192.168.20.0/24",
+                advertiser = "ams-gw",
                 via = listOf("fra-border"),
             ),
         ),
     )
 
-    private val targets = listOf(MeshRegionTarget("ap", "亚太", 214), MeshRegionTarget("cn", "中国"))
+    private val targets = listOf(MeshRegionTarget("ap", "", 214), MeshRegionTarget("cn", ""))
 
     /** A suggestion to move to 亚太 and no request. */
     private val suggestionRegion = MeshRegionPanel(
         code = "eu",
-        name = "欧洲",
+        name = "",
         basis = MeshRegionBasis(border = "fra-border", latencyMs = 12),
-        suggestion = MeshRegionSuggestion("ap", "亚太", currentMedianMs = 180, suggestedMedianMs = 90),
+        suggestion = MeshRegionSuggestion("ap", "", currentMedianMs = 180, suggestedMedianMs = 90),
         targets = targets,
         canRequest = true,
     )
@@ -285,23 +243,23 @@ internal object MeshFixtures {
     /** A refused request for 亚太: the reason shows and the request can be made again or withdrawn. */
     private val rejectedRegion = suggestionRegion.copy(
         suggestion = null,
-        request = MeshRegionRequest(region = "ap", regionName = "亚太", state = "rejected", rejectReason = "该地区暂不接收新成员"),
+        request = MeshRegionRequest(region = "ap", regionName = "", state = "rejected", rejectReason = "该地区暂不接收新成员"),
         canWithdraw = true,
     )
 
-    private val linkDown = MeshNotice(id = "mesh.notice.link_down", key = "link_down:cn", values = listOf(JsonPrimitive("中国")))
+    private val linkDown = MeshNotice(id = "mesh.notice.link_down", key = "link_down:cn", values = listOf(JsonPrimitive("cn")))
 
     private val suggestionNotice = MeshNotice(
         id = "mesh.notice.region_suggestion",
         key = "region_suggestion:ap",
-        values = listOf(JsonPrimitive("亚太")),
+        values = listOf(JsonPrimitive("ap")),
         action = "request_region",
     )
 
     private val rejectedNotice = MeshNotice(
         id = "mesh.notice.region_rejected",
         key = "region_rejected:ap",
-        values = listOf(JsonPrimitive("亚太"), JsonPrimitive("该地区暂不接收新成员")),
+        values = listOf(JsonPrimitive("ap"), JsonPrimitive("该地区暂不接收新成员")),
         notify = true,
     )
 

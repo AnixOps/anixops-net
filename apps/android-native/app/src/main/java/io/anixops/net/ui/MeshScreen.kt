@@ -358,7 +358,7 @@ private fun StatusSection(page: MeshPage, state: MeshState, actions: MeshActions
             InfoRow(stringResource(R.string.mesh_address), address, divider = true, onClick = { copy(context, address) })
         }
         own?.region?.let { code ->
-            val name = page.head.regionName(code).orEmpty()
+            val name = regionLabel(page.head.regionName(code))
             val basis = own.regionBasis?.border
             InfoRow(
                 stringResource(R.string.mesh_region),
@@ -464,7 +464,7 @@ private fun Members(page: MeshPage, state: MeshState, actions: MeshActions) {
         Section(title, action = fold) {
             val summary = group.summary
             if (summary != null) {
-                SummaryRow(page.head.regionName(group.key).orEmpty(), summary)
+                SummaryRow(regionLabel(page.head.regionName(group.key)), summary)
                 if (open) {
                     summary.subnets.forEach { subnet ->
                         RowDivider()
@@ -491,7 +491,7 @@ private fun Members(page: MeshPage, state: MeshState, actions: MeshActions) {
 
 @Composable
 private fun groupTitle(page: MeshPage, by: String, group: MeshGroup): String {
-    val name = if (by == "role") roleLabel(group.key) ?: group.key.orEmpty() else page.head.regionName(group.key).orEmpty()
+    val name = if (by == "role") roleLabel(group.key) ?: group.key.orEmpty() else regionLabel(page.head.regionName(group.key))
     return "$name · ${pluralStringResource(R.plurals.mesh_members_count, group.count, group.count)}"
 }
 
@@ -524,7 +524,7 @@ private fun SummaryRow(name: String, summary: MeshRegionSummary) {
         "detour" -> stringResource(R.string.mesh_summary_detoured)
         else -> stringResource(R.string.mesh_summary_reachable)
     }
-    val detour = if (summary.state == "detour") summary.viaName?.let { stringResource(R.string.mesh_summary_via, it) } else null
+    val detour = if (summary.state == "detour") summary.viaName?.let { stringResource(R.string.mesh_summary_via, regionLabel(it)) } else null
     val second = listOfNotNull(
         summary.exitBorder?.let { "${stringResource(R.string.mesh_summary_exit)} ${it.name}" },
         summary.loss?.let { stringResource(R.string.mesh_loss, lossPercent(it)) },
@@ -670,7 +670,7 @@ private fun MemberDetail(page: MeshPage, row: MeshMemberRow) {
         row.address?.let { address ->
             DetailLine(stringResource(R.string.mesh_address), address) { copy(context, address) }
         }
-        row.region?.let { DetailLine(stringResource(R.string.mesh_region), page.head.regionName(it).orEmpty(), null) }
+        row.region?.let { DetailLine(stringResource(R.string.mesh_region), regionLabel(page.head.regionName(it)), null) }
         val legacyDuplicate = row.marks.contains("duplicate") && !row.duplicateInNetwork &&
             !row.duplicateAcrossRegions && row.duplicateNetworks.isEmpty()
         if (row.duplicateInRegion || legacyDuplicate) {
@@ -764,14 +764,14 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
                 "external" -> row.bridge?.name?.let { stringResource(R.string.mesh_bridged_via, it) } ?: row.advertiser
                 else -> row.advertiser
             }
-            listOfNotNull(advertiser, row.regionName, row.path.takeIf { it.isNotEmpty() }?.joinToString(" → ")).joinToString(" · ")
+            listOfNotNull(advertiser, row.regionName?.let { regionLabel(it) }, row.path.takeIf { it.isNotEmpty() }?.joinToString(" → ")).joinToString(" · ")
         }
         if (row.kind == "external" && row.label != null) {
             Text(address, style = MaterialTheme.typography.bodySmall, color = palette.text2, fontFamily = FontFamily.Monospace)
         }
         Text(detail, style = MaterialTheme.typography.bodySmall, color = palette.text2)
-        row.hostGroup?.backup?.let { backup ->
-            Text(stringResource(R.string.mesh_backup_gateway, backup.name), style = MaterialTheme.typography.bodySmall, color = palette.text2)
+        if (row.hostGroup?.hasBackup == true) {
+            Text(stringResource(R.string.mesh_backup_gateway), style = MaterialTheme.typography.bodySmall, color = palette.text2)
         }
         if (open) {
             row.vms.forEach { vm ->
@@ -881,7 +881,7 @@ private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPat
 private fun LinkRow(link: MeshLink) {
     val parts = mutableListOf<String>()
     parts += when (link.state) {
-        "detour" -> stringResource(R.string.mesh_link_detour, link.viaName.orEmpty())
+        "detour" -> stringResource(R.string.mesh_link_detour, regionLabel(link.viaName))
         "down" -> stringResource(R.string.mesh_link_down)
         else -> stringResource(R.string.mesh_connection_direct)
     }
@@ -901,7 +901,7 @@ private fun LinkRow(link: MeshLink) {
                     else -> "online"
                 },
             )
-            Text("${link.fromName} – ${link.toName}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text("${regionLabel(link.fromName)} – ${regionLabel(link.toName)}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Latency(link.latencyMs, link.tone)
         }
         Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
@@ -1108,6 +1108,23 @@ private fun joiningStage(stage: String?): String? = when (stage) {
     else -> null
 }
 
+/** A refusal code of the withdraw command alone: `not_found` there means there is no request, not no network. */
+internal const val WITHDRAW_NOT_FOUND = "withdraw_not_found"
+
+/**
+ * A region as shown. The kernel sends no display name (`regions[].name` is empty), so the shared answers carry the
+ * code: `cn`, `ap`, `eu` and `na` show in the interface language, any other code as it is.
+ */
+@Composable
+internal fun regionLabel(name: String?): String = when (name) {
+    null -> ""
+    "cn" -> stringResource(R.string.mesh_region_cn)
+    "ap" -> stringResource(R.string.mesh_region_ap)
+    "eu" -> stringResource(R.string.mesh_region_eu)
+    "na" -> stringResource(R.string.mesh_region_na)
+    else -> name
+}
+
 @Composable
 private fun failureText(code: String?): String = stringResource(
     when (code) {
@@ -1127,6 +1144,7 @@ private fun failureText(code: String?): String = stringResource(
         "unsupported" -> R.string.mesh_failure_unsupported
         "invalid_argument" -> R.string.mesh_failure_invalid
         "not_found" -> R.string.mesh_failure_not_found
+        WITHDRAW_NOT_FOUND -> R.string.mesh_failure_withdraw_not_found
         "not_allowed" -> R.string.mesh_failure_not_allowed
         "instance_id_changed" -> R.string.mesh_failure_instance_changed
         "engine_unavailable" -> R.string.mesh_failure_engine_unavailable
@@ -1144,14 +1162,13 @@ private fun noticeText(notice: MeshNotice): String {
         "mesh.notice.path_hop_limit" -> stringResource(R.string.mesh_notice_path_hop_limit, text(0))
         "mesh.notice.path_no_echo" -> stringResource(R.string.mesh_notice_path_no_echo, text(0), text(1))
         "mesh.notice.path_pending_timeout" -> stringResource(R.string.mesh_notice_path_pending_timeout, text(0), text(1))
-        "mesh.notice.detour_loss" -> stringResource(R.string.mesh_notice_detour_loss, text(0), text(1), text(2), (number(3) ?: 0).toString())
-        "mesh.notice.detour_latency" -> number(3)?.let { stringResource(R.string.mesh_notice_detour_latency, text(0), text(1), text(2), it.toString()) }
-            ?: stringResource(R.string.mesh_notice_detour_slow, text(0), text(1), text(2))
+        "mesh.notice.detour_loss" -> stringResource(R.string.mesh_notice_detour_loss, regionLabel(text(0)), regionLabel(text(1)), regionLabel(text(2)), (number(3) ?: 0).toString())
+        "mesh.notice.detour_latency" -> number(3)?.let { stringResource(R.string.mesh_notice_detour_latency, regionLabel(text(0)), regionLabel(text(1)), regionLabel(text(2)), it.toString()) }
+            ?: stringResource(R.string.mesh_notice_detour_slow, regionLabel(text(0)), regionLabel(text(1)), regionLabel(text(2)))
         "mesh.notice.region_rejected" -> stringResource(R.string.mesh_region_rejected) +
-            text(1).takeIf { it.isNotEmpty() }?.let { "
-" + stringResource(R.string.mesh_region_reject_reason, it) }.orEmpty()
-        "mesh.notice.region_suggestion" -> stringResource(R.string.mesh_region_suggestion, text(0))
-        "mesh.notice.link_down" -> stringResource(R.string.mesh_notice_link_down, text(0))
+            text(1).takeIf { it.isNotEmpty() }?.let { "\n" + stringResource(R.string.mesh_region_reject_reason, it) }.orEmpty()
+        "mesh.notice.region_suggestion" -> stringResource(R.string.mesh_region_suggestion, regionLabel(text(0)))
+        "mesh.notice.link_down" -> stringResource(R.string.mesh_notice_link_down, regionLabel(text(0)))
         "mesh.notice.host_group_unreachable" -> stringResource(R.string.mesh_notice_host_group_unreachable, text(0), text(1))
         "mesh.notice.partial" -> {
             val names = (notice.values.getOrNull(1) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
