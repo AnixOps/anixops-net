@@ -422,9 +422,9 @@ def pushed_pages(masked: str) -> set[str]:
 
 
 def is_list_page(masked: str, name: str) -> bool:
-    """A page that is the list: the root of its body is a List or a Form."""
+    """A page that is the list: the root of its body is a List, a Form or a GroupedForm (the Form wrapper)."""
     body = struct_body(masked, name)
-    return bool(body and re.compile(r"\s*(?:List|Form)\s*[({]").match(masked, body[0] + 1))
+    return bool(body and re.compile(r"\s*(?:List|Form|GroupedForm)\s*[({]").match(masked, body[0] + 1))
 
 
 def user_list_foreach(masked: str) -> list[tuple[int, int, str]]:
@@ -768,6 +768,8 @@ def self_test() -> int:
         # The page that is the list, pushed by a NavigationLink: every row shows. Not pushed, or not a List root: fold.
         ("U5", "struct RulesPage: View { var body: some View { List { Section { ForEach(rules.rules) { r in Text(r) } } } } }", {"RulesPage"}, False),
         ("U5", "struct RulesPage: View { var body: some View { List { Section { ForEach(rules.rules) { r in Text(r) } } } } }", set(), True),
+        ("U5", "struct RulesPage: View { var body: some View { GroupedForm { Section { ForEach(rules.rules) { r in Text(r) } } } } }", {"RulesPage"}, False),
+        ("U5", "struct RulesPage: View { var body: some View { GroupedForm { Section { ForEach(rules.rules) { r in Text(r) } } } } }", set(), True),
         ("U5", "struct RulesPage: View { var body: some View { VStack { Section { ForEach(rules.rules) { r in Text(r) } } } } }", {"RulesPage"}, True),
         # Not a user list, or not in a Form / List / Section.
         ("U5", "struct P: View { var body: some View { Form { Section { ForEach(Appearance.choices) { p in Text(p) } } } } }", set(), False),
