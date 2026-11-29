@@ -101,6 +101,7 @@ struct MeshJoinToggle: View {
             )
         )
         .labelsHidden()
+        .toggleStyle(.switch)
         .disabled(model.busy)
         .accessibilityLabel("加入")
         .accessibilityIdentifier("mesh-join")

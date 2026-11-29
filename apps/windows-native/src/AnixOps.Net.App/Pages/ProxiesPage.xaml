@@ -169,7 +169,7 @@
                         <FontIcon
                             Grid.Column="0"
                             VerticalAlignment="Center"
-                            FontSize="14"
+                            FontSize="{StaticResource BrandTypeBodySize}"
                             Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                             Glyph="&#xE73E;"
                             Opacity="{x:Bind MarkOpacity}" />
@@ -211,7 +211,7 @@
                             AutomationProperties.AutomationId="Proxies.Details"
                             Click="OnDetails"
                             Loaded="OnDetailsLoaded">
-                            <FontIcon FontSize="16" Glyph="&#xE712;" />
+                            <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE712;" />
                         </Button>
                     </Grid>
                 </DataTemplate>

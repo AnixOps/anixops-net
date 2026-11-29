@@ -255,6 +255,12 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U6 总开关混在条目里（Apple） | 和用户列表 `ForEach` 同一个 `Section` 里的 `Toggle`（N27） | 总开关单独一个分区，放在列表上方 |
 | U7 口语化文案（所有平台的文案表） | 第二人称、语气词和口语词、英文缩写和口头词、感叹号（W1–W3，词表 `formal-copy.json`；占位符 `%@`、`{name}` 先去掉再匹配） | 按上文「界面文案」改写，三种语言一起改 |
 | U8 解释性文案（所有平台的文案表） | 解释性连接词（「因为」「这样」「以便」、"because"、"so that"，W5），或一条文字超过两句（W6） | 删掉原因和原理，只留做什么、改变什么（W4） |
+| U9 原生开关 | macOS 编译的 Swift 里不在 Form / List / Section / GroupedForm 内、自身和祖先都没有 `.toggleStyle(.switch)` 的 `Toggle`；文件名不含 Dialog / Confirmation / Sheet 的文件里的 checkbox（`.toggleStyle(.checkbox)`、Compose `Checkbox`、XAML `<CheckBox>`、GTK 非单选的 `CheckButton`）（G1） | 即时生效的设置一律用平台开关：Swift 加 `.toggleStyle(.switch)`，Compose `Switch`，WinUI `ToggleSwitch`，GTK `SwitchRow`；只有按按钮提交的对话框、确认框、sheet 才用 checkbox |
+| U10 系统控件 | 自定义 `ToggleStyle`、`Toggle` 上的 `.tint(`、`SwitchDefaults.colors(`、XAML ToggleSwitch / CheckBox / RadioButton / Slider 设置 Template、Foreground、Background、BorderBrush、GTK CSS 里 switch / check / radio / scale 带颜色、背景或边框（G2） | 删掉样式，用系统控件和系统强调色 |
+| U11 文字样式 | Swift `.system(size:`、`Font.custom(`；Compose `N.sp`、`fontSize =`、`FontFamily(`；XAML 和 C# 字面量 `FontSize`、`FontFamily`；GTK CSS `font-size`、`font-family`（G10） | 平台文字样式和字阶令牌：`BrandFont.*`、`BrandType`、XAML `BrandType*Size`、等宽字体 `BrandMonoFontFamily`；令牌文件本身按路径排除 |
+| U12 图标尺寸 | XAML `FontIcon` / `SymbolIcon` 字面量的 `FontSize`、`Width`、`Height`（G9） | 取旁边文字所用字阶的 `BrandType*Size` 资源 |
+
+U9 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
 常用对照：
 
@@ -333,7 +339,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被
 侧边栏（`navigation-sidebar`）是窗口外壳，布局文件里标 `chrome: true`，只对它的行适用 G6、G8、G9、G11，不适用 G3、G4、G5、G7。
 布局和图必须对得上：有自己底色的分组、侧边栏被选中行的上下边缘，在像素里找到的位置必须与布局的框相差不超过 1 点，否则以 “layout dump misaligned” 失败（`dump-calibration`，是测量工具的错误，不是 G 规则）。
 报告和日志按页列出检查的行数和分组数，行数为 0 的页一目了然。
-G2、G10 由第一层的 `ui_lint.py` 检查。只有「按按钮提交的表单」页（对话框、表单 sheet）允许 checkbox，这一点由截图清单为该页声明（布局文件的 `form: true`），不是豁免。
+G2、G10 由第一层的 `ui_lint.py`（U10、U11）检查，G1、G9 的静态部分由 U9、U12 检查。只有「按按钮提交的表单」页（对话框、表单 sheet）允许 checkbox，这一点由截图清单为该页声明（布局文件的 `form: true`），不是豁免。
 
 | 平台 | 状态 |
 |---|---|
@@ -355,7 +361,7 @@ G6、G9 让内容在行内垂直居中（文字块和图标取同一个中心）
 anixops-design 的 198 条编号规则（`third_party/anixops-design/guidelines/rules.json`，由 `sync_design.py` 引入并在 CI 里校验哈希）加上本页和 `mesh-ui.md` 里带 id 的要求，都登记在 `docs/ui-rules.json`。每条规则必有归宿，不允许「没人管」：
 
 1. **自动检查**（`checks`）：上面各层中真实存在并阻断 CI 的检查，例如 `ui_lint:U3`、`apple_strings`、`android:DensityTest`、`linux:a11y`。检查 id 登记在 `ui_rules.py` 的 `CHECKS`，每个 id 指向实现它的文件，文件不存在即失败。
-2. **PR 自查**（`selfcheck`）：自动检查没覆盖的部分写成一个中文问题。改到界面代码的 PR，描述里的 `## 界面自查` 一节必须为每个自查规则写一行 `- <ID> 符合` 或 `- <ID> 不涉及`，缺一条或有「不符合」CI 即失败。清单由 `python3 .github/scripts/ui_rules.py --selfcheck-template` 生成，PR 模板里有说明。
+2. **PR 自查**（`selfcheck`）：自动检查没覆盖的部分写成一个中文问题。改到界面代码的 PR，描述里的 `## 界面自查` 一节必须为每个自查规则写一行 `- <ID> 符合` 或 `- <ID> 不涉及`，缺一条或有「不符合」CI 即失败（独立工作流 `ui-selfcheck.yml`：描述被编辑时也会重新检查，运行时从 API 读取当前描述；规则登记检查是 CI 里独立的 `ui-rules` 任务，列入 CI summary）。清单由 `python3 .github/scripts/ui_rules.py --selfcheck-template` 生成，PR 模板里有说明。
 3. **不适用或待内核**（`reason`）：面板和终端界面不在本仓库，记为 `not-applicable`；需要内核提供字段才能度量而内核尚未提供的记为 `pending-kernel`，都要写原因；L8、L15、L23 已由内核 `connection_details` 提供，改为 `selfcheck`。
 
 CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.json` 里有而登记表里没有；登记表引用了不存在的规则或检查；某条登记既无检查、也无自查问题、也无原因。每当一项自动检查落地，把对应规则的 `selfcheck` 换成 `checks`，自查清单随之变短。规范确实不适用时先改 anixops-design，不在这里加豁免。

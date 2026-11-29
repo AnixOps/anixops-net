@@ -605,7 +605,7 @@
       "id": "density:N29",
       "file": "guidelines/density.md",
       "section": "4. Grouped and nested lists",
-      "text": "A group header states the group's name and its count (\"欧洲 · 9 台\"), is sticky, and folds its rows."
+      "text": "A group header states the group's name and its count (\"欧洲 · 9 台\"), is sticky (as N18 allows), and folds its rows."
     },
     {
       "id": "density:N3",

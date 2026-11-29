@@ -18,13 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
 import io.anixops.net.core.MappingText
 import io.anixops.net.ui.theme.BrandSpacing
+import io.anixops.net.ui.theme.BrandType
 import io.anixops.net.ui.theme.LocalBrandPalette
 
 /** Width of the method field, room for "OPTIONS". */
@@ -39,7 +39,7 @@ private val BoxMinHeight = 120.dp
  */
 @Composable
 fun ReplayScreen(draft: ReplayDraft, actions: RequestsActions, modifier: Modifier = Modifier) {
-    val mono = MaterialTheme.typography.bodySmall.merge(TextStyle(fontFamily = FontFamily.Monospace))
+    val mono = MaterialTheme.typography.bodySmall.merge(TextStyle(fontFamily = BrandType.mono))
     Page(stringResource(R.string.replay), modifier, actions.closeReplay) {
         Column {
             Section(title = null) {

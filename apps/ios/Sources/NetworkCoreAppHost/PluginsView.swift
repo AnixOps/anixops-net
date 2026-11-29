@@ -230,6 +230,7 @@ struct DecryptionToggle: View {
             get: { model.library.isEnabled },
             set: { enabled in Task { await model.setMasterEnabled(enabled, tunnel: tunnel) } }
         ))
+        .toggleStyle(.switch)
         .listRowBackground(brand.surface)
     }
 }
@@ -281,6 +282,7 @@ private struct PluginRow: View {
                     .lineLimit(2)
             }
         }
+        .toggleStyle(.switch)
     }
 
     /// Counted as the kernel imports the plugin (any format); plugins not inspected yet are counted by section.

@@ -198,6 +198,19 @@
     <x:Double x:Key="BrandSpacingXl">32</x:Double>
     <x:Double x:Key="BrandSpacingXxl">48</x:Double>
 
+    <!-- The type scale (AnixOps Design desktop type steps), in effective pixels. Text, and the icon next to it,
+         take their size from these: no size is written as a number in a page. -->
+    <x:Double x:Key="BrandTypeDisplaySize">24</x:Double>
+    <x:Double x:Key="BrandTypeTitleSize">19</x:Double>
+    <x:Double x:Key="BrandTypeHeadlineSize">15</x:Double>
+    <x:Double x:Key="BrandTypeBodySize">15</x:Double>
+    <x:Double x:Key="BrandTypeCalloutSize">13</x:Double>
+    <x:Double x:Key="BrandTypeCaptionSize">12</x:Double>
+    <x:Double x:Key="BrandTypeMicroSize">12</x:Double>
+
+    <!-- The monospace stack (AnixOps Design app-mono) for addresses, keys and other identifiers. -->
+    <FontFamily x:Key="BrandMonoFontFamily">Cascadia Mono, JetBrains Mono, Consolas, DejaVu Sans Mono</FontFamily>
+
     <!-- Animation durations in milliseconds (AnixOps Design motion). -->
     <x:Double x:Key="BrandMotionMicroMs">120</x:Double>
     <x:Double x:Key="BrandMotionStandardMs">200</x:Double>
