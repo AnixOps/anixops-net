@@ -40,8 +40,8 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
 G2 and G10 are static checks in ui_lint.py.
 
 The text block of a row (G6, G7, G9): from the top of the first line's glyphs to the baseline of the last line.
-Top: the first pixel row inside the text frames that has ink (a cap, an ascender, an ideograph); "ink" is what
-differs from the background of the row. Bottom: the baselinePx of the last line when every text of the row has
+Top: the first pixel row inside the text frames whose coverage reaches half of the darkest pixel's (a cap, an
+ascender, an ideograph); coverage is the difference from the background of the row. Bottom: the baselinePx of the last line when every text of the row has
 one, otherwise the bottom of the dense ink (the pixel rows of the last line that hold less than a quarter of its
 densest row, descenders, are not counted). The block's centre is (top + bottom) / 2; G6 and G9 compare it with
 the vertical centre of the row and of the icon, switch or dot.
@@ -109,6 +109,9 @@ EPS = 1e-6
 # A pixel is ink when one of its channels differs from the background by this much (of 255); a line that
 # separates rows is much fainter than text, so it has its own threshold.
 INK_DELTA = 24
+# The top of the text is the first pixel row whose coverage reaches this share of the darkest pixel's: the
+# position of the glyphs' top edge as Pango reports it (an anti-aliased row with a faint tail is not ink).
+TOP_SHARE = 0.5
 LINE_DELTA = 6
 # A text line's row of pixels counts when it holds at least this share of the line's densest row.
 DENSE_SHARE = 0.25
@@ -343,12 +346,16 @@ def background(page: Page, box: tuple[int, int, int, int]) -> tuple[int, int, in
     return max(colours or [(1, (0, 0, 0))])[1]
 
 
-def ink_mask(page: Page, box: tuple[int, int, int, int], bg: tuple[int, int, int], delta: int) -> Image.Image:
-    """A picture of the box that is white where a channel is more than `delta` away from `bg`."""
+def ink_mask(page: Page, box: tuple[int, int, int, int], bg: tuple[int, int, int], delta: int,
+             share: float = 0.0) -> Image.Image:
+    """A picture of the box that is white where a channel is more than `delta` away from `bg`; with `share`,
+    more than that share of the strongest difference in the box too (half coverage of the darkest pixel)."""
     region = page.image.crop(box)
     difference = ImageChops.difference(region, Image.new("RGB", region.size, bg))
     channels = difference.split()
     peak = ImageChops.lighter(ImageChops.lighter(channels[0], channels[1]), channels[2])
+    if share:
+        delta = max(delta, int(share * peak.getextrema()[1]))
     return peak.point(lambda value: 255 if value > delta else 0)
 
 
@@ -357,7 +364,8 @@ def ink_extent(page: Page, frames: list[Node], within: Node | None = None) -> tu
 
     The background is what most pixels of `within` (the row; the frame itself when not given) have, not what
     most pixels of the text's own frame have, which text can fill. Left, top and right are the ink's own: the
-    top is the first pixel row with ink (a cap, an ascender, an ideograph). The bottom is that of the dense part
+    top is the first pixel row with at least half the darkest pixel's coverage (a cap, an ascender, an
+    ideograph). The bottom is that of the dense part
     of the last line of text, so a descender does not move it. The frames are taken one by one; the result
     spans them."""
     around = pixel_box(page, within.x0, within.y0, within.x1, within.y1) if within else None
@@ -381,7 +389,9 @@ def ink_extent(page: Page, frames: list[Node], within: Node | None = None) -> tu
             first -= 1
         peak = max(density[first:last])
         bottom = max(i for i in range(first, last) if density[i] >= DENSE_SHARE * peak) + 1
-        found.append((box[0] + bounds[0], box[1] + bounds[1], box[0] + bounds[2], box[1] + bottom))
+        solid = ink_mask(page, box, background(page, around or box), INK_DELTA, TOP_SHARE).getbbox()
+        top = solid[1] if solid else bounds[1]
+        found.append((box[0] + bounds[0], box[1] + top, box[0] + bounds[2], box[1] + bottom))
     if not found:
         return None
     return (min(f[0] for f in found), min(f[1] for f in found), max(f[2] for f in found), max(f[3] for f in found))

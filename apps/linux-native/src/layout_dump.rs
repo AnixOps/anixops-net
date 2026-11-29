@@ -152,6 +152,19 @@ impl Dump<'_> {
                     + f64::from(label.layout().baseline()) / f64::from(pango::SCALE))
                     * self.scale;
             node["baselinePx"] = json!(baseline);
+            // What the box that centres this label's glyphs measured, for the report of a failed check.
+            if let Some(report) = optical_report(label) {
+                node["optical"] = json!({
+                    "label_y_in_box": report.label_y,
+                    "ink_top": report.ink_top,
+                    "ink_bottom": report.ink_bottom,
+                    "baseline": report.baseline,
+                    "box_height": report.box_height,
+                    "desired_centre": report.desired_centre,
+                    "shift_px": report.shift_px,
+                    "scale": report.scale,
+                });
+            }
         }
         self.nodes.push(node);
         Some(id)
@@ -188,6 +201,18 @@ impl Dump<'_> {
 }
 
 /// What the widget is to the checker, or `None` when it is only a container.
+/// The report of the box that centres the glyphs of this label, if one does.
+fn optical_report(label: &gtk::Label) -> Option<crate::optical::Report> {
+    let mut up = label.parent();
+    while let Some(widget) = up {
+        if let Some(boxed) = widget.downcast_ref::<crate::optical::OpticalBox>() {
+            return boxed.report(label);
+        }
+        up = widget.parent();
+    }
+    None
+}
+
 fn role_of(widget: &gtk::Widget) -> Option<&'static str> {
     if widget.is::<gtk::Switch>() {
         return Some("switch");

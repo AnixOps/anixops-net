@@ -8,9 +8,9 @@
 //!
 //! [`OpticalBox`] is a container of one child that corrects this while it is allocated, in the same layout pass
 //! as everything else, so the first frame is already right and nothing moves afterwards: it lets the child take
-//! its place, reads where the glyphs of a reference label ended up in the list row (the top of their ink and the
+//! its place, reads where the glyphs of a reference label ended up in the box (the top of their ink and the
 //! baseline, from the label's own Pango layout), and offsets the child by what is needed to bring the middle
-//! of that span to the middle of the row, where the icon beside it is centred. The offset is a whole number of
+//! of that span to the middle of the box, which the parents centre in the row, where the icon beside it is centred. The offset is a whole number of
 //! device pixels, so it is exact at any scale. Fonts, sizes and colours are not touched.
 
 use adw::prelude::*;
@@ -21,7 +21,7 @@ use gtk::pango;
 use gtk::subclass::prelude::*;
 
 mod imp {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
 
     use super::*;
 
@@ -29,6 +29,7 @@ mod imp {
     pub struct OpticalBox {
         pub child: RefCell<Option<gtk::Widget>>,
         pub reference: RefCell<Option<gtk::Label>>,
+        pub report: Cell<Option<super::Report>>,
     }
 
     #[glib::object_subclass]
@@ -71,41 +72,71 @@ mod imp {
             }
             // First where the child goes without a correction, then where its glyphs are.
             child.allocate(width, height, baseline, None);
-            let shift = self.shift();
+            let report = self.centre_shift(&child, height);
+            self.report.set(report);
+            let shift = report.map_or(0.0, |report| report.shift_px / report.scale);
             if shift != 0.0 {
-                let transform = gsk::Transform::new().translate(&graphene::Point::new(0.0, shift));
+                let transform = gsk::Transform::new().translate(&graphene::Point::new(0.0, shift as f32));
                 child.allocate(width, height, baseline, Some(transform));
             }
         }
     }
 
     impl OpticalBox {
-        /// How far down (in logical pixels, a whole number of device pixels) the child goes to have the middle
-        /// of the glyphs where the middle of the label's line box is: the label is centred in its row, so that
-        /// is the middle of the row. Only the label's own metrics are used (the top of the ink and the baseline
-        /// in the label, and its height), never positions in other widgets, so the result does not depend on
-        /// when or how often the parents are allocated.
-        fn shift(&self) -> f32 {
+        /// Where the glyphs of the reference label are in this box, taken from the label's allocation inside
+        /// the child (which is placed at the box's origin without a transform, so no earlier shift is in it)
+        /// and from its Pango layout, and what shift brings their middle to the middle of the box.
+        ///
+        /// The middle of the glyphs is halfway between the top of the ink and the baseline. The shift is
+        /// `box_height / 2 - (ink_top + baseline) / 2`, rounded to device pixels; positive moves the child down.
+        /// Worked example (a 13 px label, 16 px high, at the top of an 18 px box): ink top 2, baseline 13.4,
+        /// glyph middle 7.7, box middle 9, shift +1.3 px: one pixel down at scale 1; at scale 2 it is 2.6,
+        /// so 3 device pixels (1.5 logical) down.
+        fn centre_shift(&self, child: &gtk::Widget, box_height: i32) -> Option<super::Report> {
             let obj = self.obj();
             let reference = self.reference.borrow();
-            let Some(label) = reference.as_ref() else {
-                return 0.0;
-            };
+            let label = reference.as_ref()?;
             let layout = label.layout();
             let (ink, _) = layout.pixel_extents();
-            if ink.width() <= 0 || ink.height() <= 0 || label.height() <= 0 {
-                return 0.0;
+            if ink.width() <= 0 || ink.height() <= 0 || box_height <= 0 {
+                return None;
             }
-            // Where the layout starts in the label, then the glyphs' top and the baseline from there.
+            let label_y = f64::from(label.compute_bounds(child)?.y());
+            // Where the layout starts in the label, then the glyphs' top and bottom and the baseline from there.
             let (_, offset) = label.layout_offsets();
-            let ink_top = f64::from(offset) + f64::from(ink.y());
-            let below = f64::from(layout.baseline()) / f64::from(pango::SCALE);
-            let baseline = f64::from(offset) + below;
-            let delta = f64::from(label.height()) / 2.0 - (ink_top + baseline) / 2.0;
+            let start = label_y + f64::from(offset);
+            let ink_top = start + f64::from(ink.y());
+            let ink_bottom = ink_top + f64::from(ink.height());
+            let baseline = start + f64::from(layout.baseline()) / f64::from(pango::SCALE);
             let scale = f64::from(obj.scale_factor().max(1));
-            ((delta * scale).round() / scale) as f32
+            let desired_centre = f64::from(box_height) / 2.0;
+            let shift_px = ((desired_centre - (ink_top + baseline) / 2.0) * scale).round();
+            Some(super::Report {
+                label_y,
+                ink_top,
+                ink_bottom,
+                baseline,
+                box_height: f64::from(box_height),
+                desired_centre,
+                shift_px,
+                scale,
+            })
         }
     }
+}
+
+/// What the box measured and decided at its last allocation, in logical pixels of the box (the shift in device
+/// pixels); the layout dump of the screenshots writes it next to the label's node.
+#[derive(Clone, Copy, Debug)]
+pub struct Report {
+    pub label_y: f64,
+    pub ink_top: f64,
+    pub ink_bottom: f64,
+    pub baseline: f64,
+    pub box_height: f64,
+    pub desired_centre: f64,
+    pub shift_px: f64,
+    pub scale: f64,
 }
 
 glib::wrapper! {
@@ -116,8 +147,16 @@ glib::wrapper! {
 }
 
 impl OpticalBox {
+    /// What the last allocation measured, when `label` is the label this box centres.
+    pub fn report(&self, label: &gtk::Label) -> Option<Report> {
+        if self.imp().reference.borrow().as_ref() != Some(label) {
+            return None;
+        }
+        self.imp().report.get()
+    }
+
     /// `child` is moved as a whole; `reference` is the label inside it (or the child itself) whose glyphs are
-    /// centred in its row (the box is placed where the label would be centred).
+    /// centred in the box, which the parents centre in the row.
     pub fn new(child: &impl IsA<gtk::Widget>, reference: &gtk::Label) -> Self {
         let this: Self = glib::Object::new();
         child.set_parent(&this);
