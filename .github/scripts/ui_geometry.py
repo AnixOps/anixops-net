@@ -1012,6 +1012,9 @@ def self_test() -> int:
 
 
 def main() -> int:
+    # The report names rows in the app's language (Chinese on a Windows runner whose console is cp1252).
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Check screenshots against the alignment rules G1-G11.")
     parser.add_argument("directory", nargs="?", type=Path, help="holds <name>.png and <name>.layout.json pairs")
     parser.add_argument("--out", type=Path, help="where geometry-report.json goes (default: the directory)")

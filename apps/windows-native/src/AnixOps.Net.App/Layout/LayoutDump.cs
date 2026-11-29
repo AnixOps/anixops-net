@@ -120,6 +120,11 @@ internal sealed class LayoutDump
         {
             chrome = true;
         }
+        if (current is Frame)
+        {
+            // The navigation view holds the sidebar and, in its content, the page: chrome ends where the page starts.
+            chrome = false;
+        }
 
         var role = element is null ? "" : RoleOf(element, chrome, inBadge);
         var here = parent;
@@ -187,6 +192,11 @@ internal sealed class LayoutDump
         {
             return "section";
         }
+        if (chrome && element is NavigationViewItemPresenter)
+        {
+            // The row of the sidebar is what is drawn (the pill of the selected item), not the item's box around it.
+            return "row";
+        }
         return element switch
         {
             ToggleSwitch => "switch",
@@ -223,19 +233,21 @@ internal sealed class LayoutDump
             || family.Contains("Consolas", StringComparison.OrdinalIgnoreCase);
 
         // Where the first baseline is, from the platform's own layout: the same text with the room under its
-        // baseline trimmed away is as high as the top of the box and the baseline are apart.
+        // baseline trimmed away is as high as the top of the box and the baseline are apart. The probe is laid out
+        // at 16 times the size, as a layout rounds its heights up to whole pixels, and then divided: the baseline
+        // is where the glyphs are drawn, the nearest pixel to the font's own ascent, not the rounded-up box.
+        const double Magnify = 16;
         var probe = new TextBlock
         {
             Text = block.Text,
             FontFamily = block.FontFamily,
-            FontSize = block.FontSize,
+            FontSize = block.FontSize * Magnify,
             FontWeight = block.FontWeight,
             FontStyle = block.FontStyle,
             FontStretch = block.FontStretch,
             CharacterSpacing = block.CharacterSpacing,
-            LineHeight = block.LineHeight,
+            LineHeight = block.LineHeight * Magnify,
             LineStackingStrategy = block.LineStackingStrategy,
-            Padding = block.Padding,
             TextWrapping = TextWrapping.NoWrap,
             MaxLines = 1,
             TextLineBounds = block.TextLineBounds switch
@@ -246,15 +258,15 @@ internal sealed class LayoutDump
             },
         };
         probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var first = probe.DesiredSize.Height - block.Padding.Bottom;
+        var first = block.Padding.Top + probe.DesiredSize.Height / Magnify;
 
         var start = block.ContentStart.GetCharacterRect(LogicalDirection.Forward);
         var end = block.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
         var lines = start.Height > 0 ? Math.Max(1, (int)Math.Round((end.Y - start.Y) / start.Height) + 1) : 1;
         var step = lines > 1 ? (end.Y - start.Y) / (lines - 1) : 0;
         node.Lines = lines;
-        node.FirstBaselinePx = node.Frame.Y0 + first * scale;
-        node.BaselinePx = node.Frame.Y0 + (first + step * (lines - 1)) * scale;
+        node.FirstBaselinePx = Math.Round(node.Frame.Y0 + first * scale);
+        node.BaselinePx = Math.Round(node.Frame.Y0 + (first + step * (lines - 1)) * scale);
 
         // The lines' own extent: a right-aligned or centred text sits inside a wider box.
         if (lines == 1 && !block.IsTextTrimmed)
@@ -270,8 +282,24 @@ internal sealed class LayoutDump
         }
     }
 
-    private static string NameOf(FrameworkElement element) =>
-        element.Name is { Length: > 0 } name ? name : AutomationProperties.GetAutomationId(element) ?? "";
+    private static string NameOf(FrameworkElement element)
+    {
+        if (element.Name is { Length: > 0 } name)
+        {
+            return name;
+        }
+        var id = AutomationProperties.GetAutomationId(element) ?? "";
+        for (var parent = VisualTreeHelper.GetParent(element); id == "" && element is NavigationViewItemPresenter && parent is not null;
+            parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is NavigationViewItem item)
+            {
+                id = AutomationProperties.GetAutomationId(item) ?? "";
+                break;
+            }
+        }
+        return id;
+    }
 
     private static string LabelOf(FrameworkElement element, string role)
     {
@@ -283,6 +311,10 @@ internal sealed class LayoutDump
         if (!string.IsNullOrEmpty(named))
         {
             return named;
+        }
+        if (element is NavigationViewItemPresenter)
+        {
+            return FirstText(element, 0);
         }
         if (element is ContentControl { Content: string text })
         {

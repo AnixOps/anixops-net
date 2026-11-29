@@ -38,35 +38,36 @@
                         ColumnSpacing="16"
                         ui:UiGeometry.Role="row">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel
+                        <!-- One dot per state, so each keeps its theme colour. It stands by the whole text of the
+                             row, the state and what is said under it, not by the state alone (alignment.md G9). -->
+                        <Grid
                             Grid.Column="0"
+                            Width="10"
+                            Height="10"
+                            VerticalAlignment="Center">
+                            <Ellipse
+                                x:Name="DotOff"
+                                Fill="{ThemeResource TextFillColorTertiaryBrush}"
+                                ui:UiGeometry.Role="icon" />
+                            <Ellipse
+                                x:Name="DotOn"
+                                ui:UiGeometry.Role="icon"
+                                Fill="{ThemeResource SystemFillColorSuccessBrush}"
+                                Visibility="Collapsed" />
+                        </Grid>
+                        <StackPanel
+                            Grid.Column="1"
                             VerticalAlignment="Center"
                             Spacing="{StaticResource BrandSpacingXxs}">
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <!-- One dot per state, so each keeps its theme colour. -->
-                                <Grid
-                                    Width="10"
-                                    Height="10"
-                                    VerticalAlignment="Center">
-                                    <Ellipse
-                                        x:Name="DotOff"
-                                        Fill="{ThemeResource TextFillColorTertiaryBrush}"
-                                        ui:UiGeometry.Role="icon" />
-                                    <Ellipse
-                                        x:Name="DotOn"
-                                        ui:UiGeometry.Role="icon"
-                                        Fill="{ThemeResource SystemFillColorSuccessBrush}"
-                                        Visibility="Collapsed" />
-                                </Grid>
-                                <TextBlock
-                                    x:Name="StateText"
-                                    AutomationProperties.AutomationId="Overview.State"
-                                    AutomationProperties.LiveSetting="Polite"
-                                    Style="{StaticResource SubtitleTextBlockStyle}" />
-                            </StackPanel>
+                            <TextBlock
+                                x:Name="StateText"
+                                AutomationProperties.AutomationId="Overview.State"
+                                AutomationProperties.LiveSetting="Polite"
+                                Style="{StaticResource SubtitleTextBlockStyle}" />
                             <TextBlock
                                 x:Name="DetailText"
                                 AutomationProperties.AutomationId="Overview.Detail"
@@ -87,7 +88,7 @@
                         </StackPanel>
                         <Button
                             x:Name="ConnectButton"
-                            Grid.Column="1"
+                            Grid.Column="2"
                             MinWidth="140"
                             MinHeight="36"
                             VerticalAlignment="Center"
@@ -126,44 +127,42 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Border Grid.Column="0" Style="{StaticResource OverviewCard}">
-                        <StackPanel
-                            Padding="16"
-                            ui:UiGeometry.Role="row"
-                            Spacing="{StaticResource BrandSpacingXxs}">
-                            <TextBlock
-                                x:Name="DownloadLabel"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}" />
-                            <TextBlock
-                                x:Name="DownloadRate"
-                                AutomationProperties.AutomationId="Overview.DownloadRate"
-                                Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <TextBlock
-                                x:Name="DownloadTotal"
-                                AutomationProperties.AutomationId="Overview.DownloadTotal"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}" />
-                        </StackPanel>
+                        <Grid Padding="16" ui:UiGeometry.Role="row">
+                            <StackPanel VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXxs}">
+                                <TextBlock
+                                    x:Name="DownloadLabel"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}" />
+                                <TextBlock
+                                    x:Name="DownloadRate"
+                                    AutomationProperties.AutomationId="Overview.DownloadRate"
+                                    Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock
+                                    x:Name="DownloadTotal"
+                                    AutomationProperties.AutomationId="Overview.DownloadTotal"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}" />
+                            </StackPanel>
+                        </Grid>
                     </Border>
                     <Border Grid.Column="1" Style="{StaticResource OverviewCard}">
-                        <StackPanel
-                            Padding="16"
-                            ui:UiGeometry.Role="row"
-                            Spacing="{StaticResource BrandSpacingXxs}">
-                            <TextBlock
-                                x:Name="UploadLabel"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}" />
-                            <TextBlock
-                                x:Name="UploadRate"
-                                AutomationProperties.AutomationId="Overview.UploadRate"
-                                Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <TextBlock
-                                x:Name="UploadTotal"
-                                AutomationProperties.AutomationId="Overview.UploadTotal"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}" />
-                        </StackPanel>
+                        <Grid Padding="16" ui:UiGeometry.Role="row">
+                            <StackPanel VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXxs}">
+                                <TextBlock
+                                    x:Name="UploadLabel"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}" />
+                                <TextBlock
+                                    x:Name="UploadRate"
+                                    AutomationProperties.AutomationId="Overview.UploadRate"
+                                    Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock
+                                    x:Name="UploadTotal"
+                                    AutomationProperties.AutomationId="Overview.UploadTotal"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}" />
+                            </StackPanel>
+                        </Grid>
                     </Border>
                     <Border Grid.Column="2" Style="{StaticResource OverviewCard}">
                         <Grid
@@ -174,7 +173,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Spacing="{StaticResource BrandSpacingXxs}">
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXxs}">
                                 <TextBlock
                                     x:Name="ConnectionsLabel"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -183,8 +182,6 @@
                                     x:Name="ConnectionsText"
                                     AutomationProperties.AutomationId="Overview.Connections"
                                     Style="{StaticResource SubtitleTextBlockStyle}" />
-                                <!-- Keeps the three cards the same height: the other two have a line here. -->
-                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text=" " />
                             </StackPanel>
                             <!-- Opens the list of the connections the card counts. -->
                             <Button

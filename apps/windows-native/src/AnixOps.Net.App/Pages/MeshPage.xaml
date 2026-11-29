@@ -235,29 +235,30 @@
                             ColumnSpacing="16"
                             ui:UiGeometry.Role="row">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXxs}">
+                            <!-- The state's dot stands by the whole text of the row, the name and the state under
+                                 it (alignment.md G9). -->
+                            <Ellipse x:Name="StateDot" Grid.Column="0" Style="{StaticResource MeshDotNeutral}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXxs}">
                                 <TextBlock
                                     x:Name="NetworkName"
                                     AutomationProperties.AutomationId="Mesh.Network"
                                     Style="{StaticResource SubtitleTextBlockStyle}"
                                     TextTrimming="CharacterEllipsis" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Ellipse x:Name="StateDot" Style="{StaticResource MeshDotNeutral}" />
-                                    <TextBlock
-                                        x:Name="StateText"
-                                        AutomationProperties.AutomationId="Mesh.State"
-                                        AutomationProperties.LiveSetting="Polite"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Style="{StaticResource BodyTextBlockStyle}" />
-                                </StackPanel>
+                                <TextBlock
+                                    x:Name="StateText"
+                                    AutomationProperties.AutomationId="Mesh.State"
+                                    AutomationProperties.LiveSetting="Polite"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource BodyTextBlockStyle}" />
                             </StackPanel>
                             <!-- Joining is independent of connecting. Off in demo mode: nothing is sent there. -->
                             <ToggleSwitch
                                 x:Name="JoinSwitch"
-                                Grid.Column="1"
+                                Grid.Column="2"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="Mesh.Join"
                                 IsEnabled="False"

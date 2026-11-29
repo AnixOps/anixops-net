@@ -77,7 +77,6 @@ public sealed partial class MainWindow : Window
                 Icon = new FontIcon { Glyph = section.Glyph },
             };
             AutomationProperties.SetAutomationId(item, section.AutomationId);
-            UiGeometry.SetRole(item, "row");
             if (section.Id == Sections.Mesh)
             {
                 meshItem = item;

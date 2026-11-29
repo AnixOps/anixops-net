@@ -64,8 +64,12 @@ internal sealed class LayoutHook
         var picture = request[(request.LastIndexOf('|') + 1)..];
         try
         {
+            // The XAML content is drawn by a child window of the top-level window, and its top left is the origin of
+            // the coordinates of the visual tree; the top-level window's own client area can start above it (the
+            // frame's top border). Without the child (a host that draws the content itself) the client area is it.
+            var content = FindWindowEx(handle, IntPtr.Zero, "Microsoft.UI.Content.DesktopChildSiteBridge", null);
             var origin = new NativePoint();
-            if (!ClientToScreen(handle, ref origin))
+            if (!ClientToScreen(content != IntPtr.Zero ? content : handle, ref origin))
             {
                 throw new InvalidOperationException("the window's client area is not on the screen");
             }
@@ -107,6 +111,9 @@ internal sealed class LayoutHook
 
     [DllImport("comctl32.dll")]
     private static extern IntPtr DefSubclassProc(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? className, string? title);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

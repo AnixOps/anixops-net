@@ -632,9 +632,12 @@ public sealed partial class MeshPage : Page
         ToolTipService.SetToolTip(title, row.Tooltip);
         name.Children.Add(At(title, 2));
         var tags = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        foreach (var tag in row.Tags)
+        // A row has one badge, its role (alignment.md G11); the marks after the role are said as text.
+        for (var index = 0; index < row.Tags.Count; index++)
         {
-            tags.Children.Add(MakeTag(tag));
+            tags.Children.Add(index == 0
+                ? MakeTag(row.Tags[index])
+                : new TextBlock { Text = row.Tags[index].Text, Style = Look("MeshCaption") });
         }
         if (row.Contains is { } contains)
         {
