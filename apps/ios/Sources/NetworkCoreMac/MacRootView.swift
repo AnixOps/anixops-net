@@ -92,14 +92,16 @@ struct MacRootView: View {
     private var sidebar: some View {
         List(selection: $state.section) {
             let sections = MacSection.sections(for: tunnel.appMode)
+            // Debug mode has no 观察 group: its first page is the capture list, `.activity`.
+            let grouped = tunnel.appMode != .debug
             Section {
-                ForEach(sections.filter { $0 != .settings && !MacSection.observed.contains($0) }) { section in
+                ForEach(sections.filter { $0 != .settings && !(grouped && MacSection.observed.contains($0)) }) { section in
                     MacSidebarLabel(section: section, mode: tunnel.appMode)
                         .tag(section)
                 }
             }
             // 观察 (live-data.md L1): the activity and the requests, in proxy mode, under their own heading.
-            if tunnel.appMode != .debug {
+            if grouped {
                 Section("观察") {
                     ForEach(sections.filter { MacSection.observed.contains($0) }) { section in
                         MacSidebarLabel(section: section, mode: tunnel.appMode)
