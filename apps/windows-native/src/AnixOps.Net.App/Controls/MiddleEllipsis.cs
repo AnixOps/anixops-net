@@ -39,7 +39,9 @@ internal static class MiddleEllipsis
         state.Width = -1;
         state.Room = room ?? block;
         block.TextWrapping = TextWrapping.NoWrap;
-        block.TextTrimming = TextTrimming.None;
+        // The cut is made here, but until the room is known (and for a value the room never reports) the block's own
+        // ellipsis stands in for it: a text is never cut off without one.
+        block.TextTrimming = TextTrimming.CharacterEllipsis;
         block.Text = state.Full;
         ToolTipService.SetToolTip(block, string.IsNullOrEmpty(full) ? null : full);
         AutomationProperties.SetName(block, state.Full);
@@ -90,7 +92,7 @@ internal static class MiddleEllipsis
             {
                 probe.Text = candidate;
                 probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-                return probe.DesiredSize.Width <= width + 0.5;
+                return probe.DesiredSize.Width <= width - 0.5;
             }
             var shown = MiddleTruncation.Fit(state.Full, Fits);
             if (block.Text != shown)

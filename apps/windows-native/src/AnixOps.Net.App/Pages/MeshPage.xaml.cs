@@ -36,16 +36,43 @@ public sealed partial class MeshPage : Page
     // Joining starts the engine and may change the system's settings; it is given the time that takes.
     private static readonly TimeSpan PressPatience = TimeSpan.FromSeconds(120);
 
-    // The widths of the table's columns after the member's: address, connection, transport, latency.
-    private static readonly double[] WideColumns = [150, 120, 64, 88];
+    // The widths of the table's columns after the member's: address, connection, transport, latency. The name is the
+    // only column that takes what is left (N9); when the card is too narrow for all of them the others give way in the
+    // order of the second array (indexes into the first, the first to go first) until the name has its least width.
+    // The latency never goes. A column of no width is not drawn.
+    private static readonly double[] MemberWidths = [150, 120, 64, 88];
+    private static readonly int[] MemberDrop = [2, 0, 1];
 
-    // While the details stand at the right the list is narrower: the address and the transport are in them. A column of
-    // no width is not drawn.
-    private static readonly double[] NarrowColumns = [0, 110, 0, 80];
+    // The same for the subnet table after the subnet's: type, advertiser, region, latency.
+    private static readonly double[] SubnetWidths = [130, 150, 110, 88];
+    private static readonly int[] SubnetDrop = [2, 0, 1];
 
-    // The widths of the columns of the subnet table after the subnet's: type, advertiser, region, latency.
-    private static readonly double[] WideSubnetColumns = [130, 150, 110, 88];
-    private static readonly double[] NarrowSubnetColumns = [110, 110, 0, 80];
+    // The least width of the name column: the unfold button, the dot, a name and the role tag.
+    private const double NameMinimum = 200;
+
+    // What a row of the card takes besides its columns: its inset on both sides (16), the card's border (2) and the
+    // room of the scroll bar (16).
+    private const double RowInsets = 50;
+
+    // The space between two columns of a row.
+    private const double ColumnGap = 12;
+
+    // Where what an unfolded row holds starts: under the dot of the rows, after the row's inset, the unfold button's place and the gap.
+    private const double ChildIndent = 50;
+
+    // The width of the pane of the details. Beside the lists it takes this and the gap; when the lists would be
+    // narrower than the least that holds a name, a role and the latency, it lies over them instead.
+    private const double PaneWidth = 380;
+    private const double PaneGap = 16;
+    private const double InlineLeast = 480;
+    private const double OverlayInset = 12;
+
+    // From this width on, the search stands beside the other tools; below it has a row of its own, with the width its
+    // hint needs. The header card stacks its keys over its values below the second.
+    private const double ToolsWide = 840;
+    private const double SearchWide = 360;
+    private const double SearchRow = 480;
+    private const double StackBelow = 420;
 
     // The columns of the two tables of the paths view after the first: state, borders, latency, loss; waypoints, state.
     private static readonly double[] LinkWidths = [150, 130, 72, 64];
@@ -81,8 +108,16 @@ public sealed partial class MeshPage : Page
     // The member (by id) or the subnet (by address) whose details stand at the right, or null.
     private string? selected;
 
-    // The details stand at the right, so the tables are narrow.
-    private bool narrow;
+    // How the page is laid out at its width: whether the details lie over the lists, whether the search has a row of its
+    // own, whether the header card stacks its lines, and the columns each table has. Worked out from the width of the
+    // body at each drawing; the key says when the rows must be made again.
+    private double bodyWidth;
+    private bool overlay;
+    private bool compactTools;
+    private bool stacked;
+    private double[] memberColumns = MemberWidths;
+    private double[] subnetColumns = SubnetWidths;
+    private string layoutKey = "";
 
     // What the user unfolded or folded, by group key and by member id; the rows that show all their children.
     private readonly Dictionary<string, bool> groupOpen = [];
@@ -297,8 +332,15 @@ public sealed partial class MeshPage : Page
     // Joins or leaves the network. The page keeps showing what the core said until it knows what came of it.
     private async void OnJoinToggled(object sender, RoutedEventArgs e)
     {
-        if (settingSwitch || demo || core is null || !active || joinBusy || answers?.Status.Network is not { } network)
+        if (settingSwitch || core is null || !active || joinBusy || answers?.Status.Network is not { } network)
         {
+            return;
+        }
+        if (demo)
+        {
+            // Nothing is sent in demo mode: the switch stays as the network is, and the page says why.
+            refusal = "demo";
+            Draw(force: true);
             return;
         }
         var wanted = JoinSwitch.IsOn;
@@ -417,8 +459,8 @@ public sealed partial class MeshPage : Page
         }
         var shown = MeshShown.Show(strings, Link, demo, answers, unavailable, query, refusal);
         var detail = shown.Kind == MeshPageKind.Network ? DetailFor() : null;
-        narrow = detail is not null;
-        var print = $"{view}|{version}|{joinBusy}|{Connected}|{selected}|{JsonSerializer.Serialize(shown)}|{JsonSerializer.Serialize(detail)}";
+        Plan(detail is not null);
+        var print = $"{view}|{version}|{joinBusy}|{Connected}|{selected}|{layoutKey}|{JsonSerializer.Serialize(shown)}|{JsonSerializer.Serialize(detail)}";
         if (!force && print == lastDrawn)
         {
             return;
@@ -449,9 +491,10 @@ public sealed partial class MeshPage : Page
         var subnets = network && view == 1;
         var paths = network && view == 2;
         ApplyColumns();
-        Tools.Visibility = members || subnets ? Visibility.Visible : Visibility.Collapsed;
         // Grouping, filtering and sorting are the member list's; the search is the subnets' too.
-        GroupButton.Visibility = FilterButton.Visibility = SortButton.Visibility = members ? Visibility.Visible : Visibility.Collapsed;
+        SearchBox.Visibility = members || subnets ? Visibility.Visible : Visibility.Collapsed;
+        Tools.Visibility = members ? Visibility.Visible : Visibility.Collapsed;
+        ApplyLayout();
         ViewPlaceholder.IsOpen = network && view == 3;
         MembersPanel.Visibility = members ? Visibility.Visible : Visibility.Collapsed;
         SubnetsPanel.Visibility = subnets ? Visibility.Visible : Visibility.Collapsed;
@@ -469,11 +512,106 @@ public sealed partial class MeshPage : Page
             DrawPaths(sections);
         }
         DrawDetail(detail);
+        ApplyPane();
 
         if (!string.IsNullOrEmpty(focusedId) && focusable.TryGetValue(focusedId, out var again))
         {
             again.Focus(FocusState.Programmatic);
         }
+    }
+
+    // The width of the body decides how the page is laid out (N9): the details lie over the lists when the lists would
+    // be too narrow beside them, the columns of the tables give way in their order, the search keeps the width of its
+    // hint, and the header card stacks its lines when it is narrow.
+    private void OnBodySizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (Math.Abs(e.NewSize.Width - bodyWidth) < 1)
+        {
+            return;
+        }
+        bodyWidth = e.NewSize.Width;
+        Draw();
+    }
+
+    private void Plan(bool detailOpen)
+    {
+        var known = bodyWidth > 0;
+        var beside = detailOpen && known && bodyWidth - PaneWidth - PaneGap >= InlineLeast;
+        overlay = detailOpen && known && !beside;
+        var list = beside ? bodyWidth - PaneWidth - PaneGap : bodyWidth;
+        memberColumns = known ? Fit(MemberWidths, MemberDrop, list) : MemberWidths;
+        subnetColumns = known ? Fit(SubnetWidths, SubnetDrop, list) : SubnetWidths;
+        compactTools = known && bodyWidth < ToolsWide;
+        stacked = known && list < StackBelow;
+        layoutKey = string.Join(
+            "|", overlay, compactTools, stacked, string.Join(",", memberColumns), string.Join(",", subnetColumns));
+    }
+
+    // The columns that fit a card of this width: the ones that do not are given no width, in the order of drop.
+    private static double[] Fit(double[] widths, int[] drop, double room)
+    {
+        var shown = (double[])widths.Clone();
+        // The gap counts for every column, drawn or not: a grid puts its spacing between all of them.
+        var need = RowInsets + NameMinimum + ColumnGap * widths.Length + shown.Sum();
+        foreach (var index in drop)
+        {
+            if (need <= room)
+            {
+                break;
+            }
+            need -= shown[index];
+            shown[index] = 0;
+        }
+        return shown;
+    }
+
+    private void ApplyLayout()
+    {
+        // The search stands beside the tools, or under the title with the width of its hint.
+        var row = compactTools;
+        Grid.SetRow(SearchBox, row ? 1 : 0);
+        Grid.SetColumn(SearchBox, row ? 0 : 1);
+        Grid.SetColumnSpan(SearchBox, row ? 3 : 1);
+        SearchBox.HorizontalAlignment = row ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        SearchBox.Width = row ? Math.Min(SearchRow, Math.Max(bodyWidth, 200)) : SearchWide;
+        SearchBox.Margin = new Thickness(0, row ? 8 : 0, 0, 0);
+
+        // The lines of the header card: key and value side by side, or the value under its key.
+        Grid.SetRow(JoinSwitch, stacked ? 1 : 0);
+        Grid.SetColumn(JoinSwitch, stacked ? 1 : 2);
+        if (stacked)
+        {
+            JoinSwitch.HorizontalAlignment = HorizontalAlignment.Left;
+        }
+        else
+        {
+            JoinSwitch.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
+        }
+        Stack(SecurityLabel, SecurityTag);
+        Stack(DomainLabel, DomainLine);
+        Stack(AddressLabel, AddressLine);
+        Stack(RegionLabel, RegionText);
+    }
+
+    private void Stack(FrameworkElement key, FrameworkElement value)
+    {
+        Grid.SetRow(key, 0);
+        Grid.SetColumn(key, 0);
+        Grid.SetColumnSpan(key, stacked ? 2 : 1);
+        Grid.SetRow(value, stacked ? 1 : 0);
+        Grid.SetColumn(value, stacked ? 0 : 1);
+        Grid.SetColumnSpan(value, stacked ? 2 : 1);
+    }
+
+    // The pane of the details beside the lists, or over them.
+    private void ApplyPane()
+    {
+        Body.ColumnSpacing = overlay ? 0 : PaneGap;
+        DetailPane.Style = Look(overlay ? "MeshPaneOverlay" : "MeshPaneInline");
+        DetailPane.Width = overlay ? Math.Min(PaneWidth + OverlayInset, bodyWidth) : PaneWidth;
+        DetailPane.HorizontalAlignment = overlay ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+        Grid.SetColumn(DetailPane, overlay ? 0 : 1);
+        Grid.SetColumnSpan(DetailPane, overlay ? 2 : 1);
     }
 
     private void DrawHeader(MeshHeaderShown header)
@@ -485,8 +623,7 @@ public sealed partial class MeshPage : Page
         settingSwitch = true;
         JoinSwitch.IsOn = header.Joined;
         settingSwitch = false;
-        // Nothing that changes state is sent in demo mode.
-        JoinSwitch.IsEnabled = !demo && !joinBusy && Connected;
+        JoinSwitch.IsEnabled = !joinBusy && Connected;
 
         var security = header.Security is not null;
         SecurityRow.Visibility = security ? Visibility.Visible : Visibility.Collapsed;
@@ -534,7 +671,7 @@ public sealed partial class MeshPage : Page
     {
         MemberStack.Children.Clear();
         Write(MembersEmpty, list.Empty);
-        TableHead.Visibility = list.Empty is null ? Visibility.Visible : Visibility.Collapsed;
+        MembersCard.Visibility = list.Empty is null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var group in list.Groups)
         {
             MemberStack.Children.Add(BuildGroup(group));
@@ -618,9 +755,11 @@ public sealed partial class MeshPage : Page
             line.Children.Add(single);
             return line;
         }
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
+        // The key is never cut (a key is how the value is read): its column is as wide as the key, up to 150, and a
+        // longer key goes on a second line. The value takes the rest.
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 150 });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var label = new TextBlock { Text = fact.Label, Style = Look("MeshCellSecondary") };
+        var label = new TextBlock { Text = fact.Label, Style = Look("MeshCellSecondary"), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None, MaxWidth = 150 };
         ToolTipService.SetToolTip(label, fact.Label);
         line.Children.Add(label);
 
@@ -650,7 +789,7 @@ public sealed partial class MeshPage : Page
             value.Children.Add(At(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(tone)) }, dotColumn));
         }
         string content = fact.Value;
-        var text = new TextBlock { Text = content, Style = Look("MeshCell"), IsTextSelectionEnabled = fact.CopyLabel is not null };
+        var text = new TextBlock { Text = content, Style = Look(content == MeshShown.Unknown ? "MeshMissing" : "MeshCell"), IsTextSelectionEnabled = fact.CopyLabel is not null };
         if (fact.Mono)
         {
             text.FontFamily = Mono;
@@ -692,7 +831,7 @@ public sealed partial class MeshPage : Page
         SubnetStack.Children.Clear();
         Write(SubnetsEmpty, table.Empty);
         Write(SubnetsRefused, table.Refused);
-        SubnetHead.Visibility = table.Empty is null ? Visibility.Visible : Visibility.Collapsed;
+        SubnetsCard.Visibility = table.Empty is null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var row in table.Rows)
         {
             SubnetStack.Children.Add(BuildSubnet(row));
@@ -713,10 +852,8 @@ public sealed partial class MeshPage : Page
         AutomationProperties.SetAutomationId(line, "Mesh.SubnetRow." + row.Id);
         AutomationProperties.SetName(line, row.Display);
 
-        var name = new Grid { ColumnSpacing = 6 };
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // The unfold button's place, the name, and after it what is said of the subnet: the same cell as a member's.
+        var lead = new Grid { Width = 28, Height = 28 };
         if (expandable)
         {
             var button = new Button { Content = Chevron(open), Style = Look("MeshIconButton") };
@@ -726,41 +863,32 @@ public sealed partial class MeshPage : Page
             AutomationProperties.SetHelpText(button, OpenWord(open));
             button.Click += (_, _) => Toggle(rowOpen, key, !open);
             focusable[id] = button;
-            name.Children.Add(At(button, 0));
+            lead.Children.Add(button);
         }
         var title = new TextBlock { Style = Look("MeshCell"), FontFamily = Mono };
         var choose = NameButton(title, "Mesh.SubnetSelect." + row.Id, row.Id, row.Display);
-        // Cut to the width of the button, which fills the column whatever the text inside is.
+        // Cut to the width of the button, which the strip decides on whatever the text inside is at the moment.
         MiddleEllipsis.Set(title, row.Display, choose);
         ToolTipService.SetToolTip(title, row.Label is null ? row.Display : row.Display + "\n" + row.Label);
-        name.Children.Add(At(choose, 1));
-        var tags = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var captions = new List<TextBlock>();
         var notes = new List<string>();
         if (row.Label is { } named)
         {
             notes.Add(named);
         }
         notes.AddRange(row.Marks);
-        foreach (var text in notes)
-        {
-            var caption = new TextBlock { Text = text, Style = Look("MeshCaption") };
-            captions.Add(caption);
-            tags.Children.Add(caption);
-        }
-        YieldToName(name, title, tags, captions, row.Display);
-        name.Children.Add(At(tags, 2));
-        line.Children.Add(At(name, 0));
+        var strip = new NameStrip { NaturalName = MiddleEllipsis.Width(title, row.Display) };
+        strip.Fill(lead, choose, [], notes.Select(text => (FrameworkElement)new TextBlock { Text = text, Style = Look("MeshCaption") }));
+        line.Children.Add(At(strip, 0));
 
         // A LAN subnet has no type, a refused one no latency: the cell says so to assistive technology.
-        var type = new TextBlock { Text = row.Type ?? MeshShown.Unknown, Style = Look("MeshCell") };
+        var type = Plain(row.Type ?? MeshShown.Unknown, "MeshCell");
         if (row.Type is null)
         {
             AutomationProperties.SetName(type, strings!["mesh.not_applicable"]);
         }
         Cell(line, widths, type, 1);
-        Cell(line, widths, new TextBlock { Text = row.Advertiser, Style = Look("MeshCell") }, 2);
-        Cell(line, widths, new TextBlock { Text = row.Region, Style = Look("MeshCellSecondary") }, 3);
+        Cell(line, widths, Plain(row.Advertiser, "MeshCell"), 2);
+        Cell(line, widths, Plain(row.Region, "MeshCellSecondary"), 3);
         var latency = LatencyCell(row.Latency, row.LatencyTone);
         if (row.Latency == MeshShown.Unknown)
         {
@@ -779,7 +907,7 @@ public sealed partial class MeshPage : Page
             }
             if (!shownAll && row.Remaining is { } remaining)
             {
-                var more = new HyperlinkButton { Content = remaining, Margin = new Thickness(36, 0, 0, 0) };
+                var more = new HyperlinkButton { Content = remaining, Margin = new Thickness(ChildIndent, 0, 0, 0) };
                 var id = "Mesh.More." + key;
                 AutomationProperties.SetAutomationId(more, id);
                 more.Click += (_, _) =>
@@ -921,9 +1049,9 @@ public sealed partial class MeshPage : Page
             }
             line.Children.Add(At(title, 0));
             line.Children.Add(At(StateCell(link.State, link.StateTone), 1));
-            line.Children.Add(At(new TextBlock { Text = link.Borders, Style = Look("MeshCellSecondary") }, 2));
+            line.Children.Add(At(Plain(link.Borders, "MeshCellSecondary"), 2));
             line.Children.Add(At(LatencyCell(link.Latency, link.LatencyTone), 3));
-            line.Children.Add(At(new TextBlock { Text = link.Loss, Style = Look("MeshNumber") }, 4));
+            line.Children.Add(At(Plain(link.Loss, "MeshNumber", right: true), 4));
             lines.Add(line);
         }
         return Card(lines);
@@ -963,7 +1091,7 @@ public sealed partial class MeshPage : Page
                 target.Children.Add(new TextBlock { Text = detail, Style = Look("MeshCaption") });
             }
             line.Children.Add(At(target, 0));
-            line.Children.Add(At(new TextBlock { Text = path.Via, Style = Look("MeshCellSecondary") }, 1));
+            line.Children.Add(At(Plain(path.Via, "MeshCellSecondary"), 1));
             var state = StateCell(path.State, path.StateTone);
             state.HorizontalAlignment = HorizontalAlignment.Right;
             if (path.Problem is { } problem)
@@ -1015,13 +1143,13 @@ public sealed partial class MeshPage : Page
         return stack;
     }
 
-    private double[] MemberColumns => narrow ? NarrowColumns : WideColumns;
+    private double[] MemberColumns => memberColumns;
 
-    private double[] SubnetColumns => narrow ? NarrowSubnetColumns : WideSubnetColumns;
+    private double[] SubnetColumns => subnetColumns;
 
     private static Grid NewLine(double[] widths)
     {
-        var line = new Grid { ColumnSpacing = 12, MinHeight = 28, Padding = new Thickness(8, 0, 8, 0) };
+        var line = new Grid { ColumnSpacing = ColumnGap, MinHeight = 28, Padding = new Thickness(16, 0, 16, 0) };
         UiGeometry.SetRole(line, "row");
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         foreach (var width in widths)
@@ -1082,15 +1210,18 @@ public sealed partial class MeshPage : Page
     // A group's title with how many it holds, and what is worst in it.
     private FrameworkElement BuildHeader(MeshGroupShown group, bool open)
     {
-        var line = new Grid { ColumnSpacing = 8 };
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var line = new Grid { ColumnSpacing = 8, MinHeight = 28, Padding = new Thickness(16, 0, 16, 0) };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        line.Children.Add(At(Chevron(open), 0));
+        var chevron = Chevron(open);
+        chevron.HorizontalAlignment = HorizontalAlignment.Center;
+        chevron.VerticalAlignment = VerticalAlignment.Center;
+        line.Children.Add(At(chevron, 0));
         line.Children.Add(At(new TextBlock { Text = group.Title ?? "", Style = Look("MeshStrong") }, 1));
         line.Children.Add(At(new TextBlock { Text = group.Count ?? "", Style = Look("MeshCaption") }, 2));
-        line.Children.Add(At(new TextBlock { Text = group.Detail ?? "", Style = Look("MeshCaption") }, 3));
+        line.Children.Add(At(new TextBlock { Text = group.Detail ?? "", Style = Look("MeshCaption"), TextTrimming = TextTrimming.CharacterEllipsis }, 3));
         var button = new Button { Content = line, Style = Look("MeshLineButton") };
         UiGeometry.SetRole(line, "row");
         var id = "Mesh.GroupHeader." + group.Key;
@@ -1102,30 +1233,48 @@ public sealed partial class MeshPage : Page
         return button;
     }
 
-    // Another region as one line: its state, the way out, the latency and, when the link reports it, the loss.
+    // Another region as one line: its state, the way out, the latency and, when the link reports it, the loss. The
+    // name cell is a member's (the unfold button's place, the dot, the name, the state as the one tag, the detour as a
+    // caption); what is said of the link (the border it leaves by, the loss) stands in the connection column, where the
+    // members' own connection is, and over the transport column when that is drawn too.
     private FrameworkElement BuildSummary(MeshGroupShown group, MeshSummaryShown summary, bool open)
     {
         var line = NewLine();
-        line.Padding = new Thickness(0);
-        var name = new Grid { ColumnSpacing = 8 };
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        name.Children.Add(At(Chevron(open), 0));
-        name.Children.Add(At(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(summary.StateTone)) }, 1));
-        name.Children.Add(At(new TextBlock { Text = group.Title ?? "", Style = Look("MeshStrong") }, 2));
-        name.Children.Add(At(MakeTag(new MeshTag(summary.State, summary.StateTone)), 3));
-        name.Children.Add(At(new TextBlock { Text = summary.Via ?? "", Style = Look("MeshCaption") }, 4));
-        line.Children.Add(At(name, 0));
-        line.Children.Add(At(new TextBlock { Text = summary.Detail ?? "", Style = Look("MeshCaption"), TextTrimming = TextTrimming.CharacterEllipsis }, 1, 3));
-        Cell(line, MemberColumns, LatencyCell(summary.Latency, summary.LatencyTone), 4);
+        var widths = MemberColumns;
+        var lead = new Grid { ColumnSpacing = 6, Height = 28 };
+        lead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+        lead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var chevron = Chevron(open);
+        chevron.HorizontalAlignment = HorizontalAlignment.Center;
+        chevron.VerticalAlignment = VerticalAlignment.Center;
+        lead.Children.Add(At(chevron, 0));
+        lead.Children.Add(At(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(summary.StateTone)) }, 1));
+        var captions = new List<FrameworkElement>();
+        if (summary.Via is { } via)
+        {
+            captions.Add(new TextBlock { Text = via, Style = Look("MeshCaption") });
+        }
+        var strip = new NameStrip();
+        strip.Fill(lead, new TextBlock { Text = group.Title ?? "", Style = Look("MeshStrong") }, [MakeTag(new MeshTag(summary.State, summary.StateTone))], captions);
+        line.Children.Add(At(strip, 0));
+        if (summary.Detail is { } detail)
+        {
+            // From the connection column to the end of the transport column; without them it is only in the tooltip.
+            var from = widths[1] > 0 ? 2 : widths[2] > 0 ? 3 : 0;
+            if (from > 0)
+            {
+                var said = new TextBlock { Text = detail, Style = Look("MeshCaption"), TextTrimming = TextTrimming.CharacterEllipsis };
+                ToolTipService.SetToolTip(said, detail);
+                line.Children.Add(At(said, from, from == 2 && widths[2] > 0 ? 2 : 1));
+            }
+        }
+        Cell(line, widths, LatencyCell(summary.Latency, summary.LatencyTone), 4);
         var button = new Button { Content = line, Style = Look("MeshLineButton") };
         var id = "Mesh.GroupHeader." + group.Key;
         AutomationProperties.SetAutomationId(button, id);
-        AutomationProperties.SetName(button, group.Title + " " + summary.State + (summary.Via is null ? "" : " " + summary.Via));
+        AutomationProperties.SetName(button, group.Title + " " + summary.State + (summary.Via is null ? "" : " " + summary.Via) + (summary.Detail is null ? "" : " " + summary.Detail));
         AutomationProperties.SetHelpText(button, OpenWord(open));
+        ToolTipService.SetToolTip(button, summary.Detail);
         button.Click += (_, _) => Toggle(groupOpen, group.Key, !open);
         focusable[id] = button;
         return button;
@@ -1135,7 +1284,7 @@ public sealed partial class MeshPage : Page
     private FrameworkElement BuildRange(MeshRangeShown range)
     {
         var line = NewLine();
-        var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(36, 0, 0, 0) };
+        var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(34, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         name.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(range.State)) });
         name.Children.Add(new TextBlock { Text = range.Text, Style = Look("MeshCell"), FontFamily = Mono });
         if (range.Kind is { } kind)
@@ -1157,11 +1306,12 @@ public sealed partial class MeshPage : Page
         Choose(line, row.Id);
         AutomationProperties.SetAutomationId(line, "Mesh.Row." + row.Id);
 
-        var name = new Grid { ColumnSpacing = 6 };
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        name.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // The cell of the name (N9, N34): the unfold button's place and the dot, the name, then the role as the one
+        // tag directly after it, and what else is said of the member after the tag. The name is the only part that
+        // gives way; the captions go before it is cut.
+        var lead = new Grid { ColumnSpacing = 6, Height = 28 };
+        lead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+        lead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         if (expandable)
         {
             var button = new Button { Content = Chevron(open), Style = Look("MeshIconButton") };
@@ -1171,39 +1321,34 @@ public sealed partial class MeshPage : Page
             AutomationProperties.SetHelpText(button, OpenWord(open));
             button.Click += (_, _) => Toggle(rowOpen, row.Id, !open);
             focusable[id] = button;
-            name.Children.Add(At(button, 0));
+            lead.Children.Add(At(button, 0));
         }
-        name.Children.Add(At(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(row.State)) }, 1));
+        lead.Children.Add(At(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(row.State)) }, 1));
         var title = new TextBlock { Text = row.Name, Style = Look("MeshCell") };
         ToolTipService.SetToolTip(title, row.Tooltip);
-        name.Children.Add(At(NameButton(title, "Mesh.Select." + row.Id, row.Id, row.Name), 2));
-        var tags = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        var captions = new List<TextBlock>();
+        var tags = new List<FrameworkElement>();
+        var captions = new List<FrameworkElement>();
         // A row has one badge, its role (alignment.md G11); the marks after the role are said as text.
         for (var index = 0; index < row.Tags.Count; index++)
         {
             if (index == 0)
             {
-                tags.Children.Add(MakeTag(row.Tags[index]));
+                tags.Add(MakeTag(row.Tags[index]));
                 continue;
             }
-            var mark = new TextBlock { Text = row.Tags[index].Text, Style = Look("MeshCaption") };
-            captions.Add(mark);
-            tags.Children.Add(mark);
+            captions.Add(new TextBlock { Text = row.Tags[index].Text, Style = Look("MeshCaption") });
         }
         if (row.Contains is { } contains)
         {
-            var mark = new TextBlock { Text = contains, Style = Look("MeshCaption") };
-            captions.Add(mark);
-            tags.Children.Add(mark);
+            captions.Add(new TextBlock { Text = contains, Style = Look("MeshCaption") });
         }
-        YieldToName(name, title, tags, captions);
-        name.Children.Add(At(tags, 3));
-        line.Children.Add(At(name, 0));
+        var strip = new NameStrip();
+        strip.Fill(lead, NameButton(title, "Mesh.Select." + row.Id, row.Id, row.Name), tags, captions);
+        line.Children.Add(At(strip, 0));
         var widths = MemberColumns;
-        Cell(line, widths, new TextBlock { Text = row.Address, Style = Look("MeshCellSecondary"), FontFamily = Mono }, 1);
-        Cell(line, widths, new TextBlock { Text = row.Connection, Style = Look("MeshCell") }, 2);
-        Cell(line, widths, new TextBlock { Text = row.Transport, Style = Look("MeshCellSecondary") }, 3);
+        Cell(line, widths, Plain(row.Address, "MeshCellSecondary", mono: true), 1);
+        Cell(line, widths, Plain(row.Connection, "MeshCell"), 2);
+        Cell(line, widths, Plain(row.Transport, "MeshCellSecondary"), 3);
         Cell(line, widths, LatencyCell(row.Latency, row.LatencyTone), 4);
         stack.Children.Add(line);
 
@@ -1217,7 +1362,7 @@ public sealed partial class MeshPage : Page
             }
             if (!shownAll && row.Remaining is { } remaining)
             {
-                var more = new HyperlinkButton { Content = remaining, Margin = new Thickness(36, 0, 0, 0) };
+                var more = new HyperlinkButton { Content = remaining, Margin = new Thickness(ChildIndent, 0, 0, 0) };
                 var id = "Mesh.More." + row.Id;
                 AutomationProperties.SetAutomationId(more, id);
                 more.Click += (_, _) =>
@@ -1233,55 +1378,10 @@ public sealed partial class MeshPage : Page
         return stack;
     }
 
-    // The name has priority in the member cell: when the name, the role and the captions together do not fit, the
-    // captions give way first (they are repeated in the unfolded row); the name is cut only when it does not fit
-    // beside the role either.
-    // `full` is the whole text of a title that is cut in the middle: the decision is made from the width the whole text
-    // needs, not from the width of what is shown, or showing the captions would cut the title and cut it would
-    // show them again.
-    private static void YieldToName(Grid cell, TextBlock title, StackPanel tags, List<TextBlock> captions, string? full = null)
-    {
-        if (captions.Count == 0)
-        {
-            return;
-        }
-        cell.SizeChanged += (_, e) =>
-        {
-            foreach (var caption in captions)
-            {
-                caption.Visibility = Visibility.Visible;
-            }
-            var infinite = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
-            title.Measure(infinite);
-            tags.Measure(infinite);
-            var titleWidth = full is null ? title.DesiredSize.Width : MiddleEllipsis.Width(title, full);
-            var fixedWidth = 0.0;
-            for (var index = 0; index < cell.ColumnDefinitions.Count; index++)
-            {
-                if (cell.ColumnDefinitions[index].Width.IsAbsolute)
-                {
-                    fixedWidth += cell.ColumnDefinitions[index].Width.Value;
-                }
-            }
-            foreach (var child in cell.Children)
-            {
-                if (child is Microsoft.UI.Xaml.Shapes.Ellipse { Width: > 0 } dot)
-                {
-                    fixedWidth += dot.Width;
-                }
-            }
-            var gaps = cell.ColumnSpacing * (cell.ColumnDefinitions.Count - 1);
-            var fits = fixedWidth + gaps + titleWidth + tags.DesiredSize.Width <= e.NewSize.Width;
-            foreach (var caption in captions)
-            {
-                caption.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
-            }
-        };
-    }
-
     private FrameworkElement BuildChild(MeshChildShown child, string owner)
     {
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(36, 2, 0, 2) };
+        // As high as a row, and inset like the others, so that the card's last line is a row like any other.
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, MinHeight = 28, Padding = new Thickness(ChildIndent, 0, 16, 0) };
         UiGeometry.SetRole(line, "row");
         AutomationProperties.SetAutomationId(line, "Mesh.Child." + owner + "." + child.Name);
         AutomationProperties.SetName(line, child.Detail is { } said ? child.Name + " " + said : child.Name);
@@ -1310,13 +1410,35 @@ public sealed partial class MeshPage : Page
         return line;
     }
 
-    // The latency as a dot in its tone and the number, right aligned; the unit is in the column's header.
+    // The latency as a dot in its tone and the number, right aligned; the unit is in the column's header. No value is
+    // label 3 with no dot (N13): a dot would colour what is not measured.
     private FrameworkElement LatencyCell(string text, MeshTone tone)
     {
+        if (text == MeshShown.Unknown)
+        {
+            return Plain(text, "MeshNumber", right: true);
+        }
         var cell = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         cell.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(tone)) });
         cell.Children.Add(new TextBlock { Text = text, Style = Look("MeshNumber") });
         return cell;
+    }
+
+    // A cell's text in the given style; a value that is not there is the same dash in label 3 everywhere (N13), whatever
+    // the style (it is not set in the monospace font, in which the dash is drawn short).
+    private TextBlock Plain(string text, string style, bool mono = false, bool right = false)
+    {
+        var missing = text == MeshShown.Unknown;
+        var block = new TextBlock { Text = text, Style = Look(missing ? "MeshMissing" : style) };
+        if (mono && !missing)
+        {
+            block.FontFamily = Mono;
+        }
+        if (right)
+        {
+            block.HorizontalAlignment = HorizontalAlignment.Right;
+        }
+        return block;
     }
 
     private Border MakeTag(MeshTag tag)

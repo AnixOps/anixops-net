@@ -1,3 +1,4 @@
+using System.Windows.Automation;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Testing;
 using Xunit;
@@ -98,11 +99,18 @@ public sealed class MeshTests
     }
 
     [Fact]
-    public void TheJoinSwitchIsOffInDemoMode()
+    public void TheJoinSwitchIsEnabledInDemoModeAndSaysWhyItChangesNothing()
     {
         using var service = ServiceProcess.Start();
         using var app = AppSession.Start("--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
         var join = app.Find("Mesh.Join");
-        Assert.False(join.Current.IsEnabled);
+        // A switch that is on and greyed out reads as broken: it is enabled, and a press is answered on the page.
+        Assert.True(join.Current.IsEnabled);
+        Assert.Equal(ToggleState.On, ((TogglePattern)join.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);
+        ((TogglePattern)join.GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+        app.Find("Mesh.Refusal");
+        // Nothing was sent: the switch is as the network is.
+        Assert.Equal(ToggleState.On, ((TogglePattern)app.Find("Mesh.Join").GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);
     }
 }
