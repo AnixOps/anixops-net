@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:AnixOps.Net.App.Pages"
+    xmlns:ui="using:AnixOps.Net.App"
     Style="{StaticResource DefaultContentDialogStyle}">
 
     <!-- The open connections: a search, how many there are, "close all", and one row per connection with the
@@ -42,7 +43,7 @@
             AutomationProperties.AutomationId="Connections.Count"
             AutomationProperties.LiveSetting="Polite"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Style="{StaticResource CaptionTextBlockStyle}" />
+            Style="{StaticResource OpticalCaptionTextStyle}" />
 
         <ListView
             x:Name="List"
@@ -55,6 +56,7 @@
             <ListView.ItemContainerStyle>
                 <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="ui:UiGeometry.Role" Value="row" />
                     <Setter Property="Padding" Value="4,0,4,0" />
                     <!-- The button of a row is reached with Tab. -->
                     <Setter Property="IsTabStop" Value="False" />
@@ -73,12 +75,12 @@
                             VerticalAlignment="Center"
                             Spacing="2">
                             <TextBlock
-                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Style="{StaticResource OpticalBodyStrongTextStyle}"
                                 Text="{x:Bind Title, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Style="{StaticResource OpticalCaptionTextStyle}"
                                 Text="{x:Bind Details, Mode=OneWay}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -111,7 +113,7 @@
             AutomationProperties.AutomationId="Connections.Notice"
             AutomationProperties.LiveSetting="Polite"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Style="{StaticResource BodyTextBlockStyle}"
+            Style="{StaticResource OpticalBodyTextStyle}"
             TextWrapping="Wrap"
             Visibility="Collapsed" />
     </Grid>
