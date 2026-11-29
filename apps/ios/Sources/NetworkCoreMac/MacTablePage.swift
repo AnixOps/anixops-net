@@ -24,6 +24,8 @@ extension View {
         )) {
             content()
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("检查器")
         }
         // Measured outside the inspector, so opening it does not change what is measured.
         .background {
@@ -47,6 +49,25 @@ extension View {
                 toggleDetails: { shown.wrappedValue.toggle() }
             )
         )
+    }
+}
+
+/// What a table page offers to the menu bar while it is on screen (X12): each toolbar action has a command of the same
+/// name. nil where the page has no such action.
+struct MacPageCommands {
+    var testLatency: (() -> Void)?
+    var updateSubscription: (() -> Void)?
+    var editRules: (() -> Void)?
+}
+
+private struct MacPageCommandsKey: FocusedValueKey {
+    typealias Value = MacPageCommands
+}
+
+extension FocusedValues {
+    var macPageCommands: MacPageCommands? {
+        get { self[MacPageCommandsKey.self] }
+        set { self[MacPageCommandsKey.self] = newValue }
     }
 }
 

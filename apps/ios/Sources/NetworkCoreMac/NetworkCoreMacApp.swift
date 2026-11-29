@@ -426,6 +426,8 @@ struct MacCommands: Commands {
     @ObservedObject var state: MacAppState
     /// Set by the request list while it is on screen (`CaptureRequestsView`).
     @FocusedValue(\.requestListCommands) private var requests
+    /// Set by the proxies and rules pages (`MacPageCommands`).
+    @FocusedValue(\.macPageCommands) private var page
 
     private var pauseTitle: LocalizedStringKey {
         requests?.paused == true ? "继续刷新" : "暂停刷新"
@@ -456,6 +458,22 @@ struct MacCommands: Commands {
             }
             .keyboardShortcut(AppShortcut.requestDetails.keyboardShortcut)
             .disabled(requests?.toggleDetails == nil)
+            Divider()
+            Button("测试延迟") {
+                page?.testLatency?()
+            }
+            .keyboardShortcut(AppShortcut.testLatency.keyboardShortcut)
+            .disabled(page?.testLatency == nil)
+            Button("更新订阅") {
+                page?.updateSubscription?()
+            }
+            .keyboardShortcut(AppShortcut.updateSubscription.keyboardShortcut)
+            .disabled(page?.updateSubscription == nil)
+            Button("编辑规则文本…") {
+                page?.editRules?()
+            }
+            .keyboardShortcut(AppShortcut.editRules.keyboardShortcut)
+            .disabled(page?.editRules == nil)
             Divider()
         }
         CommandMenu("前往") {

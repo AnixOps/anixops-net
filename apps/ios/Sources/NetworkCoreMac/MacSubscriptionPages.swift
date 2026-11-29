@@ -176,6 +176,13 @@ private struct MacSubscriptionPage: View {
                 }
             }
             .macDetailsCommand(shown: $showsInspector)
+            .focusedSceneValue(
+                \.macPageCommands,
+                MacPageCommands(
+                    testLatency: testing ? nil : { testLatency() },
+                    updateSubscription: updating || !group.isUpdatable ? nil : { update(group) }
+                )
+            )
             .onAppear {
                 #if DEBUG
                 // Screenshots: a node is selected, so the inspector shows it (`-AnixOpsDemo YES`).
@@ -439,6 +446,7 @@ private struct MacSubscriptionPage: View {
         } label: {
             Label("更多", systemImage: "ellipsis.circle")
         }
+        .menuIndicator(.hidden)
         .accessibilityLabel("订阅组操作")
         .help(Text("订阅组操作"))
     }
@@ -973,6 +981,7 @@ private struct MacPolicyGroupsPage: View {
             }
         }
         .macDetailsCommand(shown: $showsInspector)
+        .focusedSceneValue(\.macPageCommands, MacPageCommands(testLatency: testing ? nil : { testLatency() }))
         .onAppear {
             #if DEBUG
             // Screenshots: the first group is selected, so the inspector lists its candidates.
@@ -1067,25 +1076,148 @@ struct MacRulesPage: View {
     }
 }
 
-/// 我的规则: the user's own rules as text, matched before the subscription's, with the subscription's rules under
-/// them when it has any.
+/// One rule of the table: the user's own, or the subscription's.
+private struct MacRuleRow: Identifiable {
+    let id: String
+    let mine: Bool
+    let enabled: Bool
+    let kind: String
+    let value: String
+    let policy: String
+
+    var source: String { mine ? String(localized: "我的规则") : String(localized: "订阅") }
+
+    /// A subscription rule line, `TYPE,value,policy[,option]`; `FINAL,policy` has no value.
+    init(line: String, index: Int) {
+        let fields = line.split(separator: ",", omittingEmptySubsequences: false).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        id = "subscription.\(index)"
+        mine = false
+        enabled = true
+        kind = fields.first ?? ""
+        if fields.count >= 3 {
+            value = fields[1..<(fields.count - 1)].joined(separator: ",")
+            policy = fields[fields.count - 1]
+        } else {
+            value = ""
+            policy = fields.count == 2 ? fields[1] : ""
+        }
+    }
+
+    init(rule: LocalRules.Rule) {
+        id = "mine.\(rule.id.uuidString)"
+        mine = true
+        enabled = rule.enabled
+        kind = rule.kind
+        value = rule.value
+        policy = rule.policy.rawValue
+    }
+}
+
+/// 我的规则: the user's rules and the subscription's, one table in matching order; the rule text is edited in a sheet
+/// from the toolbar.
 private struct MacMyRulesPage: View {
     var tunnel: TunnelController
+    @State private var selection: Set<String> = []
+    @State private var sortOrder: [KeyPathComparator<MacRuleRow>] = []
+    @State private var query = ""
+    @State private var editing = false
 
-    var body: some View {
-        Group {
-            if let routing = tunnel.library?.routing {
-                VSplitView {
-                    RuleTextEditorView(tunnel: tunnel)
-                        .frame(minHeight: 200)
-                    RuleListView(rules: routing.rules)
-                        .frame(minHeight: 160)
-                }
-            } else {
-                RuleTextEditorView(tunnel: tunnel)
+    private var all: [MacRuleRow] {
+        tunnel.localRules.rules.map { MacRuleRow(rule: $0) }
+            + (tunnel.library?.routing?.rules ?? []).enumerated().map { MacRuleRow(line: $1, index: $0) }
+    }
+
+    private var rows: [MacRuleRow] {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        let shown = words.isEmpty ? all : all.filter { row in
+            words.allSatisfy { word in
+                [row.kind, row.value, row.policy].contains { $0.localizedCaseInsensitiveContains(word) }
             }
         }
+        return shown.sorted(using: sortOrder)
+    }
+
+    var body: some View {
+        Table(rows, selection: $selection, sortOrder: $sortOrder) {
+            TableColumn("类型", value: \.kind) { row in
+                Text(verbatim: row.kind)
+                    .foregroundStyle(row.enabled ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .width(min: 90, ideal: 140)
+            TableColumn("内容", value: \.value) { row in
+                Text(verbatim: row.value)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
+            .width(min: 140, ideal: 320)
+            TableColumn("策略", value: \.policy) { row in
+                Text(verbatim: row.policy)
+                    .lineLimit(1)
+            }
+            .width(min: 80, ideal: 120)
+            TableColumn("来源", value: \.source) { row in
+                Text(verbatim: row.source)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .width(min: 70, ideal: 100)
+        }
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .contextMenu(forSelectionType: String.self) { ids in
+            if let row = rows.first(where: { ids.contains($0.id) }) {
+                Button("复制") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(
+                        [row.kind, row.value, row.policy].filter { !$0.isEmpty }.joined(separator: ","),
+                        forType: .string
+                    )
+                }
+            }
+            if ids.contains(where: { $0.hasPrefix("mine.") }) {
+                Button("编辑规则文本…") {
+                    editing = true
+                }
+            }
+        }
+        .accessibilityLabel("规则")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            MacStatusBar {
+                Text("已选 \(selection.count) 项")
+                Text(verbatim: "·")
+                Text("\(all.count) 条规则")
+            }
+        }
+        .searchable(text: $query, prompt: Text("筛选规则"))
         .navigationSubtitle(Text("\(tunnel.localRules.rules.count) 条规则"))
+        .toolbar {
+            ToolbarItem {
+                Button {
+                    editing = true
+                } label: {
+                    Label("编辑规则文本…", systemImage: "square.and.pencil")
+                }
+                .help(Text("编辑规则文本…"))
+            }
+        }
+        .focusedSceneValue(\.macPageCommands, MacPageCommands(editRules: { editing = true }))
+        .sheet(isPresented: $editing) {
+            NavigationStack {
+                RuleTextEditorView(tunnel: tunnel)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("完成") {
+                                editing = false
+                            }
+                        }
+                    }
+            }
+            .frame(minWidth: 620, minHeight: 460)
+            .brandSheet()
+        }
     }
 }
 

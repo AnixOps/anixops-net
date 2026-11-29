@@ -37,6 +37,9 @@ struct MacRootView: View {
                     NavigationStack {
                         page
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            // A labelled container, so the accessibility audit finds no anonymous group.
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel("内容")
                             .navigationTitle(windowTitle)
                     }
                     // The overview shows notices in its own place; every other page, and all of debug mode, which
