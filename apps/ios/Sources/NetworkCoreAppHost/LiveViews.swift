@@ -265,34 +265,12 @@ struct ThroughputChart: View {
     var body: some View {
         let end = samples.last?.date ?? Date()
         let start = end.addingTimeInterval(-window.seconds)
-        let limit = Double(scale) * 1.1
+        let limit: Double = Double(scale) * 1.1
         Chart {
-            ForEach(samples, id: \.date) { sample in
-                AreaMark(
-                    x: .value("t", sample.date),
-                    yStart: .value("zero", 0.0),
-                    yEnd: .value("up", Double(sample.upload)),
-                    series: .value("series", "up"),
-                    stacking: .unstacked
-                )
-                .foregroundStyle(brand.liveUpload)
-                AreaMark(
-                    x: .value("t", sample.date),
-                    yStart: .value("zero", 0.0),
-                    yEnd: .value("down", -Double(sample.download)),
-                    series: .value("series", "down"),
-                    stacking: .unstacked
-                )
-                .foregroundStyle(brand.liveDownload)
-            }
-            RuleMark(y: .value("zero", 0.0))
-                .foregroundStyle(brand.border)
-                .lineStyle(StrokeStyle(lineWidth: 1))
-            ForEach(markers, id: \.id) { event in
-                RuleMark(x: .value("event", event.date))
-                    .foregroundStyle(brand.liveChanged)
-                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            }
+            uploadMarks
+            downloadMarks
+            zeroRule
+            eventMarks
         }
         .chartXScale(domain: start...end)
         .chartYScale(domain: -limit...limit)
@@ -308,7 +286,57 @@ struct ThroughputChart: View {
         .frame(height: height)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("吞吐曲线"))
-        .accessibilityValue(Text("上传 \(TrafficFormat.rate(samples.last?.upload ?? 0))，下载 \(TrafficFormat.rate(samples.last?.download ?? 0))"))
+        .accessibilityValue(Text(summary))
+    }
+
+    private var summary: String {
+        let up: String = TrafficFormat.rate(samples.last?.upload ?? 0)
+        let down: String = TrafficFormat.rate(samples.last?.download ?? 0)
+        return String(localized: "上传 \(up)，下载 \(down)")
+    }
+
+    @ChartContentBuilder
+    private var uploadMarks: some ChartContent {
+        ForEach(samples, id: \.date) { (sample: ThroughputSample) in
+            AreaMark(
+                x: .value("t", sample.date),
+                yStart: .value("zero", 0.0),
+                yEnd: .value("up", Double(sample.upload)),
+                series: .value("series", "up"),
+                stacking: .unstacked
+            )
+            .foregroundStyle(brand.liveUpload)
+        }
+    }
+
+    @ChartContentBuilder
+    private var downloadMarks: some ChartContent {
+        ForEach(samples, id: \.date) { (sample: ThroughputSample) in
+            AreaMark(
+                x: .value("t", sample.date),
+                yStart: .value("zero", 0.0),
+                yEnd: .value("down", -Double(sample.download)),
+                series: .value("series", "down"),
+                stacking: .unstacked
+            )
+            .foregroundStyle(brand.liveDownload)
+        }
+    }
+
+    @ChartContentBuilder
+    private var zeroRule: some ChartContent {
+        RuleMark(y: .value("zero", 0.0))
+            .foregroundStyle(brand.border)
+            .lineStyle(StrokeStyle(lineWidth: 1))
+    }
+
+    @ChartContentBuilder
+    private var eventMarks: some ChartContent {
+        ForEach(markers, id: \.id) { (event: DashboardEventLog.Event) in
+            RuleMark(x: .value("event", event.date))
+                .foregroundStyle(brand.liveChanged)
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        }
     }
 }
 
