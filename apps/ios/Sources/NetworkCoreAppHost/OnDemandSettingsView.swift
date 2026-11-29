@@ -16,7 +16,7 @@ struct OnDemandSections: View {
     #endif
 
     var body: some View {
-        Section {
+        SettingsSection(header: "连接") {
             Toggle("自动重连", isOn: $settings.enabled)
             if settings.enabled {
                 #if os(iOS)
@@ -36,12 +36,11 @@ struct OnDemandSections: View {
                         Button("编辑…") {
                             editingRules = true
                         }
+                        .buttonStyle(.bordered)
                     }
                 }
                 #endif
             }
-        } header: {
-            Text("连接")
         } footer: {
             Text("意外退出后由系统自动重新连接；手动断开时会一并关闭，下次连接再打开。")
         }

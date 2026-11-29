@@ -146,7 +146,7 @@ private struct MacGeneralSettings: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .settingsTabForm()
     }
 
     private func setOpensAtLogin(_ enabled: Bool) {
@@ -182,7 +182,7 @@ private struct MacConnectionSettings: View {
         Form {
             OnDemandSections(tunnel: tunnel)
         }
-        .formStyle(.grouped)
+        .settingsTabForm()
     }
 }
 
@@ -192,7 +192,7 @@ private struct MacAppearanceSettings: View {
 
     var body: some View {
         Form {
-            Section("外观") {
+            Section {
                 Picker("外观", selection: $appearance.normalized) {
                     ForEach(Appearance.choices) { option in
                         Text(option.label).tag(option)
@@ -201,7 +201,7 @@ private struct MacAppearanceSettings: View {
                 .pickerStyle(.menu)
             }
         }
-        .formStyle(.grouped)
+        .settingsTabForm()
     }
 }
 
@@ -212,7 +212,7 @@ private struct MacNotificationSettings: View {
         Form {
             NotificationSettingsSection(tunnel: tunnel)
         }
-        .formStyle(.grouped)
+        .settingsTabForm()
     }
 }
 
@@ -237,7 +237,7 @@ private struct MacPrivacySettings: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .settingsTabForm()
         .sheet(isPresented: $showsStats) {
             NavigationStack {
                 TrafficStatsView(tunnel: tunnel)
@@ -272,7 +272,7 @@ private struct MacAdvancedSettings: View {
                 MacMetricsSection(metrics: metrics)
             }
         }
-        .formStyle(.grouped)
+        .settingsTabForm()
     }
 }
 
@@ -290,5 +290,26 @@ struct MacSettingsLauncher: ViewModifier {
         #else
         content
         #endif
+    }
+}
+
+extension View {
+    /// A tab's grouped form at its content's height, so the window follows the tab as a system Settings window does;
+    /// a tab taller than 700 points scrolls.
+    func settingsTabForm() -> some View {
+        formStyle(.grouped)
+            .scrollDisabled(true)
+            .fixedSize(horizontal: false, vertical: true)
+            .modifier(SettingsTabScroll())
+    }
+}
+
+private struct SettingsTabScroll: ViewModifier {
+    func body(content: Content) -> some View {
+        ScrollView {
+            content
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: 700)
     }
 }

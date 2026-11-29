@@ -123,6 +123,32 @@ struct ModeChoiceView: View {
     }
 }
 
+/// A settings section with a header naming its rows. On macOS the Settings window has a tab per area and every row
+/// carries its own label, so a header that repeats the tab or the only row is left out (macos-structure.md X6).
+struct SettingsSection<Content: View, Footer: View>: View {
+    let header: LocalizedStringKey
+    @ViewBuilder let content: Content
+    @ViewBuilder let footer: Footer
+
+    var body: some View {
+        #if os(macOS)
+        Section {
+            content
+        } footer: {
+            footer
+        }
+        #else
+        Section {
+            content
+        } header: {
+            Text(header)
+        } footer: {
+            footer
+        }
+        #endif
+    }
+}
+
 /// The settings rows that pick the mode, and in debug mode the exit: an instant switch each (a segmented picker,
 /// AnixOps Design S2), with what the choice changes underneath.
 struct AppModeSection: View {
@@ -130,7 +156,7 @@ struct AppModeSection: View {
     @Environment(\.brand) private var brand
 
     var body: some View {
-        Section {
+        SettingsSection(header: "使用方式") {
             Picker("使用方式", selection: Binding(
                 get: { tunnel.appMode ?? .proxy },
                 set: { next in
@@ -149,8 +175,6 @@ struct AppModeSection: View {
             #else
             .pickerStyle(.segmented)
             #endif
-        } header: {
-            Text("使用方式")
         } footer: {
             Text(tunnel.appMode == .debug
                 ? "调试模式把请求放在首位，订阅和节点收进“出口”。切换不会删除任何数据，连接中会自动重连。"

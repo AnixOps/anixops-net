@@ -84,6 +84,8 @@ struct NetworkCoreMacApp: App {
                 .preferredColorScheme(appearance.colorScheme)
                 .toggleStyle(.switch)
         }
+        // The window takes the size of the selected tab: fixed width, the height of its content.
+        .windowResizability(.contentSize)
 
         MenuBarExtra {
             MenuBarContent(tunnel: tunnel, state: state)
