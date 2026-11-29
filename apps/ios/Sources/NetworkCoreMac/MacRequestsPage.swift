@@ -290,6 +290,10 @@ struct MacRequestsPage: View {
     private var table: some View {
         GeometryReader { proxy in
             columnsTable
+                // A table keeps the widths it laid out at first: the flexible host column grows with a wide pane and
+                // does not give the width back when the inspector opens, which pushed policy and bytes off the
+                // edge. A new identity per band of widths makes it lay out again from the columns' ideal widths.
+                .id(Int(proxy.size.width / 80))
                 .onChange(of: proxy.size.width, initial: true) { _, width in
                     tableWidth = width
                     applyTier(width: width)
