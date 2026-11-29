@@ -103,7 +103,6 @@ struct MacSettingsView: View {
                 .padding(.vertical, 10)
             }
         }
-        .tint(brand.primary)
         .environment(\.brand, brand)
     }
 }
@@ -295,21 +294,45 @@ struct MacSettingsLauncher: ViewModifier {
 
 extension View {
     /// A tab's grouped form at its content's height, so the window follows the tab as a system Settings window does;
-    /// a tab taller than 700 points scrolls.
+    /// a tab taller than `SettingsTabHeight.limit` points scrolls.
     func settingsTabForm() -> some View {
-        formStyle(.grouped)
-            .scrollDisabled(true)
-            .fixedSize(horizontal: false, vertical: true)
-            .modifier(SettingsTabScroll())
+        modifier(SettingsTabHeight())
     }
 }
 
-private struct SettingsTabScroll: ViewModifier {
+/// The content height of a tab's form, measured on the form laid out at its ideal height.
+private struct SettingsTabHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+private struct SettingsTabHeight: ViewModifier {
+    /// The tallest a tab gets; a taller one scrolls.
+    static let limit: CGFloat = 700
+    /// Until the first measurement: about a tab of a few sections, never 0.
+    @State private var measured: CGFloat = 420
+
     func body(content: Content) -> some View {
         ScrollView {
             content
+                .formStyle(.grouped)
+                .scrollDisabled(true)
+                .fixedSize(horizontal: false, vertical: true)
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: SettingsTabHeightKey.self, value: proxy.size.height)
+                    }
+                }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(maxHeight: 700)
+        .onPreferenceChange(SettingsTabHeightKey.self) { height in
+            if height > 0 {
+                measured = height
+            }
+        }
+        .frame(height: min(measured, Self.limit))
     }
 }

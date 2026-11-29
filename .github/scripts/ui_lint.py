@@ -53,7 +53,7 @@ G1, G2, G9, G10), read from the source on every platform:
   U13 mac-settings    the macOS Settings is not its own window (macos-structure.md X6, X2): no `Settings {` scene in
                       apps/ios/Sources/NetworkCoreMac, a `.pickerStyle(.segmented)` in MacSettingsView.swift (one of many
                       is a pop-up button), a `.frame(maxWidth: <number>)` there (the window is fixed in width, the
-                      content is never capped and centred), or a `.buttonStyle(.brandPrimary / .brandSecondary)` there
+                      content is never capped and centred), a `.buttonStyle(.brandPrimary / .brandSecondary)` there, or a `.tint(` there
                       (G2: a button in the Settings window is a system button).
 
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
@@ -914,6 +914,8 @@ def check_mac_settings(texts: dict[str, str]) -> list[str]:
                                                    "pop-up button, `.pickerStyle(.menu)` (X6)"),
         (r"\.frame\(\s*maxWidth\s*:\s*\d", "a numeric `.frame(maxWidth:)` cap; the window has a fixed width and "
                                               "forms fill it (X2, X6)"),
+        (r"\.tint\(", "`.tint(` in the Settings window; it reaches every switch and button below it, which take the "
+                       "system accent unchanged (G2)"),
         (r"\.buttonStyle\(\s*\.brand(?:Primary|Secondary)\w*\s*\)", "a brand-styled button in the Settings window; "
                                                                       "buttons there are system buttons, `.bordered` (G2)"),
     ):
@@ -1268,6 +1270,8 @@ def self_test() -> int:
         ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.brandSecondary)"}, True),
         ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.brandPrimaryCompact)"}, True),
         ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.bordered)"}, False),
+        ({app: scene, view: "TabView { }\n.frame(width: 620)\n.tint(brand.primary)"}, True),
+        ({app: scene, view: "TabView { }\n// .tint(brand.primary) is not allowed here"}, False),
         ({app: scene}, True),
     ]
     for texts, expect in settings_cases:
