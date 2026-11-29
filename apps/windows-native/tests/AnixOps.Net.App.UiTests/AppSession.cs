@@ -140,19 +140,156 @@ public sealed class AppSession : IDisposable
             return null;
         }
         Directory.CreateDirectory(directory);
-        SetForegroundWindow(process.MainWindowHandle);
-        // Page transitions and the backdrop settle within a few hundred milliseconds.
-        Thread.Sleep(800);
-        var bounds = Window.Current.BoundingRectangle;
-        using var bitmap = new Bitmap((int)bounds.Width, (int)bounds.Height);
-        using (var graphics = Graphics.FromImage(bitmap))
+        var handle = process.MainWindowHandle;
+        // The picture is a copy of the screen, so whatever lies over the window is in it: on the runner it was the
+        // host's console. The window is held on top while it is photographed, and checked to be what is on the screen.
+        SetWindowPos(handle, HwndTopmost, 0, 0, 0, 0, NoMove | NoSize | ShowWindowFlag);
+        try
         {
-            graphics.CopyFromScreen((int)bounds.Left, (int)bounds.Top, 0, 0, bitmap.Size);
+            ForceForeground(handle);
+            // Page transitions and the backdrop settle within a few hundred milliseconds.
+            Thread.Sleep(800);
+            var bounds = Window.Current.BoundingRectangle;
+            WaitUncovered(handle, process.Id, bounds, name);
+            using var bitmap = SettledCapture(bounds);
+            var path = Path.Combine(directory, name + ".png");
+            bitmap.Save(path, ImageFormat.Png);
+            WriteLayout(path, bounds, bitmap.Size, form);
+            return path;
         }
-        var path = Path.Combine(directory, name + ".png");
-        bitmap.Save(path, ImageFormat.Png);
-        WriteLayout(path, bounds, bitmap.Size, form);
-        return path;
+        finally
+        {
+            SetWindowPos(handle, HwndNoTopmost, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
+        }
+    }
+
+    /// <summary>
+    /// A picture of the screen area that is identical to the one before it, so that the layout asked for right after
+    /// it is the layout of the same frame. Whatever still moves after the patience is photographed as it is.
+    /// </summary>
+    private static Bitmap SettledCapture(System.Windows.Rect bounds)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        var previous = Capture(bounds);
+        while (true)
+        {
+            Thread.Sleep(150);
+            var next = Capture(bounds);
+            if (Same(previous, next) || DateTime.UtcNow > deadline)
+            {
+                previous.Dispose();
+                return next;
+            }
+            previous.Dispose();
+            previous = next;
+        }
+    }
+
+    private static Bitmap Capture(System.Windows.Rect bounds)
+    {
+        var bitmap = new Bitmap((int)bounds.Width, (int)bounds.Height);
+        using var graphics = Graphics.FromImage(bitmap);
+        graphics.CopyFromScreen((int)bounds.Left, (int)bounds.Top, 0, 0, bitmap.Size);
+        return bitmap;
+    }
+
+    private static bool Same(Bitmap a, Bitmap b)
+    {
+        var rectangle = new Rectangle(Point.Empty, a.Size);
+        var left = a.LockBits(rectangle, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        var right = b.LockBits(rectangle, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            var length = Math.Abs(left.Stride) * left.Height;
+            var one = new byte[length];
+            var two = new byte[length];
+            Marshal.Copy(left.Scan0, one, 0, length);
+            Marshal.Copy(right.Scan0, two, 0, length);
+            return one.AsSpan().SequenceEqual(two);
+        }
+        finally
+        {
+            a.UnlockBits(left);
+            b.UnlockBits(right);
+        }
+    }
+
+    /// <summary>Waits until the screen shows this window, and nothing else, at points across it; says what covers it if not.</summary>
+    private static void WaitUncovered(IntPtr handle, int processId, System.Windows.Rect bounds, string name)
+    {
+        var deadline = DateTime.UtcNow + Patience;
+        while (true)
+        {
+            var cover = Covering(processId, bounds);
+            if (cover is null)
+            {
+                return;
+            }
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new InvalidOperationException(
+                    $"{name}: the window is covered at {cover}; window rect {bounds}, foreground {Describe(GetForegroundWindow())}, dpi {GetDpiForWindow(handle)}");
+            }
+            ForceForeground(handle);
+            Thread.Sleep(200);
+        }
+    }
+
+    /// <summary>The first probe point where a window of another process is on top, described; null if none. The app's own popups count as the app.</summary>
+    private static string? Covering(int processId, System.Windows.Rect bounds)
+    {
+        foreach (var fx in new[] { 0.1, 0.5, 0.9 })
+        {
+            foreach (var fy in new[] { 0.1, 0.5, 0.9 })
+            {
+                var x = (int)(bounds.Left + bounds.Width * fx);
+                var y = (int)(bounds.Top + bounds.Height * fy);
+                var top = GetAncestor(WindowFromPoint(new NativePoint { X = x, Y = y }), RootAncestor);
+                GetWindowThreadProcessId(top, out var owner);
+                if (owner != (uint)processId)
+                {
+                    return $"({x},{y}) by {Describe(top)}";
+                }
+            }
+        }
+        return null;
+    }
+
+    private static string Describe(IntPtr window)
+    {
+        var text = new System.Text.StringBuilder(256);
+        var kind = new System.Text.StringBuilder(256);
+        GetWindowText(window, text, text.Capacity);
+        GetClassName(window, kind, kind.Capacity);
+        return $"0x{window.ToInt64():X} class '{kind}' title '{text}'";
+    }
+
+    /// <summary>
+    /// SetForegroundWindow alone is refused to a process that is not in the foreground, which a test run from a
+    /// service-hosted console is not; attaching to the input of the foreground window's thread makes it allowed.
+    /// </summary>
+    private static void ForceForeground(IntPtr handle)
+    {
+        if (IsIconic(handle))
+        {
+            ShowWindowCommand(handle, Restore);
+        }
+        var foreground = GetForegroundWindow();
+        var other = GetWindowThreadProcessId(foreground, out _);
+        var own = GetCurrentThreadId();
+        var attached = other != 0 && other != own && AttachThreadInput(own, other, true);
+        try
+        {
+            BringWindowToTop(handle);
+            SetForegroundWindow(handle);
+        }
+        finally
+        {
+            if (attached)
+            {
+                AttachThreadInput(own, other, false);
+            }
+        }
     }
 
     private void WriteLayout(string picture, System.Windows.Rect bounds, Size size, bool form)
@@ -282,9 +419,69 @@ public sealed class AppSession : IDisposable
         return built ?? throw new FileNotFoundException($"set {ExecutableVariable}: no {Configuration} build of {ExecutableName} under {output}");
     }
 
+    private static readonly IntPtr HwndTopmost = new(-1);
+    private static readonly IntPtr HwndNoTopmost = new(-2);
+    private const uint NoSize = 0x0001;
+    private const uint NoMove = 0x0002;
+    private const uint NoActivate = 0x0010;
+    private const uint ShowWindowFlag = 0x0040;
+    private const int Restore = 9;
+    private const uint RootAncestor = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool BringWindowToTop(IntPtr window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "ShowWindow")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindowCommand(IntPtr window, int command);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AttachThreadInput(uint attach, uint to, [MarshalAs(UnmanagedType.Bool)] bool on);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(NativePoint point);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr window, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int count);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, System.Text.StringBuilder text, int count);
 
     // The tag of the request, "ANXL": the same as LayoutHook.Tag in the app.
     private const int LayoutTag = 0x4C584E41;
