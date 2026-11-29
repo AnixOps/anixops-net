@@ -270,7 +270,7 @@ private struct MacSubscriptionPage: View {
 
     private func table(_ group: SubscriptionGroup, routed: Bool) -> some View {
         Table(rows(group, routed: routed), selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
-            TableColumn("名称", value: \.name) { row in
+            TableColumn("名称", value: \MacNodeRow.name) { (row: MacNodeRow) in
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark")
                         .font(.footnote.weight(.semibold))
@@ -286,27 +286,27 @@ private struct MacSubscriptionPage: View {
             }
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
-            TableColumn("类型", value: \.kind) { row in
+            TableColumn("类型", value: \MacNodeRow.kind) { (row: MacNodeRow) in
                 Text(verbatim: row.kind)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .customizationID("kind")
             .width(min: 70, ideal: 110)
-            TableColumn("地址", value: \.address) { row in
+            .customizationID("kind")
+            TableColumn("地址", value: \MacNodeRow.address) { (row: MacNodeRow) in
                 Text(verbatim: row.address)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .customizationID("address")
             .width(min: 100, ideal: 180)
-            TableColumn("延迟 ms", value: \.delay) { row in
+            .customizationID("address")
+            TableColumn("延迟 ms", value: \MacNodeRow.delay) { (row: MacNodeRow) in
                 delay(row.latency)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .customizationID("delay")
             .width(min: 70, ideal: 84, max: 120)
+            .customizationID("delay")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: String.self) { ids in
@@ -903,21 +903,21 @@ private struct MacPolicyGroupsPage: View {
 
     private func page(_ library: NodeLibrary, _ routing: NativeImportReport.Routing) -> some View {
         Table(rows(library, routing), selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
-            TableColumn("组", value: \.name) { row in
+            TableColumn("组", value: \MacPolicyRow.name) { (row: MacPolicyRow) in
                 Text(verbatim: row.name)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
-            TableColumn("类型", value: \.kind) { row in
+            TableColumn("类型", value: \MacPolicyRow.kind) { (row: MacPolicyRow) in
                 Text(verbatim: row.kind)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .customizationID("kind")
             .width(min: 80, ideal: 110)
-            TableColumn("当前节点", value: \.currentName) { row in
+            .customizationID("kind")
+            TableColumn("当前节点", value: \MacPolicyRow.currentName) { (row: MacPolicyRow) in
                 if row.group.isSelectable {
                     picker(row.group, library: library)
                 } else {
@@ -925,9 +925,9 @@ private struct MacPolicyGroupsPage: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .customizationID("current")
             .width(min: 140, ideal: 220)
-            TableColumn("延迟 ms", value: \.delay) { row in
+            .customizationID("current")
+            TableColumn("延迟 ms", value: \MacPolicyRow.delay) { (row: MacPolicyRow) in
                 Group {
                     if case let .millis(value)? = row.latency {
                         Text(verbatim: "\(value)")
@@ -939,8 +939,8 @@ private struct MacPolicyGroupsPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .customizationID("delay")
             .width(min: 70, ideal: 84, max: 120)
+            .customizationID("delay")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: String.self) { ids in
@@ -1037,7 +1037,7 @@ private struct MacPolicyGroupsPage: View {
                     LabeledContent("类型", value: group.isSelectable ? String(localized: "手动选择") : group.typeTitle)
                     LabeledContent("成员", value: String(localized: "\(group.displayMembers.count) 个成员"))
                 }
-                Section("候选节点") {
+                Section {
                     if group.isSelectable {
                         Picker(selection: Binding(
                             get: { library.selection(in: group) ?? "" },
@@ -1062,6 +1062,8 @@ private struct MacPolicyGroupsPage: View {
                             Text(verbatim: name(of: member, in: library))
                         }
                     }
+                } header: {
+                    Text("候选节点")
                 } footer: {
                     if !group.isSelectable {
                         Text("自动选择和故障转移的组由内核按延迟和可用性挑选节点。")
@@ -1154,15 +1156,21 @@ private struct MacMyRulesPage: View {
     @State private var editing = false
 
     private var all: [MacRuleRow] {
-        tunnel.localRules.rules.map { MacRuleRow(rule: $0) }
-            + (tunnel.library?.routing?.rules ?? []).enumerated().map { MacRuleRow(line: $1, index: $0) }
+        let mine: [MacRuleRow] = tunnel.localRules.rules.map { MacRuleRow(rule: $0) }
+        let lines: [String] = tunnel.library?.routing?.rules ?? []
+        var subscription: [MacRuleRow] = []
+        for (offset, line) in lines.enumerated() {
+            subscription.append(MacRuleRow(line: line, index: offset))
+        }
+        return mine + subscription
     }
 
     private var rows: [MacRuleRow] {
         let words = query.split(whereSeparator: \.isWhitespace)
-        let shown = words.isEmpty ? all : all.filter { row in
-            words.allSatisfy { word in
-                [row.kind, row.value, row.policy].contains { $0.localizedCaseInsensitiveContains(word) }
+        let shown = words.isEmpty ? all : all.filter { (row: MacRuleRow) -> Bool in
+            let fields: [String] = [row.kind, row.value, row.policy]
+            return words.allSatisfy { (word: Substring) -> Bool in
+                fields.contains { (field: String) -> Bool in field.localizedCaseInsensitiveContains(word) }
             }
         }
         return shown.sorted(using: sortOrder)
@@ -1170,34 +1178,34 @@ private struct MacMyRulesPage: View {
 
     var body: some View {
         Table(rows, selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
-            TableColumn("类型", value: \.kind) { row in
+            TableColumn("类型", value: \MacRuleRow.kind) { (row: MacRuleRow) in
                 Text(verbatim: row.kind)
                     .foregroundStyle(row.enabled ? .primary : .secondary)
                     .lineLimit(1)
             }
-            .customizationID("kind")
             .width(min: 90, ideal: 140)
-            TableColumn("内容", value: \.value) { row in
+            .customizationID("kind")
+            TableColumn("内容", value: \MacRuleRow.value) { (row: MacRuleRow) in
                 Text(verbatim: row.value)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
             }
-            .customizationID("value")
             .width(min: 140, ideal: 320)
-            TableColumn("策略", value: \.policy) { row in
+            .customizationID("value")
+            TableColumn("策略", value: \MacRuleRow.policy) { (row: MacRuleRow) in
                 Text(verbatim: row.policy)
                     .lineLimit(1)
             }
-            .customizationID("policy")
             .width(min: 80, ideal: 120)
-            TableColumn("来源", value: \.source) { row in
+            .customizationID("policy")
+            TableColumn("来源", value: \MacRuleRow.source) { (row: MacRuleRow) in
                 Text(verbatim: row.source)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .customizationID("source")
             .width(min: 70, ideal: 100)
+            .customizationID("source")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: String.self) { ids in
