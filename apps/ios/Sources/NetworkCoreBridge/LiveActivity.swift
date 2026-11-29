@@ -594,7 +594,7 @@ public struct RequestQuery: Hashable {
     }
 
     public static func token(from text: String, aliases: [RequestToken.Kind: [String]] = [:]) -> RequestToken? {
-        guard let colon = text.firstIndex(where: { $0 == ":" || $0 == "\u{FF1A}" }) else {
+        guard let colon = text.firstIndex(where: { $0 == ":" || $0.unicodeScalars.first?.value == 0xFF1A }) else {
             return nil
         }
         let key = text[..<colon].trimmingCharacters(in: .whitespaces).lowercased()

@@ -914,13 +914,13 @@ struct ActivityContextLine: View {
     var body: some View {
         let current = LatencyPath.currentNode(nodeName: tunnel.nodeName, groups: model.groups)
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 16, alignment: .topLeading)], alignment: .leading, spacing: 12) {
-            item("网络", DashboardModel.name(of: model.network.interface))
+            contextItem("网络", DashboardModel.name(of: model.network.interface))
             if let profile = tunnel.subscriptions.active?.name, !profile.isEmpty {
-                item("配置", profile)
+                contextItem("配置", profile)
             }
-            item("出站模式", ProxyModeText.title(tunnel.mode))
+            contextItem("出站模式", ProxyModeText.title(tunnel.mode))
             if let node = current.node, !node.isEmpty {
-                item("节点", nodeText(group: current.group, node: node))
+                contextItem("节点", nodeText(group: current.group, node: node))
             }
             exitItem
         }
@@ -935,7 +935,7 @@ struct ActivityContextLine: View {
         return node
     }
 
-    private func item(_ title: LocalizedStringKey, _ value: String) -> some View {
+    private func contextItem(_ title: LocalizedStringKey, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.callout)
