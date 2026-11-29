@@ -82,8 +82,18 @@ shoot() {
             break
         fi
     done
-    # The window is up; give the page a moment to lay out and draw its charts.
+    # The window is up; give the page a moment to lay out and draw its charts, then wait until its bounds read the
+    # same twice a second apart: a window caught while it still settles gives a picture of a random size.
     sleep 3
+    local previous="" current=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        current="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
+        if [ -n "${current}" ] && [ "${current}" = "${previous}" ]; then
+            break
+        fi
+        previous="${current}"
+        sleep 1
+    done
     local rect=""
     if [ "${show_import}" = YES ] && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
@@ -102,6 +112,10 @@ shoot() {
     sleep 1
 }
 
+# A throw-away first launch: the first window on a fresh machine is laid out before the screen has settled
+# (home-light came out 1024x677 once where every other run gives 1024x674). Its picture is deleted.
+shoot home light
+rm -f "${out}/home-light.png"
 shoot home light
 shoot home dark
 shoot proxies light
