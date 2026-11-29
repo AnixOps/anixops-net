@@ -89,7 +89,7 @@ private struct MacMeshInspector<Content: View>: View {
             content
         }
         .environment(\.inspectorEmbedded, true)
-        .inspectorColumnWidth(min: 280, ideal: 320, max: 400)
+        .inspectorColumnWidth(min: 240, ideal: 260, max: 360)
     }
 }
 
@@ -104,6 +104,8 @@ private struct MacMeshLatencyCell: View {
         text
             .monospacedDigit()
             .foregroundStyle(milliseconds == nil ? brand.text2 : brand.text)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
@@ -273,25 +275,28 @@ struct MacMeshMembers: View {
             TableColumn("名称", value: \MacMeshMemberLine.name) { line in
                 nameCell(line)
             }
-            .width(min: 130, ideal: 160)
+            .width(min: 96, ideal: 120)
             TableColumn("角色", value: \MacMeshMemberLine.role) { line in
                 Text(verbatim: line.role)
+                    .lineLimit(1)
             }
-            .width(min: 50, ideal: 60)
+            .width(min: 40, ideal: 48)
             TableColumn("虚拟地址", value: \MacMeshMemberLine.addressKey) { line in
                 Text(verbatim: line.address)
                     .monospaced()
                     .lineLimit(1)
+                    .truncationMode(.middle)
             }
-            .width(min: 110, ideal: 120)
+            .width(min: 96, ideal: 104)
             TableColumn("连接", value: \MacMeshMemberLine.connection) { line in
                 Text(verbatim: line.connection)
                     .lineLimit(1)
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 56, ideal: 64)
             TableColumn("延迟 (ms)", value: \MacMeshMemberLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed)
             }
+            .width(56)
         } rows: {
             ForEach(lines) { line in
                 if line.children.isEmpty {
@@ -323,7 +328,7 @@ struct MacMeshMembers: View {
             Text(verbatim: line.name)
                 .fontWeight(line.isGroup ? .semibold : .regular)
                 .lineLimit(1)
-                .layoutPriority(1)
+                .truncationMode(.tail)
             if let count = line.count {
                 (Text(verbatim: "· ") + Text("\(count) 台"))
                     .foregroundStyle(brand.text2)
@@ -335,6 +340,7 @@ struct MacMeshMembers: View {
                     .foregroundStyle(brand.text2)
                     .lineLimit(1)
                     .fixedSize()
+                    .layoutPriority(2)
             }
         }
         .accessibilityElement(children: .combine)
@@ -458,23 +464,26 @@ struct MacMeshSubnets: View {
             TableColumn("网段", value: \MacMeshSubnetLine.title) { line in
                 titleCell(line)
             }
-            .width(min: 140, ideal: 160)
+            .width(min: 104, ideal: 120)
             TableColumn("类型", value: \MacMeshSubnetLine.kind) { line in
                 Text(verbatim: line.kind)
+                    .lineLimit(1)
             }
-            .width(min: 60, ideal: 70)
+            .width(min: 52, ideal: 60)
             TableColumn("通告者", value: \MacMeshSubnetLine.advertiser) { line in
                 Text(verbatim: line.advertiser)
                     .lineLimit(1)
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 64, ideal: 72)
             TableColumn("地区", value: \MacMeshSubnetLine.region) { line in
                 Text(verbatim: line.region)
+                    .lineLimit(1)
             }
-            .width(min: 50, ideal: 70)
+            .width(min: 44, ideal: 60)
             TableColumn("延迟 (ms)", value: \MacMeshSubnetLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed)
             }
+            .width(56)
         } rows: {
             ForEach(lines) { line in
                 if line.children.isEmpty {
@@ -507,6 +516,7 @@ struct MacMeshSubnets: View {
                 Text(verbatim: line.title)
                     .monospaced()
                     .lineLimit(1)
+                    .truncationMode(.middle)
             } else {
                 Text(verbatim: line.title)
                     .lineLimit(1)
