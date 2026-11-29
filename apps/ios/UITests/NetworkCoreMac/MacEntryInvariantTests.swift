@@ -44,7 +44,24 @@ final class MacEntryInvariantTests: XCTestCase {
         for (subpage, row) in [("members", "ams-gw"), ("subnets", "192.168.20.0/24")] {
             let app = try launch(mode: "proxy", page: "mesh", extra: ["-AnixOpsMesh", subpage, "-AnixOpsMeshSelect", row])
             assertOne("list-\(subpage)", in: app, on: "mesh \(subpage)")
-            try app.performAccessibilityAudit()
+            // Every issue still fails; the handler only attaches what the audit found, so a failure names its element.
+            try app.performAccessibilityAudit { [self] issue in
+                let element = issue.element
+                let text = [
+                    "page: mesh \(subpage)",
+                    "auditType: \(issue.auditType)",
+                    "compactDescription: \(issue.compactDescription)",
+                    "detailedDescription: \(issue.detailedDescription)",
+                    "element: \(element?.debugDescription ?? "nil")",
+                    "identifier: \(element?.identifier ?? "nil")",
+                    "label: \(element?.label ?? "nil")",
+                ].joined(separator: "\n")
+                let attachment = XCTAttachment(string: text)
+                attachment.name = "audit-\(subpage)-\(issue.compactDescription)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                return false
+            }
             app.terminate()
         }
     }

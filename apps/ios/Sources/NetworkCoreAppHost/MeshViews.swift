@@ -983,13 +983,26 @@ struct MeshCopyRow: View {
             if embedded {
                 // In the Mac inspector the row is one line: label, then the value trailing, cut in the middle
                 // when it does not fit (a `LabeledContent` would wrap the value under the label).
-                HStack(alignment: .center, spacing: copySpacing) {
-                    Text(title)
-                        .layoutPriority(1)
-                        .fixedSize()
-                    Spacer(minLength: copySpacing)
-                    valueText
-                    copyButton
+                // When the whole value does not fit beside the label, the label goes on top and the value
+                // (cut in the middle) with the copy button under it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: copySpacing) {
+                        Text(title)
+                            .layoutPriority(1)
+                            .fixedSize()
+                        Spacer(minLength: copySpacing)
+                        valueText
+                            .fixedSize(horizontal: true, vertical: false)
+                        copyButton
+                    }
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        Text(title)
+                        HStack(alignment: .center, spacing: copySpacing) {
+                            valueText
+                            Spacer(minLength: 0)
+                            copyButton
+                        }
+                    }
                 }
             } else {
                 LabeledContent(title) {
@@ -1337,7 +1350,7 @@ struct MeshMemberDetail: View {
                         let hops = member.strings("path")
                         if !hops.isEmpty {
                             Text(hops.map { name($0, status: status) }.joined(separator: " → "))
-                                .font(.subheadline)
+                                .font(embedded ? .body : .subheadline)
                                 .foregroundStyle(brand.text)
                                 .listRowBackground(brand.surface)
                         }

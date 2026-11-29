@@ -148,7 +148,7 @@ private struct MacMeshInspector<Content: View>: View {
             content
         }
         .environment(\.inspectorEmbedded, true)
-        .inspectorColumnWidth(min: 240, ideal: 260, max: 360)
+        .inspectorColumnWidth(min: 240, ideal: 240, max: 360)
     }
 }
 
@@ -358,7 +358,7 @@ struct MacMeshMembers: View {
             TableColumn("名称", value: \MacMeshMemberLine.name) { line in
                 nameCell(line)
             }
-            .width(min: 96, ideal: 140)
+            .width(min: 88, ideal: 140)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("角色", value: \MacMeshMemberLine.role) { line in
@@ -374,12 +374,12 @@ struct MacMeshMembers: View {
             TableColumn("连接", value: \MacMeshMemberLine.connection) { line in
                 connectionCell(line)
             }
-            .width(min: 96, ideal: 96, max: 96)
+            .width(min: 72, ideal: 72, max: 72)
             .customizationID("connection")
             TableColumn("延迟 (ms)", value: \MacMeshMemberLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed, blank: line.isGroup && !line.failed)
             }
-            .width(56)
+            .width(min: 64, ideal: 64, max: 64)
             .customizationID("latency")
         } rows: {
             ForEach(lines) { line in
@@ -575,13 +575,13 @@ struct MacMeshSubnets: View {
             TableColumn("网段", value: \MacMeshSubnetLine.title) { line in
                 titleCell(line)
             }
-            .width(min: 160, ideal: 188)
+            .width(min: 136, ideal: 176)
             .customizationID("subnet")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \MacMeshSubnetLine.kind) { line in
-                MacMeshValueCell(value: line.kind)
+                kindCell(line)
             }
-            .width(min: 60, ideal: 60, max: 60)
+            .width(min: 64, ideal: 64, max: 64)
             .customizationID("kind")
             TableColumn("通告者", value: \MacMeshSubnetLine.advertiser) { line in
                 MacMeshValueCell(value: line.advertiser)
@@ -596,7 +596,7 @@ struct MacMeshSubnets: View {
             TableColumn("延迟 (ms)", value: \MacMeshSubnetLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed)
             }
-            .width(56)
+            .width(min: 64, ideal: 64, max: 64)
             .customizationID("latency")
         } rows: {
             ForEach(lines) { line in
@@ -623,6 +623,18 @@ struct MacMeshSubnets: View {
         .accessibilityIdentifier("list-subnets")
     }
 
+    /// The kind; a host group says what it holds after it (N31), the full count on hover.
+    @ViewBuilder
+    private func kindCell(_ line: MacMeshSubnetLine) -> some View {
+        if line.isHostGroup {
+            Text(verbatim: String(localized: "\(line.kind) · \(line.children.count)"))
+                .lineLimit(1)
+                .help(String(localized: "\(line.children.count) 台虚拟机"))
+        } else {
+            MacMeshValueCell(value: line.kind)
+        }
+    }
+
     /// The status dot and the address (monospaced) or the name. A virtual machine has no dot of its own.
     private func titleCell(_ line: MacMeshSubnetLine) -> some View {
         HStack(alignment: .center, spacing: BrandSpacing.xs) {
@@ -630,23 +642,16 @@ struct MacMeshSubnets: View {
                 MeshStateDot(state: line.state)
             }
             if line.isAddress {
-                // An address is never cut: "192.1…0.0/24" cannot be read.
+                // One line; when the column is narrow the middle goes, the ends of an address stay readable.
                 Text(verbatim: line.title)
                     .monospaced()
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(2)
+                    .truncationMode(.middle)
+                    .help(line.title)
             } else {
                 Text(verbatim: line.title)
                     .lineLimit(1)
                     .help(line.title)
-            }
-            // A folded host group says what it holds (N31).
-            if line.isHostGroup, !(open[line.id] ?? false) {
-                (Text(verbatim: "· ") + Text("\(line.children.count) 台虚拟机"))
-                    .foregroundStyle(brand.text2)
-                    .lineLimit(1)
-                    .fixedSize()
             }
         }
         .accessibilityElement(children: .combine)
