@@ -813,7 +813,7 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
                 "external" -> row.bridge?.name?.let { stringResource(R.string.mesh_bridged_via, it) } ?: row.advertiser
                 else -> row.advertiser
             }
-            listOfNotNull(advertiser, row.regionName?.let { regionLabel(it) }, row.path.takeIf { it.isNotEmpty() }?.joinToString(" → ")).joinToString(" · ")
+            listOfNotNull(advertiser, row.regionName?.let { regionLabel(it) }, row.path.takeIf { it.size > 1 }?.joinToString(" → ")).joinToString(" · ")
         }
         if (row.kind == "external" && row.label != null) {
             Text(address, style = MaterialTheme.typography.bodySmall, color = palette.text2, fontFamily = FontFamily.Monospace)
