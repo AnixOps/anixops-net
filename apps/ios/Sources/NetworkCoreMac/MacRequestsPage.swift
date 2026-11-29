@@ -29,6 +29,9 @@ struct MacRequestsPage: View {
     @State private var selection: UInt64?
     @State private var selected: RuntimeControl.Connection?
     @State private var showsInspector = true
+    /// nil: the sources show when there is room; true or false once the reader chose.
+    @State private var sources: Bool?
+    @State private var contentWidth: CGFloat = 1000
     @State private var sortOrder = [KeyPathComparator(\RuntimeControl.Connection.startedAt, order: .reverse)]
 
     private var everything: [RuntimeControl.Connection] {
@@ -55,19 +58,40 @@ struct MacRequestsPage: View {
         )
     }
 
+    /// The widest the table needs for its eight columns; below it the sources fold away (table, then inspector,
+    /// then sources).
+    private static let tableMinimum: CGFloat = 600
+    private static let sourcesWidth: CGFloat = 180
+
+    /// Whether the sources column shows: the reader's choice, otherwise whenever the table keeps its minimum.
+    private var sourcesShown: Bool {
+        sources ?? hasRoomForSources
+    }
+
+    private var hasRoomForSources: Bool {
+        contentWidth - Self.sourcesWidth - 1 >= Self.tableMinimum
+    }
+
     var body: some View {
-        HStack(spacing: 0) {
-            MacRequestSources(connections: everything, query: $query)
-                .frame(width: 180)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("requests.sourceColumn")
-            Divider()
-            VStack(spacing: 0) {
-                filterBar
-                Divider()
-                table
-                Divider()
-                footer
+        GeometryReader { geometry in
+            HStack(spacing: 0) {
+                if sourcesShown {
+                    MacRequestSources(connections: everything, query: $query)
+                        .frame(width: Self.sourcesWidth)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("requests.sourceColumn")
+                    Divider()
+                }
+                VStack(spacing: 0) {
+                    filterBar
+                    Divider()
+                    table
+                    Divider()
+                    footer
+                }
+            }
+            .onChange(of: geometry.size.width, initial: true) { _, width in
+                contentWidth = width
             }
         }
         .background(brand.bg)
@@ -81,6 +105,18 @@ struct MacRequestsPage: View {
         }
         .toolbar {
             ToolbarItemGroup {
+                Button {
+                    let show = !sourcesShown
+                    sources = show
+                    if show, !hasRoomForSources {
+                        // No room for all three: the sources replace the inspector.
+                        showsInspector = false
+                    }
+                } label: {
+                    Image(systemName: "sidebar.leading")
+                }
+                .help(sourcesShown ? "隐藏来源" : "显示来源")
+                .accessibilityLabel(sourcesShown ? "隐藏来源" : "显示来源")
                 Button {
                     showsInspector.toggle()
                 } label: {

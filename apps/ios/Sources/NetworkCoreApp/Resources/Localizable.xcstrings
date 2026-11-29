@@ -25828,6 +25828,38 @@
           }
         }
       }
+    },
+    "隐藏来源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Sources"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏來源"
+          }
+        }
+      }
+    },
+    "显示来源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Sources"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示來源"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
