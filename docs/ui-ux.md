@@ -357,7 +357,7 @@ G6、G9 让内容在行内垂直居中（文字块和图标取同一个中心）
 anixops-design 的 198 条编号规则（`third_party/anixops-design/guidelines/rules.json`，由 `sync_design.py` 引入并在 CI 里校验哈希）加上本页和 `mesh-ui.md` 里带 id 的要求，都登记在 `docs/ui-rules.json`。每条规则必有归宿，不允许「没人管」：
 
 1. **自动检查**（`checks`）：上面各层中真实存在并阻断 CI 的检查，例如 `ui_lint:U3`、`apple_strings`、`android:DensityTest`、`linux:a11y`。检查 id 登记在 `ui_rules.py` 的 `CHECKS`，每个 id 指向实现它的文件，文件不存在即失败。
-2. **PR 自查**（`selfcheck`）：自动检查没覆盖的部分写成一个中文问题。改到界面代码的 PR，描述里的 `## 界面自查` 一节必须为每个自查规则写一行 `- <ID> 符合` 或 `- <ID> 不涉及`，缺一条或有「不符合」CI 即失败（独立的 `ui-rules` 任务，不阻塞其他任务运行，但 CI summary 仍要求它通过）。清单由 `python3 .github/scripts/ui_rules.py --selfcheck-template` 生成，PR 模板里有说明。
+2. **PR 自查**（`selfcheck`）：自动检查没覆盖的部分写成一个中文问题。改到界面代码的 PR，描述里的 `## 界面自查` 一节必须为每个自查规则写一行 `- <ID> 符合` 或 `- <ID> 不涉及`，缺一条或有「不符合」CI 即失败（独立工作流 `ui-selfcheck.yml`：描述被编辑时也会重新检查，运行时从 API 读取当前描述；规则登记检查是 CI 里独立的 `ui-rules` 任务，列入 CI summary）。清单由 `python3 .github/scripts/ui_rules.py --selfcheck-template` 生成，PR 模板里有说明。
 3. **不适用或待内核**（`reason`）：面板和终端界面不在本仓库，记为 `not-applicable`；需要内核提供字段才能度量的（L8、L15、L23）记为 `pending-kernel`，都要写原因。
 
 CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.json` 里有而登记表里没有；登记表引用了不存在的规则或检查；某条登记既无检查、也无自查问题、也无原因。每当一项自动检查落地，把对应规则的 `selfcheck` 换成 `checks`，自查清单随之变短。规范确实不适用时先改 anixops-design，不在这里加豁免。
