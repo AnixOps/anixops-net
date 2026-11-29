@@ -109,8 +109,8 @@ private struct GeometryModifier: ViewModifier {
                     box.last = dimensions[.lastTextBaseline]
                     return dimensions[.lastTextBaseline]
                 }
-                .background(alignment: .firstTextBaseline) { Color.clear.frame(width: 0, height: 0) }
-                .overlay(alignment: .lastTextBaseline) { Color.clear.frame(width: 0, height: 0) }
+                .background(alignment: .leadingFirstTextBaseline) { Color.clear.frame(width: 0, height: 0) }
+                .overlay(alignment: .leadingLastTextBaseline) { Color.clear.frame(width: 0, height: 0) }
                 .background { GeometryProbe(box: box) }
         } else {
             content.background { GeometryProbe(box: box) }
