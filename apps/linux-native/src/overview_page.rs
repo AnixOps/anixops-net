@@ -78,7 +78,7 @@ impl KeyValue {
         detail.add_css_class("dim-label");
         detail.set_visible(false);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        content.set_valign(gtk::Align::Center);
+        content.set_valign(gtk::Align::Fill);
         content.set_vexpand(true);
         // The row is 50 px high, as a libadwaita row is: the 38 px of the button, the margins and the line above fit in it.
         content.set_margin_top(5);
@@ -86,7 +86,11 @@ impl KeyValue {
         content.set_margin_start(12);
         content.set_margin_end(12);
         // The glyphs of the name, and the value on its baseline, are centred in the row.
-        content.append(&crate::optical::OpticalBox::new(&line, &name));
+        // The box spans the whole content height, so its middle is the row's middle.
+        let centred = crate::optical::OpticalBox::new(&line, &name);
+        centred.set_valign(gtk::Align::Fill);
+        centred.set_vexpand(true);
+        content.append(&centred);
         content.append(&detail);
         // A row of a boxed list has no line of its own here: it is drawn with the row, over its top edge, so
         // that it takes no height and the content is centred in the row.
