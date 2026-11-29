@@ -1,4 +1,4 @@
-//! The window: a sidebar with the six pages and the page that is chosen, in GTK 4 and libadwaita.
+//! The window: a sidebar with the pages and the page that is chosen, in GTK 4 and libadwaita.
 //!
 //! The layout is libadwaita's own (a split view that folds into one column on a narrow window), the colours
 //! are the system's with the brand's accent on top, and every sentence comes from the shared catalogue.

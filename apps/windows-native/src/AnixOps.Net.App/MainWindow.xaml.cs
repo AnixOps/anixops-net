@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using AnixOps.Net.App.Pages;
+using AnixOps.Net.Ipc;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Session;
 using Microsoft.UI.Windowing;
@@ -21,6 +22,13 @@ public sealed partial class MainWindow : Window
     private readonly Launch launch;
     private readonly CoreLink core;
     private IReadOnlyList<RequestRow>? demoRequests;
+
+    // The mesh entry of the sidebar: there only while the core has a mesh (asked every few seconds), or in demo mode.
+    private static readonly TimeSpan MeshPatience = TimeSpan.FromSeconds(10);
+    private readonly DispatcherTimer meshTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private NavigationViewItem? meshItem;
+    private bool meshAvailable;
+    private bool meshAsking;
 
     public MainWindow(Launch launch, Strings strings, CoreLink core)
     {
@@ -65,21 +73,83 @@ public sealed partial class MainWindow : Window
                 Icon = new FontIcon { Glyph = section.Glyph },
             };
             AutomationProperties.SetAutomationId(item, section.AutomationId);
+            if (section.Id == Sections.Mesh)
+            {
+                meshItem = item;
+            }
             (section.Footer ? Navigation.FooterMenuItems : Navigation.MenuItems).Add(item);
-            if (section.Id == launch.Page)
+            // The mesh page can be opened on only where its entry shows: with a mesh in the core, or in demo mode.
+            if (section.Id == launch.Page && (section.Id != Sections.Mesh || launch.DemoMesh))
             {
                 first = item;
             }
         }
-        Navigation.SelectedItem = first;
+        ApplyMesh();
+        Navigation.SelectedItem = first ?? Navigation.MenuItems[0];
 
         Show(core.Status);
         core.Changed += OnCoreChanged;
-        Closed += (_, _) => core.Changed -= OnCoreChanged;
+        meshTimer.Tick += (_, _) => CheckMesh();
+        meshTimer.Start();
+        Closed += (_, _) =>
+        {
+            core.Changed -= OnCoreChanged;
+            meshTimer.Stop();
+        };
+    }
+
+    // Shows the mesh entry where it belongs: always in demo mode, otherwise while the core has a mesh. The page that is
+    // open stays reachable, so that it can say why there is nothing to show.
+    private void ApplyMesh()
+    {
+        if (meshItem is null)
+        {
+            return;
+        }
+        var shown = launch.DemoMesh || meshAvailable || ReferenceEquals(Navigation.SelectedItem, meshItem);
+        meshItem.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Asks the core whether it has a mesh; the entry follows the answer.</summary>
+    private async void CheckMesh()
+    {
+        if (launch.DemoMesh || meshAsking)
+        {
+            return;
+        }
+        if (core.Status.State != LinkState.Connected)
+        {
+            meshAvailable = false;
+            ApplyMesh();
+            return;
+        }
+        meshAsking = true;
+        try
+        {
+            meshAvailable = MeshStatus.Read(await core.AskAsync(MeshStatus.Command, MeshStatus.Args(), patience: MeshPatience)).Available;
+        }
+        catch (RefusedException)
+        {
+            // A core built without a mesh refuses the command.
+            meshAvailable = false;
+        }
+        catch (Exception error) when (error is IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            // The link says so itself when the core is gone; a slow answer is asked for again.
+        }
+        finally
+        {
+            meshAsking = false;
+        }
+        ApplyMesh();
     }
 
     // Raised on a thread of the link; the window is touched on its own.
-    private void OnCoreChanged(LinkStatus status) => DispatcherQueue.TryEnqueue(() => Show(core.Status));
+    private void OnCoreChanged(LinkStatus status) => DispatcherQueue.TryEnqueue(() =>
+    {
+        Show(core.Status);
+        CheckMesh();
+    });
 
     private void Show(LinkStatus status)
     {
@@ -117,6 +187,10 @@ public sealed partial class MainWindow : Window
         {
             PageFrame.Navigate(typeof(OverviewPage), new OverviewPage.Model(strings, core), transition);
         }
+        else if (section.Id == Sections.Mesh)
+        {
+            PageFrame.Navigate(typeof(MeshPage), new MeshPage.Model(strings, core, launch.DemoMesh, launch.MeshVariant), transition);
+        }
         else
         {
             PageFrame.Navigate(
@@ -124,6 +198,8 @@ public sealed partial class MainWindow : Window
                 new SectionPage.Model(strings[section.Title], strings[section.Summary], strings["page.unfinished"]),
                 transition);
         }
+        // Leaving the mesh page hides its entry again if the core has no mesh.
+        ApplyMesh();
     }
 
     [DllImport("user32.dll")]

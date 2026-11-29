@@ -1,0 +1,441 @@
+<Page
+    x:Class="AnixOps.Net.App.Pages.MeshPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Page.Resources>
+        <!-- A dot per tone, so that each keeps its brand colour in every theme. The page picks the style by the
+             tone's name (MeshDot + the tone); what a tone means is decided in AnixOps.Net.Presentation.Mesh. -->
+        <Style x:Key="MeshDotNeutral" TargetType="Ellipse">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="{ThemeResource BrandText3Brush}" />
+        </Style>
+        <Style x:Key="MeshDotGood" TargetType="Ellipse">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="{ThemeResource BrandSuccessBrush}" />
+        </Style>
+        <Style x:Key="MeshDotInfo" TargetType="Ellipse">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="{ThemeResource BrandInfoBrush}" />
+        </Style>
+        <Style x:Key="MeshDotWarning" TargetType="Ellipse">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="{ThemeResource BrandWarningBrush}" />
+        </Style>
+        <Style x:Key="MeshDotDanger" TargetType="Ellipse">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="{ThemeResource BrandDangerBrush}" />
+        </Style>
+
+        <!-- A mark: a border and its text, per tone. -->
+        <Style x:Key="MeshTagAccent" TargetType="Border">
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="{StaticResource BrandBadgeRadius}" />
+            <Setter Property="Background" Value="{ThemeResource BrandSoftBrush}" />
+        </Style>
+        <Style x:Key="MeshTagWarning" TargetType="Border">
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="{StaticResource BrandBadgeRadius}" />
+            <Setter Property="Background" Value="{ThemeResource BrandWarningSoftBrush}" />
+        </Style>
+        <Style x:Key="MeshTagDanger" TargetType="Border">
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="{StaticResource BrandBadgeRadius}" />
+            <Setter Property="Background" Value="{ThemeResource BrandDangerSoftBrush}" />
+        </Style>
+        <Style x:Key="MeshTagNeutral" TargetType="Border">
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="{StaticResource BrandBadgeRadius}" />
+            <Setter Property="Background" Value="{ThemeResource BrandRaisedBrush}" />
+        </Style>
+        <Style x:Key="MeshTagTextAccent" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource BrandPrimaryBrush}" />
+        </Style>
+        <Style x:Key="MeshTagTextWarning" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource BrandAmberTextBrush}" />
+        </Style>
+        <Style x:Key="MeshTagTextDanger" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource BrandDangerBrush}" />
+        </Style>
+        <Style x:Key="MeshTagTextNeutral" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource BrandText2Brush}" />
+        </Style>
+
+        <!-- The small buttons of a row: unfold, copy. -->
+        <Style x:Key="MeshIconButton" BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
+        <!-- The text of the table: a cell, a secondary cell, a number, a caption, a name. -->
+        <Style x:Key="MeshCell" BasedOn="{StaticResource BodyTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="MeshCellSecondary" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="MeshNumber" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <Style x:Key="MeshCaption" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="MeshStrong" BasedOn="{StaticResource BodyStrongTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
+        <!-- A whole line that is a button: a group's header, another region's line. -->
+        <Style x:Key="MeshLineButton" BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
+        <!-- A card as Windows' own settings pages draw one. -->
+        <Style x:Key="MeshCard" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource BrandCardRadius}" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+    </Page.Resources>
+
+    <!-- The network's name and state with the join switch, the banners, the views (members, subnets, paths,
+         this device) and the member list. Only the members view is built so far. What stands here is decided in
+         AnixOps.Net.Presentation.Mesh; this draws it. The rows are made by the page, since which of them unfold is
+         the user's choice. -->
+    <Grid Padding="32,24,32,0" RowSpacing="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MaxWidth="1100" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- The title, and the tools of the member list beside it: search, group, filter and sort. -->
+        <Grid Grid.Row="0" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="Heading"
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="Page.Title"
+                AutomationProperties.HeadingLevel="Level1"
+                Style="{StaticResource TitleTextBlockStyle}" />
+            <StackPanel
+                x:Name="Tools"
+                Grid.Column="1"
+                Orientation="Horizontal"
+                Spacing="{StaticResource BrandSpacingXs}"
+                Visibility="Collapsed">
+                <TextBox
+                    x:Name="SearchBox"
+                    Width="240"
+                    AutomationProperties.AutomationId="Mesh.Search"
+                    IsSpellCheckEnabled="False"
+                    TextChanged="OnSearchChanged" />
+                <DropDownButton x:Name="GroupButton" AutomationProperties.AutomationId="Mesh.Group">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="GroupMenu" Placement="BottomEdgeAlignedRight" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <DropDownButton x:Name="FilterButton" AutomationProperties.AutomationId="Mesh.Filter">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="FilterMenu" Placement="BottomEdgeAlignedRight" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <DropDownButton x:Name="SortButton" AutomationProperties.AutomationId="Mesh.Sort">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="SortMenu" Placement="BottomEdgeAlignedRight" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </StackPanel>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Padding="0,0,0,32" Spacing="{StaticResource BrandSpacingSm}">
+                <!-- Says that what is shown is made up (demo mode). -->
+                <TextBlock
+                    x:Name="DemoText"
+                    AutomationProperties.AutomationId="Mesh.Demo"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Visibility="Collapsed" />
+
+                <!-- No service, no mesh in the core, no network, or waiting for the first answer. -->
+                <TextBlock
+                    x:Name="MessageText"
+                    Margin="0,32,0,0"
+                    HorizontalAlignment="Center"
+                    AutomationProperties.AutomationId="Mesh.Message"
+                    AutomationProperties.LiveSetting="Polite"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource BodyTextBlockStyle}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+                <TextBlock
+                    x:Name="MessageDetail"
+                    HorizontalAlignment="Center"
+                    AutomationProperties.AutomationId="Mesh.MessageDetail"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+
+                <!-- The network: name and state, the join switch, and what identifies this device. -->
+                <Border x:Name="HeaderCard" Style="{StaticResource MeshCard}" Visibility="Collapsed">
+                    <StackPanel Spacing="{StaticResource BrandSpacingSm}">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXxs}">
+                                <TextBlock
+                                    x:Name="NetworkName"
+                                    AutomationProperties.AutomationId="Mesh.Network"
+                                    Style="{StaticResource SubtitleTextBlockStyle}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Ellipse x:Name="StateDot" Style="{StaticResource MeshDotNeutral}" />
+                                    <TextBlock
+                                        x:Name="StateText"
+                                        AutomationProperties.AutomationId="Mesh.State"
+                                        AutomationProperties.LiveSetting="Polite"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource BodyTextBlockStyle}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <!-- Joining is independent of connecting. Off in demo mode: nothing is sent there. -->
+                            <ToggleSwitch
+                                x:Name="JoinSwitch"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="Mesh.Join"
+                                IsEnabled="False"
+                                Toggled="OnJoinToggled" />
+                        </Grid>
+
+                        <Grid ColumnSpacing="16" RowSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" MinWidth="140" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock
+                                x:Name="SecurityLabel"
+                                Grid.Row="0"
+                                Grid.Column="0"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyTextBlockStyle}" />
+                            <Border
+                                x:Name="SecurityTag"
+                                Grid.Row="0"
+                                Grid.Column="1"
+                                HorizontalAlignment="Left"
+                                Style="{StaticResource MeshTagAccent}">
+                                <TextBlock
+                                    x:Name="SecurityText"
+                                    AutomationProperties.AutomationId="Mesh.Security"
+                                    Style="{StaticResource MeshTagTextAccent}" />
+                            </Border>
+
+                            <TextBlock
+                                x:Name="DomainLabel"
+                                Grid.Row="1"
+                                Grid.Column="0"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyTextBlockStyle}" />
+                            <StackPanel
+                                x:Name="DomainLine"
+                                Grid.Row="1"
+                                Grid.Column="1"
+                                Orientation="Horizontal"
+                                Spacing="4">
+                                <TextBlock
+                                    x:Name="DomainText"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="Mesh.Domain"
+                                    IsTextSelectionEnabled="True"
+                                    Style="{StaticResource BodyTextBlockStyle}" />
+                                <Button
+                                    x:Name="CopyDomainButton"
+                                    AutomationProperties.AutomationId="Mesh.CopyDomain"
+                                    Click="OnCopyDomain"
+                                    Style="{StaticResource MeshIconButton}">
+                                    <FontIcon FontSize="14" Glyph="&#xE8C8;" />
+                                </Button>
+                            </StackPanel>
+
+                            <TextBlock
+                                x:Name="AddressLabel"
+                                Grid.Row="2"
+                                Grid.Column="0"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyTextBlockStyle}" />
+                            <StackPanel
+                                x:Name="AddressLine"
+                                Grid.Row="2"
+                                Grid.Column="1"
+                                Orientation="Horizontal"
+                                Spacing="4">
+                                <TextBlock
+                                    x:Name="AddressText"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="Mesh.Address"
+                                    IsTextSelectionEnabled="True"
+                                    Style="{StaticResource BodyTextBlockStyle}" />
+                                <Button
+                                    x:Name="CopyAddressButton"
+                                    AutomationProperties.AutomationId="Mesh.CopyAddress"
+                                    Click="OnCopyAddress"
+                                    Style="{StaticResource MeshIconButton}">
+                                    <FontIcon FontSize="14" Glyph="&#xE8C8;" />
+                                </Button>
+                            </StackPanel>
+
+                            <TextBlock
+                                x:Name="RegionLabel"
+                                Grid.Row="3"
+                                Grid.Column="0"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyTextBlockStyle}" />
+                            <TextBlock
+                                x:Name="RegionText"
+                                Grid.Row="3"
+                                Grid.Column="1"
+                                AutomationProperties.AutomationId="Mesh.Region"
+                                Style="{StaticResource BodyTextBlockStyle}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Why the last press of the join switch did not work. -->
+                <InfoBar
+                    x:Name="RefusalBar"
+                    AutomationProperties.AutomationId="Mesh.Refusal"
+                    IsClosable="False"
+                    IsOpen="False"
+                    Severity="Error" />
+
+                <!-- The banners of the page, one InfoBar each, made by the page. -->
+                <StackPanel
+                    x:Name="NoticeStack"
+                    AutomationProperties.AutomationId="Mesh.Notices"
+                    Spacing="{StaticResource BrandSpacingXs}" />
+
+                <!-- Members · Subnets · Paths · This device. Only the first is built so far. -->
+                <SelectorBar
+                    x:Name="Views"
+                    AutomationProperties.AutomationId="Mesh.Views"
+                    SelectionChanged="OnViewChanged"
+                    Visibility="Collapsed">
+                    <SelectorBarItem x:Name="MembersView" AutomationProperties.AutomationId="Mesh.View.Members" IsSelected="True" />
+                    <SelectorBarItem x:Name="SubnetsView" AutomationProperties.AutomationId="Mesh.View.Subnets" />
+                    <SelectorBarItem x:Name="PathsView" AutomationProperties.AutomationId="Mesh.View.Paths" />
+                    <SelectorBarItem x:Name="OwnView" AutomationProperties.AutomationId="Mesh.View.Own" />
+                </SelectorBar>
+
+                <InfoBar
+                    x:Name="ViewPlaceholder"
+                    AutomationProperties.AutomationId="Mesh.Unfinished"
+                    IsClosable="False"
+                    IsOpen="False"
+                    Severity="Informational" />
+
+                <!-- The compact table of members: the header row, then the groups made by the page. -->
+                <StackPanel x:Name="MembersPanel" Spacing="{StaticResource BrandSpacingXxs}" Visibility="Collapsed">
+                    <Grid x:Name="TableHead" ColumnSpacing="12" Padding="8,0,8,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="130" />
+                            <ColumnDefinition Width="64" />
+                            <ColumnDefinition Width="104" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="HeadMember"
+                            Grid.Column="0"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}" />
+                        <TextBlock
+                            x:Name="HeadAddress"
+                            Grid.Column="1"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}" />
+                        <TextBlock
+                            x:Name="HeadConnection"
+                            Grid.Column="2"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}" />
+                        <TextBlock
+                            x:Name="HeadTransport"
+                            Grid.Column="3"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}" />
+                        <TextBlock
+                            x:Name="HeadLatency"
+                            Grid.Column="4"
+                            HorizontalAlignment="Right"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}" />
+                    </Grid>
+                    <StackPanel x:Name="MemberStack" AutomationProperties.AutomationId="Mesh.Members" />
+                    <TextBlock
+                        x:Name="MembersEmpty"
+                        Margin="0,24,0,0"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.AutomationId="Mesh.Empty"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource BodyTextBlockStyle}"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

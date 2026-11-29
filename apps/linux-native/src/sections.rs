@@ -1,4 +1,5 @@
-//! The sidebar, in order: the same six pages as the other desktop clients.
+//! The sidebar, in order: the same pages as the other desktop clients. The mesh page has no window of its own on
+//! Linux yet, so it shows the placeholder page like the pages that are not built.
 
 /// One entry of the sidebar and the page behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,13 +18,14 @@ pub struct Section {
 
 pub const OVERVIEW: &str = "overview";
 pub const PROXIES: &str = "proxies";
+pub const MESH: &str = "mesh";
 pub const RULES: &str = "rules";
 pub const EXTENSIONS: &str = "extensions";
 pub const ACTIVITY: &str = "activity";
 pub const SETTINGS: &str = "settings";
 
 /// Every section, in the order of the sidebar.
-pub const ALL: [Section; 6] = [
+pub const ALL: [Section; 7] = [
     Section {
         id: OVERVIEW,
         title: "nav.overview",
@@ -36,6 +38,13 @@ pub const ALL: [Section; 6] = [
         title: "nav.proxies",
         summary: "page.proxies.summary",
         icon: "network-server-symbolic",
+        footer: false,
+    },
+    Section {
+        id: MESH,
+        title: "nav.mesh",
+        summary: "page.mesh.summary",
+        icon: "network-workgroup-symbolic",
         footer: false,
     },
     Section {

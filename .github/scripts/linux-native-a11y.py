@@ -7,7 +7,7 @@
 For every language the window is started for real and checked from the outside:
 
 - the window is named after the app;
-- the sidebar offers the six pages, in order, by their names in that language;
+- the sidebar offers the seven pages, in order, by their names in that language;
 - choosing each page through the accessibility interface shows that page;
 - every control that can be operated has a name.
 
@@ -49,6 +49,7 @@ LANGUAGES = ("zh", "zh-Hant", "en")
 PAGES = (
     ("overview", "nav.overview", "overview.node"),
     ("proxies", "nav.proxies", "proxies.import.link"),
+    ("mesh", "nav.mesh", "page.mesh.summary"),
     ("rules", "nav.rules", "page.rules.summary"),
     ("extensions", "nav.extensions", "page.extensions.summary"),
     ("activity", "nav.activity", "page.activity.summary"),
