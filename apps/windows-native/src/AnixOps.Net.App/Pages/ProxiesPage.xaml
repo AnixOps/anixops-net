@@ -89,7 +89,7 @@
                 AutomationProperties.AutomationId="Proxies.Count"
                 AutomationProperties.LiveSetting="Polite"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Style="{StaticResource CaptionTextBlockStyle}" />
+                Style="{StaticResource OpticalCaptionTextStyle}" />
             <!-- Opens the policy groups of the subscription in use. Most subscriptions have none; the button is
                  only there when there are some. -->
             <HyperlinkButton
@@ -115,7 +115,7 @@
             AutomationProperties.LiveSetting="Polite"
             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
             IsTextSelectionEnabled="True"
-            Style="{StaticResource BodyTextBlockStyle}"
+            Style="{StaticResource OpticalBodyTextStyle}"
             TextWrapping="Wrap"
             Visibility="Collapsed" />
 
@@ -176,26 +176,29 @@
                             Glyph="&#xE73E;"
                             Opacity="{x:Bind MarkOpacity}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind Label}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock TextLineBounds="Tight" Text="{x:Bind Label}" TextTrimming="CharacterEllipsis" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Style="{StaticResource OpticalCaptionTextStyle}"
                                 Text="{x:Bind Protocol}"
                                 TextTrimming="CharacterEllipsis"
                                 Visibility="{x:Bind HasProtocol}" />
                         </StackPanel>
                         <!-- The delay, once per tone, so that each keeps its theme colour. -->
                         <Grid Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind Delay}" Visibility="{x:Bind IsPlain}" />
+                            <TextBlock TextLineBounds="Tight" Text="{x:Bind Delay}" Visibility="{x:Bind IsPlain}" />
                             <TextBlock
+                                TextLineBounds="Tight"
                                 Foreground="{ThemeResource SystemFillColorSuccessBrush}"
                                 Text="{x:Bind Delay}"
                                 Visibility="{x:Bind IsFast}" />
                             <TextBlock
+                                TextLineBounds="Tight"
                                 Foreground="{ThemeResource SystemFillColorCautionBrush}"
                                 Text="{x:Bind Delay}"
                                 Visibility="{x:Bind IsSlow}" />
                             <TextBlock
+                                TextLineBounds="Tight"
                                 Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                 Text="{x:Bind Delay}"
                                 Visibility="{x:Bind IsFailed}" />
@@ -228,7 +231,7 @@
             VerticalAlignment="Top"
             AutomationProperties.AutomationId="Proxies.Notice"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Style="{StaticResource BodyTextBlockStyle}"
+            Style="{StaticResource OpticalBodyTextStyle}"
             TextWrapping="Wrap"
             Visibility="Collapsed" />
     </Grid>

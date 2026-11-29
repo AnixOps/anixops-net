@@ -67,12 +67,12 @@
                                 x:Name="StateText"
                                 AutomationProperties.AutomationId="Overview.State"
                                 AutomationProperties.LiveSetting="Polite"
-                                Style="{StaticResource SubtitleTextBlockStyle}" />
+                                Style="{StaticResource OpticalSubtitleTextStyle}" />
                             <TextBlock
                                 x:Name="DetailText"
                                 AutomationProperties.AutomationId="Overview.Detail"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource BodyTextBlockStyle}"
+                                Style="{StaticResource OpticalBodyTextStyle}"
                                 TextWrapping="Wrap"
                                 Visibility="Collapsed" />
                             <!-- Selectable, so that the reason can be copied into a message asking for help. -->
@@ -82,7 +82,7 @@
                                 AutomationProperties.LiveSetting="Polite"
                                 Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                 IsTextSelectionEnabled="True"
-                                Style="{StaticResource BodyTextBlockStyle}"
+                                Style="{StaticResource OpticalBodyTextStyle}"
                                 TextWrapping="Wrap"
                                 Visibility="Collapsed" />
                         </StackPanel>
@@ -106,11 +106,11 @@
                         <TextBlock
                             x:Name="NodeLabel"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Style="{StaticResource CaptionTextBlockStyle}" />
+                            Style="{StaticResource OpticalCaptionTextStyle}" />
                         <TextBlock
                             x:Name="NodeText"
                             AutomationProperties.AutomationId="Overview.Node"
-                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                            Style="{StaticResource OpticalBodyStrongTextStyle}"
                             TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
@@ -132,16 +132,16 @@
                                 <TextBlock
                                     x:Name="DownloadLabel"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}" />
+                                    Style="{StaticResource OpticalCaptionTextStyle}" />
                                 <TextBlock
                                     x:Name="DownloadRate"
                                     AutomationProperties.AutomationId="Overview.DownloadRate"
-                                    Style="{StaticResource SubtitleTextBlockStyle}" />
+                                    Style="{StaticResource OpticalSubtitleTextStyle}" />
                                 <TextBlock
                                     x:Name="DownloadTotal"
                                     AutomationProperties.AutomationId="Overview.DownloadTotal"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}" />
+                                    Style="{StaticResource OpticalCaptionTextStyle}" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -151,16 +151,16 @@
                                 <TextBlock
                                     x:Name="UploadLabel"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}" />
+                                    Style="{StaticResource OpticalCaptionTextStyle}" />
                                 <TextBlock
                                     x:Name="UploadRate"
                                     AutomationProperties.AutomationId="Overview.UploadRate"
-                                    Style="{StaticResource SubtitleTextBlockStyle}" />
+                                    Style="{StaticResource OpticalSubtitleTextStyle}" />
                                 <TextBlock
                                     x:Name="UploadTotal"
                                     AutomationProperties.AutomationId="Overview.UploadTotal"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}" />
+                                    Style="{StaticResource OpticalCaptionTextStyle}" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -177,11 +177,11 @@
                                 <TextBlock
                                     x:Name="ConnectionsLabel"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}" />
+                                    Style="{StaticResource OpticalCaptionTextStyle}" />
                                 <TextBlock
                                     x:Name="ConnectionsText"
                                     AutomationProperties.AutomationId="Overview.Connections"
-                                    Style="{StaticResource SubtitleTextBlockStyle}" />
+                                    Style="{StaticResource OpticalSubtitleTextStyle}" />
                             </StackPanel>
                             <!-- Opens the list of the connections the card counts. -->
                             <Button

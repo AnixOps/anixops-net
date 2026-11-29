@@ -41,12 +41,12 @@
                             VerticalAlignment="Center"
                             Spacing="2">
                             <TextBlock
-                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Style="{StaticResource OpticalBodyStrongTextStyle}"
                                 Text="{x:Bind Title, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Style="{StaticResource OpticalCaptionTextStyle}"
                                 Text="{x:Bind Details, Mode=OneWay}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -80,7 +80,7 @@
             VerticalAlignment="Top"
             AutomationProperties.AutomationId="Groups.Empty"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Style="{StaticResource BodyTextBlockStyle}"
+            Style="{StaticResource OpticalBodyTextStyle}"
             TextWrapping="Wrap"
             Visibility="Collapsed" />
 

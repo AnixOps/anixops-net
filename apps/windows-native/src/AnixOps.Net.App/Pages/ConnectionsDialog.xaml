@@ -43,7 +43,7 @@
             AutomationProperties.AutomationId="Connections.Count"
             AutomationProperties.LiveSetting="Polite"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Style="{StaticResource CaptionTextBlockStyle}" />
+            Style="{StaticResource OpticalCaptionTextStyle}" />
 
         <ListView
             x:Name="List"
@@ -75,12 +75,12 @@
                             VerticalAlignment="Center"
                             Spacing="2">
                             <TextBlock
-                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Style="{StaticResource OpticalBodyStrongTextStyle}"
                                 Text="{x:Bind Title, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Style="{StaticResource OpticalCaptionTextStyle}"
                                 Text="{x:Bind Details, Mode=OneWay}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -113,7 +113,7 @@
             AutomationProperties.AutomationId="Connections.Notice"
             AutomationProperties.LiveSetting="Polite"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Style="{StaticResource BodyTextBlockStyle}"
+            Style="{StaticResource OpticalBodyTextStyle}"
             TextWrapping="Wrap"
             Visibility="Collapsed" />
     </Grid>

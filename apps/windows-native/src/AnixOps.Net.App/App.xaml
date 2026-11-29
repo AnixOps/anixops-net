@@ -11,38 +11,21 @@
                 <ResourceDictionary Source="ms-appx:///Theme/BrandTokens.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- Text is laid out from the top of its capitals to its baseline, not from the top of the font's ascent to the
-                 bottom of its descent: the room above the capitals and the room below the baseline are not the same,
-                 and a line centred by its box then sits a pixel or two low. With the glyphs' own bounds, a text
-                 that is centred in a row is centred to the eye (alignment.md G6, G9). The type ramp is the system's
-                 (sizes and weights of the WinUI type ramp), with this one property on top; the plain TextBlock gets
-                 it from the implicit style. -->
-            <Style TargetType="TextBlock">
+            <!-- The text of a row that sits beside a switch, an icon or a button, or that a row centres with its other
+                 text. A line is laid out from the top of the font's ascent to the bottom of its descent, and the room
+                 above the capitals is not the room below the baseline, so a line centred by its box sits a pixel or two
+                 low. Tight lays it out from the top of its capitals to its baseline: centred in the row, it is centred
+                 to the eye (alignment.md G6, G9). The system style, with this one property on top. -->
+            <Style x:Key="OpticalCaptionTextStyle" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock">
                 <Setter Property="TextLineBounds" Value="Tight" />
             </Style>
-            <Style x:Key="CaptionTextBlockStyle" BasedOn="{StaticResource BaseTextBlockStyle}" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="FontWeight" Value="Normal" />
+            <Style x:Key="OpticalBodyTextStyle" BasedOn="{StaticResource BodyTextBlockStyle}" TargetType="TextBlock">
                 <Setter Property="TextLineBounds" Value="Tight" />
             </Style>
-            <Style x:Key="BodyTextBlockStyle" BasedOn="{StaticResource BaseTextBlockStyle}" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="14" />
-                <Setter Property="FontWeight" Value="Normal" />
+            <Style x:Key="OpticalBodyStrongTextStyle" BasedOn="{StaticResource BodyStrongTextBlockStyle}" TargetType="TextBlock">
                 <Setter Property="TextLineBounds" Value="Tight" />
             </Style>
-            <Style x:Key="BodyStrongTextBlockStyle" BasedOn="{StaticResource BaseTextBlockStyle}" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="14" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="TextLineBounds" Value="Tight" />
-            </Style>
-            <Style x:Key="SubtitleTextBlockStyle" BasedOn="{StaticResource BaseTextBlockStyle}" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="20" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="TextLineBounds" Value="Tight" />
-            </Style>
-            <Style x:Key="TitleTextBlockStyle" BasedOn="{StaticResource BaseTextBlockStyle}" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="28" />
-                <Setter Property="FontWeight" Value="SemiBold" />
+            <Style x:Key="OpticalSubtitleTextStyle" BasedOn="{StaticResource SubtitleTextBlockStyle}" TargetType="TextBlock">
                 <Setter Property="TextLineBounds" Value="Tight" />
             </Style>
         </ResourceDictionary>

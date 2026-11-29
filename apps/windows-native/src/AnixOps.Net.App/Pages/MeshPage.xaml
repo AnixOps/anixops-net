@@ -99,6 +99,7 @@
 
         <!-- The text of the table: a cell, a secondary cell, a number, a caption, a name. -->
         <Style x:Key="MeshCell" BasedOn="{StaticResource BodyTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="TextLineBounds" Value="Tight" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="TextWrapping" Value="NoWrap" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -111,10 +112,12 @@
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
         <Style x:Key="MeshCaption" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="TextLineBounds" Value="Tight" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
         <Style x:Key="MeshStrong" BasedOn="{StaticResource BodyStrongTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="TextLineBounds" Value="Tight" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="TextWrapping" Value="NoWrap" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -204,7 +207,7 @@
                     x:Name="DemoText"
                     AutomationProperties.AutomationId="Mesh.Demo"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Style="{StaticResource OpticalCaptionTextStyle}"
                     Visibility="Collapsed" />
 
                 <!-- No service, no mesh in the core, no network, or waiting for the first answer. -->
@@ -215,7 +218,7 @@
                     AutomationProperties.AutomationId="Mesh.Message"
                     AutomationProperties.LiveSetting="Polite"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource BodyTextBlockStyle}"
+                    Style="{StaticResource OpticalBodyTextStyle}"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
                 <TextBlock
@@ -223,7 +226,7 @@
                     HorizontalAlignment="Center"
                     AutomationProperties.AutomationId="Mesh.MessageDetail"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Style="{StaticResource OpticalCaptionTextStyle}"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
 
@@ -246,14 +249,14 @@
                                 <TextBlock
                                     x:Name="NetworkName"
                                     AutomationProperties.AutomationId="Mesh.Network"
-                                    Style="{StaticResource SubtitleTextBlockStyle}"
+                                    Style="{StaticResource OpticalSubtitleTextStyle}"
                                     TextTrimming="CharacterEllipsis" />
                                 <TextBlock
                                     x:Name="StateText"
                                     AutomationProperties.AutomationId="Mesh.State"
                                     AutomationProperties.LiveSetting="Polite"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource BodyTextBlockStyle}" />
+                                    Style="{StaticResource OpticalBodyTextStyle}" />
                             </StackPanel>
                             <!-- Joining is independent of connecting. Off in demo mode: nothing is sent there. -->
                             <ToggleSwitch
@@ -274,7 +277,7 @@
                                 x:Name="SecurityLabel"
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource BodyTextBlockStyle}" />
+                                Style="{StaticResource OpticalBodyTextStyle}" />
                             <Border
                                 x:Name="SecurityTag"
                                 Grid.Column="1"
@@ -296,7 +299,7 @@
                                 x:Name="DomainLabel"
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource BodyTextBlockStyle}" />
+                                Style="{StaticResource OpticalBodyTextStyle}" />
                             <StackPanel
                                 x:Name="DomainLine"
                                 Grid.Column="1"
@@ -307,7 +310,7 @@
                                     VerticalAlignment="Center"
                                     AutomationProperties.AutomationId="Mesh.Domain"
                                     IsTextSelectionEnabled="True"
-                                    Style="{StaticResource BodyTextBlockStyle}" />
+                                    Style="{StaticResource OpticalBodyTextStyle}" />
                                 <Button
                                     x:Name="CopyDomainButton"
                                     AutomationProperties.AutomationId="Mesh.CopyDomain"
@@ -327,7 +330,7 @@
                                 x:Name="AddressLabel"
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource BodyTextBlockStyle}" />
+                                Style="{StaticResource OpticalBodyTextStyle}" />
                             <StackPanel
                                 x:Name="AddressLine"
                                 Grid.Column="1"
@@ -338,7 +341,7 @@
                                     VerticalAlignment="Center"
                                     AutomationProperties.AutomationId="Mesh.Address"
                                     IsTextSelectionEnabled="True"
-                                    Style="{StaticResource BodyTextBlockStyle}" />
+                                    Style="{StaticResource OpticalBodyTextStyle}" />
                                 <Button
                                     x:Name="CopyAddressButton"
                                     AutomationProperties.AutomationId="Mesh.CopyAddress"
@@ -358,12 +361,12 @@
                                 x:Name="RegionLabel"
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource BodyTextBlockStyle}" />
+                                Style="{StaticResource OpticalBodyTextStyle}" />
                             <TextBlock
                                 x:Name="RegionText"
                                 Grid.Column="1"
                                 AutomationProperties.AutomationId="Mesh.Region"
-                                Style="{StaticResource BodyTextBlockStyle}" />
+                                Style="{StaticResource OpticalBodyTextStyle}" />
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -415,28 +418,28 @@
                             x:Name="HeadMember"
                             Grid.Column="0"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Style="{StaticResource CaptionTextBlockStyle}" />
+                            Style="{StaticResource OpticalCaptionTextStyle}" />
                         <TextBlock
                             x:Name="HeadAddress"
                             Grid.Column="1"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Style="{StaticResource CaptionTextBlockStyle}" />
+                            Style="{StaticResource OpticalCaptionTextStyle}" />
                         <TextBlock
                             x:Name="HeadConnection"
                             Grid.Column="2"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Style="{StaticResource CaptionTextBlockStyle}" />
+                            Style="{StaticResource OpticalCaptionTextStyle}" />
                         <TextBlock
                             x:Name="HeadTransport"
                             Grid.Column="3"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Style="{StaticResource CaptionTextBlockStyle}" />
+                            Style="{StaticResource OpticalCaptionTextStyle}" />
                         <TextBlock
                             x:Name="HeadLatency"
                             Grid.Column="4"
                             HorizontalAlignment="Right"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Style="{StaticResource CaptionTextBlockStyle}" />
+                            Style="{StaticResource OpticalCaptionTextStyle}" />
                     </Grid>
                     <StackPanel x:Name="MemberStack" AutomationProperties.AutomationId="Mesh.Members" />
                     <TextBlock
@@ -445,7 +448,7 @@
                         HorizontalAlignment="Center"
                         AutomationProperties.AutomationId="Mesh.Empty"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{StaticResource BodyTextBlockStyle}"
+                        Style="{StaticResource OpticalBodyTextStyle}"
                         TextWrapping="Wrap"
                         Visibility="Collapsed" />
                 </StackPanel>

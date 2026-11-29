@@ -64,7 +64,13 @@ public sealed partial class MainWindow : Window
         };
 
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(InitialWidth * scale), (int)(InitialHeight * scale)));
+        // The window opens whole on the display it is on: no larger than the work area, and not placed across its edge.
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var width = Math.Min((int)(InitialWidth * scale), area.Width);
+        var height = Math.Min((int)(InitialHeight * scale), area.Height);
+        var left = Math.Clamp(AppWindow.Position.X, area.X, area.X + area.Width - width);
+        var top = Math.Clamp(AppWindow.Position.Y, area.Y, area.Y + area.Height - height);
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(left, top, width, height));
 
         AutomationProperties.SetName(Navigation, strings["nav.label"]);
         NavigationViewItem? first = null;
