@@ -270,18 +270,22 @@ struct MacMeshMembers: View {
             TableColumn("名称", value: \MacMeshMemberLine.name) { line in
                 nameCell(line)
             }
+            .width(min: 130, ideal: 160)
             TableColumn("角色", value: \MacMeshMemberLine.role) { line in
                 Text(verbatim: line.role)
             }
+            .width(min: 50, ideal: 60)
             TableColumn("虚拟地址", value: \MacMeshMemberLine.addressKey) { line in
                 Text(verbatim: line.address)
                     .monospaced()
                     .lineLimit(1)
             }
+            .width(min: 110, ideal: 120)
             TableColumn("连接", value: \MacMeshMemberLine.connection) { line in
                 Text(verbatim: line.connection)
                     .lineLimit(1)
             }
+            .width(min: 70, ideal: 90)
             TableColumn("延迟 (ms)", value: \MacMeshMemberLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed)
             }
@@ -441,16 +445,20 @@ struct MacMeshSubnets: View {
             TableColumn("网段", value: \MacMeshSubnetLine.title) { line in
                 titleCell(line)
             }
+            .width(min: 140, ideal: 160)
             TableColumn("类型", value: \MacMeshSubnetLine.kind) { line in
                 Text(verbatim: line.kind)
             }
+            .width(min: 60, ideal: 70)
             TableColumn("通告者", value: \MacMeshSubnetLine.advertiser) { line in
                 Text(verbatim: line.advertiser)
                     .lineLimit(1)
             }
+            .width(min: 70, ideal: 90)
             TableColumn("地区", value: \MacMeshSubnetLine.region) { line in
                 Text(verbatim: line.region)
             }
+            .width(min: 50, ideal: 70)
             TableColumn("延迟 (ms)", value: \MacMeshSubnetLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed)
             }
