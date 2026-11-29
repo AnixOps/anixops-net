@@ -168,6 +168,7 @@ private struct NotApplicableIf: ViewModifier {
             content
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text("不适用"))
+                .accessibilityAddTraits(.isStaticText)
         } else {
             content
         }
