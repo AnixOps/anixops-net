@@ -186,6 +186,18 @@ fn spacer(width: i32) -> gtk::Box {
 /// A row of a boxed list with a fixed height. The line's text is centred in it by its glyphs, as the other
 /// pages' rows are; the line above the row is drawn with the row, over its top edge, so that it takes no height.
 fn frame(line: &gtk::Box, reference: &gtk::Label, separated: bool, height: i32) -> gtk::ListBoxRow {
+    frame_with(line, reference, &[], separated, height)
+}
+
+/// A row whose centred span also counts the glyphs of `also`: the highest top and the lowest baseline of all the
+/// texts of the row, which is what the row's text block is made of.
+fn frame_with(
+    line: &gtk::Box,
+    reference: &gtk::Label,
+    also: &[&gtk::Label],
+    separated: bool,
+    height: i32,
+) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.set_valign(gtk::Align::Fill);
     content.set_vexpand(true);
@@ -194,6 +206,7 @@ fn frame(line: &gtk::Box, reference: &gtk::Label, separated: bool, height: i32) 
     content.set_margin_start(12);
     content.set_margin_end(12);
     let centred = OpticalBox::new(line, reference);
+    centred.count_also(also);
     centred.set_valign(gtk::Align::Fill);
     centred.set_vexpand(true);
     content.append(&centred);
@@ -945,14 +958,8 @@ fn member_row(
     flags.add_css_class("caption");
     paint(&flags, Tone::Warning);
     flags.set_visible(!mark_text.is_empty());
-    // The name, the tags and the marks sit on one baseline, which is also the one of the columns beside them,
-    // so that a row with a mark is as centred as one without (the marks' line box is taller than the name's).
-    for label in [&name, &tags, &flags] {
-        label.set_valign(gtk::Align::BaselineFill);
-    }
     let who = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     who.set_hexpand(true);
-    who.set_valign(gtk::Align::BaselineFill);
     who.append(&name);
     who.append(&tags);
     who.append(&flags);
@@ -960,7 +967,8 @@ fn member_row(
     let address = cell(&member.address, ADDRESS_CHARS, false, true);
     address.add_css_class("dim-label");
     row.append(&address);
-    row.append(&cell(&member.connection, CONNECTION_CHARS, false, false));
+    let connection = cell(&member.connection, CONNECTION_CHARS, false, false);
+    row.append(&connection);
     let transport = cell(&member.transport, TRANSPORT_CHARS, false, false);
     transport.add_css_class("dim-label");
     row.append(&transport);
@@ -968,7 +976,15 @@ fn member_row(
     paint(&latency, member.latency_tone);
     row.append(&latency);
 
-    let frame = frame(&row, &name, separated, ROW_HEIGHT);
+    // Every text of the row counts, as it does in the row's text block: a name without an ascender is lower
+    // than the connection beside it, and a mark in another font is higher than both.
+    let frame = frame_with(
+        &row,
+        &name,
+        &[&tags, &flags, &address, &connection, &transport, &latency],
+        separated,
+        ROW_HEIGHT,
+    );
     frame.set_widget_name(&format!("mesh-row-{}", member.id));
     let mut description = vec![
         member.address.clone(),
