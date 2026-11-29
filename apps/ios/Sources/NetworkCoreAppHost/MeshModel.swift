@@ -705,7 +705,7 @@ enum MeshDemo {
         if variant == "pending" {
             own["regionState"] = "pending"
         } else {
-            request["rejectReason"] = "亚太暂不接收新成员。"
+            request["rejectReason"] = String(localized: "亚太暂不接收新成员。")
         }
         own["regionRequest"] = request
         object["self"] = own

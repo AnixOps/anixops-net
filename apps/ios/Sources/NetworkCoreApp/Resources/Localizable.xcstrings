@@ -24884,6 +24884,22 @@
           }
         }
       }
+    },
+    "亚太暂不接收新成员。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asia Pacific is not accepting new members."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亞太暫不接收新成員。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
