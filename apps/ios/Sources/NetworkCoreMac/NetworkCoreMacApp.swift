@@ -476,6 +476,10 @@ struct MacCommands: Commands {
             }
             .keyboardShortcut(AppShortcut.editRules.keyboardShortcut)
             .disabled(page?.editRules == nil)
+            Button("恢复默认列") {
+                page?.resetColumns?()
+            }
+            .disabled(page?.resetColumns == nil)
             Divider()
         }
         CommandMenu("前往") {

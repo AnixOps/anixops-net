@@ -209,7 +209,7 @@ anixops-design 的颜色规则 6 和 layout.md「Elevation」：深色页面是�
 
 组网（成员按地区分组、网关和宿主行可展开）的页面说明在 [`mesh-ui.md`](mesh-ui.md)，分组与展开遵守 `density.md` 第 4 节（N28–N34）。
 
-macOS 的节点表是系统 `Table`（`MacSubscriptionPages.swift`），不再画卡片：列为名称（当前节点打勾）、类型、地址、延迟，名称列占剩余宽度并截断、悬停显示全名（N9、N12），延迟右对齐、等宽数字、单位写在表头（N10）；没测过显示“—”，测不通显示“超时”“失败”这样的词而不是红色数字（N13、N14）；延迟旁的色点按 `LatencyGrade` 的阈值（120 ms、250 ms）着色。表头点击排序（`KeyPathComparator`），列宽可拖，可多选，`⌘A` 全选；选中节点的详情和就地编辑在右侧检查器。
+macOS 的节点表是系统 `Table`（`MacSubscriptionPages.swift`），不再画卡片：列为名称（当前节点打勾）、类型、地址、延迟，名称列占剩余宽度并截断、悬停显示全名（N9、N12），延迟右对齐、等宽数字、单位写在表头（N10）；没测过显示“—”，测不通显示“超时”“失败”这样的词而不是红色数字（N13、N14）；延迟旁的色点按 `LatencyGrade` 的阈值（120 ms、250 ms）着色。表头点击排序（`KeyPathComparator`），列宽、顺序、显示可调（`columnCustomization`，表头右键菜单，名称列不能隐藏），按表记在 `UserDefaults`（`mac.table.<name>.columns`），页面的“更多”菜单、菜单栏和表格空白处右键都有“恢复默认列”（N17），可多选，`⌘A` 全选；选中节点的详情和就地编辑在右侧检查器。
 
 ### 快捷键（K3、K9）
 

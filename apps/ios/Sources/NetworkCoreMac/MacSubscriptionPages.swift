@@ -121,6 +121,7 @@ private struct MacSubscriptionPage: View {
     @Environment(\.brand) private var brand
     @State private var selection: Set<String> = []
     @State private var sortOrder: [KeyPathComparator<MacNodeRow>] = []
+    @AppStorage("mac.table.nodes.columns") private var columns: Data?
     @State private var query = ""
     @State private var showsInspector = true
     @State private var inspectorFits = true
@@ -180,7 +181,8 @@ private struct MacSubscriptionPage: View {
                 \.macPageCommands,
                 MacPageCommands(
                     testLatency: testing ? nil : { testLatency() },
-                    updateSubscription: updating || !group.isUpdatable ? nil : { update(group) }
+                    updateSubscription: updating || !group.isUpdatable ? nil : { update(group) },
+                    resetColumns: { columns = nil }
                 )
             )
             .onAppear {
@@ -267,7 +269,7 @@ private struct MacSubscriptionPage: View {
     }
 
     private func table(_ group: SubscriptionGroup, routed: Bool) -> some View {
-        Table(rows(group, routed: routed), selection: $selection, sortOrder: $sortOrder) {
+        Table(rows(group, routed: routed), selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("名称", value: \.name) { row in
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark")
@@ -282,11 +284,14 @@ private struct MacSubscriptionPage: View {
                 }
                 .help(Text(verbatim: row.name))
             }
+            .customizationID("name")
+            .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \.kind) { row in
                 Text(verbatim: row.kind)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+            .customizationID("kind")
             .width(min: 70, ideal: 110)
             TableColumn("地址", value: \.address) { row in
                 Text(verbatim: row.address)
@@ -294,15 +299,20 @@ private struct MacSubscriptionPage: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+            .customizationID("address")
             .width(min: 100, ideal: 180)
             TableColumn("延迟 ms", value: \.delay) { row in
                 delay(row.latency)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
+            .customizationID("delay")
             .width(min: 70, ideal: 84, max: 120)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: String.self) { ids in
+            if ids.isEmpty {
+                MacResetColumnsButton(stored: $columns)
+            }
             menu(for: ids, in: group, routed: routed)
         } primaryAction: { ids in
             if ids.count == 1, let id = ids.first, !routed {
@@ -437,6 +447,8 @@ private struct MacSubscriptionPage: View {
             } label: {
                 Label("重命名", systemImage: "pencil")
             }
+            Divider()
+            MacResetColumnsButton(stored: $columns)
             Divider()
             Button(role: .destructive) {
                 deletingGroup = true
@@ -816,6 +828,7 @@ private struct MacPolicyGroupsPage: View {
     @Environment(\.brand) private var brand
     @State private var selection: Set<String> = []
     @State private var sortOrder: [KeyPathComparator<MacPolicyRow>] = []
+    @AppStorage("mac.table.policyGroups.columns") private var columns: Data?
     @State private var showsInspector = true
     @State private var inspectorFits = true
     @State private var testing = false
@@ -889,17 +902,20 @@ private struct MacPolicyGroupsPage: View {
     }
 
     private func page(_ library: NodeLibrary, _ routing: NativeImportReport.Routing) -> some View {
-        Table(rows(library, routing), selection: $selection, sortOrder: $sortOrder) {
+        Table(rows(library, routing), selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("组", value: \.name) { row in
                 Text(verbatim: row.name)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
+            .customizationID("name")
+            .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \.kind) { row in
                 Text(verbatim: row.kind)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+            .customizationID("kind")
             .width(min: 80, ideal: 110)
             TableColumn("当前节点", value: \.currentName) { row in
                 if row.group.isSelectable {
@@ -909,6 +925,7 @@ private struct MacPolicyGroupsPage: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .customizationID("current")
             .width(min: 140, ideal: 220)
             TableColumn("延迟 ms", value: \.delay) { row in
                 Group {
@@ -922,10 +939,14 @@ private struct MacPolicyGroupsPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
+            .customizationID("delay")
             .width(min: 70, ideal: 84, max: 120)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: String.self) { ids in
+            if ids.isEmpty {
+                MacResetColumnsButton(stored: $columns)
+            }
             if ids.count == 1, let id = ids.first,
                let group = routing.groups.first(where: { $0.id == id }), group.isSelectable {
                 Menu("切换节点") {
@@ -977,11 +998,18 @@ private struct MacPolicyGroupsPage: View {
                     Label("测试延迟", systemImage: "speedometer")
                 }
                 .disabled(testing)
+                Menu {
+                    MacResetColumnsButton(stored: $columns)
+                } label: {
+                    Label("更多", systemImage: "ellipsis.circle")
+                        .labelStyle(.iconOnly)
+                }
+                .menuIndicator(.hidden)
                 MacInspectorToggle(shown: $showsInspector, fits: inspectorFits)
             }
         }
         .macDetailsCommand(shown: $showsInspector)
-        .focusedSceneValue(\.macPageCommands, MacPageCommands(testLatency: testing ? nil : { testLatency() }))
+        .focusedSceneValue(\.macPageCommands, MacPageCommands(testLatency: testing ? nil : { testLatency() }, resetColumns: { columns = nil }))
         .onAppear {
             #if DEBUG
             // Screenshots: the first group is selected, so the inspector lists its candidates.
@@ -1121,6 +1149,7 @@ private struct MacMyRulesPage: View {
     var tunnel: TunnelController
     @State private var selection: Set<String> = []
     @State private var sortOrder: [KeyPathComparator<MacRuleRow>] = []
+    @AppStorage("mac.table.myRules.columns") private var columns: Data?
     @State private var query = ""
     @State private var editing = false
 
@@ -1140,12 +1169,13 @@ private struct MacMyRulesPage: View {
     }
 
     var body: some View {
-        Table(rows, selection: $selection, sortOrder: $sortOrder) {
+        Table(rows, selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("类型", value: \.kind) { row in
                 Text(verbatim: row.kind)
                     .foregroundStyle(row.enabled ? .primary : .secondary)
                     .lineLimit(1)
             }
+            .customizationID("kind")
             .width(min: 90, ideal: 140)
             TableColumn("内容", value: \.value) { row in
                 Text(verbatim: row.value)
@@ -1153,21 +1183,27 @@ private struct MacMyRulesPage: View {
                     .truncationMode(.middle)
                     .textSelection(.enabled)
             }
+            .customizationID("value")
             .width(min: 140, ideal: 320)
             TableColumn("策略", value: \.policy) { row in
                 Text(verbatim: row.policy)
                     .lineLimit(1)
             }
+            .customizationID("policy")
             .width(min: 80, ideal: 120)
             TableColumn("来源", value: \.source) { row in
                 Text(verbatim: row.source)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+            .customizationID("source")
             .width(min: 70, ideal: 100)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: String.self) { ids in
+            if ids.isEmpty {
+                MacResetColumnsButton(stored: $columns)
+            }
             if let row = rows.first(where: { ids.contains($0.id) }) {
                 Button("复制") {
                     NSPasteboard.general.clearContents()
@@ -1202,8 +1238,17 @@ private struct MacMyRulesPage: View {
                 }
                 .help(Text("编辑规则文本…"))
             }
+            ToolbarItem {
+                Menu {
+                    MacResetColumnsButton(stored: $columns)
+                } label: {
+                    Label("更多", systemImage: "ellipsis.circle")
+                        .labelStyle(.iconOnly)
+                }
+                .menuIndicator(.hidden)
+            }
         }
-        .focusedSceneValue(\.macPageCommands, MacPageCommands(editRules: { editing = true }))
+        .focusedSceneValue(\.macPageCommands, MacPageCommands(editRules: { editing = true }, resetColumns: { columns = nil }))
         .sheet(isPresented: $editing) {
             NavigationStack {
                 RuleTextEditorView(tunnel: tunnel)

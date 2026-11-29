@@ -58,6 +58,8 @@ struct MacPageCommands {
     var testLatency: (() -> Void)?
     var updateSubscription: (() -> Void)?
     var editRules: (() -> Void)?
+    /// 恢复默认列 of the page's table (density N17).
+    var resetColumns: (() -> Void)?
 }
 
 private struct MacPageCommandsKey: FocusedValueKey {
