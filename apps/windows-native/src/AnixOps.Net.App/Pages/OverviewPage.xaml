@@ -62,7 +62,7 @@
                         <StackPanel
                             Grid.Column="1"
                             VerticalAlignment="Center"
-                            Spacing="{StaticResource BrandSpacingXxs}">
+                            Spacing="{StaticResource BrandSpacingXs}">
                             <TextBlock
                                 x:Name="StateText"
                                 AutomationProperties.AutomationId="Overview.State"
@@ -102,7 +102,7 @@
                     <StackPanel
                         Padding="16"
                         ui:UiGeometry.Role="row"
-                        Spacing="{StaticResource BrandSpacingXxs}">
+                        Spacing="{StaticResource BrandSpacingXs}">
                         <TextBlock
                             x:Name="NodeLabel"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -128,7 +128,7 @@
                     </Grid.ColumnDefinitions>
                     <Border Grid.Column="0" Style="{StaticResource OverviewCard}">
                         <Grid Padding="16" ui:UiGeometry.Role="row">
-                            <StackPanel VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXxs}">
+                            <StackPanel VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
                                 <TextBlock
                                     x:Name="DownloadLabel"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -147,7 +147,7 @@
                     </Border>
                     <Border Grid.Column="1" Style="{StaticResource OverviewCard}">
                         <Grid Padding="16" ui:UiGeometry.Role="row">
-                            <StackPanel VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXxs}">
+                            <StackPanel VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
                                 <TextBlock
                                     x:Name="UploadLabel"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -173,7 +173,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXxs}">
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
                                 <TextBlock
                                     x:Name="ConnectionsLabel"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"

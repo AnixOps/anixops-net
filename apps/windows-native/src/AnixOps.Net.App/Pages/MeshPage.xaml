@@ -245,7 +245,7 @@
                             <!-- The state's dot stands by the whole text of the row, the name and the state under
                                  it (alignment.md G9). -->
                             <Ellipse x:Name="StateDot" Grid.Column="0" Style="{StaticResource MeshDotNeutral}" />
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXxs}">
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
                                 <TextBlock
                                     x:Name="NetworkName"
                                     AutomationProperties.AutomationId="Mesh.Network"

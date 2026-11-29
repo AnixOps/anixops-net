@@ -131,7 +131,7 @@ internal sealed class LayoutDump
         var frame = default(Box);
         if (element is not null && (role != "" || element is ScrollViewer))
         {
-            frame = Bounds(element);
+            frame = Bounds(Surface(element));
         }
         if (element is not null && role != "")
         {
@@ -214,6 +214,16 @@ internal sealed class LayoutDump
         role is "switch" or "checkbox" or "radio" or "text" or "icon"
         || current is TextBox or PasswordBox or ComboBox or AutoSuggestBox or NumberBox or Slider;
 
+    /// <summary>
+    /// What of the element is drawn. A sidebar item's presenter is as high as the item (40), and what it draws, the
+    /// pill of the selected item, is the root of its template inside the margin the template leaves (36).
+    /// </summary>
+    private static FrameworkElement Surface(FrameworkElement element) =>
+        element is NavigationViewItemPresenter && VisualTreeHelper.GetChildrenCount(element) > 0
+            && VisualTreeHelper.GetChild(element, 0) is FrameworkElement { ActualHeight: > 0, ActualWidth: > 0 } root
+            ? root
+            : element;
+
     private Box Bounds(FrameworkElement element)
     {
         var bounds = element.TransformToVisual(null!).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
@@ -284,7 +294,7 @@ internal sealed class LayoutDump
 
     private static string NameOf(FrameworkElement element)
     {
-        if (element.Name is { Length: > 0 } name)
+        if (element is not NavigationViewItemPresenter && element.Name is { Length: > 0 } name)
         {
             return name;
         }
@@ -307,7 +317,7 @@ internal sealed class LayoutDump
         {
             return block.Text;
         }
-        var named = AutomationProperties.GetName(element);
+        var named = element is NavigationViewItemPresenter ? "" : AutomationProperties.GetName(element);
         if (!string.IsNullOrEmpty(named))
         {
             return named;
