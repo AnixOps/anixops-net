@@ -129,6 +129,7 @@ struct RedirectsView: View {
             .labelsHidden()
         }
         .listRowBackground(brand.surface)
+        #if os(iOS)
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 var next = redirects
@@ -138,6 +139,7 @@ struct RedirectsView: View {
                 Label("删除", systemImage: "trash")
             }
         }
+        #endif
     }
 
     private func commit(_ next: TrafficRedirects) {

@@ -192,6 +192,7 @@ struct ConnectionsView: View {
                         }
                         .listRowBackground(brand.surface)
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 16))
+                        #if os(iOS)
                         .swipeActions(edge: .trailing) {
                             if connection.isActive, tunnel.connection == .connected {
                                 Button(role: .destructive) {
@@ -204,6 +205,21 @@ struct ConnectionsView: View {
                                 }
                             }
                         }
+                        #endif
+                        #if os(macOS)
+                        .contextMenu {
+                            if connection.isActive, tunnel.connection == .connected {
+                                Button(role: .destructive) {
+                                    Task {
+                                        _ = await tunnel.control(.closeConnection(connection.id))
+                                        await load()
+                                    }
+                                } label: {
+                                    Label("断开", systemImage: "xmark.circle")
+                                }
+                            }
+                        }
+                        #endif
                     }
                 }
             } header: {

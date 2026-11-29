@@ -53,7 +53,7 @@ struct DnsSettingsView: View {
     }
 
     var body: some View {
-        GroupedForm {
+        GroupedForm(maxWidth: .infinity) {
             fakeIPSection
             serversSection
             if !dns.servers.isEmpty {
@@ -119,6 +119,7 @@ struct DnsSettingsView: View {
                     serverRow(server)
                 }
                 .listRowBackground(brand.surface)
+                #if os(iOS)
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
                         commit(dns.removingServer(server.name))
@@ -126,6 +127,7 @@ struct DnsSettingsView: View {
                         Label("删除", systemImage: "trash")
                     }
                 }
+                #endif
                 .contextMenu {
                     let defaults = dns.effectiveDefaults
                     if defaults != [server.name] {
@@ -237,6 +239,7 @@ struct DnsSettingsView: View {
                         .foregroundStyle(brand.primary)
                 }
                 .listRowBackground(brand.surface)
+                #if os(iOS)
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
                         var next = dns
@@ -246,6 +249,18 @@ struct DnsSettingsView: View {
                         Label("删除", systemImage: "trash")
                     }
                 }
+                #endif
+                #if os(macOS)
+                .contextMenu {
+                    Button(role: .destructive) {
+                        var next = dns
+                        next.rules.remove(at: index)
+                        commit(next)
+                    } label: {
+                        Label("删除", systemImage: "trash")
+                    }
+                }
+                #endif
             }
             .onMove { from, to in
                 var next = dns
@@ -303,6 +318,7 @@ struct DnsSettingsView: View {
                     Text(verbatim: name)
                 }
                 .listRowBackground(brand.surface)
+                #if os(iOS)
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
                         var next = dns
@@ -312,6 +328,18 @@ struct DnsSettingsView: View {
                         Label("删除", systemImage: "trash")
                     }
                 }
+                #endif
+                #if os(macOS)
+                .contextMenu {
+                    Button(role: .destructive) {
+                        var next = dns
+                        next.hosts.removeValue(forKey: name)
+                        commit(next)
+                    } label: {
+                        Label("删除", systemImage: "trash")
+                    }
+                }
+                #endif
             }
             Button {
                 addingHost = true

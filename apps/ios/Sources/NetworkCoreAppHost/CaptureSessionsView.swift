@@ -38,6 +38,7 @@ struct CaptureSessionsView: View {
                     .buttonStyle(.plain)
                     .disabled(session.unreadable)
                     .listRowBackground(brand.surface)
+                    #if os(iOS)
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
                             deleting = session
@@ -45,6 +46,7 @@ struct CaptureSessionsView: View {
                             Label("删除", systemImage: "trash")
                         }
                     }
+                    #endif
                     .contextMenu {
                         if !session.unreadable {
                             let file = CaptureSessionExportFile(tunnel: tunnel, session: session)

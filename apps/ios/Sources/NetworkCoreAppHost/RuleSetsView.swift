@@ -20,12 +20,18 @@ struct RuleSetsSection: View {
 
     var body: some View {
         Section {
+            #if os(macOS)
+            // The main window never pushes a page (macos-structure.md X4): 我的规则 lists the rules under the editor.
+            LabeledContent("全部规则", value: "\(rules.count)")
+                .listRowBackground(brand.surface)
+            #else
             NavigationLink {
                 RuleListView(rules: rules)
             } label: {
                 LabeledContent("全部规则", value: "\(rules.count)")
             }
             .listRowBackground(brand.surface)
+            #endif
             ForEach(names, id: \.self) { name in
                 row(name)
                     .listRowBackground(brand.surface)
@@ -164,8 +170,10 @@ struct RuleListView: View {
         }
         .scrollContentBackground(.hidden)
         .background(brand.bg.ignoresSafeArea())
+        #if !os(macOS)
         .navigationTitle("全部规则")
         .inlineNavigationTitle()
+        #endif
         .searchable(text: $query, prompt: Text("筛选规则"))
     }
 }

@@ -128,6 +128,7 @@ struct PluginsSection: View {
                     pendingScript = reference
                 }
                 .disabled(model.isDownloading)
+                #if os(iOS)
                 .swipeActions {
                     if model.scripts.scripts[reference.path] != nil {
                         Button("撤销", role: .destructive) {
@@ -135,6 +136,7 @@ struct PluginsSection: View {
                         }
                     }
                 }
+                #endif
                 .contextMenu {
                     if model.scripts.scripts[reference.path] != nil {
                         Button("撤销", role: .destructive) {

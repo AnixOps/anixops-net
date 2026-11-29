@@ -3506,14 +3506,25 @@ extension TunnelController {
         let delays = [38, 45, 72, 86, 164, 213]
         if let data = try? NativeNodeImporterFFI.importNodes(links.joined(separator: "\n")),
            let report = try? NativeImportReport.decoded(from: data) {
+            var demoLibrary = NodeLibrary(
+                report: report,
+                subscriptionURL: "https://example.com/subscription",
+                keeping: nil,
+                at: Date().addingTimeInterval(-2 * 3600)
+            )
+            // The pages of 代理 › 策略组 and 规则 show a subscription that has rules (`-AnixOpsSubpage`); the other
+            // pictures keep the plain node list. The rules are not followed (`followsRules` stays off).
+            if Self.demoShowsRules, let routing = Self.demoRouting(nodeIDs: report.nodes.map(\.id)) {
+                demoLibrary.routing = routing
+                localRules = LocalRules(rules: [
+                    .init(kind: "DOMAIN-SUFFIX", value: "intranet.example.com", policy: .direct),
+                    .init(kind: "DOMAIN-KEYWORD", value: "tracker", policy: .reject),
+                    .init(kind: "IP-CIDR", value: "203.0.113.0/24", policy: .proxy, noResolve: true),
+                ])
+            }
             let group = SubscriptionGroup(
                 name: "AnixOps",
-                library: NodeLibrary(
-                    report: report,
-                    subscriptionURL: "https://example.com/subscription",
-                    keeping: nil,
-                    at: Date().addingTimeInterval(-2 * 3600)
-                ),
+                library: demoLibrary,
                 userInfo: SubscriptionUserInfo(
                     upload: 6_400_000_000,
                     download: 61_800_000_000,
@@ -3528,8 +3539,9 @@ extension TunnelController {
                 latencies[Self.latencyKey(group: group.id, node: node.id)] = .millis(delays[index % delays.count])
             }
         }
-        // The made-up subscription has no rules, so the mode switch offers global and direct.
-        mode = .global
+        // The made-up subscription has no rules (except for the pages that show them), so the mode switch offers
+        // global and direct.
+        mode = Self.demoShowsRules ? .rule : .global
         connection = .connected
         vpnConnection = .connected
         connectedSince = Self.demoClock.addingTimeInterval(-4521)
@@ -3546,6 +3558,32 @@ extension TunnelController {
         // The made-up groups stand for the saved ones: the demo's changes are stored as before.
         subscriptionsRead = true
         loaded = true
+    }
+
+    /// Whether the demo's subscription has rules and policy groups: the pages that show them are opened with
+    /// `-AnixOpsSubpage groups|mine|sets|dns`.
+    static var demoShowsRules: Bool {
+        ["groups", "mine", "sets", "dns"].contains(UserDefaults.standard.string(forKey: "AnixOpsSubpage") ?? "")
+    }
+
+    /// Made-up rules and policy groups over the demo's nodes, as the importer would write them.
+    static func demoRouting(nodeIDs: [String]) -> NativeImportReport.Routing? {
+        func list(_ items: [String]) -> String {
+            "[" + items.map { "\"\($0)\"" }.joined(separator: ",") + "]"
+        }
+        let first = nodeIDs.first ?? "DIRECT"
+        let json = """
+        {"rules":["DOMAIN-SUFFIX,video.example.com,Streaming","DOMAIN-SUFFIX,github.com,Proxy",\
+        "RULE-SET,ads,REJECT","GEOIP,CN,DIRECT","FINAL,Proxy"],\
+        "groups":[\
+        {"id":"Proxy","type":"select","members":\(list(["Auto", "Streaming"] + nodeIDs + ["DIRECT"])),"default":"Auto"},\
+        {"id":"Auto","type":"url-test","members":\(list(nodeIDs)),"url":"http://www.gstatic.com/generate_204","interval_secs":300,"tolerance_ms":50},\
+        {"id":"Streaming","type":"select","members":\(list(Array(nodeIDs.prefix(3)))),"default":"\(first)"},\
+        {"id":"Failover","type":"fallback","members":\(list(Array(nodeIDs.suffix(3)))),"url":"http://www.gstatic.com/generate_204","interval_secs":600}\
+        ],\
+        "rule_sets":{"ads":{"url":"https://example.com/ads.list"}}}
+        """
+        return try? JSONDecoder().decode(NativeImportReport.Routing.self, from: Data(json.utf8))
     }
 
     /// A running engine's sanitized status (`engine-embedded` `RuntimeStatus`), so the demo's diagnostics agree with
