@@ -205,7 +205,13 @@ mod tests {
     #[test]
     fn the_demo_mesh_is_a_switch() {
         // A switch takes no value: the option after it is still read.
-        let launch = Launch::parse(["--demo-mesh", "--page", "mesh", "--mesh-variant", "rejected"]);
+        let launch = Launch::parse([
+            "--demo-mesh",
+            "--page",
+            "mesh",
+            "--mesh-variant",
+            "rejected",
+        ]);
         assert!(launch.demo_mesh);
         assert_eq!(launch.page, sections::MESH);
         assert_eq!(launch.mesh_variant, Some("rejected"));
