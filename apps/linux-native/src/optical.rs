@@ -81,30 +81,27 @@ mod imp {
 
     impl OpticalBox {
         /// How far down (in logical pixels, a whole number of device pixels) the child goes to have the middle
-        /// of the glyphs on the middle of the row.
+        /// of the glyphs where the middle of the label's line box is: the label is centred in its row, so that
+        /// is the middle of the row. Only the label's own metrics are used (the top of the ink and the baseline
+        /// in the label, and its height), never positions in other widgets, so the result does not depend on
+        /// when or how often the parents are allocated.
         fn shift(&self) -> f32 {
             let obj = self.obj();
             let reference = self.reference.borrow();
-            let (Some(label), Some(row)) = (
-                reference.as_ref(),
-                obj.ancestor(gtk::ListBoxRow::static_type()),
-            ) else {
+            let Some(label) = reference.as_ref() else {
                 return 0.0;
             };
             let layout = label.layout();
             let (ink, _) = layout.pixel_extents();
-            if ink.width() <= 0 || ink.height() <= 0 || row.height() <= 0 {
+            if ink.width() <= 0 || ink.height() <= 0 || label.height() <= 0 {
                 return 0.0;
             }
-            let Some(bounds) = label.compute_bounds(&row) else {
-                return 0.0;
-            };
-            // Where the layout starts in the row, then the glyphs' top and the baseline from there.
+            // Where the layout starts in the label, then the glyphs' top and the baseline from there.
             let (_, offset) = label.layout_offsets();
-            let top = f64::from(bounds.y()) + f64::from(offset);
-            let ink_top = top + f64::from(ink.y());
-            let baseline = top + f64::from(layout.baseline()) / f64::from(pango::SCALE);
-            let delta = f64::from(row.height()) / 2.0 - (ink_top + baseline) / 2.0;
+            let ink_top = f64::from(offset) + f64::from(ink.y());
+            let below = f64::from(layout.baseline()) / f64::from(pango::SCALE);
+            let baseline = f64::from(offset) + below;
+            let delta = f64::from(label.height()) / 2.0 - (ink_top + baseline) / 2.0;
             let scale = f64::from(obj.scale_factor().max(1));
             ((delta * scale).round() / scale) as f32
         }
@@ -120,7 +117,7 @@ glib::wrapper! {
 
 impl OpticalBox {
     /// `child` is moved as a whole; `reference` is the label inside it (or the child itself) whose glyphs are
-    /// centred in the list row the box is in. Without a list row around it, the box places the child as it is.
+    /// centred in its row (the box is placed where the label would be centred).
     pub fn new(child: &impl IsA<gtk::Widget>, reference: &gtk::Label) -> Self {
         let this: Self = glib::Object::new();
         child.set_parent(&this);
