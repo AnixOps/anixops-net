@@ -425,8 +425,11 @@ struct BrandIconWell: View {
 /// system and a switch row lines up with a key-value row. The width is capped like the other Mac pages.
 struct GroupedForm<Content: View>: View {
     private let content: Content
+    private let maxWidth: CGFloat
 
-    init(@ViewBuilder content: () -> Content) {
+    /// `maxWidth` caps the form on the Mac (a page of few rows, like 本机, is narrower than a list page).
+    init(maxWidth: CGFloat = 720, @ViewBuilder content: () -> Content) {
+        self.maxWidth = maxWidth
         self.content = content()
     }
 
@@ -437,7 +440,7 @@ struct GroupedForm<Content: View>: View {
             content
         }
         .formStyle(.grouped)
-        .frame(maxWidth: 720)
+        .frame(maxWidth: maxWidth)
         .frame(maxWidth: .infinity)
         #else
         List {

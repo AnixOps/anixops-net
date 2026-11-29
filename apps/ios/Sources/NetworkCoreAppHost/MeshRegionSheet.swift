@@ -52,6 +52,7 @@ struct MeshRegionRows: View {
             let suggestion = region.object("suggestion")
             if state == "pending" || state == "rejected" || suggestion != nil || canRequest {
                 layout(
+                    tone: tone(state: state, suggestion: suggestion != nil),
                     status: VStack(alignment: .leading, spacing: 4) {
                         if state == "pending" {
                             line(MeshText.regionPending(region.object("request")?.string("regionName") ?? ""))
@@ -67,7 +68,7 @@ struct MeshRegionRows: View {
                             line(MeshText.regionSuggestion(suggestion.string("regionName") ?? ""))
                         }
                     },
-                    actions: HStack(spacing: 16) {
+                    actions: HStack(spacing: actionSpacing) {
                         if canRequest, state != "pending" {
                             Button("申请变更") {
                                 request(suggestion?.string("region") ?? region.object("request")?.string("region"))
@@ -85,24 +86,41 @@ struct MeshRegionRows: View {
                             .accessibilityIdentifier("mesh-region-withdraw")
                         }
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.borderless)
+                    .modifier(MeshActionButtons())
                 )
                 .listRowBackground(brand.surface)
             }
         }
     }
 
-    /// iOS: the status over the actions. The Mac: one row, the status and the reason on the left, the actions
-    /// trailing, so the row lines up with the key-value rows around it.
+    /// The icon of the Mac's status row and its tone: the pending request is information, the refused one a
+    /// warning, the suggestion information.
+    private func tone(state: String?, suggestion: Bool) -> (symbol: String, color: Color) {
+        if state == "rejected" {
+            return ("xmark.circle.fill", brand.warning)
+        }
+        if state == "pending" {
+            return ("clock.fill", brand.info)
+        }
+        return ("info.circle.fill", brand.info)
+    }
+
+    /// iOS: the status over the actions. The Mac: one row, the icon centred on the status and the reason, the
+    /// actions trailing and centred too, so the row lines up with the key-value rows around it.
     @ViewBuilder
-    private func layout(status: some View, actions: some View) -> some View {
+    private func layout(tone: (symbol: String, color: Color), status: some View, actions: some View) -> some View {
         #if os(macOS)
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: tone.symbol)
+                .font(.body)
+                .foregroundStyle(tone.color)
+                .accessibilityIdentifier("icon-region-status")
             status
                 .frame(maxWidth: .infinity, alignment: .leading)
             actions
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("row-region-status")
         #else
         VStack(alignment: .leading, spacing: 8) {
             status
@@ -115,10 +133,27 @@ struct MeshRegionRows: View {
 
     private func line(_ text: String) -> some View {
         Text(text)
-            .font(.subheadline)
+            .font(lineFont)
             .foregroundStyle(brand.text)
             .frame(maxWidth: .infinity, alignment: .leading)
             .textSelection(.enabled)
+    }
+
+    private var actionSpacing: CGFloat {
+        #if os(macOS)
+        8
+        #else
+        16
+        #endif
+    }
+
+    /// The Mac's status line is as large as the key-value rows around it.
+    private var lineFont: Font {
+        #if os(macOS)
+        .body
+        #else
+        .subheadline
+        #endif
     }
 }
 
@@ -271,7 +306,7 @@ struct MeshRegionSummaryRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Image(systemName: open ? "chevron.down" : "chevron.right")
-                        .font(.caption.weight(.bold))
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(brand.text2)
                         .frame(width: 10)
                         .accessibilityHidden(true)
