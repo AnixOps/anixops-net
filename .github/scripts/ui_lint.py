@@ -1176,7 +1176,7 @@ def self_test() -> int:
         if rule != expected:
             failed += 1
             print(f"self-test: {path} {source!r} gave {rule}, expected {expected}")
-    view = "struct R: View {{ var body: some View {{ {} }} }}"
+    view = "struct R: View {{ var body: some View {{\n{}\n}} }}"
     toggles = [
         (view.format('HStack { Toggle("a", isOn: $a) }'), True, "U9"),
         (view.format('Toggle("a", isOn: $a)\n.labelsHidden()'), True, "U9"),
