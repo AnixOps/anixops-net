@@ -26356,6 +26356,22 @@
           }
         }
       }
+    },
+    "消息 %lld · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message %lld · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訊息 %lld · %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
