@@ -358,9 +358,9 @@ struct MacMeshMembers: View {
             TableColumn("名称", value: \MacMeshMemberLine.name) { line in
                 nameCell(line)
             }
-            .disabledCustomizations(.visibility)
             .width(min: 96, ideal: 140)
             .customizationID("name")
+            .disabledCustomizationBehavior(.visibility)
             TableColumn("角色", value: \MacMeshMemberLine.role) { line in
                 MacMeshValueCell(value: line.role, applies: !line.isGroup)
             }
@@ -575,9 +575,9 @@ struct MacMeshSubnets: View {
             TableColumn("网段", value: \MacMeshSubnetLine.title) { line in
                 titleCell(line)
             }
-            .disabledCustomizations(.visibility)
             .width(min: 160, ideal: 188)
             .customizationID("subnet")
+            .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \MacMeshSubnetLine.kind) { line in
                 MacMeshValueCell(value: line.kind)
             }
