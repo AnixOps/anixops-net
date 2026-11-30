@@ -245,7 +245,7 @@ internal sealed class MeshPathDialog : ContentDialog
             Height = 32,
             Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            Background = (Brush)Application.Current.Resources["SubtleFillColorTransparentBrush"],
             BorderThickness = new Thickness(0),
             IsEnabled = enabled,
             Content = new FontIcon { FontSize = (double)Application.Current.Resources["BrandTypeBodySize"], Glyph = glyph },
