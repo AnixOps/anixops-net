@@ -419,7 +419,7 @@ public sealed class MeshTests
         Assert.Equal(8, shown.Children.Count);
         Assert.Equal("3 more", shown.Remaining);
         Assert.Equal("8 subnets", shown.Contains);
-        Assert.Equal("Relayed (2 hops)", shown.Connection);
+        Assert.Equal("Relayed (hops: 2)", shown.Connection);
         Assert.Equal("130", shown.Latency);
         Assert.Equal(MeshTone.Warning, shown.LatencyTone);
         Assert.Equal(["Gateway", "Address unmanaged"], shown.Tags.Select(tag => tag.Text));
@@ -866,7 +866,7 @@ public sealed class MeshTests
         // The mark of the shared layer is a line of its own.
         Assert.Equal("Address unmanaged", Fact(detail, "mark").Label);
 
-        Assert.Equal("Cross-region (2 hops)", Fact(detail, "connection").Value);
+        Assert.Equal("Cross-region (hops: 2)", Fact(detail, "connection").Value);
         Assert.Equal("Fallen back", Fact(detail, "path_state").Value);
         Assert.Equal("140", Fact(detail, "latency").Value);
         Assert.Equal(MeshTone.Warning, Fact(detail, "latency").Dot);
