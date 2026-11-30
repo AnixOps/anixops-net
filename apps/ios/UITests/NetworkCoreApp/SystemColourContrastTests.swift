@@ -5,11 +5,19 @@ import XCTest
 /// under Increase Contrast, on every background they are drawn on (docs/ui-ux.md, 颜色对比度). The colours come
 /// from the OS itself: resolved with the light or dark style and the high accessibility contrast, then composited by
 /// their alpha over each background, as the screen shows them.
+///
+/// Every colour is also resolved with the default contrast and both are printed; the test fails as a harness defect
+/// (not as a colour verdict) when no high contrast value differs from the default one.
 final class SystemColourContrastTests: XCTestCase {
     func testSystemLabelColoursReachFourPointFiveUnderIncreaseContrast() throws {
         let brand = WCAGContrast.brandBackgrounds()
         var failures: [String] = []
+        var anyHighContrastApplied = false
         for (theme, style) in [("light", UIUserInterfaceStyle.light), ("dark", UIUserInterfaceStyle.dark)] {
+            let normalTraits = UITraitCollection(traitsFrom: [
+                UITraitCollection(userInterfaceStyle: style),
+                UITraitCollection(accessibilityContrast: .normal),
+            ])
             let traits = UITraitCollection(traitsFrom: [
                 UITraitCollection(userInterfaceStyle: style),
                 UITraitCollection(accessibilityContrast: .high),
@@ -29,7 +37,13 @@ final class SystemColourContrastTests: XCTestCase {
             }
             let foregrounds: [(String, UIColor)] = [("secondaryLabel", .secondaryLabel), ("tertiaryLabel", .tertiaryLabel)]
             for (foregroundName, colour) in foregrounds {
+                let normal = Self.resolve(colour, with: normalTraits)
                 let foreground = Self.resolve(colour, with: traits)
+                let differs = !Self.same(normal, foreground)
+                print("SystemColourContrast \(theme) \(foregroundName) default \(Self.describe(normal)) high contrast \(Self.describe(foreground)) \(differs ? "differs" : "same")")
+                if differs {
+                    anyHighContrastApplied = true
+                }
                 for (backgroundName, background) in backgrounds {
                     let value = WCAGContrast.ratio(foreground, on: background)
                     let line = "\(theme) high contrast: \(foregroundName) on \(backgroundName) = \(String(format: "%.2f", value)):1"
@@ -40,6 +54,8 @@ final class SystemColourContrastTests: XCTestCase {
                 }
             }
         }
+        XCTAssertTrue(anyHighContrastApplied,
+                      "high-contrast resolution not applied: no high contrast value differs from the default one, so the ratios are of the default colours (test harness defect, not a colour verdict)")
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
     }
 
@@ -51,5 +67,13 @@ final class SystemColourContrastTests: XCTestCase {
         var alpha: CGFloat = 0
         resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         return SRGB(r: Double(red) * 255, g: Double(green) * 255, b: Double(blue) * 255, a: Double(alpha))
+    }
+
+    private static func same(_ a: SRGB, _ b: SRGB) -> Bool {
+        abs(a.r - b.r) < 0.01 && abs(a.g - b.g) < 0.01 && abs(a.b - b.b) < 0.01 && abs(a.a - b.a) < 0.001
+    }
+
+    private static func describe(_ c: SRGB) -> String {
+        String(format: "rgba(%.1f, %.1f, %.1f, %.3f)", c.r, c.g, c.b, c.a)
     }
 }
