@@ -85,7 +85,11 @@ case "${url}" in
     ;;
   */zip) echo "${url}" | sed 's|.*/artifacts/\([^/]*\)/zip|\1|' ;;
   */actions/runs*) echo 0 ;;
-  */pulls/*) echo "body" ;;
+  */commits/c3/pulls) echo 30 ;;
+  */commits/c2/pulls) ;;
+  */commits/c2) echo "feat: later (#20)" ;;
+  */commits/*) ;;
+  */pulls/*) echo "body-of-${url##*/}" ;;
 esac
 exit 0
 STUB
@@ -98,6 +102,7 @@ printf '#!/usr/bin/env bash\nexit 0\n' > "${stubs}/npm"
 cat > "${stubs}/node" <<'STUB'
 #!/usr/bin/env bash
 echo "node $*" >> "${NODE_LOG}"
+echo "${PR_BODY:-}" > "${NODE_LOG}.body"
 STUB
 chmod +x "${stubs}"/*
 
@@ -119,6 +124,15 @@ grep -q 'Skipping the mac screenshots of main at c2 .*listed picture c.png is mi
 grep -q 'Comparing with the screenshots of main at c1' "${work}/walk.out" || fail "walk: c1 must be the baseline"
 grep -q -- '--before' "${work}/node.log" || fail "walk: the diff did not run"
 [ -e "${work}/walk-work/before/mac-c.png" ] || fail "walk: the baseline's pictures were not used"
+
+# The baseline (c1) is older than the base (c3): the pull requests of c3 (found by the commit's pulls) and c2 (found by
+# the "(#20)" title suffix) are read too, besides this run's PR 1; a PR already listed is not read twice.
+for n in body-of-1 body-of-30 body-of-20; do
+    grep -q "${n}" "${work}/node.log.body" || fail "walk: the description ${n} must be included"
+done
+grep -q '#30 (c3)' "${work}/walk.out" || fail "walk: the warning must name the included pull requests"
+run dup PR="30 1"
+[ "$(grep -c body-of-30 "${work}/node.log.body")" = 1 ] || fail "dup: a listed PR must not be read twice"
 
 # Only invalid baselines: a warning, not a failure, and no diff.
 rm -rf "${fixtures}/id1"
