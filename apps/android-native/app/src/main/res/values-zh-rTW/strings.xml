@@ -997,6 +997,7 @@
     <string name="mesh_region_reject_reason">原因：%1$s</string>
     <string name="mesh_region_suggestion">至%1$s的延遲持續較低，可申請變更至%1$s。</string>
     <string name="mesh_notice_link_down">至%1$s的跨區鏈路中斷：%1$s的成員與子網暫不可達。</string>
+    <string name="mesh_notice_address_unmanaged">%1$d 台成員的位址未受管，位址可能變更。</string>
     <string name="mesh_notice_host_group_unreachable">宿主組 %1$s 不可達：閘道 %2$s 不可達。</string>
     <string name="mesh_notice_host_group_unreachable_unnamed">宿主組 %1$s 不可達。</string>
     <plurals name="mesh_members_count">

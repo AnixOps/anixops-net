@@ -1230,6 +1230,7 @@ private fun noticeText(notice: MeshNotice): String {
             text(1).takeIf { it.isNotEmpty() }?.let { "\n" + stringResource(R.string.mesh_region_reject_reason, it) }.orEmpty()
         "mesh.notice.region_suggestion" -> stringResource(R.string.mesh_region_suggestion, regionLabel(text(0)))
         "mesh.notice.link_down" -> stringResource(R.string.mesh_notice_link_down, regionLabel(text(0)))
+        "mesh.notice.address_unmanaged" -> stringResource(R.string.mesh_notice_address_unmanaged, number(0) ?: 0)
         "mesh.notice.host_group_unreachable" ->
             // The gateway is named only while an advertiser of the range is in use.
             if (text(1).isEmpty()) {

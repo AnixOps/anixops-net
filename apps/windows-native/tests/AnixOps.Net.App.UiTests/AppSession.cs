@@ -96,6 +96,13 @@ public sealed class AppSession : IDisposable
         return found!;
     }
 
+    /// <summary>Waits until no element has this automation id: a closed pane, a folded row.</summary>
+    public void WaitUntilGone(string automationId)
+    {
+        var condition = new PropertyCondition(AutomationElement.AutomationIdProperty, automationId);
+        Wait(() => Window.FindFirst(TreeScope.Descendants, condition) is null, $"'{automationId}' is still there");
+    }
+
     /// <summary>Selects a sidebar entry the way assistive technology does.</summary>
     public void Select(string automationId)
     {
@@ -121,6 +128,15 @@ public sealed class AppSession : IDisposable
         Wait(
             () => (last = Find(automationId).Current.Name) == expected,
             () => $"'{automationId}' reads '{last}', expected '{expected}'");
+    }
+
+    /// <summary>Waits until the element with this automation id has this help text (what the page says of its state in words).</summary>
+    public void WaitForHelp(string automationId, string expected)
+    {
+        var last = "";
+        Wait(
+            () => (last = Find(automationId).Current.HelpText) == expected,
+            () => $"'{automationId}' has the help text '{last}', expected '{expected}'");
     }
 
     /// <summary>Every element under the window, in tree order.</summary>
@@ -149,7 +165,9 @@ public sealed class AppSession : IDisposable
             ForceForeground(handle);
             // Page transitions and the backdrop settle within a few hundred milliseconds.
             Thread.Sleep(800);
-            var bounds = Window.Current.BoundingRectangle;
+            // The visible frame of the window, not its UIA bounds: those include the invisible resize border, which shows the
+            // desktop. The dump takes its origin from the same rectangle (left, top, width, height of the request).
+            var bounds = VisibleFrame(handle) ?? Window.Current.BoundingRectangle;
             WaitUncovered(handle, process.Id, bounds, name);
             using var bitmap = SettledCapture(bounds);
             var path = Path.Combine(directory, name + ".png");
@@ -290,6 +308,15 @@ public sealed class AppSession : IDisposable
                 AttachThreadInput(own, other, false);
             }
         }
+    }
+
+    private static System.Windows.Rect? VisibleFrame(IntPtr window)
+    {
+        if (DwmGetWindowAttribute(window, ExtendedFrameBounds, out var frame, Marshal.SizeOf<NativeRect>()) != 0)
+        {
+            return null;
+        }
+        return new System.Windows.Rect(frame.Left, frame.Top, frame.Right - frame.Left, frame.Bottom - frame.Top);
     }
 
     private void WriteLayout(string picture, System.Windows.Rect bounds, Size size, bool form)
@@ -508,6 +535,20 @@ public sealed class AppSession : IDisposable
         public int Size;
         public IntPtr Data;
     }
+
+    private const int ExtendedFrameBounds = 9;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out NativeRect value, int size);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, ref CopyData lParam, uint flags, uint timeout, out IntPtr result);
