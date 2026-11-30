@@ -159,7 +159,9 @@ public sealed class AppSession : IDisposable
         SetForegroundWindow(process.MainWindowHandle);
         // Page transitions and the backdrop settle within a few hundred milliseconds.
         Thread.Sleep(800);
-        var bounds = Window.Current.BoundingRectangle;
+        // The visible frame of the window, not its UIA bounds: those include the invisible resize border, which shows the
+        // desktop. The dump takes its origin from the same rectangle (left, top, width, height of the request).
+        var bounds = VisibleFrame(process.MainWindowHandle) ?? Window.Current.BoundingRectangle;
         using var bitmap = new Bitmap((int)bounds.Width, (int)bounds.Height);
         using (var graphics = Graphics.FromImage(bitmap))
         {
@@ -169,6 +171,15 @@ public sealed class AppSession : IDisposable
         bitmap.Save(path, ImageFormat.Png);
         WriteLayout(path, bounds, bitmap.Size, form);
         return path;
+    }
+
+    private static System.Windows.Rect? VisibleFrame(IntPtr window)
+    {
+        if (DwmGetWindowAttribute(window, ExtendedFrameBounds, out var frame, Marshal.SizeOf<NativeRect>()) != 0)
+        {
+            return null;
+        }
+        return new System.Windows.Rect(frame.Left, frame.Top, frame.Right - frame.Left, frame.Bottom - frame.Top);
     }
 
     private void WriteLayout(string picture, System.Windows.Rect bounds, Size size, bool form)
@@ -314,6 +325,20 @@ public sealed class AppSession : IDisposable
         public int Size;
         public IntPtr Data;
     }
+
+    private const int ExtendedFrameBounds = 9;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out NativeRect value, int size);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, ref CopyData lParam, uint flags, uint timeout, out IntPtr result);

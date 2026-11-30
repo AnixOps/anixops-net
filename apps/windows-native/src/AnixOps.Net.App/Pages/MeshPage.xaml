@@ -628,11 +628,11 @@
                             Visibility="Collapsed" />
                     </StackPanel>
 
-                    <!-- The paths (sections 8 apart, so that with the two-line English banner the last card in the window is still clear of the window's edge): default routing, cross-region links and custom paths, read only. The sections are made by the page. -->
+                    <!-- The paths: default routing, cross-region links and custom paths, read only. The sections are made by the page. -->
                     <StackPanel
                         x:Name="PathsPanel"
                         AutomationProperties.AutomationId="Mesh.Paths"
-                        Spacing="{StaticResource BrandSpacingXs}"
+                        Spacing="{StaticResource BrandSpacingMd}"
                         Visibility="Collapsed" />
                 </StackPanel>
             </ScrollViewer>
