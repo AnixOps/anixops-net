@@ -3,8 +3,8 @@
 //
 //   node diff.cjs --before DIR --after DIR --report DIR [--label NAME]
 //
-// The description comes from the PR_BODY environment variable. Where the pictures come from does not matter: the
-// drawn desktop interface, the macOS app, an iOS simulator or real windows at several scale factors all feed the
+// The description is read from the file PR_BODY_FILE names (or, without it, the PR_BODY environment variable).
+// Where the pictures come from does not matter: the drawn desktop interface, the macOS app, an iOS simulator or real windows at several scale factors all feed the
 // same comparison, as long as both sides were taken the same way. Needs `pngjs` and `pixelmatch` resolvable.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -68,6 +68,11 @@ function compare(name, before, after, report) {
 
 const stateText = { added: "新增", removed: "删除", resized: "尺寸变了", changed: "有变化" };
 
+function description() {
+  const file = process.env.PR_BODY_FILE;
+  return file ? fs.readFileSync(file, "utf8") : process.env.PR_BODY;
+}
+
 function main() {
   const { before, after, report, label = "screenshots" } = options(process.argv.slice(2));
   fs.rmSync(report, { recursive: true, force: true });
@@ -76,7 +81,7 @@ function main() {
   if (shots(after).length === 0) throw new Error(`no screenshots in ${after}`);
   const results = names.map((name) => compare(name, before, after, report));
   const changed = results.filter((result) => result.state !== "same");
-  const { covered, uncovered, unused } = review(changed.map((result) => result.name), process.env.PR_BODY);
+  const { covered, uncovered, unused } = review(changed.map((result) => result.name), description());
 
   const lines = [`## 界面截图对比：${label}`, ""];
   if (changed.length === 0) {

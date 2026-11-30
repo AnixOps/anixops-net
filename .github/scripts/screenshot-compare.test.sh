@@ -89,7 +89,11 @@ case "${url}" in
   */commits/c2/pulls) ;;
   */commits/c2) echo "feat: later (#20)" ;;
   */commits/*) ;;
-  */pulls/*) echo "body-of-${url##*/}" ;;
+  */pulls/*)
+    echo "body-of-${url##*/}"
+    # A long description (screenshot reports, logs): 100 KB each.
+    if [ -n "${BIG_BODY:-}" ]; then head -c 100000 /dev/zero | tr '\0' x; echo; fi
+    ;;
 esac
 exit 0
 STUB
@@ -102,7 +106,7 @@ printf '#!/usr/bin/env bash\nexit 0\n' > "${stubs}/npm"
 cat > "${stubs}/node" <<'STUB'
 #!/usr/bin/env bash
 echo "node $*" >> "${NODE_LOG}"
-echo "${PR_BODY:-}" > "${NODE_LOG}.body"
+cat "${PR_BODY_FILE:?PR_BODY_FILE must be set}" > "${NODE_LOG}.body"
 STUB
 chmod +x "${stubs}"/*
 
@@ -133,6 +137,12 @@ done
 grep -q '#30 (c3)' "${work}/walk.out" || fail "walk: the warning must name the included pull requests"
 run dup PR="30 1"
 [ "$(grep -c body-of-30 "${work}/node.log.body")" = 1 ] || fail "dup: a listed PR must not be read twice"
+# Three long descriptions together pass the kernel's 128 KiB limit for one environment string: they must reach the
+# diff through a file, or every program started after them fails with "Argument list too long".
+rm -f "${work}/node.log"
+run big BIG_BODY=1
+grep -q -- '--before' "${work}/node.log" || fail "big: the diff did not run with long descriptions"
+[ "$(wc -c < "${work}/node.log.body")" -gt 300000 ] || fail "big: the long descriptions must all reach the diff"
 
 # Only invalid baselines: a warning, not a failure, and no diff.
 rm -rf "${fixtures}/id1"
