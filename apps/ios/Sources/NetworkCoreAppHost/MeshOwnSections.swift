@@ -22,7 +22,7 @@ struct MeshOwnSections: View {
         } else {
             Section {
                 Text("加入网络后显示本机身份。")
-                    .font(.subheadline)
+                    .font(.meshSecondary(.subheadline))
                     .foregroundStyle(brand.text2)
                     .listRowBackground(brand.surface)
             }
@@ -128,7 +128,7 @@ struct MeshOwnSections: View {
             Section("通告子网") {
                 if ranges.isEmpty, suggested.isEmpty {
                     Text("暂无通告子网")
-                        .font(.subheadline)
+                        .font(.meshSecondary(.subheadline))
                         .foregroundStyle(brand.text2)
                         .listRowBackground(brand.surface)
                 }

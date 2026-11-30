@@ -654,7 +654,12 @@ private struct BodyPane: View {
                 } label: {
                     Text("正文的显示方式")
                 }
+                #if os(macOS)
+                // The display mode is a pop-up menu here: the inspector already has two segmented controls above.
+                .pickerStyle(.menu)
+                #else
                 .pickerStyle(.segmented)
+                #endif
                 .labelsHidden()
                 .fixedSize()
             }

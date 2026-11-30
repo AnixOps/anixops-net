@@ -77,12 +77,30 @@ struct CaptureRequestsView: View {
         if usesTable {
             toggleDetails = { showsInspector.toggle() }
         }
-        return RequestListCommands(
+        var commands = RequestListCommands(
             paused: paused,
             showsDetails: showsInspector,
             togglePause: { paused.toggle() },
             toggleDetails: toggleDetails
         )
+        #if os(macOS)
+        commands.quickFilters = CaptureQuickFilter.allCases.map { chip in
+            RequestListCommands.QuickFilterCommand(
+                id: chip.id,
+                title: Self.title(chip),
+                selected: chips.contains(chip),
+                toggle: {
+                    if chips.contains(chip) {
+                        chips.removeAll { $0 == chip }
+                    } else {
+                        chips.append(chip)
+                    }
+                }
+            )
+        }
+        commands.clearFilters = chips.isEmpty ? nil : { chips = [] }
+        #endif
+        return commands
     }
 
     var body: some View {
@@ -166,7 +184,9 @@ struct CaptureRequestsView: View {
     /// The table, its status lines above it and the inspector beside it.
     private var workbench: some View {
         VStack(alignment: .leading, spacing: 0) {
+            #if !os(macOS)
             chipBar
+            #endif
             statusLines
                 .font(.footnote)
                 .foregroundStyle(brand.text2)
@@ -204,7 +224,11 @@ struct CaptureRequestsView: View {
             // A navigation title in the inspector would replace the window's "请求".
             .environment(\.inspectorEmbedded, true)
             #endif
+            #if os(macOS)
+            .inspectorColumnWidth(min: 300, ideal: 340, max: 720)
+            #else
             .inspectorColumnWidth(min: 320, ideal: 420, max: 720)
+            #endif
         }
     }
 
@@ -331,6 +355,37 @@ struct CaptureRequestsView: View {
 
     @ViewBuilder
     private var toolbarItems: some View {
+        #if os(macOS)
+        // The quick filters are a menu of checkmarks in the window toolbar, not a strip of chips that can run out of room.
+        Menu {
+            ForEach(CaptureQuickFilter.allCases) { chip in
+                let selected = chips.contains(chip)
+                Button {
+                    if selected {
+                        chips.removeAll { $0 == chip }
+                    } else {
+                        chips.append(chip)
+                    }
+                } label: {
+                    if selected {
+                        Label(Self.title(chip), systemImage: "checkmark")
+                    } else {
+                        Text(Self.title(chip))
+                    }
+                }
+            }
+            if !chips.isEmpty {
+                Divider()
+                Button("清除筛选") {
+                    chips = []
+                }
+            }
+        } label: {
+            Label("筛选", systemImage: chips.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .help("筛选")
+        .accessibilityIdentifier("capture.filterMenu")
+        #endif
         if usesTable {
             Button {
                 showsInspector.toggle()
@@ -594,6 +649,16 @@ struct RequestListCommands {
     var showsSources = false
     var toggleSources: (() -> Void)?
     var resetColumns: (() -> Void)?
+    /// The debug request page of the Mac app: its quick filters, mirrored in the menu bar's 筛选 submenu.
+    var quickFilters: [QuickFilterCommand] = []
+    var clearFilters: (() -> Void)?
+
+    struct QuickFilterCommand: Identifiable {
+        let id: String
+        let title: String
+        let selected: Bool
+        let toggle: () -> Void
+    }
 }
 
 private struct RequestListCommandsKey: FocusedValueKey {
@@ -704,59 +769,136 @@ struct CaptureRequestTable: View {
     @Binding var selection: PacketCapture.RequestRow.ID?
     @Binding var sortOrder: [KeyPathComparator<PacketCapture.RequestRow>]
     @Environment(\.brand) private var brand
+    #if os(macOS)
+    /// The column choices, kept between launches; the type, size and time-taken columns start hidden so the table fits
+    /// beside the inspector.
+    @AppStorage("mac.table.captureRequests.columns.v1") private var storedColumns: Data?
+    #endif
+
+    /// Column widths. The Mac's fit the table beside an open inspector with one flexible column (the path); the
+    /// host is fixed there.
+    private enum Widths {
+        static let time: (min: CGFloat?, ideal: CGFloat?, max: CGFloat?) = {
+            #if os(macOS)
+            return (min: 68, ideal: 68, max: 76)
+            #else
+            return (min: 64, ideal: 72, max: 96)
+            #endif
+        }()
+        static let method: (min: CGFloat?, ideal: CGFloat?, max: CGFloat?) = {
+            #if os(macOS)
+            return (min: 44, ideal: 48, max: 64)
+            #else
+            return (min: 44, ideal: 56, max: 80)
+            #endif
+        }()
+        static let status: (min: CGFloat?, ideal: CGFloat?, max: CGFloat?) = {
+            #if os(macOS)
+            return (min: 36, ideal: 40, max: 56)
+            #else
+            return (min: 40, ideal: 48, max: 64)
+            #endif
+        }()
+        static let host: (min: CGFloat?, ideal: CGFloat?, max: CGFloat?) = {
+            #if os(macOS)
+            return (min: 90, ideal: 90, max: 90)
+            #else
+            return (min: 100, ideal: 180, max: nil)
+            #endif
+        }()
+        static let path: (min: CGFloat?, ideal: CGFloat?, max: CGFloat?) = {
+            #if os(macOS)
+            return (min: 70, ideal: 110, max: nil)
+            #else
+            return (min: 120, ideal: 260, max: nil)
+            #endif
+        }()
+    }
+
+    private var columns: Binding<TableColumnCustomization<PacketCapture.RequestRow>> {
+        #if os(macOS)
+        return Binding(
+            get: {
+                if let data = storedColumns, let saved = try? JSONDecoder().decode(TableColumnCustomization<PacketCapture.RequestRow>.self, from: data) {
+                    return saved
+                }
+                var initial = TableColumnCustomization<PacketCapture.RequestRow>()
+                for id in ["type", "size", "duration"] {
+                    initial[visibility: id] = .hidden
+                }
+                return initial
+            },
+            set: { storedColumns = try? JSONEncoder().encode($0) }
+        )
+        #else
+        return .constant(TableColumnCustomization<PacketCapture.RequestRow>())
+        #endif
+    }
 
     var body: some View {
-        Table(rows.sorted(using: sortOrder), selection: $selection, sortOrder: $sortOrder) {
+        Table(rows.sorted(using: sortOrder), selection: $selection, sortOrder: $sortOrder, columnCustomization: columns) {
             TableColumn("时间", value: \.startedAt) { row in
                 Text(CaptureClock.time(row.startedAt))
                     .monospacedDigit()
                     .foregroundStyle(brand.text2)
             }
-            .width(min: 64, ideal: 72, max: 96)
+            .width(min: Widths.time.min, ideal: Widths.time.ideal, max: Widths.time.max)
+            .customizationID("time")
             TableColumn("方法", value: \.method) { row in
                 Text(row.method)
                     .font(.body.monospaced().weight(.semibold))
                     .foregroundStyle(brand.primary)
             }
-            .width(min: 44, ideal: 56, max: 80)
+            .width(min: Widths.method.min, ideal: Widths.method.ideal, max: Widths.method.max)
+            .customizationID("method")
             TableColumn("状态", value: \.sortStatus) { row in
                 Text(statusText(row))
                     .fontWeight(.semibold)
                     .monospacedDigit()
                     .foregroundStyle(statusColor(row))
             }
-            .width(min: 40, ideal: 48, max: 64)
+            .width(min: Widths.status.min, ideal: Widths.status.ideal, max: Widths.status.max)
+            .customizationID("status")
             TableColumn("主机", value: \.host) { row in
                 Text(row.host)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .width(min: 100, ideal: 180)
+            .width(min: Widths.host.min, ideal: Widths.host.ideal, max: Widths.host.max)
+            .customizationID("host")
             TableColumn("路径", value: \.path) { row in
                 Text(verbatim: row.path)
                     .font(.body.monospaced())
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .width(min: 120, ideal: 260)
+            .width(min: Widths.path.min, ideal: Widths.path.ideal, max: Widths.path.max)
+            .customizationID("path")
             TableColumn("类型") { row in
                 Text(typeText(row))
                     .foregroundStyle(brand.text2)
             }
             .width(min: 48, ideal: 80, max: 140)
+            .customizationID("type")
             TableColumn("大小", value: \.responseSize) { row in
                 Text(row.responseSize > 0 ? TrafficFormat.bytes(row.responseSize) : "")
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(min: 56, ideal: 72, max: 96)
+            .customizationID("size")
             TableColumn("耗时", value: \.sortDuration) { row in
                 Text(row.duration.map { "\(Int(($0 * 1000).rounded())) ms" } ?? "")
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(min: 56, ideal: 68, max: 96)
+            .customizationID("duration")
         }
+        #if os(macOS)
+        // No stripes: the empty area below the rows stays plain like the other Mac tables.
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        #endif
         .contextMenu(forSelectionType: PacketCapture.RequestRow.ID.self) { selected in
             if let row = rows.first(where: { selected.contains($0.id) }) {
                 Button {

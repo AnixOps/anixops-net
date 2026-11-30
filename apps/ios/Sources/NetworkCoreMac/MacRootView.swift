@@ -249,7 +249,7 @@ struct MacRootView: View {
             // Like a mailbox with its folders: the pages of 组网 fold under it.
             DisclosureGroup(isExpanded: folder(.mesh)) {
                 ForEach(MacMeshSection.children()) { page in
-                    Text(page.title)
+                    Label(page.title, systemImage: page.systemImage)
                         .tag(SidebarItem.mesh(page))
                         .accessibilityIdentifier(page.sidebarIdentifier)
                 }

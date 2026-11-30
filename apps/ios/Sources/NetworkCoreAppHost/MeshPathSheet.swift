@@ -180,7 +180,7 @@ struct MeshPathSheet: View {
                 title: editing == nil ? "添加路径" : "编辑路径",
                 confirm: "保存",
                 confirmIdentifier: "mesh-path-save",
-                confirmDisabled: saving,
+                confirmDisabled: saving || target.isEmpty,
                 dirty: dirty,
                 busy: saving,
                 height: 540,
@@ -209,7 +209,7 @@ struct MeshPathSheet: View {
                 }
                 Button("保存", action: submit)
                     .buttonStyle(.borderedProminent)
-                    .disabled(saving || !dirty)
+                    .disabled(saving || !dirty || target.isEmpty)
                     .accessibilityIdentifier("mesh-path-save")
             }
             .padding(12)
@@ -269,14 +269,22 @@ struct MeshPathSheet: View {
             } label: {
                 Label("添加途经点", systemImage: "plus")
             }
+            // A text menu at the rows' left edge, not a bordered button with its own arrow (G5, G7).
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
             .disabled(via.count >= MeshPaths.maxWaypoints)
             .accessibilityIdentifier("row-path-add-waypoint")
-            LabeledContent("路径") {
+            // The key over the value, the value at the left edge: the path is longer than a row's value column.
+            VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                Text("路径")
                 Text(verbatim: preview)
                     .foregroundStyle(brand.text2)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.trailing)
+                    .lineLimit(3)
+                    .truncationMode(.middle)
+                    .help(preview)
             }
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("row-path-preview")
         }
         .listRowBackground(brand.surface)
