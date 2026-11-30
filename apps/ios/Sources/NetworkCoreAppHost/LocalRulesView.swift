@@ -252,7 +252,6 @@ struct LocalRulesView: View {
                     Button(rule.enabled ? "停用" : "启用") {
                         toggleRule(rule.id)
                     }
-                    .tint(rule.enabled ? .gray : brand.primary)
                 }
             }
             .onDelete { offsets in
@@ -322,7 +321,6 @@ struct LocalRulesView: View {
                             commit(next)
                         }
                     }
-                    .tint(subscription.enabled ? .gray : brand.primary)
                 }
             }
             .onDelete { offsets in

@@ -1,0 +1,299 @@
+using AnixOps.Net.App.Controls;
+using AnixOps.Net.Presentation;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+
+namespace AnixOps.Net.App.Pages;
+
+/// <summary>A form dialog that knows whether the person changed anything in it (C4: leaving it then asks 放弃更改？).</summary>
+internal interface IDirtyDialog
+{
+    bool IsDirty { get; }
+}
+
+/// <summary>放弃更改？ (actions.md C4): asked once when a form with edits is cancelled. 继续编辑 is the default; 放弃 is the danger button.
+/// A ContentDialog cannot be nested, so the page shows this one after the form has closed and shows the form again on 继续编辑.</summary>
+internal sealed class MeshDiscardDialog : ContentDialog
+{
+    public MeshDiscardDialog(Strings strings)
+    {
+        MeshDialogs.Prepare(this, strings, strings["form.discard_title"], "Mesh.Discard.Dialog");
+        PrimaryButtonText = strings["action.discard"];
+        PrimaryButtonStyle = (Style)Application.Current.Resources["DangerButtonStyle"];
+        CloseButtonText = strings["action.keep_editing"];
+        DefaultButton = ContentDialogButton.Close;
+        Content = MeshDialogs.Note(strings["form.discard_body"], "Mesh.Discard.Body");
+    }
+}
+
+/// <summary>
+/// The forms of the mesh page: the request to change the region, the form of 添加网络, the network settings and the editor of a custom
+/// path. Each is a ContentDialog; what it sends is the page's (a function that answers with the reason it was refused, or null),
+/// so that demo mode, the link and the refusals are dealt with in one place. What a sentence says is the catalogue's; the
+/// rules of what is valid are <c>MeshNetworkForm</c>, <c>MeshSettings</c> and <c>MeshPathEditing</c>.
+/// </summary>
+internal static class MeshDialogs
+{
+    /// <summary>The look every dialog of the page starts from: the system's dialog, the interface language (a dialog is not under the
+    /// window's root), the title.</summary>
+    public static void Prepare(ContentDialog dialog, Strings strings, string title, string id)
+    {
+        dialog.Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"];
+        dialog.Title = title;
+        dialog.Language = UiLanguage.Tag(strings.Language);
+        AutomationProperties.SetAutomationId(dialog, id);
+    }
+
+    /// <summary>The column the fields of a dialog stand in.</summary>
+    public static StackPanel Column(double width) => new() { Width = width, Spacing = 16 };
+
+    /// <summary>A heading of a part of a dialog: a level of its own, not bold for emphasis.</summary>
+    public static TextBlock Heading(string text)
+    {
+        var heading = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+        return heading;
+    }
+
+    /// <summary>A line of explanation under a field: the size of the values, in label 2.</summary>
+    public static TextBlock Note(string text, string? id = null)
+    {
+        var note = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"], Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], TextWrapping = TextWrapping.Wrap };
+        if (id is not null)
+        {
+            AutomationProperties.SetAutomationId(note, id);
+        }
+        return note;
+    }
+
+    /// <summary>Where a refusal or a mistake of the form is said, in the dialog itself.</summary>
+    public static InfoBar ErrorBar(string id)
+    {
+        var bar = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = false, IsOpen = false };
+        AutomationProperties.SetAutomationId(bar, id);
+        return bar;
+    }
+
+    public static void Say(InfoBar bar, string? message)
+    {
+        bar.Message = message ?? "";
+        bar.IsOpen = message is not null;
+    }
+
+    /// <summary>
+    /// Makes the primary button wait for what it sends: the button is off meanwhile, a refusal keeps the dialog open and is said in
+    /// the dialog's bar, and a success closes it.
+    /// </summary>
+    public static void OnPrimary(ContentDialog dialog, InfoBar bar, Strings strings, Func<string?> check, Func<Task<string?>> send)
+    {
+        dialog.PrimaryButtonClick += async (_, args) =>
+        {
+            var deferral = args.GetDeferral();
+            try
+            {
+                Say(bar, null);
+                if (check() is { } mistake)
+                {
+                    args.Cancel = true;
+                    Say(bar, mistake);
+                    return;
+                }
+                dialog.IsPrimaryButtonEnabled = false;
+                var problem = await send();
+                if (problem is not null)
+                {
+                    args.Cancel = true;
+                    Say(bar, MeshText.Failure(strings, problem));
+                }
+            }
+            finally
+            {
+                dialog.IsPrimaryButtonEnabled = true;
+                deferral.Complete();
+            }
+        };
+    }
+}
+
+/// <summary>申请变更: the target region (each with its median latency where one was measured), an optional reason, and the line that says what a change
+/// does to the virtual address over 提交申请.</summary>
+internal sealed class MeshRegionDialog : ContentDialog, IDirtyDialog
+{
+    private Func<string> state = () => "";
+    private string initial = "";
+
+    public bool IsDirty => state() != initial;
+
+    public MeshRegionDialog(Strings strings, IReadOnlyList<MeshRegionTarget> targets, string? preselected, Func<string, string?, Task<string?>> submit)
+    {
+        MeshDialogs.Prepare(this, strings, strings["mesh.region.request"], "Mesh.Region.Dialog");
+        PrimaryButtonText = strings["mesh.region.submit"];
+        CloseButtonText = strings["action.cancel"];
+        DefaultButton = ContentDialogButton.Primary;
+        var column = MeshDialogs.Column(440);
+        column.Children.Add(MeshDialogs.Heading(strings["mesh.region.target"]));
+
+        var choices = new RadioButtons { MaxColumns = 1 };
+        AutomationProperties.SetAutomationId(choices, "Mesh.Region.Targets");
+        AutomationProperties.SetName(choices, strings["mesh.region.target"]);
+        foreach (var target in targets)
+        {
+            var name = MeshText.Region(strings, target.Code);
+            var text = target.LatencyMs is { } ms ? name + " · " + strings.Format("proxies.delay.ms", ms) : name;
+            var item = new RadioButton { Content = text };
+            AutomationProperties.SetAutomationId(item, "Mesh.Region.Target." + target.Code);
+            choices.Items.Add(item);
+        }
+        var chosen = targets.ToList().FindIndex(target => target.Code == preselected);
+        choices.SelectedIndex = targets.Count == 0 ? -1 : chosen < 0 ? 0 : chosen;
+        if (targets.Count == 0)
+        {
+            column.Children.Add(MeshDialogs.Note(strings["mesh.region.no_targets"], "Mesh.Region.NoTargets"));
+            IsPrimaryButtonEnabled = false;
+        }
+        else
+        {
+            column.Children.Add(choices);
+        }
+
+        var reason = new TextBox
+        {
+            Header = strings["mesh.region.reason_field"],
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            MinHeight = 88,
+            MaxLength = MeshControl.MaxReason,
+            IsSpellCheckEnabled = false,
+        };
+        AutomationProperties.SetAutomationId(reason, "Mesh.Region.Reason");
+        AutomationProperties.SetName(reason, strings["mesh.region.reason_field"]);
+        column.Children.Add(reason);
+        column.Children.Add(MeshDialogs.Note(strings["mesh.region.warning"], "Mesh.Region.Warning"));
+        var bar = MeshDialogs.ErrorBar("Mesh.Region.Error");
+        column.Children.Add(bar);
+        Content = column;
+
+        state = () => choices.SelectedIndex + "|" + reason.Text;
+        initial = state();
+
+        MeshDialogs.OnPrimary(
+            this,
+            bar,
+            strings,
+            () => null,
+            () =>
+            {
+                var at = choices.SelectedIndex;
+                return at < 0 || at >= targets.Count ? Task.FromResult<string?>("invalid_argument") : submit(targets[at].Code, MeshControl.Reason(reason.Text));
+            });
+    }
+}
+
+/// <summary>添加网络: name, secret, peers, virtual address and encryption. The region is the network's to assign.</summary>
+internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
+{
+    private Func<string> state = () => "";
+    private string initial = "";
+
+    public bool IsDirty => state() != initial;
+
+    public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken, Func<MeshNetworkForm, Task<string?>> join)
+    {
+        MeshDialogs.Prepare(this, strings, strings["mesh.network.add"], "Mesh.Add.Dialog");
+        PrimaryButtonText = strings["mesh.join"];
+        CloseButtonText = strings["action.cancel"];
+        DefaultButton = ContentDialogButton.Primary;
+        var column = MeshDialogs.Column(440);
+
+        var name = new TextBox { Header = strings["mesh.name"], IsSpellCheckEnabled = false };
+        AutomationProperties.SetAutomationId(name, "Mesh.Add.Name");
+        AutomationProperties.SetName(name, strings["mesh.name"]);
+        var secret = new PasswordBox { Header = strings["mesh.add.secret"] };
+        AutomationProperties.SetAutomationId(secret, "Mesh.Add.Secret");
+        AutomationProperties.SetName(secret, strings["mesh.add.secret"]);
+        var peers = new TextBox
+        {
+            Header = strings["mesh.add.peers"],
+            PlaceholderText = "203.0.113.10:11010",
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            MinHeight = 76,
+            IsSpellCheckEnabled = false,
+        };
+        AutomationProperties.SetAutomationId(peers, "Mesh.Add.Peers");
+        AutomationProperties.SetName(peers, strings["mesh.add.peers"]);
+        var address = new TextBox { Header = strings["mesh.address"], PlaceholderText = strings["mesh.add.address_auto"], IsSpellCheckEnabled = false };
+        AutomationProperties.SetAutomationId(address, "Mesh.Add.Address");
+        AutomationProperties.SetName(address, strings["mesh.address"]);
+        var security = new ComboBox { Header = strings["mesh.security"], HorizontalAlignment = HorizontalAlignment.Stretch };
+        security.Items.Add(strings["mesh.security.forward_secrecy"]);
+        security.Items.Add(strings["mesh.add.standard"]);
+        security.SelectedIndex = 0;
+        AutomationProperties.SetAutomationId(security, "Mesh.Add.Security");
+        AutomationProperties.SetName(security, strings["mesh.security"]);
+        var standardNote = MeshDialogs.Note(strings["mesh.add.standard_note"], "Mesh.Add.StandardNote");
+        standardNote.Visibility = Visibility.Collapsed;
+        security.SelectionChanged += (_, _) => standardNote.Visibility = security.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+        var bar = MeshDialogs.ErrorBar("Mesh.Add.Error");
+
+        column.Children.Add(name);
+        column.Children.Add(secret);
+        var peerBlock = new StackPanel { Spacing = 4 };
+        peerBlock.Children.Add(peers);
+        peerBlock.Children.Add(MeshDialogs.Note(strings["mesh.add.peers_hint"], "Mesh.Add.PeersHint"));
+        column.Children.Add(peerBlock);
+        column.Children.Add(address);
+        var securityBlock = new StackPanel { Spacing = 4 };
+        securityBlock.Children.Add(security);
+        securityBlock.Children.Add(standardNote);
+        column.Children.Add(securityBlock);
+        column.Children.Add(bar);
+        Content = column;
+
+        MeshNetworkForm Form() => new(name.Text, secret.Password, peers.Text, address.Text, security.SelectedIndex == 1);
+        state = () => string.Join("\n", name.Text, secret.Password, peers.Text, address.Text, security.SelectedIndex);
+        initial = state();
+
+        MeshDialogs.OnPrimary(
+            this,
+            bar,
+            strings,
+            () =>
+            {
+                var form = Form();
+                if (form.Problem is { } problem)
+                {
+                    return MeshNetworkForm.Text(strings, problem, form.ProblemLine);
+                }
+                return taken.Contains(form.TrimmedName) ? strings["mesh.add.taken"] : null;
+            },
+            () => join(Form()));
+    }
+}
+
+/// <summary>移除网络: the question names the network and the button repeats the verb (D2); it stays off until the network's name is typed (T2).
+/// Cancel has the focus and answers Enter (D6). The confirming button is the one filled in the danger colour (E4).</summary>
+internal sealed partial class MeshRemoveDialog : ContentDialog
+{
+    private readonly string network;
+
+    public MeshRemoveDialog(Strings strings, string network, Func<Task<string?>> remove)
+    {
+        this.network = network;
+        InitializeComponent();
+        MeshDialogs.Prepare(this, strings, strings.Format("mesh.network.remove_title", network), "Mesh.Remove.Dialog");
+        PrimaryButtonText = strings["mesh.network.remove"];
+        CloseButtonText = strings["action.cancel"];
+        DefaultButton = ContentDialogButton.Close;
+        IsPrimaryButtonEnabled = false;
+        Body.Text = strings["mesh.network.remove_body"];
+        Prompt.Text = strings.Format("mesh.network.remove_type", network);
+        AutomationProperties.SetName(Typed, strings["mesh.name"]);
+        Typed.TextChanged += (_, _) => IsPrimaryButtonEnabled = Matches;
+        MeshDialogs.OnPrimary(this, Problem, strings, () => Matches ? null : strings["mesh.failure.invalid_argument"], remove);
+    }
+
+    private bool Matches => Typed.Text.Trim() == network;
+}

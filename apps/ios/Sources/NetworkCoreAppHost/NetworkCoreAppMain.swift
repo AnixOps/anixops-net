@@ -1,6 +1,7 @@
 import NetworkCoreBridge
 import NetworkExtension
 import SwiftUI
+import UIKit
 
 // SwiftUI entry point for the containing app. The app target compiles NetworkCoreApp sources directly,
 // so this file refers to AppCoordinator without importing the NetworkCoreApp module.
@@ -19,6 +20,7 @@ struct NetworkCoreAppMain: App {
     var body: some Scene {
         WindowGroup {
             RootView(tunnel: tunnel)
+                .background(BrandWindowTint())
                 .preferredColorScheme(appearance.colorScheme)
                 .task {
                     #if DEBUG
@@ -62,6 +64,26 @@ struct NetworkCoreAppMain: App {
         .backgroundTask(.appRefresh(TunnelController.backgroundRefreshID)) {
             await tunnel.refreshInBackground()
             await LiveActivityController.sync(tunnel: tunnel)
+        }
+    }
+}
+
+/// The brand accent, set once for the whole scene: the UIKit window's `tintColor` (tab bar selection, links, list
+/// icons and the other accent elements inherit it). It is not a SwiftUI `.tint(`, which would recolour the switches
+/// too; a UISwitch's on-colour ignores `tintColor`, so switches stay the system green. The AccentColor asset alone
+/// is not picked up by SwiftUI. Dynamic, so it follows the system and the in-app appearance override
+/// (`ui_lint.py` U10: this is the one `tintColor =` in the app).
+private struct BrandWindowTint: UIViewRepresentable {
+    func makeUIView(context: Context) -> TintProbe { TintProbe() }
+    func updateUIView(_ uiView: TintProbe, context: Context) {}
+
+    final class TintProbe: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            isUserInteractionEnabled = false
+            window?.tintColor = UIColor { traits in
+                UIColor(traits.userInterfaceStyle == .dark ? BrandPalette.dark.primary : BrandPalette.light.primary)
+            }
         }
     }
 }
@@ -210,7 +232,6 @@ struct RootView: View {
                 tabView
             }
         }
-        .tint(brand.primary)
         .environment(\.brand, brand)
         // Every way of starting HTTPS decryption asks here first (`TunnelController.requireDecryptionConsent()`).
         .decryptionConsentAlert(tunnel)
@@ -218,7 +239,6 @@ struct RootView: View {
             ImportView(tunnel: tunnel)
                 .brandSheet()
                 .environment(\.brand, brand)
-                .tint(brand.primary)
         }
         // `anixops://` links from Shortcuts, other apps and web pages (`AppURLCommand`).
         .onOpenURL { url in
@@ -281,7 +301,6 @@ struct RootView: View {
                 onboardingDone = true
             }
             .environment(\.brand, brand)
-            .tint(brand.primary)
         }
     }
 

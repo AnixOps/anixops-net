@@ -486,7 +486,6 @@ private struct NoticeCard: View {
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(brand.text2)
                     }
-                    .tint(brand.text2)
                 }
             }
         }

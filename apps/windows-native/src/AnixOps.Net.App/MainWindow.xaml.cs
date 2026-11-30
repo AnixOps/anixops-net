@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using AnixOps.Net.App.Controls;
 using AnixOps.Net.App.Pages;
 using AnixOps.Net.Ipc;
@@ -30,6 +31,8 @@ public sealed partial class MainWindow : Window
     private NavigationViewItem? meshItem;
     private bool meshAvailable;
     private bool meshAsking;
+    private bool meshAttention;
+    private InfoBadge? meshBadge;
 
     public MainWindow(Launch launch, Strings strings, CoreLink core)
     {
@@ -122,30 +125,55 @@ public sealed partial class MainWindow : Window
         }
         var shown = launch.DemoMesh || meshAvailable || ReferenceEquals(Navigation.SelectedItem, meshItem);
         meshItem.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        // A notice stands: a dot on the entry, named for assistive technology (view.mesh_entry says so, as in the Linux client).
+        if (meshAttention)
+        {
+            if (meshBadge is null)
+            {
+                meshBadge = new InfoBadge();
+                AutomationProperties.SetAutomationId(meshBadge, "Nav.Mesh.Attention");
+                AutomationProperties.SetName(meshBadge, strings["mesh.entry.attention"]);
+                meshItem.InfoBadge = meshBadge;
+            }
+        }
+        else if (meshBadge is not null)
+        {
+            meshItem.InfoBadge = null;
+            meshBadge = null;
+        }
     }
 
-    /// <summary>Asks the core whether it has a mesh; the entry follows the answer.</summary>
+    /// <summary>Asks the core whether it has a mesh and whether a notice stands; the entry follows the answers. In demo mode the
+    /// snapshot is the built-in one, and the shared question still goes to the service.</summary>
     private async void CheckMesh()
     {
-        if (launch.DemoMesh || meshAsking)
+        if (meshAsking)
         {
             return;
         }
         if (core.Status.State != LinkState.Connected)
         {
             meshAvailable = false;
+            meshAttention = false;
             ApplyMesh();
             return;
         }
         meshAsking = true;
         try
         {
-            meshAvailable = MeshStatus.Read(await core.AskAsync(MeshStatus.Command, MeshStatus.Args(), patience: MeshPatience)).Available;
+            JsonElement snapshot = launch.DemoMesh
+                ? MeshDemo.Status(strings, launch.MeshVariant)
+                : await core.AskAsync(MeshStatus.Command, MeshStatus.Args(), patience: MeshPatience);
+            var status = MeshStatus.Read(snapshot);
+            meshAvailable = status.Available;
+            meshAttention = status.Available
+                && MeshEntry.Read(await core.AskAsync(MeshEntry.Command, MeshEntry.Args(status.Raw), patience: MeshPatience)).Attention;
         }
         catch (RefusedException)
         {
             // A core built without a mesh refuses the command.
             meshAvailable = false;
+            meshAttention = false;
         }
         catch (Exception error) when (error is IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
         {
