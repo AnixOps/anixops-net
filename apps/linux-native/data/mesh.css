@@ -50,3 +50,53 @@ button.mesh-head {
 button.mesh-head label {
   font-weight: normal;
 }
+
+/* The row whose details stand at the side: a bar of the accent at its leading edge, and no fill. A fill would have
+   to be a token (no derived colour, U2), and on the dark card (#333337) both token fills cost contrast: the soft accent
+   fill took label-2 to 3.56:1, the raised fill to about 4.2:1, both under 4.5:1. With no fill label-2 stays 4.85:1. */
+row.mesh-selected {
+  box-shadow: inset 3px 0 0 @brand_primary;
+}
+
+/* The arrow of a row that unfolds, as a button of its own: no padding, so that it stands where the arrow of a row
+   that does not unfold has its room. */
+button.mesh-toggle {
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* The pane of the details at the side of the page: the page's own surface, a hairline between it and the table. */
+.mesh-pane {
+  background: @brand_raised;
+}
+
+/* The square buttons at the end of a row (copy, the menu of a row): flat, with the room of the icon only. */
+button.mesh-copy,
+menubutton.mesh-copy > button {
+  padding: 4px;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* A button with words at the end of a row: it is as high as the row's text allows. */
+button.mesh-row-button {
+  padding: 3px 12px;
+  min-height: 0;
+}
+
+/* The choice a combo row shows stands on the baseline of the row's title: the title's line is taller than the
+   choice's, so the choice is moved down by the difference (the choices of the popup are not). */
+.mesh-combo listview > row label {
+  margin-top: 2px;
+}
+
+.mesh-combo popover listview > row label {
+  margin-top: 0;
+}
+
+/* A box of text inside a card: the card draws the background, the text view none of its own. */
+.mesh-text-box textview,
+.mesh-text-box textview text {
+  background: none;
+}

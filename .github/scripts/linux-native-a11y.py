@@ -21,6 +21,10 @@ removes one that a server of this script's own hands out, notices when the daemo
 With a directory given too, the connected window, the proxies page and the list of subscriptions are drawn
 into it.
 
+The mesh page is then checked in demo mode against a daemon of its own: its segments of the subnets and the
+paths, the names of the columns that sort, the details of a member, opened and closed, the segment of this
+device with its two switches, and the forms the page opens (network settings, 添加网络, 移除网络).
+
 Needs at-spi2-core, gir1.2-atspi-2.0 and python3-gi.
 """
 
@@ -1311,6 +1315,115 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             stop(core)
 
 
+def check_mesh(binary: str, daemon: str, wording: dict) -> None:
+    """The mesh page in demo mode, against a real daemon (it answers the shared `view.mesh_*` questions): the
+    segments of the subnets and the paths, the sorting by a column's name, and the details at the side, which
+    open for the member named on the command line and close with their button."""
+    language = "zh"
+    text = lambda key: wording[key][language]  # noqa: E731
+
+    with tempfile.TemporaryDirectory(prefix="anixops-net-mesh-") as folder:
+        endpoint = os.path.join(folder, "run", "core.sock")
+        core = subprocess.Popen([daemon, "--dir", os.path.join(folder, "data"), "--socket", endpoint])
+        windows: list[subprocess.Popen] = []
+        try:
+            for _ in range(100):
+                if os.path.exists(endpoint):
+                    break
+                time.sleep(0.1)
+            else:
+                fail("the daemon did not come up for the mesh page")
+
+            def start(*extra: str):
+                window = subprocess.Popen(
+                    [binary, "--language", language, "--theme", "light", "--page", "mesh", "--demo-mesh",
+                     "--socket", endpoint, *extra]
+                )
+                windows.append(window)
+                return until("the mesh window on the accessibility bus", lambda: application(window.pid))
+
+            def showing(app, wanted: str, kinds: tuple[str, ...] = ("label",)):
+                """The node of this name that is on screen, not only in the tree."""
+                for node, _ in walk(app):
+                    if role(node) in kinds and node.get_name() == wanted:
+                        if node.get_state_set().contains(Atspi.StateType.SHOWING):
+                            return node
+                return None
+
+            def press(app, wanted: str, kinds: tuple[str, ...]) -> None:
+                node = until(f"{wanted!r} to be shown", lambda: showing(app, wanted, kinds))
+                action = node.get_action_iface()
+                if action is None or not action.do_action(0):
+                    fail(f"{wanted!r} could not be pressed through the accessibility interface")
+
+            buttons = ("push button", "button", "toggle button")
+            app = start()
+            until("the demo's gateway in the members table", lambda: showing(app, "ams-gw"))
+            # The subnets: the table of the same component, with its names of columns that sort.
+            press(app, text("mesh.view.subnets"), buttons)
+            until("a subnet of the demo", lambda: showing(app, "192.168.20.0/24"))
+            for column in ("mesh.column.subnet", "mesh.column.type", "mesh.column.advertiser", "mesh.region"):
+                until(f"the name of the column {text(column)!r}", lambda: showing(app, text(column), buttons))
+            press(app, text("mesh.column.advertiser"), buttons)
+            until("the subnets after they were sorted", lambda: showing(app, "192.168.20.0/24"))
+            # The paths: the three sections, each under its heading.
+            press(app, text("mesh.view.paths"), buttons)
+            for heading in ("mesh.paths.default", "mesh.paths.links", "mesh.paths.custom"):
+                until(f"the heading {text(heading)!r}", lambda: showing(app, text(heading)))
+            # The names of the columns of the links table sort too: the table is still there afterwards.
+            press(app, text("mesh.column.latency"), buttons)
+            until("the links after they were sorted", lambda: showing(app, text("mesh.column.latency"), buttons))
+            stop(windows.pop())
+
+            # The details of a member at the side, closed with their button.
+            app = start("--mesh-select", "ams-gw")
+            until("the details of the member", lambda: showing(app, text("mesh.detail.member")))
+            until("the button that closes them", lambda: showing(app, text("mesh.detail.close"), buttons))
+            press(app, text("mesh.detail.close"), buttons)
+            until("the details to be closed", lambda: showing(app, text("mesh.detail.member")) is None)
+            stop(windows.pop())
+
+            # This device's segment: its parts under their headings, and the two roles as switches with a name.
+            app = start("--mesh-view", "own")
+            for heading in ("mesh.own.identity", "mesh.region", "mesh.own.roles", "mesh.own.advertised"):
+                until(f"the heading {text(heading)!r}", lambda: showing(app, text(heading)))
+            for role_name in ("mesh.role.relay", "mesh.role.host_mode"):
+                until(f"the switch {text(role_name)!r}", lambda: showing(app, text(role_name)))
+            stop(windows.pop())
+
+            # The forms: network settings (it only closes), 添加网络 (cancel and the button that joins) and 移除网络
+            # (its button stays off until the name is typed).
+            app = start("--mesh-dialog", "settings")
+            until("the network settings", lambda: showing(app, text("mesh.action.network_settings")))
+            until("the switch of the internal domains", lambda: showing(app, text("mesh.settings.dns_enabled")))
+            until("the button that closes the settings", lambda: showing(app, text("action.close"), buttons))
+            press(app, text("action.close"), buttons)
+            until("the settings to be closed", lambda: showing(app, text("mesh.settings.dns_enabled")) is None)
+            stop(windows.pop())
+
+            app = start("--mesh-dialog", "add")
+            until("the form that adds a network", lambda: showing(app, text("mesh.add.peers")))
+            until("its cancel button", lambda: showing(app, text("action.cancel"), buttons))
+            until("its button that joins", lambda: showing(app, text("mesh.join"), buttons))
+            # Nothing was typed: cancelling closes it at once, without the question about discarding.
+            press(app, text("action.cancel"), buttons)
+            until("the form to be closed", lambda: showing(app, text("mesh.add.peers")) is None)
+            stop(windows.pop())
+
+            app = start("--mesh-dialog", "remove")
+            removing = until("the button that removes", lambda: showing(app, text("mesh.network.remove"), buttons))
+            if removing.get_state_set().contains(Atspi.StateType.SENSITIVE):
+                fail("the button that removes the network is on before its name was typed")
+            until("the cancel button", lambda: showing(app, text("action.cancel"), buttons))
+            press(app, text("action.cancel"), buttons)
+            until("the question to be closed", lambda: showing(app, text("mesh.network.remove"), buttons) is None)
+            print("[mesh] subnets, paths, details, this device and its forms")
+        finally:
+            for window in windows:
+                stop(window)
+            stop(core)
+
+
 def main() -> None:
     if not 3 <= len(sys.argv) <= 5:
         fail("usage: linux-native-a11y.py <anixops-net> <catalogue.json> [<anixops-netd> [<screenshots>]]")
@@ -1325,6 +1438,7 @@ def main() -> None:
         check(binary, wording, language)
     if daemon:
         check_core(binary, daemon, wording, shots)
+        check_mesh(binary, daemon, wording)
 
 
 if __name__ == "__main__":

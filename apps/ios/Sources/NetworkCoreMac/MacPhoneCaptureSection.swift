@@ -255,6 +255,14 @@ struct MacPhoneCaptureSection: View {
     /// then not started at all rather than started without a password.
     @discardableResult
     private func loadAuth() -> LanShareAuth? {
+        #if DEBUG
+        if TunnelController.isDemo {
+            // The demo keeps made-up credentials in memory and never touches the Keychain.
+            let loaded = auth ?? LanShareAuth(username: "anx-demo42", password: "k7m2q9x4h8c3v6n5b2w9")
+            auth = loaded
+            return loaded
+        }
+        #endif
         do {
             let loaded = try LanShareAuthStore.load()
             auth = loaded
@@ -266,12 +274,24 @@ struct MacPhoneCaptureSection: View {
     }
 
     private func regenerate() async {
+        #if DEBUG
+        if TunnelController.isDemo {
+            revealed = false
+            return
+        }
+        #endif
         await changeAuth {
             try LanShareAuthStore.regenerate()
         }
     }
 
     private func setRequired(_ required: Bool) async {
+        #if DEBUG
+        if TunnelController.isDemo {
+            auth?.required = required
+            return
+        }
+        #endif
         await changeAuth {
             try LanShareAuthStore.setRequired(required)
         }

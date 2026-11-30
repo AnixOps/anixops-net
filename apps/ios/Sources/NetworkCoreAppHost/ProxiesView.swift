@@ -234,6 +234,7 @@ struct ProxiesView: View {
                     .contextMenu {
                         nodeMenu(node, in: group)
                     }
+                    #if os(iOS)
                     .swipeActions(edge: .trailing) {
                         Button {
                             editing = EditingNode(groupID: group.id, node: node)
@@ -241,6 +242,7 @@ struct ProxiesView: View {
                             Label("编辑", systemImage: "pencil")
                         }
                     }
+                    #endif
                 }
             }
         } header: {

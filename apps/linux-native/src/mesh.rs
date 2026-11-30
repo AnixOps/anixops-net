@@ -10,6 +10,8 @@
 use client_strings::Language;
 use serde_json::{json, Map, Value};
 
+use crate::mesh_own::{own_shown, Forms, Own, OwnShown};
+
 /// What stands where a number is not known.
 pub const UNKNOWN: &str = crate::overview::UNKNOWN;
 
@@ -506,6 +508,22 @@ pub struct Answers {
     pub entry: Entry,
     pub members: Members,
     pub notices: Vec<Notice>,
+    /// The list of subnets, or `None` when it was not asked for.
+    pub subnets: Option<Subnets>,
+    /// The paths, or `None` when they were not asked for.
+    pub paths: Option<Paths>,
+    /// The region of this device (`view.mesh_region`), or `None` when the core did not answer it.
+    pub region: Option<crate::mesh_own::Region>,
+    /// Which of the three the core did not answer (`None` above then, but asked for; the members are empty then).
+    pub failed: Failed,
+}
+
+/// The questions of a round that came back with an error.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Failed {
+    pub members: bool,
+    pub subnets: bool,
+    pub paths: bool,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -605,6 +623,21 @@ pub struct MembersShown {
     /// The network is still being joined and has no members to list yet: the page draws skeleton rows in their
     /// place (docs/mesh-ui.md, "Status"), and no sentence for an empty list.
     pub loading: bool,
+    /// The core did not answer: what is said instead of the table, with a way to ask again. Nothing of an older
+    /// answer is kept.
+    pub failure: Option<String>,
+}
+
+impl MembersShown {
+    /// The view of a question that was not answered.
+    pub fn failed(text: String) -> Self {
+        Self {
+            groups: Vec::new(),
+            empty: None,
+            loading: false,
+            failure: Some(text),
+        }
+    }
 }
 
 /// A banner.
@@ -691,6 +724,16 @@ pub struct Shown {
     /// Why the last press of the join switch did not work, or `None`.
     pub refusal: Option<String>,
     pub members: Option<MembersShown>,
+    /// The subnets view, when the answers have it.
+    pub subnets: Option<SubnetsShown>,
+    /// The paths view, when the answers have it.
+    pub paths: Option<PathsShown>,
+    /// What the detail pane shows for each member and each subnet that can be chosen.
+    pub details: Vec<DetailShown>,
+    /// The page of this device, when the snapshot has the device.
+    pub own: Option<OwnShown>,
+    /// What the dialogs (network settings, a region request, a path, a new network) work from.
+    pub forms: Option<Forms>,
 }
 
 /// The notices that belong to the region row of the own-device segment (a later step), not to the banners.
@@ -767,10 +810,49 @@ pub fn shown(
         )),
         notices,
         refusal: refusal.map(|code| failure(&words, Some(code))),
-        members: Some(joining_members(
-            network,
-            members_shown(&words, &answers.members, query),
-        )),
+        members: Some(if answers.failed.members {
+            MembersShown::failed(words.get("mesh.error.members"))
+        } else {
+            joining_members(network, members_shown(&words, &answers.members, query))
+        }),
+        subnets: match (&answers.subnets, answers.failed.subnets) {
+            (Some(subnets), _) => {
+                let mut shown = subnets_shown(&words, subnets, query);
+                if network.state == "joining" && shown.rows.is_empty() {
+                    shown.loading = true;
+                    shown.empty = None;
+                }
+                Some(shown)
+            }
+            (None, true) => Some(SubnetsShown::failed(words.get("mesh.error.subnets"))),
+            (None, false) => None,
+        },
+        paths: match (&answers.paths, answers.failed.paths) {
+            (Some(paths), _) => {
+                let mut shown = paths_shown(&words, paths);
+                if network.state == "joining" && shown.links.is_empty() && shown.custom.is_empty() {
+                    shown.loading = true;
+                }
+                Some(shown)
+            }
+            (None, true) => Some(PathsShown::failed(words.get("mesh.error.paths"))),
+            (None, false) => None,
+        },
+        details: details(&words, answers),
+        own: own_shown(
+            &words,
+            Own::read(&status.raw).as_ref(),
+            answers.region.as_ref(),
+            answers.members.own_domain.as_deref(),
+        ),
+        forms: Forms::new(
+            status,
+            answers.region.as_ref(),
+            answers
+                .subnets
+                .as_ref()
+                .map(|subnets| subnets.rows.as_slice()),
+        ),
     }
 }
 
@@ -792,6 +874,11 @@ fn plain(kind: PageKind, message: String, demo: Option<String>) -> Shown {
         notices: Vec::new(),
         refusal: None,
         members: None,
+        subnets: None,
+        paths: None,
+        details: Vec::new(),
+        own: None,
+        forms: None,
     }
 }
 
@@ -872,6 +959,7 @@ fn members_shown(words: &Words, members: &Members, query: &Query) -> MembersShow
         groups,
         empty,
         loading: false,
+        failure: None,
     }
 }
 
@@ -1059,6 +1147,1158 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
         visible,
         children,
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The subnets (`view.mesh_subnets`), the paths (`view.mesh_paths`) and the detail pane.
+
+/// An advertiser of a subnet: a member and whether the route goes through it now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Advertiser {
+    pub name: String,
+    pub in_use: bool,
+}
+
+/// A virtual machine of a host group's range.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Vm {
+    pub name: String,
+    pub address: Option<String>,
+    pub domain: Option<String>,
+}
+
+/// One subnet of the shared layer's answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubnetRow {
+    /// The subnet as the core gives it.
+    pub cidr: String,
+    /// The subnet as it is listed (an external one-address network without its prefix).
+    pub display: String,
+    /// `lan`, `host_group`, `external` or `summary`.
+    pub kind: String,
+    /// The name the panel gave it.
+    pub label: Option<String>,
+    /// A host group's gateway in use.
+    pub gateway: Option<String>,
+    /// A host group has a backup gateway configured.
+    pub has_backup: bool,
+    /// The member an external network is imported through.
+    pub bridge: Option<String>,
+    pub vms: Vec<Vm>,
+    /// The region's code.
+    pub region: Option<String>,
+    /// The advertiser in use.
+    pub advertiser: Option<String>,
+    pub advertisers: Vec<Advertiser>,
+    /// The members the traffic goes through, by name.
+    pub path: Vec<String>,
+    pub latency_ms: Option<i64>,
+    pub tone: Option<String>,
+    /// `ok`, `unreachable` or `refused`.
+    pub state: String,
+    /// `mesh` or `local`.
+    pub route: String,
+    pub overlaps: Vec<String>,
+    /// `multi_source`, `overlap`, `local_overlap`, `refused`.
+    pub marks: Vec<String>,
+}
+
+/// The list of subnets (`view.mesh_subnets`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Subnets {
+    /// The subnets; refused ones last.
+    pub rows: Vec<SubnetRow>,
+    /// How many public ranges were refused.
+    pub refused: i64,
+}
+
+impl Subnets {
+    /// The shared question.
+    pub const COMMAND: &'static str = "view.mesh_subnets";
+
+    /// The arguments of [`Subnets::COMMAND`]: the snapshot and what was typed into the search box.
+    pub fn args(status: &Value, query: &str) -> Value {
+        json!({ "status": status, "query": query })
+    }
+
+    /// Reads the answer.
+    pub fn read(answer: &Value) -> Self {
+        Self {
+            rows: list(answer, "rows").iter().map(read_subnet).collect(),
+            refused: int(answer, "refused").unwrap_or(0),
+        }
+    }
+}
+
+fn read_subnet(row: &Value) -> SubnetRow {
+    let group = member(row, "hostGroup").filter(|group| group.is_object());
+    let cidr = text(row, "cidr").unwrap_or_default();
+    SubnetRow {
+        display: text(row, "display").unwrap_or_else(|| cidr.clone()),
+        cidr,
+        kind: text(row, "kind").unwrap_or_else(|| "lan".to_owned()),
+        label: text(row, "label"),
+        gateway: group
+            .and_then(|group| member(group, "gateway"))
+            .and_then(|gateway| text(gateway, "name")),
+        has_backup: group.and_then(|group| member(group, "hasBackup")) == Some(&Value::Bool(true)),
+        bridge: member(row, "bridge").and_then(|bridge| text(bridge, "name")),
+        vms: list(row, "vms")
+            .iter()
+            .map(|vm| Vm {
+                name: text(vm, "name").unwrap_or_default(),
+                address: text(vm, "address"),
+                domain: text(vm, "domain"),
+            })
+            .collect(),
+        region: text(row, "region"),
+        advertiser: text(row, "advertiser"),
+        advertisers: list(row, "advertisers")
+            .iter()
+            .map(|advertiser| Advertiser {
+                name: text(advertiser, "name").unwrap_or_default(),
+                in_use: member(advertiser, "inUse") == Some(&Value::Bool(true)),
+            })
+            .collect(),
+        path: texts(row, "path"),
+        latency_ms: int(row, "latencyMs"),
+        tone: text(row, "tone"),
+        state: text(row, "state").unwrap_or_else(|| "ok".to_owned()),
+        route: text(row, "route").unwrap_or_else(|| "mesh".to_owned()),
+        overlaps: texts(row, "overlaps"),
+        marks: texts(row, "marks"),
+    }
+}
+
+/// One cross-region link (`view.mesh_paths`, `links`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkRow {
+    /// The region the link starts in (a code).
+    pub from: String,
+    /// The region it ends in (a code).
+    pub to: String,
+    /// The region a detour goes through (a code).
+    pub via: Option<String>,
+    /// The border members the link runs between, by name.
+    pub borders: Vec<String>,
+    pub latency_ms: Option<i64>,
+    /// The link's loss as a ratio, only where the link reports it.
+    pub loss: Option<f64>,
+    /// `ok`, `detour` or `down`.
+    pub state: String,
+}
+
+/// One custom path (`view.mesh_paths`, `custom`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CustomRow {
+    pub id: String,
+    /// `member` or `subnet`.
+    pub target_kind: String,
+    /// The member's name or the subnet.
+    pub target_label: String,
+    /// For a subnet: the member that advertises it.
+    pub advertiser: Option<String>,
+    /// The waypoints, by name.
+    pub via: Vec<String>,
+    /// `active` or `fallback`.
+    pub state: String,
+    /// The waypoint that cannot be reached.
+    pub unreachable: Option<String>,
+}
+
+/// The path view (`view.mesh_paths`). `links` is `None` when the core reports none (a single region), `custom` is
+/// `None` before custom paths exist: both are shown as an empty section.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Paths {
+    /// `latency` or `hops`.
+    pub policy: String,
+    pub links: Option<Vec<LinkRow>>,
+    pub custom: Option<Vec<CustomRow>>,
+}
+
+impl Paths {
+    /// The shared question; the arguments are those of [`Entry::args`].
+    pub const COMMAND: &'static str = "view.mesh_paths";
+
+    /// Reads the answer.
+    pub fn read(answer: &Value) -> Self {
+        let links = member(answer, "links")
+            .and_then(Value::as_array)
+            .map(|links| {
+                links
+                    .iter()
+                    .map(|link| LinkRow {
+                        from: text(link, "from").unwrap_or_default(),
+                        to: text(link, "to").unwrap_or_default(),
+                        via: text(link, "via"),
+                        borders: texts(link, "borders"),
+                        latency_ms: int(link, "latencyMs"),
+                        loss: member(link, "loss").and_then(Value::as_f64),
+                        state: text(link, "state").unwrap_or_else(|| "ok".to_owned()),
+                    })
+                    .collect()
+            });
+        let custom = member(answer, "custom")
+            .and_then(Value::as_array)
+            .map(|paths| {
+                paths
+                    .iter()
+                    .map(|path| CustomRow {
+                        id: text(path, "id").unwrap_or_default(),
+                        target_kind: text(path, "targetKind")
+                            .unwrap_or_else(|| "subnet".to_owned()),
+                        target_label: text(path, "targetLabel")
+                            .or_else(|| text(path, "target"))
+                            .unwrap_or_default(),
+                        advertiser: text(path, "advertiser"),
+                        via: texts(path, "via"),
+                        state: text(path, "state").unwrap_or_else(|| "active".to_owned()),
+                        unreachable: text(path, "unreachable"),
+                    })
+                    .collect()
+            });
+        Self {
+            policy: text(answer, "policy").unwrap_or_else(|| "latency".to_owned()),
+            links,
+            custom,
+        }
+    }
+}
+
+/// How many children of a row show before "N more" (docs/mesh-ui.md, N30, N31).
+pub const FOLDED_CHILDREN: usize = 5;
+
+/// One subnet row of the compact table, every sentence ready.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubnetShown {
+    /// The subnet as the core gives it: what the page remembers a row by.
+    pub id: String,
+    pub display: String,
+    /// The name the panel gave it.
+    pub label: Option<String>,
+    /// "Host group · 2", "External network", "Summary"; `None` for a LAN subnet, which has none.
+    pub kind: Option<String>,
+    /// Multiple sources, overlap, overlaps this device's network, refused: said as text.
+    pub marks: Vec<String>,
+    /// The dot of the state.
+    pub state: Tone,
+    /// The advertiser in use, or the unknown mark.
+    pub advertiser: String,
+    /// The region's name, or the unknown mark.
+    pub region: String,
+    /// The number, the timeout word or the unknown mark: the unit is in the column header.
+    pub latency: String,
+    pub latency_tone: Tone,
+    /// The latency to sort by.
+    pub latency_ms: Option<i64>,
+    pub refused: bool,
+    /// What the row unfolds into: virtual machines, then other advertisers, then overlaps.
+    pub children: Vec<ChildShown>,
+    /// How many children show before "N more".
+    pub visible: usize,
+    /// "N more", or `None` when all show.
+    pub remaining: Option<String>,
+}
+
+/// The subnets view as it is drawn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubnetsShown {
+    pub rows: Vec<SubnetShown>,
+    /// Why there is nothing to list, or `None`.
+    pub empty: Option<String>,
+    /// "3 public ranges refused", or `None`.
+    pub refused: Option<String>,
+    /// The network is being joined and nothing is listed yet: skeleton rows, not "no subnets".
+    pub loading: bool,
+    /// The core did not answer: what is said instead of the table, with a way to ask again.
+    pub failure: Option<String>,
+}
+
+/// What the table of subnets can be sorted by, in the order of its columns.
+pub const SUBNET_SORTS: [&str; 5] = ["subnet", "type", "advertiser", "region", "latency"];
+
+impl SubnetsShown {
+    /// The view of a question that was not answered.
+    pub fn failed(text: String) -> Self {
+        Self {
+            rows: Vec::new(),
+            empty: None,
+            refused: None,
+            loading: false,
+            failure: Some(text),
+        }
+    }
+
+    /// The rows in the order the table is sorted by (`by` is one of [`SUBNET_SORTS`], `None` keeps the shared
+    /// layer's order). A refused range stays last, and what is missing comes after what is there, in either
+    /// direction.
+    pub fn sorted(&self, by: Option<&str>, descending: bool) -> Vec<&SubnetShown> {
+        let mut rows: Vec<&SubnetShown> = self.rows.iter().collect();
+        let Some(by) = by else {
+            return rows;
+        };
+        let missing = |text: &str| text == UNKNOWN;
+        rows.sort_by(|a, b| {
+            use std::cmp::Ordering;
+            let ranked = a.refused.cmp(&b.refused);
+            if ranked != Ordering::Equal {
+                return ranked;
+            }
+            // `None` is what is missing: it is last whatever the direction.
+            let order = |first: Option<Ordering>| match (first, descending) {
+                (Some(order), true) => order.reverse(),
+                (Some(order), false) => order,
+                (None, _) => Ordering::Equal,
+            };
+            match by {
+                "latency" => match (a.latency_ms, b.latency_ms) {
+                    (Some(x), Some(y)) => order(Some(x.cmp(&y))),
+                    (Some(_), None) => Ordering::Less,
+                    (None, Some(_)) => Ordering::Greater,
+                    (None, None) => Ordering::Equal,
+                },
+                "subnet" => order(Some(address_key(&a.display).cmp(&address_key(&b.display)))),
+                other => {
+                    let (x, y) = match other {
+                        "type" => (
+                            a.kind.clone().unwrap_or_else(|| UNKNOWN.to_owned()),
+                            b.kind.clone().unwrap_or_else(|| UNKNOWN.to_owned()),
+                        ),
+                        "advertiser" => (a.advertiser.clone(), b.advertiser.clone()),
+                        _ => (a.region.clone(), b.region.clone()),
+                    };
+                    match (missing(&x), missing(&y)) {
+                        (false, false) => order(Some(x.to_lowercase().cmp(&y.to_lowercase()))),
+                        (false, true) => Ordering::Less,
+                        (true, false) => Ordering::Greater,
+                        (true, true) => Ordering::Equal,
+                    }
+                }
+            }
+        });
+        rows
+    }
+}
+
+/// A subnet as something to sort by: the address, not the text ("10.9.0.0" after "10.10.0.0" as text is wrong).
+fn address_key(display: &str) -> (Vec<u8>, u8) {
+    let (address, prefix) = display.split_once('/').unwrap_or((display, ""));
+    let octets = match address.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(address)) => address.octets().to_vec(),
+        Ok(std::net::IpAddr::V6(address)) => address.octets().to_vec(),
+        Err(_) => address.as_bytes().to_vec(),
+    };
+    (octets, prefix.parse().unwrap_or(0))
+}
+
+/// The type of a subnet in words: a host group says how many virtual machines it holds; a LAN subnet has none.
+pub fn subnet_type(words: &Words, row: &SubnetRow) -> Option<String> {
+    match row.kind.as_str() {
+        "host_group" if !row.vms.is_empty() => {
+            Some(words.fmt("mesh.kind.host_group_count", &[&row.vms.len().to_string()]))
+        }
+        other => kind(words, other),
+    }
+}
+
+/// The marks of a subnet row in words; one this version does not know is left out.
+pub fn subnet_marks(words: &Words, row: &SubnetRow) -> Vec<String> {
+    row.marks
+        .iter()
+        .filter_map(|mark| match mark.as_str() {
+            "multi_source" | "overlap" | "local_overlap" | "refused" => {
+                Some(words.get(&format!("mesh.mark.{mark}")))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The latency of a subnet: a refused range has none to measure.
+fn subnet_latency(words: &Words, row: &SubnetRow) -> String {
+    if row.state == "refused" {
+        UNKNOWN.to_owned()
+    } else {
+        latency(words, row.latency_ms)
+    }
+}
+
+/// The dot in front of a subnet: reachable, not reachable, or one that was refused and has no route at all.
+fn subnet_tone(state: &str) -> Tone {
+    match state {
+        "ok" => Tone::Good,
+        "unreachable" => Tone::Danger,
+        _ => Tone::Neutral,
+    }
+}
+
+fn subnet_shown(words: &Words, row: &SubnetRow) -> SubnetShown {
+    let mut children = Vec::new();
+    for vm in &row.vms {
+        children.push(ChildShown {
+            kind: "vm".to_owned(),
+            name: vm.name.clone(),
+            detail: vm.domain.clone().or_else(|| vm.address.clone()),
+            matched: false,
+        });
+    }
+    if row.advertisers.len() > 1 {
+        for advertiser in &row.advertisers {
+            children.push(ChildShown {
+                kind: "member".to_owned(),
+                name: advertiser.name.clone(),
+                detail: Some(words.get(if advertiser.in_use {
+                    "mesh.advertiser.in_use"
+                } else {
+                    "mesh.advertiser.standby"
+                })),
+                matched: false,
+            });
+        }
+    }
+    for overlap in &row.overlaps {
+        children.push(ChildShown {
+            kind: "subnet".to_owned(),
+            name: words.fmt("mesh.subnet.overlap", &[overlap]),
+            detail: None,
+            matched: false,
+        });
+    }
+    let visible = children.len().min(FOLDED_CHILDREN);
+    SubnetShown {
+        id: row.cidr.clone(),
+        display: row.display.clone(),
+        label: row.label.clone(),
+        kind: subnet_type(words, row),
+        marks: subnet_marks(words, row),
+        state: subnet_tone(&row.state),
+        advertiser: row.advertiser.clone().unwrap_or_else(|| UNKNOWN.to_owned()),
+        region: row
+            .region
+            .as_deref()
+            .map_or_else(|| UNKNOWN.to_owned(), |code| region_name(words, Some(code))),
+        latency: subnet_latency(words, row),
+        latency_tone: if row.state == "refused" {
+            Tone::Neutral
+        } else {
+            tone_of(row.tone.as_deref())
+        },
+        latency_ms: if row.state == "refused" {
+            None
+        } else {
+            row.latency_ms
+        },
+        refused: row.state == "refused",
+        remaining: (visible < children.len())
+            .then(|| words.fmt("mesh.more", &[&(children.len() - visible).to_string()])),
+        visible,
+        children,
+    }
+}
+
+fn subnets_shown(words: &Words, subnets: &Subnets, query: &Query) -> SubnetsShown {
+    SubnetsShown {
+        rows: subnets
+            .rows
+            .iter()
+            .map(|row| subnet_shown(words, row))
+            .collect(),
+        empty: subnets.rows.is_empty().then(|| {
+            words.get(if query.search.trim().is_empty() {
+                "mesh.subnets.empty"
+            } else {
+                "mesh.subnets.no_match"
+            })
+        }),
+        refused: (subnets.refused > 0)
+            .then(|| words.fmt("mesh.subnets.refused", &[&subnets.refused.to_string()])),
+        loading: false,
+        failure: None,
+    }
+}
+
+/// One cross-region link as drawn: a line of the links table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkShown {
+    /// "Europe to Mainland China".
+    pub title: String,
+    /// Reachable, detoured or down.
+    pub state: String,
+    /// The dot in front of the state.
+    pub state_tone: Tone,
+    /// "Via Asia Pacific" for a detour, else `None`.
+    pub via: Option<String>,
+    /// The border members, or the unknown mark.
+    pub borders: String,
+    /// The number or the unknown mark.
+    pub latency: String,
+    pub latency_tone: Tone,
+    /// "1.2%" or the unknown mark.
+    pub loss: String,
+    /// The latency and the loss (in tenths of a percent) to sort by.
+    pub latency_ms: Option<i64>,
+    pub loss_tenths: Option<i64>,
+    /// The link is down: it stays last when the table is sorted.
+    pub down: bool,
+}
+
+/// One custom path as drawn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CustomShown {
+    pub id: String,
+    /// The member or the subnet.
+    pub target: String,
+    /// The target is an address, drawn in the address font.
+    pub mono: bool,
+    /// "Advertised by ams-gw" for a subnet, else `None`.
+    pub detail: Option<String>,
+    /// The waypoints, joined by arrows, or the unknown mark.
+    pub via: String,
+    /// Active or fallen back.
+    pub state: String,
+    pub state_tone: Tone,
+    /// "sha-host unreachable" while fallen back, else `None`.
+    pub problem: Option<String>,
+}
+
+/// The paths view as it is drawn: three sections, read only.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PathsShown {
+    /// The default routing in words.
+    pub policy: String,
+    pub links: Vec<LinkShown>,
+    /// Why there are no links, or `None`.
+    pub links_empty: Option<String>,
+    pub custom: Vec<CustomShown>,
+    /// Why there are no custom paths, or `None`.
+    pub custom_empty: Option<String>,
+    /// The network is being joined and nothing is listed yet: skeleton rows.
+    pub loading: bool,
+    /// The core did not answer: what is said instead of the sections, with a way to ask again.
+    pub failure: Option<String>,
+}
+
+/// What the table of cross-region links can be sorted by, in the order of its columns.
+pub const LINK_SORTS: [&str; 5] = ["link", "state", "border", "latency", "loss"];
+/// What the table of custom paths can be sorted by.
+pub const CUSTOM_SORTS: [&str; 3] = ["target", "via", "state"];
+
+/// Orders by what is there: what is missing comes after it in either direction. `None` is missing.
+fn by_value<T: Ord>(a: Option<T>, b: Option<T>, descending: bool) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (a, b) {
+        (Some(x), Some(y)) => {
+            let order = x.cmp(&y);
+            if descending {
+                order.reverse()
+            } else {
+                order
+            }
+        }
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+/// A text for sorting: `None` for the unknown mark.
+fn text_key(text: &str) -> Option<String> {
+    (text != UNKNOWN).then(|| text.to_lowercase())
+}
+
+impl PathsShown {
+    /// The links in the order the table is sorted by (`by` is one of [`LINK_SORTS`]; `None` keeps the core's
+    /// order). A link that is down stays last and what is missing comes after what is there, in either direction.
+    pub fn sorted_links(&self, by: Option<&str>, descending: bool) -> Vec<&LinkShown> {
+        let mut rows: Vec<&LinkShown> = self.links.iter().collect();
+        let Some(by) = by else {
+            return rows;
+        };
+        rows.sort_by(|a, b| {
+            a.down.cmp(&b.down).then_with(|| match by {
+                "state" => by_value(text_key(&a.state), text_key(&b.state), descending),
+                "border" => by_value(text_key(&a.borders), text_key(&b.borders), descending),
+                "latency" => by_value(a.latency_ms, b.latency_ms, descending),
+                "loss" => by_value(a.loss_tenths, b.loss_tenths, descending),
+                _ => by_value(text_key(&a.title), text_key(&b.title), descending),
+            })
+        });
+        rows
+    }
+
+    /// The custom paths in the order the table is sorted by (`by` is one of [`CUSTOM_SORTS`]).
+    pub fn sorted_custom(&self, by: Option<&str>, descending: bool) -> Vec<&CustomShown> {
+        let mut rows: Vec<&CustomShown> = self.custom.iter().collect();
+        let Some(by) = by else {
+            return rows;
+        };
+        rows.sort_by(|a, b| match by {
+            "via" => by_value(text_key(&a.via), text_key(&b.via), descending),
+            "state" => by_value(text_key(&a.state), text_key(&b.state), descending),
+            _ => by_value(text_key(&a.target), text_key(&b.target), descending),
+        });
+        rows
+    }
+
+    /// The view of a question that was not answered.
+    pub fn failed(text: String) -> Self {
+        Self {
+            policy: String::new(),
+            links: Vec::new(),
+            links_empty: None,
+            custom: Vec::new(),
+            custom_empty: None,
+            loading: false,
+            failure: Some(text),
+        }
+    }
+}
+
+/// The arrow between waypoints.
+pub const ARROW: &str = " → ";
+
+/// The routing policy in words: lowest latency (the default) or fewest hops.
+pub fn policy_text(words: &Words, policy: &str) -> String {
+    words.get(if policy == "hops" {
+        "mesh.policy.hops"
+    } else {
+        "mesh.policy.latency"
+    })
+}
+
+fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
+    let separator = if words.0 == Language::English {
+        ", "
+    } else {
+        "、"
+    };
+    let links: Vec<LinkShown> = paths
+        .links
+        .iter()
+        .flatten()
+        .map(|link| LinkShown {
+            title: words.fmt(
+                "mesh.paths.pair",
+                &[
+                    &region_name(words, Some(link.from.as_str())),
+                    &region_name(words, Some(link.to.as_str())),
+                ],
+            ),
+            state: link_state(words, &link.state),
+            state_tone: link_tone(&link.state),
+            via: if link.state == "detour" {
+                link.via
+                    .as_deref()
+                    .map(|via| words.fmt("mesh.link.via", &[&region_name(words, Some(via))]))
+            } else {
+                None
+            },
+            borders: if link.borders.is_empty() {
+                UNKNOWN.to_owned()
+            } else {
+                link.borders.join(separator)
+            },
+            latency: link
+                .latency_ms
+                .map_or_else(|| UNKNOWN.to_owned(), |ms| ms.to_string()),
+            latency_tone: latency_tone(link.latency_ms),
+            loss: link.loss.map_or_else(|| UNKNOWN.to_owned(), loss_text),
+            latency_ms: link.latency_ms,
+            loss_tenths: link.loss.map(|ratio| (ratio * 1000.0).round() as i64),
+            down: link.state == "down",
+        })
+        .collect();
+    let custom: Vec<CustomShown> = paths
+        .custom
+        .iter()
+        .flatten()
+        .map(|path| {
+            let fallen = path.state == "fallback";
+            CustomShown {
+                id: path.id.clone(),
+                target: path.target_label.clone(),
+                mono: path.target_kind == "subnet",
+                detail: path
+                    .advertiser
+                    .as_deref()
+                    .map(|advertiser| words.fmt("mesh.path.advertiser", &[advertiser])),
+                via: if path.via.is_empty() {
+                    UNKNOWN.to_owned()
+                } else {
+                    path.via.join(ARROW)
+                },
+                state: words.get(if fallen {
+                    "mesh.mark.fallback"
+                } else {
+                    "mesh.path.active"
+                }),
+                state_tone: if fallen { Tone::Warning } else { Tone::Good },
+                problem: if fallen {
+                    path.unreachable
+                        .as_deref()
+                        .map(|member| words.fmt("mesh.path.unreachable", &[member]))
+                } else {
+                    None
+                },
+            }
+        })
+        .collect();
+    PathsShown {
+        policy: policy_text(words, &paths.policy),
+        links_empty: links.is_empty().then(|| words.get("mesh.paths.links_none")),
+        links,
+        custom_empty: custom
+            .is_empty()
+            .then(|| words.get("mesh.paths.custom_none")),
+        custom,
+        loading: false,
+        failure: None,
+    }
+}
+
+/// One line of the detail pane: a label and its value, or a single text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DetailFact {
+    /// Names the line (`domain`, `address`, …): what the page builds its widget name from.
+    pub key: &'static str,
+    /// The label, or the single text when `value` is `None`.
+    pub label: String,
+    pub value: Option<String>,
+    /// The name of the button that copies the value, or `None` when it cannot be copied.
+    pub copy: Option<String>,
+    /// The dot in front of the value.
+    pub dot: Option<Tone>,
+    /// The value (the label of a line without one) is an address or a domain and is drawn in the address font.
+    pub mono: bool,
+    /// The line is a mark: warning-coloured text.
+    pub mark: bool,
+}
+
+impl DetailFact {
+    fn new(key: &'static str, label: impl Into<String>, value: Option<String>) -> Self {
+        Self {
+            key,
+            label: label.into(),
+            value,
+            copy: None,
+            dot: None,
+            mono: false,
+            mark: false,
+        }
+    }
+
+    fn copyable(mut self, copy: String) -> Self {
+        self.copy = Some(copy);
+        self
+    }
+
+    fn mono(mut self) -> Self {
+        self.mono = true;
+        self
+    }
+
+    fn dotted(mut self, tone: Tone) -> Self {
+        self.dot = Some(tone);
+        self
+    }
+
+    /// The value goes under its label, not beside it: it is an identifier to copy, or it is a sentence that
+    /// does not fit beside a label in a narrow pane.
+    pub fn stacked(&self) -> bool {
+        self.value
+            .as_ref()
+            .is_some_and(|value| self.copy.is_some() || value.chars().count() > STACKED_FROM)
+    }
+}
+
+/// A value longer than this many characters goes under its label.
+const STACKED_FROM: usize = 22;
+
+/// A group of lines of the detail pane, under a heading.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DetailSection {
+    pub key: &'static str,
+    pub title: Option<String>,
+    pub facts: Vec<DetailFact>,
+}
+
+/// The detail pane of a member or a subnet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DetailShown {
+    /// What the pane shows: `member:<id>` or `subnet:<cidr>`.
+    pub key: String,
+    /// "Member details".
+    pub heading: String,
+    /// The member's name or the subnet.
+    pub title: String,
+    pub sections: Vec<DetailSection>,
+}
+
+/// The key of a member's detail.
+pub fn member_key(id: &str) -> String {
+    format!("member:{id}")
+}
+
+/// The key of a subnet's detail.
+pub fn subnet_key(cidr: &str) -> String {
+    format!("subnet:{cidr}")
+}
+
+/// The detail of every member the list shows and every subnet the view lists.
+fn details(words: &Words, answers: &Answers) -> Vec<DetailShown> {
+    let mut found: Vec<DetailShown> = answers
+        .members
+        .groups
+        .iter()
+        .flat_map(|group| group.rows.iter())
+        .map(|row| detail_for_member(words, row, &answers.status))
+        .collect();
+    if let Some(subnets) = &answers.subnets {
+        found.extend(subnets.rows.iter().map(|row| detail_for_subnet(words, row)));
+    }
+    found
+}
+
+/// The pane of a member. The row gives what the list shows; the snapshot gives the region, the hops and the
+/// state of the path, which the list does not carry.
+pub fn detail_for_member(words: &Words, row: &MemberRow, status: &Status) -> DetailShown {
+    let element: Option<&Value> = if row.own {
+        member(&status.raw, "self")
+    } else {
+        list_ref(&status.raw, "members")
+            .iter()
+            .find(|candidate| text(candidate, "id").as_deref() == Some(row.id.as_str()))
+    };
+    let mut identity = Vec::new();
+    let tone = if row.own {
+        Tone::Good
+    } else {
+        state_tone(&row.state)
+    };
+    identity.push(
+        DetailFact::new(
+            "state",
+            words.get("mesh.detail.state"),
+            Some(words.get(if tone == Tone::Danger {
+                "mesh.member.offline"
+            } else {
+                "mesh.member.online"
+            })),
+        )
+        .dotted(tone),
+    );
+    if let Some(domain) = &row.domain {
+        identity.push(
+            DetailFact::new("domain", words.get("mesh.domain"), Some(domain.clone()))
+                .mono()
+                .copyable(words.get("mesh.domain.copy")),
+        );
+    }
+    if let Some(address) = &row.address {
+        identity.push(
+            DetailFact::new("address", words.get("mesh.address"), Some(address.clone()))
+                .mono()
+                .copyable(words.get("mesh.address.copy")),
+        );
+    }
+    if let Some(role) = role(words, row.role.as_deref()) {
+        identity.push(DetailFact::new(
+            "role",
+            words.get("mesh.detail.role"),
+            Some(role),
+        ));
+    }
+    if let Some(code) = element.and_then(|found| text(found, "region")) {
+        // Only this device knows why it is in its region.
+        let line = match (&status.own, row.own) {
+            (Some(own), true) if own.region.is_some() => region_line(
+                words,
+                own.region.as_deref().unwrap_or_default(),
+                own.region_state.as_deref(),
+                own.region_border.as_deref(),
+            ),
+            _ => region_name(words, Some(code.as_str())),
+        };
+        identity.push(DetailFact::new(
+            "region",
+            words.get("mesh.region"),
+            Some(line),
+        ));
+    }
+    for mark_id in &row.marks {
+        if let Some(sentence) = mark(words, mark_id) {
+            let mut fact = DetailFact::new("mark", sentence, None);
+            fact.mark = true;
+            identity.push(fact);
+        }
+    }
+    let mut sections = vec![DetailSection {
+        key: "identity",
+        title: None,
+        facts: identity,
+    }];
+
+    if !row.own {
+        let mut path = vec![DetailFact::new(
+            "connection",
+            words.get("mesh.column.connection"),
+            Some(connection(words, &row.connection, row.hops)),
+        )];
+        if let Some(found) = element {
+            path.push(DetailFact::new(
+                "path_state",
+                words.get("mesh.detail.path_state"),
+                Some(path_state(words, text(found, "pathState").as_deref())),
+            ));
+        }
+        let mut delay = DetailFact::new(
+            "latency",
+            words.get("mesh.column.latency"),
+            Some(latency(words, row.latency_ms)),
+        );
+        if row.latency_ms.is_some() {
+            delay = delay.dotted(tone_of(row.tone.as_deref()));
+        }
+        path.push(delay);
+        sections.push(DetailSection {
+            key: "path",
+            title: Some(words.get("mesh.detail.path")),
+            facts: path,
+        });
+        let hops = hops(words, &status.raw, element);
+        if !hops.is_empty() {
+            sections.push(DetailSection {
+                key: "hops",
+                title: Some(words.get("mesh.detail.hops")),
+                facts: hops,
+            });
+        }
+    }
+
+    let by_kind = |wanted: &str, key: &'static str| -> Vec<DetailFact> {
+        row.children
+            .iter()
+            .filter(|child| child.kind == wanted)
+            .map(|child| {
+                if wanted == "subnet" {
+                    DetailFact::new(key, child.name.clone(), None).mono()
+                } else {
+                    DetailFact::new(
+                        key,
+                        child.name.clone(),
+                        child.domain.clone().or_else(|| child.address.clone()),
+                    )
+                    .mono()
+                }
+            })
+            .collect()
+    };
+    for (wanted, key, title) in [
+        ("subnet", "subnets", "mesh.detail.subnets"),
+        ("vm", "vms", "mesh.detail.vms"),
+        ("device", "devices", "mesh.detail.devices"),
+    ] {
+        let facts = by_kind(wanted, key);
+        if !facts.is_empty() {
+            sections.push(DetailSection {
+                key,
+                title: Some(words.get(title)),
+                facts,
+            });
+        }
+    }
+    DetailShown {
+        key: member_key(&row.id),
+        heading: words.get("mesh.detail.member"),
+        title: row.name.clone(),
+        sections,
+    }
+}
+
+/// The pane of a subnet.
+pub fn detail_for_subnet(words: &Words, row: &SubnetRow) -> DetailShown {
+    let mut identity = vec![DetailFact::new(
+        "subnet",
+        words.get("mesh.column.subnet"),
+        Some(row.display.clone()),
+    )
+    .mono()
+    .copyable(words.get("mesh.detail.copy_subnet"))];
+    if let Some(label) = &row.label {
+        identity.push(DetailFact::new(
+            "label",
+            words.get("mesh.sort.name"),
+            Some(label.clone()),
+        ));
+    }
+    if let Some(kind) = subnet_type(words, row) {
+        identity.push(DetailFact::new(
+            "type",
+            words.get("mesh.column.type"),
+            Some(kind),
+        ));
+    }
+    identity.push(DetailFact::new(
+        "advertiser",
+        words.get("mesh.column.advertiser"),
+        Some(row.advertiser.clone().unwrap_or_else(|| UNKNOWN.to_owned())),
+    ));
+    if let Some(code) = &row.region {
+        identity.push(DetailFact::new(
+            "region",
+            words.get("mesh.region"),
+            Some(region_name(words, Some(code.as_str()))),
+        ));
+    }
+    if let Some(gateway) = &row.gateway {
+        identity.push(DetailFact::new(
+            "gateway",
+            words.get("mesh.role.gateway"),
+            Some(gateway.clone()),
+        ));
+        if row.has_backup {
+            identity.push(DetailFact::new(
+                "backup",
+                words.get("mesh.host_group.backup"),
+                None,
+            ));
+        }
+    }
+    if let Some(bridge) = &row.bridge {
+        identity.push(DetailFact::new(
+            "bridge",
+            words.get("mesh.mark.external_bridge"),
+            Some(bridge.clone()),
+        ));
+    }
+    let mut delay = DetailFact::new(
+        "latency",
+        words.get("mesh.column.latency"),
+        Some(subnet_latency(words, row)),
+    );
+    if row.state != "refused" && row.latency_ms.is_some() {
+        delay = delay.dotted(tone_of(row.tone.as_deref()));
+    }
+    identity.push(delay);
+    for sentence in subnet_marks(words, row) {
+        let mut fact = DetailFact::new("mark", sentence, None);
+        fact.mark = true;
+        identity.push(fact);
+    }
+    let mut sections = vec![DetailSection {
+        key: "identity",
+        title: None,
+        facts: identity,
+    }];
+    if !row.path.is_empty() {
+        sections.push(DetailSection {
+            key: "hops",
+            title: Some(words.get("mesh.detail.hops")),
+            facts: row
+                .path
+                .iter()
+                .map(|name| DetailFact::new("hop", name.clone(), None))
+                .collect(),
+        });
+    }
+    if row.advertisers.len() > 1 {
+        sections.push(DetailSection {
+            key: "advertisers",
+            title: Some(words.get("mesh.column.advertiser")),
+            facts: row
+                .advertisers
+                .iter()
+                .map(|advertiser| {
+                    DetailFact::new(
+                        "advertiser",
+                        advertiser.name.clone(),
+                        Some(words.get(if advertiser.in_use {
+                            "mesh.advertiser.in_use"
+                        } else {
+                            "mesh.advertiser.standby"
+                        })),
+                    )
+                })
+                .collect(),
+        });
+    }
+    if !row.vms.is_empty() {
+        sections.push(DetailSection {
+            key: "vms",
+            title: Some(words.get("mesh.detail.vms")),
+            facts: row
+                .vms
+                .iter()
+                .map(|vm| {
+                    DetailFact::new(
+                        "vm",
+                        vm.name.clone(),
+                        vm.domain.clone().or_else(|| vm.address.clone()),
+                    )
+                    .mono()
+                })
+                .collect(),
+        });
+    }
+    if !row.overlaps.is_empty() {
+        sections.push(DetailSection {
+            key: "overlaps",
+            title: Some(words.get("mesh.detail.overlaps")),
+            facts: row
+                .overlaps
+                .iter()
+                .map(|overlap| DetailFact::new("overlap", overlap.clone(), None).mono())
+                .collect(),
+        });
+    }
+    DetailShown {
+        key: subnet_key(&row.cidr),
+        heading: words.get("mesh.detail.subnet"),
+        title: row.display.clone(),
+        sections,
+    }
+}
+
+/// How the path to a member was chosen: automatically, by a custom path, or fallen back to the default.
+pub fn path_state(words: &Words, state: Option<&str>) -> String {
+    match state {
+        Some("custom" | "active") => words.get("mesh.path_state.custom"),
+        Some("fallback") => words.get("mesh.mark.fallback"),
+        Some("first_hop_only") => words.get("mesh.mark.first_hop_only"),
+        _ => words.get("mesh.path_state.auto"),
+    }
+}
+
+/// The members the traffic goes through, in order, each with its region; a hop into another region is the
+/// cross-region link.
+fn hops(words: &Words, status: &Value, element: Option<&Value>) -> Vec<DetailFact> {
+    let Some(element) = element else {
+        return Vec::new();
+    };
+    let known = list_ref(status, "members");
+    let mut before: Option<String> = None;
+    let mut found = Vec::new();
+    for id in texts(element, "path") {
+        let hop = known
+            .iter()
+            .find(|candidate| text(candidate, "id").as_deref() == Some(id.as_str()));
+        let name = hop
+            .and_then(|hop| text(hop, "name"))
+            .unwrap_or_else(|| id.clone());
+        let mut note = None;
+        if let Some(code) = hop.and_then(|hop| text(hop, "region")) {
+            let region = region_name(words, Some(code.as_str()));
+            note = Some(match &before {
+                Some(earlier) if *earlier != code => {
+                    words.fmt("mesh.detail.cross_region", &[&region])
+                }
+                _ => region,
+            });
+            before = Some(code);
+        }
+        found.push(DetailFact::new("hop", name, note));
+    }
+    found
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1377,14 +2617,27 @@ pub mod demo {
     const BASE: &str =
         include_str!("../../windows-native/src/AnixOps.Net.Presentation/mesh-demo.json");
 
-    /// The variants `--mesh-variant` takes.
-    pub const VARIANTS: [&str; 3] = ["pending", "rejected", "joining"];
+    /// The variants `--mesh-variant` takes: `paths` adds cross-region links and custom paths.
+    pub const VARIANTS: [&str; 4] = ["pending", "rejected", "joining", "paths"];
 
     /// The snapshot, or for a variant the one whose region change request is pending or was refused with the
     /// administrator's reason (the same changes as the Apple clients and the Windows window make), or the one of
     /// a network that is still being joined and has no members yet (the page's loading state).
     pub fn status(language: Language, variant: Option<&str>) -> Value {
         let mut root: Value = serde_json::from_str(BASE).unwrap_or(Value::Null);
+        // The two cross-region links every platform's demo shows: eu to ap reachable, eu to cn down. The shared
+        // file lists none, as the Windows window injects them too; a network still being joined has none.
+        if variant != Some("joining") {
+            if let Some(root) = root.as_object_mut() {
+                root.insert(
+                    "links".into(),
+                    json!([
+                        {"from": "eu", "to": "ap", "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok"},
+                        {"from": "eu", "to": "cn", "borders": ["m-1"], "latencyMs": null, "state": "down"}
+                    ]),
+                );
+            }
+        }
         let Some(variant) = variant.filter(|variant| VARIANTS.contains(variant)) else {
             return root;
         };
@@ -1399,6 +2652,19 @@ pub mod demo {
                 for key in ["self", "members", "regions", "subnets", "links"] {
                     root.remove(key);
                 }
+            }
+            return root;
+        }
+        if variant == "paths" {
+            // Two custom paths on top of the links: the paths view has something to show in every section.
+            if let Some(root) = root.as_object_mut() {
+                root.insert(
+                    "paths".into(),
+                    json!([
+                        {"id": "p-1", "target": {"subnet": "192.168.20.0/24"}, "via": ["m-3"], "state": "active"},
+                        {"id": "p-2", "target": {"peer": "m-5"}, "via": ["m-1", "m-3"], "state": "active"}
+                    ]),
+                );
             }
             return root;
         }
@@ -1425,12 +2691,12 @@ pub mod demo {
 // ---------------------------------------------------------------------------------------------------------------
 // Reading JSON by hand: a missing or null member reads as absent.
 
-fn member<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
+pub(crate) fn member<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
     value.get(name).filter(|found| !found.is_null())
 }
 
 /// A string member; an empty one reads as absent.
-fn text(value: &Value, name: &str) -> Option<String> {
+pub(crate) fn text(value: &Value, name: &str) -> Option<String> {
     member(value, name)
         .and_then(Value::as_str)
         .filter(|text| !text.is_empty())
@@ -1444,11 +2710,27 @@ fn border_name(border: &Value) -> Option<String> {
     (text(border, "id").as_deref() != Some(name.as_str())).then_some(name)
 }
 
-fn int(value: &Value, name: &str) -> Option<i64> {
+/// The strings of a list member; anything else in it is left out.
+pub(crate) fn texts(value: &Value, name: &str) -> Vec<String> {
+    list_ref(value, name)
+        .iter()
+        .filter_map(|item| item.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// A list member as it is, without copying it; absent reads as empty.
+pub(crate) fn list_ref<'a>(value: &'a Value, name: &str) -> &'a [Value] {
+    member(value, name)
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+}
+
+pub(crate) fn int(value: &Value, name: &str) -> Option<i64> {
     member(value, name).and_then(Value::as_i64)
 }
 
-fn list(value: &Value, name: &str) -> Vec<Value> {
+pub(crate) fn list(value: &Value, name: &str) -> Vec<Value> {
     member(value, name)
         .and_then(Value::as_array)
         .cloned()
@@ -1503,6 +2785,10 @@ mod tests {
             },
             members: Members::read(&sample["answer"]),
             notices: Vec::new(),
+            subnets: None,
+            paths: None,
+            region: None,
+            failed: Failed::default(),
         }
     }
 
@@ -1719,6 +3005,10 @@ mod tests {
             entry,
             members: Members::read(&json!({})),
             notices: Vec::new(),
+            subnets: None,
+            paths: None,
+            region: None,
+            failed: Failed::default(),
         };
         let page = network(Language::English, &answers, &Query::default());
         let header = page.header.unwrap();
@@ -2003,6 +3293,10 @@ mod tests {
             entry: Entry::read(&json!({})),
             members: Members::read(&json!({})),
             notices: Vec::new(),
+            subnets: None,
+            paths: None,
+            region: None,
+            failed: Failed::default(),
         };
         let page = shown(
             Language::English,
@@ -2077,6 +3371,10 @@ mod tests {
             entry: Entry::read(&json!({})),
             members: Members::read(&json!({})),
             notices: Vec::new(),
+            subnets: None,
+            paths: None,
+            region: None,
+            failed: Failed::default(),
         };
         let page = shown(
             Language::English,
@@ -2104,6 +3402,10 @@ mod tests {
             entry: Entry::read(&json!({})),
             members: Members::read(&json!({})),
             notices: Vec::new(),
+            subnets: None,
+            paths: None,
+            region: None,
+            failed: Failed::default(),
         };
         let page = shown(
             Language::English,
@@ -2152,6 +3454,34 @@ mod tests {
             "mesh.members.no_match",
             "mesh.more",
             "mesh.count",
+            "mesh.count.subnets",
+            "mesh.error.members",
+            "mesh.error.subnets",
+            "mesh.error.paths",
+            "mesh.own.identity",
+            "mesh.own.roles",
+            "mesh.own.advertised",
+            "mesh.own.running",
+            "mesh.own.none",
+            "mesh.region.request",
+            "mesh.region.withdraw",
+            "mesh.region.submit",
+            "mesh.role.relay",
+            "mesh.role.host_mode",
+            "mesh.network.add",
+            "mesh.network.remove",
+            "mesh.network.removed",
+            "mesh.path.add",
+            "mesh.path.edit",
+            "mesh.path.remove",
+            "mesh.settings.dns_enabled",
+            "mesh.settings.suffix",
+            "mesh.settings.suffix_invalid",
+            "form.discard_title",
+            "form.discard_body",
+            "action.discard",
+            "action.keep_editing",
+            "mesh.retry",
             "mesh.self",
             "mesh.detail",
             "proxies.delay.ms",
@@ -2161,6 +3491,58 @@ mod tests {
             "mesh.view.subnets",
             "mesh.view.paths",
             "mesh.view.own",
+            "mesh.advertiser.in_use",
+            "mesh.advertiser.standby",
+            "mesh.column.advertiser",
+            "mesh.column.border",
+            "mesh.column.link",
+            "mesh.column.loss",
+            "mesh.column.state",
+            "mesh.column.subnet",
+            "mesh.column.target",
+            "mesh.column.type",
+            "mesh.column.via",
+            "mesh.detail.close",
+            "mesh.detail.copy_subnet",
+            "mesh.detail.cross_region",
+            "mesh.detail.devices",
+            "mesh.detail.hops",
+            "mesh.detail.member",
+            "mesh.detail.overlaps",
+            "mesh.detail.path",
+            "mesh.detail.path_state",
+            "mesh.detail.role",
+            "mesh.detail.state",
+            "mesh.detail.subnet",
+            "mesh.detail.subnets",
+            "mesh.detail.vms",
+            "mesh.host_group.backup",
+            "mesh.kind.host_group_count",
+            "mesh.mark.local_overlap",
+            "mesh.mark.multi_source",
+            "mesh.mark.overlap",
+            "mesh.mark.refused",
+            "mesh.member.offline",
+            "mesh.member.online",
+            "mesh.path.active",
+            "mesh.path.advertiser",
+            "mesh.path.unreachable",
+            "mesh.path_state.auto",
+            "mesh.path_state.custom",
+            "mesh.paths.custom",
+            "mesh.paths.custom_none",
+            "mesh.paths.default",
+            "mesh.paths.links",
+            "mesh.paths.links_none",
+            "mesh.paths.pair",
+            "mesh.paths.policy",
+            "mesh.policy.hops",
+            "mesh.policy.latency",
+            "mesh.subnet.overlap",
+            "mesh.subnets.empty",
+            "mesh.subnets.no_match",
+            "mesh.subnets.refused",
+            "node.copied",
         ]
         .iter()
         .map(|id| (*id).to_owned())
@@ -2180,5 +3562,794 @@ mod tests {
                 );
             }
         }
+    }
+
+    // -----------------------------------------------------------------------------------------------------------
+    // Subnets, paths and the detail pane.
+
+    /// The sample answers of one shared question, in the order of the fixtures.
+    fn answers_of(command: &str) -> Vec<Value> {
+        cases(command)
+            .into_iter()
+            .map(|case| case["answer"].clone())
+            .collect()
+    }
+
+    fn subnet_page(language: Language, answer: &Value, search: &str) -> SubnetsShown {
+        subnets_shown(
+            &Words(language),
+            &Subnets::read(answer),
+            &Query {
+                search: search.to_owned(),
+                ..Query::default()
+            },
+        )
+    }
+
+    /// The sample list of subnets that has a host group in it.
+    fn host_group_sample() -> Value {
+        answers_of(Subnets::COMMAND)
+            .into_iter()
+            .find(|answer| answer.to_string().contains("host_group"))
+            .expect("a sample with a host group")
+    }
+
+    #[test]
+    fn the_subnets_are_read_and_said_in_every_language() {
+        let samples = answers_of(Subnets::COMMAND);
+        assert!(samples.len() >= 3);
+        for language in Language::ALL {
+            for answer in &samples {
+                let read = Subnets::read(answer);
+                let page = subnet_page(language, answer, "x");
+                assert_eq!(page.rows.len(), read.rows.len());
+                for (row, shown) in read.rows.iter().zip(&page.rows) {
+                    assert_eq!(shown.id, row.cidr);
+                    assert_eq!(shown.display, row.display);
+                    // Every sentence is ready: no placeholder is left, and nothing is empty.
+                    for text in [&shown.advertiser, &shown.region, &shown.latency] {
+                        assert!(!text.is_empty() && !text.contains('{'), "{text}");
+                    }
+                    for text in shown.kind.iter().chain(&shown.marks) {
+                        assert!(!text.is_empty() && !text.contains('{'), "{text}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_host_group_says_how_many_machines_and_unfolds_into_them() {
+        let answer = host_group_sample();
+        let page = subnet_page(Language::English, &answer, "");
+        let group = page
+            .rows
+            .iter()
+            .find(|row| row.id == "10.127.3.0/24")
+            .expect("the host group");
+        assert_eq!(group.kind.as_deref(), Some("Host group · 2"));
+        assert_eq!(group.children.len(), 2);
+        assert!(group.children.iter().all(|child| child.kind == "vm"));
+        assert_eq!(group.children[0].name, "build-1");
+        assert_eq!(
+            group.children[0].detail.as_deref(),
+            Some("build-1.eu.mesh.internal")
+        );
+        // Two machines are under the fold of five.
+        assert_eq!(group.visible, 2);
+        assert!(group.remaining.is_none());
+        let chinese = subnet_page(Language::Chinese, &answer, "");
+        let group = chinese
+            .rows
+            .iter()
+            .find(|row| row.id == "10.127.3.0/24")
+            .unwrap();
+        assert_eq!(group.kind.as_deref(), Some("宿主组 · 2"));
+        // Its range cannot be reached now: the dot says so, and the latency is the timeout word.
+        assert_eq!(group.state, Tone::Danger);
+        assert_eq!(group.latency, "超时");
+    }
+
+    #[test]
+    fn external_and_summary_ranges_are_tagged_and_a_lan_range_is_not() {
+        let answer = host_group_sample();
+        let page = subnet_page(Language::English, &answer, "");
+        let by = |id: &str| page.rows.iter().find(|row| row.id == id).unwrap();
+        assert_eq!(
+            by("100.101.2.3/32").kind.as_deref(),
+            Some("External network")
+        );
+        // An external one-address network is listed without its prefix, under the name the panel gave it.
+        assert_eq!(by("100.101.2.3/32").display, "100.101.2.3");
+        assert_eq!(by("100.101.2.3/32").label.as_deref(), Some("nas"));
+        assert_eq!(by("10.151.0.0/16").kind.as_deref(), Some("Summary"));
+        assert_eq!(by("192.168.50.0/24").kind, None);
+        assert_eq!(by("192.168.50.0/24").latency, "30");
+        assert_eq!(by("192.168.50.0/24").latency_tone, Tone::Good);
+        assert_eq!(by("192.168.50.0/24").region, "Europe");
+    }
+
+    #[test]
+    fn a_refused_range_has_no_latency_and_comes_last() {
+        let answer = answers_of(Subnets::COMMAND)
+            .into_iter()
+            .find(|answer| answer.to_string().contains("refused"))
+            .unwrap();
+        let page = subnet_page(Language::English, &answer, "");
+        let refused = page.rows.last().unwrap();
+        assert!(refused.refused);
+        assert_eq!(refused.latency, UNKNOWN);
+        assert_eq!(refused.latency_tone, Tone::Neutral);
+        assert_eq!(refused.marks, vec!["Refused".to_owned()]);
+        assert_eq!(
+            page.refused.as_deref(),
+            Some("Public ranges refused: 1. No routes installed.")
+        );
+        let chinese = subnet_page(Language::Chinese, &answer, "");
+        assert_eq!(
+            chinese.refused.as_deref(),
+            Some("已拒绝公网网段 1 个，未安装路由。")
+        );
+        // A range advertised by two members unfolds into both, the one in use first as the core lists them.
+        let first = &page.rows[0];
+        assert_eq!(first.marks, vec!["Multiple sources".to_owned()]);
+        assert_eq!(first.children.len(), 2);
+        assert_eq!(first.children[0].detail.as_deref(), Some("In use"));
+        assert_eq!(first.children[1].detail.as_deref(), Some("Standby"));
+        // One that overlaps says with what.
+        let second = &page.rows[1];
+        assert_eq!(
+            second.marks,
+            vec![
+                "Overlap".to_owned(),
+                "Overlaps this device's network".to_owned()
+            ]
+        );
+        assert_eq!(
+            second.children.last().map(|child| child.name.as_str()),
+            Some("Overlaps 192.168.0.0/16")
+        );
+    }
+
+    #[test]
+    fn an_empty_list_of_subnets_says_why() {
+        let none = json!({ "rows": [], "refused": 0 });
+        assert_eq!(
+            subnet_page(Language::English, &none, "").empty.as_deref(),
+            Some("No subnets")
+        );
+        assert_eq!(
+            subnet_page(Language::English, &none, "zzz")
+                .empty
+                .as_deref(),
+            Some("No matching subnets")
+        );
+        assert_eq!(
+            subnet_page(Language::Chinese, &none, "zzz")
+                .empty
+                .as_deref(),
+            Some("无匹配的子网")
+        );
+        assert!(subnet_page(Language::English, &none, "").refused.is_none());
+    }
+
+    #[test]
+    fn the_subnets_sort_by_a_column_and_keep_what_is_missing_last() {
+        let page = subnet_page(Language::English, &host_group_sample(), "");
+        let ids = |rows: Vec<&SubnetShown>| -> Vec<String> {
+            rows.into_iter().map(|row| row.id.clone()).collect()
+        };
+        // No sort: the shared layer's order.
+        assert_eq!(
+            ids(page.sorted(None, false)),
+            page.rows
+                .iter()
+                .map(|row| row.id.clone())
+                .collect::<Vec<_>>()
+        );
+        // By address, as numbers: 10.127 comes before 10.151 and before 100.101.
+        let by_subnet = ids(page.sorted(Some("subnet"), false));
+        let at = |id: &str| by_subnet.iter().position(|found| found == id).unwrap();
+        assert!(at("10.127.3.0/24") < at("10.151.0.0/16"));
+        assert!(at("10.151.0.0/16") < at("100.101.2.3/32"));
+        assert!(at("100.101.2.3/32") < at("192.168.50.0/24"));
+        let reversed = ids(page.sorted(Some("subnet"), true));
+        assert_eq!(
+            reversed.first().map(String::as_str),
+            Some("192.168.50.0/24")
+        );
+        // By latency: a range without one (timed out) is last in either direction.
+        for descending in [false, true] {
+            let rows = page.sorted(Some("latency"), descending);
+            let last = rows.last().unwrap();
+            assert_eq!(last.latency_ms, None, "descending {descending}");
+        }
+        let fastest = page.sorted(Some("latency"), false);
+        assert_eq!(fastest[0].latency_ms, Some(30));
+        // By type: a LAN range has none, so it is after the typed ones.
+        let by_type = page.sorted(Some("type"), false);
+        assert_eq!(by_type.last().unwrap().kind, None);
+    }
+
+    #[test]
+    fn a_refused_range_stays_last_whatever_the_sort() {
+        let answer = answers_of(Subnets::COMMAND)
+            .into_iter()
+            .find(|answer| answer.to_string().contains("refused"))
+            .unwrap();
+        let page = subnet_page(Language::English, &answer, "");
+        for by in SUBNET_SORTS {
+            for descending in [false, true] {
+                let rows = page.sorted(Some(by), descending);
+                assert!(rows.last().unwrap().refused, "{by} {descending}");
+            }
+        }
+    }
+
+    fn paths_page(language: Language, answer: &Value) -> PathsShown {
+        paths_shown(&Words(language), &Paths::read(answer))
+    }
+
+    #[test]
+    fn a_detoured_link_and_a_fallen_back_path_are_said_in_every_language() {
+        let answer = answers_of(Paths::COMMAND)
+            .into_iter()
+            .find(|answer| answer["links"].is_array() && answer["custom"].is_array())
+            .expect("a sample with links and custom paths");
+        let page = paths_page(Language::English, &answer);
+        assert_eq!(page.policy, "Lowest latency");
+        let link = &page.links[0];
+        assert_eq!(link.title, "Europe to Mainland China");
+        assert_eq!(link.state, "Detoured");
+        assert_eq!(link.state_tone, Tone::Warning);
+        assert_eq!(link.via.as_deref(), Some("Via Asia Pacific"));
+        assert_eq!(link.borders, "fra-border");
+        assert_eq!(link.latency, "210");
+        assert_eq!(link.latency_tone, Tone::Warning);
+        assert_eq!(link.loss, "12%");
+        assert!(page.links_empty.is_none());
+        let path = &page.custom[0];
+        assert_eq!(path.target, "192.168.20.0/24");
+        assert!(path.mono);
+        assert_eq!(path.detail.as_deref(), Some("Advertised by ams-gw"));
+        assert_eq!(path.via, "sha-host");
+        assert_eq!(path.state, "Fallen back");
+        assert_eq!(path.state_tone, Tone::Warning);
+        assert_eq!(path.problem.as_deref(), Some("sha-host unreachable"));
+
+        let chinese = paths_page(Language::Chinese, &answer);
+        assert_eq!(chinese.policy, "延迟最低");
+        assert_eq!(chinese.links[0].title, "欧洲至中国大陆");
+        assert_eq!(chinese.links[0].state, "已绕行");
+        assert_eq!(chinese.links[0].via.as_deref(), Some("经亚太"));
+        assert_eq!(
+            chinese.custom[0].problem.as_deref(),
+            Some("sha-host 不可达")
+        );
+        let traditional = paths_page(Language::TraditionalChinese, &answer);
+        assert_eq!(traditional.policy, "延遲最低");
+        assert_eq!(traditional.links[0].title, "歐洲至中國大陸");
+    }
+
+    #[test]
+    fn a_link_that_is_missing_is_a_dash_and_a_path_through_nobody_too() {
+        let answer = json!({
+            "policy": "hops",
+            "links": [{ "from": "eu", "to": "ap", "borders": [], "latencyMs": null, "state": "down" }],
+            "custom": [{ "id": "p", "targetKind": "member", "targetLabel": "ams-gw", "via": [], "state": "active" }],
+        });
+        let page = paths_page(Language::English, &answer);
+        assert_eq!(page.policy, "Fewest hops");
+        let link = &page.links[0];
+        assert_eq!(link.state, "Down");
+        assert_eq!(link.state_tone, Tone::Danger);
+        assert_eq!(link.via, None);
+        assert_eq!(link.borders, UNKNOWN);
+        assert_eq!(link.latency, UNKNOWN);
+        assert_eq!(link.loss, UNKNOWN);
+        let path = &page.custom[0];
+        assert!(!path.mono);
+        assert_eq!(path.via, UNKNOWN);
+        assert_eq!(path.state, "Active");
+        assert_eq!(path.state_tone, Tone::Good);
+        assert_eq!(path.problem, None);
+    }
+
+    #[test]
+    fn no_links_and_no_custom_paths_are_empty_sections_with_a_reason() {
+        let answer = answers_of(Paths::COMMAND)
+            .into_iter()
+            .find(|answer| answer["links"].is_null())
+            .expect("a sample without links");
+        let page = paths_page(Language::English, &answer);
+        assert_eq!(page.policy, "Fewest hops");
+        assert!(page.links.is_empty() && page.custom.is_empty());
+        assert_eq!(page.links_empty.as_deref(), Some("No cross-region links"));
+        assert_eq!(page.custom_empty.as_deref(), Some("No custom paths"));
+        assert_eq!(
+            paths_page(Language::Chinese, &answer)
+                .links_empty
+                .as_deref(),
+            Some("暂无跨区链路")
+        );
+    }
+
+    #[test]
+    fn the_tables_of_paths_sort_with_what_is_down_or_missing_last() {
+        let base = demo::status(Language::English, Some("paths"));
+        let page = paths_page(
+            Language::English,
+            &json!({ "policy": "latency", "links": base["links"], "custom": null }),
+        );
+        let titles =
+            |rows: Vec<&LinkShown>| rows.iter().map(|row| row.title.clone()).collect::<Vec<_>>();
+        // The link that is down is last whichever way the latency goes.
+        let up = titles(page.sorted_links(Some("latency"), false));
+        let down = titles(page.sorted_links(Some("latency"), true));
+        assert_eq!(up.len(), 2);
+        assert_eq!(up, down);
+        assert!(page.sorted_links(Some("loss"), false)[1].down);
+        assert_eq!(page.sorted_links(None, false)[0].title, page.links[0].title);
+
+        let custom = |via: &str, target: &str| CustomShown {
+            id: target.to_owned(),
+            target: target.to_owned(),
+            mono: false,
+            detail: None,
+            via: via.to_owned(),
+            state: "Active".to_owned(),
+            state_tone: Tone::Good,
+            problem: None,
+        };
+        let mut page = page;
+        page.custom = vec![custom(UNKNOWN, "b"), custom("m-3", "c"), custom("m-1", "a")];
+        let ids =
+            |rows: Vec<&CustomShown>| rows.iter().map(|row| row.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(page.sorted_custom(Some("via"), false)), ["a", "c", "b"]);
+        assert_eq!(ids(page.sorted_custom(Some("via"), true)), ["c", "a", "b"]);
+        assert_eq!(
+            ids(page.sorted_custom(Some("target"), true)),
+            ["c", "b", "a"]
+        );
+    }
+
+    #[test]
+    fn a_question_that_failed_or_a_network_still_joining_is_said_not_left_blank() {
+        let words = en();
+        let failed = SubnetsShown::failed(words.get("mesh.error.subnets"));
+        assert_eq!(
+            failed.failure.as_deref(),
+            Some("The subnets could not be read.")
+        );
+        assert!(failed.rows.is_empty() && failed.empty.is_none());
+        let failed = PathsShown::failed(words.get("mesh.error.paths"));
+        assert_eq!(
+            failed.failure.as_deref(),
+            Some("The paths could not be read.")
+        );
+        assert_eq!(Words(Language::Chinese).get("mesh.retry"), "重试");
+    }
+
+    #[test]
+    fn the_paths_variant_of_the_demo_has_the_links_and_paths_the_view_needs() {
+        let base = demo::status(Language::English, None);
+        // Every demo has the two links; the variant adds the custom paths.
+        assert_eq!(base["links"].as_array().map(Vec::len), Some(2));
+        assert_eq!(base["paths"], Value::Null);
+        let paths = demo::status(Language::English, Some("paths"));
+        assert_eq!(paths["links"].as_array().map(Vec::len), Some(2));
+        assert_eq!(paths["paths"].as_array().map(Vec::len), Some(2));
+        // The same snapshot otherwise: the members are there.
+        assert_eq!(paths["members"], base["members"]);
+        assert!(demo::VARIANTS.contains(&"paths"));
+    }
+
+    fn fact<'a>(detail: &'a DetailShown, key: &str) -> &'a DetailFact {
+        detail
+            .sections
+            .iter()
+            .flat_map(|section| section.facts.iter())
+            .find(|fact| fact.key == key)
+            .unwrap_or_else(|| panic!("a {key} line"))
+    }
+
+    #[test]
+    fn a_members_detail_has_state_domain_address_role_region_and_path() {
+        let snapshot = demo::status(Language::English, None);
+        let status = Status::read(&snapshot);
+        let members = Members::read(&json!({
+            "groupBy": "none",
+            "groups": [{ "key": null, "count": 1, "open": true, "rows": [{
+                "id": "m-2", "name": "ams-gw", "role": "gateway", "state": "online",
+                "address": "10.144.144.2/24", "domain": "ams-gw.eu.mesh.internal",
+                "connection": "relay", "hops": 1, "transport": "udp", "latencyMs": 24, "tone": "fast",
+                "children": [{ "kind": "subnet", "name": "192.168.20.0/24" }],
+                "marks": ["unmanaged"],
+            }] }],
+        }));
+        let row = members.groups[0].rows[0].clone();
+        let detail = detail_for_member(&Words(Language::English), &row, &status);
+        assert_eq!(detail.key, "member:m-2");
+        assert_eq!(detail.heading, "Member details");
+        assert_eq!(detail.title, "ams-gw");
+        let state = fact(&detail, "state");
+        assert_eq!(state.value.as_deref(), Some("Online"));
+        assert_eq!(state.dot, Some(Tone::Good));
+        // The domain and the address are what the page copies, in the address font.
+        let domain = fact(&detail, "domain");
+        assert_eq!(domain.value.as_deref(), Some("ams-gw.eu.mesh.internal"));
+        assert!(domain.mono && domain.stacked());
+        assert_eq!(domain.copy.as_deref(), Some("Copy internal domain name"));
+        let address = fact(&detail, "address");
+        assert_eq!(address.value.as_deref(), Some("10.144.144.2/24"));
+        assert_eq!(address.copy.as_deref(), Some("Copy virtual address"));
+        assert_eq!(fact(&detail, "role").value.as_deref(), Some("Gateway"));
+        // The region is the snapshot's, and another member's has no reason, only the name.
+        assert_eq!(fact(&detail, "region").value.as_deref(), Some("Europe"));
+        assert_eq!(fact(&detail, "mark").label, "Address unmanaged");
+        assert!(fact(&detail, "mark").mark);
+        // The current path: the connection, how it was chosen, the latency with its dot.
+        assert_eq!(
+            fact(&detail, "connection").value.as_deref(),
+            Some("Relayed, 1 hops")
+        );
+        assert_eq!(
+            fact(&detail, "path_state").value.as_deref(),
+            Some("Automatic")
+        );
+        let latency = fact(&detail, "latency");
+        assert_eq!(latency.value.as_deref(), Some("24"));
+        assert_eq!(latency.dot, Some(Tone::Good));
+        // The hops, each with its region, and what the gateway advertises.
+        let listed: Vec<(&str, Option<&str>)> = detail
+            .sections
+            .iter()
+            .filter(|section| section.key == "hops")
+            .flat_map(|section| section.facts.iter())
+            .map(|fact| (fact.label.as_str(), fact.value.as_deref()))
+            .collect();
+        assert_eq!(
+            listed,
+            vec![("fra-border", Some("Europe")), ("ams-gw", Some("Europe"))]
+        );
+        let subnets = detail
+            .sections
+            .iter()
+            .find(|section| section.key == "subnets")
+            .expect("the advertised subnets");
+        assert_eq!(subnets.title.as_deref(), Some("Advertised subnets"));
+        assert_eq!(subnets.facts[0].label, "192.168.20.0/24");
+        assert!(subnets.facts[0].mono);
+    }
+
+    #[test]
+    fn this_devices_detail_says_why_it_is_in_its_region_and_has_no_path() {
+        let status = Status::read(&demo::status(Language::English, None));
+        let members = Members::read(&json!({
+            "groupBy": "none",
+            "groups": [{ "key": null, "count": 1, "open": true, "rows": [{
+                "id": "m-self", "name": "par-phone", "self": true, "role": "client", "state": "online",
+                "address": "10.144.144.5/24", "domain": "par-phone.eu.mesh.internal",
+                "connection": "self", "hops": 0,
+            }] }],
+        }));
+        let row = members.groups[0].rows[0].clone();
+        let detail = detail_for_member(&Words(Language::English), &row, &status);
+        assert_eq!(
+            fact(&detail, "region").value.as_deref(),
+            Some("Europe · Lowest latency to fra-border")
+        );
+        assert!(fact(&detail, "region").stacked());
+        assert!(detail
+            .sections
+            .iter()
+            .all(|section| section.key == "identity"));
+        let chinese = detail_for_member(&Words(Language::Chinese), &row, &status);
+        assert_eq!(fact(&chinese, "state").value.as_deref(), Some("在线"));
+        assert_eq!(
+            fact(&chinese, "region").value.as_deref(),
+            Some("欧洲 · 到 fra-border 延迟最低")
+        );
+        assert_eq!(chinese.heading, "成员详情");
+    }
+
+    #[test]
+    fn a_host_s_detail_lists_its_virtual_machines_and_an_unreachable_member_is_offline() {
+        let status = Status::read(&demo::status(Language::English, None));
+        let members = Members::read(&json!({
+            "groupBy": "none",
+            "groups": [{ "key": null, "count": 1, "open": true, "rows": [{
+                "id": "m-3", "name": "lon-host", "role": "host", "state": "unreachable",
+                "address": "10.144.144.3/24", "connection": "unreachable", "hops": 0,
+                "children": [
+                    { "kind": "vm", "name": "build-1", "domain": "build-1.eu.mesh.internal", "address": "10.127.3.2" },
+                    { "kind": "vm", "name": "db-1", "address": "10.127.3.3" },
+                ],
+            }] }],
+        }));
+        let row = members.groups[0].rows[0].clone();
+        let detail = detail_for_member(&Words(Language::English), &row, &status);
+        assert_eq!(fact(&detail, "state").value.as_deref(), Some("Unreachable"));
+        assert_eq!(fact(&detail, "state").dot, Some(Tone::Danger));
+        // A member without a domain has no such line, rather than a made-up one.
+        assert!(detail
+            .sections
+            .iter()
+            .flat_map(|section| section.facts.iter())
+            .all(|fact| fact.key != "domain"));
+        let vms = detail
+            .sections
+            .iter()
+            .find(|section| section.key == "vms")
+            .expect("the virtual machines");
+        assert_eq!(vms.title.as_deref(), Some("Virtual machines"));
+        assert_eq!(
+            vms.facts[0].value.as_deref(),
+            Some("build-1.eu.mesh.internal")
+        );
+        // Without a domain the address stands in.
+        assert_eq!(vms.facts[1].value.as_deref(), Some("10.127.3.3"));
+        assert_eq!(fact(&detail, "latency").value.as_deref(), Some("Timed out"));
+        assert_eq!(fact(&detail, "latency").dot, None);
+    }
+
+    #[test]
+    fn a_hop_into_another_region_is_the_cross_region_link() {
+        let mut snapshot = demo::status(Language::English, None);
+        // The snapshot's second member is ams-gw; its path now goes on to lon-host, which is in another region.
+        snapshot["members"][2]["region"] = json!("ap");
+        snapshot["members"][1]["path"] = json!(["m-1", "m-3"]);
+        let element = snapshot["members"][1].clone();
+        let found = hops(&Words(Language::English), &snapshot, Some(&element));
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].value.as_deref(), Some("Europe"));
+        assert_eq!(found[1].label, "lon-host");
+        assert_eq!(
+            found[1].value.as_deref(),
+            Some("Asia Pacific · Cross-region link")
+        );
+        let chinese = hops(&Words(Language::Chinese), &snapshot, Some(&element));
+        assert_eq!(chinese[1].value.as_deref(), Some("亚太 · 跨区链路"));
+        // What the snapshot does not know is not made up: a member it has no record of is shown by its id.
+        let unknown = json!({ "path": ["m-404"] });
+        let lone = hops(&Words(Language::English), &snapshot, Some(&unknown));
+        assert_eq!(lone[0].label, "m-404");
+        assert_eq!(lone[0].value, None);
+    }
+
+    #[test]
+    fn how_a_path_was_chosen_is_a_word() {
+        let words = en();
+        assert_eq!(path_state(&words, None), "Automatic");
+        assert_eq!(path_state(&words, Some("auto")), "Automatic");
+        assert_eq!(path_state(&words, Some("custom")), "Custom");
+        assert_eq!(path_state(&words, Some("active")), "Custom");
+        assert_eq!(path_state(&words, Some("fallback")), "Fallen back");
+        assert_eq!(path_state(&words, Some("first_hop_only")), "First hop only");
+        assert_eq!(path_state(&zh(), Some("custom")), "自定义");
+    }
+
+    #[test]
+    fn a_subnet_s_detail_has_its_type_advertisers_and_machines() {
+        let answer = host_group_sample();
+        let read = Subnets::read(&answer);
+        let row = read
+            .rows
+            .iter()
+            .find(|row| row.cidr == "10.127.3.0/24")
+            .unwrap();
+        let detail = detail_for_subnet(&Words(Language::English), row);
+        assert_eq!(detail.key, "subnet:10.127.3.0/24");
+        assert_eq!(detail.heading, "Subnet details");
+        assert_eq!(detail.title, "10.127.3.0/24");
+        let subnet = fact(&detail, "subnet");
+        assert!(subnet.mono);
+        assert_eq!(subnet.copy.as_deref(), Some("Copy subnet"));
+        assert_eq!(
+            fact(&detail, "type").value.as_deref(),
+            Some("Host group · 2")
+        );
+        assert_eq!(fact(&detail, "gateway").value.as_deref(), Some("lon-host"));
+        assert_eq!(fact(&detail, "backup").label, "Backup gateway configured");
+        assert_eq!(fact(&detail, "latency").value.as_deref(), Some("Timed out"));
+        let vms = detail
+            .sections
+            .iter()
+            .find(|section| section.key == "vms")
+            .unwrap();
+        assert_eq!(vms.facts.len(), 2);
+
+        let external = read
+            .rows
+            .iter()
+            .find(|row| row.cidr == "100.101.2.3/32")
+            .unwrap();
+        let detail = detail_for_subnet(&Words(Language::Chinese), external);
+        assert_eq!(detail.title, "100.101.2.3");
+        assert_eq!(fact(&detail, "label").value.as_deref(), Some("nas"));
+        assert_eq!(fact(&detail, "bridge").value.as_deref(), Some("pve-home"));
+        assert_eq!(fact(&detail, "type").value.as_deref(), Some("外部网络"));
+        assert_eq!(detail.heading, "子网详情");
+    }
+
+    #[test]
+    fn every_member_and_subnet_of_the_answers_has_a_detail() {
+        let sample = members_sample("par-laptop");
+        let mut with = answers(&sample, 2, 3);
+        with.subnets = Some(Subnets::read(&host_group_sample()));
+        let page = network(Language::English, &with, &Query::default());
+        let members: usize = with
+            .members
+            .groups
+            .iter()
+            .map(|group| group.rows.len())
+            .sum();
+        let subnets = with
+            .subnets
+            .as_ref()
+            .map_or(0, |subnets| subnets.rows.len());
+        assert!(members > 0 && subnets > 0);
+        assert_eq!(page.details.len(), members + subnets);
+        for group in &with.members.groups {
+            for row in &group.rows {
+                assert!(
+                    page.details
+                        .iter()
+                        .any(|detail| detail.key == member_key(&row.id)),
+                    "{}",
+                    row.id
+                );
+            }
+        }
+        assert!(page
+            .details
+            .iter()
+            .any(|detail| detail.key == subnet_key("10.127.3.0/24")));
+        // A page that was not given the subnets or the paths has none of those views.
+        assert!(page.subnets.is_some() && page.paths.is_none());
+        let bare = network(
+            Language::English,
+            &answers(&sample, 2, 3),
+            &Query::default(),
+        );
+        assert!(bare.subnets.is_none() && bare.paths.is_none());
+    }
+
+    #[test]
+    fn a_detail_value_that_is_long_goes_under_its_label() {
+        let short = DetailFact::new("role", "Role", Some("Gateway".to_owned()));
+        assert!(!short.stacked());
+        let long = DetailFact::new(
+            "region",
+            "Region",
+            Some("Europe · Lowest latency to fra-border".to_owned()),
+        );
+        assert!(long.stacked());
+        let copyable =
+            DetailFact::new("domain", "Domain", Some("a.b".to_owned())).copyable("Copy".to_owned());
+        assert!(copyable.stacked());
+        let none = DetailFact::new("mark", "Address unmanaged", None);
+        assert!(!none.stacked());
+    }
+
+    /// A round of answers for the demo network, with what the test needs changed.
+    fn demo_answers(variant: Option<&str>, region: Option<crate::mesh_own::Region>) -> Answers {
+        Answers {
+            status: Status::read(&demo::status(Language::English, variant)),
+            entry: Entry::read(&json!({})),
+            members: Members::read(&json!({})),
+            notices: Vec::new(),
+            subnets: None,
+            paths: None,
+            region,
+            failed: Failed::default(),
+        }
+    }
+
+    fn demo_page(language: Language, answers: &Answers) -> Shown {
+        shown(
+            language,
+            Link::Connected,
+            true,
+            Some(answers),
+            false,
+            &Query::default(),
+            None,
+        )
+    }
+
+    #[test]
+    fn members_the_core_did_not_answer_are_an_error_not_old_data() {
+        for language in Language::ALL {
+            let mut answers = demo_answers(None, None);
+            answers.failed.members = true;
+            let members = demo_page(language, &answers).members.unwrap();
+            let text = members.failure.expect("an error");
+            assert_eq!(text, Words(language).get("mesh.error.members"));
+            assert!(!text.is_empty() && !text.contains('{'));
+            // Neither rows nor the sentence of an empty list stand beside it, and it is not the loading state.
+            assert!(members.groups.is_empty() && members.empty.is_none() && !members.loading);
+        }
+        // An answered question has no error.
+        let answers = demo_answers(None, None);
+        assert_eq!(
+            demo_page(Language::English, &answers)
+                .members
+                .unwrap()
+                .failure,
+            None
+        );
+        // The error does not hide the rest of the page.
+        let mut failed = demo_answers(None, None);
+        failed.failed.members = true;
+        let page = demo_page(Language::English, &failed);
+        assert!(page.header.is_some() && page.own.is_some());
+    }
+
+    #[test]
+    fn the_page_of_this_device_is_built_from_the_snapshot_and_the_region() {
+        let region = crate::mesh_own::Region::read(&json!({
+            "code": "eu",
+            "request": {"region": "ap", "state": "pending"},
+            "targets": [{"code": "ap", "latencyMs": 80}],
+            "canRequest": true,
+            "canWithdraw": true,
+        }));
+        let answers = demo_answers(Some("pending"), Some(region));
+        let page = demo_page(Language::English, &answers);
+        let own = page.own.expect("the device");
+        assert_eq!(own.identity.len(), 3);
+        let region = own.region.expect("the region");
+        assert!(region.status.is_some() && region.can_withdraw && !region.can_request);
+        assert!(own.roles.is_some() && own.advertising.is_some() && !own.running.is_empty());
+        // The dialogs have the network, the targets and the settings.
+        let forms = page.forms.expect("the forms");
+        assert_eq!(forms.network_id, "office");
+        assert_eq!(forms.targets.len(), 1);
+        assert_eq!(
+            forms.settings.and_then(|settings| settings.dns_enabled),
+            Some(true)
+        );
+        // The notices of the region belong to the device's page, not to the banners.
+        assert!(page
+            .notices
+            .iter()
+            .all(|notice| !notice.text.contains("Awaiting")));
+    }
+
+    #[test]
+    fn a_page_without_a_network_or_a_device_has_no_page_of_this_device() {
+        let none = Answers {
+            status: Status::read(&json!({"available": true})),
+            entry: Entry::read(&json!({})),
+            members: Members::read(&json!({})),
+            notices: Vec::new(),
+            subnets: None,
+            paths: None,
+            region: None,
+            failed: Failed::default(),
+        };
+        let page = demo_page(Language::English, &none);
+        assert!(page.own.is_none() && page.forms.is_none());
+        // A network the snapshot gives no device for: the dialogs work, the page of the device is not drawn.
+        let mut status = demo::status(Language::English, None);
+        status.as_object_mut().unwrap().remove("self");
+        let mut answers = demo_answers(None, None);
+        answers.status = Status::read(&status);
+        let page = demo_page(Language::English, &answers);
+        assert!(page.own.is_none() && page.forms.is_some());
+    }
+
+    #[test]
+    fn a_region_the_core_did_not_answer_leaves_the_region_without_actions() {
+        let answers = demo_answers(None, None);
+        let own = demo_page(Language::English, &answers).own.unwrap();
+        let region = own.region.unwrap();
+        assert!(!region.can_request && !region.can_withdraw && region.status.is_none());
+        assert!(demo_page(Language::English, &answers)
+            .forms
+            .unwrap()
+            .targets
+            .is_empty());
     }
 }

@@ -80,6 +80,26 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
         id: "requests.columns", title: "恢复默认列", key: "r", modifiers: [.command, .option], group: .requests
     )
 
+    public static let testLatency = AppShortcut(
+        id: "proxies.test", title: "测试延迟", key: "t", modifiers: [.command, .shift], group: .app
+    )
+    public static let updateSubscription = AppShortcut(
+        id: "proxies.update", title: "更新订阅", key: "r", modifiers: .command, group: .app
+    )
+    public static let editRules = AppShortcut(
+        id: "rules.edit", title: "编辑规则文本…", key: "e", modifiers: .command, group: .app
+    )
+
+    public static let lookUpExitIP = AppShortcut(
+        id: "home.exitIP", title: "查询出口 IP", key: "e", modifiers: [.command, .shift], group: .app
+    )
+    public static let importPlugin = AppShortcut(
+        id: "extensions.importPlugin", title: "导入插件…", key: "i", modifiers: [.command, .shift], group: .app
+    )
+    public static let addMapping = AppShortcut(
+        id: "extensions.addMapping", title: "添加映射…", key: "n", modifiers: [.command, .shift], group: .app
+    )
+
     /// How many sidebar pages have a shortcut: ⌘1 to ⌘9.
     public static let pageCount = 9
 
@@ -100,6 +120,7 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
     /// Every fixed shortcut, in the order the shortcut list shows them. The page shortcuts are listed by the
     /// caller, which knows the pages' names.
     public static let all: [AppShortcut] = [
-        palette, shortcuts, settings, importNodes, toggle, dashboard, pauseRequests, requestDetails, requestSources, requestColumns,
+        palette, shortcuts, settings, importNodes, toggle, dashboard, testLatency, updateSubscription, editRules,
+        lookUpExitIP, importPlugin, addMapping, pauseRequests, requestDetails, requestSources, requestColumns,
     ]
 }

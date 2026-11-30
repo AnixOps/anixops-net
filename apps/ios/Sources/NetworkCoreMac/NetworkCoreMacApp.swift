@@ -61,8 +61,10 @@ struct NetworkCoreMacApp: App {
                     state.startApp(tunnel, updater: updater)
                 }
         }
-        // Wide enough for the request table beside its inspector without squeezing the table's columns.
+        // Wide enough for the request table beside its inspector without squeezing the table's columns. The root view
+        // keeps 900 x 560 (macos-structure.md X10); the inspector gives way first when the window narrows.
         .defaultSize(width: 1240, height: 800)
+        .windowResizability(.contentMinSize)
         .commands {
             MacCommands(tunnel: tunnel, state: state)
         }
@@ -112,6 +114,14 @@ final class MacAppState: ObservableObject {
     @Published var section: MacSection? = .home
     /// The page of 组网 the sidebar's child rows choose; 概览 is the one 组网 itself opens.
     @Published var meshSection = MacMeshSection.launch
+    /// The child of 代理 the sidebar chose; nil is the first subscription, which 代理 itself opens.
+    @Published var proxiesItem: MacProxiesItem?
+    /// The child of 规则 the sidebar chose; 我的规则 is the one 规则 itself opens.
+    @Published var rulesItem = MacRulesItem.mine
+    /// The child of 扩展 the sidebar chose; 插件 is the one 扩展 itself opens.
+    @Published var extensionsItem = MacExtensionsItem.plugins
+    /// The plugin list, shared by the 插件 and HTTPS 解密 pages (the master switch governs the plugins).
+    let plugins = PluginsModel()
     @Published var importing = false
     /// The command palette (⌘K) lies over the main window; the shortcut list (⌘/) is a sheet of it.
     @Published var showsPalette = false
@@ -200,6 +210,25 @@ final class MacAppState: ObservableObject {
         if let name = UserDefaults.standard.string(forKey: "AnixOpsSection"), let section = MacSection(rawValue: name) {
             self.section = section
         }
+        // … and a child of 代理 or 规则: `-AnixOpsSubpage groups|mine|sets|dns`.
+        switch UserDefaults.standard.string(forKey: "AnixOpsSubpage") ?? "" {
+        case "groups":
+            proxiesItem = .policyGroups
+        case "mine":
+            rulesItem = .mine
+        case "sets":
+            rulesItem = .sets
+        case "dns":
+            rulesItem = .dns
+        case "plugin":
+            extensionsItem = .plugins
+        case "mappings":
+            extensionsItem = .mappings
+        case "decryption":
+            extensionsItem = .decryption
+        default:
+            break
+        }
         // … and the command palette over it: `-AnixOpsPalette YES`.
         showsPalette = UserDefaults.standard.bool(forKey: "AnixOpsPalette")
         // … or the import sheet: `-AnixOpsImport YES`.
@@ -235,6 +264,12 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
             return [.activity, .extensions, .exit]
         }
         return [.home, .proxies] + (meshShown ? [.mesh] : []) + [.rules, .extensions, .activity, .requests]
+    }
+
+    /// The sections a window can be on in a mode: the sidebar's, and in debug mode also the proxies and the rules,
+    /// which are folders under 出口 there.
+    static func reachable(in mode: AppMode?) -> [MacSection] {
+        sections(for: mode) + (mode == .debug ? [.proxies, .rules] : [])
     }
 
     /// Whether the sidebar has 组网: on an engine that runs mesh networks, and in the demo of debug builds (CI
@@ -305,27 +340,119 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
             return "globe"
         }
     }
+}
 
-    /// The sidebar tile color, the same per section as on Windows and Linux.
-    var tileColor: Color {
-        switch self {
-        case .home:
-            return MacTileColor.indigo
-        case .proxies:
-            return MacTileColor.sky
-        case .mesh:
-            return MacTileColor.teal
-        case .rules:
-            return MacTileColor.orange
-        case .extensions:
-            return MacTileColor.purple
-        case .activity:
-            return MacTileColor.pink
-        case .requests:
-            return MacTileColor.teal
-        case .exit:
-            return MacTileColor.sky
+/// A child of 代理 in the sidebar: one row per subscription, then the policy groups (macos-structure.md X1).
+enum MacProxiesItem: Hashable {
+    case subscription(String)
+    case policyGroups
+
+    /// What the page shows for `item`: itself when it still exists, otherwise the active subscription (the first
+    /// one when none is active); nil without subscriptions.
+    static func resolve(_ item: MacProxiesItem?, in groups: SubscriptionGroups) -> MacProxiesItem? {
+        switch item {
+        case .policyGroups?:
+            return .policyGroups
+        case let .subscription(id)? where groups.group(id: id) != nil:
+            return item
+        default:
+            return (groups.active ?? groups.groups.first).map { .subscription($0.id) }
         }
+    }
+}
+
+/// A child of 规则 in the sidebar (macos-structure.md X1).
+enum MacRulesItem: String, CaseIterable, Identifiable, Hashable {
+    case mine
+    case sets
+    case dns
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .mine:
+            return "我的规则"
+        case .sets:
+            return "规则集"
+        case .dns:
+            return "DNS"
+        }
+    }
+
+    /// The same words as `title`, as text.
+    var name: String {
+        switch self {
+        case .mine:
+            return String(localized: "我的规则")
+        case .sets:
+            return String(localized: "规则集")
+        case .dns:
+            return "DNS"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .mine:
+            return "text.alignleft"
+        case .sets:
+            return "tray.2"
+        case .dns:
+            return "network"
+        }
+    }
+
+    var sidebarIdentifier: String {
+        "sidebar-rules-\(rawValue)"
+    }
+}
+
+/// A child of 扩展 in the sidebar (macos-structure.md X1): the plugin list, the mappings and the HTTPS decryption
+/// settings.
+enum MacExtensionsItem: String, CaseIterable, Identifiable, Hashable {
+    case plugins
+    case mappings
+    case decryption
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .plugins:
+            return "插件"
+        case .mappings:
+            return "映射"
+        case .decryption:
+            return "HTTPS 解密"
+        }
+    }
+
+    /// The same words as `title`, as text.
+    var name: String {
+        switch self {
+        case .plugins:
+            return String(localized: "插件")
+        case .mappings:
+            return String(localized: "映射")
+        case .decryption:
+            return String(localized: "HTTPS 解密")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .plugins:
+            return "puzzlepiece"
+        case .mappings:
+            return "arrow.triangle.swap"
+        case .decryption:
+            return "lock.shield"
+        }
+    }
+
+    var sidebarIdentifier: String {
+        "sidebar-extensions-\(rawValue)"
     }
 }
 
@@ -361,6 +488,8 @@ struct MacCommands: Commands {
     @ObservedObject var state: MacAppState
     /// Set by the request list while it is on screen (`CaptureRequestsView`).
     @FocusedValue(\.requestListCommands) private var requests
+    /// Set by the proxies and rules pages (`MacPageCommands`).
+    @FocusedValue(\.macPageCommands) private var page
 
     private var pauseTitle: LocalizedStringKey {
         requests?.paused == true ? "继续刷新" : "暂停刷新"
@@ -386,10 +515,10 @@ struct MacCommands: Commands {
                 .keyboardShortcut(AppShortcut.palette.keyboardShortcut)
             Divider()
             Button(pauseTitle) {
-                requests?.togglePause()
+                requests?.togglePause?()
             }
             .keyboardShortcut(AppShortcut.pauseRequests.keyboardShortcut)
-            .disabled(requests == nil)
+            .disabled(requests?.togglePause == nil)
             Button(detailsTitle) {
                 requests?.toggleDetails?()
             }
@@ -405,6 +534,41 @@ struct MacCommands: Commands {
             }
             .keyboardShortcut(AppShortcut.requestColumns.keyboardShortcut)
             .disabled(requests?.resetColumns == nil)
+            Divider()
+            Button("测试延迟") {
+                page?.testLatency?()
+            }
+            .keyboardShortcut(AppShortcut.testLatency.keyboardShortcut)
+            .disabled(page?.testLatency == nil)
+            Button("更新订阅") {
+                page?.updateSubscription?()
+            }
+            .keyboardShortcut(AppShortcut.updateSubscription.keyboardShortcut)
+            .disabled(page?.updateSubscription == nil)
+            Button("编辑规则文本…") {
+                page?.editRules?()
+            }
+            .keyboardShortcut(AppShortcut.editRules.keyboardShortcut)
+            .disabled(page?.editRules == nil)
+            Button("查询出口 IP") {
+                page?.lookUpExitIP?()
+            }
+            .keyboardShortcut(AppShortcut.lookUpExitIP.keyboardShortcut)
+            .disabled(page?.lookUpExitIP == nil)
+            Button("导入插件…") {
+                page?.importPlugin?()
+            }
+            .keyboardShortcut(AppShortcut.importPlugin.keyboardShortcut)
+            .disabled(page?.importPlugin == nil)
+            Button("添加映射…") {
+                page?.addMapping?()
+            }
+            .keyboardShortcut(AppShortcut.addMapping.keyboardShortcut)
+            .disabled(page?.addMapping == nil)
+            Button("恢复默认列") {
+                page?.resetColumns?()
+            }
+            .disabled(page?.resetColumns == nil)
             Divider()
         }
         CommandMenu("前往") {
