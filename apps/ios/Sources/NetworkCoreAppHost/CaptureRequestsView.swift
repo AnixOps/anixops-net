@@ -77,12 +77,30 @@ struct CaptureRequestsView: View {
         if usesTable {
             toggleDetails = { showsInspector.toggle() }
         }
-        return RequestListCommands(
+        var commands = RequestListCommands(
             paused: paused,
             showsDetails: showsInspector,
             togglePause: { paused.toggle() },
             toggleDetails: toggleDetails
         )
+        #if os(macOS)
+        commands.quickFilters = CaptureQuickFilter.allCases.map { chip in
+            RequestListCommands.QuickFilterCommand(
+                id: chip.id,
+                title: Self.title(chip),
+                selected: chips.contains(chip),
+                toggle: {
+                    if chips.contains(chip) {
+                        chips.removeAll { $0 == chip }
+                    } else {
+                        chips.append(chip)
+                    }
+                }
+            )
+        }
+        commands.clearFilters = chips.isEmpty ? nil : { chips = [] }
+        #endif
+        return commands
     }
 
     var body: some View {
@@ -631,6 +649,16 @@ struct RequestListCommands {
     var showsSources = false
     var toggleSources: (() -> Void)?
     var resetColumns: (() -> Void)?
+    /// The debug request page of the Mac app: its quick filters, mirrored in the menu bar's 筛选 submenu.
+    var quickFilters: [QuickFilterCommand] = []
+    var clearFilters: (() -> Void)?
+
+    struct QuickFilterCommand: Identifiable {
+        let id: String
+        let title: String
+        let selected: Bool
+        let toggle: () -> Void
+    }
 }
 
 private struct RequestListCommandsKey: FocusedValueKey {

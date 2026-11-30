@@ -79,6 +79,9 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
     public static let requestColumns = AppShortcut(
         id: "requests.columns", title: "恢复默认列", key: "r", modifiers: [.command, .option], group: .requests
     )
+    public static let clearFilters = AppShortcut(
+        id: "requests.clearFilters", title: "清除筛选", key: "f", modifiers: [.command, .shift], group: .requests
+    )
 
     public static let testLatency = AppShortcut(
         id: "proxies.test", title: "测试延迟", key: "t", modifiers: [.command, .shift], group: .app
@@ -122,5 +125,6 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
     public static let all: [AppShortcut] = [
         palette, shortcuts, settings, importNodes, toggle, dashboard, testLatency, updateSubscription, editRules,
         lookUpExitIP, importPlugin, addMapping, pauseRequests, requestDetails, requestSources, requestColumns,
+        clearFilters,
     ]
 }
