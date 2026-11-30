@@ -451,6 +451,7 @@ struct MeshPage: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .meshPageMargins()
     }
 
     @ViewBuilder
@@ -818,7 +819,7 @@ struct MeshPage: View {
     private var pathSections: some View {
         let answer = MeshObject(MeshView.paths(status: model.status))
         Section("默认选路") {
-            Picker("路径策略", selection: Binding(
+            Picker("选路策略", selection: Binding(
                 get: { answer.string("policy") == "hops" ? "hops" : "latency" },
                 set: { policy in
                     guard policy != answer.string("policy") else {
@@ -925,6 +926,19 @@ private struct MeshSubtitle: ViewModifier {
     }
 }
 
+extension View {
+    /// The Mac's mesh pages that are grouped forms (概览, 路径, 本机) take the same content margin as the tables of 成员 and
+    /// 子网 (the system's 20 pt), so every page of the sidebar group has one left content edge. iOS: no change.
+    @ViewBuilder
+    func meshPageMargins() -> some View {
+        #if os(macOS)
+        contentMargins(.horizontal, 20, for: .scrollContent)
+        #else
+        self
+        #endif
+    }
+}
+
 /// The search field, only where the page is a list.
 private struct MeshSearch: ViewModifier {
     let enabled: Bool
@@ -932,7 +946,13 @@ private struct MeshSearch: ViewModifier {
 
     func body(content: Content) -> some View {
         if enabled {
+            #if os(macOS)
+            // In the window toolbar, as the requests page does: with the inspector on the content, the default
+            // placement leaves the field out of the toolbar.
+            content.searchable(text: $text, placement: .toolbar, prompt: Text("搜索名称、域名、地址或子网"))
+            #else
             content.searchable(text: $text, prompt: Text("搜索名称、域名、地址或子网"))
+            #endif
         } else {
             content
         }
@@ -1055,9 +1075,9 @@ struct MeshCopyRow: View {
             if embedded {
                 // In the Mac inspector the row is one line when label and value fit together: the label and the
                 // value in one regular weight at one size, the value trailing. When they do not, the label goes
-                // on top and the value beside the copy button; when that does not fit either, the copy button
-                // moves up beside the label and the value takes the whole row width; after that the value wraps to
-                // two lines. Only a value too long for two lines is cut in the middle.
+                // on top and the value beside the copy button; when that does not fit either, the value
+                // wraps to two lines, the copy button always beside the value (as in the subnet inspector's rows).
+                // Only a value too long for two lines is cut in the middle; the whole value is on hover.
                 // (A `LabeledContent` would wrap the value under the label.)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
@@ -1077,15 +1097,6 @@ struct MeshCopyRow: View {
                             Spacer(minLength: 0)
                             copyButton
                         }
-                    }
-                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
-                            keyText
-                            Spacer(minLength: copySpacing)
-                            copyButton
-                        }
-                        valueText
-                            .fixedSize(horizontal: true, vertical: false)
                     }
                     VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                         keyText
@@ -1780,7 +1791,7 @@ struct MeshLinkRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 MeshStateDot(state: link.string("state") == "down" ? "unreachable" : (link.string("state") == "detour" ? "partial" : "online"))
-                Text("\(MeshText.region(link.string("fromName"))) – \(MeshText.region(link.string("toName")))")
+                Text("\(MeshText.region(link.string("fromName")))至\(MeshText.region(link.string("toName")))")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(brand.text)
                 Spacer(minLength: 4)

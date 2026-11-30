@@ -53,6 +53,7 @@ struct MacMeshOverview: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .meshPageMargins()
     }
 
     /// A notice about a path or a link between regions has its answer on 路径.
@@ -106,7 +107,7 @@ struct MacMeshOverview: View {
                 }
                 if let own = model.own, let name = own.string("name") {
                     LabeledContent("本机") {
-                        Text(verbatim: ownLine(name: name, address: own.string("address")))
+                        ownLine(name: name, address: own.string("address"))
                             .foregroundStyle(brand.text2)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -139,11 +140,13 @@ struct MacMeshOverview: View {
     }
 
     /// The name and the address without its prefix length: par-mac · 10.144.144.5.
-    private func ownLine(name: String, address: String?) -> String {
+    /// The address is monospaced, as it is on every other page.
+    private func ownLine(name: String, address: String?) -> Text {
         guard let address else {
-            return name
+            return Text(verbatim: name)
         }
-        return "\(name) · \(address.split(separator: "/").first.map(String.init) ?? address)"
+        let host = address.split(separator: "/").first.map(String.init) ?? address
+        return Text(verbatim: "\(name) · ") + Text(verbatim: host).monospaced()
     }
 
     // MARK: Regions

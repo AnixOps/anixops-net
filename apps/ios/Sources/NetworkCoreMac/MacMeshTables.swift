@@ -176,13 +176,15 @@ private struct MacMeshEmpty: View {
 struct MacInspectorKeyValueStyle: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
+            // The weight is part of the font, and the whole style is also set under it: a grouped form on the Mac
+            // draws the key of a row in a heavier weight unless the text itself says otherwise (M11).
             configuration.label
-                .font(.body)
+                .font(.body.weight(.regular))
                 .fontWeight(.regular)
                 .fixedSize()
             Spacer(minLength: 8)
             configuration.content
-                .font(.body)
+                .font(.body.weight(.regular))
                 .fontWeight(.regular)
                 .multilineTextAlignment(.trailing)
         }
@@ -553,6 +555,7 @@ struct MacMeshMembers: View {
                     + Text("\(count) 台").foregroundStyle(brand.text2))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .layoutPriority(1)
                     .help(line.name)
             } else {
                 Text(verbatim: line.name)
@@ -560,14 +563,18 @@ struct MacMeshMembers: View {
                     .monospaced(line.isRange)
                     .lineLimit(1)
                     .truncationMode(line.isRange ? .middle : .tail)
+                    .layoutPriority(1)
                     .help(line.name)
             }
+            // The name wins the width: a mark is cut first (and read in full on hover).
             ForEach(line.marks, id: \.self) { mark in
                 if let text = MeshText.mark(mark) {
                     Text(text)
                         .foregroundStyle(mark == "external_bridge" ? brand.text2 : brand.amberText)
                         .lineLimit(1)
-                        .fixedSize()
+                        .truncationMode(.tail)
+                        .layoutPriority(0)
+                        .help(text)
                 }
             }
         }
@@ -890,8 +897,12 @@ struct MacMeshSubnetDetail: View {
         if !hops.isEmpty || advertisers.count > 1 {
             Section("当前路径") {
                 if !hops.isEmpty {
-                    Text(verbatim: hops.joined(separator: " → "))
-                        .listRowBackground(brand.surface)
+                    // A key like the members inspector's 经过.
+                    LabeledContent("经过") {
+                        Text(verbatim: hops.joined(separator: " → "))
+                            .foregroundStyle(brand.text2)
+                    }
+                    .listRowBackground(brand.surface)
                 }
                 if advertisers.count > 1 {
                     ForEach(Array(advertisers.enumerated()), id: \.offset) { _, advertiser in
@@ -1150,18 +1161,18 @@ struct MacMeshCustomPaths: View {
                 .accessibilityLabel(Text(verbatim: line.target))
                 .accessibilityIdentifier("row-path-\(line.id)")
             }
-            .width(min: 140, ideal: 160)
+            .width(min: 120, ideal: 128, max: 160)
             .customizationID("target")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("路径", value: \MacMeshPathLine.route) { line in
                 MacMeshValueCell(value: line.route, truncation: .middle)
             }
-            .width(min: 160, ideal: 240, max: 240)
+            .width(min: 200, ideal: 320)
             .customizationID("route")
             TableColumn("状态", value: \MacMeshPathLine.status) { line in
                 MacMeshValueCell(value: line.status)
             }
-            .width(min: 96, ideal: 200, max: 200)
+            .width(min: 96, ideal: 120, max: 200)
             .customizationID("state")
         } rows: {
             ForEach(lines) { line in
