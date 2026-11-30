@@ -83,6 +83,12 @@ enum UIGeometryDump {
         }
     }
 
+    /// A window that is on screen: visible, not transparent, and over a screen. SwiftUI keeps invisible sheet windows
+    /// around (the mesh network page has two), which would put the marks of a page nobody sees on the picture.
+    private static func shown(_ window: NSWindow) -> Bool {
+        window.isVisible && window.alphaValue > 0.01 && NSScreen.screens.contains { $0.frame.intersects(window.frame) }
+    }
+
     private static func write(name: String, form: Bool, sheet: Bool, settings: Bool, covered: Bool) {
         guard let main = pictureWindow(settings: settings) else {
             return
@@ -103,11 +109,11 @@ enum UIGeometryDump {
                 layers.append(attached)
                 chain = attached
             }
-            for window in NSApp.windows where window !== main && window.isVisible && !layers.contains(window)
+            for window in NSApp.windows where window !== main && shown(window) && !layers.contains(window)
                 && !window.isKind(of: NSPanel.self) && window.frame.intersects(main.frame) {
                 layers.append(window)
             }
-            for window in main.childWindows ?? [] where !layers.contains(window) {
+            for window in main.childWindows ?? [] where shown(window) && !layers.contains(window) {
                 layers.append(window)
             }
         }
@@ -150,13 +156,18 @@ enum UIGeometryDump {
         var probe: [String: Int] = [
             "registered": 0, "noView": 0, "otherWindow": 0, "hidden": 0, "cut": 0, "kept": 0,
             "layers": layers.count, "tables": 0, "tableRows": 0, "forms": 0, "formRows": 0, "formCards": 0, "formCut": 0, "formNoCard": 0,
+            "groups": 0, "groupRows": 0,
         ]
 
         var items: [Item] = []
+        var groupTree: [[String: Any]] = []
         if !covered, let content = top.contentView {
             for root in layers.isEmpty ? [content] : layers.compactMap({ $0.contentView }) {
                 collectSwitches(in: root, rect: pictureRect, whole: whole, into: &items)
                 collectTables(in: root, rect: pictureRectOf, whole: whole, probe: &probe, into: &items)
+                if settings {
+                    collectGroups(in: root, rect: pictureRect, whole: whole, probe: &probe, into: &items, tree: &groupTree)
+                }
             }
             for box in GeometryRegistry.shared.all {
                 probe["registered", default: 0] += 1
@@ -226,7 +237,6 @@ enum UIGeometryDump {
             }
             nodes.append(node)
         }
-        let diagnostics = diagnose(main: main, layers: layers, scale: scale, origin: origin)
         let dark = main.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         var document: [String: Any] = [
             "schema": 1,
@@ -239,9 +249,10 @@ enum UIGeometryDump {
             "form": form,
             "nodes": nodes,
             "probe": probe,
-            "windows": diagnostics.windows,
-            "viewTree": diagnostics.viewTree,
         ]
+        if !groupTree.isEmpty {
+            document["groupTree"] = groupTree
+        }
         if covered {
             // The palette's panel covers the page: no node of the page behind it, and the gate is told why.
             document["empty"] = "the command palette covers the page"
@@ -251,47 +262,6 @@ enum UIGeometryDump {
         }
         let url = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent("\(name).layout.json")
         try? data.write(to: url, options: .atomic)
-    }
-
-    /// What backs the page, for a CI log that has to say why no table or form was found: every window of the app, and
-    /// for the picture's windows a histogram of the view classes plus the 30 largest views (class, frame in picture
-    /// pixels, depth).
-    private static func diagnose(main: NSWindow, layers: [NSWindow], scale: CGFloat, origin: CGRect) -> (windows: [[String: Any]], viewTree: [String: Any]) {
-        func px(_ rect: CGRect) -> [Int] {
-            [Int(((rect.minX - origin.minX) * scale).rounded()), Int(((origin.maxY - rect.maxY) * scale).rounded()),
-             Int((rect.width * scale).rounded()), Int((rect.height * scale).rounded())]
-        }
-        func name(_ object: Any) -> String {
-            String(String(describing: type(of: object)).prefix(120))
-        }
-        let windows: [[String: Any]] = NSApp.windows.map { window in
-            [
-                "class": name(window), "frame": px(window.frame), "isVisible": window.isVisible,
-                "isSheet": window.isSheet, "attachedSheet": window.attachedSheet.map { name($0) } ?? "",
-                "isMain": window === main, "title": String(window.title.prefix(60)),
-            ]
-        }
-        var histogram: [String: Int] = [:]
-        var largest: [(area: CGFloat, entry: [String: Any])] = []
-        func walk(_ view: NSView, depth: Int) {
-            histogram[name(view), default: 0] += 1
-            if let window = view.window {
-                let screen = window.convertToScreen(view.convert(view.bounds, to: nil))
-                largest.append((screen.width * screen.height, [
-                    "class": name(view), "frame": px(screen), "depth": depth, "hidden": view.isHidden,
-                ]))
-            }
-            for child in view.subviews {
-                walk(child, depth: depth + 1)
-            }
-        }
-        for window in [main] + layers {
-            if let root = window.contentView?.superview ?? window.contentView {
-                walk(root, depth: 0)
-            }
-        }
-        largest.sort { $0.area > $1.area }
-        return (windows, ["histogram": histogram, "largest": largest.prefix(30).map { $0.entry }])
     }
 
     /// The smallest node of a higher rank that holds the node (the checker reads `parent` to find a node's row and section).
@@ -418,7 +388,7 @@ enum UIGeometryDump {
         findTables(in: root, into: &found)
         var raster: Raster?
         for table in found {
-            guard !isHidden(table), !(table is NSOutlineView), table.numberOfRows > 0,
+            guard !isHidden(table), !inSidebar(table), table.numberOfRows > 0,
                   table.selectionHighlightStyle != .sourceList,
                   (table.enclosingScrollView?.frame.width ?? table.frame.width) >= 280 else {
                 continue
@@ -451,6 +421,96 @@ enum UIGeometryDump {
                 table: table, shown: shown, raster: raster, root: root, rect: rect, whole: whole, probe: &probe, into: &items
             )
         }
+    }
+
+    /// The sidebar is a source list (an outline under the navigation pane, in the first item of the split view): window
+    /// chrome. The grouped `Form` and `List` of the content are outlines too (`SwiftUIOutlineTableView`) and are read.
+    private static func inSidebar(_ table: NSTableView) -> Bool {
+        var current: NSView? = table
+        while let node = current {
+            let name = String(describing: type(of: node))
+            if name.contains("SidebarStyleContext") || name.contains("OutlineListRepresentable") {
+                return true
+            }
+            if let split = node.superview as? NSSplitView, split.subviews.first === node, split.subviews.count > 1,
+               split.isVertical {
+                return true
+            }
+            current = node.superview
+        }
+        return false
+    }
+
+    /// The settings window's `Form` has no table: its `HostingScrollView` holds `PlatformGroupContainer` views, one per
+    /// grouped section. Each is a `section` (`form-section`); its rows are the children of the first view under it that
+    /// has more than one (full-width ones), each a `row` (`form-row`). `groupTree` keeps the first container's
+    /// descendants (class, frame, depth) so a log can say what the rows were made of.
+    private static func collectGroups(
+        in root: NSView, rect: (NSView) -> CGRect, whole: (NSView, CGRect) -> Bool,
+        probe: inout [String: Int], into items: inout [Item], tree: inout [[String: Any]]
+    ) {
+        func isGroup(_ view: NSView) -> Bool {
+            String(describing: type(of: view)).contains("PlatformGroupContainer")
+        }
+        func hasGroup(below view: NSView) -> Bool {
+            view.subviews.contains { isGroup($0) || hasGroup(below: $0) }
+        }
+        func visibleChildren(_ view: NSView) -> [NSView] {
+            view.subviews.filter { !$0.isHidden && $0.alphaValue > 0.01 && $0.frame.height > 1 && $0.frame.width > 1 }
+        }
+        func describe(_ view: NSView, depth: Int) {
+            guard depth <= 4, tree.count < 40 else {
+                return
+            }
+            for child in view.subviews {
+                let frame = rect(child)
+                tree.append([
+                    "class": String(String(describing: type(of: child)).prefix(100)), "depth": depth,
+                    "frame": [Int(frame.minX), Int(frame.minY), Int(frame.width), Int(frame.height)],
+                ])
+                describe(child, depth: depth + 1)
+            }
+        }
+        func walk(_ view: NSView) {
+            if view.isHidden {
+                return
+            }
+            if isGroup(view), !hasGroup(below: view) {
+                let frame = rect(view)
+                guard !isHidden(view), frame.width >= 200, frame.height >= 20, whole(view, frame) else {
+                    return
+                }
+                if tree.isEmpty {
+                    describe(view, depth: 0)
+                }
+                probe["groups", default: 0] += 1
+                items.append(Item(role: .section, name: "form-section", label: "", frame: frame))
+                var holder = view
+                while true {
+                    let children = visibleChildren(holder)
+                    if children.count == 1, let only = children.first {
+                        holder = only
+                    } else {
+                        break
+                    }
+                }
+                for child in visibleChildren(holder) {
+                    let childFrame = rect(child)
+                    guard childFrame.width >= frame.width * 0.8, childFrame.height >= 20,
+                          childFrame.height < frame.height || visibleChildren(holder).count > 1,
+                          frame.insetBy(dx: -cut, dy: -cut).contains(childFrame) else {
+                        continue
+                    }
+                    items.append(Item(role: .row, name: "form-row", label: "", frame: childFrame))
+                    probe["groupRows", default: 0] += 1
+                }
+                return
+            }
+            for child in view.subviews {
+                walk(child)
+            }
+        }
+        walk(root)
     }
 
     private static func findTables(in view: NSView, into found: inout [NSTableView]) {
