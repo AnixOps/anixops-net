@@ -46,11 +46,10 @@ button.mesh-head label {
   font-weight: normal;
 }
 
-/* The row whose details stand at the side: a faint tint of the accent and a bar of the accent at its leading edge.
-   The tint is 5%, not the soft fill's 22% in the dark scheme: on the dark card (#333337) label-2 stays 4.55:1 and
-   label-3 3.59:1 (measured 3.56 and 2.81 with the soft fill); the bar carries the selection for the eye. */
+/* The row whose details stand at the side: a bar of the accent at its leading edge, and no fill. A fill would have
+   to be a token (no derived colour, U2), and on the dark card (#333337) both token fills cost contrast: the soft accent
+   fill took label-2 to 3.56:1, the raised fill to about 4.2:1, both under 4.5:1. With no fill label-2 stays 4.85:1. */
 row.mesh-selected {
-  background: alpha(@brand_primary, 0.05);
   box-shadow: inset 3px 0 0 @brand_primary;
 }
 
