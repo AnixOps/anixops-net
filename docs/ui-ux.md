@@ -301,6 +301,7 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U14 macOS 内容宽度封顶 | macOS 主窗口 Swift 里数字的 `.frame(maxWidth:)`；只有行尾带 `// empty-state` 注释、宽度不超过 520 的空状态文字块可以（macos-structure X2） | 表格和表单撑满窗口；空状态文字块加 `// empty-state` |
 | U15 macOS 推页 | `NetworkCoreMac` 里的 `NavigationLink`、`navigationDestination`（macos-structure X4） | 侧栏用 tag 选择，详情放右侧检查器，新建用表单 sheet |
 | U16 macOS 滑动操作 | `NetworkCoreAppHost` 里 macOS 编译器看得到的 `.swipeActions`（macos-structure X9） | 放进 `#if os(iOS)`，Mac 用 `.contextMenu` |
+| U17 macOS 表单内边距 | `NetworkCoreMac` 里直接加在 `Form` / `GroupedForm` 上的 `.contentMargins(`、`.padding(`、`.safeAreaPadding(`（alignment G3） | 分组表单的内边距由系统决定，不手工覆盖；要留白改外层容器 |
 
 U9 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
@@ -443,7 +444,7 @@ macOS 的角色用同一套修饰符（`UIGeometry.swift`，Mac 上的探针是 
 Mac 的分组表单没有表（含有进度条等非朴素行的 `Form`，如组网概览）时由 `PlatformGroupContainer` 导出，主窗口的页面与设置窗口、sheet 同样处理；`GroupedForm`（`BrandPalette.swift`）在 macOS 上就是 `Form { }.formStyle(.grouped)`，在 iOS 上是 `List`。设置页的说明文字放在分组的 footer，不单独占一行：命令行分组的说明是 `Section` 的 `footer`，保留 `text` 标记（`hint`）。
 
 
-macOS 的边距分两种，都是数据而不是页面名：主窗口里自绘的内容（`page-content`、自绘卡片）左右各 24 pt；设置窗口和 sheet 里的 `.formStyle(.grouped)` 分组表单由系统排版，它自己的内边距左右各 20 pt，这是平台的值，不是例外，也不是放宽。导出器给 `PlatformGroupContainer` 的卡片 `section` 写 `"system": "grouped-form"`，`ui_geometry.py` 的 G3 对带这个字段的分组要求左右各恰好 20 pt（同样 1 pt × scale 容差），对其余分组和内容仍要求 24 pt；24 pt 对系统分组和 20 pt 对主窗口内容都算违规（自检各有用例）。
+macOS 的边距分两种，都是数据而不是页面名：主窗口里自绘的内容（`page-content`、自绘卡片）左右各 24 pt；设置窗口和 sheet 里的 `.formStyle(.grouped)` 分组表单由系统排版，它自己的内边距左右各 20 pt，这是平台的值，不是例外，也不是放宽。导出器给 `PlatformGroupContainer` 的卡片 `section` 写 `"system": "grouped-form"`，`ui_geometry.py` 的 G3 对 `containerKind` 为 `settings`、`sheet` 的分组要求左右各恰好 20 pt（同样 1 pt × scale 容差）；主窗口页面里的分组表单（`containerKind` 为 `detail`、`inspector`，`container` 是它所在的分栏：`NSSplitView` 里最近的被排列子视图，没有分栏时是所在滚动视图）由系统在分栏里排版，应用只选分栏，所以只要求左右内边距相等（容差同上），不要求具体数值；`.contentMargins(`、`.padding(` 不得直接加在 `Form` / `GroupedForm` 上（U17），对其余分组和内容仍要求 24 pt；24 pt 对系统分组和 20 pt 对主窗口内容都算违规（自检各有用例）。
 
 系统分组里每一行的高度由行里的控件决定（弹出按钮约 38 pt、开关约 36 pt、文本框、多行说明各不相同），所以导出器按行里的内容给每个 `form-row` 命名：`form-row-<控件>-<文字行数>`，控件是 `switch`、`popup`、`segmented`、`field`、`button` 或 `text`（没有控件），文字行数是行内已标记文字的纵向带数（重叠的合并，每带取其行数）。G6 把行名算进“同一类”，同名的行仍必须等高，规则不变。焦点环没覆盖的纵向空段只有卡片内边距、里面没有任何控件或已标记节点时不算行。主窗口里的内容表（`NSOutlineView`）的宽度按它在图上画出的宽度（表和所在滚动视图的 bounds 换算到图）判断是否窄于 280 pt，`tableDiag` 记录每张表的类、框、行数和被收或被拒的原因，写在布局里供 CI 日志诊断。
 

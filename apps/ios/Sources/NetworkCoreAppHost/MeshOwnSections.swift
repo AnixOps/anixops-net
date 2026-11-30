@@ -184,6 +184,7 @@ struct MeshOwnSections: View {
             Spacer(minLength: 8)
             action()
                 .modifier(MeshActionButtons())
+                .geometryButton()
         }
         .listRowBackground(brand.surface)
         .accessibilityElement(children: .contain)

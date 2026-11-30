@@ -14,16 +14,21 @@ enum UIGeometryRole: String {
     case separator
     /// A drawn chart: its gridlines and baselines are the chart's own, not row separators, so the pixel scan skips it.
     case chart
+    /// A control with a label of its own (the Mac's bordered button): the texts and icons inside it belong to it, not
+    /// to the row.
+    case button
     case other
 
     /// Who may be inside whom: a node's parent is the smallest node of a higher rank that holds it.
     var rank: Int {
         switch self {
         case .pageContent:
-            return 3
+            return 4
         case .section:
-            return 2
+            return 3
         case .row:
+            return 2
+        case .button:
             return 1
         default:
             return 0
@@ -256,6 +261,20 @@ extension View {
     func wholePointHeight() -> some View {
         #if os(iOS)
         WholePointHeight { self }
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
+    /// A bordered button of the Mac, marked as a button: its label is the control's own text (the small control size
+    /// draws it smaller than the row's text), not a key or a value of the row. Not marked off the Mac, where the label
+    /// is a text of the row.
+    @ViewBuilder
+    func geometryButton(name: String = "action") -> some View {
+        #if os(macOS)
+        uiGeometry(role: .button, name: name)
         #else
         self
         #endif

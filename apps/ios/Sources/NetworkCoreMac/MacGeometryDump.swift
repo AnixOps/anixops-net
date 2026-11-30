@@ -72,6 +72,9 @@ enum UIGeometryDump {
     /// The frame (on the picture) of what a system section sits in: a sheet is a window of its own, so its form's
     /// inset is from the sheet's edges, not the picture's.
     var container: CGRect?
+        /// What the container is: `settings`, `sheet`, `detail` or `inspector` (the checker holds the Settings window's and
+        /// a sheet's form to the system's inset exactly, and a column's form to being centred in the column).
+        var containerKind: String?
         /// A row that is a stretch of card no focus ring covers: kept only when something is inside it.
         var gap = false
         /// The views a row's control is looked for in (see `classifyRows`).
@@ -188,7 +191,10 @@ enum UIGeometryDump {
                 collectTables(in: root, rect: pictureRectOf, whole: whole, probe: &probe, diag: &tableDiag, into: &items)
                 // A `Form` without a table is a group container wherever it is: the settings window, a sheet, or a page
                 // of the main window (组网 概览, a `GroupedForm` that holds more than plain rows).
-                collectGroups(in: root, rect: pictureRect, whole: whole, probe: &probe, into: &items, tree: &groupTree)
+                collectGroups(
+                    in: root, windowKind: sheet ? "sheet" : (settings ? "settings" : "detail"),
+                    rect: pictureRect, whole: whole, probe: &probe, into: &items, tree: &groupTree
+                )
             }
             for box in GeometryRegistry.shared.all {
                 probe["registered", default: 0] += 1
@@ -254,6 +260,9 @@ enum UIGeometryDump {
                         Double(container.minX * scale), Double(container.minY * scale),
                         Double(container.width * scale), Double(container.height * scale),
                     ]
+                    if let kind = item.containerKind {
+                        node["containerKind"] = kind
+                    }
                 }
             }
             if item.role == .text {
@@ -346,7 +355,9 @@ enum UIGeometryDump {
             }
             return nil
         }
-        let names = ["switch", "popup", "segmented", "field", "button"]
+        // A table inside the card (the grouped form holds a table page's own table) is not a text row either: its rows
+        // are the table's own (`table-row` nodes), so a stretch that holds some is named `table`.
+        let names = ["switch", "popup", "segmented", "field", "button", "table"]
         var drop = Set<Int>()
         for index in items.indices where items[index].role == .row && items[index].name == "form-row" {
             let row = items[index]
@@ -370,6 +381,15 @@ enum UIGeometryDump {
             }
             for other in items where other.role == .switch && area.contains(CGPoint(x: other.frame.midX, y: other.frame.midY)) {
                 best = 0
+            }
+            // A marked button (SwiftUI draws a bordered button without an `NSButton` the scan above could find) is a control.
+            for other in items where other.role == .button && area.contains(CGPoint(x: other.frame.midX, y: other.frame.midY)) {
+                best = min(best ?? 4, 4)
+            }
+            if best == nil, items.contains(where: {
+                $0.role == .row && $0.name == "table-row" && area.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY))
+            }) {
+                best = 5
             }
             var bands: [(low: CGFloat, high: CGFloat, lines: Int)] = []
             var others = 0
@@ -601,9 +621,37 @@ enum UIGeometryDump {
     /// one row for each stretch of the card they leave uncovered (a row without a focus ring), or the card itself when
     /// it has no ring. `groupTree` keeps the first card's descendants (class, frame, depth) for a log.
     private static func collectGroups(
-        in root: NSView, rect: (NSView) -> CGRect, whole: (NSView, CGRect) -> Bool,
+        in root: NSView, windowKind: String, rect: (NSView) -> CGRect, whole: (NSView, CGRect) -> Bool,
         probe: inout [String: Int], into items: inout [Item], tree: inout [[String: Any]]
     ) {
+        /// The frame the form lives in and what it is. In the main window that is the column of the split view the form
+        /// sits in (the nearest ancestor that is an arranged subview of an `NSSplitView`: the detail column, or the
+        /// inspector); a form with no split view around it is measured from its own scroll view. The Settings window's
+        /// and a sheet's form is measured from the window's content (`windowKind`).
+        func column(of view: NSView) -> (CGRect, String) {
+            if windowKind != "detail" {
+                return (rect(root), windowKind)
+            }
+            var node: NSView? = view
+            while let current = node {
+                if let split = current.superview as? NSSplitView, split.arrangedSubviews.contains(where: { $0 === current }) {
+                    var kind = "detail"
+                    if let controller = split.delegate as? NSSplitViewController,
+                       let item = controller.splitViewItems.first(where: { $0.viewController.view === current }) {
+                        kind = item.behavior == .inspector ? "inspector" : "detail"
+                    } else if split.arrangedSubviews.count >= 3, split.arrangedSubviews.last === current {
+                        kind = "inspector"
+                    }
+                    return (rect(current), kind)
+                }
+                node = current.superview
+            }
+            var scroll: NSView? = view
+            while let current = scroll, !(current is NSScrollView) {
+                scroll = current.superview
+            }
+            return (rect(scroll ?? root), "detail")
+        }
         func isGroup(_ view: NSView) -> Bool {
             String(describing: type(of: view)).contains("PlatformGroupContainer")
         }
@@ -705,7 +753,9 @@ enum UIGeometryDump {
                 probe["groupCards", default: 0] += 1
                 var section = Item(role: .section, name: "form-section", label: "", frame: card)
                 section.system = "grouped-form"
-                section.container = rect(root)
+                let home = column(of: first)
+                section.container = home.0
+                section.containerKind = home.1
                 items.append(section)
                 var found: [NSView] = []
                 for layer in layers {

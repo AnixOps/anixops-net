@@ -76,7 +76,10 @@ grouped form itself, the form's inset is the gutter:
                    from the right edge (within the 1 pt tolerance); 24 pt would be as wrong for them as 20 pt is for
                    the main window's content. A sheet is a window of its own lying over the window's picture: its
                    sections carry `"container": [x, y, w, h]` (the sheet's frame), and the inset is measured from
-                   that frame instead of the picture's edges
+                   that frame instead of the picture's edges. A form in the main window lives in a column (the
+                   detail column or the inspector: `"containerKind": "detail"` / `"inspector"`, `container` the
+                   column's frame); the system picks its inset there, so only the symmetry is checked: the same
+                   inset on the left and the right of the column, within the tolerance
 
 Linux, Android and Windows have a layout dump. Android: apps/android-native/app/src/test/java/io/anixops/net/ui/LayoutDump.kt,
 from the Compose semantics tree; its cards are Compose surfaces drawn at the page's gutter, so layout.md's 16 pt
@@ -117,6 +120,10 @@ GUTTER_PT = {"linux": 12.0, "android": 16.0, "ios": 16.0, "windows": 24.0, "maco
 # A section the system lays out itself (`"system": "grouped-form"` in the layout) sits at the platform's own inset,
 # on both sides: it is a platform value, not a deviation from the gutter above.
 SYSTEM_INSET_PT = {("macos", "grouped-form"): 20.0}
+# The Settings window and the sheets (`containerKind` `settings`, `sheet`) are held to that inset exactly. A form in a
+# column of the main window (`detail`, `inspector`) is laid out by the system inside the column, which the app chooses:
+# only the symmetry is checked there, never a value the system picks.
+COLUMN_KINDS = {"detail", "inspector"}
 ROLES = {
     "page-content", "section", "row", "text", "icon", "switch", "checkbox", "radio", "button", "badge",
     "separator", "chart", "other",
@@ -161,6 +168,8 @@ class Node:
     system: str = ""
     # The frame of what a system section sits in (a sheet's content): its inset is measured from this, not the picture.
     container: tuple[float, float, float, float] | None = None
+    # What the container is: `settings`, `sheet`, `detail` (the main window's content column) or `inspector`.
+    container_kind: str = ""
 
     @property
     def x0(self) -> float:
@@ -250,6 +259,7 @@ def load_page(picture: Path, layout: Path) -> Page:
                 baseline_px=raw.get("baselinePx"), first_baseline_px=raw.get("firstBaselinePx"), lines=int(raw.get("lines", 1)), monospace=bool(raw.get("monospace", False)),
                 chrome=bool(raw.get("chrome", False)), system=str(raw.get("system") or ""),
                 container=tuple(float(v) for v in raw["container"]) if raw.get("container") else None,
+                container_kind=str(raw.get("containerKind") or ""),
             ))
         empty = data.get("empty", "")
         if not isinstance(empty, str):
@@ -575,7 +585,14 @@ class Checker:
                 # A sheet is a window of its own on the picture: the grouped form's inset is from the sheet's edges.
                 left, right = node.x0 - node.container[0], node.container[0] + node.container[2] - node.x1
             inset = SYSTEM_INSET_PT.get((self.page.platform, node.system)) if node.system else None
-            if inset is not None:
+            if inset is not None and node.container_kind in COLUMN_KINDS:
+                # A column of the main window: the system lays the form out and the app only chooses the column, so the
+                # form is centred in it, the same inset on both sides.
+                if abs(left - right) > self.tol + EPS:
+                    self.fail("G3", node, abs(left - right), 0.0,
+                              f"left {left:.1f}px, right {right:.1f}px in the {node.container_kind} column, "
+                              f"the system's grouped form insets both sides alike")
+            elif inset is not None:
                 # The system's own inset, exactly: both sides, within the tolerance.
                 want = inset * self.page.scale
                 if abs(left - want) > self.tol + EPS or abs(right - want) > self.tol + EPS:
@@ -968,7 +985,9 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         if options.get("container_inset") is not None:
             # A sheet's content: it starts and ends this many px inside the picture.
             inset = options["container_inset"]
-            nodes[0]["container"] = [inset, 0, width - 2 * inset, height]
+            nodes[0]["container"] = [inset, 0, width - inset - options.get("container_right_inset", inset), height]
+        if options.get("container_kind"):
+            nodes[0]["containerKind"] = options["container_kind"]
     layout = {"schema": 1, "platform": options.get("platform", "linux"), "page": "fixture", "theme": "light", "language": "en",
               "scale": scale, "size": [width, height], "form": options.get("form", False), "nodes": nodes}
     if options.get("no_nodes"):
@@ -1010,6 +1029,16 @@ def self_test() -> int:
     # a system section inside a sheet's container is measured from the container
     expect("G3 system form in a sheet container at 20 pt", rules(platform="macos", system="grouped-form", margin=100, container_inset=60), set())
     expect("G3 system form in a sheet container at 24 pt", rules(platform="macos", system="grouped-form", margin=108, container_inset=60), {"G3"})
+    # a form in a column of the main window: centred in the column (any inset), asymmetric fails; the Settings window and
+    # a sheet keep exactly 20 pt
+    expect("G3 detail column form centred at 10 pt", rules(platform="macos", system="grouped-form", margin=70, container_inset=60, container_kind="detail"), set())
+    expect("G3 detail column form centred at 30 pt", rules(platform="macos", system="grouped-form", margin=90, container_inset=60, container_kind="detail"), set())
+    expect("G3 inspector column form centred", rules(platform="macos", system="grouped-form", margin=70, container_inset=60, container_kind="inspector"), set())
+    expect("G3 detail column form asymmetric", rules(platform="macos", system="grouped-form", margin=70, container_inset=60, container_right_inset=40, container_kind="detail"), {"G3"})
+    expect("G3 inspector column form asymmetric", rules(platform="macos", system="grouped-form", margin=70, container_inset=60, container_right_inset=40, container_kind="inspector"), {"G3"})
+    expect("G3 settings window form at 20 pt", rules(platform="macos", system="grouped-form", margin=100, container_inset=60, container_kind="settings"), set())
+    expect("G3 settings window form at 10 pt", rules(platform="macos", system="grouped-form", margin=70, container_inset=60, container_kind="settings"), {"G3"})
+    expect("G3 sheet form at 24 pt", rules(platform="macos", system="grouped-form", margin=108, container_inset=60, container_kind="sheet"), {"G3"})
     expect("G3 macOS main content at 24 pt", rules(platform="macos", margin=48), set())
     expect("G3 macOS main content at 20 pt", rules(platform="macos", margin=40), {"G3"})
     # G4
