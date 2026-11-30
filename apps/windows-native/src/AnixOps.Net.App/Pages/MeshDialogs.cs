@@ -273,27 +273,18 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
     }
 }
 
-/// <summary>移除网络: the question names the network and the button repeats the verb (D2); it stays off until the network's name is typed (T2).
+/// <summary>移除网络: the question names the network and the button repeats the verb (D2); it is the platform's own question, with no name to type.
 /// Cancel has the focus and answers Enter (D6). The confirming button is the one filled in the danger colour (E4).</summary>
 internal sealed partial class MeshRemoveDialog : ContentDialog
 {
-    private readonly string network;
-
     public MeshRemoveDialog(Strings strings, string network, Func<Task<string?>> remove)
     {
-        this.network = network;
         InitializeComponent();
         MeshDialogs.Prepare(this, strings, strings.Format("mesh.network.remove_title", network), "Mesh.Remove.Dialog");
         PrimaryButtonText = strings["mesh.network.remove"];
         CloseButtonText = strings["action.cancel"];
         DefaultButton = ContentDialogButton.Close;
-        IsPrimaryButtonEnabled = false;
         Body.Text = strings["mesh.network.remove_body"];
-        Prompt.Text = strings.Format("mesh.network.remove_type", network);
-        AutomationProperties.SetName(Typed, strings["mesh.name"]);
-        Typed.TextChanged += (_, _) => IsPrimaryButtonEnabled = Matches;
-        MeshDialogs.OnPrimary(this, Problem, strings, () => Matches ? null : strings["mesh.failure.invalid_argument"], remove);
+        MeshDialogs.OnPrimary(this, Problem, strings, () => null, remove);
     }
-
-    private bool Matches => Typed.Text.Trim() == network;
 }
