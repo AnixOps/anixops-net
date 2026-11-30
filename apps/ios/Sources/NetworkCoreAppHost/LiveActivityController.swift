@@ -14,21 +14,51 @@ import NetworkExtension
 enum LiveActivityController {
     static let storageKey = "live-activity"
 
+    /// The state the activity should be in, as the latest `sync` asked for it (nil: no activity). Only the newest ask is
+    /// kept, so calls that arrive while the daemon is busy coalesce into one and run in order.
+    private static var pending: TunnelActivityAttributes.ContentState??
+    private static var worker: Task<Void, Never>?
+
+    /// Asks for the activity to match the tunnel. Returns at once: the ActivityKit calls (`Activity.activities`,
+    /// `ActivityAuthorizationInfo`, `Activity.request`) are synchronous requests to the Live Activity daemon, which a
+    /// cold device or simulator starts on first use, so they never run on the main thread (a launch that was already
+    /// connected used to wait for them before the first accessibility snapshot could be answered).
     static func sync(enabled: Bool, connection: NEVPNStatus, nodeName: String?, outboundKind: String?, connectedSince: Date?) {
-        #if DEBUG
-        // The demo (screenshots, UI tests) is "connected" from the first frame, so this ran at launch on the main
-        // thread: `Activity.activities`, `ActivityAuthorizationInfo` and `Activity.request` are synchronous calls to
-        // the Live Activity daemon, which a freshly booted simulator starts on first use. Nothing in the demo shows
-        // an activity, and a made-up connection must not start a real one.
-        if TunnelController.isDemo {
+        let state = enabled ? contentState(connection: connection, nodeName: nodeName, outboundKind: outboundKind, connectedSince: connectedSince) : nil
+        pending = .some(state)
+        guard worker == nil else {
             return
         }
-        #endif
-        let state = enabled ? contentState(connection: connection, nodeName: nodeName, outboundKind: outboundKind, connectedSince: connectedSince) : nil
+        worker = Task { @MainActor in
+            while let next = pending {
+                pending = nil
+                await Task.detached(priority: .utility) { await apply(next) }.value
+            }
+            worker = nil
+        }
+    }
+
+    /// The background refresh's check (`NetworkCoreAppMain`): the app may run there without a window, so the setting
+    /// is read from the defaults, and an activity the tunnel has left behind is ended before the app is suspended.
+    /// Returns once the activity matches, so the system does not suspend the app halfway.
+    static func sync(tunnel: TunnelController) async {
+        let enabled = UserDefaults.standard.object(forKey: storageKey) as? Bool ?? true
+        sync(
+            enabled: enabled && tunnel.isConnected,
+            connection: tunnel.connection,
+            nodeName: tunnel.nodeName,
+            outboundKind: tunnel.outboundKind,
+            connectedSince: tunnel.connectedSince
+        )
+        await worker?.value
+    }
+
+    /// Brings the running activities to `state`; runs off the main thread, one at a time.
+    private nonisolated static func apply(_ state: TunnelActivityAttributes.ContentState?) async {
         let running = Activity<TunnelActivityAttributes>.activities
         guard let state else {
             if !running.isEmpty {
-                Task { await TunnelActivities.endAll() }
+                await TunnelActivities.endAll()
             }
             return
         }
@@ -36,10 +66,10 @@ enum LiveActivityController {
         if let current = running.first {
             // Leftovers from an earlier launch, if any, would show twice.
             for extra in running.dropFirst() {
-                Task { await extra.end(nil, dismissalPolicy: .immediate) }
+                await extra.end(nil, dismissalPolicy: .immediate)
             }
             if current.content.state != state {
-                Task { await current.update(content) }
+                await current.update(content)
             }
             return
         }
@@ -47,23 +77,6 @@ enum LiveActivityController {
             return
         }
         _ = try? Activity.request(attributes: TunnelActivityAttributes(), content: content, pushType: nil)
-    }
-
-    /// The background refresh's check (`NetworkCoreAppMain`): the app may run there without a window, so the setting
-    /// is read from the defaults, and an activity the tunnel has left behind is ended before the app is suspended.
-    static func sync(tunnel: TunnelController) async {
-        let enabled = UserDefaults.standard.object(forKey: storageKey) as? Bool ?? true
-        guard enabled, tunnel.isConnected else {
-            await TunnelActivities.endAll()
-            return
-        }
-        sync(
-            enabled: enabled,
-            connection: tunnel.connection,
-            nodeName: tunnel.nodeName,
-            outboundKind: tunnel.outboundKind,
-            connectedSince: tunnel.connectedSince
-        )
     }
 
     /// Nil while the tunnel is down or stopping, which ends the activity.
