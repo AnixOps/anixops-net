@@ -31,12 +31,6 @@ struct RulesView: View {
                         RedirectSection(tunnel: tunnel)
                     }
                     .scrollContentBackground(.hidden)
-                    #if os(iOS)
-                    // Rows here are 52⅓ pt tall by default (text fields, the UDP switch). At that height iOS placed one cell a
-                    // pixel off and left a 1 px seam in the rule-test group (rules-light, G-gate "section-2" separators). A
-                    // whole-point minimum keeps every row origin on the pixel grid.
-                    .environment(\.defaultMinListRowHeight, 53)
-                    #endif
                 } else {
                     ScrollView {
                         BrandEmptyState(
@@ -108,12 +102,6 @@ struct RulesView: View {
             RedirectSection(tunnel: tunnel)
         }
         .scrollContentBackground(.hidden)
-        #if os(iOS)
-        // Rows here are 52⅓ pt tall by default (text fields, the UDP switch). At that height iOS placed one cell a
-        // pixel off and left a 1 px seam in the rule-test group (rules-light, G-gate "section-2" separators). A
-        // whole-point minimum keeps every row origin on the pixel grid.
-        .environment(\.defaultMinListRowHeight, 53)
-        #endif
     }
 
     /// Why the running tunnel does not route by every rule: the rules were too large or refused and it runs the
