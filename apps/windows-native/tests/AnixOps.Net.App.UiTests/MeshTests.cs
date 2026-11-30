@@ -30,6 +30,51 @@ public sealed class MeshTests
     [InlineData("zh", "light")]
     [InlineData("zh", "dark")]
     [InlineData("en", "light")]
+    public void TheMembersLoadingStateIsPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "joining", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        // The network is being joined and has no members yet: skeleton rows (they show once the wait took 300 ms), not
+        // an empty list and not a line of text.
+        app.Find("Mesh.Loading");
+        Assert.DoesNotContain(app.Elements(), element => element.Current.AutomationId == "Mesh.Empty");
+        app.Screenshot($"mesh-members-loading-{theme}-{language}");
+    }
+
+    [Fact]
+    public void ThePressOfAColumnNameSortsAndThePressAgainReverses()
+    {
+        var strings = Strings.For("en");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        // The list starts sorted by name, ascending; the name of the column says so.
+        app.WaitForHelp("Mesh.Head.name", strings["mesh.sort.ascending"]);
+        app.Select("Mesh.Head.name");
+        app.WaitForHelp("Mesh.Head.name", strings["mesh.sort.descending"]);
+        app.Select("Mesh.Head.latency");
+        app.WaitForHelp("Mesh.Head.latency", strings["mesh.sort.ascending"]);
+        app.WaitForHelp("Mesh.Head.name", "");
+    }
+
+    [Fact]
+    public void ACopyButtonSaysCopiedInItsOwnPlaceAndThenGoesBack()
+    {
+        var strings = Strings.For("en");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.CopyDomain");
+        app.WaitForName("Mesh.CopyDomain", strings["node.copied"]);
+        app.WaitForName("Mesh.CopyDomain", strings["mesh.domain.copy"]);
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
     [InlineData("en", "dark")]
     public void TheSubnetsViewIsPictured(string language, string theme)
     {

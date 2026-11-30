@@ -130,6 +130,15 @@ public sealed class AppSession : IDisposable
             () => $"'{automationId}' reads '{last}', expected '{expected}'");
     }
 
+    /// <summary>Waits until the element with this automation id has this help text (what the page says of its state in words).</summary>
+    public void WaitForHelp(string automationId, string expected)
+    {
+        var last = "";
+        Wait(
+            () => (last = Find(automationId).Current.HelpText) == expected,
+            () => $"'{automationId}' has the help text '{last}', expected '{expected}'");
+    }
+
     /// <summary>Every element under the window, in tree order.</summary>
     public IReadOnlyList<AutomationElement> Elements() =>
         Window.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().ToList();
