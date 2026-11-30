@@ -431,7 +431,7 @@ pub fn settings(language: Language, settings: &Settings, submit: Submit) -> adw:
         &words.get("mesh.action.network_settings"),
         None,
         &words.get("action.close"),
-        460,
+        400,
         None,
     );
     let mut groups: Vec<adw::PreferencesGroup> = Vec::new();
