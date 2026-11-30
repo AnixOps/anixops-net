@@ -54,6 +54,11 @@ final class DashboardModel {
     private(set) var topHosts: [HostTraffic] = []
     /// The active connections by route and their busiest sites.
     private(set) var routes = RouteBreakdown()
+    /// The applications with the most traffic among the open and recent connections; empty where the engine reports
+    /// no process (the macOS and iOS tunnels).
+    private(set) var topApps: [AppTraffic] = []
+    /// The latest `path_latency` probe of the gateway and the DNS servers; nil until the engine answers one.
+    private(set) var pathProbe: PathLatency?
     /// The rules with the most hits since the rules were loaded; nil until read.
     private(set) var ruleHits: RuleHitSummary?
     /// The hourly statistics of the last seven days, for the traffic ribbon and the destinations; the app's cached
@@ -74,6 +79,8 @@ final class DashboardModel {
     private static let statsTicks = 15
     /// How often, in one-second ticks, the poll reads the nodes' dial health.
     private static let healthTicks = 30
+    /// The gateway and DNS probe runs every fifth second; the engine answers from its cache within two.
+    private static let probeTicks = 5
     /// How often, in one-second ticks, the poll reads the rule hit counts.
     private static let ruleHitTicks = 5
     @ObservationIgnored private var monitor: NWPathMonitor?
@@ -131,11 +138,16 @@ final class DashboardModel {
                 if let list = RuntimeControl.decode(RuntimeControl.Connections.self, from: await tunnel.control(.connections)) {
                     topHosts = HostTraffic.top(list)
                     routes = RouteBreakdown.make(list)
+                    topApps = Array(AppTraffic.summarize(list.active + list.closed).filter { $0.bytes > 0 }.prefix(5))
                     tunnel.remember(list)
                 }
                 if let answer = RuntimeControl.decode(RuntimeControl.Groups.self, from: await tunnel.control(.groups)) {
                     groups = answer.groups
                 }
+            }
+            if tick % Self.probeTicks == 0 {
+                pathProbe = RuntimeControl.decode(PathLatency.self, from: await tunnel.control(.pathLatency(timeoutMs: nil)))
+                    ?? pathProbe
             }
             if tick % Self.healthTicks == 0 {
                 // Nodes that stopped after repeated rejections, and the hourly failure report.
@@ -165,6 +177,8 @@ final class DashboardModel {
             throughput.reset()
             topHosts = []
             routes = RouteBreakdown()
+            topApps = []
+            pathProbe = nil
             ruleHits = nil
             groups = []
         }
@@ -336,6 +350,15 @@ extension DashboardModel {
             HostTraffic(host: "openai.com", bytes: 96_000_000, connections: 5, outbound: "美国 01"),
             HostTraffic(host: "telegram.org", bytes: 41_000_000, connections: 3, outbound: "新加坡 01"),
         ]
+        pathProbe = RuntimeControl.decode(PathLatency.self, from: Data("""
+        {"measured_at_ms":1,"gateway":{"address":"192.168.1.1","ms":2},
+        "dns":[{"server":"223.5.5.5","ms":14},{"server":"https://dns.example/dns-query","error":"timeout"}]}
+        """.utf8))
+        topApps = [
+            AppTraffic(app: AppIdentity(processPath: "/Applications/Browser.app/Contents/MacOS/Browser")!, bytes: 1_240_000_000, connections: 9),
+            AppTraffic(app: AppIdentity(processPath: "/Applications/Player.app/Contents/MacOS/Player")!, bytes: 412_000_000, connections: 3),
+            AppTraffic(app: AppIdentity(processPath: "/Applications/Editor.app/Contents/MacOS/Editor")!, bytes: 96_000_000, connections: 4),
+        ]
         let answer = """
         {"groups":[
         {"id":"节点选择","type":"select","now":"香港 01","members":[{"name":"香港 01","latency_ms":38},{"name":"日本 01","latency_ms":72},{"name":"新加坡 01","latency_ms":86}]},
@@ -348,6 +371,11 @@ extension DashboardModel {
         demoRoutes.proxy = 17
         demoRoutes.direct = 8
         demoRoutes.rejected = 2
+        demoRoutes.topApps = [
+            RouteBreakdown.Site(host: "Browser", connections: 9, bytes: 1_240_000_000),
+            RouteBreakdown.Site(host: "Player", connections: 6, bytes: 412_000_000),
+            RouteBreakdown.Site(host: "Editor", connections: 4, bytes: 96_000_000),
+        ]
         demoRoutes.topSites = [
             RouteBreakdown.Site(host: "youtube.com", connections: 9, bytes: 1_240_000_000),
             RouteBreakdown.Site(host: "github.com", connections: 6, bytes: 312_000_000),

@@ -10,6 +10,7 @@ struct MacActivityDashboardPage: View {
     @State private var period = TrafficRibbon.Period.today
     @State private var showsEvents = false
     @State private var showsLog = false
+    @State private var showsDNS = false
 
     private var model: DashboardModel { state.dashboard }
     private var connected: Bool { tunnel.connection == .connected }
@@ -38,9 +39,11 @@ struct MacActivityDashboardPage: View {
                     MacLiveCard(title: "链路时延") {
                         if connected {
                             let current = LatencyPath.currentNode(nodeName: tunnel.nodeName, groups: model.groups)
-                            LatencyPathView(path: LatencyPath(node: current.milliseconds)) {
-                                state.section = .proxies
-                            }
+                            LatencyPathView(
+                                path: LatencyPath(node: current.milliseconds, probe: model.pathProbe),
+                                openNode: { state.section = .proxies },
+                                openDNS: { showsDNS = true }
+                            )
                         } else {
                             placeholder("连接后显示链路时延")
                         }
@@ -70,7 +73,7 @@ struct MacActivityDashboardPage: View {
                         if model.stats == nil {
                             placeholder("连接后开始统计")
                         } else {
-                            TrafficRibbonView(ribbon: TrafficRibbon.make(model.stats, period: period))
+                            TrafficRibbonView(ribbon: TrafficRibbon.make(model.stats, period: period, now: LiveClock.now))
                         }
                     }
                     MacLiveCard(title: "规则命中") {
@@ -94,8 +97,6 @@ struct MacActivityDashboardPage: View {
                 }
             }
             .padding(20)
-            .frame(maxWidth: 1100)
-            .frame(maxWidth: .infinity)
         }
         .background(brand.bg)
         .toolbar {
@@ -116,6 +117,20 @@ struct MacActivityDashboardPage: View {
                     }
             }
             .frame(minWidth: 460, minHeight: 360)
+            .brandSheet()
+        }
+        .sheet(isPresented: $showsDNS) {
+            NavigationStack {
+                DnsSettingsView(tunnel: tunnel)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") {
+                                showsDNS = false
+                            }
+                        }
+                    }
+            }
+            .frame(minWidth: 520, minHeight: 520)
             .brandSheet()
         }
         .onAppear {
