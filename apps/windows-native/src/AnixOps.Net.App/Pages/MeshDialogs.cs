@@ -7,6 +7,27 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace AnixOps.Net.App.Pages;
 
+/// <summary>A form dialog that knows whether the person changed anything in it (C4: leaving it then asks 放弃更改？).</summary>
+internal interface IDirtyDialog
+{
+    bool IsDirty { get; }
+}
+
+/// <summary>放弃更改？ (actions.md C4): asked once when a form with edits is cancelled. 继续编辑 is the default; 放弃 is the danger button.
+/// A ContentDialog cannot be nested, so the page shows this one after the form has closed and shows the form again on 继续编辑.</summary>
+internal sealed class MeshDiscardDialog : ContentDialog
+{
+    public MeshDiscardDialog(Strings strings)
+    {
+        MeshDialogs.Prepare(this, strings, strings["form.discard_title"], "Mesh.Discard.Dialog");
+        PrimaryButtonText = strings["action.discard"];
+        PrimaryButtonStyle = (Style)Application.Current.Resources["DangerButtonStyle"];
+        CloseButtonText = strings["action.keep_editing"];
+        DefaultButton = ContentDialogButton.Close;
+        Content = MeshDialogs.Note(strings["form.discard_body"], "Mesh.Discard.Body");
+    }
+}
+
 /// <summary>
 /// The forms of the mesh page: the request to change the region, the form of 添加网络, the network settings and the editor of a custom
 /// path. Each is a ContentDialog; what it sends is the page's (a function that answers with the reason it was refused, or null),
@@ -98,8 +119,13 @@ internal static class MeshDialogs
 
 /// <summary>申请变更: the target region (each with its median latency where one was measured), an optional reason, and the line that says what a change
 /// does to the virtual address over 提交申请.</summary>
-internal sealed class MeshRegionDialog : ContentDialog
+internal sealed class MeshRegionDialog : ContentDialog, IDirtyDialog
 {
+    private Func<string> state = () => "";
+    private string initial = "";
+
+    public bool IsDirty => state() != initial;
+
     public MeshRegionDialog(Strings strings, IReadOnlyList<MeshRegionTarget> targets, string? preselected, Func<string, string?, Task<string?>> submit)
     {
         MeshDialogs.Prepare(this, strings, strings["mesh.region.request"], "Mesh.Region.Dialog");
@@ -149,6 +175,9 @@ internal sealed class MeshRegionDialog : ContentDialog
         column.Children.Add(bar);
         Content = column;
 
+        state = () => choices.SelectedIndex + "|" + reason.Text;
+        initial = state();
+
         MeshDialogs.OnPrimary(
             this,
             bar,
@@ -163,8 +192,13 @@ internal sealed class MeshRegionDialog : ContentDialog
 }
 
 /// <summary>添加网络: name, secret, peers, virtual address and encryption. The region is the network's to assign.</summary>
-internal sealed class MeshNetworkDialog : ContentDialog
+internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
 {
+    private Func<string> state = () => "";
+    private string initial = "";
+
+    public bool IsDirty => state() != initial;
+
     public MeshNetworkDialog(Strings strings, IReadOnlyCollection<string> taken, Func<MeshNetworkForm, Task<string?>> join)
     {
         MeshDialogs.Prepare(this, strings, strings["mesh.network.add"], "Mesh.Add.Dialog");
@@ -219,6 +253,8 @@ internal sealed class MeshNetworkDialog : ContentDialog
         Content = column;
 
         MeshNetworkForm Form() => new(name.Text, secret.Password, peers.Text, address.Text, security.SelectedIndex == 1);
+        state = () => string.Join("\n", name.Text, secret.Password, peers.Text, address.Text, security.SelectedIndex);
+        initial = state();
 
         MeshDialogs.OnPrimary(
             this,

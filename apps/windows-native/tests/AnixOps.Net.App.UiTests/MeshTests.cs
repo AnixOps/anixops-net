@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using System.Windows.Automation;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Testing;
@@ -244,6 +247,8 @@ public sealed class MeshTests
         app.Find("Mesh.Network");
         app.Select("Mesh.View.Paths");
         app.Find("Mesh.Paths.Add");
+        // One More button a row; the menu holds 编辑, a separator and 移除 (S3, O3).
+        app.Select("Mesh.Paths.More.p-1");
         app.Find("Mesh.Paths.Edit.p-1");
         app.Select("Mesh.Paths.Remove.p-1");
         app.Find("Mesh.Refusal");
@@ -314,6 +319,69 @@ public sealed class MeshTests
         app.Find("Mesh.Add.Address");
         app.Find("Mesh.Add.Security");
         app.Screenshot($"mesh-add-{theme}-{language}", form: true);
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheEditorOfAPathIsOpenedFromTheRowMenuAndPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "paths", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Paths");
+        app.Select("Mesh.Paths.More.p-1");
+        app.Select("Mesh.Paths.Edit.p-1");
+        app.Find("Mesh.PathEditor.Dialog");
+        app.Find("Mesh.PathEditor.Target");
+        app.Find("Mesh.PathEditor.Preview");
+        app.Screenshot($"mesh-path-edit-{theme}-{language}", form: true);
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheRemovalOfANetworkIsAskedAndPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Remove");
+        app.Find("Mesh.Remove.Dialog");
+        app.Find("Mesh.Remove.Name");
+        Assert.False(app.Find("PrimaryButton").Current.IsEnabled);
+        app.Screenshot($"mesh-remove-{theme}-{language}", form: true);
+    }
+
+    [Fact]
+    public void CancellingAFormWithEditsAsksToDiscardThem()
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Add");
+        app.Find("Mesh.Add.Dialog");
+        // Nothing was changed: Cancel closes at once.
+        app.Select("CloseButton");
+        app.WaitUntilGone("Mesh.Add.Dialog");
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Add");
+        app.SetText("Mesh.Add.Name", "lab");
+        app.Select("CloseButton");
+        app.Find("Mesh.Discard.Dialog");
+        // Keep editing brings the form back as it was left.
+        app.Select("CloseButton");
+        app.Find("Mesh.Add.Dialog");
+        app.Select("CloseButton");
+        app.Find("Mesh.Discard.Dialog");
+        app.Select("PrimaryButton");
+        app.WaitUntilGone("Mesh.Add.Dialog");
     }
 
     private static void Wait(Func<bool> condition, string failure)

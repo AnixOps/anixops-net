@@ -288,6 +288,14 @@
             <Grid x:Name="ListHost" Grid.Column="0">
             <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto" ViewChanged="OnListScrolled">
                 <StackPanel Padding="0,0,0,32" Spacing="{StaticResource BrandSpacingXs}">
+                    <!-- Said once a network was removed, by name (D8): made by the page. -->
+                    <InfoBar
+                        x:Name="RemovedBar"
+                        AutomationProperties.AutomationId="Mesh.Network.Removed"
+                        IsClosable="True"
+                        IsOpen="False"
+                        Severity="Success" />
+
                     <!-- Says that what is shown is made up (demo mode). -->
                     <TextBlock
                         x:Name="DemoText"
@@ -704,6 +712,8 @@
                     <!-- This device: identity, region, roles, advertised subnets, how it runs. The sections are made by the page. -->
                     <StackPanel
                         x:Name="OwnPanel"
+                        MaxWidth="692"
+                        HorizontalAlignment="Left"
                         AutomationProperties.AutomationId="Mesh.Own"
                         Spacing="{StaticResource BrandSpacingMd}"
                         Visibility="Collapsed" />

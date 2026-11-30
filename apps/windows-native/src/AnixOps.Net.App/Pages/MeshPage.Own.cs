@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AnixOps.Net.Ipc;
 using AnixOps.Net.Presentation;
+using AnixOps.Net.App.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -30,6 +31,12 @@ public sealed partial class MeshPage
     private MeshOwnShown? ownShown;
     private ContentDialog? openDialog;
     private DialogLife? dialogLife;
+    private bool dialogLeaving;
+
+    // The custom paths show five rows until the person asks for all of them (N26).
+    private const int PathsFolded = 5;
+    private bool customAll;
+    private readonly DispatcherTimer removedTimer = new() { Interval = UndoFor };
 
     private static bool LinkFailure(Exception error) =>
         error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException;
@@ -110,10 +117,26 @@ public sealed partial class MeshPage
         opened.XamlRoot = XamlRoot;
         opened.RequestedTheme = ActualTheme;
         openDialog = opened;
-        dialogLife = new DialogLife(opened);
+        dialogLeaving = false;
         try
         {
-            await opened.ShowAsync();
+            while (true)
+            {
+                dialogLife = new DialogLife(opened);
+                var result = await opened.ShowAsync();
+                // Cancel or Esc over a form with edits asks once (C4). A dialog cannot be opened over a dialog, so the form has closed
+                // and is shown again, as it was left, on 继续编辑.
+                if (result != ContentDialogResult.None || dialogLeaving || !active || strings is null || opened is not IDirtyDialog { IsDirty: true })
+                {
+                    break;
+                }
+                var ask = new MeshDiscardDialog(strings) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
+                dialogLife = new DialogLife(ask);
+                if (await ask.ShowAsync() == ContentDialogResult.Primary || dialogLeaving || !active)
+                {
+                    break;
+                }
+            }
         }
         finally
         {
@@ -186,7 +209,19 @@ public sealed partial class MeshPage
         {
             return;
         }
-        await ShowDialogAsync(new MeshRemoveDialog(strings, network.Name, () => SendAsync(MeshControl.RemoveCommand, MeshControl.Remove(network.Name))));
+        await ShowDialogAsync(new MeshRemoveDialog(strings, network.Name, async () =>
+        {
+            var problem = await SendAsync(MeshControl.RemoveCommand, MeshControl.Remove(network.Name));
+            if (problem is null)
+            {
+                // The network is gone from the page: say which one was removed (D8).
+                RemovedBar.Message = strings.Format("mesh.network.removed", network.Name);
+                RemovedBar.IsOpen = true;
+                removedTimer.Stop();
+                removedTimer.Start();
+            }
+            return problem;
+        }));
     }
 
     private async Task RequestRegionAsync()
@@ -304,8 +339,8 @@ public sealed partial class MeshPage
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnSpacing = 8;
-            // The dot stands at the first line of the sentence.
-            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(status.Tone)), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 0, 0) };
+            // The dot is centred on the text block beside it: on both lines when there is a reason, on the one line when there is not (G9).
+            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(status.Tone)), VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(dot);
             var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             var sentence = new TextBlock { Text = status.Text, Style = Look("MeshCell"), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None };
@@ -417,23 +452,31 @@ public sealed partial class MeshPage
         return button;
     }
 
-    // The edit and remove buttons of a custom path's row.
-    private StackPanel PathTools(MeshCustomShown path)
+    // The one tool of a custom path's row: 更多 (S3), with 编辑, a separator and 移除 (O3). Activating the row edits it as well.
+    private Button PathTools(MeshCustomShown path)
     {
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        tools.Children.Add(PathTool("", strings!["mesh.path.edit"], "Mesh.Paths.Edit." + path.Id, () => _ = EditPathAsync(path.Id)));
-        tools.Children.Add(PathTool("", strings["mesh.path.remove"], "Mesh.Paths.Remove." + path.Id, () => _ = RemovePathAsync(path)));
-        return tools;
-    }
-
-    private Button PathTool(string glyph, string name, string id, Action press)
-    {
-        var icon = new FontIcon { FontSize = TypeSize("Body"), Glyph = glyph };
-        var button = new Button { Style = Look("MeshIconButton"), Content = icon };
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        var edit = new MenuFlyoutItem { Text = strings!["action.edit"], Icon = new FontIcon { Glyph = "\uE70F" } };
+        AutomationProperties.SetAutomationId(edit, "Mesh.Paths.Edit." + path.Id);
+        edit.Click += (_, _) => _ = EditPathAsync(path.Id);
+        var remove = new MenuFlyoutItem
+        {
+            Text = strings["action.remove"],
+            Icon = new FontIcon { Glyph = "\uE74D" },
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["BrandDangerBrush"],
+        };
+        AutomationProperties.SetAutomationId(remove, "Mesh.Paths.Remove." + path.Id);
+        remove.Click += (_, _) => _ = RemovePathAsync(path);
+        menu.Items.Add(edit);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(remove);
+        UiLanguage.Apply(menu, strings.Language);
+        var icon = new FontIcon { FontSize = TypeSize("Body"), Glyph = "\uE712" };
+        var id = "Mesh.Paths.More." + path.Id;
+        var button = new Button { Style = Look("MeshIconButton"), Content = icon, Flyout = menu, HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetAutomationId(button, id);
-        AutomationProperties.SetName(button, name);
-        ToolTipService.SetToolTip(button, name);
-        button.Click += (_, _) => press();
+        AutomationProperties.SetName(button, strings["mesh.menu"]);
+        ToolTipService.SetToolTip(button, strings["mesh.menu"]);
         focusable[id] = button;
         return button;
     }

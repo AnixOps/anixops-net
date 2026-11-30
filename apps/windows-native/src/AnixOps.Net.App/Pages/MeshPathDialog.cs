@@ -11,8 +11,12 @@ namespace AnixOps.Net.App.Pages;
 /// they make, this device first. A path to a subnet says who advertises it. What is valid is <see cref="MeshPathEditing"/>;
 /// what is sent is the page's.
 /// </summary>
-internal sealed class MeshPathDialog : ContentDialog
+internal sealed class MeshPathDialog : ContentDialog, IDirtyDialog
 {
+    private string initial = "";
+
+    public bool IsDirty => Key() != initial;
+
     private readonly Strings strings;
     private readonly IReadOnlyList<MeshPathMember> members;
     private readonly IReadOnlyList<MeshSubnetRow> subnets;
@@ -94,6 +98,7 @@ internal sealed class MeshPathDialog : ContentDialog
 
         FillTargets();
         Rebuild();
+        initial = Key();
 
         MeshDialogs.OnPrimary(
             this,
@@ -102,6 +107,8 @@ internal sealed class MeshPathDialog : ContentDialog
             () => MeshPathEditing.Problem(Draft()) is { } problem ? ProblemText(problem) : null,
             () => save(Draft()));
     }
+
+    private string Key() => (isMember ? "m" : "s") + "|" + target + "|" + string.Join(",", via);
 
     private MeshPathDraft Draft() => new(isMember, target, via.ToList());
 
@@ -195,7 +202,7 @@ internal sealed class MeshPathDialog : ContentDialog
         for (var index = 0; index < via.Count; index++)
         {
             var at = index;
-            var row = new Grid { ColumnSpacing = 4 };
+            var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             for (var button = 0; button < 3; button++)
             {

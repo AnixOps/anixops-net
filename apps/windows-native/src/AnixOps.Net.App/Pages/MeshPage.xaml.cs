@@ -176,6 +176,11 @@ public sealed partial class MeshPage : Page
         InitializeComponent();
         timer.Tick += OnTick;
         undoTimer.Tick += (_, _) => ClearUndo();
+        removedTimer.Tick += (_, _) =>
+        {
+            removedTimer.Stop();
+            RemovedBar.IsOpen = false;
+        };
         busyTimer.Tick += (_, _) =>
         {
             if (active)
@@ -283,6 +288,8 @@ public sealed partial class MeshPage : Page
         busyTimer.Stop();
         copiedTimer.Stop();
         undoTimer.Stop();
+        removedTimer.Stop();
+        dialogLeaving = true;
         dialogLife?.Hide();
         if (core is not null)
         {
@@ -1683,7 +1690,8 @@ public sealed partial class MeshPage : Page
             (strings!["mesh.column.target"], false),
             (strings["mesh.column.via"], false),
             (strings["mesh.column.state"], true)));
-        foreach (var path in paths.Custom)
+        IReadOnlyList<MeshCustomShown> shown = customAll ? paths.Custom : paths.Custom.Take(PathsFolded).ToList();
+        foreach (var path in shown)
         {
             var line = PathLine(CustomWidths);
             AutomationProperties.SetAutomationId(line, "Mesh.Paths.Custom." + path.Id);
@@ -1710,6 +1718,25 @@ public sealed partial class MeshPage : Page
             line.Children.Add(At(state, 2));
             line.Children.Add(At(PathTools(path), 3));
             lines.Add(line);
+        }
+        if (paths.Custom.Count > PathsFolded)
+        {
+            // Beyond five the list folds in place; the add action stays at the heading (N26).
+            var fold = PathLine(null);
+            var toggle = new HyperlinkButton
+            {
+                Content = customAll ? strings["mesh.path.show_less"] : strings.Format("mesh.path.show_all", paths.Custom.Count),
+                Padding = new Thickness(0),
+            };
+            AutomationProperties.SetAutomationId(toggle, "Mesh.Paths.Fold");
+            toggle.Click += (_, _) =>
+            {
+                customAll = !customAll;
+                Draw(force: true);
+            };
+            focusable["Mesh.Paths.Fold"] = toggle;
+            fold.Children.Add(toggle);
+            lines.Add(fold);
         }
         return Card(lines);
     }
