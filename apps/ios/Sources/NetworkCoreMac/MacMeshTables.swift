@@ -474,13 +474,13 @@ struct MacMeshMembers: View {
             TableColumn("名称", value: \MacMeshMemberLine.name) { line in
                 nameCell(line)
             }
-            .width(min: 88, ideal: 140)
+            .width(min: 132, ideal: 160)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("角色", value: \MacMeshMemberLine.role) { line in
                 MacMeshValueCell(value: line.role, applies: !line.isGroup)
             }
-            .width(min: 48, ideal: 48, max: 48)
+            .width(min: 40, ideal: 48, max: 48)
             .customizationID("role")
             TableColumn("虚拟地址", value: \MacMeshMemberLine.addressKey) { line in
                 MacMeshValueCell(value: line.address, applies: !line.isGroup, monospaced: true, truncation: .middle)
@@ -495,7 +495,7 @@ struct MacMeshMembers: View {
             TableColumn("延迟 (ms)", value: \MacMeshMemberLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed, blank: line.isGroup && !line.failed)
             }
-            .width(min: 84, ideal: 84, max: 84)
+            .width(min: 64, ideal: 64, max: 64)
             .customizationID("latency")
         } rows: {
             ForEach(lines) { line in
@@ -1065,7 +1065,7 @@ struct MacMeshLinks: View {
                 MacMeshValueCell(value: line.pair)
                     .accessibilityIdentifier("row-link-\(line.id)")
             }
-            .width(min: 80, ideal: 160)
+            .width(min: 112, ideal: 176)
             .customizationID("pair")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("状态", value: \MacMeshLinkLine.state) { line in
@@ -1074,12 +1074,12 @@ struct MacMeshLinks: View {
                     MacMeshValueCell(value: line.state)
                 }
             }
-            .width(min: 100, ideal: 140, max: 140)
+            .width(min: 64, ideal: 80, max: 100)
             .customizationID("state")
             TableColumn("边界成员", value: \MacMeshLinkLine.borders) { line in
                 MacMeshValueCell(value: line.borders)
             }
-            .width(min: 70, ideal: 120, max: 160)
+            .width(min: 84, ideal: 120, max: 160)
             .customizationID("borders")
             TableColumn("延迟 (ms)", value: \MacMeshLinkLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: false)
