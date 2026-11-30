@@ -551,7 +551,8 @@ jobs:
       - name: Restore Rust build cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ios-runtime
+          # shared-key (not key): the cache name must not include the job id, so apple-release-compile restores it.
+          shared-key: ios-runtime
           save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Build the embedded runtime XCFramework
@@ -793,11 +794,13 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
-      # Restore only: ios-xcode-build saves this cache (same key) on main.
+      # Restore only: ios-xcode-build saves this cache on main. rust-cache's `key` is added to a name that includes
+      # the job id, so only the same `shared-key` restores another job's cache; with `key` this job built the
+      # runtime cold (24 min) and became the longest Apple job.
       - name: Restore Rust build cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ios-runtime
+          shared-key: ios-runtime
           save-if: false
 
       - name: Build the embedded runtime XCFramework
