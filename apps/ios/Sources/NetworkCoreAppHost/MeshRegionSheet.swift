@@ -183,19 +183,34 @@ struct MeshRegionSheet: View {
         model.region.objects("targets")
     }
 
-    /// The chosen target while it is listed, else the preselected one, else the first.
-    private var current: String? {
+    /// The target the sheet opens on: the preselected one while it is listed, else the first.
+    private var initialTarget: String? {
         let codes = targets.compactMap { $0.string("code") }
-        if let chosen, codes.contains(chosen) {
-            return chosen
-        }
         if let preselected, codes.contains(preselected) {
             return preselected
         }
         return codes.first
     }
 
+    /// The chosen target while it is listed, else the one the sheet opens on.
+    private var current: String? {
+        let codes = targets.compactMap { $0.string("code") }
+        if let chosen, codes.contains(chosen) {
+            return chosen
+        }
+        return initialTarget
+    }
+
+    @ViewBuilder
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        phoneBody
+        #endif
+    }
+
+    private var phoneBody: some View {
         NavigationStack {
             Form {
                 Section("目标地区") {
@@ -283,6 +298,82 @@ struct MeshRegionSheet: View {
             }
         }
     }
+
+    #if os(macOS)
+    /// The Mac's sheet (docs/mesh-ui.md, 桌面 Mac 的侧栏子页): a grouped form at a fixed width, the target regions
+    /// as rows with a checkmark, the reason as a labelled field, the note and a refusal as rows of the form, and
+    /// the buttons at the trailing edge (取消, then the default action 提交申请).
+    private var macBody: some View {
+        MeshSheetFrame(
+            title: "申请变更",
+            confirm: "提交申请",
+            confirmIdentifier: "mesh-region-submit",
+            confirmDisabled: sending || model.busy || current == nil,
+            dirty: !reason.isEmpty || (chosen != nil && chosen != initialTarget),
+            busy: sending,
+            height: 420,
+            onConfirm: submit,
+            onAppear: { model.clearRefusal() }
+        ) {
+            Section("目标地区") {
+                ForEach(Array(targets.enumerated()), id: \.offset) { _, target in
+                    targetRow(target)
+                }
+            }
+            .listRowBackground(brand.surface)
+            Section {
+                TextField("申请理由（可选）", text: $reason, axis: .vertical)
+                    .lineLimit(3...6)
+                    .multilineTextAlignment(.leading)
+                    .onChange(of: reason) { _, value in
+                        if value.count > MeshRegionRequest.maximumReasonLength {
+                            reason = String(value.prefix(MeshRegionRequest.maximumReasonLength))
+                        }
+                    }
+                    .accessibilityIdentifier("mesh-region-reason")
+                Text("变更地区后虚拟地址改变，使用原地址的连接中断。")
+                    .foregroundStyle(brand.text2)
+                    .accessibilityIdentifier("row-region-note")
+            }
+            .listRowBackground(brand.surface)
+            if let refusal = model.refusal {
+                Section {
+                    MeshNoticeRow(text: MeshText.failure(refusal.code), detail: refusal.detail) {
+                        model.clearRefusal()
+                    }
+                }
+            }
+        }
+    }
+
+    /// One target region: its name, its latency where measured, and the checkmark of the chosen one. Every row is
+    /// the height of the form's other rows; the checkmark keeps its place (hidden) so the latencies line up.
+    private func targetRow(_ target: MeshObject) -> some View {
+        let code = target.string("code") ?? ""
+        return Button {
+            chosen = code
+        } label: {
+            HStack(alignment: .center, spacing: 8) {
+                Text(MeshText.region(target.string("name") ?? code))
+                    .foregroundStyle(brand.text)
+                Spacer(minLength: 8)
+                if let latency = target.int("latencyMs") {
+                    Text(MeshText.latency(latency))
+                        .monospacedDigit()
+                        .foregroundStyle(brand.text2)
+                }
+                Image(systemName: "checkmark")
+                    .foregroundStyle(brand.primary)
+                    .opacity(code == current ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(code == current ? .isSelected : [])
+        .accessibilityIdentifier("row-region-target-\(code)")
+    }
+    #endif
 
     private func submit() {
         guard let region = current else {
@@ -426,3 +517,146 @@ struct MeshSummaryRangeRow: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+extension View {
+    /// The elevated palette of a sheet in dark mode (docs/ui-ux.md, 深色模式的层级) for the Mac's mesh sheets; the
+    /// iOS sheets are left as they are.
+    @ViewBuilder
+    func meshSheetPalette() -> some View {
+        #if os(macOS)
+        brandSheet()
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(macOS)
+/// The frame of the Mac's mesh sheets: the title, a grouped form, and the buttons at the trailing edge as a Mac
+/// sheet has them: 取消 and the default action, in the system's own styles. The sheet has one fixed width and is as
+/// tall as its form, up to `height`. It keeps the system's sheet background (no custom one), as the other sheets do.
+struct MeshSheetFrame<Content: View>: View {
+    let title: LocalizedStringKey
+    let confirm: LocalizedStringKey
+    var confirmIdentifier: String?
+    var confirmDisabled = false
+    /// Something was edited: 取消 and Esc then ask 放弃更改？ before they close the sheet (actions.md C4).
+    var dirty = false
+    /// The command is on its way: a progress indicator sits beside the buttons until the answer comes (V3).
+    var busy = false
+    var height: CGFloat
+    let onConfirm: () -> Void
+    var onAppear: () -> Void = {}
+    private let content: Content
+    @Environment(\.dismiss) private var dismiss
+    @State private var discarding = false
+    /// The form's content height, measured with the form laid out at its ideal height; 0 before the measurement.
+    @State private var formHeight: CGFloat = 0
+
+    init(
+        title: LocalizedStringKey,
+        confirm: LocalizedStringKey,
+        confirmIdentifier: String? = nil,
+        confirmDisabled: Bool = false,
+        dirty: Bool = false,
+        busy: Bool = false,
+        height: CGFloat,
+        onConfirm: @escaping () -> Void,
+        onAppear: @escaping () -> Void = {},
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.confirm = confirm
+        self.confirmIdentifier = confirmIdentifier
+        self.confirmDisabled = confirmDisabled
+        self.dirty = dirty
+        self.busy = busy
+        self.height = height
+        self.onConfirm = onConfirm
+        self.onAppear = onAppear
+        self.content = content()
+    }
+
+    /// The width of every mesh sheet on the Mac.
+    static var width: CGFloat { 480 }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(title)
+                .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView {
+                Form {
+                    content
+                }
+                .groupedFormStyle()
+                .scrollContentBackground(.hidden)
+                .scrollDisabled(true)
+                .fixedSize(horizontal: false, vertical: true)
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: MeshSheetFormHeightKey.self, value: proxy.size.height)
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onPreferenceChange(MeshSheetFormHeightKey.self) { height in
+                if height > 0 {
+                    formHeight = height
+                }
+            }
+            // Title and button bar take about 110 pt of `height`; a taller form scrolls.
+            .frame(height: formHeight > 0 ? min(formHeight, height - 110) : height - 110)
+            Divider()
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                if busy {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("正在提交")
+                        .accessibilityIdentifier("mesh-sheet-progress")
+                }
+                Button("取消", role: .cancel) {
+                    if dirty {
+                        discarding = true
+                    } else {
+                        dismiss()
+                    }
+                }
+                .keyboardShortcut(.cancelAction)
+                .foregroundStyle(.primary)
+                .accessibilityIdentifier("mesh-sheet-cancel")
+                Button(confirm, action: onConfirm)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(confirmDisabled)
+                    .meshIdentifier(confirmIdentifier)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+        }
+        .frame(width: Self.width)
+        .onAppear(perform: onAppear)
+        // Esc is the 取消 button's shortcut, so it asks as well; the sheet cannot be closed past the question.
+        .interactiveDismissDisabled(dirty)
+        .confirmationDialog("放弃更改？", isPresented: $discarding, titleVisibility: .visible) {
+            Button("放弃", role: .destructive) {
+                dismiss()
+            }
+            Button("继续编辑", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+        }
+    }
+}
+
+private struct MeshSheetFormHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+#endif

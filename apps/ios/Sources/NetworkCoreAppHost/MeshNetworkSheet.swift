@@ -13,7 +13,16 @@ struct MeshNetworkSheet: View {
     @State private var error: String?
     @State private var saving = false
 
+    @ViewBuilder
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        phoneBody
+        #endif
+    }
+
+    private var phoneBody: some View {
         NavigationStack {
             Form {
                 Section {
@@ -84,6 +93,72 @@ struct MeshNetworkSheet: View {
             }
         }
     }
+
+    #if os(macOS)
+    /// The Mac's sheet (docs/mesh-ui.md): one grouped form with labelled fields in one column, the hints and the
+    /// error as rows of the form, 取消 and the default action 加入 at the trailing edge.
+    private var macBody: some View {
+        MeshSheetFrame(
+            title: "添加网络",
+            confirm: "加入",
+            confirmIdentifier: "mesh-add-join",
+            confirmDisabled: saving,
+            dirty: draft != MeshNetworkDraft(),
+            busy: saving,
+            height: 560,
+            onConfirm: submit
+        ) {
+            Section {
+                TextField("名称", text: $draft.name)
+                    .plainTextEntry()
+                    .accessibilityIdentifier("mesh-add-name")
+                SecureField("密钥", text: $draft.secret)
+                    .accessibilityIdentifier("mesh-add-secret")
+            }
+            .listRowBackground(brand.surface)
+            Section {
+                TextField("对端地址", text: $draft.peers, prompt: Text(verbatim: "203.0.113.10:11010"), axis: .vertical)
+                    .lineLimit(2...6)
+                    .multilineTextAlignment(.leading)
+                    .plainTextEntry(url: true)
+                    .accessibilityIdentifier("mesh-add-peers")
+                Text("每行一个地址，可带 tcp:// 或 udp://，默认端口 11010。")
+                    .foregroundStyle(brand.text2)
+                    .accessibilityIdentifier("row-add-peers-hint")
+            }
+            .listRowBackground(brand.surface)
+            Section {
+                TextField("虚拟地址", text: $draft.address, prompt: Text("自动分配"))
+                    .plainTextEntry(url: true)
+                    .accessibilityIdentifier("mesh-add-address")
+                Picker("加密模式", selection: $draft.security) {
+                    Text("前向保密").tag(MeshNetworkDraft.Security.forwardSecrecy)
+                    Text("标准").tag(MeshNetworkDraft.Security.standard)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("row-add-security")
+                if draft.security == .standard {
+                    Text("标准模式未启用前向保密。")
+                        .foregroundStyle(brand.text2)
+                        .accessibilityIdentifier("row-add-security-hint")
+                }
+            }
+            .listRowBackground(brand.surface)
+            if let error {
+                Section {
+                    Label {
+                        Text(error)
+                    } icon: {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundStyle(brand.danger)
+                    }
+                    .accessibilityIdentifier("row-add-error")
+                }
+                .listRowBackground(brand.surface)
+            }
+        }
+    }
+    #endif
 
     private func submit() {
         if let problem = draft.problem {
