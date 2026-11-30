@@ -41,8 +41,8 @@ MESH_DETAIL_HEIGHT=1280
 # the roles (2 switch rows), the advertised subnets (2 or 3 rows) and how it runs (4 rows), each with its heading and
 # 24px between them: about 1300px with the margin. The pictures of the requested region are the same page.
 MESH_OWN_HEIGHT=1500
-# 添加网络 is 740px high with its header and its footer, taller than the usual window leaves it room for (its content
-# would scroll under the footer, and what is under the footer is not on the picture).
+# 添加网络 is as high as its groups (about 800px with its header and its footer), taller than the usual window leaves
+# it room for; the window is 900px so that nothing of it is cut off.
 MESH_ADD_HEIGHT=900
 export MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
 pages=(overview proxies rules extensions activity settings)

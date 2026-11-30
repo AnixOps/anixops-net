@@ -733,7 +733,9 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
         &words.get("mesh.network.add"),
         Some(&words.get("mesh.join")),
         &words.get("action.cancel"),
-        740,
+        // As high as its groups, like the settings: a guessed height left the second encryption choice under the
+        // footer once the listening port row was added.
+        -1,
         Some(dirty),
     );
     frame.fill(&[&identity, &peers_group, &address_group, &security]);
