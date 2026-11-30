@@ -111,6 +111,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
 
     private func audit(_ app: XCUIApplication, state: String, failures: inout [String]) {
         var found = 0
+        print("AUDIT-WINDOW page=\(state) frame=\(app.windows.firstMatch.frame)")
         // Toolbar menus whose Action issue the filter dropped; each is then proven to open (below).
         var menus: [(String, XCUIElement)] = []
         do {
@@ -138,6 +139,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
                 print("AUDIT-ISSUE page=\(state) type=\(issue.auditType) \"\(issue.compactDescription)\" detail=\"\(issue.detailedDescription)\" path=\(path)")
                 // No element: nothing identifies what the issue is about, so it is never filtered.
                 guard let element else {
+                    // Nothing says what this is: print the page and the window's tree so it can be attributed.
+                    print("AUDIT-NO-ELEMENT page=\(state) \"\(issue.compactDescription)\" window=\(app.windows.firstMatch.frame)\n\(String(app.windows.firstMatch.debugDescription.prefix(6000)))")
                     return false
                 }
                 let lineage = Self.lineage(of: element)
@@ -243,19 +246,10 @@ final class MacAccessibilityAuditTests: XCTestCase {
         guard element.exists else {
             return "is gone before it could be opened"
         }
-        // The window of a page with an inspector is wider than a small display (run 46504278526: x -108, width 1240 on
-        // a 1024 pt screen), so a toolbar button at its right edge is not hittable and the click would fail the test
-        // at once. The window is dragged left by its title bar until the button is on screen.
-        var drags = 0
-        while !element.isHittable, drags < 6 {
-            let window = app.windows.firstMatch
-            let start = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 600 - window.frame.minX, dy: 8))
-            let end = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 450 - window.frame.minX, dy: 8))
-            start.press(forDuration: 0.1, thenDragTo: end)
-            drags += 1
-        }
+        // The app runs with `-AnixOpsFitScreen YES` (`launch`), so the window is inside the display and a toolbar
+        // button is hittable; one that is not fails here with its numbers instead of a click failing the whole test.
         guard element.isHittable else {
-            return "is not on screen and could not be brought on screen"
+            return "is not hittable (window \(app.windows.firstMatch.frame))"
         }
         element.click()
         let menu = app.menus.firstMatch
@@ -290,6 +284,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
             "-appearance", "light",
             "-AppleLanguages", "(zh-Hans)",
             "-terms-accepted-version", accepted ?? terms,
+            "-AnixOpsFitScreen", "YES",
         ] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "\(mode) \(page): no window appeared")

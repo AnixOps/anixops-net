@@ -30,6 +30,8 @@ struct NetworkCoreMacApp: App {
                 .modifier(MacSettingsLauncher())
                 // CI screenshots wait until the window is key in an active app (`-AnixOpsReadyFile`).
                 .screenshotReady()
+                // The accessibility audit keeps the window inside a small CI display (`-AnixOpsFitScreen`).
+                .fitsScreen()
                 .onAppear {
                     state.dashboard.startNetworkMonitor()
                 }

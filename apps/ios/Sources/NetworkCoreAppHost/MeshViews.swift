@@ -106,6 +106,13 @@ struct MeshJoinToggle: View {
         // No `accessibilityLabel`: the title above is the label, and overriding it left the switch without its press
         // action in the accessibility audit (issue #377).
         .accessibilityIdentifier("mesh-join")
+        // An explicit default action that flips the value: the native switch in a list row reports no press action
+        // to the accessibility audit (issue #377).
+        .accessibilityAction {
+            Task {
+                await model.setJoined(!joined, tunnel: tunnel)
+            }
+        }
     }
 }
 
