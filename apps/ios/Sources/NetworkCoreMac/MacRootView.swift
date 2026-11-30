@@ -132,7 +132,15 @@ struct MacRootView: View {
                         // Like a mailbox with its folders: the pages of 组网 fold under it.
                         DisclosureGroup(isExpanded: $meshExpanded) {
                             ForEach(MacMeshSection.children()) { page in
-                                Text(page.title)
+                                // The text starts under the parent's text, one level in, not left of it: the icon's
+                                // place is kept empty.
+                                Label {
+                                    Text(page.title)
+                                } icon: {
+                                    Color.clear
+                                        .frame(width: 20, height: 20)
+                                        .accessibilityHidden(true)
+                                }
                                     .tag(SidebarItem.mesh(page))
                                     .accessibilityIdentifier(page.sidebarIdentifier)
                             }

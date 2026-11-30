@@ -105,45 +105,45 @@ struct MacMeshPage: View {
     }
 
     var body: some View {
-        NavigationStack {
-            MeshPage(
-                tunnel: tunnel,
-                model: model,
-                showsOwn: true,
-                fixed: current.segment,
-                overview: { addNetwork in
-                    AnyView(
-                        MacMeshOverview(
-                            tunnel: tunnel,
-                            model: model,
-                            addNetwork: addNetwork,
-                            show: { state.meshSection = $0 }
-                        )
+        // No stack of its own: the window's detail already has one, and the search field of the lists (成员, 子网)
+        // only shows in the toolbar of the stack it is attached under.
+        MeshPage(
+            tunnel: tunnel,
+            model: model,
+            showsOwn: true,
+            fixed: current.segment,
+            overview: { addNetwork in
+                AnyView(
+                    MacMeshOverview(
+                        tunnel: tunnel,
+                        model: model,
+                        addNetwork: addNetwork,
+                        show: { state.meshSection = $0 }
                     )
-                },
-                subtitle: current.title,
-                membersTable: { answer in
-                    AnyView(MacMeshMembers(answer: answer, tunnel: tunnel, model: model))
-                },
-                subnetsTable: { answer, filtered in
-                    AnyView(MacMeshSubnets(answer: answer, filtered: filtered, tunnel: tunnel, model: model))
-                },
-                tableColumnsKeys: { segment in
-                    switch segment {
-                    case .members:
-                        return [MacMeshColumns.membersKey]
-                    case .subnets:
-                        return [MacMeshColumns.subnetsKey]
-                    case .paths:
-                        return [MacMeshColumns.linksKey, MacMeshColumns.pathsKey]
-                    default:
-                        return []
-                    }
-                },
-                pathsPage: { addPath in
-                    AnyView(MacMeshPaths(tunnel: tunnel, model: model, addPath: addPath))
+                )
+            },
+            subtitle: current.title,
+            membersTable: { answer in
+                AnyView(MacMeshMembers(answer: answer, tunnel: tunnel, model: model))
+            },
+            subnetsTable: { answer, filtered in
+                AnyView(MacMeshSubnets(answer: answer, filtered: filtered, tunnel: tunnel, model: model))
+            },
+            tableColumnsKeys: { segment in
+                switch segment {
+                case .members:
+                    return [MacMeshColumns.membersKey]
+                case .subnets:
+                    return [MacMeshColumns.subnetsKey]
+                case .paths:
+                    return [MacMeshColumns.linksKey, MacMeshColumns.pathsKey]
+                default:
+                    return []
                 }
-            )
-        }
+            },
+            pathsPage: { addPath in
+                AnyView(MacMeshPaths(tunnel: tunnel, model: model, addPath: addPath))
+            }
+        )
     }
 }

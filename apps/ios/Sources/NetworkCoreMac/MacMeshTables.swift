@@ -86,6 +86,12 @@ private struct MacMeshValueCell: View {
 
 // MARK: - Frame
 
+enum MacMeshMargin {
+    /// The content margin the Mac's grouped forms use at the sides of the window; the tables of 成员 and 子网 sit at
+    /// the same distance from the edge, so the pages of one sidebar group share a left edge.
+    static let page: CGFloat = 20
+}
+
 extension View {
     /// A table inside the page's margins, on a rounded group like the forms' (content margin, rounded corners).
     fileprivate func meshTableGroup(_ brand: BrandPalette) -> some View {
@@ -99,12 +105,15 @@ extension View {
 /// What both pages share: the refused command above the table, the table in its group, a note under it.
 private struct MacMeshTableFrame<TableView: View, NoteView: View>: View {
     var model: MeshModel
+    /// The page's own notices, a row above the table (the members with an address the network does not manage).
+    let notices: [MeshObject]
     let table: TableView
     let note: NoteView
     @Environment(\.brand) private var brand
 
-    init(model: MeshModel, @ViewBuilder table: () -> TableView, @ViewBuilder note: () -> NoteView) {
+    init(model: MeshModel, notices: [MeshObject] = [], @ViewBuilder table: () -> TableView, @ViewBuilder note: () -> NoteView) {
         self.model = model
+        self.notices = notices
         self.table = table()
         self.note = note()
     }
@@ -120,12 +129,20 @@ private struct MacMeshTableFrame<TableView: View, NoteView: View>: View {
                 .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(brand.border))
             }
+            ForEach(notices, id: \.id) { notice in
+                MeshNoticeRow(text: MeshText.notice(notice), detail: nil, dismiss: nil)
+                    .padding(BrandSpacing.sm)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(brand.border))
+            }
             table
                 .meshTableGroup(brand)
             note
         }
-        // The desktop page margin (G3): 24.
-        .padding(BrandSpacing.lg)
+        // The page margin of the Mac's grouped forms (the system's 20), so the table's edge is the edge of the
+        // groups on 路径 and 本机 when the inspector is open.
+        .padding(MacMeshMargin.page)
     }
 }
 
@@ -248,6 +265,12 @@ struct MacMeshMemberLine: Identifiable {
     let failed: Bool
     let open: Bool
     var children: [MacMeshMemberLine] = []
+    /// A summary range of another region (a child of its line): no member, no inspector.
+    var isRange = false
+    /// The marks after the name: 重名 and 地址未受管 in the warning colour, 外部网络桥接 in the secondary one.
+    var marks: [String] = []
+    /// What the summary line of another region says on hover: its state, the exit border member.
+    var summaryHelp = ""
     /// The worst state among the region's members (`unreachable`, or `fallback` for a path that fell back) and how
     /// many members have it; shown while the region is folded (N33).
     var worst: (state: String, count: Int)?
@@ -273,6 +296,25 @@ struct MacMeshMemberLine: Identifiable {
         latency = isOwn ? nil : row.int("latencyMs")
         failed = row.string("state") == "unreachable"
         open = false
+        marks = row.strings("marks").filter { ["duplicate", "unmanaged", "external_bridge"].contains($0) }
+    }
+
+    /// A summary range of another region, listed under its line.
+    init(range subnet: MeshObject, region key: String) {
+        let cidr = subnet.string("cidr") ?? ""
+        id = "range:\(key):\(cidr)"
+        name = subnet.string("display") ?? cidr
+        role = ""
+        address = ""
+        connection = MeshText.subnetKind(subnet.string("kind")) ?? ""
+        let unreachable = subnet.string("state") == "unreachable"
+        state = unreachable ? "unreachable" : "online"
+        isOwn = false
+        isGroup = false
+        latency = unreachable ? nil : subnet.int("latencyMs")
+        failed = unreachable
+        open = false
+        isRange = true
     }
 
     init(group key: String, title: String, summary: MeshObject?, link: MeshObject?, count: Int, worst: MeshObject?, open: Bool, children: [MacMeshMemberLine]) {
@@ -295,6 +337,7 @@ struct MacMeshMemberLine: Identifiable {
                 text += " · " + String(localized: "经\(via)")
             }
             connection = text
+            summaryHelp = text + (summary.object("exitBorder")?.string("name").map { " · " + String(localized: "经 \($0)") } ?? "")
             self.state = state == "down" ? "unreachable" : (state == "detour" ? "partial" : "online")
             latency = summary.int("latencyMs")
             failed = state == "down"
@@ -337,6 +380,8 @@ struct MacMeshMembers: View {
                 continue
             }
             let title = by == "role" ? (MeshText.role(key) ?? key) : model.regionName(key)
+            // Another region lists its summary ranges first, then the members the snapshot names (docs/mesh-ui.md).
+            let ranges = (group.object("summary")?.objects("subnets") ?? []).map { MacMeshMemberLine(range: $0, region: key) }
             result.append(MacMeshMemberLine(
                 group: key,
                 title: title,
@@ -345,7 +390,7 @@ struct MacMeshMembers: View {
                 count: group.int("count") ?? 0,
                 worst: group.object("worst"),
                 open: group.bool("open"),
-                children: members
+                children: ranges + members
             ))
         }
         return by == "none" ? sorted(result) : result
@@ -373,7 +418,12 @@ struct MacMeshMembers: View {
     }
 
     var body: some View {
-        MacMeshTableFrame(model: model, table: { table }, note: { EmptyView() })
+        MacMeshTableFrame(
+            model: model,
+            notices: model.notices.filter { $0.string("id") == "mesh.notice.address_unmanaged" },
+            table: { table },
+            note: { EmptyView() }
+        )
         .inspector(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } })) {
             MacMeshInspector {
                 if let selection {
@@ -384,11 +434,13 @@ struct MacMeshMembers: View {
             }
         }
         .onChange(of: selection) { _, new in
-            // A region line opens or closes; it has no detail.
-            guard let new, let line = everyLine.first(where: { $0.id == new }), line.isGroup else {
+            // A region line opens or closes, a summary range is no member; neither has a detail.
+            guard let new, let line = everyLine.first(where: { $0.id == new }), line.isGroup || line.isRange else {
                 return
             }
-            open[line.id] = !(open[line.id] ?? line.open)
+            if line.isGroup {
+                open[line.id] = !(open[line.id] ?? line.open)
+            }
             selection = nil
         }
         .onAppear {
@@ -396,7 +448,7 @@ struct MacMeshMembers: View {
                 return
             }
             launched = true
-            selection = everyLine.first { $0.name == name && !$0.isGroup }?.id
+            selection = everyLine.first { $0.name == name && !$0.isGroup && !$0.isRange }?.id
         }
     }
 
@@ -470,31 +522,46 @@ struct MacMeshMembers: View {
                 .help(worst.state == "unreachable" ? String(localized: "\(worst.count) 台不可达") : String(localized: "\(worst.count) 条路径已回落"))
         } else {
             MacMeshValueCell(value: line.connection, applies: !line.isGroup || !line.connection.isEmpty)
+                .help(line.summaryHelp.isEmpty ? line.connection : line.summaryHelp)
         }
     }
 
-    /// The status dot and the name (this Mac's own line says 本机 in the 连接 column). A region's name is bold.
+    /// The status dot, the name and after it the count of a region or the marks of a member (this Mac's own line
+    /// says 本机 in the 连接 column). A region's name is bold, a range is set in monospaced type. The name and what
+    /// follows are one text, so the gap before and after the separator is the same.
     private func nameCell(_ line: MacMeshMemberLine) -> some View {
         HStack(alignment: .center, spacing: BrandSpacing.xs) {
             if let state = dotState(line) {
                 MeshStateDot(state: state)
             }
-            Text(verbatim: line.name)
-                .fontWeight(line.isGroup ? .semibold : .regular)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(line.name)
             if let count = line.count {
-                (Text(verbatim: "· ") + Text("\(count) 台"))
-                    .foregroundStyle(brand.text2)
+                (Text(verbatim: line.name).fontWeight(.semibold).foregroundStyle(brand.text)
+                    + Text(verbatim: " · ").foregroundStyle(brand.text2)
+                    + Text("\(count) 台").foregroundStyle(brand.text2))
                     .lineLimit(1)
-                    .fixedSize()
+                    .truncationMode(.tail)
+                    .help(line.name)
+            } else {
+                Text(verbatim: line.name)
+                    .fontWeight(line.isGroup ? .semibold : .regular)
+                    .monospaced(line.isRange)
+                    .lineLimit(1)
+                    .truncationMode(line.isRange ? .middle : .tail)
+                    .help(line.name)
+            }
+            ForEach(line.marks, id: \.self) { mark in
+                if let text = MeshText.mark(mark) {
+                    Text(text)
+                        .foregroundStyle(mark == "external_bridge" ? brand.text2 : brand.amberText)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
         }
         .accessibilityElement(children: .contain)
         // A label on the container: a cell whose child has none is an unlabelled Group to the audit.
         .accessibilityLabel(Text(verbatim: line.name))
-        .accessibilityIdentifier(line.isGroup ? "row-region-\(line.id)" : "row-member-\(line.name)")
+        .accessibilityIdentifier(line.isGroup ? "row-region-\(line.id)" : (line.isRange ? "row-range-\(line.name)" : "row-member-\(line.name)"))
     }
 }
 
@@ -508,6 +575,8 @@ struct MacMeshSubnetLine: Identifiable {
     let title: String
     /// The title is an address or a range, set in monospaced type; a label or a machine's name is not.
     let isAddress: Bool
+    /// The address after a name (an external network's named address), in secondary monospaced type; empty else.
+    var address = ""
     let kind: String
     let advertiser: String
     let region: String
@@ -532,6 +601,7 @@ struct MacMeshSubnetLine: Identifiable {
         if kind == "external", !label.isEmpty {
             title = label
             isAddress = false
+            address = row.string("display") ?? cidr
         } else {
             title = row.string("display") ?? cidr
             isAddress = true
@@ -600,6 +670,7 @@ struct MacMeshSubnets: View {
                 if let cidr = everyLine.first(where: { $0.id == selection })?.cidr,
                    let row = answer.objects("rows").first(where: { $0.string("cidr") == cidr }) {
                     MacMeshSubnetDetail(row: row, tunnel: tunnel, model: model)
+                        .labeledContentStyle(MacInspectorKeyValueStyle())
                         .id(cidr)
                 }
             }
@@ -705,6 +776,15 @@ struct MacMeshSubnets: View {
                 Text(verbatim: line.title)
                     .lineLimit(1)
                     .help(line.title)
+                // The name first, the address after it (docs/mesh-ui.md, 外部网络).
+                if !line.address.isEmpty {
+                    Text(verbatim: line.address)
+                        .monospaced()
+                        .foregroundStyle(brand.text2)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(line.address)
+                }
             }
         }
         .accessibilityElement(children: .contain)
@@ -905,7 +985,9 @@ struct MacMeshLinkLine: Identifiable {
         let from = link.string("from") ?? ""
         let to = link.string("to") ?? ""
         id = "\(from)-\(to)"
-        pair = "\(MeshText.region(link.string("fromName"))) – \(MeshText.region(link.string("toName")))"
+        let fromName = MeshText.region(link.string("fromName"))
+        let toName = MeshText.region(link.string("toName"))
+        pair = String(localized: "\(fromName)至\(toName)")
         let state = link.string("state")
         var text = MeshText.regionLinkState(state)
         if state == "detour", let via = link.string("viaName").map(MeshText.region) {
@@ -1048,24 +1130,25 @@ struct MacMeshCustomPaths: View {
             TableColumn("目标", value: \MacMeshPathLine.target) { line in
                 HStack(alignment: .center, spacing: BrandSpacing.xs) {
                     MeshStateDot(state: line.dot)
-                    MacMeshValueCell(value: line.target)
+                    // The middle goes when the column is narrow, like the route's, so the prefix length stays.
+                    MacMeshValueCell(value: line.target, truncation: .middle)
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(Text(verbatim: line.target))
                 .accessibilityIdentifier("row-path-\(line.id)")
             }
-            .width(min: 120, ideal: 160)
+            .width(min: 140, ideal: 160)
             .customizationID("target")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("路径", value: \MacMeshPathLine.route) { line in
                 MacMeshValueCell(value: line.route, truncation: .middle)
             }
-            .width(min: 200, ideal: 240, max: 240)
+            .width(min: 160, ideal: 240, max: 240)
             .customizationID("route")
             TableColumn("状态", value: \MacMeshPathLine.status) { line in
                 MacMeshValueCell(value: line.status)
             }
-            .width(min: 160, ideal: 200, max: 200)
+            .width(min: 96, ideal: 200, max: 200)
             .customizationID("state")
         } rows: {
             ForEach(lines) { line in
