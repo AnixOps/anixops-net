@@ -3582,6 +3582,25 @@ extension TunnelController {
         if let text = UserDefaults.standard.string(forKey: "AnixOpsNotice"), !text.isEmpty {
             message = text
         }
+        // Made-up Map Local and Map Remote entries for the extensions page (ASCII, so the pictures do not depend on
+        // the language).
+        var demoMappings = DebugMappings()
+        demoMappings.entries = [
+            .init(
+                id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1") ?? UUID(), name: "Mock profile",
+                kind: .local, match: .url, pattern: "https://api.example.com/v1/profile", status: 200,
+                headers: [.init(name: "Content-Type", value: "application/json")], body: Data("{\"ok\":true}".utf8)
+            ),
+            .init(
+                id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A2") ?? UUID(), name: "Staging API",
+                kind: .remote, match: .prefix, pattern: "https://api.example.com/v2/", target: "https://staging.example.com/v2/"
+            ),
+            .init(
+                id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A3") ?? UUID(), name: "Old CDN", enabled: false,
+                kind: .remote, match: .regex, pattern: "^https://cdn\\.example\\.com/(.*)$", target: "https://cdn2.example.com/$1"
+            ),
+        ]
+        debugMappings = demoMappings
         // The made-up groups stand for the saved ones: the demo's changes are stored as before.
         subscriptionsRead = true
         loaded = true

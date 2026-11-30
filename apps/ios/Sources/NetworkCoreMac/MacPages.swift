@@ -4,52 +4,93 @@ import NetworkExtension
 import ServiceManagement
 import SwiftUI
 
-/// Overview, a dashboard like the Windows and Linux clients: the connection with the node and mode next to the
-/// subscription's allowance, then the state cards (policy groups, network, DNS, exit address, events), four slots a row.
+/// Overview (macos-structure.md X7): one row of key-value columns for the connection, the network and the exit, then
+/// the policy groups and the recent events as native tables, and the subscription's allowance in the status bar.
+/// No cards, no hero: system text styles and unstyled system controls only.
 struct MacHomePage: View {
     var tunnel: TunnelController
     @ObservedObject var state: MacAppState
-
-    /// The overview keeps the state cards; throughput, latency, connections, traffic and rule hits live on the activity
-    /// page (live-data.md L14), so the two pages do not repeat each other.
-    private static let overviewLayout: DashboardLayout = {
-        let shown: [DashboardCard] = [.groups, .network, .dns, .exitIP, .events]
-        return DashboardLayout(order: shown, hidden: Set(DashboardCard.allCases).subtracting(shown))
-    }()
+    @State private var groupSelection: Set<String> = []
+    @State private var eventSelection: Set<UUID> = []
+    @State private var groupSort = [KeyPathComparator(\MacGroupRow.name)]
+    @State private var eventSort = [KeyPathComparator(\MacEventRow.date, order: .reverse)]
+    @State private var testing = false
+    @AppStorage("mac.table.overviewGroups.columns") private var groupColumns: Data?
+    @AppStorage("mac.table.overviewEvents.columns") private var eventColumns: Data?
+    @Environment(\.brand) private var brand
 
     /// Shared with the dashboard window, so both show one sampler's numbers.
     private var dashboard: DashboardModel { state.dashboard }
 
+    private var updating: Bool {
+        tunnel.subscriptions.active.map { tunnel.updatingGroups.contains($0.id) } ?? false
+    }
+
+    private var canUpdate: Bool {
+        tunnel.subscriptions.active?.isUpdatable == true && !updating
+    }
+
     var body: some View {
-        GeometryReader { window in
-            ScrollView {
-                VStack(spacing: 12) {
-                    HStack(alignment: .top, spacing: 12) {
-                        MacHeroCard(tunnel: tunnel, state: state)
-                            .frame(maxHeight: .infinity)
-                        MacSubscriptionCard(tunnel: tunnel, state: state)
-                            .frame(width: min(320, window.size.width * 0.34))
-                            .frame(maxHeight: .infinity)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    if let message = tunnel.message {
-                        MacNotice(text: message) {
-                            tunnel.clearMessage()
-                        }
-                    }
-                    DashboardGrid(
-                        tunnel: tunnel,
-                        model: dashboard,
-                        layout: Self.overviewLayout,
-                        fixedColumns: window.size.width >= 720 ? 4 : 2,
-                        showProxies: { state.section = .proxies }
-                    )
+        VStack(spacing: 0) {
+            if let message = tunnel.message {
+                MacNotice(text: message) {
+                    tunnel.clearMessage()
                 }
-                .padding(20)
-                .frame(maxWidth: 1240)
-                .frame(maxWidth: .infinity)
+                .padding(12)
+            }
+            summary
+            Divider()
+            tables
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            statusBar
+        }
+        .toolbar {
+            ToolbarItemGroup {
+                Button {
+                    testLatency()
+                } label: {
+                    Label("测试延迟", systemImage: "speedometer")
+                }
+                .disabled(testing)
+                Button {
+                    updateSubscription()
+                } label: {
+                    Label("更新订阅", systemImage: "arrow.clockwise")
+                }
+                .disabled(!canUpdate)
+                Button {
+                    lookUpExitIP()
+                } label: {
+                    Label("查询出口 IP", systemImage: "mappin.and.ellipse")
+                }
+                .help("按当前模式和规则发出一次请求，查询网站看到的出口地址")
+                .disabled(!canLookUp)
+                Menu {
+                    MacResetColumnsButton(stored: Binding(
+                        get: { groupColumns ?? eventColumns },
+                        set: { _ in
+                            groupColumns = nil
+                            eventColumns = nil
+                        }
+                    ))
+                } label: {
+                    Label("更多", systemImage: "ellipsis.circle")
+                }
             }
         }
+        .focusedSceneValue(
+            \.macPageCommands,
+            MacPageCommands(
+                testLatency: testing ? nil : { testLatency() },
+                updateSubscription: canUpdate ? { updateSubscription() } : nil,
+                lookUpExitIP: canLookUp ? { lookUpExitIP() } : nil,
+                resetColumns: {
+                    groupColumns = nil
+                    eventColumns = nil
+                }
+            )
+        )
         .task(id: tunnel.connection) {
             #if DEBUG
             if TunnelController.isDemo, tunnel.connection == .connected {
@@ -61,6 +102,473 @@ struct MacHomePage: View {
             await dashboard.observe(tunnel)
         }
     }
+
+    private func testLatency() {
+        testing = true
+        Task {
+            await tunnel.testLatency()
+            testing = false
+        }
+    }
+
+    private var canLookUp: Bool {
+        tunnel.isConnected && dashboard.exitLookup != .loading
+    }
+
+    private func lookUpExitIP() {
+        Task {
+            await dashboard.lookUpExitAddress()
+        }
+    }
+
+    private func updateSubscription() {
+        guard let group = tunnel.subscriptions.active else {
+            return
+        }
+        Task {
+            _ = await tunnel.refreshSubscription(group.id)
+        }
+    }
+
+    // MARK: Summary
+
+    /// Two rows of four columns, the same four on each: what is connected, then what the network and the exit look
+    /// like. Labels are `.secondary` footnotes over `.body` values, so the baselines of a row line up (G8).
+    private var summary: some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 12) {
+            GridRow {
+                column("状态", index: 0) { statusValue }
+                column("节点", index: 1) { nodeValue }
+                column("模式", index: 2) { modeValue }
+                column("吞吐", index: 3) { throughputValue }
+            }
+            GridRow {
+                column("网络", index: 0) { Text(DashboardModel.name(of: dashboard.network.interface)) }
+                column("DNS", index: 1) { dnsValue }
+                column("出口 IP", index: 2) { exitValue }
+                column("连接", index: 3) { connectionsValue }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+    }
+
+    private func column<Value: View>(
+        _ title: LocalizedStringKey,
+        index: Int,
+        @ViewBuilder value: () -> Value
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            value()
+                .font(.body)
+                .lineLimit(1)
+        }
+        .padding(.leading, index == 0 ? 0 : 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .leading) {
+            if index > 0 {
+                Rectangle()
+                    .fill(.separator)
+                    .frame(width: 1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var statusValue: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(tunnel.phase.dotColor)
+                .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
+            Text(tunnel.phase.title)
+            if tunnel.phase == .on, let since = tunnel.connectedSince {
+                TimelineView(.periodic(from: since, by: 1)) { context in
+                    Text(ConnectElapsed.text(from: since, to: LiveClock.at(context.date)))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    /// A pop-up button over the active subscription's nodes; with rules, the policy groups choose and the node is
+    /// shown as text.
+    @ViewBuilder
+    private var nodeValue: some View {
+        if let group = tunnel.subscriptions.active, !group.library.routesByRules, !group.library.nodes.isEmpty {
+            Picker("节点", selection: Binding(
+                get: { group.library.selectedID ?? "" },
+                set: { id in
+                    Task {
+                        await tunnel.selectNode(id, inGroup: group.id)
+                    }
+                }
+            )) {
+                ForEach(group.library.nodes, id: \.id) { node in
+                    Text(verbatim: node.displayName).tag(node.id)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+        } else if let name = tunnel.nodeName {
+            Text(verbatim: name)
+        } else {
+            placeholder
+        }
+    }
+
+    @ViewBuilder
+    private var modeValue: some View {
+        if tunnel.runsDirectProfile {
+            Text("直连")
+        } else {
+            Picker("代理模式", selection: Binding(
+                get: { tunnel.mode },
+                set: { mode in
+                    Task {
+                        await tunnel.setMode(mode)
+                    }
+                }
+            )) {
+                if tunnel.library?.routing != nil {
+                    Text("规则").tag(ProxyMode.rule)
+                }
+                Text("全局").tag(ProxyMode.global)
+                Text("直连").tag(ProxyMode.direct)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .disabled(tunnel.phase == .unconfigured)
+        }
+    }
+
+    @ViewBuilder
+    private var throughputValue: some View {
+        if tunnel.isConnected, let traffic = dashboard.traffic {
+            HStack(spacing: 12) {
+                Label {
+                    Text(verbatim: TrafficFormat.rate(traffic.uploadRate))
+                } icon: {
+                    Image(systemName: "arrow.up")
+                }
+                Label {
+                    Text(verbatim: TrafficFormat.rate(traffic.downloadRate))
+                } icon: {
+                    Image(systemName: "arrow.down")
+                }
+            }
+            .monospacedDigit()
+        } else {
+            placeholder
+        }
+    }
+
+    @ViewBuilder
+    private var dnsValue: some View {
+        let dns = tunnel.dns
+        if let server = dns.servers.first(where: { $0.name == dns.effectiveDefault }) {
+            Text(verbatim: server.name)
+        } else {
+            Text("系统 DNS")
+        }
+    }
+
+    @ViewBuilder
+    private var exitValue: some View {
+        switch dashboard.exitLookup {
+        case .idle:
+            placeholder
+        case .loading:
+            Text("查询中…")
+                .foregroundStyle(.secondary)
+        case let .done(address):
+            HStack(spacing: 8) {
+                Text(verbatim: address.ip)
+                    .font(.body.monospaced())
+                    .textSelection(.enabled)
+                if let region = address.region {
+                    Text(Locale.current.localizedString(forRegionCode: region) ?? region)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        case .failed:
+            Text("查询失败")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var connectionsValue: some View {
+        if tunnel.isConnected, let traffic = dashboard.traffic {
+            Text(verbatim: "\(traffic.active)")
+                .monospacedDigit()
+        } else {
+            placeholder
+        }
+    }
+
+    /// An absent value (density N13).
+    private var placeholder: some View {
+        Text(verbatim: "—")
+            .foregroundStyle(.tertiary)
+    }
+
+    // MARK: Tables
+
+    /// The policy groups take the height of their rows (capped so the events keep a few rows), the events the rest.
+    private var tables: some View {
+        GeometryReader { window in
+            let groups = groupRows.count
+            // The pane header, the table's header row and one row per group (the system's medium row, X11).
+            let wanted = Self.paneHeader + Self.rowHeight * CGFloat(max(groups, 2) + 1)
+            let reserved = Self.paneHeader + Self.rowHeight * (Self.minimumEventRows + 1)
+            let height = min(wanted, max(Self.paneHeader + Self.rowHeight * 3, window.size.height - reserved))
+            VStack(spacing: 0) {
+                groupsPane
+                    .frame(height: height)
+                Divider()
+                eventsPane
+            }
+        }
+    }
+
+    private static let rowHeight: CGFloat = 28
+    private static let paneHeader: CGFloat = 36
+    private static let minimumEventRows: CGFloat = 6
+
+    private func header(_ title: LocalizedStringKey, count: Int) -> some View {
+        HStack(spacing: 4) {
+            Text(title)
+                .font(.headline)
+            Text(verbatim: "\(count)")
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var groupRows: [MacGroupRow] {
+        dashboard.groups.map { group in
+            MacGroupRow(
+                id: group.id,
+                current: group.now ?? "",
+                latency: group.members.first { $0.name == group.now }?.latencyMs
+            )
+        }
+        .sorted(using: groupSort)
+    }
+
+    private var groupsPane: some View {
+        let rows = groupRows
+        return VStack(spacing: 0) {
+            header("策略组", count: rows.count)
+            Table(rows, selection: $groupSelection, sortOrder: $groupSort, columnCustomization: macColumnCustomization($groupColumns)) {
+                TableColumn("组", value: \MacGroupRow.name) { (row: MacGroupRow) in
+                    Text(verbatim: row.name)
+                        .lineLimit(1)
+                }
+                .width(min: 90, ideal: 150, max: 240)
+                .customizationID("name")
+                .disabledCustomizationBehavior(.visibility)
+                TableColumn("当前节点", value: \MacGroupRow.current) { (row: MacGroupRow) in
+                    if row.current.isEmpty {
+                        Text(verbatim: "—")
+                            .foregroundStyle(.tertiary)
+                    } else {
+                        Text(verbatim: row.current)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .width(min: 100, ideal: 160, max: 300)
+                .customizationID("current")
+                TableColumn("延迟 ms", value: \MacGroupRow.delay) { (row: MacGroupRow) in
+                    Group {
+                        if let latency = row.latency {
+                            Text(verbatim: "\(latency)")
+                        } else {
+                            Text(verbatim: "—")
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                // The last column takes what is left, so no empty header cell follows it.
+                .width(min: 70, ideal: 84)
+                .customizationID("delay")
+            }
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .contextMenu(forSelectionType: String.self) { ids in
+                if ids.isEmpty {
+                    MacResetColumnsButton(stored: $groupColumns)
+                } else {
+                    Button("在“代理”中查看") {
+                        showGroups()
+                    }
+                }
+            } primaryAction: { _ in
+                showGroups()
+            }
+            .overlay {
+                if rows.isEmpty {
+                    Text(tunnel.isConnected ? "当前节点没有策略组" : "连接后显示各策略组当前选择")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityLabel("策略组")
+        }
+    }
+
+    private func showGroups() {
+        // Debug mode keeps subscriptions and nodes under Exit.
+        if tunnel.appMode == .debug {
+            state.section = .exit
+        } else {
+            state.proxiesItem = .policyGroups
+            state.section = .proxies
+        }
+    }
+
+    private var eventRows: [MacEventRow] {
+        dashboard.events.events
+            .map { MacEventRow(id: $0.id, date: $0.date, text: $0.text) }
+            .sorted(using: eventSort)
+    }
+
+    private var eventsPane: some View {
+        let rows = eventRows
+        return VStack(spacing: 0) {
+            header("最近事件", count: rows.count)
+            Table(rows, selection: $eventSelection, sortOrder: $eventSort, columnCustomization: macColumnCustomization($eventColumns)) {
+                TableColumn("时间", value: \MacEventRow.date) { (row: MacEventRow) in
+                    Text(row.date, format: LiveText.clock)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                .width(min: 70, ideal: 84, max: 110)
+                .customizationID("time")
+                TableColumn("事件", value: \MacEventRow.text) { (row: MacEventRow) in
+                    Text(verbatim: row.text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                // The last column takes what is left, so no empty header cell follows it.
+                .width(min: 120, ideal: 240)
+                .customizationID("event")
+                .disabledCustomizationBehavior(.visibility)
+            }
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .contextMenu(forSelectionType: UUID.self) { ids in
+                if ids.isEmpty {
+                    MacResetColumnsButton(stored: $eventColumns)
+                } else {
+                    Button("拷贝") {
+                        copy(ids)
+                    }
+                }
+            }
+            .overlay {
+                if rows.isEmpty {
+                    Text("暂无事件")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityLabel("最近事件")
+        }
+    }
+
+    private func copy(_ ids: Set<UUID>) {
+        let text = eventRows
+            .filter { ids.contains($0.id) }
+            .map { "\($0.date.formatted(LiveText.clock)) \($0.text)" }
+            .joined(separator: "\n")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    // MARK: Status bar
+
+    /// The subscription in use (X8): its name, the used share of its allowance and the expiry. Update sits in the
+    /// toolbar, not here.
+    private var statusBar: some View {
+        MacStatusBar {
+            if let group = tunnel.subscriptions.active {
+                Text(verbatim: group.name)
+                    .lineLimit(1)
+                allowance(group)
+                Text(verbatim: "·")
+                if let expire = group.userInfo?.expire {
+                    Text("到期")
+                    Text(expire, format: .dateTime.year().month().day())
+                        .foregroundStyle(expire < LiveClock.now ? brand.danger : Color.secondary)
+                    if expire < LiveClock.now {
+                        Text("已过期")
+                    }
+                } else {
+                    Text("长期有效")
+                }
+                Text(verbatim: "·")
+                Text("\(group.library.nodes.count) 个节点")
+            } else {
+                Text("暂无订阅。导入后节点显示在“代理”页。")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func allowance(_ group: SubscriptionGroup) -> some View {
+        let info = group.userInfo
+        if let used = info?.used {
+            if let total = info?.total, total > 0 {
+                Text(verbatim: "\(Self.bytes(used)) / \(Self.bytes(total))")
+                    .monospacedDigit()
+                ProgressView(value: min(1, max(0, Double(used) / Double(total))))
+                    .progressViewStyle(.linear)
+                    .controlSize(.small)
+                    .frame(width: 120)
+                    .accessibilityLabel("已用流量")
+            } else {
+                Text("已用 \(Self.bytes(used))")
+                    .monospacedDigit()
+            }
+        } else {
+            Text("订阅没有提供流量信息")
+        }
+    }
+
+    private static func bytes(_ value: Int64) -> String {
+        TrafficFormat.bytes(UInt64(max(0, value)))
+    }
+}
+
+/// A policy group as a table row.
+private struct MacGroupRow: Identifiable {
+    let id: String
+    let current: String
+    let latency: UInt32?
+
+    var name: String { id }
+    /// The delay column's sort key: groups without a reading after the measured ones.
+    var delay: Int { latency.map(Int.init) ?? Int.max }
+}
+
+/// An overview event as a table row.
+private struct MacEventRow: Identifiable {
+    let id: UUID
+    let date: Date
+    let text: String
 }
 
 /// The dashboard on its own: every live card in a window that can stay open beside other apps while the main
@@ -111,279 +619,6 @@ struct MacDashboardWindow: View {
         .task {
             await state.dashboard.observe(tunnel)
         }
-    }
-}
-
-/// The connection on the slate hero: the route-line mark, the state with the elapsed time, the switch, and under
-/// them the current node and the proxy mode.
-private struct MacHeroCard: View {
-    var tunnel: TunnelController
-    @ObservedObject var state: MacAppState
-    @Environment(\.brand) private var brand
-
-    private var phase: ConnectPhase { tunnel.phase }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 16) {
-                Button(action: tap) {
-                    RouteLineMark(phase: phase, size: 44)
-                        .frame(width: 68, height: 68)
-                        .background(Brand.lineFill, in: Circle())
-                        .overlay(
-                            Circle().strokeBorder(phase == .on ? Brand.sky : Brand.lineRuleStrong, lineWidth: 1.5)
-                        )
-                        .contentShape(Circle())
-                }
-                .buttonStyle(MacPressableStyle())
-                .disabled(phase == .disconnecting)
-                .accessibilityLabel(phase.accessibilityLabel)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(phase.title)
-                        .font(.title.weight(.bold))
-                        .contentTransition(.opacity)
-                    subtitle
-                        .font(.callout.monospacedDigit())
-                        .foregroundStyle(Brand.lineMuted)
-                        .lineLimit(2)
-                }
-                .animation(.easeInOut(duration: 0.22), value: phase)
-                Spacer(minLength: 8)
-                if phase == .unconfigured {
-                    Button {
-                        state.importing = true
-                    } label: {
-                        Text("导入节点")
-                            .font(.body.weight(.semibold))
-                            .padding(.horizontal, 10)
-                    }
-                    .buttonStyle(MacHeroButtonStyle(filled: true))
-                } else {
-                    MacConnectSwitch(tunnel: tunnel, controlSize: .large, identifier: "home-connect-switch")
-                }
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: 10) {
-                Button {
-                    // Debug mode keeps subscriptions and nodes under Exit.
-                    state.section = tunnel.appMode == .debug ? .exit : .proxies
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "globe")
-                        Text(tunnel.nodeName ?? String(localized: "暂无节点"))
-                            .lineLimit(1)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Brand.lineMuted)
-                    }
-                    .font(.callout.weight(.medium))
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(Brand.lineFill2, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .help("切换节点")
-                Spacer(minLength: 8)
-                // The direct profile has no rules or node to switch between.
-                if !tunnel.runsDirectProfile {
-                    Picker("代理模式", selection: Binding(
-                        get: { tunnel.mode },
-                        set: { mode in
-                            Task {
-                                await tunnel.setMode(mode)
-                            }
-                        }
-                    )) {
-                        if tunnel.library?.routing != nil {
-                            Text("规则").tag(ProxyMode.rule)
-                        }
-                        Text("全局").tag(ProxyMode.global)
-                        Text("直连").tag(ProxyMode.direct)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(maxWidth: 240)
-                    .disabled(phase == .unconfigured)
-                    // The hero is slate in both themes, so its controls always use the dark appearance.
-                    .environment(\.colorScheme, .dark)
-                }
-            }
-        }
-        .foregroundStyle(Brand.line)
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(brand.heroGradient, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
-                .strokeBorder(Brand.lineEdge, lineWidth: 1)
-        )
-    }
-
-    @ViewBuilder
-    private var subtitle: some View {
-        switch phase {
-        case .on:
-            if let since = tunnel.connectedSince {
-                TimelineView(.periodic(from: since, by: 1)) { context in
-                    Text(ConnectElapsed.text(from: since, to: context.date))
-                }
-            } else {
-                Text("安全隧道已建立")
-            }
-        case .off:
-            if let hint = tunnel.offHint {
-                Text(hint)
-            } else {
-                Text("打开开关连接，或按 ⇧⌘C")
-            }
-        case .unconfigured:
-            Text("导入第一个节点后即可连接")
-        case .connecting:
-            Text("正在建立安全隧道")
-        case .reasserting:
-            Text("网络已切换，马上恢复")
-        case .disconnecting:
-            Text(" ")
-        }
-    }
-
-    private func tap() {
-        if phase == .unconfigured {
-            state.importing = true
-        } else {
-            tunnel.toggle()
-        }
-    }
-}
-
-/// The subscription in use: the used share of its allowance as a ring, the expiry and the last update.
-private struct MacSubscriptionCard: View {
-    var tunnel: TunnelController
-    @ObservedObject var state: MacAppState
-    @Environment(\.brand) private var brand
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
-                Text(tunnel.subscriptions.active?.name ?? String(localized: "订阅"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(brand.text2)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if let group = tunnel.subscriptions.active, group.isUpdatable {
-                    if tunnel.updatingGroups.contains(group.id) {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Button("更新") {
-                            Task {
-                                _ = await tunnel.refreshSubscription(group.id)
-                            }
-                        }
-                        .buttonStyle(.link)
-                        .font(.footnote.weight(.semibold))
-                    }
-                }
-            }
-            if let group = tunnel.subscriptions.active {
-                allowance(group)
-                Spacer(minLength: 0)
-                VStack(spacing: 0) {
-                    fact("到期") {
-                        if let expire = group.userInfo?.expire {
-                            Text(expire, format: .dateTime.year().month().day())
-                                .foregroundStyle(expire < Date() ? brand.danger : brand.text)
-                        } else {
-                            Text("长期有效")
-                        }
-                    }
-                    Divider()
-                    fact("上次更新") {
-                        Text(verbatim: RelativeDateTimeFormatter().localizedString(for: group.library.updatedAt, relativeTo: LiveClock.now))
-                    }
-                }
-            } else {
-                Text("暂无订阅。导入后节点显示在“代理”页。")
-                    .font(.callout)
-                    .foregroundStyle(brand.text2)
-                Spacer(minLength: 0)
-                Button("导入节点") {
-                    state.importing = true
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
-    }
-
-    private func allowance(_ group: SubscriptionGroup) -> some View {
-        let info = group.userInfo
-        let fraction = info?.usedFraction
-        return HStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .stroke(brand.border, lineWidth: 7)
-                if let fraction {
-                    Circle()
-                        .trim(from: 0, to: max(0.01, min(1, fraction)))
-                        .stroke(fraction > 0.9 ? brand.danger : brand.primary, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                }
-                Text(fraction.map { "\(Int(($0 * 100).rounded()))%" } ?? "–")
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(brand.text)
-            }
-            .frame(width: 56, height: 56)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                if let used = info?.used {
-                    if let total = info?.total, total > 0 {
-                        Text(verbatim: "\(Self.bytes(used)) / \(Self.bytes(total))")
-                            .font(.title3.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(brand.text)
-                    } else {
-                        Text("已用 \(Self.bytes(used))")
-                            .font(.title3.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(brand.text)
-                    }
-                } else {
-                    Text("\(group.library.nodes.count) 个节点")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(brand.text)
-                }
-                Group {
-                    if info?.used != nil {
-                        Text("\(group.library.nodes.count) 个节点")
-                    } else {
-                        Text("订阅没有提供流量信息")
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(brand.text2)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-        }
-    }
-
-    private func fact<Value: View>(_ title: LocalizedStringKey, @ViewBuilder value: () -> Value) -> some View {
-        HStack {
-            Text(title)
-                .foregroundStyle(brand.text2)
-            Spacer(minLength: 8)
-            value()
-                .foregroundStyle(brand.text)
-                .lineLimit(1)
-        }
-        .font(.callout)
-        .frame(minHeight: 30)
-    }
-
-    private static func bytes(_ value: Int64) -> String {
-        TrafficFormat.bytes(UInt64(max(0, value)))
     }
 }
 
@@ -877,15 +1112,6 @@ struct MacNotice: View {
         .padding(14)
         .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(brand.warning))
-    }
-}
-
-/// Shrinks slightly while pressed.
-private struct MacPressableStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
     }
 }
 

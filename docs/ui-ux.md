@@ -150,12 +150,12 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 
 | 侧栏项 | 子项 | 内容区 |
 |---|---|---|
-| 概览 | | 概览 |
+| 概览 | | 概览：顶部一行键值列（状态与时长、节点弹出按钮、模式分段控件、吞吐；网络、DNS、出口 IP、连接数），下面上下两张表（策略组按行数定高，最近事件占剩余高度，列宽按表记忆），没有卡片和渐变（X7）；工具栏是测试延迟、更新订阅、查询出口 IP 和更多菜单（恢复默认列）；底栏是订阅名、已用 / 总量进度条和到期日 |
 | 代理 | 每个订阅一行；策略组 | 订阅：节点表；策略组：策略组表（当前节点是纯文本，在检查器的候选列表里打勾切换） |
 | 组网 | 概览、成员、子网、路径、本机 | 见 `mesh-ui.md` |
 | 规则 | 我的规则、规则集、DNS | 我的规则：我的规则和订阅规则按匹配顺序排成一张表（类型、内容、策略、来源），规则文本在工具栏“编辑规则文本…”打开的 sheet 里编辑；规则集：规则集表（名称、来源、条目、更新于），检查器显示所选规则集的状态，工具栏“立即更新规则集”和“规则测试…”（sheet 内含规则命中），“更多”菜单里是 GeoIP 数据与设备名；DNS：分组表单，服务器、规则和 Hosts 各是一张带 +/− 的列表 |
 | 观察 | 活动、请求 | 见上 |
-| 扩展 | | 扩展 |
+| 扩展 | 插件、映射、HTTPS 解密 | 插件：`Table`（名称、来源、主机、脚本、启用开关），右侧检查器显示内容、解密主机和各脚本的允许 / 撤销；映射：`Table`（匹配、类型、目标、启用开关），检查器里就地编辑后点“应用”，新建用 sheet；HTTPS 解密：撑满宽度的分组表单（总开关、根证书、解密域名、手机抓包），解密域名的列表在 sheet 里打开，主窗口不推页。工具栏是“导入插件…”或“添加映射…”、更多菜单（恢复默认列）、检查器开关；右键菜单和 `Delete` 键删除前按名称确认（D2、D7），删除后页面顶部给出“已删除“名称””和“撤销”（D8、D4）；各表的列宽、顺序、显示按表记忆（N17） |
 
 调试模式的侧栏是“请求 · 改写 · 出口”，代理和规则的子项在“出口”下面展开（`docs/debug-mode.md`）。`⌘1` … `⌘9` 仍对应一级项；命令面板列出每个订阅和每个规则子页。
 
@@ -163,9 +163,9 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 - 内容区不设最大宽度；只有空状态文字块可以封顶（≤ 520，行尾 `// empty-state`）。主窗口默认 1240 × 800，最小 900 × 560，内容区窄于 740 时检查器先收起。
 - 表格行的右键菜单、`Delete` 键与工具栏、检查器一致；删除按 actions.md D2、D7 先确认并写出数量和名称。主窗口不推页：没有 `NavigationLink` 和 `navigationDestination`（U15），`.swipeActions` 只在 iOS（U16）。
 - 底部状态栏 28 pt、`.footnote`：已选 N 项，订阅的已用 / 总量和到期日。
-- 演示数据：截图 `proxies-light`、`proxies-dark`（第一个订阅，选中一个节点，检查器打开）、`policy-groups-light`、`rules-mine-light`、`rules-sets-light`、`rules-dns-light` 由 `-AnixOpsSubpage groups|mine|sets|dns` 打开，此时演示订阅带规则和策略组。
+- 演示数据：截图 `extensions-plugin-light`（`-AnixOpsSubpage plugin`，演示插件，第一个被选中，检查器打开）、`extensions-mappings-light`、`extensions-decryption-light`；截图 `proxies-light`、`proxies-dark`（第一个订阅，选中一个节点，检查器打开）、`policy-groups-light`、`rules-mine-light`、`rules-sets-light`、`rules-dns-light` 由 `-AnixOpsSubpage groups|mine|sets|dns` 打开，此时演示订阅带规则和策略组。
 
-macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；侧栏里没有设置。macOS 的概览页只留策略组、网络、DNS、出口地址和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
+macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；侧栏里没有设置。macOS 的概览页只留状态、节点、模式、网络、DNS、出口地址、策略组和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
 
 ### 无障碍标识
 
@@ -206,8 +206,8 @@ anixops-design 的颜色规则 6 和 layout.md「Elevation」：深色页面是�
 
 | 档位 | 页面 |
 |---|---|
-| 宽松：读和做决定的页面 | 概览、仪表盘、设置、扩展（改写）、出口、导入、首次启动、订阅详情、组网的路径和本机 |
-| 紧凑：扫读和比较的页面 | 代理（节点表）、规则、活动（请求、连接、日志）、请求详情里的头和正文、组网的成员和子网 |
+| 宽松：读和做决定的页面 | 概览（iOS、Android、Windows、Linux）、仪表盘、设置、扩展（iOS、Android、Windows、Linux 的改写）、出口、导入、首次启动、订阅详情、组网的路径和本机 |
+| 紧凑：扫读和比较的页面 | macOS 的概览（键值列加两张表）和扩展（插件表、映射表）、代理（节点表）、规则、活动（请求、连接、日志）、请求详情里的头和正文、组网的成员和子网 |
 
 手机上紧凑档的行仍然不低于 44 pt，多出来的信息放在第二行（N5）。
 
@@ -234,6 +234,9 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 | 测试延迟（代理页） | `⇧⌘T` | `Ctrl+Shift+T` |
 | 更新订阅（代理页，即“刷新本页”） | `⌘R` | `Ctrl+R` |
 | 编辑规则文本…（我的规则页） | `⌘E` | `Ctrl+E` |
+| 查询出口 IP（概览） | `⇧⌘E` | 无 |
+| 导入插件…（扩展 › 插件） | `⇧⌘I` | 无 |
+| 添加映射…（扩展 › 映射） | `⇧⌘N` | 无 |
 | 请求：暂停或继续刷新 | `⇧⌘P` | `Ctrl+Shift+P` |
 | 请求：显示或隐藏详情 | `⌥⌘I` | `Ctrl+Shift+I` |
 | 请求：显示或隐藏来源（macOS） | `⌥⌘L` | 无 |
@@ -267,7 +270,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 |---|---|
 | Windows、Linux | `screenshots/render.cjs` 每张截图都检查侧栏底部有且只有一个连接开关；`labels.test.ts` 检查失败原因和侧栏说明 |
 | Android | `apps/android-native/app/src/test/java/io/anixops/net/ui/EntryTest.kt`：每个模式的每个页面检查连接开关和失败提示，没节点时首页给出导入按钮 |
-| macOS | `apps/ios/UITests/NetworkCoreMac/MacEntryInvariantTests.swift`（XCUITest，CI 用演示数据运行）：两个模式的每一页检查侧栏底部有且只有一个连接开关（概览上的大开关另有标识 `home-connect-switch`），注入的失败提示在每一页都能看到（页面含代理 › 策略组和规则的三个子页）；`testSidebarListsTheObjects` 检查侧栏有订阅、策略组、我的规则、规则集、DNS 各一行 |
+| macOS | `apps/ios/UITests/NetworkCoreMac/MacEntryInvariantTests.swift`（XCUITest，CI 用演示数据运行）：两个模式的每一页检查侧栏底部有且只有一个连接开关（概览没有第二个开关），注入的失败提示在每一页都能看到（页面含代理 › 策略组和规则的三个子页）；`testSidebarListsTheObjects` 检查侧栏有订阅、策略组、我的规则、规则集、DNS 各一行 |
 | iOS | `apps/ios/UITests/NetworkCoreApp/EntryInvariantTests.swift`（XCUITest，CI 的 iOS 模拟器上用演示数据运行）：每个模式的每个标签检查连接开关（`connect-switch`）和失败提示（`app-notice`） |
 
 ## 自动检查

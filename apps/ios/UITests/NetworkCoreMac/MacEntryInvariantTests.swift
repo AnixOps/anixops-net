@@ -3,7 +3,7 @@ import XCTest
 /// The entries every page of the Mac app must keep, whatever the navigation becomes (docs/ui-ux.md, 入口不变量):
 ///
 /// 1. The connection switch at the bottom of the sidebar, on every page of both modes. Exactly one there; the
-///    overview's larger switch has its own identifier (`home-connect-switch`).
+///    overview has no second switch.
 /// 2. A failure shows on the page the user is on: the overview's notice, or the notice above any other page.
 ///
 /// Settings is its own window with no sidebar (`MacSettingsView`), so it is not one of the pages here.
@@ -15,7 +15,8 @@ final class MacEntryInvariantTests: XCTestCase {
     /// A page is a section, or a section and the child of its sidebar folder (`-AnixOpsSubpage`): 代理 › 策略组 and the
     /// three pages of 规则 (macos-structure.md X1).
     private static let proxyPages = [
-        "home", "proxies", "proxies:groups", "rules:mine", "rules:sets", "rules:dns", "extensions", "activity", "requests",
+        "home", "proxies", "proxies:groups", "rules:mine", "rules:sets", "rules:dns", "extensions:plugin", "extensions:mappings",
+        "extensions:decryption", "activity", "requests",
     ]
     private static let debugPages = ["activity", "extensions", "exit"]
     private static let notice = "UI test notice"
@@ -56,6 +57,13 @@ final class MacEntryInvariantTests: XCTestCase {
             assertOne(identifier, in: rules, on: "proxy rules")
         }
         rules.terminate()
+        let extensions = try launch(mode: "proxy", page: "extensions:plugin")
+        for identifier in [
+            "sidebar-extensions", "sidebar-extensions-plugins", "sidebar-extensions-mappings", "sidebar-extensions-decryption",
+        ] {
+            assertOne(identifier, in: extensions, on: "proxy extensions")
+        }
+        extensions.terminate()
     }
 
     /// The always-shown columns of the requests list (live-data.md L17): with the inspector open the policy and the

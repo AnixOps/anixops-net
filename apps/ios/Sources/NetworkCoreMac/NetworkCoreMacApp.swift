@@ -116,6 +116,10 @@ final class MacAppState: ObservableObject {
     @Published var proxiesItem: MacProxiesItem?
     /// The child of 规则 the sidebar chose; 我的规则 is the one 规则 itself opens.
     @Published var rulesItem = MacRulesItem.mine
+    /// The child of 扩展 the sidebar chose; 插件 is the one 扩展 itself opens.
+    @Published var extensionsItem = MacExtensionsItem.plugins
+    /// The plugin list, shared by the 插件 and HTTPS 解密 pages (the master switch governs the plugins).
+    let plugins = PluginsModel()
     @Published var importing = false
     /// The command palette (⌘K) lies over the main window; the shortcut list (⌘/) is a sheet of it.
     @Published var showsPalette = false
@@ -214,6 +218,12 @@ final class MacAppState: ObservableObject {
             rulesItem = .sets
         case "dns":
             rulesItem = .dns
+        case "plugin":
+            extensionsItem = .plugins
+        case "mappings":
+            extensionsItem = .mappings
+        case "decryption":
+            extensionsItem = .decryption
         default:
             break
         }
@@ -396,6 +406,54 @@ enum MacRulesItem: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
+/// A child of 扩展 in the sidebar (macos-structure.md X1): the plugin list, the mappings and the HTTPS decryption
+/// settings.
+enum MacExtensionsItem: String, CaseIterable, Identifiable, Hashable {
+    case plugins
+    case mappings
+    case decryption
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .plugins:
+            return "插件"
+        case .mappings:
+            return "映射"
+        case .decryption:
+            return "HTTPS 解密"
+        }
+    }
+
+    /// The same words as `title`, as text.
+    var name: String {
+        switch self {
+        case .plugins:
+            return String(localized: "插件")
+        case .mappings:
+            return String(localized: "映射")
+        case .decryption:
+            return String(localized: "HTTPS 解密")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .plugins:
+            return "puzzlepiece"
+        case .mappings:
+            return "arrow.triangle.swap"
+        case .decryption:
+            return "lock.shield"
+        }
+    }
+
+    var sidebarIdentifier: String {
+        "sidebar-extensions-\(rawValue)"
+    }
+}
+
 /// Glyph tile colors for the macOS client. They are the
 /// generated `Brand.tile*` tokens: light chart colours, so the white glyph stays at least 3:1 in both themes.
 enum MacTileColor {
@@ -490,6 +548,21 @@ struct MacCommands: Commands {
             }
             .keyboardShortcut(AppShortcut.editRules.keyboardShortcut)
             .disabled(page?.editRules == nil)
+            Button("查询出口 IP") {
+                page?.lookUpExitIP?()
+            }
+            .keyboardShortcut(AppShortcut.lookUpExitIP.keyboardShortcut)
+            .disabled(page?.lookUpExitIP == nil)
+            Button("导入插件…") {
+                page?.importPlugin?()
+            }
+            .keyboardShortcut(AppShortcut.importPlugin.keyboardShortcut)
+            .disabled(page?.importPlugin == nil)
+            Button("添加映射…") {
+                page?.addMapping?()
+            }
+            .keyboardShortcut(AppShortcut.addMapping.keyboardShortcut)
+            .disabled(page?.addMapping == nil)
             Button("恢复默认列") {
                 page?.resetColumns?()
             }
