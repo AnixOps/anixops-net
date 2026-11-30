@@ -57,6 +57,28 @@ fn group(title: Option<&str>) -> adw::PreferencesGroup {
     group
 }
 
+/// Takes the focus off the first field of a form and gives it to the form's cancel button, so that a field that is
+/// not being edited is drawn as it is when it is empty (its title in the middle of the row, not above the text).
+/// For the screenshots; a form that a person opens has the focus in its first field.
+pub fn rest_focus(dialog: &adw::Dialog) {
+    fn cancel(widget: &gtk::Widget) -> Option<gtk::Widget> {
+        if widget.is::<gtk::Button>() && widget.widget_name().ends_with("-cancel") {
+            return Some(widget.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(current) = child {
+            if let Some(found) = cancel(&current) {
+                return Some(found);
+            }
+            child = current.next_sibling();
+        }
+        None
+    }
+    if let Some(button) = cancel(dialog.upcast_ref()) {
+        dialog.set_focus(Some(&button));
+    }
+}
+
 /// The dialog with its footer: where the form's mistakes and refusals are said, the cancel button and the one
 /// button that sends (E1).
 #[derive(Clone)]
@@ -657,7 +679,7 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
         &words.get("mesh.network.add"),
         Some(&words.get("mesh.join")),
         &words.get("action.cancel"),
-        640,
+        740,
         Some(dirty),
     );
     frame.fill(&[&identity, &peers_group, &address_group, &security]);

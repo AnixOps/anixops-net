@@ -41,7 +41,10 @@ MESH_DETAIL_HEIGHT=1280
 # the roles (2 switch rows), the advertised subnets (2 or 3 rows) and how it runs (4 rows), each with its heading and
 # 24px between them: about 1300px with the margin. The pictures of the requested region are the same page.
 MESH_OWN_HEIGHT=1500
-export MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT
+# 添加网络 is 740px high with its header and its footer, taller than the usual window leaves it room for (its content
+# would scroll under the footer, and what is under the footer is not on the picture).
+MESH_ADD_HEIGHT=900
+export MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
 pages=(overview proxies rules extensions activity settings)
 languages=(zh zh-Hant en)
 themes=(light dark)
@@ -96,7 +99,7 @@ if [[ -n "${daemon}" ]]; then
     shoot "${out}/mesh-own-rejected-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant rejected --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-own-pending-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant pending --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-settings-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog settings --socket "${core}/run/core.sock"
-    shoot "${out}/mesh-add-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog add --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-add-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog add --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-path-edit-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant paths --mesh-view paths --mesh-dialog path-edit --socket "${core}/run/core.sock"
     shoot "${out}/mesh-remove-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog remove --socket "${core}/run/core.sock"
   done
@@ -166,6 +169,7 @@ asked = {
     "mesh-subnets-": (1080, int(os.environ["MESH_SUBNETS_HEIGHT"])),
     "mesh-paths-": (1080, int(os.environ["MESH_PATHS_HEIGHT"])),
     "mesh-own-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
+    "mesh-add-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
     "mesh-detail-": (int(os.environ["MESH_DETAIL_WIDTH"]), int(os.environ["MESH_DETAIL_HEIGHT"])),
 }
 tall = {

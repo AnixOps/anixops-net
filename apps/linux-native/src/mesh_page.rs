@@ -310,6 +310,8 @@ struct Inner {
     /// A form is open; the form `--mesh-dialog` asked for, until it is open.
     dialog_open: Cell<bool>,
     dialog_wanted: Cell<Option<&'static str>>,
+    /// The form that was asked for by `--mesh-dialog` is drawn as it is, with no field in editing.
+    dialog_resting: Cell<bool>,
     /// The row over the tables: the search, and for the members the menus, the filter's tag, the count and the
     /// menu of the columns.
     bar: gtk::Box,
@@ -557,6 +559,20 @@ pub(crate) fn frame_with(
     separated: bool,
     height: i32,
 ) -> gtk::ListBoxRow {
+    frame_tailed(line, reference, also, separated, height, None)
+}
+
+/// A row like [`frame_with`] with a control at its end that is not part of the line: it is centred in the row
+/// itself, where the glyphs of the text are centred too, and so is not moved with the line when the line is
+/// shifted to centre the glyphs. The line has to leave room for it.
+pub(crate) fn frame_tailed(
+    line: &gtk::Box,
+    reference: &gtk::Label,
+    also: &[&gtk::Label],
+    separated: bool,
+    height: i32,
+    tail: Option<&gtk::Widget>,
+) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.set_valign(gtk::Align::Fill);
     content.set_vexpand(true);
@@ -571,6 +587,12 @@ pub(crate) fn frame_with(
     content.append(&centred);
     let outer = gtk::Overlay::new();
     outer.set_child(Some(&content));
+    if let Some(tail) = tail {
+        tail.set_halign(gtk::Align::End);
+        tail.set_valign(gtk::Align::Center);
+        tail.set_margin_end(ROW_MARGIN);
+        outer.add_overlay(tail);
+    }
     if separated {
         let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
         separator.set_valign(gtk::Align::Start);
@@ -743,10 +765,18 @@ impl MeshPage {
         // The menu of the network (its settings, adding one, removing this one) is at the end of the name's row.
         let more = menu_button(words.get("mesh.menu").as_str(), "mesh-more");
         more.set_visible(false);
+        // The button is centred in the row and not in the line, which is moved to centre the glyphs of the name.
+        name.set_margin_end(TOOL + 12);
         let name_line = line();
         name_line.append(&name);
-        name_line.append(&more);
-        let name_row = frame(&name_line, &name, false, TITLE_HEIGHT);
+        let name_row = frame_tailed(
+            &name_line,
+            &name,
+            &[],
+            false,
+            TITLE_HEIGHT,
+            Some(more.upcast_ref()),
+        );
         name_row.set_focusable(false);
 
         let status_dot = dot(Tone::Neutral);
@@ -1139,6 +1169,7 @@ impl MeshPage {
             custom_all: Cell::new(false),
             dialog_open: Cell::new(false),
             dialog_wanted: Cell::new(None),
+            dialog_resting: Cell::new(false),
             bar,
             search,
             group_menu,
@@ -2736,7 +2767,14 @@ impl Inner {
                 page.dialog_open.set(false);
             }
         });
+        let resting = self.dialog_resting.replace(false);
+        if resting {
+            mesh_dialogs::rest_focus(dialog.upcast_ref());
+        }
         dialog.present(Some(&self.root));
+        if resting {
+            mesh_dialogs::rest_focus(dialog.upcast_ref());
+        }
     }
 
     fn open_settings(self: &Rc<Self>) {
@@ -3186,6 +3224,7 @@ impl Inner {
             return;
         }
         self.dialog_wanted.set(None);
+        self.dialog_resting.set(true);
         let page = Rc::downgrade(self);
         glib::idle_add_local_once(move || {
             let Some(page) = page.upgrade() else {

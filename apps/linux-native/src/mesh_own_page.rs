@@ -118,7 +118,6 @@ fn fact_row(
     let value = gtk::Label::new(Some(fact.value.as_str()));
     value.set_widget_name(&format!("mesh-own-{}", fact.key));
     value.set_xalign(0.0);
-    value.set_hexpand(true);
     value.set_valign(gtk::Align::BaselineFill);
     value.set_tooltip_text(Some(fact.value.as_str()));
     if fact.mono {
@@ -135,6 +134,8 @@ fn fact_row(
     let row_line = line();
     row_line.append(&key);
     row_line.append(&value);
+    // The room that is left is after the value, so that the key and the value are one pair on the left of the row.
+    row_line.append(&filler());
     if let Some(copy) = &fact.copy {
         let button = crate::mesh_detail::copy_button(words, copy, &fact.value);
         button.set_widget_name(&format!("mesh-own-{}-copy", fact.key));
@@ -149,6 +150,13 @@ fn fact_row(
         gtk::accessible::Property::Description(fact.value.as_str()),
     ]);
     row
+}
+
+/// The room between what stands at the start of a row and what stands at its end.
+fn filler() -> gtk::Box {
+    let space = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    space.set_hexpand(true);
+    space
 }
 
 /// A button with words at the end of a row.
@@ -315,7 +323,6 @@ fn advertised_card(
         cidr.set_tooltip_text(Some(row.cidr.as_str()));
         let hint = quiet(row.hint.as_deref().unwrap_or_default());
         hint.set_visible(row.hint.is_some());
-        hint.set_hexpand(true);
         if let Some(text) = &row.hint {
             hint.set_tooltip_text(Some(text.as_str()));
         } else {
@@ -324,6 +331,9 @@ fn advertised_card(
         let item = line();
         item.append(&cidr);
         item.append(&hint);
+        if row.hint.is_some() {
+            item.append(&filler());
+        }
         if let Some(action) = row.action {
             let (label, what, kind) = match action {
                 Advertise::Start => (
