@@ -22,7 +22,6 @@ struct NetworkCoreMacApp: App {
         // One main window: a VPN client has a single connection, so a second one would only repeat it.
         Window("AnixOps Net", id: MacAppState.mainWindowID) {
             MacRootView(tunnel: tunnel, state: state)
-                .modifier(BrandAccent())
                 .environment(updater)
                 .preferredColorScheme(appearance.colorScheme)
                 // SwiftUI's Toggle is a checkbox on macOS; every instant-effect setting in the window is a switch.
@@ -69,7 +68,6 @@ struct NetworkCoreMacApp: App {
         // The live cards alone, for a corner of the screen; shares the overview's sampler (MacAppState.dashboard).
         Window("仪表盘", id: MacAppState.dashboardWindowID) {
             MacDashboardWindow(tunnel: tunnel, state: state)
-                .modifier(BrandAccent())
                 .toggleStyle(.switch)
                 .onAppear {
                     state.dashboard.startNetworkMonitor()
@@ -82,7 +80,6 @@ struct NetworkCoreMacApp: App {
         // page of the main window. It gets the main window's appearance and models.
         Settings {
             MacSettingsView(tunnel: tunnel, state: state)
-                .modifier(BrandAccent())
                 .environment(updater)
                 .preferredColorScheme(appearance.colorScheme)
                 .toggleStyle(.switch)
@@ -101,17 +98,6 @@ struct NetworkCoreMacApp: App {
                     state.startApp(tunnel, updater: updater)
                 }
         }
-    }
-}
-
-/// The brand accent, set once for the whole scene (tab bar, links, list icons, controls). The AccentColor asset is
-/// the build-time accent but SwiftUI views do not read it, so the scene root applies it here; no other view tints
-/// (`ui_lint.py` U10). It is read from the scheme the scene resolved, so it sits inside `.preferredColorScheme`.
-private struct BrandAccent: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
-
-    func body(content: Content) -> some View {
-        content.tint(scheme == .dark ? BrandPalette.dark.primary : BrandPalette.light.primary)
     }
 }
 
