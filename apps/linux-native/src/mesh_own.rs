@@ -394,7 +394,9 @@ pub fn own_shown(
             status,
             can_request: region.is_some_and(|region| region.can_request)
                 && !request.is_some_and(|request| request.state == "pending"),
-            can_withdraw: region.is_some_and(|region| region.can_withdraw),
+            // Only a request that waits is withdrawn; a refused one is answered with a new request.
+            can_withdraw: region.is_some_and(|region| region.can_withdraw)
+                && request.is_some_and(|request| request.state == "pending"),
             preselected: region
                 .and_then(|region| region.suggestion.as_ref())
                 .map(|suggestion| suggestion.region.clone())
@@ -1314,7 +1316,7 @@ mod tests {
                 status.reason,
                 Some(words(language).fmt("mesh.region.reason", &["Not now"]))
             );
-            assert!(shown.can_request);
+            assert!(shown.can_request && !shown.can_withdraw);
             // The suggestion wins over the region asked for before.
             assert_eq!(shown.preselected.as_deref(), Some("na"));
         }

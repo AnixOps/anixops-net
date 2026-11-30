@@ -100,3 +100,18 @@ button.mesh-row-button {
 .mesh-text-box textview text {
   background: none;
 }
+
+/* A switch row of a card is as high as the rows of keys and values around it (the library's own rows are higher),
+   so that a page has one row height. */
+row.mesh-switch-row {
+  min-height: 0;
+}
+
+row.mesh-switch-row > box.header {
+  min-height: 40px;
+}
+
+row.mesh-switch-row > box.header > box.title {
+  padding-top: 0;
+  padding-bottom: 0;
+}

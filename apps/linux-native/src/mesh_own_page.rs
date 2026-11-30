@@ -44,12 +44,14 @@ pub(crate) const TOOL: i32 = 28;
 pub fn build(words: &Words, own: &OwnShown, act: &Act) -> gtk::Box {
     let page = gtk::Box::new(gtk::Orientation::Vertical, 24);
     page.set_widget_name("mesh-own-parts");
+    // One column of keys for the whole page, so that the values of every card start at the same place.
+    let keys = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     if !own.identity.is_empty() {
         let title = words.get("mesh.own.identity");
         page.append(&section(
             &title,
             "mesh-own-identity",
-            &facts(words, "mesh-own-identity-card", &title, &own.identity),
+            &facts(words, "mesh-own-identity-card", &title, &own.identity, &keys),
             None,
         ));
     }
@@ -58,7 +60,7 @@ pub fn build(words: &Words, own: &OwnShown, act: &Act) -> gtk::Box {
         page.append(&section(
             &title,
             "mesh-own-region-part",
-            &region_card(words, &title, region, act),
+            &region_card(words, &title, region, act, &keys),
             None,
         ));
     }
@@ -85,7 +87,7 @@ pub fn build(words: &Words, own: &OwnShown, act: &Act) -> gtk::Box {
         page.append(&section(
             &title,
             "mesh-own-running",
-            &facts(words, "mesh-own-running-card", &title, &own.running),
+            &facts(words, "mesh-own-running-card", &title, &own.running, &keys),
             None,
         ));
     }
@@ -93,11 +95,16 @@ pub fn build(words: &Words, own: &OwnShown, act: &Act) -> gtk::Box {
 }
 
 /// A card of keys and their values, the keys in one column.
-fn facts(words: &Words, name: &str, title: &str, lines: &[OwnLine]) -> gtk::ListBox {
+fn facts(
+    words: &Words,
+    name: &str,
+    title: &str,
+    lines: &[OwnLine],
+    keys: &gtk::SizeGroup,
+) -> gtk::ListBox {
     let list = card(name, title);
-    let keys = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     for (place, fact) in lines.iter().enumerate() {
-        list.append(&fact_row(words, fact, &keys, place > 0));
+        list.append(&fact_row(words, fact, keys, place > 0));
     }
     list
 }
@@ -179,13 +186,20 @@ fn ask(button: &gtk::Button, act: &Act, what: Do) {
     button.connect_clicked(move |button| act(what.clone(), button.clone().upcast()));
 }
 
-fn region_card(words: &Words, title: &str, region: &RegionShown, act: &Act) -> gtk::ListBox {
+fn region_card(
+    words: &Words,
+    title: &str,
+    region: &RegionShown,
+    act: &Act,
+    keys: &gtk::SizeGroup,
+) -> gtk::ListBox {
     let list = card("mesh-own-region-card", title);
     // The region and why it is there; the button that asks for another one is at the end of the row.
     let key = gtk::Label::new(Some(words.get("mesh.region.current").as_str()));
     key.set_xalign(0.0);
     key.set_valign(gtk::Align::BaselineFill);
     key.add_css_class("mesh-quiet");
+    keys.add_widget(&key);
     let value = gtk::Label::new(Some(region.current.as_str()));
     value.set_widget_name("mesh-own-region");
     value.set_xalign(0.0);
@@ -202,8 +216,9 @@ fn region_card(words: &Words, title: &str, region: &RegionShown, act: &Act) -> g
         ask(&button, act, Do::RequestRegion);
         first.append(&button);
     }
-    // Without a request or a suggestion to say, the button that withdraws stands here.
-    if region.status.is_none() && region.can_withdraw {
+    // The one action of the card is always here, at the end of the region row: ask for a change, or take the
+    // request that waits back.
+    if region.can_withdraw {
         let withdraw = words.get("mesh.region.withdraw");
         let button = row_button(&withdraw, "mesh-own-region-withdraw", &region.current);
         ask(&button, act, Do::WithdrawRegion);
@@ -228,12 +243,6 @@ fn region_card(words: &Words, title: &str, region: &RegionShown, act: &Act) -> g
         sentence.set_ellipsize(gtk::pango::EllipsizeMode::End);
         sentence.set_tooltip_text(Some(status.text.as_str()));
         state.append(&sentence);
-        if region.can_withdraw {
-            let withdraw = words.get("mesh.region.withdraw");
-            let button = row_button(&withdraw, "mesh-own-region-withdraw", &status.text);
-            ask(&button, act, Do::WithdrawRegion);
-            state.append(&button);
-        }
         let row = frame_with(&state, &sentence, &[], true, ROW_HEIGHT);
         row.set_focusable(false);
         row.update_property(&[gtk::accessible::Property::Label(status.text.as_str())]);
@@ -259,6 +268,7 @@ fn region_card(words: &Words, title: &str, region: &RegionShown, act: &Act) -> g
 fn role_row(label: &str, name: &str, on: bool, act: &Act, what: fn(bool) -> Do) -> adw::SwitchRow {
     let row = adw::SwitchRow::new();
     row.set_widget_name(name);
+    row.add_css_class("mesh-switch-row");
     row.set_use_markup(false);
     row.set_title(label);
     row.set_active(on);

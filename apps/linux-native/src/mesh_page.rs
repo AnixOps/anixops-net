@@ -1245,8 +1245,8 @@ impl MeshPage {
         });
     }
 
-    /// Draws what is known now. `join_enabled` is whether the switch can be used: not in demo mode, not while
-    /// the core is joining or leaving, not without a core.
+    /// Draws what is known now. `join_enabled` is whether the switch can be used: in demo mode it can (it turns
+    /// back and the page says why), otherwise not while the core is joining or leaving, not without a core.
     pub fn show(&self, shown: &Shown, join_enabled: bool) {
         let inner = &self.inner;
         let words = Words(inner.language);
@@ -1399,19 +1399,39 @@ impl Inner {
                 Some(detail) => format!("{}\n{detail}", notice.text),
                 None => notice.text.clone(),
             };
-            let banner = adw::Banner::new(&text);
+            // A card with the warning icon, the sentence and, for the notices that have one, a button: the
+            // library's banner has no icon and no warning style.
+            let banner = gtk::Box::new(gtk::Orientation::Horizontal, 12);
             banner.set_widget_name("mesh-notice");
-            banner.set_use_markup(false);
-            banner.set_revealed(true);
+            banner.add_css_class("card");
+            let icon = gtk::Image::from_icon_name("dialog-warning-symbolic");
+            icon.set_valign(gtk::Align::Center);
+            icon.set_margin_start(12);
+            paint(&icon, Tone::Warning);
+            let sentence = gtk::Label::new(Some(text.as_str()));
+            sentence.set_xalign(0.0);
+            sentence.set_hexpand(true);
+            sentence.set_wrap(true);
+            sentence.set_selectable(true);
+            sentence.set_margin_top(10);
+            sentence.set_margin_bottom(10);
+            banner.append(&icon);
+            banner.append(&sentence);
+            banner.update_property(&[gtk::accessible::Property::Label(text.as_str())]);
             // Only the notices the docs give an action to have a button: 「网络设置」 opens the settings.
             if let Some(action) = notice.action {
-                banner.set_button_label(Some(Words(self.language).get(action.label_id()).as_str()));
+                let button = gtk::Button::with_label(Words(self.language).get(action.label_id()).as_str());
+                button.set_valign(gtk::Align::Center);
+                button.set_margin_end(12);
                 let page = Rc::downgrade(self);
-                banner.connect_button_clicked(move |_| {
+                button.connect_clicked(move |_| {
                     if let Some(page) = page.upgrade() {
                         page.open_settings();
                     }
                 });
+                banner.append(&button);
+            } else {
+                sentence.set_margin_end(12);
             }
             self.notices.append(&banner);
         }
@@ -3318,7 +3338,7 @@ fn summary_row(
     row.append(&dot(summary.state_tone));
     let state = gtk::Label::new(Some(summary.state.as_str()));
     state.set_xalign(0.0);
-    paint(&state, summary.state_tone);
+    // The dot says the state; the word is in the colour of the text.
     row.append(&state);
     let detail = [summary.via.as_deref(), summary.detail.as_deref()]
         .into_iter()
@@ -3533,14 +3553,24 @@ fn subnet_row(
         _ => row.append(&spacer(ARROW)),
     }
     row.append(&dot(subnet.state));
-    // An address is something to compare and copy: the monospace face, in the weight of every text (N11).
-    let name = gtk::Label::new(Some(subnet.display.as_str()));
+    // An address is something to compare and copy: the monospace face, in the weight of every text (N11). A subnet
+    // the panel named is written as that name, and the address follows it as secondary text.
+    let first = subnet.label.as_deref().unwrap_or(subnet.display.as_str());
+    let name = gtk::Label::new(Some(first));
     name.set_xalign(0.0);
     name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    name.add_css_class("monospace");
-    name.add_css_class("numeric");
+    if subnet.label.is_none() {
+        name.add_css_class("monospace");
+        name.add_css_class("numeric");
+    }
     name.set_tooltip_text(Some(subnet.display.as_str()));
-    let label = quiet(subnet.label.as_deref().unwrap_or_default());
+    let label = quiet(if subnet.label.is_some() {
+        subnet.display.as_str()
+    } else {
+        ""
+    });
+    label.add_css_class("monospace");
+    label.add_css_class("numeric");
     label.set_visible(subnet.label.is_some());
     let mark_text = subnet.marks.join(" · ");
     let marks = gtk::Label::new(Some(mark_text.as_str()));

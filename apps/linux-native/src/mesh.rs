@@ -1088,7 +1088,12 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
         if let Some(text) = self::mark(words, mark) {
             tags.push(Tag {
                 text,
-                tone: Tone::Warning,
+                // The bridge is what the member is, not something wrong with it.
+                tone: if mark == "external_bridge" {
+                    Tone::Neutral
+                } else {
+                    Tone::Warning
+                },
             });
         }
     }
@@ -1822,11 +1827,12 @@ fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
                     .advertiser
                     .as_deref()
                     .map(|advertiser| words.fmt("mesh.path.advertiser", &[advertiser])),
-                via: if path.via.is_empty() {
-                    UNKNOWN.to_owned()
-                } else {
-                    path.via.join(ARROW)
-                },
+                // The whole way, from this device to the target: the same path the other platforms show.
+                via: std::iter::once(words.get("mesh.self"))
+                    .chain(path.via.iter().cloned())
+                    .chain(std::iter::once(path.target_label.clone()))
+                    .collect::<Vec<_>>()
+                    .join(ARROW),
                 state: words.get(if fallen {
                     "mesh.mark.fallback"
                 } else {
@@ -2028,7 +2034,7 @@ pub fn detail_for_member(words: &Words, row: &MemberRow, status: &Status) -> Det
     for mark_id in &row.marks {
         if let Some(sentence) = mark(words, mark_id) {
             let mut fact = DetailFact::new("mark", sentence, None);
-            fact.mark = true;
+            fact.mark = mark_id != "external_bridge";
             identity.push(fact);
         }
     }
@@ -2661,8 +2667,8 @@ pub mod demo {
                 root.insert(
                     "paths".into(),
                     json!([
-                        {"id": "p-1", "target": {"subnet": "192.168.20.0/24"}, "via": ["m-3"], "state": "active"},
-                        {"id": "p-2", "target": {"peer": "m-5"}, "via": ["m-1", "m-3"], "state": "active"}
+                        {"id": "p-1", "target": {"subnet": "192.168.20.0/24"}, "via": ["m-1"], "state": "active"},
+                        {"id": "p-2", "target": {"peer": "m-3"}, "via": [], "state": "active"}
                     ]),
                 );
             }
@@ -3501,7 +3507,7 @@ mod tests {
             "mesh.column.subnet",
             "mesh.column.target",
             "mesh.column.type",
-            "mesh.column.via",
+            "column.path",
             "mesh.detail.close",
             "mesh.detail.copy_subnet",
             "mesh.detail.cross_region",
@@ -3812,7 +3818,7 @@ mod tests {
         assert_eq!(path.target, "192.168.20.0/24");
         assert!(path.mono);
         assert_eq!(path.detail.as_deref(), Some("Advertised by ams-gw"));
-        assert_eq!(path.via, "sha-host");
+        assert_eq!(path.via, "This device → sha-host → 192.168.20.0/24");
         assert_eq!(path.state, "Fallen back");
         assert_eq!(path.state_tone, Tone::Warning);
         assert_eq!(path.problem.as_deref(), Some("sha-host unreachable"));
@@ -3849,7 +3855,7 @@ mod tests {
         assert_eq!(link.loss, UNKNOWN);
         let path = &page.custom[0];
         assert!(!path.mono);
-        assert_eq!(path.via, UNKNOWN);
+        assert_eq!(path.via, "This device → ams-gw");
         assert_eq!(path.state, "Active");
         assert_eq!(path.state_tone, Tone::Good);
         assert_eq!(path.problem, None);
