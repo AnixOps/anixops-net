@@ -12,6 +12,7 @@ app="$1"
 out="$2"
 language="${3:-zh-Hans}"
 mkdir -p "${out}"
+rm -f "${out}/.complete"
 terms="$(grep -o '基准版本 [0-9.]*' "$(dirname "$0")/../../TERMS.md" | awk '{print $2}')"
 bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Info.plist")"
 
@@ -151,3 +152,7 @@ shoot exit light debug
 shoot home dark
 shoot home dark proxy "" members
 shoot requests dark debug
+
+# The last action, and only when every shot above was taken (the ERR trap and set -e stop the script before here
+# otherwise, and a cancelled job never gets here): a directory without the marker is never used as a baseline.
+"$(dirname "$0")/screenshot-complete.sh" write "${out}"
