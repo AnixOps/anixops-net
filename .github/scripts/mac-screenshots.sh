@@ -188,9 +188,33 @@ shoot() {
         pkill -x "${name}" || true
         exit 1
     fi
-    # The app writes the layout every 2 seconds: wait for a write after the page has settled, so the layout is the
-    # page that is shot.
-    sleep 3
+    # The layout and the picture have to be the same frame. The app writes no layout until the page is at rest and
+    # puts the ready file's token in every layout it writes (the page does not change after that: the sidebar and
+    # the page are at rest and held so for a second). So the picture is taken only once a layout with the current
+    # token exists: that layout is the page at rest, and the picture, taken after it, is of the same page.
+    local token
+    token="$(sed -n 's/.*"token" *: *"\([0-9A-Fa-f-]*\)".*/\1/p' "${ready}" | head -n 1)"
+    if [ -z "${token}" ]; then
+        echo "::error::the ready file of ${section} (${appearance}) has no token; cannot tie the layout to the picture" >&2
+        pkill -x "${name}" || true
+        exit 1
+    fi
+    local matched=""
+    for _ in $(seq 1 100); do
+        while IFS= read -r folder; do
+            if [ -f "${folder}/${shot}.layout.json" ] && grep -q "\"readyToken\" *: *\"${token}\"" "${folder}/${shot}.layout.json"; then
+                matched=yes
+                break
+            fi
+        done < <(layout_folders)
+        [ -n "${matched}" ] && break
+        sleep 0.2
+    done
+    if [ -z "${matched}" ]; then
+        echo "::error::no layout of ${shot} with the ready token ${token} appeared within 20 s (the app writes it every 2 s once the page is at rest); not taking the picture" >&2
+        pkill -x "${name}" || true
+        exit 1
+    fi
     local rect=""
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"

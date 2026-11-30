@@ -30,8 +30,9 @@ import SwiftUI
 /// is whole on the picture can be measured; the page content keeps its visible part. The command palette covers the
 /// page with a panel, so a palette picture lists no node of the page behind it.
 ///
-/// The file is written again every 2 seconds, so it is the page as it is now; the script waits for the next write
-/// after the page has settled and before it takes the picture (`mac-screenshots.sh`). It goes to the app's
+/// The file is written again every 2 seconds, so it is the page as it is now. In a screenshot run (`-AnixOpsReadyFile`)
+/// it is written only after the page is at rest and carries `readyToken`, the token of the ready file; the script waits
+/// for a layout with the current token and only then takes the picture (`mac-screenshots.sh`). It goes to the app's
 /// temporary folder (`NSTemporaryDirectory()`, which is inside the container of a sandboxed app).
 @MainActor
 enum UIGeometryDump {
@@ -102,6 +103,15 @@ enum UIGeometryDump {
     }
 
     private static func write(name: String, form: Bool, sheet: Bool, settings: Bool, covered: Bool) {
+        // With a ready file (the screenshot run) no layout is written before the page is at rest, and every layout
+        // carries the ready file's token: the script takes the picture once a layout with that token exists.
+        var readyToken: String?
+        if MacScreenshotReady.path != nil {
+            guard let token = MacScreenshotReady.token else {
+                return
+            }
+            readyToken = token
+        }
         guard let main = pictureWindow(settings: settings) else {
             return
         }
@@ -290,6 +300,9 @@ enum UIGeometryDump {
             "nodes": nodes,
             "probe": probe,
         ]
+        if let readyToken {
+            document["readyToken"] = readyToken
+        }
         if !groupTree.isEmpty {
             document["groupTree"] = groupTree
         }
