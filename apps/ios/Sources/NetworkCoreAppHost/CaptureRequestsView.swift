@@ -586,7 +586,8 @@ struct CaptureRequestsView: View {
 struct RequestListCommands {
     let paused: Bool
     let showsDetails: Bool
-    let togglePause: () -> Void
+    /// nil on a page that has no pause (the proxies tables share the details command).
+    let togglePause: (() -> Void)?
     /// nil where the list has no detail pane beside it (a narrow window, a phone).
     let toggleDetails: (() -> Void)?
     /// The request page of the Mac app only: its sources column and its table columns.

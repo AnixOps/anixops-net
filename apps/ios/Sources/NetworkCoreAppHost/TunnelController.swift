@@ -2090,6 +2090,13 @@ final class TunnelController {
     /// Returns whether they were saved.
     @discardableResult
     func applyDns(_ next: DnsSettings) async -> Bool {
+        #if DEBUG
+        if Self.isDemo {
+            // The demo saves nothing and has no tunnel to reconnect.
+            dns = next
+            return true
+        }
+        #endif
         do {
             try next.save(to: DnsSettings.defaultURL)
         } catch {
@@ -3513,14 +3520,25 @@ extension TunnelController {
         let delays = [38, 45, 72, 86, 164, 213]
         if let data = try? NativeNodeImporterFFI.importNodes(links.joined(separator: "\n")),
            let report = try? NativeImportReport.decoded(from: data) {
+            var demoLibrary = NodeLibrary(
+                report: report,
+                subscriptionURL: "https://example.com/subscription",
+                keeping: nil,
+                at: Self.demoClock.addingTimeInterval(-2 * 3600)
+            )
+            // The pages of 代理 › 策略组 and 规则 show a subscription that has rules (`-AnixOpsSubpage`); the other
+            // pictures keep the plain node list. The rules are not followed (`followsRules` stays off).
+            if Self.demoShowsRules, let routing = Self.demoRouting(nodeIDs: report.nodes.map(\.id)) {
+                demoLibrary.routing = routing
+                localRules = LocalRules(rules: [
+                    .init(kind: "DOMAIN-SUFFIX", value: "intranet.example.com", policy: .direct),
+                    .init(kind: "DOMAIN-KEYWORD", value: "tracker", policy: .reject),
+                    .init(kind: "IP-CIDR", value: "203.0.113.0/24", policy: .proxy, noResolve: true),
+                ])
+            }
             let group = SubscriptionGroup(
                 name: "AnixOps",
-                library: NodeLibrary(
-                    report: report,
-                    subscriptionURL: "https://example.com/subscription",
-                    keeping: nil,
-                    at: Self.demoClock.addingTimeInterval(-2 * 3600)
-                ),
+                library: demoLibrary,
                 userInfo: SubscriptionUserInfo(
                     upload: 6_400_000_000,
                     download: 61_800_000_000,
@@ -3535,8 +3553,22 @@ extension TunnelController {
                 latencies[Self.latencyKey(group: group.id, node: node.id)] = .millis(delays[index % delays.count])
             }
         }
-        // The made-up subscription has no rules, so the mode switch offers global and direct.
-        mode = .global
+        // The DNS page shows made-up servers and hosts, so its lists are not empty in the screenshot.
+        if UserDefaults.standard.string(forKey: "AnixOpsSubpage") == "dns" {
+            dns = DnsSettings(
+                servers: [
+                    DnsSettings.Server(name: "cloudflare", url: "https://1.1.1.1/dns-query", serverName: "cloudflare-dns.com"),
+                    DnsSettings.Server(name: "alidns", url: "https://223.5.5.5/dns-query", serverName: "dns.alidns.com", via: .direct),
+                    DnsSettings.Server(name: "system", url: DnsSettings.systemURL, via: .direct),
+                ],
+                defaultServers: ["cloudflare"],
+                fallbackServer: "system",
+                hosts: ["nas.lan": ["192.168.1.20"], "*.example.lan": ["192.168.1.30"]]
+            )
+        }
+        // The made-up subscription has no rules (except for the pages that show them), so the mode switch offers
+        // global and direct.
+        mode = Self.demoShowsRules ? .rule : .global
         connection = .connected
         vpnConnection = .connected
         connectedSince = Self.demoClock.addingTimeInterval(-4521)
@@ -3550,9 +3582,54 @@ extension TunnelController {
         if let text = UserDefaults.standard.string(forKey: "AnixOpsNotice"), !text.isEmpty {
             message = text
         }
+        // Made-up Map Local and Map Remote entries for the extensions page (ASCII, so the pictures do not depend on
+        // the language).
+        var demoMappings = DebugMappings()
+        demoMappings.entries = [
+            .init(
+                id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A1") ?? UUID(), name: "Mock profile",
+                kind: .local, match: .url, pattern: "https://api.example.com/v1/profile", status: 200,
+                headers: [.init(name: "Content-Type", value: "application/json")], body: Data("{\"ok\":true}".utf8)
+            ),
+            .init(
+                id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A2") ?? UUID(), name: "Staging API",
+                kind: .remote, match: .prefix, pattern: "https://api.example.com/v2/", target: "https://staging.example.com/v2/"
+            ),
+            .init(
+                id: UUID(uuidString: "00000000-0000-0000-0000-0000000000A3") ?? UUID(), name: "Old CDN", enabled: false,
+                kind: .remote, match: .regex, pattern: "^https://cdn\\.example\\.com/(.*)$", target: "https://cdn2.example.com/$1"
+            ),
+        ]
+        debugMappings = demoMappings
         // The made-up groups stand for the saved ones: the demo's changes are stored as before.
         subscriptionsRead = true
         loaded = true
+    }
+
+    /// Whether the demo's subscription has rules and policy groups: the pages that show them are opened with
+    /// `-AnixOpsSubpage groups|mine|sets|dns`.
+    static var demoShowsRules: Bool {
+        ["groups", "mine", "sets", "dns"].contains(UserDefaults.standard.string(forKey: "AnixOpsSubpage") ?? "")
+    }
+
+    /// Made-up rules and policy groups over the demo's nodes, as the importer would write them.
+    static func demoRouting(nodeIDs: [String]) -> NativeImportReport.Routing? {
+        func list(_ items: [String]) -> String {
+            "[" + items.map { "\"\($0)\"" }.joined(separator: ",") + "]"
+        }
+        let first = nodeIDs.first ?? "DIRECT"
+        let json = """
+        {"rules":["DOMAIN-SUFFIX,video.example.com,Streaming","DOMAIN-SUFFIX,github.com,Proxy",\
+        "RULE-SET,ads,REJECT","GEOIP,CN,DIRECT","FINAL,Proxy"],\
+        "groups":[\
+        {"id":"Proxy","type":"select","members":\(list(["Auto", "Streaming"] + nodeIDs + ["DIRECT"])),"default":"Auto"},\
+        {"id":"Auto","type":"url-test","members":\(list(nodeIDs)),"url":"http://www.gstatic.com/generate_204","interval_secs":300,"tolerance_ms":50},\
+        {"id":"Streaming","type":"select","members":\(list(Array(nodeIDs.prefix(3)))),"default":"\(first)"},\
+        {"id":"Failover","type":"fallback","members":\(list(Array(nodeIDs.suffix(3)))),"url":"http://www.gstatic.com/generate_204","interval_secs":600}\
+        ],\
+        "rule_sets":{"ads":{"url":"https://example.com/ads.list"}}}
+        """
+        return try? JSONDecoder().decode(NativeImportReport.Routing.self, from: Data(json.utf8))
     }
 
     /// A running engine's sanitized status (`engine-embedded` `RuntimeStatus`), so the demo's diagnostics agree with

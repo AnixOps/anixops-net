@@ -68,6 +68,8 @@ struct MacCommandPalette: View {
     @State private var entries: [Entry] = []
     @State private var selectedID: String?
     @FocusState private var focused: Bool
+    /// What the page behind the palette offers (`MacPageCommands`); its commands are listed only while it does.
+    @FocusedValue(\.macPageCommands) private var page
 
     private struct Entry {
         let item: CommandPalette.Item
@@ -251,11 +253,73 @@ struct MacCommandPalette: View {
                 ),
                 run: {
                     state.section = section
-                    if section == .mesh {
+                    switch section {
+                    case .mesh:
                         state.meshSection = .overview
+                    case .proxies:
+                        state.proxiesItem = nil
+                    case .rules:
+                        state.rulesItem = .mine
+                    case .extensions:
+                        state.extensionsItem = .plugins
+                    default:
+                        break
                     }
                 }
             ))
+            // 代理's subscriptions and policy groups, and 规则's pages, each found by its own name.
+            if section == .proxies {
+                for group in tunnel.subscriptions.groups {
+                    list.append(Entry(
+                        item: .init(
+                            id: "page.proxies.\(group.id)", kind: .page,
+                            title: "\(section.name(in: mode)) › \(group.name)", detail: pageWord
+                        ),
+                        run: {
+                            state.section = .proxies
+                            state.proxiesItem = .subscription(group.id)
+                        }
+                    ))
+                }
+                list.append(Entry(
+                    item: .init(
+                        id: "page.proxies.groups", kind: .page,
+                        title: "\(section.name(in: mode)) › \(String(localized: "策略组"))", detail: pageWord
+                    ),
+                    run: {
+                        state.section = .proxies
+                        state.proxiesItem = .policyGroups
+                    }
+                ))
+            }
+            if section == .rules {
+                for page in MacRulesItem.allCases {
+                    list.append(Entry(
+                        item: .init(
+                            id: "page.rules.\(page.rawValue)", kind: .page,
+                            title: "\(section.name(in: mode)) › \(page.name)", detail: pageWord
+                        ),
+                        run: {
+                            state.section = .rules
+                            state.rulesItem = page
+                        }
+                    ))
+                }
+            }
+            if section == .extensions {
+                for page in MacExtensionsItem.allCases {
+                    list.append(Entry(
+                        item: .init(
+                            id: "page.extensions.\(page.rawValue)", kind: .page,
+                            title: "\(section.name(in: mode)) › \(page.name)", detail: pageWord
+                        ),
+                        run: {
+                            state.section = .extensions
+                            state.extensionsItem = page
+                        }
+                    ))
+                }
+            }
             // 组网's pages after it, each found by its own name.
             if section == .mesh {
                 for page in MacMeshSection.children() where page != .overview {
@@ -327,6 +391,26 @@ struct MacCommandPalette: View {
                     }
                 }
             ))
+        }
+        let pageCommands: [(id: String, title: String, shortcut: AppShortcut?, action: (() -> Void)?)] = [
+            ("testLatency", String(localized: "测试延迟"), AppShortcut.testLatency, page?.testLatency),
+            ("updateSubscription", String(localized: "更新订阅"), AppShortcut.updateSubscription, page?.updateSubscription),
+            ("lookUpExitIP", String(localized: "查询出口 IP"), AppShortcut.lookUpExitIP, page?.lookUpExitIP),
+            ("importPlugin", String(localized: "导入插件…"), AppShortcut.importPlugin, page?.importPlugin),
+            ("addMapping", String(localized: "添加映射…"), AppShortcut.addMapping, page?.addMapping),
+            ("editRules", String(localized: "编辑规则文本…"), AppShortcut.editRules, page?.editRules),
+            ("resetColumns", String(localized: "恢复默认列"), nil, page?.resetColumns),
+        ]
+        for command in pageCommands {
+            if let action = command.action {
+                list.append(Entry(
+                    item: .init(
+                        id: "cmd.page.\(command.id)", kind: .command, title: command.title,
+                        shortcut: command.shortcut?.display
+                    ),
+                    run: action
+                ))
+            }
         }
         list.append(Entry(
             item: .init(

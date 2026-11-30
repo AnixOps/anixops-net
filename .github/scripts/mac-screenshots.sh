@@ -63,6 +63,10 @@ shoot() {
     # `appearance`, `notifications`, `privacy`, `advanced`; none means `general`). It opens beside the main window
     # (`-AnixOpsSettingsTab`) and the picture is of that window. Otherwise a fifth argument opens a page of 组网 (`overview`, `members`,
     # `subnets`, `paths`, `own`, and the sheets `region`, `network`, `path-add`), and names the picture after it.
+    # For the sections `proxies` and `rules` the fifth argument opens a child of the sidebar folder
+    # (`-AnixOpsSubpage`): `groups` for 策略组, `mine`, `sets` and `dns` for 规则. The demo then has a subscription with
+    # rules and policy groups. No fifth argument on `proxies` is the first subscription, with a node selected and the
+    # inspector open.
     local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}" variant="${6:-}"
     local file="${out}/${section}-${appearance}.png"
     if [ "${mode}" != proxy ]; then
@@ -110,7 +114,7 @@ shoot() {
     fi
     # The text caret is always drawn: a blinking one is on or off at random in the picture.
     open -n "${app}" --args -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
-        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
+        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     export ANIXOPS_WINDOW="${window}"
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -156,10 +160,19 @@ shoot home light
 rm -f "${out}/home-light.png"
 shoot home light
 shoot home dark
+# 代理: the first subscription as a table with a node selected and its inspector open; then 策略组 (the overlay slot
+# only names the picture), and the three pages of 规则.
 shoot proxies light
 shoot proxies dark
-shoot rules light
+shoot proxies light proxy policy-groups groups
+shoot rules light proxy "" mine
+shoot rules light proxy "" sets
+shoot rules light proxy "" dns
 shoot extensions light
+# 扩展 with the first plugin selected and its inspector open (`-AnixOpsSubpage plugin`); the demo has made-up plugins.
+shoot extensions light proxy "" plugin
+shoot extensions light proxy "" mappings
+shoot extensions light proxy "" decryption
 shoot activity light
 shoot requests light
 shoot settings light
