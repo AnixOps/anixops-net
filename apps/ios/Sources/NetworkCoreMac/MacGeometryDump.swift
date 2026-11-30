@@ -103,22 +103,45 @@ enum UIGeometryDump {
             let screen = top.convertToScreen(view.convert(view.bounds, to: nil))
             return CGRect(x: screen.minX - origin.minX, y: origin.maxY - screen.maxY, width: screen.width, height: screen.height)
         }
-        /// Whole on the picture, clear of the bars, and not clipped by a scroll view or another clip view.
+        /// Whole on the picture, clear of the bars, and not clipped by a scroll view's clip view. The clip views are
+        /// asked by their own frames: `NSView.visibleRect` also folds in SwiftUI's internal hosting containers,
+        /// whose bounds are not the drawn area, and came back empty for every probe.
         func whole(_ view: NSView, _ rect: CGRect) -> Bool {
             guard rect.width > 0, rect.height > 0,
                   picture.insetBy(dx: -cut, dy: -cut).contains(rect),
                   top !== main || rect.minY >= barHeight - cut else {
                 return false
             }
-            let seen = view.visibleRect
-            return abs(seen.width - view.bounds.width) <= cut && abs(seen.height - view.bounds.height) <= cut
+            var ancestor = view.superview
+            while let node = ancestor {
+                if node is NSClipView {
+                    let clip = pictureRect(node)
+                    if !clip.insetBy(dx: -cut, dy: -cut).contains(rect) {
+                        return false
+                    }
+                }
+                ancestor = node.superview
+            }
+            return true
         }
+        // What became of the marked views, written beside the nodes (`probe`): a page without nodes says why.
+        var probe: [String: Int] = ["registered": 0, "noView": 0, "otherWindow": 0, "hidden": 0, "cut": 0, "kept": 0]
 
         var items: [Item] = []
         if !covered, let content = top.contentView {
             collectSwitches(in: content, rect: pictureRect, whole: whole, into: &items)
             for box in GeometryRegistry.shared.all {
-                guard let view = box.view, view.window === top, !isHidden(view) else {
+                probe["registered", default: 0] += 1
+                guard let view = box.view else {
+                    probe["noView", default: 0] += 1
+                    continue
+                }
+                guard view.window === top else {
+                    probe["otherWindow", default: 0] += 1
+                    continue
+                }
+                guard !isHidden(view) else {
+                    probe["hidden", default: 0] += 1
                     continue
                 }
                 let rect = pictureRect(view)
@@ -130,8 +153,10 @@ enum UIGeometryDump {
                     continue
                 }
                 guard whole(view, rect) else {
+                    probe["cut", default: 0] += 1
                     continue
                 }
+                probe["kept", default: 0] += 1
                 var item = Item(role: box.role, name: box.name, label: box.label, frame: rect)
                 if let style = box.style {
                     let font = NSFont.preferredFont(forTextStyle: textStyle(style))
@@ -174,7 +199,7 @@ enum UIGeometryDump {
             nodes.append(node)
         }
         let dark = main.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let document: [String: Any] = [
+        var document: [String: Any] = [
             "schema": 1,
             "platform": "macos",
             "page": name,
@@ -184,7 +209,12 @@ enum UIGeometryDump {
             "size": [Int((origin.width * scale).rounded()), Int((origin.height * scale).rounded())],
             "form": form,
             "nodes": nodes,
+            "probe": probe,
         ]
+        if covered {
+            // The palette's panel covers the page: no node of the page behind it, and the gate is told why.
+            document["empty"] = "the command palette covers the page"
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: document) else {
             return
         }

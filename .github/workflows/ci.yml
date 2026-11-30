@@ -869,6 +869,9 @@ jobs:
           # Kept next to the report (copied first: the check below fails the step) to diagnose from the layouts.
           mkdir -p "${out}/layouts"
           cp "${shots}"/*.layout.json "${out}/layouts/"
+          # What the dump made of the marked views of each page (`probe`), so a page without nodes says why in this log.
+          "${python}" -I -c 'import json,sys,pathlib; [print(p.name, json.loads(p.read_text(encoding="utf-8")).get("probe")) for p in sorted(pathlib.Path(sys.argv[1]).glob("*.layout.json"))]' "${shots}"
+          # The gate fails a page without nodes (unless its layout says why) and prints the total of nodes of all pages.
           "${python}" .github/scripts/ui_geometry.py "${shots}" --out "${out}"
 
       - name: Find the pull requests of this run

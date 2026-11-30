@@ -205,6 +205,7 @@ class Page:
     form: bool
     nodes: list[Node]
     image: Image.Image
+    empty: str = ""
     by_id: dict[str, Node] = field(default_factory=dict)
 
     @property
@@ -237,10 +238,18 @@ def load_page(picture: Path, layout: Path) -> Page:
                 baseline_px=raw.get("baselinePx"), first_baseline_px=raw.get("firstBaselinePx"), lines=int(raw.get("lines", 1)), monospace=bool(raw.get("monospace", False)),
                 chrome=bool(raw.get("chrome", False)),
             ))
+        empty = data.get("empty", "")
+        if not isinstance(empty, str):
+            raise LayoutError(f"{layout.name}: `empty` must be a string, the reason the page has no nodes")
+        if not nodes and not empty.strip():
+            raise LayoutError(f"{layout.name[: -len('.layout.json')]} has no marked nodes (the exporter wrote none and gave no `empty` reason)")
+        if nodes and empty:
+            raise LayoutError(f"{layout.name}: `empty` ({empty!r}) is set but the page has {len(nodes)} nodes")
         size = (int(data["size"][0]), int(data["size"][1]))
         page = Page(
             name=picture.stem, platform=platform, page=data.get("page", ""), theme=data.get("theme", ""),
             scale=scale, size=size, form=bool(data.get("form", False)), nodes=nodes, image=None,  # type: ignore
+            empty=empty,
         )
     except (KeyError, TypeError, ValueError, IndexError) as error:
         raise LayoutError(f"{layout.name}: missing or wrong field: {error!r}") from error
@@ -774,6 +783,7 @@ def check_directory(directory: Path) -> tuple[list[Violation], list[str], dict]:
         problems.append(f"no screenshots in {directory}")
     violations: list[Violation] = []
     pages = []
+    total_nodes = 0
     for stem in sorted(set(pictures) & set(layouts)):
         try:
             page = load_page(pictures[stem], layouts[stem])
@@ -785,15 +795,18 @@ def check_directory(directory: Path) -> tuple[list[Violation], list[str], dict]:
         rows = sum(1 for n in page.nodes if n.role == "row")
         sections = sum(1 for n in page.nodes if n.role == "section" and not n.chrome)
         chrome = sum(1 for n in page.nodes if n.role == "section" and n.chrome)
+        total_nodes += len(page.nodes)
         pages.append({
             "page": stem, "platform": page.platform, "theme": page.theme, "scale": page.scale,
             "nodes": len(page.nodes), "rows": rows, "sections": sections, "chrome_sections": chrome,
             "checked": dict(sorted(checked.items())), "violations": len(found),
         })
-        print(f"{stem}: {len(page.nodes)} nodes, {rows} rows, {sections} sections ({chrome} chrome), "
+        reason = f" [empty: {page.empty}]" if page.empty else ""
+        print(f"{stem}{reason}: {len(page.nodes)} nodes, {rows} rows, {sections} sections ({chrome} chrome), "
               f"{sum(checked.values())} measurements, {len(found)} violations")
+    print(f"{len(pages)} pages, {total_nodes} nodes in total")
     report = {
-        "schema": 1, "tolerance_pt": TOLERANCE_PT, "pages": pages, "problems": problems,
+        "schema": 1, "tolerance_pt": TOLERANCE_PT, "total_nodes": total_nodes, "pages": pages, "problems": problems,
         "violations": [v.as_json() for v in violations],
         "summary": dict(sorted(Counter(v.rule for v in violations).items())),
     }
@@ -908,6 +921,10 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         nodes[0]["chrome"] = True
     layout = {"schema": 1, "platform": "linux", "page": "fixture", "theme": "light", "language": "en",
               "scale": scale, "size": [width, height], "form": options.get("form", False), "nodes": nodes}
+    if options.get("no_nodes"):
+        layout["nodes"] = []
+    if options.get("empty"):
+        layout["empty"] = options["empty"]
     image.save(directory / f"{name}.png")
     (directory / f"{name}.layout.json").write_text(json.dumps(layout), encoding="utf-8")
 
@@ -973,6 +990,24 @@ def self_test() -> int:
     # G11
     expect("G11 one badge", rules(badges=1), set())
     expect("G11 two badges", rules(badges=2), {"G11"})
+
+    # A page without nodes passes nothing: it needs a declared reason, and a reason is only for a page without nodes.
+    def load_error(**options) -> str:
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            fixture(directory, **options)
+            try:
+                load_page(directory / "page.png", directory / "page.layout.json")
+            except LayoutError as error:
+                return str(error)
+            return ""
+
+    if "has no marked nodes" not in load_error(no_nodes=True):
+        failures.append("a page without nodes and without an `empty` reason must be a problem")
+    if load_error(no_nodes=True, empty="a panel covers the page"):
+        failures.append("a page without nodes but with an `empty` reason must load")
+    if "`empty`" not in load_error(empty="hides the page"):
+        failures.append("an `empty` reason on a page that has nodes must be a problem")
 
     # The directory: pairs are required, the report is written, the exit code follows.
     with tempfile.TemporaryDirectory() as folder:
