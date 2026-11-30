@@ -195,7 +195,31 @@ extension View {
         self
         #endif
     }
+
+    /// The row background in the brand surface colour. On iOS it reaches one pixel below the row: UIKit's list layout
+    /// ceils each cell's origin to the pixel grid, and float error in sums of 1/3 pt sometimes moves a cell down a whole
+    /// pixel, leaving a 1 px gap where the grouped background shows through (rules-light, G5). The next cell draws over
+    /// the overlap, and the separator belongs to the cell above, so nothing else changes.
+    @ViewBuilder
+    func brandRowBackground(_ colour: Color) -> some View {
+        #if os(iOS)
+        listRowBackground(RowSurface(colour: colour))
+        #else
+        listRowBackground(colour)
+        #endif
+    }
 }
+
+#if os(iOS)
+private struct RowSurface: View {
+    var colour: Color
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        colour.padding(.bottom, -1 / max(scale, 1))
+    }
+}
+#endif
 
 extension Text {
     /// A text that is the value of a key-value row; `style` is the font the row gives it.

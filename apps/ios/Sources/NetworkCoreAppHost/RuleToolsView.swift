@@ -212,18 +212,18 @@ struct RuleTestSection: View {
         Section {
             TextField("域名或 IP", text: $host, prompt: Text(verbatim: "example.com"))
                 .plainTextEntry(url: true)
-                .listRowBackground(brand.surface)
+                .brandRowBackground(brand.surface)
             TextField("端口", text: $port, prompt: Text(verbatim: "443"))
                 .plainTextEntry(url: false)
-                .listRowBackground(brand.surface)
+                .brandRowBackground(brand.surface)
             Toggle(isOn: $udp) {
                 Text(verbatim: "UDP")
             }
             .switchRowInset()
-            .listRowBackground(brand.surface)
+            .brandRowBackground(brand.surface)
             TextField("域名解析到的 IP（可选）", text: $address)
                 .plainTextEntry(url: true)
-                .listRowBackground(brand.surface)
+                .brandRowBackground(brand.surface)
             Button {
                 Task {
                     await test()
@@ -236,12 +236,12 @@ struct RuleTestSection: View {
                 }
             }
             .disabled(testing || host.trimmingCharacters(in: .whitespaces).isEmpty)
-            .listRowBackground(brand.surface)
+            .brandRowBackground(brand.surface)
             if failed {
                 Text("内核无响应，请确认已连接。")
                     .font(.caption)
                     .foregroundStyle(brand.danger)
-                    .listRowBackground(brand.surface)
+                    .brandRowBackground(brand.surface)
             }
             if let answer {
                 LabeledContent("匹配的规则") {
@@ -249,22 +249,22 @@ struct RuleTestSection: View {
                         .font(.footnote.monospaced())
                         .textSelection(.enabled)
                 }
-                .listRowBackground(brand.surface)
+                .brandRowBackground(brand.surface)
                 LabeledContent("出口") {
                     Text(verbatim: answer.test.path)
                 }
-                .listRowBackground(brand.surface)
+                .brandRowBackground(brand.surface)
                 if answer.test.needsAddress {
                     Text("这条规则要看目标 IP。填上域名解析到的 IP 再测；解析失败时连接会被拒绝。")
                         .font(.caption)
                         .foregroundStyle(brand.warning)
-                        .listRowBackground(brand.surface)
+                        .brandRowBackground(brand.surface)
                 }
                 if answer.mode != "rule" {
                     Text(answer.mode == "global" ? "当前是全局模式，实际连接不按规则分流。" : "当前是直连模式，实际连接不按规则分流。")
                         .font(.caption)
                         .foregroundStyle(brand.warning)
-                        .listRowBackground(brand.surface)
+                        .brandRowBackground(brand.surface)
                 }
             }
         } header: {

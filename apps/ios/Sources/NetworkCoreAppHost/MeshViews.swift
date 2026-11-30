@@ -940,10 +940,12 @@ struct MeshNoticeRow: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .modifier(MeshNoticeIconFont())
                     .foregroundStyle(brand.warning)
+                    .uiGeometry(role: .icon, name: "notice-icon")
                     .accessibilityHidden(true)
                 Text(text)
                     .font(.subheadline)
                     .foregroundStyle(brand.text)
+                    .uiGeometry(role: .text, name: "notice", style: .subheadline)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
                 if let dismiss {

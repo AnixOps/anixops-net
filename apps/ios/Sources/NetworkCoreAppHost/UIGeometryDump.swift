@@ -2,13 +2,6 @@
 import SwiftUI
 import UIKit
 
-private extension CGRect {
-    /// `[x, y, width, height]` in points, unrounded.
-    var diagnostic: [Double] {
-        [Double(minX), Double(minY), Double(width), Double(height)]
-    }
-}
-
 /// Writes the geometry of the page on screen as `<name>.layout.json` in the app's Documents folder, for
 /// `.github/scripts/ui_geometry.py` (docs/ui-ux.md, "截图几何检查"). Debug builds with demo data only, and only when
 /// the screenshot script launches the app with `-AnixOpsGeometry <picture name>`; a release build has none of this.
@@ -93,8 +86,7 @@ enum UIGeometryDump {
         }
 
         var items: [Item] = []
-        var cellDiagnostics: [[String: Any]] = []
-        collectLists(in: topView, whole: whole, into: &items, diagnostics: &cellDiagnostics)
+        collectLists(in: topView, whole: whole, into: &items)
         collectSwitches(in: topView, whole: whole, into: &items)
         for box in GeometryRegistry.shared.all {
             guard let view = box.view, view.window === window, view.isDescendant(of: topView), !isHidden(view) else {
@@ -161,9 +153,6 @@ enum UIGeometryDump {
             "size": [Int((screen.width * scale).rounded()), Int((screen.height * scale).rounded())],
             "form": form,
             "nodes": nodes,
-            // Not read by ui_geometry.py: what UIKit says about each list cell, in points, to tell a layout seam (the
-            // layout leaves a gap between two cells) from a rendering one (the cells touch, the picture snaps them).
-            "cellDiagnostics": cellDiagnostics,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: document),
               let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
@@ -212,9 +201,7 @@ enum UIGeometryDump {
     }
 
     /// The rows and the sections of the lists: one entry per cell, with its section index and the section's size.
-    private static func collectLists(
-        in view: UIView, whole: (CGRect) -> Bool, into items: inout [Item], diagnostics: inout [[String: Any]]
-    ) {
+    private static func collectLists(in view: UIView, whole: (CGRect) -> Bool, into items: inout [Item]) {
         if isHidden(view) {
             return
         }
@@ -223,18 +210,6 @@ enum UIGeometryDump {
             for cell in collection.visibleCells {
                 if let path = collection.indexPath(for: cell) {
                     cells.append((path.section, collection.numberOfItems(inSection: path.section), cell.convert(cell.bounds, to: nil)))
-                    let attributes = collection.layoutAttributesForItem(at: path)?.frame
-                    let fitted = cell.systemLayoutSizeFitting(
-                        CGSize(width: cell.bounds.width, height: UIView.layoutFittingCompressedSize.height),
-                        withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
-                    )
-                    diagnostics.append([
-                        "section": path.section, "item": path.item, "cell": cell.frame.diagnostic,
-                        "layout": attributes?.diagnostic ?? NSNull(), "fittedHeight": Double(fitted.height),
-                        "contentOffsetY": Double(collection.contentOffset.y),
-                        "adjustedInsetTop": Double(collection.adjustedContentInset.top),
-                        "animating": cell.layer.animationKeys() ?? [],
-                    ])
                 }
             }
         } else if let table = view as? UITableView {
@@ -261,7 +236,7 @@ enum UIGeometryDump {
             return
         }
         for child in view.subviews {
-            collectLists(in: child, whole: whole, into: &items, diagnostics: &diagnostics)
+            collectLists(in: child, whole: whole, into: &items)
         }
     }
 
