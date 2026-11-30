@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# Pins the completeness marker of the screenshot baselines (screenshot-complete.sh) and the way
+# screenshot-compare.sh uses it: a baseline artifact without a valid `.complete` marker (a job the platform
+# cancelled midway still uploaded the few shots it had taken) is skipped, with the reason, and the walk over main's
+# commits goes on. `gh`, `unzip`, `npm` and `node` are stubs; nothing touches the network.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
+failures=0
+
+fail() {
+  echo "::error::$1"
+  failures=$((failures + 1))
+}
+
+# shots <dir> <name>... : makes the pictures.
+shots() {
+  local dir="$1" name
+  shift
+  mkdir -p "${dir}"
+  for name in "$@"; do echo "png ${name}" > "${dir}/${name}"; done
+}
+
+# ---- screenshot-complete.sh -------------------------------------------------------------------------------------
+d="${work}/complete"
+shots "${d}" b.png a.png
+bash "${here}/screenshot-complete.sh" write "${d}" > /dev/null
+[[ "$(cat "${d}/.complete")" == $'anixops-screenshots-complete 1\ncount=2\na.png\nb.png' ]] || fail "marker format"
+bash "${here}/screenshot-complete.sh" check "${d}" > /dev/null || fail "a fresh marker must be valid"
+
+d="${work}/no-marker"
+shots "${d}" a.png
+if bash "${here}/screenshot-complete.sh" check "${d}" > /dev/null; then fail "no marker must be invalid"; fi
+
+d="${work}/missing-file"
+shots "${d}" a.png b.png
+bash "${here}/screenshot-complete.sh" write "${d}" > /dev/null
+rm "${d}/b.png"
+if bash "${here}/screenshot-complete.sh" check "${d}" > /dev/null; then fail "fewer files than listed must be invalid"; fi
+
+d="${work}/bad-count"
+shots "${d}" a.png b.png
+printf 'anixops-screenshots-complete 1\ncount=3\na.png\nb.png\n' > "${d}/.complete"
+if bash "${here}/screenshot-complete.sh" check "${d}" > /dev/null; then fail "count not matching the list must be invalid"; fi
+
+d="${work}/bad-header"
+shots "${d}" a.png
+printf 'something else\ncount=1\na.png\n' > "${d}/.complete"
+if bash "${here}/screenshot-complete.sh" check "${d}" > /dev/null; then fail "unknown header must be invalid"; fi
+
+d="${work}/incomplete-flag"
+shots "${d}" a.png
+touch "${d}/.incomplete"
+if bash "${here}/screenshot-complete.sh" write "${d}" 2> /dev/null; then fail "write must refuse an .incomplete directory"; fi
+[ ! -e "${d}/.complete" ] || fail "no marker may be left for an .incomplete directory"
+
+d="${work}/empty"
+mkdir -p "${d}"
+if bash "${here}/screenshot-complete.sh" write "${d}" 2> /dev/null; then fail "write must refuse an empty directory"; fi
+
+# ---- screenshot-compare.sh --------------------------------------------------------------------------------------
+# Main's commits, newest first: c3 (cancelled, 1 shot, no marker), c2 (marker lists 3, 2 present), c1 (complete).
+stubs="${work}/stubs"
+fixtures="${work}/fixtures"
+mkdir -p "${stubs}" "${fixtures}"
+shots "${fixtures}/id3" a.png
+shots "${fixtures}/id2" a.png b.png
+printf 'anixops-screenshots-complete 1\ncount=3\na.png\nb.png\nc.png\n' > "${fixtures}/id2/.complete"
+shots "${fixtures}/id1" a.png b.png c.png
+bash "${here}/screenshot-complete.sh" write "${fixtures}/id1" > /dev/null
+
+cat > "${stubs}/gh" <<'STUB'
+#!/usr/bin/env bash
+url="$2"
+case "${url}" in
+  *"/commits?"*) printf '%s\n' c3 c2 c1 ;;
+  *"/artifacts?name="*)
+    commit="${url#*screenshots-}"; commit="${commit%%&*}"
+    case "${commit}" in
+      c3) [ -z "${ONLY_ID1:-}" ] && echo id3 ;;
+      c2) [ -z "${ONLY_ID1:-}" ] && echo id2 ;;
+      c1) echo id1 ;;
+    esac
+    ;;
+  */zip) echo "${url}" | sed 's|.*/artifacts/\([^/]*\)/zip|\1|' ;;
+  */actions/runs*) echo 0 ;;
+  */pulls/*) echo "body" ;;
+esac
+exit 0
+STUB
+cat > "${stubs}/unzip" <<'STUB'
+#!/usr/bin/env bash
+# unzip -q -o <zip> -d <dir>: the "zip" holds the fixture's id.
+cp -R "${FIXTURES}/$(cat "$3")/." "$5/"
+STUB
+printf '#!/usr/bin/env bash\nexit 0\n' > "${stubs}/npm"
+cat > "${stubs}/node" <<'STUB'
+#!/usr/bin/env bash
+echo "node $*" >> "${NODE_LOG}"
+STUB
+chmod +x "${stubs}"/*
+
+# run <name> [env...] : runs the comparison with a complete current run; the output is in ${work}/<name>.out
+run() {
+  local name="$1"
+  shift
+  local after="${work}/${name}-after"
+  shots "${after}" a.png b.png c.png
+  bash "${here}/screenshot-complete.sh" write "${after}" > /dev/null
+  rm -f "${work}/node.log"
+  env PATH="${stubs}:${PATH}" FIXTURES="${fixtures}" NODE_LOG="${work}/node.log" GH_TOKEN=x REPO=o/r PR=1 BASE_SHA=c3 "$@" \
+    bash "${here}/screenshot-compare.sh" "${after}" "${work}/${name}-work" mac macOS > "${work}/${name}.out" 2>&1 || fail "${name}: the script failed: $(cat "${work}/${name}.out")"
+}
+
+run walk
+grep -q 'Skipping the mac screenshots of main at c3 .*no .complete marker' "${work}/walk.out" || fail "walk: c3 must be skipped for the missing marker"
+grep -q 'Skipping the mac screenshots of main at c2 .*listed picture c.png is missing or empty' "${work}/walk.out" || fail "walk: c2 must be skipped for the missing files"
+grep -q 'Comparing with the screenshots of main at c1' "${work}/walk.out" || fail "walk: c1 must be the baseline"
+grep -q -- '--before' "${work}/node.log" || fail "walk: the diff did not run"
+[ -e "${work}/walk-work/before/mac-c.png" ] || fail "walk: the baseline's pictures were not used"
+
+# Only invalid baselines: a warning, not a failure, and no diff.
+rm -rf "${fixtures}/id1"
+shots "${fixtures}/id1" a.png
+run none
+grep -q '::warning::no complete mac screenshots from main' "${work}/none.out" || fail "none: expected the no-baseline warning"
+[ ! -e "${work}/node.log" ] || fail "none: nothing may be compared"
+
+# This run's own pictures without a marker are not compared either.
+after="${work}/own-after"
+shots "${after}" a.png
+env PATH="${stubs}:${PATH}" FIXTURES="${fixtures}" NODE_LOG="${work}/node.log" GH_TOKEN=x REPO=o/r PR=1 BASE_SHA=c3 \
+  bash "${here}/screenshot-compare.sh" "${after}" "${work}/own-work" mac macOS > "${work}/own.out" 2>&1 || fail "own: the script failed"
+grep -q 'of this run are incomplete' "${work}/own.out" || fail "own: expected the incomplete warning"
+
+if [[ "${failures}" -gt 0 ]]; then
+  echo "${failures} failure(s)"
+  exit 1
+fi
+echo "screenshot baseline marker checks passed"
