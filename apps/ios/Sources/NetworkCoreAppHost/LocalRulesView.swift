@@ -25,11 +25,13 @@ struct LocalRulesSection: View {
                         .foregroundStyle(brand.text2)
                 }
                 .padding(.vertical, 2)
+                .wholePointHeight()
             }
             .listRowBackground(brand.surface)
         } footer: {
             if !hasSubscriptionRules {
                 Text("订阅不含规则时，规则模式按此处的规则和规则集分流，其余走代理。")
+                    .wholePointHeight()
             }
         }
     }

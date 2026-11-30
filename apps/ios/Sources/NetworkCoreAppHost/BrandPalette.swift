@@ -245,6 +245,7 @@ struct BrandCard<Content: View>: View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+            .uiGeometry(role: .section, name: "card")
     }
 }
 
@@ -260,6 +261,7 @@ struct ProtocolBadge: View {
             .frame(minWidth: 36, minHeight: 36)
             .padding(.horizontal, 4)
             .background(brand.soft, in: RoundedRectangle(cornerRadius: BrandRadius.control, style: .continuous))
+            .uiGeometry(role: .badge, name: "protocol")
             .accessibilityLabel(Self.spokenName(for: outboundKind))
     }
 
@@ -419,6 +421,7 @@ struct BrandIconWell: View {
             .foregroundStyle(brand.primary)
             .frame(width: size, height: size)
             .background(brand.soft, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+            .uiGeometry(role: .icon, name: "icon-well")
             .accessibilityHidden(true)
     }
 }

@@ -25,10 +25,18 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     .listRowBackground(brand.surface)
-                    Toggle("锁定屏幕和灵动岛显示连接", isOn: $liveActivity)
-                        .listRowBackground(brand.surface)
                 } header: {
                     Text("外观")
+                }
+
+                // Its own group: the footer is about the Live Activity, not the appearance, and a segmented control
+                // is not a row of the same kind as a switch row.
+                Section {
+                    Toggle(isOn: $liveActivity) {
+                        Text("锁定屏幕和灵动岛显示连接").uiGeometry(role: .text, name: "key", style: .body)
+                    }
+                    .switchRowInset()
+                    .listRowBackground(brand.surface)
                 } footer: {
                     Text("连接后显示节点和已连接时长，可以直接断开。")
                 }
@@ -37,18 +45,18 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink(value: SettingsSubpage.notifications) {
-                        Label("通知", systemImage: "bell")
+                        GeoLabel(title: "通知", systemImage: "bell")
                     }
                     .listRowBackground(brand.surface)
                 }
 
                 Section {
                     NavigationLink(value: SettingsSubpage.privacy) {
-                        Label("隐私与诊断", systemImage: "hand.raised")
+                        GeoLabel(title: "隐私与诊断", systemImage: "hand.raised")
                     }
                     .listRowBackground(brand.surface)
                     NavigationLink(value: SettingsSubpage.advanced) {
-                        Label("高级", systemImage: "gearshape.2")
+                        GeoLabel(title: "高级", systemImage: "gearshape.2")
                     }
                     .listRowBackground(brand.surface)
                 }

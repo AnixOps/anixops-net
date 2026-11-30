@@ -767,10 +767,28 @@ fn ask_mesh(
     ) else {
         return MeshReply::Failed;
     };
+    // The segments of the subnets and the paths are asked for in the same round; a core that does not answer them
+    // fails those segments (an error with a retry) rather than the whole page.
+    let subnets = ask(
+        mesh::Subnets::COMMAND,
+        mesh::Subnets::args(&status.raw, &query.search),
+    )
+    .ok()
+    .map(|answer| mesh::Subnets::read(&answer));
+    let paths = ask(mesh::Paths::COMMAND, mesh::Entry::args(&status.raw))
+        .ok()
+        .map(|answer| mesh::Paths::read(&answer));
+    let failed = mesh::Failed {
+        subnets: subnets.is_none(),
+        paths: paths.is_none(),
+    };
     MeshReply::Round(Box::new(MeshAnswers {
         entry: mesh::Entry::read(&entry),
         members: mesh::Members::read(&members),
         notices: mesh::Notice::read(&notices),
+        subnets,
+        paths,
+        failed,
         status,
     }))
 }
@@ -1004,6 +1022,13 @@ impl SimpleComponent for Shell {
         if launch.screenshot.is_none() {
             mesh.focus_on_open();
         }
+        // The segment and the member or subnet a screenshot of the mesh page shows (`--mesh-view`, `--mesh-select`).
+        if let Some(view) = launch.mesh_view {
+            mesh.show_view(view);
+        }
+        if let Some(wanted) = &launch.mesh_select {
+            mesh.select_on_show(wanted);
+        }
         let status = adw::StatusPage::new();
         status.set_widget_name("page");
         let stack = gtk::Stack::new();
@@ -1207,6 +1232,7 @@ impl SimpleComponent for Shell {
                 self.mesh.query.sort = sort;
                 self.refresh_mesh(&sender);
             }
+            Show::MeshAsk(MeshAsked::Retry) => self.refresh_mesh(&sender),
             Show::MeshAsk(MeshAsked::Join(wanted)) => self.join_mesh(wanted, &sender),
             Show::MeshJoined(_, code) => {
                 self.mesh.joining = false;
