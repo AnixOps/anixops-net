@@ -1,0 +1,251 @@
+import SwiftUI
+
+/// The role of an element in the screenshot geometry check (`.github/scripts/ui_geometry.py`, docs/ui-ux.md, "截图几何检查").
+/// The names are the checker's. A role is written where the element is made (`.uiGeometry(role:)`), never guessed
+/// from the picture.
+enum UIGeometryRole: String {
+    case pageContent = "page-content"
+    case section
+    case row
+    case text
+    case icon
+    case `switch`
+    case badge
+    case separator
+    case other
+
+    /// Who may be inside whom: a node's parent is the smallest node of a higher rank that holds it.
+    var rank: Int {
+        switch self {
+        case .pageContent:
+            return 3
+        case .section:
+            return 2
+        case .row:
+            return 1
+        default:
+            return 0
+        }
+    }
+}
+
+#if DEBUG && canImport(UIKit)
+import UIKit
+
+/// What one marked element tells the dump. The frame is not stored: the probe view that sits behind the element
+/// has the element's frame, and the dump asks it for the frame in window coordinates when it writes, so a scrolled
+/// page is always measured where it is.
+final class GeometryBox: @unchecked Sendable {
+    var role: UIGeometryRole = .other
+    var name = ""
+    var label = ""
+    var style: Font.TextStyle?
+    /// The baselines in points from the top of the element, as the alignment guides of a text report them.
+    var first: CGFloat?
+    var last: CGFloat?
+    weak var view: UIView?
+
+    func configure(role: UIGeometryRole, name: String, label: String, style: Font.TextStyle?) {
+        self.role = role
+        self.name = name
+        self.label = label
+        self.style = style
+    }
+}
+
+/// The marked elements that are on screen now. Weak: an element that leaves the screen leaves the registry.
+final class GeometryRegistry: @unchecked Sendable {
+    static let shared = GeometryRegistry()
+    private let boxes = NSHashTable<GeometryBox>.weakObjects()
+
+    func add(_ box: GeometryBox) {
+        boxes.add(box)
+    }
+
+    var all: [GeometryBox] {
+        boxes.allObjects
+    }
+}
+
+final class GeometryProbeView: UIView {}
+
+/// A clear view behind the marked element, the same size, that the dump measures.
+private struct GeometryProbe: UIViewRepresentable {
+    let box: GeometryBox
+
+    func makeUIView(context: Context) -> GeometryProbeView {
+        let view = GeometryProbeView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        box.view = view
+        GeometryRegistry.shared.add(box)
+        return view
+    }
+
+    func updateUIView(_ view: GeometryProbeView, context: Context) {
+        box.view = view
+    }
+}
+
+private struct GeometryModifier: ViewModifier {
+    let role: UIGeometryRole
+    let name: String
+    let label: String
+    let style: Font.TextStyle?
+    @State private var box = GeometryBox()
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let _ = box.configure(role: role, name: name, label: label, style: style)
+        if style != nil {
+            // A text reports its baselines through the alignment guides. A guide is only asked for when something
+            // aligns on it, so a zero-sized background and overlay align on the first and the last baseline.
+            content
+                .alignmentGuide(.firstTextBaseline) { dimensions in
+                    box.first = dimensions[.firstTextBaseline]
+                    return dimensions[.firstTextBaseline]
+                }
+                .alignmentGuide(.lastTextBaseline) { dimensions in
+                    box.last = dimensions[.lastTextBaseline]
+                    return dimensions[.lastTextBaseline]
+                }
+                .background(alignment: .leadingFirstTextBaseline) { Color.clear.frame(width: 0, height: 0) }
+                .overlay(alignment: .leadingLastTextBaseline) { Color.clear.frame(width: 0, height: 0) }
+                .background { GeometryProbe(box: box) }
+        } else {
+            content.background { GeometryProbe(box: box) }
+        }
+    }
+}
+
+extension View {
+    /// Marks the element for the screenshot geometry dump (debug builds, demo data, `-AnixOpsGeometry`). Put it
+    /// after the element's background and padding, so the frame is the one that is drawn. `style` is the font a
+    /// text uses (`.font(.footnote)`), which gives the dump the font size and the line height.
+    func uiGeometry(role: UIGeometryRole, name: String = "", label: String = "", style: Font.TextStyle? = nil) -> some View {
+        modifier(GeometryModifier(role: role, name: name, label: label, style: style))
+    }
+}
+#else
+extension View {
+    /// Release builds, and platforms without the dump: no change.
+    @inline(__always)
+    func uiGeometry(role: UIGeometryRole, name: String = "", label: String = "", style: Font.TextStyle? = nil) -> some View {
+        self
+    }
+}
+#endif
+
+/// `LabeledContent` with its key marked for the geometry check: the key is a `text` with its baselines (G6, G8), as
+/// the value should be (`.geometryValue()`). Same look as `LabeledContent("title") { value }`.
+///
+/// `centered` (iOS) draws the row as one line with the key and the value centred on the row's middle. A
+/// `LabeledContent` aligns the key and the value on their first baselines, so a value taller than the key's text (a
+/// tag with its own padding) pushes the key off the row's middle; a centred row keeps it there.
+struct GeoLabeledContent<Value: View>: View {
+    let title: LocalizedStringKey
+    let value: Value
+    let centered: Bool
+
+    init(_ title: LocalizedStringKey, centered: Bool = false, @ViewBuilder value: () -> Value) {
+        self.title = title
+        self.centered = centered
+        self.value = value()
+    }
+
+    var body: some View {
+        #if os(iOS)
+        if centered {
+            HStack(alignment: .center, spacing: 8) {
+                key
+                Spacer(minLength: 8)
+                value
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            labeled
+        }
+        #else
+        labeled
+        #endif
+    }
+
+    private var key: some View {
+        Text(title).uiGeometry(role: .text, name: "key", style: .body)
+    }
+
+    private var labeled: some View {
+        LabeledContent {
+            value
+        } label: {
+            key
+        }
+    }
+}
+
+extension View {
+    /// A native switch in a list row on iOS ends 2 pt short of the row's content edge (14 pt from the card's edge
+    /// where the text starts 16 pt in, and where the separators and a segmented control end), so it sticks out past
+    /// the separators. The trailing padding brings its edge to the content edge. No change on the Mac.
+    @ViewBuilder
+    func switchRowInset() -> some View {
+        #if os(iOS)
+        padding(.trailing, 2)
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(iOS)
+/// Rounds the height of what it wraps up to a whole point, the content centred in it. UIKit's list layout ceils each
+/// cell's origin to the pixel grid; when headers, footers and rows above are a third of a point tall, float error in
+/// the sum sometimes moves a cell a whole pixel down and leaves a 1 px gap where the grouped background shows
+/// (rules-light, G5). With every element a whole number of points, every origin is exact.
+struct WholePointHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(proposal)
+        return CGSize(width: size.width, height: max(0, (size.height - 0.001).rounded(.up)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        child.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
+                    proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
+#endif
+
+extension View {
+    /// See `WholePointHeight`. A no-op off iOS.
+    @ViewBuilder
+    func wholePointHeight() -> some View {
+        #if os(iOS)
+        WholePointHeight { self }
+        #else
+        self
+        #endif
+    }
+}
+
+extension Text {
+    /// A text that is the value of a key-value row; `style` is the font the row gives it.
+    func geometryValue(style: Font.TextStyle = .body) -> some View {
+        uiGeometry(role: .text, name: "value", style: style)
+    }
+}
+
+/// A settings row's label with its icon and text marked for the geometry check (G6, G9).
+struct GeoLabel: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+
+    var body: some View {
+        Label {
+            Text(title).uiGeometry(role: .text, name: "key", style: .body)
+        } icon: {
+            Image(systemName: systemImage).uiGeometry(role: .icon, name: "row-icon")
+        }
+    }
+}

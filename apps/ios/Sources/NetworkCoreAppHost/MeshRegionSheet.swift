@@ -43,6 +43,17 @@ struct MeshRegionRows: View {
     let request: (String?) -> Void
     @Environment(\.brand) private var brand
 
+    /// Whether there is a row to draw: a page that puts the rows in a section of their own leaves the section out
+    /// when there are none.
+    var hasRows: Bool {
+        guard MeshSupport.showsV04 else {
+            return false
+        }
+        let region = model.region
+        let state = region.object("request")?.string("state")
+        return state == "pending" || state == "rejected" || region.object("suggestion") != nil || region.bool("canRequest")
+    }
+
     var body: some View {
         if MeshSupport.showsV04 {
             let region = model.region
@@ -50,7 +61,7 @@ struct MeshRegionRows: View {
             let canRequest = region.bool("canRequest")
             let canWithdraw = region.bool("canWithdraw")
             let suggestion = region.object("suggestion")
-            if state == "pending" || state == "rejected" || suggestion != nil || canRequest {
+            if hasRows {
                 layout(
                     tone: tone(state: state, suggestion: suggestion != nil),
                     status: VStack(alignment: .leading, spacing: statusSpacing) {
@@ -63,6 +74,7 @@ struct MeshRegionRows: View {
                                     .font(.footnote)
                                     .foregroundStyle(brand.text2)
                                     .textSelection(.enabled)
+                                    .uiGeometry(role: .text, name: "reason", style: .footnote)
                             }
                         } else if let suggestion {
                             line(MeshText.regionSuggestion(suggestion.string("regionName") ?? ""))
@@ -70,17 +82,21 @@ struct MeshRegionRows: View {
                     },
                     actions: HStack(spacing: actionSpacing) {
                         if canRequest, state != "pending" {
-                            Button("申请变更") {
+                            Button {
                                 request(suggestion?.string("region") ?? region.object("request")?.string("region"))
+                            } label: {
+                                Text("申请变更").uiGeometry(role: .text, name: "action", style: .subheadline)
                             }
                             .disabled(model.busy)
                             .accessibilityIdentifier("mesh-region-request")
                         }
                         if canWithdraw {
-                            Button("撤回申请") {
+                            Button {
                                 Task {
                                     await model.withdrawRegionRequest(tunnel: tunnel)
                                 }
+                            } label: {
+                                Text("撤回申请").uiGeometry(role: .text, name: "action", style: .subheadline)
                             }
                             .disabled(model.busy)
                             .accessibilityIdentifier("mesh-region-withdraw")
@@ -137,6 +153,7 @@ struct MeshRegionRows: View {
             .foregroundStyle(brand.text)
             .frame(maxWidth: .infinity, alignment: .leading)
             .textSelection(.enabled)
+            .uiGeometry(role: .text, name: "status", style: lineStyle)
     }
 
     /// Between the status line and the reason: the Mac's is tighter; iOS keeps the 8 of the stack it sat in.
@@ -153,6 +170,14 @@ struct MeshRegionRows: View {
         8
         #else
         16
+        #endif
+    }
+
+    private var lineStyle: Font.TextStyle {
+        #if os(macOS)
+        .body
+        #else
+        .subheadline
         #endif
     }
 

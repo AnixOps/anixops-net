@@ -8,6 +8,39 @@ struct TakeoverSection: View {
     @State private var editingExceptions = false
 
     var body: some View {
+        Group {
+            settingsSection
+            #if os(iOS)
+            // On the phone the exceptions are a group of their own: a segmented control and a row with a label and a
+            // value are not rows of one kind, and a group holds rows of one kind (alignment G6, G7).
+            if tunnel.takeover.usesSystemProxy {
+                Section {
+                    Button {
+                        editingExceptions = true
+                    } label: {
+                        LabeledContent("跳过代理的地址") {
+                            Text(exceptionsSummary)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            #endif
+        }
+        .sheet(isPresented: $editingExceptions) {
+            ProxyExceptionsEditor(exceptions: tunnel.proxyExceptions) { exceptions in
+                Task {
+                    await tunnel.setProxyExceptions(exceptions)
+                }
+            }
+            .brandSheet()
+            #if os(macOS)
+            .formSheetFrame()
+            #endif
+        }
+    }
+
+    private var settingsSection: some View {
         SettingsSection(header: "接管方式") {
             Picker(
                 "接管方式",
@@ -30,8 +63,8 @@ struct TakeoverSection: View {
             #else
             .pickerStyle(.segmented)
             #endif
+            #if os(macOS)
             if tunnel.takeover.usesSystemProxy {
-                #if os(macOS)
                 // The Settings window has no navigation to push to: the list is edited in a sheet, as the Wi-Fi rules are.
                 LabeledContent("跳过代理的地址") {
                     HStack {
@@ -43,30 +76,10 @@ struct TakeoverSection: View {
                         .buttonStyle(.bordered)
                     }
                 }
-                #else
-                Button {
-                    editingExceptions = true
-                } label: {
-                    LabeledContent("跳过代理的地址") {
-                        Text(exceptionsSummary)
-                    }
-                }
-                .buttonStyle(.borderless)
-                #endif
             }
+            #endif
         } footer: {
             Text(Self.explanation(tunnel.takeover))
-        }
-        .sheet(isPresented: $editingExceptions) {
-            ProxyExceptionsEditor(exceptions: tunnel.proxyExceptions) { exceptions in
-                Task {
-                    await tunnel.setProxyExceptions(exceptions)
-                }
-            }
-            .brandSheet()
-            #if os(macOS)
-            .formSheetFrame()
-            #endif
         }
     }
 

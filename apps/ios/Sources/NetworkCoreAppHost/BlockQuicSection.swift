@@ -18,6 +18,7 @@ struct BlockQuicSection: View {
                     }
                 )
             )
+            .switchRowInset()
         } header: {
             Text("网络")
         } footer: {
