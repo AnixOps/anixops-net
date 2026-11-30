@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using AnixOps.Net.App.Controls;
 using AnixOps.Net.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -78,6 +79,8 @@ public sealed partial class ConnectionsDialog : ContentDialog
         Title = strings["overview.connections"];
         CloseButtonText = strings["action.close"];
         DefaultButton = ContentDialogButton.None;
+        // A dialog is not under the window's root: it takes the interface language itself (font fallback of ideographs).
+        Language = UiLanguage.Tag(strings.Language);
         List.ItemsSource = lines;
         AutomationProperties.SetName(List, strings["overview.connections"]);
         SearchBox.PlaceholderText = strings["connections.search"];

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using AnixOps.Net.App.Controls;
 using AnixOps.Net.App.Pages;
 using AnixOps.Net.Ipc;
 using AnixOps.Net.Presentation;
@@ -42,6 +43,9 @@ public sealed partial class MainWindow : Window
             LayoutHook.Install(this, strings.Language);
         }
 
+        // The font an ideograph falls back to follows the element's Language (the system's unless set: 组 shows as 組 for
+        // Simplified Chinese). Set on the root, every page, the sidebar and the controls made later inherit it.
+        Root.Language = UiLanguage.Tag(strings.Language);
         Title = strings["app.name"];
         AppName.Text = strings["app.name"];
         ExtendsContentIntoTitleBar = true;

@@ -207,9 +207,6 @@ public sealed partial class MeshPage : Page
         demo = model.Demo;
         variant = model.Variant;
         active = true;
-        // Every text takes its font fallback from the interface language, not from the system's: without it a Simplified
-        // Chinese text falls back to the face of another locale (組 for 组).
-        UiLanguage.Apply(this, words.Language);
         focusSearch = true;
         layout = MeshTableStore.Load(settingsFile, MeshTableStore.Members);
 
@@ -753,7 +750,6 @@ public sealed partial class MeshPage : Page
         {
             focusSearch = false;
         }
-        UiLanguage.Apply(this, strings.Language);
         drawn++;
         DispatcherQueue.TryEnqueue(UpdateSticky);
     }
