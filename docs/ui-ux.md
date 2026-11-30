@@ -289,7 +289,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
    - 窗口的红绿灯按钮（`_XCUI:CloseWindow`、`_XCUI:MinimizeWindow`、`_XCUI:FullScreenWindow`、`_XCUI:ZoomWindow`）及其内部元素：标题栏由 AppKit 绘制，App 无法给它们加说明；
    - Touch Bar 及其内部元素：系统界面，条目不是 App 提供的；
    - 任何位置的 MenuButton（含工具栏菜单）和菜单式 Picker 的 PopUpButton（AppKit 的 NSPopUpButton）上的“Action is missing”（只过滤 `.action` 这一种问题；同一按钮上缺标签、点击区域或说明是 App 自己的问题，照常失败）：SwiftUI 工具栏的 `Menu` 是 AppKit 菜单工具栏项，其辅助功能元素没有按压动作，审计报“Action is missing”（`mesh-more`、`line.3.horizontal.decrease.circle`，改成 `.menuStyle(.borderlessButton)` 后仍然存在）。这一类（元素类型 menuButton 或 popUpButton；只限 `.action` 一种问题）**先证明可用再过滤**：测试对每个被过滤掉的这类元素点击一次，必须弹出带菜单项的菜单，再按 Esc 关闭；打不开就失败。
-   - 系统生成的承载容器的“Element has no description”（2026-11-30 经用户决定放行并校验内容）：无标识、无标签的 `Group`，其上一级是 `Cell`（`OutlineRow > Cell > Group`，即每张表和列表的每个单元格）、`Window`（主窗口和设置窗口）或 `SplitGroup`；只限这一种问题。放行要同时通过内容校验：容器里至少有一个带标签或带值的后代，单元格所在的表还要暴露列标识；校验不过的照常失败，该元素上的其他问题类型也照常失败。每页的放行个数写在 `AUDIT-ISSUES` 摘要和 `AUDIT-HOSTING` 日志里。
+   - 系统生成的承载容器的“Element has no description”（2026-11-30 经用户决定放行并校验内容）：无标识、无标签的 `Group`，其上一级是 `Cell`（`OutlineRow > Cell > Group`，即每张表和列表的每个单元格）、`Window`（主窗口和设置窗口）、`SplitGroup` 或 `Sheet`（表单的内容视图，2026-11-30 同一规则下加入）；只限这一种问题。放行要同时通过内容校验：容器里至少有一个带标签或带值的后代，单元格所在的表还要暴露列标识；校验不过的照常失败，该元素上的其他问题类型也照常失败。每页的放行个数写在 `AUDIT-ISSUES` 摘要和 `AUDIT-HOSTING` 日志里。
 3. 每个页面只在最后失败一次，列出按（问题，元素路径）分组的完整清单；单条问题的处理不截图、不加附件、不再查询 App。
 4. **没有元素的问题不过滤**，一律判失败；日志里逐条打印它的描述，用来判断是哪个元素。
 5. 其余的问题都是 App 自己的：给容器加标签或 `.accessibilityElement(children: .contain)`，不加豁免。

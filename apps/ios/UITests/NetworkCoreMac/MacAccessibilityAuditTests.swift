@@ -125,6 +125,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 4)).hover()
         Thread.sleep(forTimeInterval: 1.5)
         print("AUDIT-WINDOW page=\(state) frame=\(window.frame)")
+        // What the Touch Bar holds on this page, to attribute the issues that name no element.
+        print("AUDIT-TOUCHBAR page=\(state) count=\(app.touchBars.count)\n\(String(app.touchBars.firstMatch.debugDescription.prefix(3000)))")
         var found = 0
         var findings: [Finding] = []
         var noElement: [Finding] = []
@@ -132,6 +134,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
         var hosting: [(String, XCUIElement)] = []
         // Menu controls whose Action issue the filter dropped; each is then proven to open (below).
         var menus: [(String, XCUIElement)] = []
+        var touchBarIssues: [String] = []
         // The handler stays cheap: one read of the element's description per issue, no attachment, no screenshot and no
         // further query of the app. Everything is judged from the issue and that path, and the page fails once, at the
         // end, with the whole list.
@@ -150,6 +153,9 @@ final class MacAccessibilityAuditTests: XCTestCase {
                 let lineage = Self.lineage(fromDescription: text)
                 let path = lineage.map { $0.identifier.isEmpty ? $0.type : "\($0.type)#\($0.identifier)" }.joined(separator: " > ")
                 if Self.isSystemElement(lineage) {
+                    if lineage.contains(where: { $0.type == "TouchBar" }) {
+                        touchBarIssues.append("\(issue.compactDescription) | \(path)")
+                    }
                     return true
                 }
                 if Self.isHostingGroup(issue, lineage) {
@@ -193,6 +199,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
         for (path, count) in hostingPaths.sorted(by: { $0.key < $1.key }) {
             print("AUDIT-HOSTING page=\(state) \(count) × \(path)")
         }
+        print("AUDIT-TOUCHBAR-ISSUES page=\(state) \(touchBarIssues)")
         if !noElement.isEmpty {
             // Which element a record without one is about (the Touch Bar, an app-level element or something else): what
             // the issue itself says, and what the app has at its top level.
@@ -280,7 +287,9 @@ final class MacAccessibilityAuditTests: XCTestCase {
 
     /// 3. (Decision of 2026-11-30, 22:09Z, on issue #377.) The "no description" issue (`.sufficientElementDescription`)
     ///    of a plain Group (no identifier, no label) whose parent is `Cell` (in `OutlineRow > Cell > Group`), `Window`
-    ///    (the main window and the Settings window) or `SplitGroup`. Evidence (runs 46504278526 and 46509500060): these
+    ///    (the main window and the Settings window), `SplitGroup` or `Sheet` (the content view of a sheet, added on
+    ///    2026-11-30 under the same rule: run 46524481755 shows `Window > Sheet > Group` on the import, region, network
+    ///    and path-add sheets). Evidence (runs 46504278526 and 46509500060): these
     ///    are the hosting views AppKit and SwiftUI put around the app's views, which the app cannot label: every cell of
     ///    every Table and List is `Outline > OutlineRow > Cell > Group` even for a plain `Text`; `.combine` did not
     ///    remove it; the window's content view and the split view's column views are `Window > Group` and
@@ -295,7 +304,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
         }
         let parent = lineage[lineage.count - 2]
         switch parent.type {
-        case "Window", "SplitGroup":
+        case "Window", "SplitGroup", "Sheet":
             return true
         case "Cell":
             return lineage[lineage.count - 3].type == "OutlineRow"
