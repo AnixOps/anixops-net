@@ -70,6 +70,7 @@ public sealed class SubscriptionLine : INotifyPropertyChanged
 /// </summary>
 public sealed partial class SubscriptionsDialog : ContentDialog
 {
+    private readonly DialogLife life;
     private readonly Strings strings;
     private readonly Action<SubscriptionChange> changed;
     private readonly ObservableCollection<SubscriptionLine> lines = [];
@@ -85,6 +86,7 @@ public sealed partial class SubscriptionsDialog : ContentDialog
         this.strings = strings;
         this.changed = changed;
         InitializeComponent();
+        life = new DialogLife(this);
         Title = strings["proxies.subscriptions"];
         CloseButtonText = strings["action.close"];
         DefaultButton = ContentDialogButton.None;
@@ -258,6 +260,6 @@ public sealed partial class SubscriptionsDialog : ContentDialog
     public void Close()
     {
         closingForGood = true;
-        Hide();
+        life.Hide();
     }
 }

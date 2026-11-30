@@ -26,6 +26,8 @@ struct NetworkCoreMacApp: App {
                 .preferredColorScheme(appearance.colorScheme)
                 // SwiftUI's Toggle is a checkbox on macOS; every instant-effect setting in the window is a switch.
                 .toggleStyle(.switch)
+                // CI screenshots of the Settings window's tabs open it at launch (`-AnixOpsSettingsTab`).
+                .modifier(MacSettingsLauncher())
                 .onAppear {
                     state.dashboard.startNetworkMonitor()
                 }
@@ -73,6 +75,17 @@ struct NetworkCoreMacApp: App {
         }
         .defaultSize(width: 760, height: 560)
         .keyboardShortcut(AppShortcut.dashboard.keyboardShortcut)
+
+        // Its own window, opened by ⌘, and the app menu's 设置… (AnixOps Design macos-structure.md X6): tabs, not a
+        // page of the main window. It gets the main window's appearance and models.
+        Settings {
+            MacSettingsView(tunnel: tunnel, state: state)
+                .environment(updater)
+                .preferredColorScheme(appearance.colorScheme)
+                .toggleStyle(.switch)
+        }
+        // The window takes the size of the selected tab: fixed width, the height of its content.
+        .windowResizability(.contentSize)
 
         MenuBarExtra {
             MenuBarContent(tunnel: tunnel, state: state)
@@ -193,7 +206,7 @@ final class MacAppState: ObservableObject {
     }
 }
 
-/// The six desktop sections, matching the Windows client: the five shared tabs plus Activity.
+/// The sidebar's sections. Settings is not one of them: it is its own window (`MacSettingsView`).
 enum MacSection: String, CaseIterable, Identifiable, Hashable {
     case home
     case proxies
@@ -207,7 +220,6 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
     case requests
     /// Debug mode's exit (plan G2): direct or through a node, with the subscriptions, nodes and rules.
     case exit
-    case settings
 
     var id: String { rawValue }
 
@@ -218,9 +230,9 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
     /// Exit · Settings, opening on the requests, with proxies and rules under Exit.
     static func sections(for mode: AppMode?) -> [MacSection] {
         if mode == .debug {
-            return [.activity, .extensions, .exit, .settings]
+            return [.activity, .extensions, .exit]
         }
-        return [.home, .proxies] + (meshShown ? [.mesh] : []) + [.rules, .extensions, .activity, .requests, .settings]
+        return [.home, .proxies] + (meshShown ? [.mesh] : []) + [.rules, .extensions, .activity, .requests]
     }
 
     /// Whether the sidebar has 组网: on an engine that runs mesh networks, and in the demo of debug builds (CI
@@ -268,8 +280,6 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
             return "请求"
         case .exit:
             return "出口"
-        case .settings:
-            return "设置"
         }
     }
 
@@ -291,8 +301,6 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
             return "list.bullet.rectangle"
         case .exit:
             return "globe"
-        case .settings:
-            return "gearshape.fill"
         }
     }
 
@@ -315,8 +323,6 @@ enum MacSection: String, CaseIterable, Identifiable, Hashable {
             return MacTileColor.teal
         case .exit:
             return MacTileColor.sky
-        case .settings:
-            return MacTileColor.gray
         }
     }
 }
@@ -346,8 +352,7 @@ extension TunnelController {
     }
 }
 
-/// The app menu additions: import, connect or disconnect, Settings opening the Settings section, the pages, the
-/// command palette and the request list's own commands. Every shortcut comes from `AppShortcut`, which the
+/// The app menu additions: import, connect or disconnect, the pages, the command palette and the request list's own commands. Every shortcut comes from `AppShortcut`, which the
 /// shortcut list also shows (AnixOps Design `guidelines/keyboard.md` K1, K9, K17).
 struct MacCommands: Commands {
     var tunnel: TunnelController
@@ -364,10 +369,6 @@ struct MacCommands: Commands {
     }
 
     var body: some Commands {
-        CommandGroup(replacing: .appSettings) {
-            OpenSectionButton(state: state, section: .settings, title: "设置…")
-                .keyboardShortcut(AppShortcut.settings.keyboardShortcut)
-        }
         CommandGroup(replacing: .newItem) {
             Button("导入节点…") {
                 state.importing = true
@@ -391,7 +392,7 @@ struct MacCommands: Commands {
             Divider()
         }
         CommandMenu("前往") {
-            let sections = MacSection.sections(for: tunnel.appMode).filter { $0 != .settings }
+            let sections = MacSection.sections(for: tunnel.appMode)
             ForEach(Array(sections.enumerated()), id: \.element) { index, section in
                 if let shortcut = AppShortcut.page(index) {
                     OpenSectionButton(state: state, section: section, title: section.title(in: tunnel.appMode))

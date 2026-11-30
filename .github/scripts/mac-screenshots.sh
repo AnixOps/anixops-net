@@ -25,6 +25,19 @@ for window in windows {
     guard owner == CommandLine.arguments[1], layer == 0, let id = window[kCGWindowNumber as String] as? Int else {
         continue
     }
+    // ANIXOPS_WINDOW=settings: the Settings window (fixed width, about 620 pt, narrower than the main window).
+    if ProcessInfo.processInfo.environment["ANIXOPS_WINDOW"] == "settings" {
+        let width = bounds?["Width"] as? Double ?? 0
+        guard height > 100, width > 400, width < 800 else {
+            continue
+        }
+        if CommandLine.arguments.count > 2, CommandLine.arguments[2] == "bounds" {
+            print("\(Int(bounds?["X"] as? Double ?? 0)),\(Int(bounds?["Y"] as? Double ?? 0)),\(Int(width)),\(Int(height))")
+        } else {
+            print(id)
+        }
+        break
+    }
     // `bounds`: the main window's rectangle as x,y,w,h, for a picture that also shows the sheet lying over it (a
     // sheet is a window of its own, so a picture of the main window by its number leaves the sheet out).
     if CommandLine.arguments.count > 2, CommandLine.arguments[2] == "bounds" {
@@ -45,7 +58,9 @@ SWIFT
 shoot() {
     # A fourth argument opens the command palette (`palette`) or the import sheet (`import`) over the page and
     # names the picture after it.
-    # A fifth argument opens a settings sub-page (`advanced`, `privacy`), or a page of 组网 (`overview`, `members`,
+    # For the section `settings`, the fifth argument is a tab of the Settings window (`general`, `connection`,
+    # `appearance`, `notifications`, `privacy`, `advanced`; none means `general`). It opens beside the main window
+    # (`-AnixOpsSettingsTab`) and the picture is of that window. Otherwise a fifth argument opens a page of 组网 (`overview`, `members`,
     # `subnets`, `paths`, `own`), and names the picture after it.
     local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}" variant="${6:-}"
     local file="${out}/${section}-${appearance}.png"
@@ -60,6 +75,14 @@ shoot() {
         file="${out}/${section}-${subpage}-${variant}-${appearance}.png"
     fi
     local show_palette=NO show_import=NO
+    # The Settings window is not a section of the main window: the main window opens on the overview and the
+    # window finder looks for the narrow Settings window instead.
+    local section_arg="${section}" settings_tab=none window=main
+    if [ "${section}" = settings ]; then
+        section_arg=home
+        settings_tab="${subpage:-general}"
+        window=settings
+    fi
     if [ -n "${overlay}" ]; then
         file="${out}/${overlay}-${appearance}.png"
     fi
@@ -78,9 +101,10 @@ shoot() {
         accepted="none"
     fi
     # The text caret is always drawn: a blinking one is on or off at random in the picture.
-    open -n "${app}" --args -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" -appearance "${appearance}" \
-        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
+    open -n "${app}" --args -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
+        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
+    export ANIXOPS_WINDOW="${window}"
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         sleep 2
         id="$(swift "${finder}" "${name}" 2>/dev/null || true)"
@@ -131,7 +155,10 @@ shoot extensions light
 shoot activity light
 shoot requests light
 shoot settings light
-# The sub-pages one level below the settings (docs/ui-ux.md).
+# The tabs of the Settings window (docs/ui-ux.md): 通用 is `settings-light`.
+shoot settings light proxy "" connection
+shoot settings light proxy "" appearance
+shoot settings light proxy "" notifications
 shoot settings light proxy "" advanced
 shoot settings light proxy "" privacy
 shoot terms light

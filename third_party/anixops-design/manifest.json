@@ -2,8 +2,8 @@
   "name": "AnixOps Design",
   "repository": "https://github.com/AnixOps/anixops-design",
   "version": "1.2.0",
-  "ref": "c345b8ee0f35d1ffd09ddd529688756d40dbe8c1",
-  "rules_ref": "a84d07c0179c9d166c5e4fb16fdb62557fbf9253",
+  "ref": "8e742c0220d9e5a015da3e5ab199e7adb1ae588d",
+  "rules_ref": "8e742c0220d9e5a015da3e5ab199e7adb1ae588d",
   "files": [
     {
       "path": "LICENSE",
@@ -56,14 +56,14 @@
     {
       "path": "guidelines/rules.json",
       "source": "guidelines/rules.json",
-      "bytes": 48940,
-      "sha256": "63e63a88db17c58dc5760ea7a19911e51edfec840c703ee45a2aa8616113c19d"
+      "bytes": 52580,
+      "sha256": "09e2cc631eb35321738e1be9253e5b1fafaeeb96ab6cd9837b03fa0c3863f162"
     },
     {
       "path": "tokens.json",
       "source": "tokens/tokens.json",
-      "bytes": 13115,
-      "sha256": "6c8178b7b10fcfbb7c323292dee132893d4b2edd19e040cd0f25f91284ac800f"
+      "bytes": 13657,
+      "sha256": "0851a75e3c1c7c4b3432f60829b4ba048e0aa158dbd2e5028e2785fc03fa8d66"
     }
   ]
 }

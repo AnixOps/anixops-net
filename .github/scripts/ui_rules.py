@@ -6,7 +6,7 @@
     python3 .github/scripts/ui_rules.py --pr-body body.md --changed changed-files.txt
     python3 .github/scripts/ui_rules.py --self-test
 
-docs/ui-rules.json registers every interface rule: the 198 numbered rules of the vendored design ledger
+docs/ui-rules.json registers every interface rule: the 210 numbered rules of the vendored design ledger
 (third_party/anixops-design/guidelines/rules.json), plus the un-numbered requirements and client-document rules that
 have an id (ui-ux#..., mesh#..., color#... and so on). Each entry names the automated checks that really block in
 CI (`checks`, ids from CHECKS below, each naming the file that implements it) and/or a Chinese self-check question
@@ -47,7 +47,7 @@ WINDOWS_TESTS = "apps/windows-native/tests/"
 # Check id -> a path in the repository (file or directory) that implements it. A check is only listed here when it
 # runs and blocks in CI; --check fails when the path is missing, so a deleted check cannot stay registered.
 CHECKS = {
-    **{f"ui_lint:U{n}": SCRIPTS + "ui_lint.py" for n in range(1, 13)},
+    **{f"ui_lint:U{n}": SCRIPTS + "ui_lint.py" for n in range(1, 14)},
     "apple_strings": SCRIPTS + "apple_strings.py",
     "neutral_terms": SCRIPTS + "neutral_terms.py",
     "no_presets": SCRIPTS + "no_presets.py",
