@@ -24,7 +24,7 @@ import SwiftUI
 /// Where the elements come from: an element marked with `.uiGeometry(role:)` (UIGeometry.swift) is what its role
 /// says (the cards, the icons, the badges, the texts with their baselines, font size and line count), and an
 /// `NSSwitch` is a `switch`. SwiftUI's grouped `Form` draws its sections and rows itself, with no view of their own to
-/// read, so they are not written until their views mark them.
+/// read, so they come from the `NSTableView` behind it (see "Grouped forms and tables" below, and docs/ui-ux.md).
 ///
 /// A node the picture cuts (scrolled out under the toolbar, or clipped by a scroll view) is left out, as only what
 /// is whole on the picture can be measured; the page content keeps its visible part. The command palette covers the
@@ -99,9 +99,13 @@ enum UIGeometryDump {
         let barHeight = max(origin.height - main.contentLayoutRect.maxY, 0)
         let picture = CGRect(x: 0, y: 0, width: origin.width, height: origin.height)
 
-        func pictureRect(_ view: NSView) -> CGRect {
-            let screen = top.convertToScreen(view.convert(view.bounds, to: nil))
+        /// A rectangle in a view's own coordinates, on the picture.
+        func pictureRectOf(_ rect: CGRect, in view: NSView) -> CGRect {
+            let screen = top.convertToScreen(view.convert(rect, to: nil))
             return CGRect(x: screen.minX - origin.minX, y: origin.maxY - screen.maxY, width: screen.width, height: screen.height)
+        }
+        func pictureRect(_ view: NSView) -> CGRect {
+            pictureRectOf(view.bounds, in: view)
         }
         /// Whole on the picture, clear of the bars, and not clipped by a scroll view's clip view. The clip views are
         /// asked by their own frames: `NSView.visibleRect` also folds in SwiftUI's internal hosting containers,
@@ -125,11 +129,15 @@ enum UIGeometryDump {
             return true
         }
         // What became of the marked views, written beside the nodes (`probe`): a page without nodes says why.
-        var probe: [String: Int] = ["registered": 0, "noView": 0, "otherWindow": 0, "hidden": 0, "cut": 0, "kept": 0]
+        var probe: [String: Int] = [
+            "registered": 0, "noView": 0, "otherWindow": 0, "hidden": 0, "cut": 0, "kept": 0,
+            "tables": 0, "tableRows": 0, "forms": 0, "formRows": 0, "formCards": 0, "formCut": 0, "formNoCard": 0,
+        ]
 
         var items: [Item] = []
         if !covered, let content = top.contentView {
             collectSwitches(in: content, rect: pictureRect, whole: whole, into: &items)
+            collectTables(in: content, rect: pictureRectOf, whole: whole, probe: &probe, into: &items)
             for box in GeometryRegistry.shared.all {
                 probe["registered", default: 0] += 1
                 guard let view = box.view else {
@@ -267,6 +275,262 @@ enum UIGeometryDump {
         }
         for child in view.subviews {
             collectSwitches(in: child, rect: rect, whole: whole, into: &items)
+        }
+    }
+
+    // MARK: Grouped forms and tables
+
+    /// A bitmap of a view as AppKit draws it now (`cacheDisplay`), read in pixels from the view's top left. The
+    /// grouped `Form`'s cards are painted by SwiftUI inside the table's row views, so their extent is read from this
+    /// drawing of the table itself, not from the screenshot.
+    private struct Raster {
+        let rep: NSBitmapImageRep
+        let view: NSView
+        let scale: CGFloat
+
+        init?(_ view: NSView) {
+            let bounds = view.bounds
+            guard bounds.width > 0, bounds.height > 0, let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else {
+                return nil
+            }
+            view.cacheDisplay(in: bounds, to: rep)
+            self.rep = rep
+            self.view = view
+            self.scale = CGFloat(rep.pixelsWide) / bounds.width
+        }
+
+        /// A rectangle in the view's coordinates as pixels, `y` running down.
+        func pixels(_ rect: CGRect) -> (x0: Int, y0: Int, x1: Int, y1: Int) {
+            let bounds = view.bounds
+            let x0 = (rect.minX - bounds.minX) * scale
+            let x1 = (rect.maxX - bounds.minX) * scale
+            let y0 = view.isFlipped ? (rect.minY - bounds.minY) * scale : (bounds.maxY - rect.maxY) * scale
+            let y1 = view.isFlipped ? (rect.maxY - bounds.minY) * scale : (bounds.maxY - rect.minY) * scale
+            return (Int(x0.rounded()), Int(y0.rounded()), Int(x1.rounded()), Int(y1.rounded()))
+        }
+
+        /// Pixels back to a rectangle in the view's coordinates.
+        func rect(x0: Int, y0: Int, x1: Int, y1: Int) -> CGRect {
+            let bounds = view.bounds
+            let width = CGFloat(x1 - x0) / scale
+            let height = CGFloat(y1 - y0) / scale
+            let y = view.isFlipped ? bounds.minY + CGFloat(y0) / scale : bounds.maxY - CGFloat(y1) / scale
+            return CGRect(x: bounds.minX + CGFloat(x0) / scale, y: y, width: width, height: height)
+        }
+
+        func color(_ x: Int, _ y: Int) -> [CGFloat]? {
+            guard x >= 0, y >= 0, x < rep.pixelsWide, y < rep.pixelsHigh,
+                  let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {
+                return nil
+            }
+            return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
+        }
+
+        /// Whether two pixels are not the same colour (more than about 3 of 255 apart on a channel).
+        func differs(_ a: [CGFloat]?, _ b: [CGFloat]?) -> Bool {
+            guard let a, let b else {
+                return false
+            }
+            return zip(a, b).contains { abs($0 - $1) > 0.012 }
+        }
+    }
+
+    private struct FormRow {
+        var index: Int
+        var x0: Int
+        var y0: Int
+        var x1: Int
+        var y1: Int
+    }
+
+    /// The tables on the page. A SwiftUI `Table` is an `NSTableView` with a header; a grouped `Form` is an
+    /// `NSTableView` without one, whose cards the row views paint; the sidebar is an outline or a source list and is
+    /// window chrome, left out.
+    private static func collectTables(
+        in root: NSView, rect: (CGRect, NSView) -> CGRect, whole: (NSView, CGRect) -> Bool,
+        probe: inout [String: Int], into items: inout [Item]
+    ) {
+        var found: [NSTableView] = []
+        findTables(in: root, into: &found)
+        var raster: Raster?
+        for table in found {
+            guard !isHidden(table), !(table is NSOutlineView), table.numberOfRows > 0,
+                  table.selectionHighlightStyle != .sourceList,
+                  (table.enclosingScrollView?.frame.width ?? table.frame.width) >= 280 else {
+                continue
+            }
+            probe["tables", default: 0] += 1
+            let shown = table.rows(in: table.visibleRect)
+            guard shown.length > 0 else {
+                continue
+            }
+            if table.headerView != nil {
+                // A table: every row that is whole on the picture is a `row`. A table is one list, not a card, so
+                // there is no `section`; its row heights and, once its cells are marked, its texts are measured.
+                for index in shown.location ..< shown.location + shown.length {
+                    let frame = rect(table.rect(ofRow: index), table)
+                    if whole(table, frame) {
+                        items.append(Item(role: .row, name: "table-row", label: "", frame: frame))
+                        probe["tableRows", default: 0] += 1
+                    }
+                }
+                continue
+            }
+            if raster == nil {
+                raster = Raster(root)
+            }
+            guard let raster else {
+                continue
+            }
+            probe["forms", default: 0] += 1
+            collectForm(
+                table: table, shown: shown, raster: raster, root: root, rect: rect, whole: whole, probe: &probe, into: &items
+            )
+        }
+    }
+
+    private static func findTables(in view: NSView, into found: inout [NSTableView]) {
+        if view.isHidden {
+            return
+        }
+        if let table = view as? NSTableView {
+            found.append(table)
+            return
+        }
+        for child in view.subviews {
+            findTables(in: child, into: &found)
+        }
+    }
+
+    /// The sections and rows of a grouped `Form`, from its table. The rows come from the table (`rect(ofRow:)`, one
+    /// per row of every section, plus the header rows); the card is what the row views paint, found in a drawing of
+    /// the table (`Raster`), as the SwiftUI form has no view per section to read:
+    ///
+    /// - a row is in a card when most of the pixels along its middle differ from the table's background (a header row
+    ///   has only its text there);
+    /// - a run of such rows is one section, split where the pixels just above and below a row boundary are both the
+    ///   background (the gap between two cards);
+    /// - the card's left and right edges are the first and last pixel that differs from the background on the first
+    ///   row's middle line, its top and bottom edges the first background pixel above and below the run on the
+    ///   card's centre line; the section is that rectangle and each row is its table row cut to it.
+    ///
+    /// A run that is as wide as the table (a plain list, not a card) is not a section. A section the picture cuts is
+    /// left out whole.
+    private static func collectForm(
+        table: NSTableView, shown: NSRange, raster: Raster, root: NSView,
+        rect: (CGRect, NSView) -> CGRect, whole: (NSView, CGRect) -> Bool,
+        probe: inout [String: Int], into items: inout [Item]
+    ) {
+        let visible = raster.pixels(root.convert(table.visibleRect, from: table))
+        let width = visible.x1 - visible.x0
+        guard width > 40 else {
+            return
+        }
+        let fractions: [CGFloat] = [0.2, 0.35, 0.5, 0.65, 0.8]
+        func background(_ y: Int) -> [CGFloat]? {
+            raster.color(visible.x0 + 2, y)
+        }
+        func sample(_ fraction: CGFloat) -> Int {
+            visible.x0 + Int(CGFloat(width) * fraction)
+        }
+
+        var rows: [FormRow] = []
+        for index in shown.location ..< shown.location + shown.length {
+            let pixels = raster.pixels(root.convert(table.rect(ofRow: index), from: table))
+            rows.append(FormRow(index: index, x0: pixels.x0, y0: pixels.y0, x1: pixels.x1, y1: pixels.y1))
+        }
+        func inCard(_ row: FormRow) -> Bool {
+            let middle = (row.y0 + row.y1) / 2
+            let ground = background(middle)
+            let marked = fractions.filter { raster.differs(raster.color(sample($0), middle), ground) }.count
+            return marked >= 3
+        }
+        func gap(between upper: FormRow, and lower: FormRow) -> Bool {
+            let boundary = lower.y0
+            let ground = background((upper.y0 + upper.y1) / 2)
+            let empty = [0.3, 0.5, 0.7].filter {
+                !raster.differs(raster.color(sample($0), boundary - 1), ground)
+                    && !raster.differs(raster.color(sample($0), boundary + 1), ground)
+            }.count
+            return empty >= 2
+        }
+
+        var runs: [[FormRow]] = []
+        var run: [FormRow] = []
+        for row in rows {
+            if inCard(row) {
+                if let last = run.last, gap(between: last, and: row) {
+                    runs.append(run)
+                    run = []
+                }
+                run.append(row)
+            } else if !run.isEmpty {
+                runs.append(run)
+                run = []
+            }
+        }
+        if !run.isEmpty {
+            runs.append(run)
+        }
+
+        for run in runs {
+            guard let first = run.first, let last = run.last else {
+                continue
+            }
+            let firstMiddle = (first.y0 + first.y1) / 2
+            let ground = background(firstMiddle)
+            // Left and right edge: the first and last two pixels in a row that differ from the background.
+            var left: Int?
+            var right: Int?
+            var x = visible.x0 + 2
+            while x < visible.x1 - 1 {
+                if raster.differs(raster.color(x, firstMiddle), ground), raster.differs(raster.color(x + 1, firstMiddle), ground) {
+                    left = left ?? x
+                    right = x + 1
+                }
+                x += 1
+            }
+            guard let cardLeft = left, let cardRight = right,
+                  cardRight - cardLeft > width / 3,
+                  cardLeft - visible.x0 >= 2 || visible.x1 - cardRight >= 2 else {
+                probe["formNoCard", default: 0] += 1
+                continue
+            }
+            let centre = (cardLeft + cardRight) / 2
+            func edge(from start: Int, step: Int, limit: Int) -> Int {
+                var y = start
+                while step < 0 ? y > limit : y < limit {
+                    let next = y + step
+                    if !raster.differs(raster.color(centre, next), ground),
+                       !raster.differs(raster.color(centre, next + step), ground) {
+                        return y
+                    }
+                    y = next
+                }
+                return y
+            }
+            let cardTop = edge(from: firstMiddle, step: -1, limit: max(visible.y0, 0))
+            let cardBottom = edge(from: (last.y0 + last.y1) / 2, step: 1, limit: min(visible.y1, raster.rep.pixelsHigh - 1)) + 1
+            guard cardBottom > cardTop else {
+                continue
+            }
+            let section = rect(raster.rect(x0: cardLeft, y0: cardTop, x1: cardRight + 1, y1: cardBottom), root)
+            guard whole(table, section) else {
+                probe["formCut", default: 0] += 1
+                continue
+            }
+            probe["formCards", default: 0] += 1
+            items.append(Item(role: .section, name: "form-section", label: "", frame: section))
+            for row in run {
+                let top = max(row.y0, cardTop)
+                let bottom = min(row.y1, cardBottom)
+                guard bottom > top else {
+                    continue
+                }
+                let frame = rect(raster.rect(x0: cardLeft, y0: top, x1: cardRight + 1, y1: bottom), root)
+                items.append(Item(role: .row, name: "form-row", label: "", frame: frame))
+                probe["formRows", default: 0] += 1
+            }
         }
     }
 
