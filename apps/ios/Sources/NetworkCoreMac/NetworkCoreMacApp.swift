@@ -28,6 +28,8 @@ struct NetworkCoreMacApp: App {
                 .toggleStyle(.switch)
                 // CI screenshots of the Settings window's tabs open it at launch (`-AnixOpsSettingsTab`).
                 .modifier(MacSettingsLauncher())
+                // CI screenshots wait until the window is key in an active app (`-AnixOpsReadyFile`).
+                .screenshotReady()
                 .onAppear {
                     state.dashboard.startNetworkMonitor()
                 }
