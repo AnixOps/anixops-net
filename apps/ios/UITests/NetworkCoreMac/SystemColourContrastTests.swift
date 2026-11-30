@@ -2,26 +2,22 @@ import AppKit
 import XCTest
 
 /// The system label colours the app keeps for secondary and tertiary text (`.secondary`, `.tertiary`) reach 4.5:1
-/// under Increase Contrast, on every background they are drawn on (docs/ui-ux.md, 颜色对比度). The colours come
-/// from the OS itself: resolved in the high contrast Aqua appearances, converted to sRGB, then composited by their
-/// alpha over each background, as the window shows them.
+/// under Increase Contrast, on every background they are drawn on (docs/ui-ux.md, 颜色对比度).
 ///
-/// A dynamic NSColor resolves against the appearance that is current when it is read, and not every way of making an
-/// appearance current reaches the high contrast variant in a test process. So each colour is resolved four ways, in the
-/// ordinary and the high contrast appearance, every value is printed, and the test fails as a harness defect (not as a
-/// colour verdict) when no way gives a different high contrast value.
+/// On macOS Increase Contrast is a system setting, not an appearance name: the label colours only take their high
+/// contrast values while it is on. CI turns it on for the runner user for this class alone (mac-contrast-tests.sh,
+/// run after the other UI tests and always turned off again), and the test first asserts it is on. The colours are then
+/// resolved in the ordinary Aqua and Dark Aqua appearances, converted to sRGB and composited by their alpha over each
+/// background, as the window shows them. The values in the high contrast appearance names are printed too, for the log.
 final class SystemColourContrastTests: XCTestCase {
-    private enum Method: String, CaseIterable {
-        case usingColorSpace
-        case cgColor
-        case viewEffectiveAppearance
-        case drawingAppearanceCGColorFirst
-    }
-
     func testSystemLabelColoursReachFourPointFiveUnderIncreaseContrast() throws {
+        XCTAssertTrue(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast,
+                      "Increase Contrast not enabled on the runner")
+        guard NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast else {
+            return
+        }
         let brand = WCAGContrast.brandBackgrounds()
         var failures: [String] = []
-        var anyHighContrastApplied = false
         let appearances: [(theme: String, ordinary: NSAppearance.Name, highContrast: NSAppearance.Name)] = [
             ("light", .aqua, .accessibilityHighContrastAqua),
             ("dark", .darkAqua, .accessibilityHighContrastDarkAqua),
@@ -37,7 +33,7 @@ final class SystemColourContrastTests: XCTestCase {
                 ("token bg", try XCTUnwrap(brand[theme]?["bg"])),
                 ("token surface", try XCTUnwrap(brand[theme]?["surface"])),
             ]
-            highContrast.performAsCurrentDrawingAppearance {
+            ordinary.performAsCurrentDrawingAppearance {
                 backgrounds += [
                     ("windowBackgroundColor", Self.srgb(.windowBackgroundColor)),
                     ("controlBackgroundColor", Self.srgb(.controlBackgroundColor)),
@@ -45,23 +41,18 @@ final class SystemColourContrastTests: XCTestCase {
                 ]
             }
             for (foregroundName, colour) in foregrounds {
-                var chosen: SRGB?
-                for method in Method.allCases {
-                    let normal = Self.resolve(colour, in: ordinary, method: method)
-                    let high = Self.resolve(colour, in: highContrast, method: method)
-                    let differs = !Self.same(normal, high)
-                    print("SystemColourContrast \(theme) \(foregroundName) [\(method.rawValue)] ordinary \(Self.describe(normal)) high contrast \(Self.describe(high)) \(differs ? "differs" : "same")")
-                    if differs, chosen == nil {
-                        chosen = high
-                    }
+                var foreground = SRGB(r: -1, g: -1, b: -1)
+                var named = SRGB(r: -1, g: -1, b: -1)
+                ordinary.performAsCurrentDrawingAppearance {
+                    foreground = Self.srgb(colour)
                 }
-                if chosen != nil {
-                    anyHighContrastApplied = true
+                highContrast.performAsCurrentDrawingAppearance {
+                    named = Self.srgb(colour)
                 }
-                let foreground = chosen ?? Self.resolve(colour, in: highContrast, method: .usingColorSpace)
+                print("SystemColourContrast \(theme) \(foregroundName) with Increase Contrast on: \(Self.describe(foreground)), in the \(highContrastName.rawValue) appearance \(Self.describe(named))")
                 for (backgroundName, background) in backgrounds {
                     let value = WCAGContrast.ratio(foreground, on: background)
-                    let line = "\(theme) high contrast: \(foregroundName) on \(backgroundName) = \(String(format: "%.2f", value)):1"
+                    let line = "\(theme) increase contrast: \(foregroundName) on \(backgroundName) = \(String(format: "%.2f", value)):1"
                     print("SystemColourContrast \(line)")
                     if value < WCAGContrast.textMinimum {
                         failures.append("\(line), below \(WCAGContrast.textMinimum):1")
@@ -69,38 +60,7 @@ final class SystemColourContrastTests: XCTestCase {
                 }
             }
         }
-        XCTAssertTrue(anyHighContrastApplied,
-                      "high-contrast resolution not applied: no way of resolving gave a high contrast value that differs from the ordinary one, so the ratios below are of the ordinary colours (test harness defect, not a colour verdict)")
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
-    }
-
-    private static func resolve(_ colour: NSColor, in appearance: NSAppearance, method: Method) -> SRGB {
-        var result = SRGB(r: -1, g: -1, b: -1)
-        switch method {
-        case .usingColorSpace:
-            appearance.performAsCurrentDrawingAppearance {
-                result = srgb(colour)
-            }
-        case .cgColor:
-            appearance.performAsCurrentDrawingAppearance {
-                result = srgb(NSColor(cgColor: colour.cgColor) ?? colour)
-            }
-        case .viewEffectiveAppearance:
-            let view = NSView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
-            view.appearance = appearance
-            view.effectiveAppearance.performAsCurrentDrawingAppearance {
-                result = srgb(colour)
-            }
-        case .drawingAppearanceCGColorFirst:
-            var cg: CGColor?
-            appearance.performAsCurrentDrawingAppearance {
-                cg = colour.cgColor
-            }
-            if let cg, let converted = NSColor(cgColor: cg) {
-                result = srgb(converted)
-            }
-        }
-        return result
     }
 
     /// The colour in sRGB, as the current drawing appearance resolves it.
@@ -114,10 +74,6 @@ final class SystemColourContrastTests: XCTestCase {
             b: Double(converted.blueComponent) * 255,
             a: Double(converted.alphaComponent)
         )
-    }
-
-    private static func same(_ a: SRGB, _ b: SRGB) -> Bool {
-        abs(a.r - b.r) < 0.01 && abs(a.g - b.g) < 0.01 && abs(a.b - b.b) < 0.01 && abs(a.a - b.a) < 0.001
     }
 
     private static func describe(_ c: SRGB) -> String {

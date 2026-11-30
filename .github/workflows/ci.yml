@@ -877,6 +877,13 @@ jobs:
         shell: bash
         run: .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-ui-tests.xcresult"
 
+      # The system label colours under Increase Contrast (docs/ui-ux.md, 颜色对比度): macOS has it as a system setting,
+      # so it is turned on for this one invocation, after the tests above, and turned off again whatever the result.
+      - name: Run the macOS colour contrast tests with Increase Contrast on
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: .github/scripts/mac-contrast-tests.sh apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-contrast-tests.xcresult"
+
       # Uploaded on success too: the accessibility audit attaches every issue it records and the window tree, and
       # records outside its scope (issue #377) are only readable here when the tests pass. Kept 3 days.
       - name: Upload the macOS UI test results
@@ -887,6 +894,7 @@ jobs:
           path: |
             ${{ runner.temp }}/mac-ui-tests.xcresult
             ${{ runner.temp }}/mac-ui-tests-attachments
+            ${{ runner.temp }}/mac-contrast-tests.xcresult
           if-no-files-found: ignore
           retention-days: 3
 
