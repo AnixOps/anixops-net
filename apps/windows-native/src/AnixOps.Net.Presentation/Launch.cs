@@ -13,7 +13,7 @@ public enum Appearance
 /// How the app was started. The options exist so that tests and screenshots can fix what otherwise follows
 /// the system: <c>--language zh|zh-Hant|en</c>, <c>--theme light|dark</c>, <c>--page &lt;id&gt;</c>,
 /// <c>--demo-rows &lt;count&gt;</c>, <c>--measure &lt;file&gt;</c>, <c>--pipe &lt;name&gt;</c>, <c>--demo-mesh</c> (no value) and
-/// <c>--mesh-variant pending|rejected|paths</c>.
+/// <c>--mesh-variant pending|rejected|paths|joining</c>.
 /// </summary>
 /// <param name="Language">The language asked for, or null to follow Windows.</param>
 /// <param name="Appearance">The colours asked for.</param>
@@ -24,7 +24,7 @@ public enum Appearance
 /// <param name="DemoMesh">The mesh page shows the made-up network of <see cref="MeshDemo"/> instead of the core's own, and its
 /// sidebar entry is always there. Nothing that changes state is sent.</param>
 /// <param name="MeshVariant">With <see cref="DemoMesh"/>: <c>pending</c> or <c>rejected</c> for the demo network whose region change
-/// request is waiting or was refused, <c>paths</c> for the one with cross-region links and custom paths; null for the plain one.</param>
+/// request is waiting or was refused, <c>paths</c> for the one with cross-region links and custom paths, <c>joining</c> for a network that is still being joined and has no members yet; null for the plain one.</param>
 public sealed record Launch(
     string? Language,
     Appearance Appearance,

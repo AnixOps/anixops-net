@@ -434,7 +434,8 @@ public sealed record MeshGroupShown(string Key, string? Title, string? Count, st
 /// <summary>The list of members as drawn.</summary>
 /// <param name="Groups">The groups.</param>
 /// <param name="Empty">Why there is nothing to list, or null.</param>
-public sealed record MeshMembersShown(IReadOnlyList<MeshGroupShown> Groups, string? Empty);
+/// <param name="Loading">The network is still being joined and nothing is listed yet: the list is loading, not empty (F5).</param>
+public sealed record MeshMembersShown(IReadOnlyList<MeshGroupShown> Groups, string? Empty, bool Loading = false);
 
 /// <summary>A banner.</summary>
 /// <param name="Key">Identifies it across rounds.</param>
@@ -551,7 +552,7 @@ public sealed record MeshShown(
             HeaderFor(strings, network, status.Self, answers.Entry, answers.Members.OwnDomain),
             notices,
             refusal is null ? null : MeshText.Failure(strings, refusal),
-            MembersFor(strings, answers.Members, query),
+            MembersFor(strings, answers.Members, query, network.State == "joining"),
             answers.Subnets is { } subnets ? MeshSubnetsShown.From(strings, subnets, query) : null,
             answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) : null);
     }
@@ -593,15 +594,17 @@ public sealed record MeshShown(
             state is "joined" or "joining" or "partial");
     }
 
-    private static MeshMembersShown MembersFor(Strings strings, MeshMembers members, MeshQuery query)
+    private static MeshMembersShown MembersFor(Strings strings, MeshMembers members, MeshQuery query, bool joining)
     {
         var groups = new List<MeshGroupShown>();
         foreach (var group in members.Groups)
         {
             groups.Add(Group(strings, members.GroupBy, group));
         }
-        var empty = groups.Count == 0 ? strings[query.Narrowed ? "mesh.members.no_match" : "mesh.members.empty"] : null;
-        return new MeshMembersShown(groups, empty);
+        // While the network is being joined and nothing is listed yet, the list is loading and not empty.
+        var loading = joining && groups.Count == 0 && !query.Narrowed;
+        var empty = groups.Count == 0 && !loading ? strings[query.Narrowed ? "mesh.members.no_match" : "mesh.members.empty"] : null;
+        return new MeshMembersShown(groups, empty, loading);
     }
 
     private static MeshGroupShown Group(Strings strings, string groupBy, MeshGroup group)
@@ -931,7 +934,7 @@ public static class MeshText
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining"];
 
     private static readonly Lazy<string> Base = new(Load);
 
@@ -944,6 +947,19 @@ public static class MeshDemo
             return Parse(Base.Value);
         }
         var root = JsonNode.Parse(Base.Value)!.AsObject();
+        if (variant == "joining")
+        {
+            // A network that is being joined and has no members yet (the page's loading state): before the first member
+            // list the device has no address, no region and no members, so the page shows the dash and skeleton rows.
+            var network = root["network"]!.AsObject();
+            network["state"] = "joining";
+            network["joining"] = JsonNode.Parse("""{"stage": "assigning_address"}""");
+            foreach (var key in new[] { "self", "members", "regions", "subnets", "links" })
+            {
+                root.Remove(key);
+            }
+            return Parse(root.ToJsonString());
+        }
         if (variant == "paths")
         {
             // Two cross-region links, one of them down, and two custom paths: the paths view has something to show.
