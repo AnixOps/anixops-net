@@ -130,15 +130,21 @@ public sealed partial class MainWindow : Window
         {
             if (meshBadge is null)
             {
-                meshBadge = new InfoBadge();
+                // The dot stands right after the name, not at the far end of the row (mesh-ui.md: one dot after the name).
+                var title = strings["nav.mesh"];
+                meshBadge = new InfoBadge { VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetAutomationId(meshBadge, "Nav.Mesh.Attention");
                 AutomationProperties.SetName(meshBadge, strings["mesh.entry.attention"]);
-                meshItem.InfoBadge = meshBadge;
+                var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                label.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+                label.Children.Add(meshBadge);
+                AutomationProperties.SetName(meshItem, title);
+                meshItem.Content = label;
             }
         }
         else if (meshBadge is not null)
         {
-            meshItem.InfoBadge = null;
+            meshItem.Content = strings["nav.mesh"];
             meshBadge = null;
         }
     }

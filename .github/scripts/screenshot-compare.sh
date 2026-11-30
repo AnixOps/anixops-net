@@ -37,6 +37,7 @@ fi
 base_id=""
 base_commit=""
 pending=""
+newer=""
 for commit in $(gh api "repos/${REPO}/commits?sha=${BASE_SHA}&per_page=30" --jq '.[].sha'); do
     id="$(gh api "repos/${REPO}/actions/artifacts?name=${platform}-screenshots-${commit}&per_page=1" \
         --jq '[.artifacts[] | select(.expired == false)][0].id // empty')"
@@ -57,8 +58,10 @@ for commit in $(gh api "repos/${REPO}/commits?sha=${BASE_SHA}&per_page=30" --jq 
             break
         fi
         echo "Skipping the ${platform} screenshots of main at ${commit:0:7} (artifact ${id}): ${reason}"
+        newer="${newer:+${newer} }${commit}"
         continue
     fi
+    newer="${newer:+${newer} }${commit}"
     # A newer commit of main whose CI has not finished has no screenshots yet. The comparison then falls back to
     # an older commit and can show changes that main already has; say so instead of leaving a puzzle.
     running="$(gh api "repos/${REPO}/actions/runs?head_sha=${commit}&per_page=30" \
@@ -72,8 +75,25 @@ if [ -z "${base_id}" ]; then
     exit 0
 fi
 echo "Comparing with the screenshots of main at ${base_commit}"
-if [ -n "${pending}" ]; then
-    echo "::warning::main 在 ${pending} 的 CI 还没跑完，这次只能和更早的 ${base_commit:0:7} 比；下面若列出本 PR 没碰过的截图，等 main 跑完后重跑这个 job"
+# The baseline is older than the comparison base: main's commits since then (${newer}) changed the pictures without
+# a baseline of their own. Their pull requests' descriptions acknowledged those changes, so they count like the
+# pull requests of this run (a merge queue cannot "rerun after main finishes"; the pull request would be ejected).
+extra=""
+included=""
+for commit in ${newer}; do
+    found="$(gh api "repos/${REPO}/commits/${commit}/pulls" --jq '.[].number' 2> /dev/null || true)"
+    if [ -z "${found}" ]; then
+        found="$(gh api "repos/${REPO}/commits/${commit}" --jq '.commit.message | split("\n")[0]' 2> /dev/null \
+            | sed -nE 's/.*\(#([0-9]+)\)$/\1/p' || true)"
+    fi
+    for number in ${found}; do
+        case " ${PR} ${extra} " in *" ${number} "*) continue ;; esac
+        extra="${extra:+${extra} }${number}"
+        included="${included:+${included}, }#${number} (${commit:0:7})"
+    done
+done
+if [ -n "${newer}" ]; then
+    echo "::warning::main 在 ${pending:-${newer// /, }} 还没有可用的截图基线，这次和更早的 ${base_commit:0:7} 比；其间已合并的 PR 的界面变化确认也一并计入：${included:-无}"
 fi
 
 rm -rf "${work}/before" "${work}/after"
@@ -93,7 +113,7 @@ if [ -z "${PR// /}" ]; then
     exit 1
 fi
 PR_BODY=""
-for number in ${PR}; do
+for number in ${PR} ${extra}; do
     PR_BODY="${PR_BODY}"$'\n'"$(gh api "repos/${REPO}/pulls/${number}" --jq '.body // ""')"
 done
 export PR_BODY

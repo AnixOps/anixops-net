@@ -219,6 +219,7 @@ public sealed partial class MeshPage : Page
 
         Heading.Text = words["nav.mesh"];
         SearchBox.PlaceholderText = words["mesh.search"];
+        FitSearchHint();
         AutomationProperties.SetName(SearchBox, words["mesh.search"]);
         GroupButton.Content = words["mesh.group"];
         FilterButton.Content = words["mesh.filter"];
@@ -236,8 +237,8 @@ public sealed partial class MeshPage : Page
         });
 
         AutomationProperties.SetName(JoinSwitch, words["mesh.join"]);
-        JoinSwitch.OnContent = words["mesh.state.joined"];
-        JoinSwitch.OffContent = words["mesh.state.not_joined"];
+        // The switch says what it controls beside it; whether it is on is said by the switch and the state line.
+        JoinLabel.Text = words["mesh.join"];
         SecurityLabel.Text = words["mesh.security"];
         DomainLabel.Text = words["mesh.domain"];
         AddressLabel.Text = words["mesh.address"];
@@ -916,15 +917,15 @@ public sealed partial class MeshPage : Page
         ApplyBar();
 
         // The lines of the header card: key and value side by side, or the value under its key.
-        Grid.SetRow(JoinSwitch, stacked ? 1 : 0);
-        Grid.SetColumn(JoinSwitch, stacked ? 1 : 2);
+        Grid.SetRow(JoinPanel, stacked ? 1 : 0);
+        Grid.SetColumn(JoinPanel, stacked ? 1 : 2);
         if (stacked)
         {
-            JoinSwitch.HorizontalAlignment = HorizontalAlignment.Left;
+            JoinPanel.HorizontalAlignment = HorizontalAlignment.Left;
         }
         else
         {
-            JoinSwitch.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
+            JoinPanel.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
         }
         Stack(SecurityLabel, SecurityTag);
         Stack(DomainLabel, DomainLine);
@@ -933,6 +934,27 @@ public sealed partial class MeshPage : Page
     }
 
     // The buttons of the bar: their names, or only their icons with the names in the tooltips (never a second row).
+    // The hint of the search box is cut by nothing: when the box is too narrow for the whole sentence (the details pane is
+    // open), it says the short one.
+    private void OnSearchSized(object sender, SizeChangedEventArgs e) => FitSearchHint();
+
+    private void FitSearchHint()
+    {
+        if (strings is null || SearchBox.ActualWidth <= 0)
+        {
+            return;
+        }
+        var probe = new TextBlock { Text = strings["mesh.search"], FontSize = SearchBox.FontSize, FontFamily = SearchBox.FontFamily, TextWrapping = TextWrapping.NoWrap };
+        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        // The box's own padding and the room of its clear and search buttons.
+        var fits = probe.DesiredSize.Width + 48 <= SearchBox.ActualWidth;
+        var hint = strings[fits ? "mesh.search" : "mesh.search.short"];
+        if (SearchBox.PlaceholderText != hint)
+        {
+            SearchBox.PlaceholderText = hint;
+        }
+    }
+
     private void ApplyBar()
     {
         var state = $"{iconTools}|{iconFilter}|{strings!.Language}";
@@ -1210,7 +1232,7 @@ public sealed partial class MeshPage : Page
         // column at the end would keep the value 6 px short of the card's trailing inset (alignment.md G7).
         // A host or an address is cut in the middle (N12): the cut is made to the width of the column (a cell that
         // fills it), not to the text's own, so the text grows back when the column does.
-        var mono = fact.Mono || fact.Key == "domain";
+        var mono = fact.Mono || fact.Key is "domain" or "vm" or "device";
         var middle = mono || fact.Key is "vm" or "device";
         var value = new Grid { ColumnSpacing = 6, HorizontalAlignment = middle ? HorizontalAlignment.Stretch : HorizontalAlignment.Right };
         var dotColumn = -1;
@@ -1310,19 +1332,26 @@ public sealed partial class MeshPage : Page
             focusable[id] = button;
             lead.Children.Add(button);
         }
-        var title = Monospaced(new TextBlock { Style = Look("MeshCell") });
-        var choose = NameButton(title, "Mesh.SubnetSelect." + row.Id, row.Id, row.Display);
-        // Cut to the width of the button, which the strip decides on whatever the text inside is at the moment.
-        MiddleEllipsis.Set(title, row.Display, choose);
-        ToolTipService.SetToolTip(title, row.Label is null ? row.Display : row.Display + "\n" + row.Label);
-        var notes = new List<string>();
-        if (row.Label is { } named)
+        // A named network is listed by its name, with its range after it as a secondary text; an unnamed one by its range.
+        var named = row.Label is not null;
+        var shownName = row.Label ?? row.Display;
+        var title = new TextBlock { Style = Look("MeshCell") };
+        if (!named)
         {
-            notes.Add(named);
+            Monospaced(title);
         }
-        notes.AddRange(row.Marks);
-        var strip = new NameStrip { NaturalName = MiddleEllipsis.Width(title, row.Display), Captions = subnetColumns.Count(column => column.Width > 0) >= 2 };
-        strip.Fill(lead, choose, new List<FrameworkElement>(), notes.Select(text => (FrameworkElement)new TextBlock { Text = text, Style = Look("MeshNote") }));
+        var choose = NameButton(title, "Mesh.SubnetSelect." + row.Id, row.Id, named ? row.Label + " " + row.Display : row.Display);
+        // Cut to the width of the button, which the strip decides on whatever the text inside is at the moment.
+        MiddleEllipsis.Set(title, shownName, choose);
+        ToolTipService.SetToolTip(title, named ? row.Label + "\n" + row.Display : row.Display);
+        var notes = new List<FrameworkElement>();
+        if (named)
+        {
+            notes.Add(Monospaced(new TextBlock { Text = row.Display, Style = Look("MeshNote") }));
+        }
+        notes.AddRange(row.Marks.Select(text => (FrameworkElement)new TextBlock { Text = text, Style = Look("MeshNote") }));
+        var strip = new NameStrip { NaturalName = MiddleEllipsis.Width(title, shownName), Captions = subnetColumns.Count(column => column.Width > 0) >= 2 };
+        strip.Fill(lead, choose, new List<FrameworkElement>(), notes);
         line.Children.Add(At(strip, 0));
 
         // A LAN subnet has no type, a refused one no latency: the cell says so to assistive technology.
@@ -2095,7 +2124,9 @@ public sealed partial class MeshPage : Page
         }
         if (child.Detail is { } detail)
         {
-            line.Children.Add(new TextBlock { Text = detail, Style = Look("MeshNote") });
+            // The domain or address of a virtual machine or a device is set like every other one.
+            var note = new TextBlock { Text = detail, Style = Look("MeshNote") };
+            line.Children.Add(child.Kind is "vm" or "device" ? Monospaced(note) : note);
         }
         return line;
     }
