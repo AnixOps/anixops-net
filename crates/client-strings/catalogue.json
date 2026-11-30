@@ -75,7 +75,7 @@
   "mesh.add.address_auto": { "zh": "自动分配", "zh-Hant": "自動分配", "en": "Assigned automatically" },
   "mesh.add.failed": { "zh": "无法生成网络配置。", "zh-Hant": "無法產生網路設定。", "en": "The network configuration could not be made." },
   "mesh.add.listen": { "zh": "监听端口", "zh-Hant": "監聽連接埠", "en": "Listening port" },
-  "mesh.add.listen_hint": { "zh": "可选。留空为默认 11010；TCP 与 UDP 使用同一端口，范围 1–65535。", "zh-Hant": "選填。留空為預設 11010；TCP 與 UDP 使用同一連接埠，範圍 1–65535。", "en": "Optional. Empty means the default, 11010. TCP and UDP use the same port, 1–65535." },
+  "mesh.add.listen_hint": { "zh": "留空为 11010，TCP 与 UDP 使用同一端口。", "zh-Hant": "留空為 11010，TCP 與 UDP 使用同一連接埠。", "en": "Empty uses 11010 for both TCP and UDP." },
   "mesh.add.peers": { "zh": "对端地址", "zh-Hant": "對端位址", "en": "Peer addresses" },
   "mesh.add.peers_hint": { "zh": "每行一个地址，可带 tcp:// 或 udp://，默认端口 11010。", "zh-Hant": "每行一個位址，可帶 tcp:// 或 udp://，預設連接埠 11010。", "en": "One address per line, optionally with tcp:// or udp://. The default port is 11010." },
   "mesh.add.problem_address": { "zh": "虚拟地址无效，格式如 10.144.144.5/24。", "zh-Hant": "虛擬位址無效，格式如 10.144.144.5/24。", "en": "The virtual address is not valid. Use a form such as 10.144.144.5/24." },
