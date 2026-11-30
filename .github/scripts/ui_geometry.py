@@ -44,6 +44,10 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
 
 G2 and G10 are static checks in ui_lint.py.
 
+A text whose label has no letter or digit (a dash for a missing value, a separator dot) is a placeholder: its glyphs
+have no cap height, so it is left out of the text block. A row with nothing else has no text block (G6, G7 do not
+measure it) and G9 measures its icons, switches and dots against the row's own centre.
+
 The text block of a row (G6, G7, G9): from the top of the first line's glyphs to the baseline of the last line.
 Top: the first pixel row inside the text frames whose coverage reaches half of the darkest pixel's (a cap, an
 ascender, an ideograph); coverage is the difference from the background of the row. Bottom: the baselinePx of the last line when every text of the row has
@@ -425,10 +429,20 @@ class Checker:
     def row_texts(self, row: Node) -> list[Node]:
         return self.tree.in_row(row, "text", outside_buttons=True)
 
+    @staticmethod
+    def placeholder(text: Node) -> bool:
+        """A text with no letter or digit in it (a dash for a value that is not there, a separator dot): its glyphs have
+        no cap height, so their ink says nothing about where the line of text sits."""
+        return bool(text.label) and not any(c.isalnum() for c in text.label)
+
+    def measured_texts(self, row: Node) -> list[Node]:
+        """The texts the row's text block is taken from: the row's texts without the placeholders."""
+        return [t for t in self.row_texts(row) if not self.placeholder(t)]
+
     def row_ink(self, row: Node) -> tuple[int, int, int, int] | None:
         """The ink of the row's text; the frames of the row's texts are the only place it is looked for."""
         if row.id not in self._ink:
-            texts = self.row_texts(row)
+            texts = self.measured_texts(row)
             clipped = [
                 Node(t.id, t.parent, t.role, t.name, t.label,
                      (max(t.x0, row.x0), max(t.y0, row.y0), min(t.x1, row.x1) - max(t.x0, row.x0),
@@ -444,7 +458,7 @@ class Checker:
         ink = self.row_ink(row)
         if ink is None:
             return None
-        baselines = [t.baseline_px for t in self.row_texts(row)]
+        baselines = [t.baseline_px for t in self.measured_texts(row)]
         bottom = max(baselines) if baselines and all(b is not None for b in baselines) else ink[3]
         return float(ink[1]), float(bottom)
 
@@ -672,10 +686,14 @@ class Checker:
             # The section adds nothing of its own: the distance from its edge to the text block is the row's own.
             first_row, first_block = rows[0]
             last_row, last_block = rows[-1]
+            every = self.tree.rows_of(section)
             for label, got, own in (
                 ("top", first_block[0] - section.y0, first_block[0] - first_row.y0),
                 ("bottom", section.y1 - last_block[1], last_row.y1 - last_block[1]),
             ):
+                # An edge row without a text block (a row of placeholders) says nothing about the padding there.
+                if (label == "top" and every[0] is not first_row) or (label == "bottom" and every[-1] is not last_row):
+                    continue
                 if abs(got - own) > self.tol + EPS:
                     self.fail("G7", section, abs(got - own), self.tol,
                               f"{label} padding {got:.1f}px, its row has {own:.1f}px")
@@ -735,9 +753,10 @@ class Checker:
     def g9(self) -> None:
         for row in (n for n in self.page.nodes if n.role == "row"):
             block = self.block(row)
-            if block is None:
+            if block is None and not any(self.placeholder(t) for t in self.row_texts(row)):
                 continue
-            centre = (block[0] + block[1]) / 2
+            # A row whose only text is a placeholder has no text block: its icons are measured against the row's own centre.
+            centre = (block[0] + block[1]) / 2 if block is not None else (row.y0 + row.y1) / 2
             for item in self.tree.in_row(row, "icon", "switch"):
                 self.checked["G9"] += 1
                 off = abs(item.cy - centre)
@@ -865,12 +884,18 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         top = y + (h - text_h) // 2 + ink_dy[index]
         right_font = options.get("font_right", 28.0)
         right_base = options.get("base_right", 0)
+        dashes = options.get("dashes") and index == 0
         for side, (x, w, font, base) in {
             "key": (ink_x, 180, 28.0, 0), "value": (540, 180, right_font, right_base),
         }.items():
             at = top + (options.get("value_dy", 0) if side == "value" else 0)
-            draw.rectangle((x, at, x + w - 1, at + text_h - 1), fill=ink)
-            nodes.append({"id": f"{rid}{side}", "parent": rid, "role": "text", "name": side, "label": side,
+            if dashes:
+                # A dash: a bar that stands well above the baseline and is a few pixels high.
+                draw.rectangle((x, at + 10, x + 27, at + 13), fill=ink)
+            else:
+                draw.rectangle((x, at, x + w - 1, at + text_h - 1), fill=ink)
+            nodes.append({"id": f"{rid}{side}", "parent": rid, "role": "text", "name": side,
+                          "label": "\u2014" if dashes else side,
                           "frame": [x, at, w, text_h], "fontPx": font, "baselinePx": at + text_h + base})
             if "first_baseline_right" in options:
                 nodes[-1]["firstBaselinePx"] = at + text_h + (options["first_baseline_right"] if side == "value" else 0)
@@ -970,6 +995,9 @@ def self_test() -> int:
     # G9
     expect("G9 icon centred", rules(icon_dy=0), set())
     expect("G9 icon low", rules(icon_dy=10), {"G9"})
+    # A row of placeholders (dashes) has no text block of its own: its icon is measured against the row
+    expect("a dash-only row, icon centred", rules(dashes=True, icon_dy=0), set())
+    expect("a dash-only row, icon low", rules(dashes=True, icon_dy=10), {"G9"})
     # G11
     expect("G11 one badge", rules(badges=1), set())
     expect("G11 two badges", rules(badges=2), {"G11"})
