@@ -595,10 +595,6 @@ struct MeshSheetFrame<Content: View>: View {
                     .disabled(confirmDisabled)
                     .meshIdentifier(confirmIdentifier)
             }
-            // The system accent, not the window's brand tint: a Mac default button follows the accent the user chose
-            // (the app's AccentColor when that is multicolour), and the brand primary of the dark scheme (#98A2FA) under
-            // white text is 2.3:1.
-            .tint(nil)
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
         }
