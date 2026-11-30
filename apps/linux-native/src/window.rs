@@ -55,6 +55,8 @@ const SETTLE: Duration = Duration::from_millis(800);
 const SIZE_PATIENCE: Duration = Duration::from_secs(15);
 /// How often a screenshot looks again whether the window has a size.
 const SIZE_POLL: Duration = Duration::from_millis(100);
+/// The least a screenshot waits for the window to be painted, when the deadline for its size has gone by.
+const PAINT_PATIENCE: Duration = Duration::from_secs(5);
 /// How often the overview is asked for again, in seconds.
 const REFRESH_SECONDS: u32 = 1;
 /// How long the core gets to say how things are. It only reads its own state for this.
@@ -1749,16 +1751,70 @@ fn shoot(
         });
         return;
     }
-    if let Err(problem) = draw(&window, &file, meta) {
-        eprintln!(
-            "anixops-net: no screenshot at {}: {problem}",
-            file.display()
-        );
-        FAILED.store(true, Ordering::SeqCst);
-    }
-    // Not `close`: with a dialog over the window, that closes the dialog and leaves the window
-    // open.
-    window.destroy();
+    draw_after_paint(window, file, meta, deadline);
+}
+
+/// Says why there is no picture and makes the run fail.
+fn shot_failed(file: &std::path::Path, problem: &str) {
+    eprintln!(
+        "anixops-net: no screenshot at {}: {problem}",
+        file.display()
+    );
+    FAILED.store(true, Ordering::SeqCst);
+}
+
+/// Draws the picture from the window's frame clock, right after GTK has laid out and painted the window: a window
+/// that is asked to paint again and is drawn into a file in the handler of that paint is always one that has its
+/// allocation, which a picture taken at a timer's whim may not have. If no paint comes before `deadline` the
+/// picture is not taken and the run fails with that reason.
+fn draw_after_paint(window: adw::ApplicationWindow, file: PathBuf, meta: Meta, deadline: Instant) {
+    let Some(clock) = window.frame_clock() else {
+        shot_failed(&file, "the window has no frame clock");
+        window.destroy();
+        return;
+    };
+    let finished = std::rc::Rc::new(std::cell::Cell::new(false));
+    let handler: std::rc::Rc<std::cell::RefCell<Option<glib::SignalHandlerId>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    let id = clock.connect_after_paint({
+        let (window, file) = (window.clone(), file.clone());
+        let (finished, handler) = (finished.clone(), handler.clone());
+        move |clock| {
+            if finished.replace(true) {
+                return;
+            }
+            if let Some(id) = handler.borrow_mut().take() {
+                clock.disconnect(id);
+            }
+            if let Err(problem) = draw(&window, &file, meta) {
+                shot_failed(&file, &problem);
+            }
+            // Not `close`: with a dialog over the window, that closes the dialog and leaves the window
+            // open.
+            window.destroy();
+        }
+    });
+    *handler.borrow_mut() = Some(id);
+    // Nothing is waited for in a loop: one timer for the deadline, and the paint that is asked for now.
+    let patience = deadline
+        .saturating_duration_since(Instant::now())
+        .max(PAINT_PATIENCE);
+    glib::timeout_add_local_once(patience, {
+        let (window, file) = (window.clone(), file.clone());
+        move || {
+            if finished.replace(true) {
+                return;
+            }
+            if let Some(id) = handler.borrow_mut().take() {
+                if let Some(clock) = window.frame_clock() {
+                    clock.disconnect(id);
+                }
+            }
+            shot_failed(&file, "the window was not painted before the deadline");
+            window.destroy();
+        }
+    });
+    window.queue_draw();
 }
 
 /// The window has a size and is on the screen: a window that is not mapped yet has nothing to draw, which a
