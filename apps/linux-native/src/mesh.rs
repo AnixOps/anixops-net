@@ -788,7 +788,7 @@ pub fn shown(
         paths: answers
             .paths
             .as_ref()
-            .map(|paths| paths_shown(&words, paths, &answers.notices)),
+            .map(|paths| paths_shown(&words, paths)),
         details: details(&words, answers),
     }
 }
@@ -1581,9 +1581,6 @@ pub struct PathsShown {
     pub links: Vec<LinkShown>,
     /// Why there are no links, or `None`.
     pub links_empty: Option<String>,
-    /// The links section is left out: the core lists no link, yet a notice says one is down or detoured, and
-    /// "no cross-region links" beside it would say the opposite.
-    pub links_hidden: bool,
     pub custom: Vec<CustomShown>,
     /// Why there are no custom paths, or `None`.
     pub custom_empty: Option<String>,
@@ -1601,14 +1598,7 @@ pub fn policy_text(words: &Words, policy: &str) -> String {
     })
 }
 
-/// The notices that say a cross-region link is not what it was.
-const LINK_NOTICES: [&str; 3] = [
-    "mesh.notice.link_down",
-    "mesh.notice.detour_loss",
-    "mesh.notice.detour_latency",
-];
-
-fn paths_shown(words: &Words, paths: &Paths, notices: &[Notice]) -> PathsShown {
+fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
     let separator = if words.0 == Language::English {
         ", "
     } else {
@@ -1647,10 +1637,6 @@ fn paths_shown(words: &Words, paths: &Paths, notices: &[Notice]) -> PathsShown {
             loss: link.loss.map_or_else(|| UNKNOWN.to_owned(), loss_text),
         })
         .collect();
-    let contradicted = links.is_empty()
-        && notices
-            .iter()
-            .any(|notice| LINK_NOTICES.contains(&notice.id.as_str()));
     let custom: Vec<CustomShown> = paths
         .custom
         .iter()
@@ -1688,9 +1674,7 @@ fn paths_shown(words: &Words, paths: &Paths, notices: &[Notice]) -> PathsShown {
         .collect();
     PathsShown {
         policy: policy_text(words, &paths.policy),
-        links_empty: (links.is_empty() && !contradicted)
-            .then(|| words.get("mesh.paths.links_none")),
-        links_hidden: contradicted,
+        links_empty: links.is_empty().then(|| words.get("mesh.paths.links_none")),
         links,
         custom_empty: custom
             .is_empty()
@@ -2468,6 +2452,19 @@ pub mod demo {
     /// a network that is still being joined and has no members yet (the page's loading state).
     pub fn status(language: Language, variant: Option<&str>) -> Value {
         let mut root: Value = serde_json::from_str(BASE).unwrap_or(Value::Null);
+        // The two cross-region links every platform's demo shows: eu to ap reachable, eu to cn down. The shared
+        // file lists none, as the Windows window injects them too; a network still being joined has none.
+        if variant != Some("joining") {
+            if let Some(root) = root.as_object_mut() {
+                root.insert(
+                    "links".into(),
+                    json!([
+                        {"from": "eu", "to": "ap", "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok"},
+                        {"from": "eu", "to": "cn", "borders": ["m-1"], "latencyMs": null, "state": "down"}
+                    ]),
+                );
+            }
+        }
         let Some(variant) = variant.filter(|variant| VARIANTS.contains(variant)) else {
             return root;
         };
@@ -2486,16 +2483,8 @@ pub mod demo {
             return root;
         }
         if variant == "paths" {
-            // Two cross-region links, one of them down, and two custom paths: the paths view has something to show.
-            // The same as the Windows window's variant of the name.
+            // Two custom paths on top of the links: the paths view has something to show in every section.
             if let Some(root) = root.as_object_mut() {
-                root.insert(
-                    "links".into(),
-                    json!([
-                        {"from": "eu", "to": "ap", "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok"},
-                        {"from": "eu", "to": "cn", "borders": ["m-1"], "latencyMs": null, "state": "down"}
-                    ]),
-                );
                 root.insert(
                     "paths".into(),
                     json!([
@@ -3587,8 +3576,8 @@ mod tests {
         }
     }
 
-    fn paths_page(language: Language, answer: &Value, notices: &[Notice]) -> PathsShown {
-        paths_shown(&Words(language), &Paths::read(answer), notices)
+    fn paths_page(language: Language, answer: &Value) -> PathsShown {
+        paths_shown(&Words(language), &Paths::read(answer))
     }
 
     #[test]
@@ -3597,7 +3586,7 @@ mod tests {
             .into_iter()
             .find(|answer| answer["links"].is_array() && answer["custom"].is_array())
             .expect("a sample with links and custom paths");
-        let page = paths_page(Language::English, &answer, &[]);
+        let page = paths_page(Language::English, &answer);
         assert_eq!(page.policy, "Lowest latency");
         let link = &page.links[0];
         assert_eq!(link.title, "Europe to Mainland China");
@@ -3618,7 +3607,7 @@ mod tests {
         assert_eq!(path.state_tone, Tone::Warning);
         assert_eq!(path.problem.as_deref(), Some("sha-host unreachable"));
 
-        let chinese = paths_page(Language::Chinese, &answer, &[]);
+        let chinese = paths_page(Language::Chinese, &answer);
         assert_eq!(chinese.policy, "延迟最低");
         assert_eq!(chinese.links[0].title, "欧洲至中国大陆");
         assert_eq!(chinese.links[0].state, "已绕行");
@@ -3627,7 +3616,7 @@ mod tests {
             chinese.custom[0].problem.as_deref(),
             Some("sha-host 不可达")
         );
-        let traditional = paths_page(Language::TraditionalChinese, &answer, &[]);
+        let traditional = paths_page(Language::TraditionalChinese, &answer);
         assert_eq!(traditional.policy, "延遲最低");
         assert_eq!(traditional.links[0].title, "歐洲至中國大陸");
     }
@@ -3639,7 +3628,7 @@ mod tests {
             "links": [{ "from": "eu", "to": "ap", "borders": [], "latencyMs": null, "state": "down" }],
             "custom": [{ "id": "p", "targetKind": "member", "targetLabel": "ams-gw", "via": [], "state": "active" }],
         });
-        let page = paths_page(Language::English, &answer, &[]);
+        let page = paths_page(Language::English, &answer);
         assert_eq!(page.policy, "Fewest hops");
         let link = &page.links[0];
         assert_eq!(link.state, "Down");
@@ -3662,14 +3651,13 @@ mod tests {
             .into_iter()
             .find(|answer| answer["links"].is_null())
             .expect("a sample without links");
-        let page = paths_page(Language::English, &answer, &[]);
+        let page = paths_page(Language::English, &answer);
         assert_eq!(page.policy, "Fewest hops");
         assert!(page.links.is_empty() && page.custom.is_empty());
         assert_eq!(page.links_empty.as_deref(), Some("No cross-region links"));
         assert_eq!(page.custom_empty.as_deref(), Some("No custom paths"));
-        assert!(!page.links_hidden);
         assert_eq!(
-            paths_page(Language::Chinese, &answer, &[])
+            paths_page(Language::Chinese, &answer)
                 .links_empty
                 .as_deref(),
             Some("暂无跨区链路")
@@ -3677,35 +3665,11 @@ mod tests {
     }
 
     #[test]
-    fn no_links_is_not_said_beside_a_notice_that_one_is_down() {
-        let answer = json!({ "policy": "latency", "links": [], "custom": null });
-        let down = Notice {
-            id: "mesh.notice.link_down".to_owned(),
-            key: "link_down:cn".to_owned(),
-            values: vec![json!("cn")],
-            action: None,
-            notify: false,
-        };
-        let page = paths_page(Language::English, &answer, &[down]);
-        assert!(page.links_hidden);
-        assert!(page.links_empty.is_none());
-        // The other notices say nothing about the links.
-        let other = Notice {
-            id: "mesh.notice.partial".to_owned(),
-            key: "partial".to_owned(),
-            values: Vec::new(),
-            action: None,
-            notify: false,
-        };
-        let page = paths_page(Language::English, &answer, &[other]);
-        assert!(!page.links_hidden);
-        assert_eq!(page.links_empty.as_deref(), Some("No cross-region links"));
-    }
-
-    #[test]
     fn the_paths_variant_of_the_demo_has_the_links_and_paths_the_view_needs() {
         let base = demo::status(Language::English, None);
-        assert_eq!(base["links"], json!([]));
+        // Every demo has the two links; the variant adds the custom paths.
+        assert_eq!(base["links"].as_array().map(Vec::len), Some(2));
+        assert_eq!(base["paths"], Value::Null);
         let paths = demo::status(Language::English, Some("paths"));
         assert_eq!(paths["links"].as_array().map(Vec::len), Some(2));
         assert_eq!(paths["paths"].as_array().map(Vec::len), Some(2));

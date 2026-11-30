@@ -37,15 +37,11 @@ pub fn build(words: &Words, paths: &PathsShown) -> gtk::Box {
         "mesh-paths-default",
         &policy(words, paths),
     ));
-    // A core that lists no link while a notice says one is down would be contradicted by "no links": the
-    // section is left out then, and the notice says what there is to say.
-    if !paths.links_hidden {
-        page.append(&section(
-            &words.get("mesh.paths.links"),
-            "mesh-paths-links",
-            &links(words, paths),
-        ));
-    }
+    page.append(&section(
+        &words.get("mesh.paths.links"),
+        "mesh-paths-links",
+        &links(words, paths),
+    ));
     page.append(&section(
         &words.get("mesh.paths.custom"),
         "mesh-paths-custom",
