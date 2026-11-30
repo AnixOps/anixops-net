@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using System.Windows.Automation;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Testing;
@@ -157,5 +161,236 @@ public sealed class MeshTests
         app.Find("Mesh.Refusal");
         // Nothing was sent: the switch is as the network is.
         Assert.Equal(ToggleState.On, ((TogglePattern)app.Find("Mesh.Join").GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);
+    }
+
+    // The page of this device (本机): identity, region, roles, advertised subnets and how it runs.
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheOwnViewIsPictured(string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Own");
+        app.Find("Mesh.Own.Identity.name");
+        app.Find("Mesh.Own.Copy.address");
+        app.Find("Mesh.Own.Region");
+        // The demo's device has a suggestion: it can ask for the change.
+        Assert.Equal(strings["mesh.region.request"], app.Find("Mesh.Own.Region.Request").Current.Name);
+        app.Find("Mesh.Own.Relay");
+        app.Find("Mesh.Own.HostMode");
+        app.Find("Mesh.Own.Subnet.0.Withdraw");
+        app.Find("Mesh.Own.Subnet.1.Advertise");
+        app.Find("Mesh.Own.Running.listen");
+        app.Screenshot($"mesh-own-{theme}-{language}");
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void ARefusedRegionRequestIsPicturedWithItsReason(string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "rejected", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Own");
+        app.WaitForName("Mesh.Own.Region.Status", strings["mesh.notice.region_rejected"]);
+        app.WaitForName("Mesh.Own.Region.Reason", strings.Format("mesh.region.reason", strings["mesh.demo.reject_reason"]));
+        app.Screenshot($"mesh-own-rejected-{theme}-{language}");
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("en", "light")]
+    public void APendingRegionRequestCanOnlyBeWithdrawn(string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "pending", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Own");
+        app.WaitForName("Mesh.Own.Region.Status", strings.Format("mesh.region.pending_request", MeshText.Region(strings, "ap")));
+        Assert.DoesNotContain(app.Elements(), element => element.Current.AutomationId == "Mesh.Own.Region.Request");
+        app.Screenshot($"mesh-own-pending-{theme}-{language}");
+    }
+
+    [Fact]
+    public void ARoleSwitchInDemoModeChangesNothingAndSaysWhy()
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Own");
+        var relay = app.Find("Mesh.Own.Relay");
+        Assert.True(relay.Current.IsEnabled);
+        Assert.Equal(ToggleState.On, ((TogglePattern)relay.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);
+        ((TogglePattern)relay.GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+        app.Find("Mesh.Refusal");
+        // Nothing was sent: the switch is as the device is.
+        Assert.Equal(ToggleState.On, ((TogglePattern)app.Find("Mesh.Own.Relay").GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState);
+    }
+
+    [Fact]
+    public void ARemovedPathIsGoneInDemoModeWithTheSameWord()
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "paths", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Paths");
+        app.Find("Mesh.Paths.Add");
+        // One More button a row; the menu holds 编辑, a separator and 移除 (S3, O3).
+        app.Select("Mesh.Paths.More.p-1");
+        app.Find("Mesh.Paths.Edit.p-1");
+        app.Select("Mesh.Paths.Remove.p-1");
+        app.Find("Mesh.Refusal");
+        app.Find("Mesh.Paths.Custom.p-1");
+    }
+
+    [Fact]
+    public void TheMoreMenuPutsRemovingAfterAddingAndTheRemovalAsksForTheName()
+    {
+        var strings = Strings.For("en");
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        Assert.Equal(strings["mesh.menu"], app.Find("Mesh.More").Current.Name);
+        app.Select("Mesh.More");
+        app.Find("Mesh.More.Settings");
+        app.Find("Mesh.More.Add");
+        app.Find("Mesh.More.Remove");
+        var ids = app.Elements().Select(element => element.Current.AutomationId).ToList();
+        Assert.True(ids.IndexOf("Mesh.More.Settings") < ids.IndexOf("Mesh.More.Add") && ids.IndexOf("Mesh.More.Add") < ids.IndexOf("Mesh.More.Remove"));
+        app.Select("Mesh.More.Remove");
+        app.Find("Mesh.Remove.Dialog");
+        // The button that confirms stays off until the network's name is typed.
+        Assert.False(app.Find("PrimaryButton").Current.IsEnabled);
+        app.SetText("Mesh.Remove.Name", "office");
+        Wait(() => app.Find("PrimaryButton").Current.IsEnabled, "the removal is not enabled by the name");
+        app.Select("PrimaryButton");
+        // Demo mode sends nothing: the dialog stays and says so.
+        app.Find("Mesh.Remove.Error");
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheNetworkSettingsAreOpenedFromTheMenuAndPictured(string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Settings");
+        app.Find("Mesh.Settings.Dialog");
+        app.Find("Mesh.Settings.Dns");
+        app.Find("Mesh.Settings.Suffix");
+        app.Find("Mesh.Settings.Policy");
+        Assert.Equal(strings["mesh.settings.dns_enabled"], app.Find("Mesh.Settings.Dns").Current.Name);
+        app.Screenshot($"mesh-settings-{theme}-{language}", form: true);
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("en", "light")]
+    public void TheFormOfAddingANetworkIsPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Add");
+        app.Find("Mesh.Add.Dialog");
+        app.Find("Mesh.Add.Name");
+        app.Find("Mesh.Add.Secret");
+        app.Find("Mesh.Add.Peers");
+        app.Find("Mesh.Add.Address");
+        app.Find("Mesh.Add.Security");
+        app.Screenshot($"mesh-add-{theme}-{language}", form: true);
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheEditorOfAPathIsOpenedFromTheRowMenuAndPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "paths", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.View.Paths");
+        app.Select("Mesh.Paths.More.p-1");
+        app.Select("Mesh.Paths.Edit.p-1");
+        app.Find("Mesh.PathEditor.Dialog");
+        app.Find("Mesh.PathEditor.Target");
+        app.Find("Mesh.PathEditor.Preview");
+        app.Screenshot($"mesh-path-edit-{theme}-{language}", form: true);
+    }
+
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("zh", "dark")]
+    [InlineData("en", "light")]
+    public void TheRemovalOfANetworkIsAskedAndPictured(string language, string theme)
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Remove");
+        app.Find("Mesh.Remove.Dialog");
+        app.Find("Mesh.Remove.Name");
+        Assert.False(app.Find("PrimaryButton").Current.IsEnabled);
+        app.Screenshot($"mesh-remove-{theme}-{language}", form: true);
+    }
+
+    [Fact]
+    public void CancellingAFormWithEditsAsksToDiscardThem()
+    {
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Mesh, "--demo-mesh", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Add");
+        app.Find("Mesh.Add.Dialog");
+        // Nothing was changed: Cancel closes at once.
+        app.Select("CloseButton");
+        app.WaitUntilGone("Mesh.Add.Dialog");
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Add");
+        app.SetText("Mesh.Add.Name", "lab");
+        app.Select("CloseButton");
+        app.Find("Mesh.Discard.Dialog");
+        // Keep editing brings the form back as it was left.
+        app.Select("CloseButton");
+        app.Find("Mesh.Add.Dialog");
+        app.Select("CloseButton");
+        app.Find("Mesh.Discard.Dialog");
+        app.Select("PrimaryButton");
+        app.WaitUntilGone("Mesh.Add.Dialog");
+    }
+
+    private static void Wait(Func<bool> condition, string failure)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < until, failure);
+            Thread.Sleep(100);
+        }
     }
 }
