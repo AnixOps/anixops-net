@@ -852,3 +852,84 @@ struct MacMeshSubnetDetail: View {
         }
     }
 }
+
+// MARK: - Links
+
+/// One line of the 跨区链路 table of 路径: a pair of regions with the state of the link between them.
+struct MacMeshLinkLine: Identifiable {
+    let id: String
+    let pair: String
+    /// The status dot's state (`online`, `partial` for a detour, `unreachable`).
+    let dot: String
+    let state: String
+    let borders: String
+    let latency: Int?
+    /// The loss as text (1.2%), empty where the kernel measured none.
+    let loss: String
+
+    init(link: MeshObject) {
+        let from = link.string("from") ?? ""
+        let to = link.string("to") ?? ""
+        id = "\(from)-\(to)"
+        pair = "\(MeshText.region(link.string("fromName"))) – \(MeshText.region(link.string("toName")))"
+        let state = link.string("state")
+        var text = MeshText.regionLinkState(state)
+        if state == "detour", let via = link.string("viaName").map(MeshText.region) {
+            text += " · " + String(localized: "经\(via)")
+        }
+        self.state = text
+        dot = state == "down" ? "unreachable" : (state == "detour" ? "partial" : "online")
+        borders = link.strings("borders").formatted(.list(type: .and, width: .narrow))
+        latency = state == "down" ? nil : link.int("latencyMs")
+        loss = link.double("loss").map { $0.formatted(.percent.precision(.fractionLength(0...1))) } ?? ""
+    }
+}
+
+/// 跨区链路 on the Mac: the table of the links between regions, in the columns of the member table (a value that
+/// is not there is 「—」 in label-3). It sits in the group of its section and is as tall as its rows; the page
+/// scrolls, not the table.
+struct MacMeshLinks: View {
+    let links: [MeshObject]
+    @Environment(\.brand) private var brand
+
+    private var lines: [MacMeshLinkLine] {
+        links.map { MacMeshLinkLine(link: $0) }
+    }
+
+    var body: some View {
+        Table(lines) {
+            TableColumn("链路") { line in
+                MacMeshValueCell(value: line.pair)
+                    .accessibilityIdentifier("row-link-\(line.id)")
+            }
+            .width(min: 120, ideal: 160)
+            TableColumn("状态") { line in
+                HStack(alignment: .center, spacing: BrandSpacing.xs) {
+                    MeshStateDot(state: line.dot)
+                    MacMeshValueCell(value: line.state)
+                }
+            }
+            .width(min: 96, ideal: 140)
+            TableColumn("边界成员") { line in
+                MacMeshValueCell(value: line.borders)
+            }
+            .width(min: 88, ideal: 120)
+            TableColumn("延迟 (ms)") { line in
+                MacMeshLatencyCell(milliseconds: line.latency, failed: false)
+            }
+            .width(min: 64, ideal: 64, max: 64)
+            TableColumn("丢包") { line in
+                MacMeshValueCell(value: line.loss)
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 48, ideal: 56, max: 64)
+        }
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .scrollDisabled(true)
+        .scrollContentBackground(.hidden)
+        .frame(height: 32 + 28 * CGFloat(max(links.count, 1)))
+        .accessibilityLabel(Text("跨区链路"))
+        .accessibilityIdentifier("list-links")
+    }
+}

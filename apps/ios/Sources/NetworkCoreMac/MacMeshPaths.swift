@@ -2,8 +2,8 @@ import NetworkCoreBridge
 import SwiftUI
 
 // 路径 of 组网 on the Mac (docs/mesh-ui.md, 桌面 Mac 的侧栏子页): a grouped form. 默认选路 is one row with a pop-up,
-// 跨区链路 one row per pair of regions (a status dot, the pair, the state in plain text) with the automatic detour
-// as a row of the group, 自定义路径 one row per path (name, from → to, state) with 编辑 and 移除 in the row's menu
+// 跨区链路 a table of the pairs of regions (link, state with its dot, border members, latency, loss) with the
+// automatic detour as a row of the group, 自定义路径 one row per path (name, from → to, state) with 编辑 and 移除 in the row's menu
 // and 添加路径 under the list. The answers are the mesh page's own (`MeshView.paths`, `notices`); the rows only draw
 // them. Colour shows status (the dot, the notice's icon); every font is the system's text style, so the rows have
 // one height and the icons follow the text.
@@ -81,8 +81,9 @@ struct MacMeshPaths: View {
                         .listRowBackground(brand.surface)
                         .accessibilityIdentifier("row-links-empty")
                 }
-                ForEach(Array(links.enumerated()), id: \.offset) { _, link in
-                    linkRow(link)
+                if !links.isEmpty {
+                    MacMeshLinks(links: links)
+                        .listRowInsets(EdgeInsets())
                         .listRowBackground(brand.surface)
                 }
                 ForEach(detours, id: \.id) { notice in
@@ -91,51 +92,6 @@ struct MacMeshPaths: View {
                 }
             }
         }
-    }
-
-    /// A pair of regions: the dot and the pair on the left, the state in plain text on the right (直连, 已自动切换，
-    /// 经某地区, 中断), then the border members, the loss and the latency.
-    private func linkRow(_ link: MeshObject) -> some View {
-        let pair = "\(MeshText.region(link.string("fromName"))) – \(MeshText.region(link.string("toName")))"
-        let state = link.string("state")
-        return LabeledContent {
-            Text(verbatim: linkValue(link, state: state))
-                .monospacedDigit()
-                .foregroundStyle(brand.text2)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        } label: {
-            HStack(alignment: .center, spacing: 8) {
-                MeshStateDot(state: state == "down" ? "unreachable" : (state == "detour" ? "partial" : "online"))
-                Text(verbatim: pair)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("row-link-\(link.string("from") ?? "")-\(link.string("to") ?? "")")
-    }
-
-    private func linkValue(_ link: MeshObject, state: String?) -> String {
-        var parts: [String] = []
-        switch state {
-        case "detour":
-            parts.append(String(localized: "已自动切换，经\(MeshText.region(link.string("viaName")))"))
-        case "down":
-            parts.append(String(localized: "中断"))
-        default:
-            parts.append(String(localized: "mesh.connection.direct"))
-        }
-        let borders = link.strings("borders")
-        if !borders.isEmpty {
-            parts.append(borders.formatted(.list(type: .and)))
-        }
-        if let loss = link.double("loss") {
-            let percent = Int((loss * 100).rounded())
-            parts.append(String(localized: "丢包 \(percent)%"))
-        }
-        if state != "down" {
-            parts.append(MeshText.latency(link.int("latencyMs")))
-        }
-        return parts.joined(separator: " · ")
     }
 
     /// The automatic detour, as a row of the group: the icon in the text's font, centred on it.

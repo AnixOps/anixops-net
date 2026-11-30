@@ -21289,6 +21289,22 @@
         }
       }
     },
+    "边界成员": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Border members"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邊界成員"
+          }
+        }
+      }
+    },
     "网关": {
       "localizations": {
         "en": {

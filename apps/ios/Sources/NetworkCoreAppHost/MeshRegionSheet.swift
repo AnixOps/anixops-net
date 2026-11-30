@@ -512,7 +512,8 @@ struct MeshSummaryRangeRow: View {
 
 #if os(macOS)
 /// The frame of the Mac's mesh sheets: the title, a grouped form, and the buttons at the trailing edge as a Mac
-/// sheet has them: 取消 and the default action, in the system's own styles. The sheet has one fixed width.
+/// sheet has them: 取消 and the default action, in the system's own styles. The sheet has one fixed width and is as
+/// tall as its form, up to `height`. It keeps the system's sheet background (no custom one), as the other sheets do.
 struct MeshSheetFrame<Content: View>: View {
     let title: LocalizedStringKey
     let confirm: LocalizedStringKey
@@ -522,8 +523,9 @@ struct MeshSheetFrame<Content: View>: View {
     let onConfirm: () -> Void
     var onAppear: () -> Void = {}
     private let content: Content
-    @Environment(\.brand) private var brand
     @Environment(\.dismiss) private var dismiss
+    /// The form's content height, measured with the form laid out at its ideal height; 0 before the measurement.
+    @State private var formHeight: CGFloat = 0
 
     init(
         title: LocalizedStringKey,
@@ -556,11 +558,28 @@ struct MeshSheetFrame<Content: View>: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
                 .accessibilityAddTraits(.isHeader)
-            Form {
-                content
+            ScrollView {
+                Form {
+                    content
+                }
+                .groupedFormStyle()
+                .scrollContentBackground(.hidden)
+                .scrollDisabled(true)
+                .fixedSize(horizontal: false, vertical: true)
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: MeshSheetFormHeightKey.self, value: proxy.size.height)
+                    }
+                }
             }
-            .groupedFormStyle()
-            .scrollContentBackground(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+            .onPreferenceChange(MeshSheetFormHeightKey.self) { height in
+                if height > 0 {
+                    formHeight = height
+                }
+            }
+            // Title and button bar take about 110 pt of `height`; a taller form scrolls.
+            .frame(height: formHeight > 0 ? min(formHeight, height - 110) : height - 110)
             Divider()
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
@@ -568,6 +587,9 @@ struct MeshSheetFrame<Content: View>: View {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
+                // A plain button: the window's brand tint is for the default action alone.
+                .tint(nil)
+                .foregroundStyle(.primary)
                 .accessibilityIdentifier("mesh-sheet-cancel")
                 Button(confirm, action: onConfirm)
                     .buttonStyle(.borderedProminent)
@@ -578,9 +600,16 @@ struct MeshSheetFrame<Content: View>: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
         }
-        .frame(width: Self.width, height: height)
-        .background(brand.bg)
+        .frame(width: Self.width)
         .onAppear(perform: onAppear)
+    }
+}
+
+private struct MeshSheetFormHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 #endif
