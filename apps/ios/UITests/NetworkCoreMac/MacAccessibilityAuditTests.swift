@@ -8,7 +8,7 @@ import XCTest
 /// selection, and the static colour-token contrast check owns it. Every other audit type runs.
 ///
 /// An issue is dropped only by the identity of its element, for elements the app does not own (`isSystemElement`,
-/// `isVerifiedToolbarMenu`); never by issue type, description text or frame. An issue with no element is not
+/// and the Action issue of a verified toolbar menu); never by description text or frame. An issue with no element is not
 /// filtered: it fails the test.
 ///
 /// The pages are those of `.github/scripts/mac-screenshots.sh`, launched with the same arguments (`-AnixOpsDemo YES`).
@@ -143,7 +143,9 @@ final class MacAccessibilityAuditTests: XCTestCase {
                 if isSystemElement(element, in: app) {
                     return true
                 }
-                if let key = toolbarMenuKey(of: element, among: toolbarKeys) {
+                // Only the Action type, and only on a toolbar menu button (`toolbarMenuKey`): a missing label, hit
+                // region or description on the same button is the app's own and fails.
+                if issue.auditType == .action, let key = toolbarMenuKey(of: element, among: toolbarKeys) {
                     toolbarMenus.insert(key)
                     return true
                 }
@@ -177,7 +179,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
     ///    description" on frame (80, 0, 685, 30)), whose items the app does not provide.
     ///
     /// The test is by the element's identifier, its type and its ancestry (a descendant of one of these elements);
-    /// never by the issue's type, its description or the element's frame.
+    /// never by the issue's description or the element's frame (the toolbar menus are further limited to the Action issue type).
     private func isSystemElement(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
         if Self.trafficLightIdentifiers.contains(element.identifier) {
             return true
@@ -196,7 +198,9 @@ final class MacAccessibilityAuditTests: XCTestCase {
 
     // MARK: - Toolbar menus (verified, not blind)
 
-    /// 3. A MenuButton in the window's toolbar with an identifier or a title. SwiftUI's toolbar `Menu` becomes an
+    /// 3. The Action issue (`.action`) of a MenuButton in the window's toolbar with an identifier or a title, and
+    ///    only that issue type: every other issue on the same button (label, hit region, description) is the
+    ///    app's own and still fails. SwiftUI's toolbar `Menu` becomes an
     ///    AppKit menu toolbar item, whose accessibility element is a MenuButton that carries no press action, so the
     ///    audit reports "Action is missing" (issue #377 items 2 and 3: `mesh-more` and
     ///    `line.3.horizontal.decrease.circle`; the report persists with `.menuStyle(.borderlessButton)`; path

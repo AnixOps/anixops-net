@@ -288,7 +288,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 2. **只按元素身份过滤，且只过滤 App 自己不拥有的元素**，判断用 `issue.element` 的 identifier、元素类型和祖先；不按问题类型、描述文字或 frame 过滤：
    - 窗口的红绿灯按钮（`_XCUI:CloseWindow`、`_XCUI:MinimizeWindow`、`_XCUI:FullScreenWindow`、`_XCUI:ZoomWindow`）及其内部元素：标题栏由 AppKit 绘制，App 无法给它们加说明；
    - Touch Bar 及其内部元素：系统界面，条目不是 App 提供的；
-   - 工具栏里有 identifier 或标题的 MenuButton：SwiftUI 工具栏的 `Menu` 是 AppKit 菜单工具栏项，其辅助功能元素没有按压动作，审计报“Action is missing”（`mesh-more`、`line.3.horizontal.decrease.circle`，改成 `.menuStyle(.borderlessButton)` 后仍然存在）。这一类**先证明可用再过滤**：测试对每个被过滤掉的这类元素点击一次，必须弹出带菜单项的菜单，再按 Esc 关闭；打不开就失败。
+   - 工具栏里有 identifier 或标题的 MenuButton 上的“Action is missing”（只过滤 `.action` 这一种问题；同一按钮上缺标签、点击区域或说明是 App 自己的问题，照常失败）：SwiftUI 工具栏的 `Menu` 是 AppKit 菜单工具栏项，其辅助功能元素没有按压动作，审计报“Action is missing”（`mesh-more`、`line.3.horizontal.decrease.circle`，改成 `.menuStyle(.borderlessButton)` 后仍然存在）。这一类**先证明可用再过滤**：测试对每个被过滤掉的这类元素点击一次，必须弹出带菜单项的菜单，再按 Esc 关闭；打不开就失败。
 3. **没有元素的问题不过滤**，一律判失败；每条问题和窗口树都作为附件上传（成功时也上传）。
 4. 其余的问题都是 App 自己的：给容器加标签或 `.accessibilityElement(children: .contain)`，不加豁免。
 
