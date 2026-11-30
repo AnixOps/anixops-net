@@ -10,7 +10,6 @@ struct NetworkCoreMacApp: App {
     @State private var tunnel = TunnelController()
     @StateObject private var state = MacAppState()
     @State private var updater = AppUpdater()
-    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
 
     init() {
         EngineCapabilities.install()
@@ -21,45 +20,7 @@ struct NetworkCoreMacApp: App {
     var body: some Scene {
         // One main window: a VPN client has a single connection, so a second one would only repeat it.
         Window("AnixOps Net", id: MacAppState.mainWindowID) {
-            MacRootView(tunnel: tunnel, state: state)
-                .environment(updater)
-                .preferredColorScheme(appearance.colorScheme)
-                // SwiftUI's Toggle is a checkbox on macOS; every instant-effect setting in the window is a switch.
-                .toggleStyle(.switch)
-                // CI screenshots of the Settings window's tabs open it at launch (`-AnixOpsSettingsTab`).
-                .modifier(MacSettingsLauncher())
-                // CI screenshots wait until the window is key in an active app (`-AnixOpsReadyFile`).
-                .screenshotReady()
-                .onAppear {
-                    state.dashboard.startNetworkMonitor()
-                }
-                // Logged once here, not by each window that shows the dashboard.
-                .onChange(of: tunnel.connection) { previous, status in
-                    state.dashboard.tunnelChanged(from: previous, to: status, node: tunnel.nodeName)
-                }
-                .onChange(of: tunnel.message) { _, message in
-                    state.dashboard.messageShown(message)
-                }
-                // `anixops://` links from Shortcuts, other apps and web pages (`AppURLCommand`).
-                .onOpenURL { url in
-                    Task {
-                        if await tunnel.handle(url: url) == .openImport {
-                            state.importing = true
-                        }
-                    }
-                }
-                .task {
-                    #if DEBUG
-                    // Screenshots: made-up data instead of the saved configuration (`-AnixOpsDemo YES`).
-                    // `TunnelController.isDemo`, read directly: the sidebar's sections are not on the main actor.
-        if UserDefaults.standard.bool(forKey: "AnixOpsDemo") {
-                        tunnel.loadDemo()
-                        return
-                    }
-                    #endif
-                    // Runs for the life of the app, not of this window (`MacAppState.startApp`).
-                    state.startApp(tunnel, updater: updater)
-                }
+            MacMainWindow(tunnel: tunnel, state: state, updater: updater)
         }
         // Wide enough for the request table beside its inspector without squeezing the table's columns. The root view
         // keeps 900 x 560 (macos-structure.md X10); the inspector gives way first when the window narrows.
@@ -83,10 +44,7 @@ struct NetworkCoreMacApp: App {
         // Its own window, opened by ⌘, and the app menu's 设置… (AnixOps Design macos-structure.md X6): tabs, not a
         // page of the main window. It gets the main window's appearance and models.
         Settings {
-            MacSettingsView(tunnel: tunnel, state: state)
-                .environment(updater)
-                .preferredColorScheme(appearance.colorScheme)
-                .toggleStyle(.switch)
+            MacSettingsWindow(tunnel: tunnel, state: state, updater: updater)
         }
         // The window takes the size of the selected tab: fixed width, the height of its content.
         .windowResizability(.contentSize)
@@ -102,6 +60,96 @@ struct NetworkCoreMacApp: App {
                     state.startApp(tunnel, updater: updater)
                 }
         }
+    }
+}
+
+/// The main window's content. The scene's body holds only this view, so the scene's type stays shallow: the modifier
+/// chain below is split in two modifiers (look, work) instead of one tall nested type that the Swift runtime has to
+/// resolve in one go while a restored window is being shown.
+private struct MacMainWindow: View {
+    var tunnel: TunnelController
+    @ObservedObject var state: MacAppState
+    var updater: AppUpdater
+
+    var body: some View {
+        MacRootView(tunnel: tunnel, state: state)
+            .modifier(MacMainWindowLook(updater: updater))
+            .modifier(MacMainWindowWork(tunnel: tunnel, state: state, updater: updater))
+    }
+}
+
+/// What the main window looks like: the updater, the appearance, the switch style, the screenshot hooks.
+private struct MacMainWindowLook: ViewModifier {
+    var updater: AppUpdater
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
+
+    func body(content: Content) -> some View {
+        content
+            .environment(updater)
+            .preferredColorScheme(appearance.colorScheme)
+            // SwiftUI's Toggle is a checkbox on macOS; every instant-effect setting in the window is a switch.
+            .toggleStyle(.switch)
+            // CI screenshots of the Settings window's tabs open it at launch (`-AnixOpsSettingsTab`).
+            .modifier(MacSettingsLauncher())
+            // CI screenshots wait until the window is key in an active app (`-AnixOpsReadyFile`).
+            .screenshotReady()
+    }
+}
+
+/// What the main window does: the sampler, the log of the connection, links, and the app's own work.
+private struct MacMainWindowWork: ViewModifier {
+    var tunnel: TunnelController
+    var state: MacAppState
+    var updater: AppUpdater
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                state.dashboard.startNetworkMonitor()
+            }
+            // Logged once here, not by each window that shows the dashboard.
+            .onChange(of: tunnel.connection) { previous, status in
+                state.dashboard.tunnelChanged(from: previous, to: status, node: tunnel.nodeName)
+            }
+            .onChange(of: tunnel.message) { _, message in
+                state.dashboard.messageShown(message)
+            }
+            // `anixops://` links from Shortcuts, other apps and web pages (`AppURLCommand`).
+            .onOpenURL { url in
+                Task {
+                    if await tunnel.handle(url: url) == .openImport {
+                        state.importing = true
+                    }
+                }
+            }
+            .task {
+                #if DEBUG
+                // Screenshots: made-up data instead of the saved configuration (`-AnixOpsDemo YES`).
+                // `TunnelController.isDemo`, read directly: the sidebar's sections are not on the main actor.
+                if UserDefaults.standard.bool(forKey: "AnixOpsDemo") {
+                    tunnel.loadDemo()
+                    return
+                }
+                #endif
+                // Runs for the life of the app, not of this window (`MacAppState.startApp`).
+                state.startApp(tunnel, updater: updater)
+            }
+    }
+}
+
+/// The Settings scene's content: the window gets the main window's appearance and models. Its own struct, so the scene's
+/// body is `Settings { MacSettingsWindow(...) }` and not the tabs and their modifiers nested inside it.
+private struct MacSettingsWindow: View {
+    var tunnel: TunnelController
+    @ObservedObject var state: MacAppState
+    var updater: AppUpdater
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
+
+    var body: some View {
+        MacSettingsView(tunnel: tunnel, state: state)
+            .environment(updater)
+            .preferredColorScheme(appearance.colorScheme)
+            .toggleStyle(.switch)
     }
 }
 

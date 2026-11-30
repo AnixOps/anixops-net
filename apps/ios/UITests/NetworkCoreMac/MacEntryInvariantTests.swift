@@ -206,10 +206,6 @@ final class MacEntryInvariantTests: XCTestCase {
         )
         let app = XCUIApplication(url: URL(fileURLWithPath: path))
         var arguments = [
-            // Every case launches the app many times in a row. Without these, a relaunch restores the windows and
-            // state the previous launch saved, as the screenshots' launches do not (mac-screenshots.sh).
-            "-ApplePersistenceIgnoreState", "YES",
-            "-NSQuitAlwaysKeepsWindows", "NO",
             "-AnixOpsDemo", "YES",
             "-AnixOpsMode", mode,
             "-AnixOpsSection", parts[0],
