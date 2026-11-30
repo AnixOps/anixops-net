@@ -671,21 +671,13 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     auto.set_selectable(false);
     auto.add_css_class("mesh-quiet");
     address_group.add(&auto);
-
-    // The listening port (Linux only): empty keeps the core's default; the note sits in the same card.
+    // The listening port (Linux only) is one more row of the same card, so the form keeps fitting the dialog: empty
+    // keeps the core's default, which its title says.
     let listen = adw::EntryRow::new();
     listen.set_widget_name("mesh-add-listen");
     listen.set_title(&markup(&words.get("mesh.add.listen")));
     listen.set_input_purpose(gtk::InputPurpose::Digits);
-    let listen_group = group(None);
-    listen_group.add(&listen);
-    let listen_note = adw::ActionRow::new();
-    listen_note.set_widget_name("mesh-add-listen-note");
-    listen_note.set_title(&markup(&words.get("mesh.add.listen_hint")));
-    listen_note.set_activatable(false);
-    listen_note.set_selectable(false);
-    listen_note.add_css_class("mesh-quiet");
-    listen_group.add(&listen_note);
+    address_group.add(&listen);
 
     // Forward secrecy or the standard mode: two ways, one chosen.
     let security = group(Some(&words.get("mesh.security")));
@@ -748,7 +740,6 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
         &identity,
         &peers_group,
         &address_group,
-        &listen_group,
         &security,
     ]);
     if let Some(button) = &frame.primary {
