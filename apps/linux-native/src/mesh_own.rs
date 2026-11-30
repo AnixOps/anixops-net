@@ -1225,11 +1225,11 @@ mod tests {
             let own = shown_for(language, None);
             let keys: Vec<&str> = own.identity.iter().map(|line| line.key).collect();
             assert_eq!(keys, ["name", "domain", "address"]);
-            assert_eq!(own.identity[0].value, "par-phone");
+            assert_eq!(own.identity[0].value, "par-pc");
             assert!(!own.identity[0].mono);
             assert_eq!(own.identity[0].copy, None);
             assert!(own.identity[1].mono && own.identity[2].mono);
-            assert_eq!(own.identity[1].value, "par-phone.eu.mesh.internal");
+            assert_eq!(own.identity[1].value, "par-pc.eu.mesh.internal");
             assert_eq!(own.identity[2].value, "10.144.144.5/24");
             assert_eq!(
                 own.identity[1].copy.as_deref(),

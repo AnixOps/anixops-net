@@ -911,9 +911,9 @@ jobs:
           tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
 
       # The unsigned debug build opens with made-up data (`-AnixOpsDemo YES`), so the pictures need no account,
-      # no certificate and no tunnel. A machine without a screen session must not fail the build.
+      # no certificate and no tunnel. A capture that fails or does not complete fails the job on every event: a
+      # skipped capture would silently skip the comparison with main as well.
       - name: Take macOS screenshots with demo data
-        continue-on-error: true
         shell: bash
         run: .github/scripts/mac-screenshots.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" "${RUNNER_TEMP}/mac-screenshots"
 
@@ -968,6 +968,14 @@ jobs:
             echo "complete=false" >> "${GITHUB_OUTPUT}"
             echo "::warning::the macOS screenshots are incomplete (${reason}); they are not uploaded as a baseline"
           fi
+
+      # An incomplete set never passes, on any event (a push has no comparison step to catch it).
+      - name: Fail when the macOS screenshots are incomplete
+        if: ${{ always() && steps.mac-shots.outputs.complete != 'true' }}
+        shell: bash
+        run: |
+          echo "::error::the macOS screenshots are incomplete; the capture must complete"
+          exit 1
 
       # Main's pictures are the baseline later pull requests compare with, so they are kept longer.
       - name: Upload the macOS screenshots
@@ -1029,11 +1037,10 @@ jobs:
           tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
 
       # The same for the iPhone app, in a simulator made for this run: demo data, a fixed status bar, one picture
-      # per tab. A machine that cannot boot a simulator must not fail the build. This part's pictures only; the
-      # script writes this part's `.complete` as its last action.
+      # per tab. A capture that fails fails the part (and so the merge job): never a silent skip. This part's
+      # pictures only; the script writes this part's `.complete` as its last action.
       - name: Take iOS screenshots with demo data
         id: screenshots
-        continue-on-error: true
         shell: bash
         env:
           IOS_SHOT_PART: ${{ matrix.part }}
@@ -1246,9 +1253,15 @@ jobs:
         shell: bash
         env:
           SHOOT_RESULT: ${{ needs.apple-ios-screenshots-shoot.result }}
+          SET_COMPLETE: ${{ steps.ios-shots.outputs.complete }}
         run: |
           if [[ "${SHOOT_RESULT}" != success ]]; then
             echo "::error::the iOS screenshot parts did not all succeed (${SHOOT_RESULT})"
+            exit 1
+          fi
+          # Also when the merged set is incomplete or flagged `.incomplete`, on every event.
+          if [[ "${SET_COMPLETE}" != true ]]; then
+            echo "::error::the merged iOS screenshots are incomplete; every part must complete"
             exit 1
           fi
 
@@ -1840,6 +1853,62 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      # Run 46496536881 failed because the system image zip downloaded corrupt
+      # ("Error reading Zip content from a SeekableByteChannel"). sdkmanager
+      # only logged it and carried on, so the emulator never started. Install
+      # the packages here, check the files on disk ourselves instead of
+      # trusting sdkmanager's exit code, and retry from a clean state.
+      # The emulator-runner step below then finds them installed and skips
+      # its own download.
+      - name: Install the emulator and its system image
+        run: |
+          set -uo pipefail
+          sdkmanager="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          image="system-images;android-34;google_apis;x86_64"
+          image_dir="${ANDROID_HOME}/system-images/android-34/google_apis/x86_64"
+          log="${RUNNER_TEMP}/sdkmanager.log"
+          waits=(10 30)
+
+          install_and_check() {
+            yes | "${sdkmanager}" --install "emulator" "${image}" 2>&1 | tee "${log}"
+            local ok=0
+            if grep -q "An error occurred while preparing SDK package" "${log}"; then
+              echo "sdkmanager reported a package preparation error:"
+              grep "An error occurred while preparing SDK package" "${log}"
+              ok=1
+            fi
+            for f in package.xml system.img userdata.img kernel-ranchu; do
+              if [ ! -s "${image_dir}/${f}" ]; then
+                echo "missing or empty: ${image_dir}/${f}"
+                ok=1
+              fi
+            done
+            if [ ! -x "${ANDROID_HOME}/emulator/emulator" ]; then
+              echo "missing or not executable: ${ANDROID_HOME}/emulator/emulator"
+              ok=1
+            fi
+            return "${ok}"
+          }
+
+          for attempt in 1 2 3; do
+            echo "::group::Install attempt ${attempt} of 3"
+            if install_and_check; then
+              echo "::endgroup::"
+              echo "Emulator and ${image} installed and validated."
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "Attempt ${attempt} failed; removing the partial install."
+            rm -rf "${image_dir}" "${ANDROID_HOME}/.temp" "${HOME}/.android/cache"
+            if [ "${attempt}" -lt 3 ]; then
+              wait_s="${waits[$((attempt - 1))]}"
+              echo "Retrying in ${wait_s} s."
+              sleep "${wait_s}"
+            fi
+          done
+          echo "::error::Could not install ${image} after 3 attempts (see the sdkmanager output above)."
+          exit 1
 
       - name: Run the smoke test on an emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
