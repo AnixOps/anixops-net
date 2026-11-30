@@ -1840,6 +1840,62 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Run 46496536881 failed because the system image zip downloaded corrupt
+      # ("Error reading Zip content from a SeekableByteChannel"). sdkmanager
+      # only logged it and carried on, so the emulator never started. Install
+      # the packages here, check the files on disk ourselves instead of
+      # trusting sdkmanager's exit code, and retry from a clean state.
+      # The emulator-runner step below then finds them installed and skips
+      # its own download.
+      - name: Install the emulator and its system image
+        run: |
+          set -uo pipefail
+          sdkmanager="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          image="system-images;android-34;google_apis;x86_64"
+          image_dir="${ANDROID_HOME}/system-images/android-34/google_apis/x86_64"
+          log="${RUNNER_TEMP}/sdkmanager.log"
+          waits=(10 30)
+
+          install_and_check() {
+            yes | "${sdkmanager}" --install "emulator" "${image}" 2>&1 | tee "${log}"
+            local ok=0
+            if grep -q "An error occurred while preparing SDK package" "${log}"; then
+              echo "sdkmanager reported a package preparation error:"
+              grep "An error occurred while preparing SDK package" "${log}"
+              ok=1
+            fi
+            for f in package.xml system.img userdata.img kernel-ranchu; do
+              if [ ! -s "${image_dir}/${f}" ]; then
+                echo "missing or empty: ${image_dir}/${f}"
+                ok=1
+              fi
+            done
+            if [ ! -x "${ANDROID_HOME}/emulator/emulator" ]; then
+              echo "missing or not executable: ${ANDROID_HOME}/emulator/emulator"
+              ok=1
+            fi
+            return "${ok}"
+          }
+
+          for attempt in 1 2 3; do
+            echo "::group::Install attempt ${attempt} of 3"
+            if install_and_check; then
+              echo "::endgroup::"
+              echo "Emulator and ${image} installed and validated."
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "Attempt ${attempt} failed; removing the partial install."
+            rm -rf "${image_dir}" "${ANDROID_HOME}/.temp" "${HOME}/.android/cache"
+            if [ "${attempt}" -lt 3 ]; then
+              wait_s="${waits[$((attempt - 1))]}"
+              echo "Retrying in ${wait_s} s."
+              sleep "${wait_s}"
+            fi
+          done
+          echo "::error::Could not install ${image} after 3 attempts (see the sdkmanager output above)."
+          exit 1
+
       - name: Run the smoke test on an emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
