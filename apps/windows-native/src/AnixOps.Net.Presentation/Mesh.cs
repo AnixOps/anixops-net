@@ -897,6 +897,8 @@ public static class MeshText
                     : strings["mesh.notice.region_rejected"];
             case "mesh.notice.region_suggestion" or "mesh.notice.link_down":
                 return strings.Format(notice.Id, RegionAt(0));
+            case "mesh.notice.address_unmanaged":
+                return strings.Format(notice.Id, Text(0));
             case "mesh.notice.host_group_unreachable":
                 return notice.Values.Count > 1 && notice.Values[1].ValueKind == JsonValueKind.String
                     ? strings.Format(notice.Id, Text(0), Text(1))

@@ -377,6 +377,13 @@ fn passes(member: &Value, filter: &str) -> bool {
 /// duplicate DNS records in one network, or a name another network answers too: `duplicateNetworks`),
 /// `unmanaged` (an infrastructure member whose address is not fixed), `external_bridge` (it imports
 /// addresses of an external network), `fallback` (its custom path fell back), `first_hop_only`.
+fn has_unmanaged_address(member: &Value) -> bool {
+    matches!(
+        text(member, "role"),
+        "border" | "gateway" | "host" | "server"
+    ) && member.get("addressManaged").and_then(Value::as_bool) == Some(false)
+}
+
 fn marks(member: &Value) -> Vec<&'static str> {
     let mut marks = Vec::new();
     if !list(member, "duplicateOf").is_empty()
@@ -386,11 +393,7 @@ fn marks(member: &Value) -> Vec<&'static str> {
     {
         marks.push("duplicate");
     }
-    let infrastructure = matches!(
-        text(member, "role"),
-        "border" | "gateway" | "host" | "server"
-    );
-    if infrastructure && member.get("addressManaged").and_then(Value::as_bool) == Some(false) {
+    if has_unmanaged_address(member) {
         marks.push("unmanaged");
     }
     if member.get("bridgesExternal").and_then(Value::as_bool) == Some(true) {
@@ -1153,7 +1156,9 @@ pub fn paths(status: &Value) -> Value {
 /// paths, cross-region detours, unreachable members, then the region ones: a refused change request
 /// (`mesh.notice.region_rejected`, the only one of them with `notify`), a suggested move
 /// (`mesh.notice.region_suggestion`, action `request_region`, not while a request is pending), a region that
-/// is down (`mesh.notice.link_down`) and an unreachable host group (`mesh.notice.host_group_unreachable`). Each: `{ id, key, values, action, notify }`.
+/// is down (`mesh.notice.link_down`) and an unreachable host group (`mesh.notice.host_group_unreachable`),
+/// then one summary of the members whose address is unmanaged (`mesh.notice.address_unmanaged`, the count
+/// as its value; it lights the entry's dot). Each: `{ id, key, values, action, notify }`.
 /// `id` names the sentence; `values` fill it in order; `action` is the one button (`network_settings`,
 /// `take_over`) or `null`; `notify` asks for one system notification, which a window sends once per `key`.
 pub fn notices(status: &Value) -> Value {
@@ -1368,6 +1373,19 @@ pub fn notices(status: &Value) -> Value {
                 false,
             );
         }
+    }
+    let unmanaged = members
+        .iter()
+        .filter(|member| has_unmanaged_address(member))
+        .count();
+    if unmanaged > 0 {
+        push(
+            "mesh.notice.address_unmanaged",
+            "address_unmanaged".into(),
+            vec![json!(unmanaged)],
+            None,
+            false,
+        );
     }
     Value::Array(notices)
 }
