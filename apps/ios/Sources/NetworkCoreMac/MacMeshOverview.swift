@@ -1,10 +1,10 @@
 import NetworkCoreBridge
 import SwiftUI
 
-/// 概览 of 组网 on the Mac (docs/mesh-ui.md, 桌面端): the network on the slate card of the app's overview, one card
-/// per region beside it, the notices, and the members with the lowest latency. Every value is the mesh page's own
-/// (`MeshModel` and the shared answers `MeshView.members`, `notices`), drawn in the Mac's way; nothing is worked
-/// out here. Without a network the card says so and offers 添加网络.
+/// 概览 of 组网 on the Mac (docs/mesh-ui.md, 桌面端): native grouped sections (X7), not a card of the app's overview:
+/// the network with its join switch, the regions, the notices, and the members with the lowest latency. Every value
+/// is the mesh page's own (`MeshModel` and the shared answers `MeshView.members`, `notices`), drawn in the Mac's
+/// way; nothing is worked out here. Without a network the first section says so and offers 添加网络.
 struct MacMeshOverview: View {
     var tunnel: TunnelController
     var model: MeshModel
@@ -40,46 +40,19 @@ struct MacMeshOverview: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                HStack(alignment: .top, spacing: 14) {
-                    MacMeshHero(model: model, tunnel: tunnel, addNetwork: addNetwork)
-                        .frame(maxHeight: .infinity)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("section-hero")
-                    if model.network != nil, !groups.isEmpty {
-                        regionColumn
-                            .frame(width: 300)
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                if let refusal = model.refusal {
-                    MacMeshNoticeCard(
-                        key: "refusal",
-                        text: MeshText.failure(refusal.code),
-                        detail: refusal.detail,
-                        isFailure: true,
-                        jump: nil,
-                        dismiss: { model.clearRefusal() }
-                    )
-                }
-                ForEach(notices, id: \.id) { notice in
-                    MacMeshNoticeCard(
-                        key: notice.id,
-                        text: MeshText.notice(notice),
-                        detail: MeshText.noticeDetail(notice),
-                        isFailure: (notice.string("key") ?? "").hasPrefix("failure:"),
-                        jump: pathsNotice(notice) ? MacMeshJump(title: "查看路径") { show(.paths) } : nil,
-                        dismiss: nil
-                    )
-                }
-                if model.network != nil {
-                    membersCard
-                }
+        // Native grouped sections like the other pages (docs/mesh-ui.md, 概览; X2, X7): the network and its join
+        // switch, the regions, the notices, the members with the lowest latency. No card of its own.
+        GroupedForm(maxWidth: .infinity) {
+            networkSection
+            if model.network != nil, !groups.isEmpty {
+                regionsSection
             }
-            .padding(24)
-            .frame(maxWidth: .infinity)
+            noticesSection
+            if model.network != nil {
+                membersSection
+            }
         }
+        .scrollContentBackground(.hidden)
     }
 
     /// A notice about a path or a link between regions has its answer on 路径.
@@ -88,63 +61,178 @@ struct MacMeshOverview: View {
         return id.hasPrefix("mesh.notice.path_") || id.hasPrefix("mesh.notice.detour_") || id == "mesh.notice.link_down"
     }
 
+    // MARK: Network
+
+    /// The network: its name and state with the join switch, then the members online, the encryption mode and this
+    /// Mac as key-value rows. Without a network the section says so and offers 添加网络.
+    @ViewBuilder
+    private var networkSection: some View {
+        if let network = model.network {
+            let state = network.string("state")
+            let entry = model.entry
+            let online = entry.int("online") ?? 0
+            let total = entry.int("total") ?? 0
+            Section {
+                HStack(alignment: .center, spacing: 8) {
+                    MeshStateDot(state: state)
+                    Text(network.string("name") ?? network.string("id") ?? "")
+                        .font(.headline)
+                        .foregroundStyle(brand.text)
+                        .lineLimit(1)
+                    Text(MeshText.state(state))
+                        .foregroundStyle(brand.text2)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    MeshJoinToggle(tunnel: tunnel, model: model)
+                }
+                .listRowBackground(brand.surface)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("section-hero")
+                if state == "joined" || state == "partial" {
+                    LabeledContent("成员") {
+                        Text("\(online)/\(total) 台在线")
+                            .foregroundStyle(brand.text2)
+                    }
+                    .listRowBackground(brand.surface)
+                    .accessibilityIdentifier("row-online")
+                }
+                if let security = MeshText.security(network.string("security")) {
+                    LabeledContent("加密模式") {
+                        Text(security)
+                            .foregroundStyle(brand.text2)
+                    }
+                    .listRowBackground(brand.surface)
+                    .accessibilityIdentifier("row-security")
+                }
+                if let own = model.own, let name = own.string("name") {
+                    LabeledContent("本机") {
+                        Text(verbatim: ownLine(name: name, address: own.string("address")))
+                            .foregroundStyle(brand.text2)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                    }
+                    .listRowBackground(brand.surface)
+                    .accessibilityIdentifier("row-own")
+                }
+            }
+        } else {
+            Section {
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("未加入网络")
+                            .font(.headline)
+                            .foregroundStyle(brand.text)
+                        Text("加入网络后显示成员与子网。")
+                            .foregroundStyle(brand.text2)
+                    }
+                    Spacer(minLength: 8)
+                    Button("添加网络", action: addNetwork)
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("mesh-add")
+                }
+                .listRowBackground(brand.surface)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("section-hero")
+            }
+        }
+    }
+
+    /// The name and the address without its prefix length: par-mac · 10.144.144.5.
+    private func ownLine(name: String, address: String?) -> String {
+        guard let address else {
+            return name
+        }
+        return "\(name) · \(address.split(separator: "/").first.map(String.init) ?? address)"
+    }
+
     // MARK: Regions
 
-    private var regionColumn: some View {
-        VStack(spacing: 14) {
+    private var regionsSection: some View {
+        Section("地区") {
             ForEach(groups, id: \.id) { group in
-                MacMeshRegionCard(model: model, group: group)
+                MacMeshRegionRow(model: model, group: group)
+                    .listRowBackground(brand.surface)
                     .accessibilityIdentifier("section-region-\(group.string("key") ?? group.id)")
+            }
+        }
+    }
+
+    // MARK: Notices
+
+    /// The refused command and the notices as rows of one section: the icon's colour is the weight (a failure is
+    /// red, the rest amber), a jump on the right where the answer is on another page.
+    @ViewBuilder
+    private var noticesSection: some View {
+        if model.refusal != nil || !notices.isEmpty {
+            Section {
+                if let refusal = model.refusal {
+                    MacMeshNoticeRow(
+                        key: "refusal",
+                        text: MeshText.failure(refusal.code),
+                        detail: refusal.detail,
+                        isFailure: true,
+                        jump: nil,
+                        dismiss: { model.clearRefusal() }
+                    )
+                    .listRowBackground(brand.surface)
+                }
+                ForEach(notices, id: \.id) { notice in
+                    MacMeshNoticeRow(
+                        key: notice.id,
+                        text: MeshText.notice(notice),
+                        detail: MeshText.noticeDetail(notice),
+                        isFailure: (notice.string("key") ?? "").hasPrefix("failure:"),
+                        jump: pathsNotice(notice) ? MacMeshJump(title: "查看路径") { show(.paths) } : nil,
+                        dismiss: nil
+                    )
+                    .listRowBackground(brand.surface)
+                }
             }
         }
     }
 
     // MARK: Members
 
-    private var membersCard: some View {
+    private var membersSection: some View {
         let rows = fastest
         let slowest = max(rows.compactMap { $0.int("latencyMs") }.max() ?? 1, 1)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 8) {
-                Text("延迟最低的成员")
-                    .font(.headline)
-                    .foregroundStyle(brand.text)
-                Spacer(minLength: 8)
-                MacMeshJumpButton(jump: MacMeshJump(title: "全部成员") { show(.members) })
-            }
+        return Section {
             if rows.isEmpty {
                 Text("暂无成员")
                     .foregroundStyle(brand.text2)
+                    .listRowBackground(brand.surface)
             } else {
-                Grid(alignment: .center, horizontalSpacing: 16, verticalSpacing: 14) {
-                    ForEach(rows, id: \.id) { row in
-                        GridRow {
-                            Text(row.string("name") ?? "")
-                                .accessibilityIdentifier("row-member-\(row.id)")
-                                .foregroundStyle(brand.text)
-                                .lineLimit(1)
-                                .gridColumnAlignment(.leading)
-                            Text(MeshText.role(row.string("role")) ?? "")
-                                .foregroundStyle(brand.text2)
-                                .lineLimit(1)
-                                .gridColumnAlignment(.leading)
-                            MacMeshLatencyBar(fraction: Double(row.int("latencyMs") ?? 0) / Double(slowest))
-                            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                Text(verbatim: "\(row.int("latencyMs") ?? 0)")
-                                    .monospacedDigit()
-                                    .foregroundStyle(brand.text)
-                                Text(verbatim: "ms")
-                                    .foregroundStyle(brand.text2)
-                            }
-                            .gridColumnAlignment(.trailing)
-                        }
+                ForEach(rows, id: \.id) { row in
+                    HStack(alignment: .center, spacing: 12) {
+                        Text(row.string("name") ?? "")
+                            .accessibilityIdentifier("row-member-\(row.id)")
+                            .foregroundStyle(brand.text)
+                            .lineLimit(1)
+                            .frame(width: 112, alignment: .leading)
+                        Text(MeshText.role(row.string("role")) ?? "")
+                            .foregroundStyle(brand.text2)
+                            .lineLimit(1)
+                            .frame(width: 56, alignment: .leading)
+                        MacMeshLatencyBar(fraction: Double(row.int("latencyMs") ?? 0) / Double(slowest))
+                        (Text(verbatim: "\(row.int("latencyMs") ?? 0)").foregroundStyle(brand.text)
+                            + Text(verbatim: " ms").foregroundStyle(brand.text2))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .frame(width: 64, alignment: .trailing)
                     }
+                    .listRowBackground(brand.surface)
                 }
             }
+        } header: {
+            // The section's action at the trailing end of its header (docs/ui-ux.md, 作用范围对应的位置).
+            HStack(alignment: .center, spacing: 8) {
+                Text("延迟最低的成员")
+                Spacer(minLength: 8)
+                MacMeshJumpButton(jump: MacMeshJump(title: "全部成员") { show(.members) })
+            }
+            .accessibilityIdentifier("section-members")
         }
-        .meshCard(brand)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("section-members")
     }
 }
 
@@ -154,177 +242,23 @@ struct MacMeshJump {
     let run: () -> Void
 }
 
-/// 查看路径 › and 全部成员 ›: a text button with a chevron at the text's size.
+/// 查看路径 and 全部成员: a borderless text button in the system accent.
 private struct MacMeshJumpButton: View {
     let jump: MacMeshJump
-    @Environment(\.brand) private var brand
 
     var body: some View {
         Button(action: jump.run) {
-            HStack(alignment: .center, spacing: 4) {
-                Text(jump.title)
-                Image(systemName: "chevron.right")
-                    .font(.body.weight(.semibold))
-                    .accessibilityHidden(true)
-            }
-            .contentShape(Rectangle())
+            Text(jump.title)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(brand.primary)
-    }
-}
-
-extension View {
-    /// A rounded card on the surface colour with the same padding on every side, the gap between its rows.
-    fileprivate func meshCard(_ brand: BrandPalette) -> some View {
-        padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(brand.border))
-            .uiGeometry(role: .section, name: "card")
-    }
-}
-
-// MARK: - Hero
-
-/// The network on the slate card: the mark, the name with its state, the join switch, and under them the members
-/// online, the encryption mode and this Mac. The switch is the mesh page's own (`MeshJoinToggle`).
-private struct MacMeshHero: View {
-    var model: MeshModel
-    var tunnel: TunnelController
-    let addNetwork: () -> Void
-    @Environment(\.brand) private var brand
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let network = model.network {
-                joined(network)
-            } else {
-                empty
-            }
-        }
-        .foregroundStyle(Brand.line)
-        .padding(20)
-        .frame(maxWidth: .infinity, minHeight: 180, alignment: .leading)
-        .background(brand.heroGradient, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
-                .strokeBorder(Brand.lineEdge, lineWidth: 1)
-        )
-        .uiGeometry(role: .section, name: "hero")
-    }
-
-    private func mark(joined: Bool) -> some View {
-        Image(systemName: "point.3.connected.trianglepath.dotted")
-            .font(.largeTitle.weight(.semibold))
-            .frame(width: 68, height: 68)
-            .background(Brand.lineFill, in: Circle())
-            .overlay(Circle().strokeBorder(joined ? Brand.sky : Brand.lineRuleStrong, lineWidth: 1.5))
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private func joined(_ network: MeshObject) -> some View {
-        let state = network.string("state")
-        let entry = model.entry
-        let online = entry.int("online") ?? 0
-        let total = entry.int("total") ?? 0
-        HStack(alignment: .center, spacing: 16) {
-            mark(joined: state == "joined" || state == "partial")
-            VStack(alignment: .leading, spacing: 4) {
-                Text(network.string("name") ?? network.string("id") ?? "")
-                    .font(.title.weight(.bold))
-                    .lineLimit(1)
-                HStack(alignment: .center, spacing: 6) {
-                    MeshStateDot(state: state)
-                    Text(MeshText.state(state))
-                        .font(.callout)
-                        .foregroundStyle(Brand.lineMuted)
-                }
-            }
-            Spacer(minLength: 8)
-            // The hero is slate in both themes, so the switch always draws in the dark appearance.
-            MeshJoinToggle(tunnel: tunnel, model: model)
-                .environment(\.colorScheme, .dark)
-        }
-        Spacer(minLength: 0)
-        HStack(alignment: .center, spacing: 10) {
-            if state == "joined" || state == "partial" {
-                MacMeshHeroTag(
-                    kind: "online",
-                    text: String(localized: "\(online)/\(total) 台在线"),
-                    emphasized: true
-                )
-            }
-            if let security = MeshText.security(network.string("security")) {
-                MacMeshHeroTag(kind: "security", text: security, emphasized: false)
-            }
-            if let own = model.own, let name = own.string("name") {
-                MacMeshHeroTag(kind: "own", text: ownLine(name: name, address: own.string("address")), emphasized: false)
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    /// The name and the address without its prefix length: par-phone · 10.144.144.5.
-    private func ownLine(name: String, address: String?) -> String {
-        guard let address else {
-            return name
-        }
-        return "\(name) · \(address.split(separator: "/").first.map(String.init) ?? address)"
-    }
-
-    @ViewBuilder
-    private var empty: some View {
-        HStack(alignment: .center, spacing: 16) {
-            mark(joined: false)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("未加入网络")
-                    .font(.title.weight(.bold))
-                Text("加入网络后显示成员与子网。")
-                    .font(.callout)
-                    .foregroundStyle(Brand.lineMuted)
-            }
-            Spacer(minLength: 8)
-        }
-        Spacer(minLength: 0)
-        HStack {
-            Button(action: addNetwork) {
-                Text("添加网络")
-                    .font(.body.weight(.semibold))
-                    .padding(.horizontal, 10)
-            }
-            .buttonStyle(MacHeroButtonStyle(filled: true))
-            .accessibilityIdentifier("mesh-add")
-            Spacer(minLength: 0)
-        }
-    }
-}
-
-/// A pill at the foot of the hero: filled with the accent for the members online, translucent for the rest.
-private struct MacMeshHeroTag: View {
-    let kind: String
-    let text: String
-    let emphasized: Bool
-    @Environment(\.brand) private var brand
-
-    var body: some View {
-        Text(text)
-            .font(.callout.weight(.medium))
-            .lineLimit(1)
-            .foregroundStyle(emphasized ? Brand.onTile : Brand.line)
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(emphasized ? brand.primary : Brand.lineFill2, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .accessibilityIdentifier("badge-\(kind)")
+        .buttonStyle(.borderless)
     }
 }
 
 // MARK: - Regions
 
 /// One region: its name, local, reachable (through which border member) or unreachable, and on the right the
-/// members here or the latency there. Unreachable is red text, not a red card.
-private struct MacMeshRegionCard: View {
+/// members here or the latency there. Unreachable is red text, not a red row.
+private struct MacMeshRegionRow: View {
     var model: MeshModel
     let group: MeshObject
     @Environment(\.brand) private var brand
@@ -333,20 +267,15 @@ private struct MacMeshRegionCard: View {
         let summary = group.object("summary")
         let state = summary?.string("state")
         HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.regionName(group.string("key")))
-                    .font(.headline)
-                    .foregroundStyle(brand.text)
-                    .lineLimit(1)
-                Text(subtitle(summary: summary, state: state))
-                    .font(.callout)
-                    .foregroundStyle(brand.text2)
-                    .lineLimit(1)
-            }
+            Text(model.regionName(group.string("key")))
+                .foregroundStyle(brand.text)
+                .lineLimit(1)
+            Text(subtitle(summary: summary, state: state))
+                .foregroundStyle(brand.text2)
+                .lineLimit(1)
             Spacer(minLength: 8)
             trailing(summary: summary, state: state)
         }
-        .meshCard(brand)
         .accessibilityElement(children: .combine)
     }
 
@@ -375,30 +304,24 @@ private struct MacMeshRegionCard: View {
         if summary == nil {
             let count = group.int("count") ?? 0
             Text("\(count) 台")
-                .font(.title3.weight(.semibold).monospacedDigit())
+                .monospacedDigit()
                 .foregroundStyle(brand.text)
         } else if state == "down" {
             Text("不可达")
-                .font(.title3.weight(.semibold))
                 .foregroundStyle(brand.danger)
         } else if let latency = summary?.int("latencyMs") {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(verbatim: "\(latency)")
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(brand.text)
-                Text(verbatim: "ms")
-                    .font(.title3)
-                    .foregroundStyle(brand.text2)
-            }
+            (Text(verbatim: "\(latency)").foregroundStyle(brand.text)
+                + Text(verbatim: " ms").foregroundStyle(brand.text2))
+                .monospacedDigit()
         }
     }
 }
 
 // MARK: - Notices
 
-/// A notice as a rounded card: the icon's colour is the weight (a failure is red, the rest amber), a jump on the
-/// right where the answer is on another page. The icon is centred on the whole text block.
-private struct MacMeshNoticeCard: View {
+/// A notice as a row: the icon's colour is the weight (a failure is red, the rest amber), a jump on the right where
+/// the answer is on another page. The icon is centred on the whole text block.
+private struct MacMeshNoticeRow: View {
     /// The notice's key, for the identifiers.
     let key: String
     let text: String
@@ -409,9 +332,8 @@ private struct MacMeshNoticeCard: View {
     @Environment(\.brand) private var brand
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 8) {
             Image(systemName: isFailure ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                .font(.body)
                 .foregroundStyle(isFailure ? brand.danger : brand.warning)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
@@ -438,20 +360,18 @@ private struct MacMeshNoticeCard: View {
             if let dismiss {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
-                        .font(.body)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("关闭提示")
             }
         }
-        .meshCard(brand)
         .accessibilityIdentifier("mesh-notice")
     }
 }
 
 // MARK: - Latency bar
 
-/// The latency as a bar against the slowest of the members shown.
+/// The latency as a bar against the slowest of the members shown, in the system accent.
 private struct MacMeshLatencyBar: View {
     let fraction: Double
     @Environment(\.brand) private var brand
@@ -462,7 +382,7 @@ private struct MacMeshLatencyBar: View {
                 Capsule()
                     .fill(brand.raised)
                 Capsule()
-                    .fill(brand.primary)
+                    .fill(Color.accentColor)
                     .frame(width: max(6, bar.size.width * min(max(fraction, 0), 1)))
             }
         }

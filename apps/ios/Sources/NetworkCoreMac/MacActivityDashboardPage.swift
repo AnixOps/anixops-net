@@ -18,8 +18,10 @@ struct MacActivityDashboardPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                // The context values sit in the first card like every other group of the page.
                 ActivityContextLine(tunnel: tunnel, model: model)
-                    .padding(.horizontal, 4)
+                    .padding(16)
+                    .macCardBackground()
                 MacLiveCard(title: "吞吐") {
                     quietButton("全部请求") {
                         open(RequestQuery())
@@ -35,7 +37,7 @@ struct MacActivityDashboardPage: View {
                         placeholder("连接后显示实时速度")
                     }
                 }
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: 16) { // equal heights: cards fill the row
                     MacLiveCard(title: "链路时延") {
                         if connected {
                             let current = LatencyPath.currentNode(nodeName: tunnel.nodeName, groups: model.groups)
@@ -60,7 +62,7 @@ struct MacActivityDashboardPage: View {
                         }
                     }
                 }
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: 16) { // equal heights: cards fill the row
                     MacLiveCard(title: "今日流量") {
                         Picker("时间范围", selection: $period) {
                             Text("今天").tag(TrafficRibbon.Period.today)
@@ -98,7 +100,7 @@ struct MacActivityDashboardPage: View {
             }
             .padding(24)
         }
-        .background(brand.bg)
+        .background(Color(nsColor: .windowBackgroundColor))
         .toolbar {
             ToolbarItem {
                 MacDiagnosticsMenu(tunnel: tunnel, showsLog: $showsLog)
@@ -166,7 +168,7 @@ struct MacActivityDashboardPage: View {
     private func quietButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .buttonStyle(.link)
-            .font(.footnote)
+            .font(.caption)
     }
 }
 
@@ -191,10 +193,17 @@ private struct MacLiveCard<Trailing: View, Content: View>: View {
             content
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(brand.border))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .macCardBackground()
         .uiGeometry(role: .section, name: "card")
+    }
+}
+
+private extension View {
+    /// The system's grouped-content background, the one the grouped forms of the other Mac pages use.
+    func macCardBackground() -> some View {
+        background(Color(nsColor: .quaternarySystemFill), in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(Color(nsColor: .separatorColor)))
     }
 }
 

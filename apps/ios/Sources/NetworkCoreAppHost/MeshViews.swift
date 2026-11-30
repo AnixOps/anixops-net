@@ -383,7 +383,11 @@ struct MeshPage: View {
             }
             #endif
         } message: {
+            #if os(macOS)
+            Text("本机退出该网络并删除其密钥。此操作无法撤销。")
+            #else
             Text("本机退出该网络并删除其密钥。")
+            #endif
         }
         .navigationDestination(item: $detail) { id in
             MeshMemberDetail(id: id, tunnel: tunnel, model: model)
@@ -420,7 +424,9 @@ struct MeshPage: View {
     }
 
     private var form: some View {
-        GroupedForm(maxWidth: fixed == .own ? 640 : 720) {
+        // The Mac's pages fill the width the window gives them, with the system's content margins (AnixOps Design, X2);
+        // iOS draws a plain list and ignores the width.
+        GroupedForm(maxWidth: .infinity) {
             if fixed == nil {
                 statusSection
                 noticesSection
@@ -977,7 +983,7 @@ struct MeshNoticeRow: View {
                     .uiGeometry(role: .icon, name: "notice-icon")
                     .accessibilityHidden(true)
                 Text(text)
-                    .font(.subheadline)
+                    .font(.meshSecondary(.subheadline))
                     .foregroundStyle(brand.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .uiGeometry(role: .text, name: "notice", style: .subheadline)
@@ -985,7 +991,7 @@ struct MeshNoticeRow: View {
                 if let dismiss {
                     Button(action: dismiss) {
                         Image(systemName: "xmark")
-                            .font(.footnote.weight(.semibold))
+                            .font(.meshSecondary(.footnote).weight(.semibold))
                             .foregroundStyle(brand.text2)
                             .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
@@ -997,13 +1003,13 @@ struct MeshNoticeRow: View {
             if let detail {
                 DisclosureGroup {
                     Text(detail)
-                        .font(.caption.monospaced())
+                        .font(.meshSecondary(.caption).monospaced())
                         .foregroundStyle(brand.text2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 } label: {
                     Text("技术详情")
-                        .font(.footnote.weight(.semibold))
+                        .font(.meshSecondary(.footnote).weight(.semibold))
                         .foregroundStyle(brand.text2)
                 }
             }
@@ -1017,7 +1023,7 @@ struct MeshNoticeRow: View {
 private struct MeshNoticeIconFont: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
-        content.font(.subheadline)
+        content.font(.body)
         #else
         content
         #endif
@@ -1177,6 +1183,16 @@ extension MeshCopyRow {
 }
 
 extension Font {
+    /// The font of secondary text: the one given on iOS, the body size on the Mac, where the smaller styles are 10 or
+    /// 11 pt and the least text is 12 pt (density N6); the colour (label-2) tells it from the main text.
+    static func meshSecondary(_ ios: Font) -> Font {
+        #if os(macOS)
+        .body
+        #else
+        ios
+        #endif
+    }
+
     /// A disclosure chevron: the Mac's sizes are one step larger than the iOS ones given.
     static func meshChevron(ios: Font, mac: Font) -> Font {
         #if os(macOS)
@@ -1464,12 +1480,23 @@ struct MeshMemberDetail: View {
                         .listRowBackground(brand.surface)
                         let hops = member.strings("path")
                         if !hops.isEmpty {
-                            Text(hops.map { name($0, status: status) }.joined(separator: " → "))
-                                .font(embedded ? .body : .subheadline)
-                                .foregroundStyle(brand.text)
+                            let route = hops.map { name($0, status: status) }.joined(separator: " → ")
+                            if embedded {
+                                // The inspector's rows all have a key: the hops are 经过, the path state 选路方式.
+                                GeoLabeledContent("经过") {
+                                    Text(route)
+                                        .foregroundStyle(brand.text2)
+                                        .geometryValue()
+                                }
                                 .listRowBackground(brand.surface)
+                            } else {
+                                Text(route)
+                                    .font(.subheadline)
+                                    .foregroundStyle(brand.text)
+                                    .listRowBackground(brand.surface)
+                            }
                         }
-                        GeoLabeledContent("路径") {
+                        GeoLabeledContent(pathStateTitle) {
                             Text(MeshText.pathState(member.string("pathState")))
                                 .foregroundStyle(brand.text2)
                                 .geometryValue()
@@ -1541,22 +1568,27 @@ struct MeshMemberDetail: View {
                 if !duplicates.isEmpty {
                     let names = duplicates.map { name($0, status: status) }.formatted(.list(type: .and))
                     Text("与 \(names) 重名。")
-                        .font(.subheadline)
+                        .font(.meshSecondary(.subheadline))
                         .listRowBackground(brand.surface)
                 }
                 if !networks.isEmpty {
                     let shown = networks.formatted(.list(type: .and))
                     Text("网络 \(shown) 也应答这个名字，域名解析会返回全部地址。")
-                        .font(.subheadline)
+                        .font(.meshSecondary(.subheadline))
                         .listRowBackground(brand.surface)
                 }
                 if unmanaged {
                     Text("地址未受管：虚拟地址可能变化，内网域名可能随之失效。")
-                        .font(.subheadline)
+                        .font(.meshSecondary(.subheadline))
                         .listRowBackground(brand.surface)
                 }
             }
         }
+    }
+
+    /// 路径 on iOS; in the Mac inspector, under the heading 当前路径, 选路方式 (自动 or 自定义).
+    private var pathStateTitle: LocalizedStringKey {
+        embedded ? "选路方式" : "路径"
     }
 
     private func name(_ id: String, status: MeshObject) -> String {
@@ -1692,7 +1724,6 @@ struct MeshSubnetRow: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
         }
-        .font(.footnote)
         .disabled(model.busy)
         #else
         Toggle("走组网", isOn: isOn)

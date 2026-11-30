@@ -536,6 +536,27 @@ struct MacCommands: Commands {
             }
             .keyboardShortcut(AppShortcut.requestColumns.keyboardShortcut)
             .disabled(requests?.resetColumns == nil)
+            // The debug request page's toolbar 筛选 menu, as a submenu; enabled only on that page.
+            Menu("筛选") {
+                ForEach(requests?.quickFilters ?? []) { filter in
+                    Button {
+                        filter.toggle()
+                    } label: {
+                        if filter.selected {
+                            Label(filter.title, systemImage: "checkmark")
+                        } else {
+                            Text(verbatim: filter.title)
+                        }
+                    }
+                }
+                Divider()
+                Button("清除筛选") {
+                    requests?.clearFilters?()
+                }
+                .keyboardShortcut(AppShortcut.clearFilters.keyboardShortcut)
+                .disabled(requests?.clearFilters == nil)
+            }
+            .disabled(requests?.quickFilters.isEmpty ?? true)
             Divider()
             Button("测试延迟") {
                 page?.testLatency?()

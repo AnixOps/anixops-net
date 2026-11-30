@@ -71,10 +71,10 @@ struct MeshRegionRows: View {
                             line(String(localized: "变更地区的申请已被拒绝。"))
                             if let reason = region.object("request")?.string("rejectReason") {
                                 Text("原因：\(reason)")
-                                    .font(.footnote)
+                                    .font(reasonFont)
                                     .foregroundStyle(brand.text2)
                                     .textSelection(.enabled)
-                                    .uiGeometry(role: .text, name: "reason", style: .footnote)
+                                    .uiGeometry(role: .text, name: "reason", style: reasonStyle)
                             }
                         } else if let suggestion {
                             line(MeshText.regionSuggestion(suggestion.string("regionName") ?? ""))
@@ -90,7 +90,9 @@ struct MeshRegionRows: View {
                             .disabled(model.busy)
                             .accessibilityIdentifier("mesh-region-request")
                         }
-                        if canWithdraw {
+                        // One action that makes sense for the state, on every platform: a pending request can be
+                        // withdrawn, a refused one only requested again (docs/mesh-ui.md, 地区).
+                        if canWithdraw, state == "pending" {
                             Button {
                                 Task {
                                     await model.withdrawRegionRequest(tunnel: tunnel)
@@ -170,6 +172,24 @@ struct MeshRegionRows: View {
         8
         #else
         16
+        #endif
+    }
+
+    /// The refusal's reason: the Mac's is as large as the status line (the smallest text there is 12 pt, N6);
+    /// iOS keeps its footnote.
+    private var reasonFont: Font {
+        #if os(macOS)
+        .body
+        #else
+        .footnote
+        #endif
+    }
+
+    private var reasonStyle: Font.TextStyle {
+        #if os(macOS)
+        .body
+        #else
+        .footnote
         #endif
     }
 
