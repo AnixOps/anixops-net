@@ -56,6 +56,12 @@ for window in windows {
 }
 SWIFT
 
+# The debug app writes the page's layout under the picture's name (MacGeometryDump.swift, for ui_geometry.py) into its
+# temporary folder: inside the container when the app is sandboxed, the user's temporary folder otherwise.
+layout_folders() {
+    printf '%s\n' "${HOME}/Library/Containers/com.example.networkcore.macos/Data/tmp" "${TMPDIR:-/tmp}"
+}
+
 # Every picture starts from a clean state. The screenshot build, the UI tests and the app a person runs on this
 # machine share one bundle identifier, so what an earlier launch left behind (the tables' column widths, the window's
 # frame, the folded groups, Saved Application State) changed a table header's divider by a pixel from run to run on
@@ -125,12 +131,23 @@ shoot() {
     if [ "${section}" = terms ]; then
         accepted="none"
     fi
+    local shot geo_sheet=NO geo_form=NO folder
+    shot="$(basename "${file}" .png)"
+    # A sheet lying over the window is in the picture (the window's rectangle is shot) and its layout is the sheet's.
+    if [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; then
+        geo_sheet=YES
+        geo_form=YES
+    fi
+    while IFS= read -r folder; do
+        rm -f "${folder}/${shot}.layout.json"
+    done < <(layout_folders)
+    rm -f "${out}/${shot}.layout.json"
     # The app writes this file once its window is the key window of the active app (MacScreenshotReady).
     local ready="${out}/.ready.json"
     rm -f "${ready}"
     reset_state
     # The text caret is always drawn: a blinking one is on or off at random in the picture.
-    open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
+    open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsGeometry "${shot}" -AnixOpsGeometryForm "${geo_form}" -AnixOpsGeometrySheet "${geo_sheet}" -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
         -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     export ANIXOPS_WINDOW="${window}"
@@ -171,6 +188,33 @@ shoot() {
         pkill -x "${name}" || true
         exit 1
     fi
+    # The layout and the picture have to be the same frame. The app writes no layout until the page is at rest and
+    # puts the ready file's token in every layout it writes (the page does not change after that: the sidebar and
+    # the page are at rest and held so for a second). So the picture is taken only once a layout with the current
+    # token exists: that layout is the page at rest, and the picture, taken after it, is of the same page.
+    local token
+    token="$(sed -n 's/.*"token" *: *"\([0-9A-Fa-f-]*\)".*/\1/p' "${ready}" | head -n 1)"
+    if [ -z "${token}" ]; then
+        echo "::error::the ready file of ${section} (${appearance}) has no token; cannot tie the layout to the picture" >&2
+        pkill -x "${name}" || true
+        exit 1
+    fi
+    local matched=""
+    for _ in $(seq 1 100); do
+        while IFS= read -r folder; do
+            if [ -f "${folder}/${shot}.layout.json" ] && grep -q "\"readyToken\" *: *\"${token}\"" "${folder}/${shot}.layout.json"; then
+                matched=yes
+                break
+            fi
+        done < <(layout_folders)
+        [ -n "${matched}" ] && break
+        sleep 0.2
+    done
+    if [ -z "${matched}" ]; then
+        echo "::error::no layout of ${shot} with the ready token ${token} appeared within 20 s (the app writes it every 2 s once the page is at rest); not taking the picture" >&2
+        pkill -x "${name}" || true
+        exit 1
+    fi
     local rect=""
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
@@ -185,6 +229,18 @@ shoot() {
         # A picture of the whole screen cannot be compared with a window (screenshot-compare.sh).
         touch "${out}/.incomplete"
     fi
+    local found=""
+    while IFS= read -r folder; do
+        if [ -f "${folder}/${shot}.layout.json" ]; then
+            cp "${folder}/${shot}.layout.json" "${out}/${shot}.layout.json"
+            found=yes
+            break
+        fi
+    done < <(layout_folders)
+    if [ -z "${found}" ]; then
+        # ui_geometry.py fails on a picture without a layout, naming it.
+        echo "::warning::no layout was written for ${shot}" >&2
+    fi
     pkill -x "${name}" || true
     sleep 1
 }
@@ -192,7 +248,7 @@ shoot() {
 # A throw-away first launch: the first window on a fresh machine is laid out before the screen has settled
 # (home-light came out 1024x677 once where every other run gives 1024x674). Its picture is deleted.
 shoot home light
-rm -f "${out}/home-light.png"
+rm -f "${out}/home-light.png" "${out}/home-light.layout.json"
 shoot home light
 shoot home dark
 # 代理: the first subscription as a table with a node selected and its inspector open; then 策略组 (the overlay slot
@@ -262,4 +318,4 @@ ls -l "${out}"
 # The last action, and only when every shot above was taken (set -e stops the script before here otherwise, and a
 # cancelled job never gets here): a directory without the marker is never used as a baseline.
 "$(dirname "$0")/screenshot-complete.sh" write "${out}" \
-    || echo "::warning::the macOS screenshots are incomplete; they will not serve as a baseline"
+    || { echo "::error::the macOS screenshots are incomplete"; exit 1; }

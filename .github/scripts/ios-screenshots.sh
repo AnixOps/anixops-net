@@ -2,6 +2,9 @@
 # Runs the unsigned simulator build of the iPhone app with demo data in a simulator made for this run and saves
 # one picture per tab.
 # Usage: ios-screenshots.sh <path to NetworkCoreApp.app> <output directory> [language, default zh-Hans]
+# Environment: IOS_SHOT_PART = all (default) | 1 | 2. CI shoots the two halves on two machines at once, because one
+# machine needs about 16 minutes for all 18 pictures. Part 1 is the proxy and debug pages, part 2 the 组网 pages and
+# the dark pictures. Each part has its own simulator and writes its own `.complete`; ci.yml merges the two halves.
 #
 # The pictures are compared pixel by pixel (screenshot-compare.sh), so nothing in them may depend on when or
 # where they were taken: the status bar is overridden (9:41, full battery), the demo data has a fixed clock, and
@@ -11,6 +14,14 @@ set -euo pipefail
 app="$1"
 out="$2"
 language="${3:-zh-Hans}"
+part="${IOS_SHOT_PART:-all}"
+case "${part}" in
+    all | 1 | 2) ;;
+    *)
+        echo "IOS_SHOT_PART must be all, 1 or 2, not ${part}" >&2
+        exit 2
+        ;;
+esac
 mkdir -p "${out}"
 rm -f "${out}/.complete"
 terms="$(grep -o '基准版本 [0-9.]*' "$(dirname "$0")/../../TERMS.md" | awk '{print $2}')"
@@ -47,19 +58,65 @@ xcrun simctl install "${device}" "${app}"
 # The app's data folder: where the app writes the layouts (the container is made on install and kept for the run).
 data="$(xcrun simctl get_app_container "${device}" "${bundle}" data)"
 
+# True while the app's process is running on the simulator.
+app_running() {
+    xcrun simctl spawn "${device}" launchctl list 2> /dev/null | grep -q "UIKitApplication:${bundle}\\["
+}
+
+# The first launch after the appearance changed has shown a different picture on some runs (the system material
+# under the tab bar was not the one of the new appearance), while every later launch in that appearance was right.
+# `simctl ui appearance` reads back the setting, not the state of the system's materials. So after a real change one
+# launch is made and thrown away: the app is brought up, the read-back must still say the wanted appearance, it
+# stays in the foreground for a fixed time, then it is stopped. Any failure here stops the run.
+warm_up_after_change() {
+    local wanted="$1" waited=0
+    echo "appearance changed to ${wanted}: warm-up launch before the first picture"
+    xcrun simctl launch "${device}" "${bundle}" -AnixOpsDemo YES -AppleLanguages "(${language})" -terms-accepted-version "${terms}" > /dev/null
+    until app_running; do
+        waited=$((waited + 1))
+        if [ "${waited}" -gt 60 ]; then
+            echo "the warm-up launch after the change to ${wanted} never came up" >&2
+            return 1
+        fi
+        sleep 1
+    done
+    if [ "$(xcrun simctl ui "${device}" appearance 2> /dev/null)" != "${wanted}" ]; then
+        echo "the simulator left the ${wanted} appearance during the warm-up launch" >&2
+        return 1
+    fi
+    sleep 3
+    if [ "$(xcrun simctl ui "${device}" appearance 2> /dev/null)" != "${wanted}" ]; then
+        echo "the simulator left the ${wanted} appearance during the warm-up launch" >&2
+        return 1
+    fi
+    xcrun simctl terminate "${device}" "${bundle}" > /dev/null 2>&1 || true
+    sleep 1
+}
+
 # Puts the simulator into the light or dark appearance and waits until it says that it is there: now and then
-# the simulator does not take the change, and every picture after it would be of the other appearance.
+# the simulator does not take the change, and every picture after it would be of the other appearance. When the
+# appearance really changes, the first launch in it is a warm-up (above) and not a picture.
 look() {
-    local wanted="$1"
+    local wanted="$1" changed=no
+    if [ "$(xcrun simctl ui "${device}" appearance 2> /dev/null)" != "${wanted}" ]; then
+        changed=yes
+    fi
+    local ok=no
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         if [ "$(xcrun simctl ui "${device}" appearance 2> /dev/null)" = "${wanted}" ]; then
-            return 0
+            ok=yes
+            break
         fi
         xcrun simctl ui "${device}" appearance "${wanted}" || true
         sleep 1
     done
-    echo "the simulator did not change to the ${wanted} appearance" >&2
-    return 1
+    if [ "${ok}" != yes ]; then
+        echo "the simulator did not change to the ${wanted} appearance" >&2
+        return 1
+    fi
+    if [ "${changed}" = yes ]; then
+        warm_up_after_change "${wanted}"
+    fi
 }
 
 shoot() {
@@ -109,12 +166,16 @@ shoot() {
             same=0
         fi
         if [ "${same}" -ge 2 ]; then
+            echo "shot ${file##*/}: appearance=${appearance} pictures=$((tries + 1)) settled=yes"
             break
         fi
         tries=$((tries + 1))
         if [ "${tries}" -ge 15 ]; then
-            echo "::warning::${file##*/} did not settle after ${tries} pictures; keeping the last one"
-            break
+            echo "shot ${file##*/}: appearance=${appearance} pictures=${tries} settled=no"
+            # A picture that never held still is not a picture to compare: fail, on every event.
+            echo "::error::${file##*/} did not settle after ${tries} pictures (no two in a row were the same)"
+            touch "${out}/.incomplete"
+            exit 1
         fi
         previous="${current}"
         sleep 4
@@ -130,29 +191,34 @@ shoot() {
     sleep 1
 }
 
-# Every light picture first, then the dark ones: the appearance changes once, and never back.
-shoot home light
-shoot proxies light
-shoot rules light
-shoot extensions light
-shoot settings light
-# The sub-pages one level below the settings (docs/ui-ux.md).
-shoot settings light proxy advanced
-shoot settings light proxy privacy
-# 组网, pushed from the overview: members · subnets · paths (docs/mesh-ui.md).
-shoot home light proxy "" members
-shoot home light proxy "" subnets
-shoot home light proxy "" paths
-# The region change request sheet (kernel 0.4), and the members with the refused request on the 地区 row.
-shoot home light proxy "" region
-shoot home light proxy "" members rejected
-shoot home light proxy "" members unmanaged
-# Debug mode: requests · rewrite · exit · settings.
-shoot requests light debug
-shoot exit light debug
-shoot home dark
-shoot home dark proxy "" members
-shoot requests dark debug
+# Every light picture first, then the dark ones: the appearance changes once, and never back. Within a part the
+# same order holds; part 2 holds all the dark pictures, so part 1 never needs the dark appearance.
+if [ "${part}" = all ] || [ "${part}" = 1 ]; then
+    shoot home light
+    shoot proxies light
+    shoot rules light
+    shoot extensions light
+    shoot settings light
+    # The sub-pages one level below the settings (docs/ui-ux.md).
+    shoot settings light proxy advanced
+    shoot settings light proxy privacy
+    # Debug mode: requests · rewrite · exit · settings.
+    shoot requests light debug
+    shoot exit light debug
+fi
+if [ "${part}" = all ] || [ "${part}" = 2 ]; then
+    # 组网, pushed from the overview: members · subnets · paths (docs/mesh-ui.md).
+    shoot home light proxy "" members
+    shoot home light proxy "" subnets
+    shoot home light proxy "" paths
+    # The region change request sheet (kernel 0.4), and the members with the refused request on the 地区 row.
+    shoot home light proxy "" region
+    shoot home light proxy "" members rejected
+    shoot home light proxy "" members unmanaged
+    shoot home dark
+    shoot home dark proxy "" members
+    shoot requests dark debug
+fi
 
 # The last action, and only when every shot above was taken (the ERR trap and set -e stop the script before here
 # otherwise, and a cancelled job never gets here): a directory without the marker is never used as a baseline.

@@ -228,11 +228,14 @@ struct DecryptionToggle: View {
     @Environment(\.brand) private var brand
 
     var body: some View {
-        Toggle("HTTPS 解密", isOn: Binding(
+        Toggle(isOn: Binding(
             get: { model.library.isEnabled },
             set: { enabled in Task { await model.setMasterEnabled(enabled, tunnel: tunnel) } }
-        ))
+        )) {
+            Text("HTTPS 解密").uiGeometry(role: .text, name: "key", style: .body)
+        }
         .toggleStyle(.switch)
+        .switchRowInset()
         .listRowBackground(brand.surface)
     }
 }

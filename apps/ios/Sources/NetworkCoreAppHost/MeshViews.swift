@@ -1062,11 +1062,10 @@ struct MeshCopyRow: View {
         Group {
             if embedded {
                 // In the Mac inspector the row is one line when label and value fit together: the label and the
-                // value in one regular weight at one size, the value trailing. When they do not, the label goes
-                // on top and the value beside the copy button; when that does not fit either, the copy button
-                // moves up beside the label and the value takes the whole row width; after that the value wraps to
-                // two lines. Only a value too long for two lines is cut in the middle.
-                // (A `LabeledContent` would wrap the value under the label.)
+                // value in one regular weight at one size, the value trailing. When they do not, the value goes under
+                // the label and the copy button trails, centred on the two lines (G9); the value wraps to a second
+                // line when it does not fit beside the button, and only a value too long for two lines is cut in the
+                // middle. (A `LabeledContent` would wrap the value under the label.)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
                         keyText
@@ -1077,33 +1076,24 @@ struct MeshCopyRow: View {
                             .fixedSize(horizontal: true, vertical: false)
                         copyButton
                     }
-                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        keyText
-                        HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
+                    HStack(alignment: .center, spacing: copySpacing) {
+                        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                            keyText
                             valueText
                                 .fixedSize(horizontal: true, vertical: false)
-                            Spacer(minLength: 0)
-                            copyButton
                         }
+                        Spacer(minLength: 0)
+                        copyButton
                     }
-                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
+                    HStack(alignment: .center, spacing: copySpacing) {
+                        VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                             keyText
-                            Spacer(minLength: copySpacing)
-                            copyButton
-                        }
-                        valueText
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        keyText
-                        HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
                             valueText
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                            copyButton
                         }
+                        Spacer(minLength: 0)
+                        copyButton
                     }
                 }
             } else {
@@ -1122,9 +1112,16 @@ struct MeshCopyRow: View {
                 }
                 .accessibilityElement(children: .contain)
                 #else
+                // The Mac's copy icon is taller than the line of text (17.5 against 16 pt), which made these rows half a
+                // point taller than the others and left the text off the row's middle (alignment G6). The button is
+                // laid over the end of the value instead, so the line of text alone sets the row's height; an
+                // invisible icon of zero height keeps its width free.
                 GeoLabeledContent(title) {
                     HStack(alignment: .center, spacing: copySpacing) {
                         valueText
+                        copyIcon.hidden().frame(height: 0)
+                    }
+                    .overlay(alignment: .trailing) {
                         copyButton
                     }
                 }
@@ -1140,6 +1137,7 @@ struct MeshCopyRow: View {
         Text(title)
             .font(.body)
             .fontWeight(.regular)
+            .uiGeometry(role: .text, name: "key", style: .body)
     }
 
     private var valueText: some View {
@@ -1150,15 +1148,28 @@ struct MeshCopyRow: View {
             .truncationMode(.middle)
             .help(value)
             .textSelection(.enabled)
-            .uiGeometry(role: .text, name: "value", style: .subheadline)
+            .uiGeometry(role: .text, name: "value", style: valueStyle)
+    }
+
+    /// The text style the value is drawn in: the label's size on the Mac (`meshValueMonospaced`), the smaller one on iOS.
+    private var valueStyle: Font.TextStyle {
+        #if os(macOS)
+        .body
+        #else
+        .subheadline
+        #endif
+    }
+
+    private var copyIcon: some View {
+        Image(systemName: "doc.on.doc")
+            .meshCopyIconSize()
     }
 
     private var copyButton: some View {
         Button {
             Pasteboard.copy(value)
         } label: {
-            Image(systemName: "doc.on.doc")
-                .meshCopyIconSize()
+            copyIcon
                 .uiGeometry(role: .icon, name: "copy-icon")
         }
         .buttonStyle(.borderless)

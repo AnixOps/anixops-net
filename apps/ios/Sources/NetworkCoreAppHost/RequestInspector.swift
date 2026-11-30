@@ -132,10 +132,12 @@ struct InspectorIdentity: View {
                 #endif
                 Text(verbatim: app.name)
                     .foregroundStyle(brand.text)
+                    .macGeometry(role: .text, name: "key", style: .subheadline)
                 if let pid = connection.pid {
                     Text(verbatim: "PID \(pid)")
                         .monospacedDigit()
                         .foregroundStyle(brand.text2)
+                        .macGeometry(role: .text, name: "value", style: .subheadline)
                 }
                 Spacer(minLength: 0)
             }

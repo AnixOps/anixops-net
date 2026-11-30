@@ -11,8 +11,8 @@
 # The base pictures are not taken again: every push to main that touches the Apple apps uploads its screenshots,
 # so the newest such artifact at or before the base commit shows main as it is. Only a complete set counts: it
 # carries the `.complete` marker of screenshot-complete.sh. When none can be found (expired, not taken yet,
-# incomplete, or the screenshots could not be taken on this machine) the comparison is skipped with a warning
-# instead of failing a pull request for something it did not do.
+# incomplete) the comparison is skipped with a warning (a bootstrap: every page then shows as new). This run's own
+# set must be complete, though: an incomplete one fails, never skips.
 set -euo pipefail
 
 after="$1"
@@ -23,12 +23,12 @@ mkdir -p "${work}"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 if [ -e "${after}/.incomplete" ] || ! ls "${after}"/*.png > /dev/null 2>&1; then
-    echo "::warning::the ${platform} screenshots of this run are incomplete; nothing to compare"
-    exit 0
+    echo "::error::the ${platform} screenshots of this run are incomplete; the capture must complete before they can be compared"
+    exit 1
 fi
 if ! reason="$(bash "${here}/screenshot-complete.sh" check "${after}")"; then
-    echo "::warning::the ${platform} screenshots of this run are incomplete (${reason}); nothing to compare"
-    exit 0
+    echo "::error::the ${platform} screenshots of this run are incomplete (${reason}); the capture must complete before they can be compared"
+    exit 1
 fi
 
 # A baseline counts only with a valid completeness marker (screenshot-complete.sh): a job the platform cancelled
@@ -112,10 +112,14 @@ if [ -z "${PR// /}" ]; then
     echo "::error::no pull request to read the description of"
     exit 1
 fi
-PR_BODY=""
+# The descriptions go to a file, not the environment: with the pull requests a baseline fallback adds, they can pass
+# the kernel's limit for one environment string (128 KiB), and then every program started after it fails with
+# "Argument list too long".
+body_file="${work}/pr-body.md"
+: > "${body_file}"
 for number in ${PR} ${extra}; do
-    PR_BODY="${PR_BODY}"$'\n'"$(gh api "repos/${REPO}/pulls/${number}" --jq '.body // ""')"
+    { echo; gh api "repos/${REPO}/pulls/${number}" --jq '.body // ""'; } >> "${body_file}"
 done
-export PR_BODY
+export PR_BODY_FILE="${body_file}"
 NODE_PATH="${work}/tools/node_modules" node "$(dirname "$0")/screenshot-diff/diff.cjs" \
     --before "${work}/before" --after "${work}/after" --report "${work}/report" --label "${label}"

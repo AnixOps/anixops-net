@@ -737,7 +737,6 @@
                     <!-- This device: identity, region, roles, advertised subnets, how it runs. The sections are made by the page. -->
                     <StackPanel
                         x:Name="OwnPanel"
-                        MaxWidth="692"
                         HorizontalAlignment="Stretch"
                         AutomationProperties.AutomationId="Mesh.Own"
                         Spacing="{StaticResource BrandSpacingMd}"

@@ -148,6 +148,7 @@ struct TrafficStatsView: View {
             }
             .chartYAxisLabel("MB")
             .frame(height: 200)
+            .uiGeometry(role: .chart, name: "traffic-chart")
             .padding(.vertical, 8)
         }
     }

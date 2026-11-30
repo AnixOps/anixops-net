@@ -45,7 +45,7 @@ public sealed class MeshOwnTests
             var own = Own(strings);
             Assert.Equal(new[] { "name", "domain", "address" }, own.Identity.Select(line => line.Key).ToArray());
             Assert.Equal(strings["mesh.name"], own.Identity[0].Label);
-            Assert.Equal("par-phone", own.Identity[0].Value);
+            Assert.Equal("par-pc", own.Identity[0].Value);
             // The domain and the address are in the address font and can be copied; the name is neither.
             Assert.False(own.Identity[0].Mono);
             Assert.Null(own.Identity[0].Copy);

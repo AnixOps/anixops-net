@@ -388,6 +388,7 @@ struct ThroughputChart: View {
         // The chart slides a second at a time; with Reduce Motion it redraws.
         .animation(reduceMotion ? nil : .linear(duration: 1), value: samples.last?.date)
         .frame(height: height)
+        .uiGeometry(role: .chart, name: "throughput-chart")
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isImage)
         .accessibilityLabel(Text("吞吐曲线"))

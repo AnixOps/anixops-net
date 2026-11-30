@@ -13,18 +13,6 @@
             AutomationProperties.AutomationId="Mesh.Remove.Body"
             Style="{StaticResource OpticalBodyTextStyle}"
             TextWrapping="Wrap" />
-        <StackPanel Spacing="8">
-            <TextBlock
-                x:Name="Prompt"
-                AutomationProperties.AutomationId="Mesh.Remove.Prompt"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Style="{StaticResource OpticalBodyTextStyle}"
-                TextWrapping="Wrap" />
-            <TextBox
-                x:Name="Typed"
-                AutomationProperties.AutomationId="Mesh.Remove.Name"
-                IsSpellCheckEnabled="False" />
-        </StackPanel>
         <InfoBar
             x:Name="Problem"
             AutomationProperties.AutomationId="Mesh.Remove.Error"
