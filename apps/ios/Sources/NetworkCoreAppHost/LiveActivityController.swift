@@ -24,6 +24,14 @@ enum LiveActivityController {
     /// cold device or simulator starts on first use, so they never run on the main thread (a launch that was already
     /// connected used to wait for them before the first accessibility snapshot could be answered).
     static func sync(enabled: Bool, connection: NEVPNStatus, nodeName: String?, outboundKind: String?, connectedSince: Date?) {
+        #if DEBUG
+        // The demo's "connected" is made up and must not start a real system activity. One that outlives the process
+        // makes liveactivitiesd reopen the app by itself, without launch arguments (run 46522064970: the UI test's
+        // launch then adopted that argument-less process and found the user-agreement screen instead of the tab bar).
+        if TunnelController.isDemo {
+            return
+        }
+        #endif
         let state = enabled ? contentState(connection: connection, nodeName: nodeName, outboundKind: outboundKind, connectedSince: connectedSince) : nil
         pending = .some(state)
         guard worker == nil else {
