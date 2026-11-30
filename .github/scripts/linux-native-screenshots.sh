@@ -22,6 +22,9 @@ mkdir -p "${out}"
 export GSK_RENDERER=cairo
 export GTK_A11Y=none
 
+# The height of the window of the mesh page with its demo members (the others are 720).
+MESH_HEIGHT=900
+export MESH_HEIGHT
 pages=(overview proxies rules extensions activity settings)
 languages=(zh zh-Hant en)
 themes=(light dark)
@@ -57,7 +60,9 @@ if [[ -n "${daemon}" ]]; then
   done
   [[ -S "${core}/run/core.sock" ]] || { echo "::error::the daemon did not come up"; exit 1; }
   for theme in "${themes[@]}"; do
-    shoot "${out}/mesh-members-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --socket "${core}/run/core.sock"
+    # Taller than the usual window: the demo's five members, under the header card, the notice and the toolbar, are
+    # more than 720 px, and a group that runs on past the picture's bottom has no bottom to measure.
+    shoot "${out}/mesh-members-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --size "1080x${MESH_HEIGHT}" --socket "${core}/run/core.sock"
   done
   # The same page while the network is being joined and has no members yet: skeleton rows in place of the table.
   for theme in "${themes[@]}"; do
@@ -72,6 +77,7 @@ GDK_SCALE=2 shoot "${out}/scale2-overview-en-light.png" --language en --theme li
 
 python3 - "${out}" <<'PY'
 import hashlib
+import os
 import struct
 import sys
 from pathlib import Path
@@ -117,12 +123,18 @@ for path in files:
 # The window is asked for 1080x720 (420x720 when narrow). What it gets differs by a few pixels with the
 # window's own frame, so the pictures are checked against each other and against a small margin.
 MARGIN = 24
-usual = {size for name, size in sizes.items() if not name.startswith(("narrow-", "scale2-"))}
+tall = {name: size for name, size in sizes.items() if name.startswith("mesh-members-") and "-loading-" not in name}
+usual = {size for name, size in sizes.items() if not name.startswith(("narrow-", "scale2-")) and name not in tall}
 if len(usual) != 1:
     sys.exit(f"the pages were drawn at different sizes: {sorted(usual)}")
 width, height = usual.pop()
 if not (1080 - MARGIN <= width <= 1080 and 720 - MARGIN <= height <= 720):
     sys.exit(f"the pages are {width}x{height}, expected about 1080x720")
+# The demo members' pictures are as wide as the others and as tall as asked for (the same margin).
+tall_height = int(os.environ["MESH_HEIGHT"])
+for name, (tall_width, got) in tall.items():
+    if tall_width != width or not (tall_height - MARGIN <= got <= tall_height):
+        sys.exit(f"{name} is {tall_width}x{got}, expected {width} wide and about {tall_height} high")
 narrow = sizes["narrow-rules-en-light.png"]
 if not (420 - MARGIN <= narrow[0] <= 420 and narrow[1] == height):
     sys.exit(f"the narrow window is {narrow[0]}x{narrow[1]}, expected about 420 wide and {height} high")
