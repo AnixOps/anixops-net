@@ -50,3 +50,23 @@ button.mesh-head {
 button.mesh-head label {
   font-weight: normal;
 }
+
+/* The row whose details stand at the side: a bar of the accent at its leading edge, and no fill. A fill would have
+   to be a token (no derived colour, U2), and on the dark card (#333337) both token fills cost contrast: the soft accent
+   fill took label-2 to 3.56:1, the raised fill to about 4.2:1, both under 4.5:1. With no fill label-2 stays 4.85:1. */
+row.mesh-selected {
+  box-shadow: inset 3px 0 0 @brand_primary;
+}
+
+/* The arrow of a row that unfolds, as a button of its own: no padding, so that it stands where the arrow of a row
+   that does not unfold has its room. */
+button.mesh-toggle {
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* The pane of the details at the side of the page: the page's own surface, a hairline between it and the table. */
+.mesh-pane {
+  background: @brand_raised;
+}
