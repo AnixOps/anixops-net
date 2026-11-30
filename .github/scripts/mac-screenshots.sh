@@ -56,6 +56,19 @@ for window in windows {
 }
 SWIFT
 
+# Every picture starts from a clean state. The screenshot build, the UI tests and the app a person runs on this
+# machine share one bundle identifier, so what an earlier launch left behind (the tables' column widths, the window's
+# frame, the folded groups, Saved Application State) changed a table header's divider by a pixel from run to run on
+# the persistent runner. `reset_state` deletes all of it before each launch.
+bundle="com.example.networkcore.macos"
+reset_state() {
+    pkill -x "${name}" || true
+    defaults delete "${bundle}" 2>/dev/null || true
+    rm -rf "${HOME}/Library/Saved Application State/${bundle}.savedState" \
+        "${HOME}/Library/Containers/${bundle}/Data/Library/Preferences/${bundle}.plist" \
+        "${HOME}/Library/Containers/${bundle}/Data/Library/Saved Application State/${bundle}.savedState"
+}
+
 shoot() {
     # A fourth argument opens the command palette (`palette`) or the import sheet (`import`) over the page and
     # names the picture after it.
@@ -63,6 +76,10 @@ shoot() {
     # `appearance`, `notifications`, `privacy`, `advanced`; none means `general`). It opens beside the main window
     # (`-AnixOpsSettingsTab`) and the picture is of that window. Otherwise a fifth argument opens a page of 组网 (`overview`, `members`,
     # `subnets`, `paths`, `own`, and the sheets `region`, `network`, `path-add`), and names the picture after it.
+    # For the sections `proxies` and `rules` the fifth argument opens a child of the sidebar folder
+    # (`-AnixOpsSubpage`): `groups` for 策略组, `mine`, `sets` and `dns` for 规则. The demo then has a subscription with
+    # rules and policy groups. No fifth argument on `proxies` is the first subscription, with a node selected and the
+    # inspector open.
     local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}" variant="${6:-}"
     local file="${out}/${section}-${appearance}.png"
     if [ "${mode}" != proxy ]; then
@@ -108,9 +125,13 @@ shoot() {
     if [ "${section}" = terms ]; then
         accepted="none"
     fi
+    # The app writes this file once its window is the key window of the active app (MacScreenshotReady).
+    local ready="${out}/.ready.json"
+    rm -f "${ready}"
+    reset_state
     # The text caret is always drawn: a blinking one is on or off at random in the picture.
-    open -n "${app}" --args -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
-        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
+    open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
+        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     export ANIXOPS_WINDOW="${window}"
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -132,6 +153,19 @@ shoot() {
         previous="${current}"
         sleep 1
     done
+    # A window that is not key draws its title bar, traffic lights and sidebar in the inactive state, and two runs
+    # then differ. Repeated equal shots would not catch it (an inactive window is stable too), so the app says
+    # that it is key and active; without that the picture is not taken.
+    for _ in $(seq 1 60); do
+        [ -s "${ready}" ] && break
+        sleep 0.5
+    done
+    if ! [ -s "${ready}" ] || ! grep -q '"appActive":true' "${ready}" || ! grep -q '"keyWindow":true' "${ready}"; then
+        echo "::error::the window of ${section} (${appearance}) is not the key window of the active app; not taking a picture of a window in a random state" >&2
+        pkill -x "${name}" || true
+        exit 1
+    fi
+    cat "${ready}" >&2
     local rect=""
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
@@ -156,10 +190,19 @@ shoot home light
 rm -f "${out}/home-light.png"
 shoot home light
 shoot home dark
+# 代理: the first subscription as a table with a node selected and its inspector open; then 策略组 (the overlay slot
+# only names the picture), and the three pages of 规则.
 shoot proxies light
 shoot proxies dark
-shoot rules light
+shoot proxies light proxy policy-groups groups
+shoot rules light proxy "" mine
+shoot rules light proxy "" sets
+shoot rules light proxy "" dns
 shoot extensions light
+# 扩展 with the first plugin selected and its inspector open (`-AnixOpsSubpage plugin`); the demo has made-up plugins.
+shoot extensions light proxy "" plugin
+shoot extensions light proxy "" mappings
+shoot extensions light proxy "" decryption
 shoot activity light
 shoot requests light
 shoot settings light

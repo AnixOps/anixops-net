@@ -3,29 +3,363 @@ import NetworkCoreBridge
 import Security
 import SwiftUI
 
-/// Extensions: the HTTPS decryption root, phone debugging through this Mac and the same plugin and script section as on iOS. A Mac trusts the root
-/// through the login keychain instead of a configuration profile.
+/// Extensions (macos-structure.md X1): 扩展 is a folder of the sidebar with three pages, 插件 and 映射 as tables with
+/// their inspectors and HTTPS 解密 as a grouped form (the master switch, the root certificate, the domains, phone
+/// debugging). A Mac trusts the root through the login keychain instead of a configuration profile.
 struct MacExtensionsPage: View {
     var tunnel: TunnelController
+    @ObservedObject var state: MacAppState
+
+    var body: some View {
+        switch state.extensionsItem {
+        case .plugins:
+            MacPluginsPage(tunnel: tunnel, plugins: state.plugins)
+        case .mappings:
+            MacMappingsPage(tunnel: tunnel)
+        case .decryption:
+            MacDecryptionPage(tunnel: tunnel, plugins: state.plugins)
+        }
+    }
+}
+
+/// Reads the plugin list once a page needs it; the demo has made-up plugins and reads nothing.
+@MainActor
+private func loadPlugins(_ plugins: PluginsModel) {
+    #if DEBUG
+    if TunnelController.isDemo {
+        if plugins.library.plugins.isEmpty {
+            plugins.loadDemo()
+        }
+        return
+    }
+    #endif
+    plugins.load()
+}
+
+/// 插件: the plugins as a table, the selected one in the inspector.
+private struct MacPluginsPage: View {
+    var tunnel: TunnelController
+    @ObservedObject var plugins: PluginsModel
+    @AppStorage("mac.table.plugins.columns") private var columns: Data?
+    @State private var selection: Set<UUID> = []
+    @State private var showsInspector = true
+    @State private var inspectorFits = true
+    @State private var importingFile = false
+    @State private var enteringAddress = false
+    @State private var address = ""
+    @State private var deleting: [MitmPlugin] = []
+    @State private var feedback: MacFeedback?
+
+    var body: some View {
+        MacPluginsTable(tunnel: tunnel, model: plugins, selection: $selection, columns: $columns) { ids in
+            deleting = plugins.library.plugins.filter { ids.contains($0.id) }
+        }
+        .macInspector(isPresented: $showsInspector, fits: $inspectorFits) {
+            MacPluginInspector(tunnel: tunnel, model: plugins, selection: selection)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            statusBar
+        }
+        .macFeedback($feedback)
+        .toolbar {
+            ToolbarItemGroup {
+                Menu {
+                    Button {
+                        importingFile = true
+                    } label: {
+                        Label("从文件导入", systemImage: "doc")
+                    }
+                    Button {
+                        Task {
+                            await plugins.importText(NSPasteboard.general.string(forType: .string), name: nil, tunnel: tunnel)
+                        }
+                    } label: {
+                        Label("从剪贴板导入", systemImage: "doc.on.clipboard")
+                    }
+                    Button {
+                        address = ""
+                        enteringAddress = true
+                    } label: {
+                        Label("从网址导入", systemImage: "link")
+                    }
+                } label: {
+                    Label(plugins.isDownloading ? "正在下载…" : "导入插件…", systemImage: "plus")
+                }
+                .disabled(plugins.isDownloading)
+                Menu {
+                    Button("删除插件…", role: .destructive) {
+                        deleting = plugins.library.plugins.filter { selection.contains($0.id) }
+                    }
+                    .disabled(selection.isEmpty)
+                    Divider()
+                    MacResetColumnsButton(stored: $columns)
+                } label: {
+                    Label("更多", systemImage: "ellipsis.circle")
+                }
+                MacInspectorToggle(shown: $showsInspector, fits: inspectorFits)
+            }
+        }
+        .macDetailsCommand(shown: $showsInspector)
+        .focusedSceneValue(
+            \.macPageCommands,
+            MacPageCommands(importPlugin: { importingFile = true }, resetColumns: { columns = nil })
+        )
+        .fileImporter(isPresented: $importingFile, allowedContentTypes: PluginsModel.contentTypes) { result in
+            Task {
+                await plugins.importFile(result, tunnel: tunnel)
+            }
+        }
+        .alert("从网址导入插件", isPresented: $enteringAddress) {
+            TextField("https://", text: $address)
+                .autocorrectionDisabled()
+            Button("取消", role: .cancel) {}
+            Button("导入") {
+                Task {
+                    await plugins.importAddress(address, tunnel: tunnel)
+                }
+            }
+        } message: {
+            Text("只支持 https 地址。插件里的脚本不会自动运行，需要逐个允许。")
+        }
+        .confirmationDialog(
+            deletionTitle,
+            isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }),
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) {
+                remove(deleting)
+            }
+        } message: {
+            Text("插件及其允许过的脚本不再生效。")
+        }
+        .task {
+            loadPlugins(plugins)
+            #if DEBUG
+            if TunnelController.isDemo, UserDefaults.standard.string(forKey: "AnixOpsSubpage") == "plugin" {
+                // Screenshots: the first plugin is selected, so the inspector shows it.
+                selection = plugins.library.plugins.first.map { [$0.id] } ?? []
+            }
+            #endif
+        }
+    }
+
+    private var statusBar: some View {
+        MacStatusBar {
+            let all = plugins.library.plugins
+            if !selection.isEmpty {
+                Text("已选 \(selection.count) 项")
+                Text(verbatim: "·")
+            }
+            Text("共 \(all.count) 个插件，\(all.filter(\.isEnabled).count) 个已启用")
+        }
+    }
+
+    private var deletionTitle: LocalizedStringKey {
+        deleting.count == 1 ? "删除插件“\(deleting[0].name)”？" : "删除 \(deleting.count) 个插件？"
+    }
+
+    /// Deletes, then says so by name; 撤销 imports the same texts again.
+    private func remove(_ removed: [MitmPlugin]) {
+        selection.subtract(removed.map(\.id))
+        Task {
+            await plugins.remove(removed.map(\.id), tunnel: tunnel)
+            let text = removed.count == 1
+                ? String(localized: "已删除“\(removed[0].name)”")
+                : String(localized: "已删除 \(removed.count) 项")
+            feedback = MacFeedback(text: text) {
+                Task {
+                    for plugin in removed {
+                        await plugins.importText(plugin.text, name: plugin.name, sourceURL: plugin.sourceURL, tunnel: tunnel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 映射: the Map Local and Map Remote entries as a table, the selected one edited in the inspector, a new one in a
+/// sheet.
+private struct MacMappingsPage: View {
+    var tunnel: TunnelController
+    @Environment(\.brand) private var brand
+    @AppStorage("mac.table.mappings.columns") private var columns: Data?
+    @State private var selection: Set<UUID> = []
+    @State private var showsInspector = true
+    @State private var inspectorFits = true
+    @State private var deleting: [DebugMappings.Entry] = []
+    @State private var editing: MappingDraft?
+    @State private var feedback: MacFeedback?
+
+    private var mappings: DebugMappings { tunnel.debugMappings }
+
+    var body: some View {
+        MacMappingsTable(tunnel: tunnel, selection: $selection, columns: $columns) { ids in
+            request(ids)
+        }
+        .macInspector(isPresented: $showsInspector, fits: $inspectorFits) {
+            MacMappingInspector(tunnel: tunnel, selection: selection, save: { try await save($0) }) { ids in
+                request(ids)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            MacStatusBar {
+                if !selection.isEmpty {
+                    Text("已选 \(selection.count) 项")
+                    Text(verbatim: "·")
+                }
+                Text("共 \(mappings.entries.count) 条映射，\(mappings.active.count) 条已启用")
+            }
+        }
+        .macFeedback($feedback)
+        .toolbar {
+            ToolbarItemGroup {
+                Menu {
+                    Button {
+                        editing = MappingDraft(entry: .init(kind: .local, pattern: "https://"), isNew: true)
+                    } label: {
+                        Label("Map Local（本地应答）", systemImage: "doc.text")
+                    }
+                    Button {
+                        editing = MappingDraft(entry: .init(kind: .remote, pattern: "https://", target: "https://"), isNew: true)
+                    } label: {
+                        Label("Map Remote（转到其他地址）", systemImage: "arrow.uturn.right")
+                    }
+                } label: {
+                    Label("添加映射…", systemImage: "plus")
+                }
+                .disabled(mappings.entries.count >= DebugMappings.maxEntries)
+                Menu {
+                    MacResetColumnsButton(stored: $columns)
+                } label: {
+                    Label("更多", systemImage: "ellipsis.circle")
+                }
+                MacInspectorToggle(shown: $showsInspector, fits: inspectorFits)
+            }
+        }
+        .macDetailsCommand(shown: $showsInspector)
+        .focusedSceneValue(
+            \.macPageCommands,
+            MacPageCommands(
+                addMapping: { editing = MappingDraft(entry: .init(kind: .local, pattern: "https://"), isNew: true) },
+                resetColumns: { columns = nil }
+            )
+        )
+        .confirmationDialog(
+            deletionTitle,
+            isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }),
+            titleVisibility: .visible
+        ) {
+            Button("删除映射", role: .destructive) {
+                remove(deleting)
+            }
+        }
+        .sheet(item: $editing) { draft in
+            MappingEditor(draft: draft) { entry in
+                try await save(entry)
+            }
+            .formSheetFrame()
+            .brandSheet()
+            .environment(\.brand, brand)
+            .decryptionConsentAlert(tunnel, inSheet: true)
+        }
+        .task {
+            #if DEBUG
+            if TunnelController.isDemo, UserDefaults.standard.string(forKey: "AnixOpsSubpage") == "mappings" {
+                // Screenshots: the first mapping is selected, so the inspector shows its editor.
+                selection = tunnel.debugMappings.entries.first.map { [$0.id] } ?? []
+            }
+            #endif
+        }
+    }
+
+    private func request(_ ids: Set<UUID>) {
+        deleting = mappings.entries.filter { ids.contains($0.id) }
+    }
+
+    private var deletionTitle: LocalizedStringKey {
+        deleting.count == 1
+            ? "删除映射“\(MappingsView.title(deleting[0]))”？"
+            : "删除 \(deleting.count) 条映射？"
+    }
+
+    /// Checks and applies the mappings with `entry` saved; false when the decryption confirmation was cancelled.
+    private func save(_ entry: DebugMappings.Entry) async throws -> Bool {
+        let next = try mappings.saving(entry)
+        try tunnel.checkDebugMappingsBudget(next)
+        // Asked while the sheet, if there is one, is still open, so the confirmation shows over it.
+        guard await tunnel.allowsDecryption(of: next) else {
+            return false
+        }
+        await tunnel.applyDebugMappings(next)
+        return true
+    }
+
+    /// Deletes, then says so by name; 撤销 puts the earlier list back.
+    private func remove(_ removed: [DebugMappings.Entry]) {
+        let previous = mappings
+        var next = mappings
+        let ids = Set(removed.map(\.id))
+        next.entries.removeAll { ids.contains($0.id) }
+        selection.subtract(ids)
+        Task {
+            await tunnel.applyDebugMappings(next)
+            let text = removed.count == 1
+                ? String(localized: "已删除“\(MappingsView.title(removed[0]))”")
+                : String(localized: "已删除 \(removed.count) 项")
+            feedback = MacFeedback(text: text) {
+                Task {
+                    await tunnel.applyDebugMappings(previous)
+                }
+            }
+        }
+    }
+}
+
+/// HTTPS 解密: the master switch, the root certificate, the decrypted domains (a sheet, never a pushed page) and phone
+/// debugging, as a grouped form that fills the width.
+private struct MacDecryptionPage: View {
+    var tunnel: TunnelController
+    @ObservedObject var plugins: PluginsModel
     @Environment(\.brand) private var brand
     @StateObject private var certificate = MacCertificateModel()
-    @StateObject private var plugins = PluginsModel()
     @State private var confirmingRegenerate = false
     @State private var importingRoot = false
+    @State private var managingHosts = false
+    @State private var exceedsConfig = false
 
     var body: some View {
         Form {
-            Section("HTTPS 解密") {
+            Section {
                 DecryptionToggle(tunnel: tunnel, model: plugins)
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if exceedsConfig {
+                        Text(TunnelController.decryptionExceedsConfigWarning)
+                            .foregroundStyle(brand.warning)
+                    }
+                    Text(plugins.footer)
+                }
             }
             certificateSection
-            DecryptHostsSection(tunnel: tunnel)
+            hostsSection
             MacPhoneCaptureSection(tunnel: tunnel)
-            PluginsSection(tunnel: tunnel, model: plugins)
-            MappingsSection(tunnel: tunnel)
         }
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
+        .sheet(isPresented: $managingHosts) {
+            NavigationStack {
+                DecryptHostsView(tunnel: tunnel)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") {
+                                managingHosts = false
+                            }
+                        }
+                    }
+            }
+            .formSheetFrame()
+            .brandSheet()
+            .environment(\.brand, brand)
+        }
         .confirmationDialog("重新生成根证书？", isPresented: $confirmingRegenerate, titleVisibility: .visible) {
             Button("重新生成", role: .destructive) {
                 if certificate.generate() {
@@ -49,12 +383,47 @@ struct MacExtensionsPage: View {
         }
         .task {
             certificate.load()
+            loadPlugins(plugins)
+        }
+        .task(id: plugins.library) {
+            exceedsConfig = tunnel.decryptionExceedsConfig(with: plugins.library)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // Coming back from Keychain Access is when trust usually changes.
             certificate.refresh()
             plugins.refreshTrust()
         }
+    }
+
+    /// The list of decrypted domains opens in a sheet; the row says how many there are.
+    private var hostsSection: some View {
+        Section {
+            LabeledContent {
+                HStack(spacing: 8) {
+                    Text(hostsSummary)
+                        .foregroundStyle(.secondary)
+                    Button("管理…") {
+                        managingHosts = true
+                    }
+                }
+            } label: {
+                Label("解密域名", systemImage: "globe")
+            }
+        } footer: {
+            Text("仅解密此处、插件和映射中所列域名，其余 HTTPS 原样转发。")
+        }
+    }
+
+    private var hostsSummary: String {
+        let mappings = tunnel.debugMappings
+        let decrypted = mappings.hosts.count
+        let excluded = mappings.excludedHosts.count
+        if decrypted == 0, excluded == 0 {
+            return String(localized: "未添加")
+        }
+        return excluded == 0
+            ? String(localized: "\(decrypted) 个域名")
+            : String(localized: "\(decrypted) 个域名，\(excluded) 个排除")
     }
 
     /// A new root was saved: the tunnel moves to it first (`TunnelController.rootCertificateChanged`), so it never

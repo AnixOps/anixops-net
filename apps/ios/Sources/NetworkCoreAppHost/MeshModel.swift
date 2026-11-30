@@ -717,7 +717,11 @@ enum MeshDemo {
         #if os(macOS)
         let links = #"[{"from":"eu","to":"ap","via":null,"borders":["m-1"],"latencyMs":231,"loss":0.012,"state":"ok","reason":null},{"from":"eu","to":"cn","via":null,"borders":["m-1"],"latencyMs":null,"state":"down","reason":null}]"#
         let paths = #"[{"id":"p-1","target":{"peer":"m-3"},"via":["m-1"],"state":"active"},{"id":"p-2","target":{"subnet":"192.168.20.0/24"},"via":["m-1"],"state":"active"}]"#
-        return snapshot.replacingOccurrences(of: #""links":[]"#, with: #""links":"# + links + #","paths":"# + paths)
+        // This Mac is a full node, not a phone: a host-less personal computer, the role 主机, named like one.
+        return snapshot
+            .replacingOccurrences(of: "par-phone", with: "par-mac")
+            .replacingOccurrences(of: #""role":"client""#, with: #""role":"server""#)
+            .replacingOccurrences(of: #""links":[]"#, with: #""links":"# + links + #","paths":"# + paths)
         #else
         return snapshot
         #endif

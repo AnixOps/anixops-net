@@ -35,14 +35,37 @@ struct InspectorChips: View {
     @Environment(\.brand) private var brand
 
     var body: some View {
+        #if os(macOS)
+        // Whole badges: the row of all four when it fits, otherwise the status badge on a row of its own.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                leadingChips
+                statusChip
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    leadingChips
+                    Spacer(minLength: 0)
+                }
+                statusChip
+            }
+        }
+        #else
         HStack(spacing: 6) {
-            RouteChip(route: connection.route, node: LiveText.node(of: connection))
-            tag(connection.protocolLabel)
-            // The engine reports TCP or UDP; a well-known port names the protocol above, the transport stays plain.
-            tag(connection.network.uppercased())
+            leadingChips
             statusChip
             Spacer(minLength: 0)
         }
+        #endif
+    }
+
+    @ViewBuilder
+    private var leadingChips: some View {
+        RouteChip(route: connection.route, node: LiveText.node(of: connection))
+        tag(connection.protocolLabel)
+        // The engine reports TCP or UDP; a well-known port names the protocol above, the transport stays plain.
+        tag(connection.network.uppercased())
     }
 
     private func tag(_ text: String) -> some View {
@@ -74,6 +97,10 @@ struct InspectorChips: View {
                 .accessibilityIdentifier("icon-status")
             Text(verbatim: "\(LiveText.status(connection.status)) · \(duration)")
                 .monospacedDigit()
+                #if os(macOS)
+                .lineLimit(1)
+                .fixedSize()
+                #endif
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(brand.text)

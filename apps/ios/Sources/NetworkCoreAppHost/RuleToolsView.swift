@@ -56,11 +56,13 @@ struct DataListsSection: View {
                 }
                 .padding(.vertical, 2)
                 .listRowBackground(brand.surface)
+                #if os(iOS)
                 .swipeActions {
                     Button("删除", role: .destructive) {
                         tunnel.updateLocalRules(tunnel.localRules.removing(dataSource: source.name))
                     }
                 }
+                #endif
                 .contextMenu {
                     Button("删除", role: .destructive) {
                         tunnel.updateLocalRules(tunnel.localRules.removing(dataSource: source.name))
