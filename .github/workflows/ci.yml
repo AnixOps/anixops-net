@@ -911,9 +911,9 @@ jobs:
           tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
 
       # The unsigned debug build opens with made-up data (`-AnixOpsDemo YES`), so the pictures need no account,
-      # no certificate and no tunnel. A machine without a screen session must not fail the build.
+      # no certificate and no tunnel. A capture that fails or does not complete fails the job on every event: a
+      # skipped capture would silently skip the comparison with main as well.
       - name: Take macOS screenshots with demo data
-        continue-on-error: true
         shell: bash
         run: .github/scripts/mac-screenshots.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" "${RUNNER_TEMP}/mac-screenshots"
 
@@ -969,6 +969,14 @@ jobs:
             echo "::warning::the macOS screenshots are incomplete (${reason}); they are not uploaded as a baseline"
           fi
 
+      # An incomplete set never passes, on any event (a push has no comparison step to catch it).
+      - name: Fail when the macOS screenshots are incomplete
+        if: ${{ always() && steps.mac-shots.outputs.complete != 'true' }}
+        shell: bash
+        run: |
+          echo "::error::the macOS screenshots are incomplete; the capture must complete"
+          exit 1
+
       # Main's pictures are the baseline later pull requests compare with, so they are kept longer.
       - name: Upload the macOS screenshots
         if: ${{ !cancelled() && steps.mac-shots.outputs.complete == 'true' }}
@@ -1000,15 +1008,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-  apple-ios-screenshots:
-    name: iOS screenshots
+  # The iPhone shots take about 16 minutes on one machine, so two machines take half the pictures each
+  # (ios-screenshots.sh, IOS_SHOT_PART). The job below merges the halves and does everything that needs both.
+  apple-ios-screenshots-shoot:
+    name: iOS screenshots (part ${{ matrix.part }})
     runs-on: macos-26
     timeout-minutes: 30
-    # Reads main's screenshot artifacts and the pull request description for the screenshot comparison.
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     needs: [changes, ios-xcode-build]
     if: ${{ needs.changes.outputs.apple == 'true' }}
     steps:
@@ -1028,17 +1037,20 @@ jobs:
           tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
 
       # The same for the iPhone app, in a simulator made for this run: demo data, a fixed status bar, one picture
-      # per tab. A machine that cannot boot a simulator must not fail the build.
+      # per tab. A capture that fails fails the part (and so the merge job): never a silent skip. This part's
+      # pictures only; the script writes this part's `.complete` as its last action.
       - name: Take iOS screenshots with demo data
         id: screenshots
-        continue-on-error: true
         shell: bash
+        env:
+          IOS_SHOT_PART: ${{ matrix.part }}
         run: .github/scripts/ios-screenshots.sh apps/ios/build/Build/Products/Debug-iphonesimulator/NetworkCoreApp.app "${RUNNER_TEMP}/ios-screenshots"
 
       # The second layer of docs/ui-ux.md: the debug app wrote the page's layout beside every picture
       # (UIGeometryDump.swift, as <name>.layout.json, in picture pixels), and ui_geometry.py measures alignment.md
-      # G1-G11 on the two. A picture without a layout fails. Blocks the job; the upload below still runs when it
-      # fails. It runs only when the screenshot step succeeded: after a failed run the pictures are incomplete.
+      # G1-G11 on the two (here: this part's pictures). A picture without a layout fails. Blocks the job; the upload
+      # below still runs when it fails. It runs only when the screenshot step succeeded: after a failed run the
+      # pictures are incomplete.
       - name: Screenshot geometry (alignment.md G1–G11)
         id: geometry
         if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
@@ -1055,6 +1067,103 @@ jobs:
           mkdir -p "${out}/layouts"
           cp "${shots}"/*.layout.json "${out}/layouts/"
           "${python}" .github/scripts/ui_geometry.py "${shots}" --out "${out}"
+
+      # The pictures of this part with their completeness marker (or the `.incomplete` flag), for the job that merges
+      # the parts. Uploaded also after a failure: the merge then sees a part without a valid marker, and the
+      # pictures serve the diagnosis. Not a baseline: nothing compares with this name.
+      - name: Upload this part's iOS screenshots
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-screenshots-part${{ matrix.part }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-screenshots
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload the iOS geometry report
+        if: ${{ always() && steps.geometry.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-geometry-part${{ matrix.part }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-geometry
+          if-no-files-found: warn
+          retention-days: 3
+
+  # Merges the two parts into the one set of pictures that is compared with main and kept as the baseline. Runs on a
+  # standard Linux runner: it only copies files and runs the pixel comparison (node). Fails when a part failed
+  # (a geometry failure of a part blocks here), but only after everything else, so the baseline of a complete set
+  # is still uploaded, as it was when one job did all of it.
+  apple-ios-screenshots:
+    name: iOS screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Reads main's screenshot artifacts and the pull request description for the screenshot comparison.
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    needs: [changes, apple-ios-screenshots-shoot]
+    if: ${{ !cancelled() && needs.changes.outputs.apple == 'true' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download part 1
+        id: part1
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-screenshots-part1-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-part1
+
+      - name: Download part 2
+        id: part2
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-screenshots-part2-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-part2
+
+      # Each part must carry a valid marker of its own first. Only when both do, the pictures and layouts are put
+      # into one directory and marked complete; otherwise it gets `.incomplete` and is never a baseline, the same
+      # as a failed shoot on one machine. A picture name in both parts would be overwritten, so the count of the
+      # merged set must be the sum of the two.
+      - name: Merge the parts
+        id: merge
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/ios-screenshots"
+          rm -rf "${out}"
+          mkdir -p "${out}"
+          ok=true
+          total=0
+          for n in 1 2; do
+            dir="${RUNNER_TEMP}/ios-part${n}"
+            mkdir -p "${dir}"
+            if reason="$(bash .github/scripts/screenshot-complete.sh check "${dir}")"; then
+              total=$((total + $(find "${dir}" -maxdepth 1 -name '*.png' | wc -l)))
+            else
+              echo "::warning::iOS screenshots part ${n} is incomplete (${reason})"
+              ok=false
+            fi
+            # What there is is copied in any case, for the diagnosis upload.
+            find "${dir}" -maxdepth 1 \( -name '*.png' -o -name '*.layout.json' \) -exec cp {} "${out}/" \;
+          done
+          if [[ "${ok}" == true ]]; then
+            merged="$(find "${out}" -maxdepth 1 -name '*.png' | wc -l)"
+            if [[ "${merged}" -ne "${total}" ]]; then
+              echo "::error::the parts hold ${total} pictures but the merged set ${merged}: a picture name is in both parts"
+              ok=false
+            fi
+          fi
+          if [[ "${ok}" == true ]]; then
+            bash .github/scripts/screenshot-complete.sh write "${out}"
+          else
+            touch "${out}/.incomplete"
+          fi
 
       - name: Find the pull requests of this run
         id: prs
@@ -1116,15 +1225,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') && 30 || 3 }}
 
-      - name: Upload the iOS geometry report
-        if: ${{ always() && steps.geometry.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ios-geometry-${{ github.sha }}
-          path: ${{ runner.temp }}/ios-geometry
-          if-no-files-found: warn
-          retention-days: 3
-
       # What a cancelled or failed job took, for diagnosis only: a different name that no comparison reads.
       - name: Upload the partial iOS screenshots
         if: ${{ always() && steps.ios-shots.outputs.complete != 'true' }}
@@ -1144,6 +1244,26 @@ jobs:
           path: ${{ runner.temp }}/ios-screenshot-compare/report
           if-no-files-found: ignore
           retention-days: 3
+
+      # Last, so that a failed part still lets the steps above report and upload. A part fails when its geometry
+      # check fails or the job did not run to its end; a part whose pictures could not be taken is not a failure
+      # (as before), and shows up as an incomplete set above.
+      - name: Check that both parts succeeded
+        if: ${{ always() }}
+        shell: bash
+        env:
+          SHOOT_RESULT: ${{ needs.apple-ios-screenshots-shoot.result }}
+          SET_COMPLETE: ${{ steps.ios-shots.outputs.complete }}
+        run: |
+          if [[ "${SHOOT_RESULT}" != success ]]; then
+            echo "::error::the iOS screenshot parts did not all succeed (${SHOOT_RESULT})"
+            exit 1
+          fi
+          # Also when the merged set is incomplete or flagged `.incomplete`, on every event.
+          if [[ "${SET_COMPLETE}" != true ]]; then
+            echo "::error::the merged iOS screenshots are incomplete; every part must complete"
+            exit 1
+          fi
 
   apple-ios-tests:
     name: iOS UI tests (${{ matrix.part }})
@@ -1733,6 +1853,62 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Run 46496536881 failed because the system image zip downloaded corrupt
+      # ("Error reading Zip content from a SeekableByteChannel"). sdkmanager
+      # only logged it and carried on, so the emulator never started. Install
+      # the packages here, check the files on disk ourselves instead of
+      # trusting sdkmanager's exit code, and retry from a clean state.
+      # The emulator-runner step below then finds them installed and skips
+      # its own download.
+      - name: Install the emulator and its system image
+        run: |
+          set -uo pipefail
+          sdkmanager="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          image="system-images;android-34;google_apis;x86_64"
+          image_dir="${ANDROID_HOME}/system-images/android-34/google_apis/x86_64"
+          log="${RUNNER_TEMP}/sdkmanager.log"
+          waits=(10 30)
+
+          install_and_check() {
+            yes | "${sdkmanager}" --install "emulator" "${image}" 2>&1 | tee "${log}"
+            local ok=0
+            if grep -q "An error occurred while preparing SDK package" "${log}"; then
+              echo "sdkmanager reported a package preparation error:"
+              grep "An error occurred while preparing SDK package" "${log}"
+              ok=1
+            fi
+            for f in package.xml system.img userdata.img kernel-ranchu; do
+              if [ ! -s "${image_dir}/${f}" ]; then
+                echo "missing or empty: ${image_dir}/${f}"
+                ok=1
+              fi
+            done
+            if [ ! -x "${ANDROID_HOME}/emulator/emulator" ]; then
+              echo "missing or not executable: ${ANDROID_HOME}/emulator/emulator"
+              ok=1
+            fi
+            return "${ok}"
+          }
+
+          for attempt in 1 2 3; do
+            echo "::group::Install attempt ${attempt} of 3"
+            if install_and_check; then
+              echo "::endgroup::"
+              echo "Emulator and ${image} installed and validated."
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "Attempt ${attempt} failed; removing the partial install."
+            rm -rf "${image_dir}" "${ANDROID_HOME}/.temp" "${HOME}/.android/cache"
+            if [ "${attempt}" -lt 3 ]; then
+              wait_s="${waits[$((attempt - 1))]}"
+              echo "Retrying in ${wait_s} s."
+              sleep "${wait_s}"
+            fi
+          done
+          echo "::error::Could not install ${image} after 3 attempts (see the sdkmanager output above)."
+          exit 1
+
       - name: Run the smoke test on an emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -1773,6 +1949,7 @@ jobs:
       - apple-release-compile
       - apple-mac-ui-tests
       - apple-mac-screenshots
+      - apple-ios-screenshots-shoot
       - apple-ios-screenshots
       - apple-ios-tests
     steps:
@@ -1798,7 +1975,7 @@ jobs:
           # A pull request whose macOS jobs wait for the merge queue: reported, not a failure. The queue run
           # classifies without deferral, so every job it selects is required there and must pass.
           if [[ "${APPLE_DEFERRED}" == true ]]; then
-            for job in swift ios-xcode-build apple-release-compile apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots apple-ios-tests; do
+            for job in swift ios-xcode-build apple-release-compile apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests; do
               if grep -qx "${job}=skipped" "${RUNNER_TEMP}/results.txt"; then
                 echo "${job}: deferred to merge queue"
                 echo "- ${job}: deferred to merge queue" >> "${GITHUB_STEP_SUMMARY}"
@@ -1806,7 +1983,7 @@ jobs:
             done
           fi
           if [[ -n "${VERIFIED_BY}" ]]; then
-            for job in swift ios-xcode-build apple-release-compile apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots apple-ios-tests; do
+            for job in swift ios-xcode-build apple-release-compile apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests; do
               if grep -qx "${job}=skipped" "${RUNNER_TEMP}/results.txt"; then
                 echo "${job}: verified in merge queue run ${VERIFIED_BY}"
                 echo "- ${job}: verified in merge queue run ${VERIFIED_BY}" >> "${GITHUB_STEP_SUMMARY}"
