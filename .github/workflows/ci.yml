@@ -962,9 +962,31 @@ jobs:
       # The same for the iPhone app, in a simulator made for this run: demo data, a fixed status bar, one picture
       # per tab. A machine that cannot boot a simulator must not fail the build.
       - name: Take iOS screenshots with demo data
+        id: screenshots
         continue-on-error: true
         shell: bash
         run: .github/scripts/ios-screenshots.sh apps/ios/build/Build/Products/Debug-iphonesimulator/NetworkCoreApp.app "${RUNNER_TEMP}/ios-screenshots"
+
+      # The second layer of docs/ui-ux.md: the debug app wrote the page's layout beside every picture
+      # (UIGeometryDump.swift, as <name>.layout.json, in picture pixels), and ui_geometry.py measures alignment.md
+      # G1-G11 on the two. A picture without a layout fails. Blocks the job; the upload below still runs when it
+      # fails. It runs only when the screenshot step succeeded: after a failed run the pictures are incomplete.
+      - name: Screenshot geometry (alignment.md G1–G11)
+        id: geometry
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "${RUNNER_TEMP}/geometry-venv"
+          "${RUNNER_TEMP}/geometry-venv/bin/python" -m pip install --quiet --disable-pip-version-check "pillow==11.3.0"
+          python="${RUNNER_TEMP}/geometry-venv/bin/python"
+          "${python}" -I .github/scripts/ui_geometry.py --self-test
+          shots="${RUNNER_TEMP}/ios-screenshots"
+          out="${RUNNER_TEMP}/ios-geometry"
+          # Kept next to the report (copied first: the check below fails the step) to diagnose from the layouts.
+          mkdir -p "${out}/layouts"
+          cp "${shots}"/*.layout.json "${out}/layouts/"
+          "${python}" .github/scripts/ui_geometry.py "${shots}" --out "${out}"
 
       - name: Find the pull requests of this run
         id: prs
@@ -1025,6 +1047,15 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') && 30 || 3 }}
+
+      - name: Upload the iOS geometry report
+        if: ${{ always() && steps.geometry.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-geometry-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-geometry
+          if-no-files-found: warn
+          retention-days: 3
 
       # What a cancelled or failed job took, for diagnosis only: a different name that no comparison reads.
       - name: Upload the partial iOS screenshots

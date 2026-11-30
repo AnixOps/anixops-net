@@ -178,6 +178,7 @@ private struct Tile<Content: View, Trailing: View>: View {
                 Text(card.title)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(brand.text2)
+                    .uiGeometry(role: .text, name: "tile-title", style: .footnote)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
                 trailing
@@ -187,6 +188,7 @@ private struct Tile<Content: View, Trailing: View>: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+        .uiGeometry(role: .section, name: "tile")
     }
 }
 

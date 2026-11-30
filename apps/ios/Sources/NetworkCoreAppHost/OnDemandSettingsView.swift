@@ -18,6 +18,7 @@ struct OnDemandSections: View {
     var body: some View {
         SettingsSection(header: "连接") {
             Toggle("自动重连", isOn: $settings.enabled)
+                .switchRowInset()
             if settings.enabled {
                 #if os(iOS)
                 NavigationLink {

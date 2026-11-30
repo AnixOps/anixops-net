@@ -42,16 +42,24 @@ struct PrivacySettingsSection: View {
 
     var body: some View {
         SettingsSection(header: "隐私") {
-            Label("不收集流量和浏览记录", systemImage: "hand.raised")
-            Label("节点密码和密钥只保存在本机钥匙串", systemImage: "key")
-            Toggle("崩溃报告", isOn: $crashReports)
-                .onChange(of: crashReports) { _, enabled in
-                    ClientHealthMonitor.shared.crashReports.isEnabled = enabled
-                }
-            Toggle("向订阅服务商报告连接质量", isOn: $panelReport)
-                .onChange(of: panelReport) { _, enabled in
-                    tunnel.setPanelReport(enabled: enabled)
-                }
+            // Every row has an icon, so the separators of the group all start at the text. The icons are narrow glyphs:
+            // a wide one sticks out of the icon column towards the card edge (alignment G7, symmetric insets).
+            GeoLabel(title: "不收集流量和浏览记录", systemImage: "hand.raised")
+            GeoLabel(title: "节点密码和密钥只保存在本机钥匙串", systemImage: "key")
+            Toggle(isOn: $crashReports) {
+                GeoLabel(title: "崩溃报告", systemImage: "doc.text")
+            }
+            .switchRowInset()
+            .onChange(of: crashReports) { _, enabled in
+                ClientHealthMonitor.shared.crashReports.isEnabled = enabled
+            }
+            Toggle(isOn: $panelReport) {
+                GeoLabel(title: "向订阅服务商报告连接质量", systemImage: "arrow.up.doc")
+            }
+            .switchRowInset()
+            .onChange(of: panelReport) { _, enabled in
+                tunnel.setPanelReport(enabled: enabled)
+            }
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 Text("崩溃时记录脱敏后的信息（不含网址、账号和节点地址），只保存在本机，复制诊断信息时附上。关闭会删除已保存的报告。")

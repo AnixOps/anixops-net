@@ -72,12 +72,15 @@ struct RulesView: View {
             Section {
                 ForEach(routing.groups) { group in
                     groupRow(group, library: library)
+                        .wholePointHeight()
                         .listRowBackground(brand.surface)
                 }
             } header: {
                 Text("策略组 · \(routing.rules.count) 条规则")
+                    .wholePointHeight()
             } footer: {
                 Text("色条为每个成员最近一次测得的延迟：绿色低于 120 ms，琥珀色低于 250 ms，橙色更慢，灰色无数据。")
+                    .wholePointHeight()
             }
             .disabled(tunnel.mode != .rule)
 
@@ -140,11 +143,14 @@ struct RulesView: View {
                 Text("直连").tag(ProxyMode.direct)
             }
             .pickerStyle(.segmented)
+            .wholePointHeight()
             .listRowBackground(brand.surface)
         } header: {
             Text("代理模式")
+                .wholePointHeight()
         } footer: {
             Text(ProxyModeText.footer(tunnel.mode))
+                .wholePointHeight()
         }
     }
 

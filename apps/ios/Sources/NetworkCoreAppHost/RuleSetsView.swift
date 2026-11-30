@@ -24,10 +24,12 @@ struct RuleSetsSection: View {
                 RuleListView(rules: rules)
             } label: {
                 LabeledContent("全部规则", value: "\(rules.count)")
+                    .wholePointHeight()
             }
             .listRowBackground(brand.surface)
             ForEach(names, id: \.self) { name in
                 row(name)
+                    .wholePointHeight()
                     .listRowBackground(brand.surface)
             }
             if !names.isEmpty, tunnel.connection == .connected {
@@ -43,8 +45,10 @@ struct RuleSetsSection: View {
                 } label: {
                     if updating {
                         ProgressView()
+                            .wholePointHeight()
                     } else {
                         Label("立即更新规则集", systemImage: "arrow.clockwise")
+                            .wholePointHeight()
                     }
                 }
                 .disabled(updating)
@@ -52,8 +56,10 @@ struct RuleSetsSection: View {
             }
         } header: {
             Text("规则与规则集")
+                .wholePointHeight()
         } footer: {
             Text("订阅无对应规则集时，GEOIP,CN 和 GEOSITE,cn 使用公开列表，由内核每天直连下载一次。")
+                .wholePointHeight()
         }
         .task(id: tunnel.connection) {
             await load()
@@ -65,12 +71,15 @@ struct RuleSetsSection: View {
                         .font(.caption)
                         .foregroundStyle(brand.warning)
                         .textSelection(.enabled)
+                        .wholePointHeight()
                         .listRowBackground(brand.surface)
                 }
             } header: {
                 Text("导入时跳过的规则")
+                    .wholePointHeight()
             } footer: {
                 Text("这些规则在导入订阅时没有导入，不会生效。")
+                    .wholePointHeight()
             }
         }
     }
