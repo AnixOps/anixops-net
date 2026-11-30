@@ -615,7 +615,7 @@ private struct BodyPane: View {
 
     private nonisolated static var labels: CaptureBinary.Labels {
         CaptureBinary.Labels(
-            message: { index, size in String(localized: "消息 \(index) · \(size) 字节") },
+            message: { index, size in String(localized: "消息 \(index) · \(TrafficFormat.bytes(UInt64(clamping: size)))") },
             compressed: String(localized: "这条消息是压缩的，导出正文后用其他工具解开。"),
             trailers: String(localized: "尾部"),
             undecoded: String(localized: "这条消息不是 Protobuf，见十六进制。"),

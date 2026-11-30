@@ -29,6 +29,7 @@ mod imp {
     pub struct OpticalBox {
         pub child: RefCell<Option<gtk::Widget>>,
         pub reference: RefCell<Option<gtk::Label>>,
+        pub also: RefCell<Vec<gtk::Label>>,
         pub report: Cell<Option<super::Report>>,
     }
 
@@ -42,6 +43,7 @@ mod imp {
     impl ObjectImpl for OpticalBox {
         fn dispose(&self) {
             drop(self.reference.take());
+            self.also.take();
             if let Some(child) = self.child.take() {
                 child.unparent();
             }
@@ -84,6 +86,22 @@ mod imp {
     }
 
     impl OpticalBox {
+        /// The top and bottom of the ink and the baseline of a label's first line, in the child's coordinates.
+        fn glyphs(label: &gtk::Label, child: &gtk::Widget) -> Option<(f64, f64, f64)> {
+            let layout = label.layout();
+            let (ink, _) = layout.pixel_extents();
+            if ink.width() <= 0 || ink.height() <= 0 {
+                return None;
+            }
+            let label_y = f64::from(label.compute_bounds(child)?.y());
+            // Where the layout starts in the label, then the glyphs' top and bottom and the baseline from there.
+            let (_, offset) = label.layout_offsets();
+            let start = label_y + f64::from(offset);
+            let ink_top = start + f64::from(ink.y());
+            let baseline = start + f64::from(layout.baseline()) / f64::from(pango::SCALE);
+            Some((ink_top, ink_top + f64::from(ink.height()), baseline))
+        }
+
         /// Where the glyphs of the reference label are in this box, taken from the label's allocation inside
         /// the child (which is placed at the box's origin without a transform, so no earlier shift is in it)
         /// and from its Pango layout, and what shift brings their middle to the middle of the box.
@@ -97,18 +115,24 @@ mod imp {
             let obj = self.obj();
             let reference = self.reference.borrow();
             let label = reference.as_ref()?;
-            let layout = label.layout();
-            let (ink, _) = layout.pixel_extents();
-            if ink.width() <= 0 || ink.height() <= 0 || box_height <= 0 {
+            if box_height <= 0 {
                 return None;
             }
             let label_y = f64::from(label.compute_bounds(child)?.y());
-            // Where the layout starts in the label, then the glyphs' top and bottom and the baseline from there.
-            let (_, offset) = label.layout_offsets();
-            let start = label_y + f64::from(offset);
-            let ink_top = start + f64::from(ink.y());
-            let ink_bottom = ink_top + f64::from(ink.height());
-            let baseline = start + f64::from(layout.baseline()) / f64::from(pango::SCALE);
+            let (ink_top, ink_bottom, baseline) = Self::glyphs(label, child)?;
+            // The glyphs of the other texts of the row count too: the span runs from the highest top of any
+            // of them to the lowest baseline, as the eye (and the geometry check) reads the row's text.
+            let (mut ink_top, mut ink_bottom, mut baseline) = (ink_top, ink_bottom, baseline);
+            for other in self.also.borrow().iter() {
+                if !other.is_visible() {
+                    continue;
+                }
+                if let Some((top, bottom, base)) = Self::glyphs(other, child) {
+                    ink_top = ink_top.min(top);
+                    ink_bottom = ink_bottom.max(bottom);
+                    baseline = baseline.max(base);
+                }
+            }
             let scale = f64::from(obj.scale_factor().max(1));
             let desired_centre = f64::from(box_height) / 2.0;
             let shift_px = ((desired_centre - (ink_top + baseline) / 2.0) * scale).round();
@@ -148,6 +172,12 @@ glib::wrapper! {
 }
 
 impl OpticalBox {
+    /// Adds the other texts of the row to the span that is centred: it then runs from the highest top of any
+    /// of the labels to the lowest baseline among them, whatever alignment each has inside the row.
+    pub fn count_also(&self, labels: &[&gtk::Label]) {
+        *self.imp().also.borrow_mut() = labels.iter().map(|label| (*label).clone()).collect();
+    }
+
     /// What the last allocation measured, when `label` is the label this box centres.
     pub fn report(&self, label: &gtk::Label) -> Option<Report> {
         if self.imp().reference.borrow().as_ref() != Some(label) {
