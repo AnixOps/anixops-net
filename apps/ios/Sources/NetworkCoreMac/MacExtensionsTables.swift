@@ -186,8 +186,8 @@ struct MacPluginInspector: View {
                 .toggleStyle(.switch)
                 GeoLabeledContent("名称") {
                     Text(verbatim: plugin.name)
-                        .textSelection(.enabled)
                         .geometryValue()
+                        .textSelection(.enabled)
                 }
                 GeoLabeledContent("来源") {
                     if let url = plugin.sourceURL {
