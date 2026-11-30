@@ -22,8 +22,9 @@ mkdir -p "${out}"
 export GSK_RENDERER=cairo
 export GTK_A11Y=none
 
-# The height of the window of the mesh page with its demo members (the others are 720).
-MESH_HEIGHT=900
+# The height of the window of the mesh page with its demo members (the others are 720): tall enough for every group
+# to its last row and the page margin below it (the content ends at 932px, with about 36px margin: 968px, 24px spare).
+MESH_HEIGHT=1000
 export MESH_HEIGHT
 pages=(overview proxies rules extensions activity settings)
 languages=(zh zh-Hant en)
