@@ -136,16 +136,24 @@ impl Frame {
         footer.set_margin_bottom(12);
         footer.set_margin_start(12);
         footer.set_margin_end(12);
-        footer.append(&spinner);
-        footer.append(&close);
-        if let Some(button) = &primary {
-            footer.append(button);
+        let header = adw::HeaderBar::new();
+        match &primary {
+            Some(button) => {
+                footer.append(&spinner);
+                footer.append(&close);
+                footer.append(button);
+            }
+            // A dialog that only closes has the close button of its title bar and no footer: a second way to
+            // close it would only repeat the first.
+            None => header.pack_start(&spinner),
         }
 
         let view = adw::ToolbarView::new();
-        view.add_top_bar(&adw::HeaderBar::new());
+        view.add_top_bar(&header);
         view.set_content(Some(&page));
-        view.add_bottom_bar(&footer);
+        if primary.is_some() {
+            view.add_bottom_bar(&footer);
+        }
         let dialog = adw::Dialog::new();
         dialog.set_title(title);
         dialog.set_content_width(WIDTH);
@@ -626,11 +634,16 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     let address = adw::EntryRow::new();
     address.set_widget_name("mesh-add-address");
     address.set_title(&markup(&words.get("mesh.address")));
-    // The note goes under the field, as the advertiser does under a path's target: above it, with no heading, it
-    // read as a dimmed heading of its own.
+    // The note is a row of the same card, under the field: outside the card it read as a field of its own.
     let address_group = group(None);
     address_group.add(&address);
-    address_group.add(&note(&words.get("mesh.add.address_auto")));
+    let auto = adw::ActionRow::new();
+    auto.set_widget_name("mesh-add-address-auto");
+    auto.set_title(&markup(&words.get("mesh.add.address_auto")));
+    auto.set_activatable(false);
+    auto.set_selectable(false);
+    auto.add_css_class("mesh-quiet");
+    address_group.add(&auto);
 
     // Forward secrecy or the standard mode: two ways, one chosen.
     let security = group(Some(&words.get("mesh.security")));

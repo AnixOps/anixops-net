@@ -73,7 +73,7 @@ const STATE_CHARS: i32 = 12;
 const BORDER_CHARS: i32 = 18;
 const LATENCY_CHARS: i32 = 8;
 const LOSS_CHARS: i32 = 7;
-const VIA_CHARS: i32 = 28;
+const VIA_CHARS: i32 = 36;
 
 /// The paths as one column of sections.
 pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editing) -> gtk::Box {
@@ -264,12 +264,11 @@ fn pinned(
     both
 }
 
-/// A status as a dot and a word in the tone; the word is the label.
+/// A status as a dot in the tone and a word in the colour of the text; the word is the label.
 fn status(text: &str, tone: Tone) -> (gtk::Box, gtk::Label) {
     let word = gtk::Label::new(Some(text));
     word.set_xalign(0.0);
     word.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    paint(&word, tone);
     let pair = gtk::Box::new(gtk::Orientation::Horizontal, DOT_GAP);
     pair.append(&dot(tone));
     pair.append(&word);
@@ -399,7 +398,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
     first.set_hexpand(true);
     names.append(&first);
     names.append(&sortable(
-        &words.get("mesh.column.via"),
+        &words.get("column.path"),
         CUSTOM_SORTS[1],
         Some(&routes),
         false,
