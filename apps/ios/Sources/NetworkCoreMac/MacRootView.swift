@@ -289,10 +289,10 @@ struct MacRootView: View {
             let sections = MacSection.sections(for: tunnel.appMode)
             // Debug mode has no 观察 group: its first page is the capture list, `.activity`.
             let grouped = tunnel.appMode != .debug
-            Section {
-                ForEach(sections.filter { !(grouped && MacSection.observed.contains($0)) }) { section in
-                    sidebarRow(section)
-                }
+            // The first group has no heading, so it is plain rows: a `Section` without a header made the sidebar's
+            // outline start with an empty row of zero height (accessibility audit, issue #377).
+            ForEach(sections.filter { !(grouped && MacSection.observed.contains($0)) }) { section in
+                sidebarRow(section)
             }
             // 观察 (live-data.md L1): the activity and the requests, in proxy mode, under their own heading.
             if grouped {
