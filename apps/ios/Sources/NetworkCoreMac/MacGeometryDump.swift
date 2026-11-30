@@ -116,6 +116,15 @@ enum UIGeometryDump {
             for window in main.childWindows ?? [] where shown(window) && !layers.contains(window) {
                 layers.append(window)
             }
+            // The window a mark lives in, when it is a visible window over the main window that the lists above missed
+            // (a sheet window SwiftUI presents some other way): its marks are on the picture too. Invisible stale sheet
+            // windows fail `shown`, so they stay out.
+            for box in GeometryRegistry.shared.all {
+                if let owner = box.view?.window, owner !== main, shown(owner), !layers.contains(where: { $0 === owner }),
+                   owner.frame.intersects(main.frame) {
+                    layers.append(owner)
+                }
+            }
         }
         let scale = main.backingScaleFactor
         let origin = main.frame
@@ -156,7 +165,9 @@ enum UIGeometryDump {
         var probe: [String: Int] = [
             "registered": 0, "noView": 0, "otherWindow": 0, "hidden": 0, "cut": 0, "kept": 0,
             "layers": layers.count, "tables": 0, "tableRows": 0, "forms": 0, "formRows": 0, "formCards": 0, "formCut": 0, "formNoCard": 0,
-            "groups": 0, "groupRows": 0,
+            "groups": 0, "groupRows": 0, "groupCards": 0, "groupContainers": 0,
+            "tableSeen": 0, "tableSkipHidden": 0, "tableSkipSidebar": 0, "tableSkipSourceList": 0, "tableSkipNarrow": 0,
+            "tableSkipEmpty": 0, "tableSkipNoRows": 0, "tableInContent": 0,
         ]
 
         var items: [Item] = []
@@ -165,7 +176,7 @@ enum UIGeometryDump {
             for root in layers.isEmpty ? [content] : layers.compactMap({ $0.contentView }) {
                 collectSwitches(in: root, rect: pictureRect, whole: whole, into: &items)
                 collectTables(in: root, rect: pictureRectOf, whole: whole, probe: &probe, into: &items)
-                if settings {
+                if settings || !layers.isEmpty {
                     collectGroups(in: root, rect: pictureRect, whole: whole, probe: &probe, into: &items, tree: &groupTree)
                 }
             }
@@ -387,15 +398,39 @@ enum UIGeometryDump {
         var found: [NSTableView] = []
         findTables(in: root, into: &found)
         var raster: Raster?
+        let outer = outermostSplit(in: root)
         for table in found {
-            guard !isHidden(table), !inSidebar(table), table.numberOfRows > 0,
-                  table.selectionHighlightStyle != .sourceList,
-                  (table.enclosingScrollView?.frame.width ?? table.frame.width) >= 280 else {
+            probe["tableSeen", default: 0] += 1
+            guard !isHidden(table) else {
+                probe["tableSkipHidden", default: 0] += 1
+                continue
+            }
+            let place = placement(of: table, outer: outer)
+            if place == .sidebar {
+                probe["tableSkipSidebar", default: 0] += 1
+                continue
+            }
+            if place == .content {
+                probe["tableInContent", default: 0] += 1
+            }
+            // Outside a split view (a sheet, the settings window) or in its first item the source list style marks the
+            // sidebar; in a later item (the content) an inset list may carry it and is read.
+            if place != .content, table.selectionHighlightStyle == .sourceList {
+                probe["tableSkipSourceList", default: 0] += 1
+                continue
+            }
+            guard (table.enclosingScrollView?.frame.width ?? table.frame.width) >= 280 else {
+                probe["tableSkipNarrow", default: 0] += 1
+                continue
+            }
+            guard table.numberOfRows > 0 else {
+                probe["tableSkipEmpty", default: 0] += 1
                 continue
             }
             probe["tables", default: 0] += 1
             let shown = table.rows(in: table.visibleRect)
             guard shown.length > 0 else {
+                probe["tableSkipNoRows", default: 0] += 1
                 continue
             }
             if table.headerView != nil {
@@ -423,28 +458,47 @@ enum UIGeometryDump {
         }
     }
 
-    /// The sidebar is a source list (an outline under the navigation pane, in the first item of the split view): window
-    /// chrome. The grouped `Form` and `List` of the content are outlines too (`SwiftUIOutlineTableView`) and are read.
-    private static func inSidebar(_ table: NSTableView) -> Bool {
+    private enum Placement {
+        case sidebar, content, none
+    }
+
+    /// The outermost vertical `NSSplitView` with more than one item under the root: the window's navigation split. Its
+    /// first item is the sidebar. Found by walking down from the root, never by the generic class names of the hosting
+    /// views (which embed the whole SwiftUI view type, `SidebarStyleContext` and all, in every ancestor).
+    private static func outermostSplit(in root: NSView) -> NSSplitView? {
+        if let split = root as? NSSplitView, split.isVertical, split.subviews.count > 1 {
+            return split
+        }
+        for child in root.subviews where !child.isHidden {
+            if let found = outermostSplit(in: child) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// Where a table is: in the first item of the window's split (the sidebar, window chrome), in a later one (content)
+    /// or outside any split (a sheet, the settings window).
+    private static func placement(of table: NSTableView, outer: NSSplitView?) -> Placement {
+        guard let outer else {
+            return .none
+        }
         var current: NSView? = table
         while let node = current {
-            let name = String(describing: type(of: node))
-            if name.contains("SidebarStyleContext") || name.contains("OutlineListRepresentable") {
-                return true
-            }
-            if let split = node.superview as? NSSplitView, split.subviews.first === node, split.subviews.count > 1,
-               split.isVertical {
-                return true
+            if node.superview === outer {
+                return outer.subviews.first === node ? .sidebar : .content
             }
             current = node.superview
         }
-        return false
+        return .none
     }
 
-    /// The settings window's `Form` has no table: its `HostingScrollView` holds `PlatformGroupContainer` views, one per
-    /// grouped section. Each is a `section` (`form-section`); its rows are the children of the first view under it that
-    /// has more than one (full-width ones), each a `row` (`form-row`). `groupTree` keeps the first container's
-    /// descendants (class, frame, depth) so a log can say what the rows were made of.
+    /// A `Form` without a table (the settings window's, the sheets'): its `HostingScrollView` holds a
+    /// `PlatformGroupContainer` that spans the whole content, which is not a section. The cards are its `_NSGraphicsView`
+    /// children (one per grouped section, repeated with the same frame once per layer, so deduplicated by frame); each is
+    /// a `section` (`form-section`). Its rows are the `_FocusRingView` frames inside it that are as wide as the card, plus
+    /// one row for each stretch of the card they leave uncovered (a row without a focus ring), or the card itself when
+    /// it has no ring. `groupTree` keeps the first card's descendants (class, frame, depth) for a log.
     private static func collectGroups(
         in root: NSView, rect: (NSView) -> CGRect, whole: (NSView, CGRect) -> Bool,
         probe: inout [String: Int], into items: inout [Item], tree: inout [[String: Any]]
@@ -471,39 +525,101 @@ enum UIGeometryDump {
                 describe(child, depth: depth + 1)
             }
         }
+        func rings(in view: NSView, into found: inout [NSView]) {
+            for child in view.subviews {
+                if String(describing: type(of: child)).contains("FocusRingView") {
+                    found.append(child)
+                } else {
+                    rings(in: child, into: &found)
+                }
+            }
+        }
+        func key(_ frame: CGRect) -> String {
+            "\(Int(frame.minX.rounded())),\(Int(frame.minY.rounded())),\(Int(frame.width.rounded())),\(Int(frame.height.rounded()))"
+        }
+        func collect(_ container: NSView) {
+            let whole0 = rect(container)
+            probe["groupContainers", default: 0] += 1
+            var holder = container
+            while true {
+                let children = visibleChildren(holder)
+                if children.count == 1, let only = children.first, !String(describing: type(of: only)).contains("GraphicsView") {
+                    holder = only
+                } else {
+                    break
+                }
+            }
+            var order: [String] = []
+            var views: [String: [NSView]] = [:]
+            var frames: [String: CGRect] = [:]
+            for child in visibleChildren(holder) where String(describing: type(of: child)).contains("GraphicsView") {
+                let frame = rect(child)
+                guard frame.width >= 200, frame.height >= 20,
+                      whole0.insetBy(dx: -cut, dy: -cut).contains(frame) else {
+                    continue
+                }
+                let id = key(frame)
+                if views[id] == nil {
+                    order.append(id)
+                    frames[id] = frame
+                }
+                views[id, default: []].append(child)
+            }
+            for id in order {
+                guard let card = frames[id], let layers = views[id], let first = layers.first,
+                      !isHidden(first), whole(first, card) else {
+                    continue
+                }
+                if tree.isEmpty {
+                    describe(first, depth: 0)
+                }
+                probe["groups", default: 0] += 1
+                probe["groupCards", default: 0] += 1
+                items.append(Item(role: .section, name: "form-section", label: "", frame: card))
+                var found: [NSView] = []
+                for layer in layers {
+                    rings(in: layer, into: &found)
+                }
+                var bands: [(CGFloat, CGFloat)] = []
+                var seen = Set<String>()
+                for ring in found {
+                    let frame = rect(ring)
+                    guard frame.width >= card.width * 0.8, frame.height >= 20,
+                          card.insetBy(dx: -cut, dy: -cut).contains(frame), seen.insert(key(frame)).inserted else {
+                        continue
+                    }
+                    bands.append((frame.minY, frame.maxY))
+                    items.append(Item(role: .row, name: "form-row", label: "", frame: frame))
+                    probe["groupRows", default: 0] += 1
+                }
+                // The stretches of the card no ring covers are rows of their own.
+                bands.sort { $0.0 < $1.0 }
+                var cursor = card.minY
+                var gaps: [(CGFloat, CGFloat)] = []
+                for band in bands {
+                    if band.0 - cursor >= 20 {
+                        gaps.append((cursor, band.0))
+                    }
+                    cursor = max(cursor, band.1)
+                }
+                if card.maxY - cursor >= 20 {
+                    gaps.append((cursor, card.maxY))
+                }
+                for gap in gaps {
+                    items.append(Item(
+                        role: .row, name: "form-row", label: "",
+                        frame: CGRect(x: card.minX, y: gap.0, width: card.width, height: gap.1 - gap.0)
+                    ))
+                    probe["groupRows", default: 0] += 1
+                }
+            }
+        }
         func walk(_ view: NSView) {
             if view.isHidden {
                 return
             }
             if isGroup(view), !hasGroup(below: view) {
-                let frame = rect(view)
-                guard !isHidden(view), frame.width >= 200, frame.height >= 20, whole(view, frame) else {
-                    return
-                }
-                if tree.isEmpty {
-                    describe(view, depth: 0)
-                }
-                probe["groups", default: 0] += 1
-                items.append(Item(role: .section, name: "form-section", label: "", frame: frame))
-                var holder = view
-                while true {
-                    let children = visibleChildren(holder)
-                    if children.count == 1, let only = children.first {
-                        holder = only
-                    } else {
-                        break
-                    }
-                }
-                for child in visibleChildren(holder) {
-                    let childFrame = rect(child)
-                    guard childFrame.width >= frame.width * 0.8, childFrame.height >= 20,
-                          childFrame.height < frame.height || visibleChildren(holder).count > 1,
-                          frame.insetBy(dx: -cut, dy: -cut).contains(childFrame) else {
-                        continue
-                    }
-                    items.append(Item(role: .row, name: "form-row", label: "", frame: childFrame))
-                    probe["groupRows", default: 0] += 1
-                }
+                collect(view)
                 return
             }
             for child in view.subviews {
