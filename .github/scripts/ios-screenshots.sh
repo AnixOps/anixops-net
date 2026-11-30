@@ -73,7 +73,7 @@ shoot() {
     if [ -n "${mesh}" ]; then
         file="${out}/mesh-${mesh}-${appearance}.png"
     fi
-    # A sixth argument is a demo variant of the 组网 page (`rejected`: the region change request was refused).
+    # A sixth argument is a demo variant of the 组网 page (`rejected`: the region change request was refused; `unmanaged`: a member's address is not managed).
     if [ -n "${mesh}" ] && [ -n "${variant}" ]; then
         file="${out}/mesh-${mesh}-${variant}-${appearance}.png"
     fi
@@ -128,6 +128,7 @@ shoot home light proxy "" paths
 # The region change request sheet (kernel 0.4), and the members with the refused request on the 地区 row.
 shoot home light proxy "" region
 shoot home light proxy "" members rejected
+shoot home light proxy "" members unmanaged
 # Debug mode: requests · rewrite · exit · settings.
 shoot requests light debug
 shoot exit light debug
