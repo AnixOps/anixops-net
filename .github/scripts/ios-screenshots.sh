@@ -172,8 +172,10 @@ shoot() {
         tries=$((tries + 1))
         if [ "${tries}" -ge 15 ]; then
             echo "shot ${file##*/}: appearance=${appearance} pictures=${tries} settled=no"
-            echo "::warning::${file##*/} did not settle after ${tries} pictures; keeping the last one"
-            break
+            # A picture that never held still is not a picture to compare: fail, on every event.
+            echo "::error::${file##*/} did not settle after ${tries} pictures (no two in a row were the same)"
+            touch "${out}/.incomplete"
+            exit 1
         fi
         previous="${current}"
         sleep 4
