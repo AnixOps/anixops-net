@@ -60,12 +60,17 @@ public sealed partial class MeshPage : Page
     // Where what an unfolded row holds starts: under the dot of the rows, after the row's inset, the unfold button's place and the gap.
     private const double ChildIndent = 50;
 
-    // The width of the pane of the details. Beside the lists it takes this and the gap; when the lists would be
-    // narrower than the least that holds a name, a role and the latency, it lies over them instead.
+    // The width of the pane of the details. Beside the lists it takes this and the gap. When the lists would then be
+    // narrower than InlineLeast (the least that holds a name, a role and the latency), the navigation folds to its
+    // rail (the Expanded pane, OpenPaneLength 220, is NavGain wider than the rail's 48) while the details are open,
+    // and is put back when they close or the page is left. Only when even that leaves less (a body narrower than
+    // 380 + 16 + 480 = 876 with the rail, so a window narrower than about 990 with the pane open, or 820 on the
+    // rail) does the pane become a sheet over the lists, full height, closed by a press outside it.
     private const double PaneWidth = 380;
     private const double PaneGap = 16;
     private const double InlineLeast = 480;
     private const double OverlayInset = 12;
+    private const double NavGain = 172;
 
     // From this width on, the search stands beside the other tools; below it has a row of its own, with the width its
     // hint needs. The header card stacks its keys over its values below the second.
@@ -113,6 +118,10 @@ public sealed partial class MeshPage : Page
     // body at each drawing; the key says when the rows must be made again.
     private double bodyWidth;
     private bool overlay;
+    private bool wantCompact;
+    private bool navCollapsed;
+    private NavigationView? navigation;
+    private NavigationViewPaneDisplayMode savedMode;
     private bool compactTools;
     private bool stacked;
     private double[] memberColumns = MemberWidths;
@@ -213,6 +222,8 @@ public sealed partial class MeshPage : Page
             return;
         }
         active = false;
+        wantCompact = false;
+        ApplyNavigation();
         timer.Stop();
         if (core is not null)
         {
@@ -403,6 +414,13 @@ public sealed partial class MeshPage : Page
         Draw();
     }
 
+    private void OnScrimPressed(object sender, PointerRoutedEventArgs e)
+    {
+        e.Handled = true;
+        selected = null;
+        Draw();
+    }
+
     private void OnCloseDetail(object sender, RoutedEventArgs e)
     {
         selected = null;
@@ -536,15 +554,56 @@ public sealed partial class MeshPage : Page
     private void Plan(bool detailOpen)
     {
         var known = bodyWidth > 0;
-        var beside = detailOpen && known && bodyWidth - PaneWidth - PaneGap >= InlineLeast;
+        navigation ??= FindNavigation();
+        // What the navigation can give: the width of the body is the one with the pane as it is now, so the width with
+        // the pane unfolded is worked out from it, and the decision does not depend on its own effect.
+        var gain = navigation is not null && (navCollapsed || navigation.DisplayMode == NavigationViewDisplayMode.Expanded) ? NavGain : 0;
+        var unfolded = navCollapsed ? bodyWidth - gain : bodyWidth;
+        var needed = PaneWidth + PaneGap + InlineLeast;
+        wantCompact = detailOpen && known && unfolded < needed && unfolded + gain >= needed;
+        var width = !known ? 0 : wantCompact ? unfolded + gain : unfolded;
+        var beside = detailOpen && known && width >= needed;
         overlay = detailOpen && known && !beside;
-        var list = beside ? bodyWidth - PaneWidth - PaneGap : bodyWidth;
+        var list = beside ? width - PaneWidth - PaneGap : width;
         memberColumns = known ? Fit(MemberWidths, MemberDrop, list) : MemberWidths;
         subnetColumns = known ? Fit(SubnetWidths, SubnetDrop, list) : SubnetWidths;
-        compactTools = known && bodyWidth < ToolsWide;
+        compactTools = known && width < ToolsWide;
         stacked = known && list < StackBelow;
         layoutKey = string.Join(
-            "|", overlay, compactTools, stacked, string.Join(",", memberColumns), string.Join(",", subnetColumns));
+            "|", overlay, wantCompact, compactTools, stacked, string.Join(",", memberColumns), string.Join(",", subnetColumns));
+    }
+
+    private NavigationView? FindNavigation()
+    {
+        DependencyObject? current = this;
+        while (current is not null)
+        {
+            current = VisualTreeHelper.GetParent(current);
+            if (current is NavigationView found)
+            {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    // Folds the navigation to its rail while the details need the room, and puts the user's mode back after.
+    private void ApplyNavigation()
+    {
+        if (navigation is null || wantCompact == navCollapsed)
+        {
+            return;
+        }
+        if (wantCompact)
+        {
+            savedMode = navigation.PaneDisplayMode;
+            navigation.PaneDisplayMode = NavigationViewPaneDisplayMode.LeftCompact;
+        }
+        else
+        {
+            navigation.PaneDisplayMode = savedMode;
+        }
+        navCollapsed = wantCompact;
     }
 
     // The columns that fit a card of this width: the ones that do not are given no width, in the order of drop.
@@ -612,15 +671,10 @@ public sealed partial class MeshPage : Page
         DetailPane.HorizontalAlignment = overlay ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
         Grid.SetColumn(DetailPane, overlay ? 0 : 1);
         Grid.SetColumnSpan(DetailPane, overlay ? 2 : 1);
-        // Over the lists, not over the header: the pane starts where the views (members, subnets, paths) start, so the
-        // network's card and its join switch are never covered.
-        var top = 0.0;
-        if (overlay && DetailPane.Visibility == Visibility.Visible)
-        {
-            Body.UpdateLayout();
-            top = Math.Max(0, Views.TransformToVisual(Body).TransformPoint(new Windows.Foundation.Point(0, 0)).Y + ListScroll.VerticalOffset);
-        }
-        DetailPane.Margin = new Thickness(0, top, 0, 0);
+        var sheet = overlay && DetailPane.Visibility == Visibility.Visible;
+        Scrim.Visibility = sheet ? Visibility.Visible : Visibility.Collapsed;
+        UiGeometry.SetOccludes(DetailPane, sheet);
+        ApplyNavigation();
     }
 
     private void DrawHeader(MeshHeaderShown header)

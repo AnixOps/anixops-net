@@ -643,6 +643,14 @@
                 </StackPanel>
             </ScrollViewer>
 
+            <!-- Under the sheet of the details (narrow windows only): a press outside it closes it. -->
+            <Border
+                x:Name="Scrim"
+                Grid.ColumnSpan="2"
+                Background="Transparent"
+                PointerPressed="OnScrimPressed"
+                Visibility="Collapsed" />
+
             <!-- The details of the chosen member or subnet. -->
             <Border x:Name="DetailPane" Grid.Column="1" Width="380" Visibility="Collapsed">
                 <Grid RowSpacing="8">

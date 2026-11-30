@@ -26,6 +26,17 @@ public static class UiGeometry
     public static readonly DependencyProperty ChromeProperty = DependencyProperty.RegisterAttached(
         "Chrome", typeof(bool), typeof(UiGeometry), new PropertyMetadata(false));
 
+    /// <summary>
+    /// The element is a sheet that lies over the page (the details pane when the window is too narrow to put it beside
+    /// the lists). What is under it is not on the picture whole, so the layout dump leaves it out.
+    /// </summary>
+    public static readonly DependencyProperty OccludesProperty = DependencyProperty.RegisterAttached(
+        "Occludes", typeof(bool), typeof(UiGeometry), new PropertyMetadata(false));
+
+    public static bool GetOccludes(DependencyObject element) => (bool)element.GetValue(OccludesProperty);
+
+    public static void SetOccludes(DependencyObject element, bool value) => element.SetValue(OccludesProperty, value);
+
     public static string GetRole(DependencyObject element) => (string)element.GetValue(RoleProperty);
 
     public static void SetRole(DependencyObject element, string value) => element.SetValue(RoleProperty, value);
