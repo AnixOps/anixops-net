@@ -69,6 +69,9 @@ enum UIGeometryDump {
         var lines = 1
         /// `"grouped-form"` for a section the system lays out as a grouped form's card (its inset is the platform's).
         var system: String?
+    /// The frame (on the picture) of what a system section sits in: a sheet is a window of its own, so its form's
+    /// inset is from the sheet's edges, not the picture's.
+    var container: CGRect?
         /// A row that is a stretch of card no focus ring covers: kept only when something is inside it.
         var gap = false
         /// The views a row's control is looked for in (see `classifyRows`).
@@ -173,7 +176,7 @@ enum UIGeometryDump {
             "layers": layers.count, "tables": 0, "tableRows": 0, "forms": 0, "formRows": 0, "formCards": 0, "formCut": 0, "formNoCard": 0,
             "groups": 0, "groupRows": 0, "groupCards": 0, "groupContainers": 0,
             "tableSeen": 0, "tableSkipHidden": 0, "tableSkipSidebar": 0, "tableSkipSourceList": 0, "tableSkipNarrow": 0,
-            "tableSkipEmpty": 0, "tableSkipNoRows": 0, "tableInContent": 0,
+            "tableSkipEmpty": 0, "tableSkipNoRows": 0,
         ]
 
         var items: [Item] = []
@@ -246,6 +249,12 @@ enum UIGeometryDump {
             ]
             if let system = item.system {
                 node["system"] = system
+                if let container = item.container {
+                    node["container"] = [
+                        Double(container.minX * scale), Double(container.minY * scale),
+                        Double(container.width * scale), Double(container.height * scale),
+                    ]
+                }
             }
             if item.role == .text {
                 if let fontPx = item.fontPx {
@@ -495,7 +504,13 @@ enum UIGeometryDump {
         var found: [NSTableView] = []
         findTables(in: root, into: &found)
         var raster: Raster?
-        let outer = outermostSplit(in: root)
+        // The sidebar is the source-list styled outline (`SwiftUIOutlineListView`); the content tables are the others.
+        // On this macOS the content's scroll view spans the whole window, so a split item says nothing. What a content
+        // table shows is what lies to the right of the sidebar's right edge.
+        var sidebarMaxX: CGFloat = 0
+        for table in found where table.selectionHighlightStyle == .sourceList && !isHidden(table) {
+            sidebarMaxX = max(sidebarMaxX, rect(table.bounds, table).maxX)
+        }
         /// What became of each table and how it measured (class, the table's and its scroll view's frames on the
         /// picture, row counts), so a rejected table shows in the log with the numbers it was rejected on.
         func note(_ table: NSTableView, _ verdict: String) {
@@ -523,20 +538,10 @@ enum UIGeometryDump {
                 note(table, "hidden")
                 continue
             }
-            let place = placement(of: table, outer: outer)
-            if place == .sidebar {
+            if table.selectionHighlightStyle == .sourceList {
+                probe["tableSkipSourceList", default: 0] += 1
                 probe["tableSkipSidebar", default: 0] += 1
                 note(table, "sidebar")
-                continue
-            }
-            if place == .content {
-                probe["tableInContent", default: 0] += 1
-            }
-            // Outside a split view (a sheet, the settings window) or in its first item the source list style marks the
-            // sidebar; in a later item (the content) an inset list may carry it and is read.
-            if place != .content, table.selectionHighlightStyle == .sourceList {
-                probe["tableSkipSourceList", default: 0] += 1
-                note(table, "sourceList")
                 continue
             }
             // As wide as it is drawn on the picture (the table's own bounds, and its scroll view's): a scroll view's
@@ -564,7 +569,11 @@ enum UIGeometryDump {
                 // A table: every row that is whole on the picture is a `row`. A table is one list, not a card, so
                 // there is no `section`; its row heights and, once its cells are marked, its texts are measured.
                 for index in shown.location ..< shown.location + shown.length {
-                    let frame = rect(table.rect(ofRow: index), table)
+                    var frame = rect(table.rect(ofRow: index), table)
+                    // Only what is right of the sidebar is the table's.
+                    if frame.minX < sidebarMaxX, frame.maxX > sidebarMaxX {
+                        frame = CGRect(x: sidebarMaxX, y: frame.minY, width: frame.maxX - sidebarMaxX, height: frame.height)
+                    }
                     if whole(table, frame) {
                         items.append(Item(role: .row, name: "table-row", label: "", frame: frame))
                         probe["tableRows", default: 0] += 1
@@ -583,41 +592,6 @@ enum UIGeometryDump {
                 table: table, shown: shown, raster: raster, root: root, rect: rect, whole: whole, probe: &probe, into: &items
             )
         }
-    }
-
-    private enum Placement {
-        case sidebar, content, none
-    }
-
-    /// The outermost vertical `NSSplitView` with more than one item under the root: the window's navigation split. Its
-    /// first item is the sidebar. Found by walking down from the root, never by the generic class names of the hosting
-    /// views (which embed the whole SwiftUI view type, `SidebarStyleContext` and all, in every ancestor).
-    private static func outermostSplit(in root: NSView) -> NSSplitView? {
-        if let split = root as? NSSplitView, split.isVertical, split.subviews.count > 1 {
-            return split
-        }
-        for child in root.subviews where !child.isHidden {
-            if let found = outermostSplit(in: child) {
-                return found
-            }
-        }
-        return nil
-    }
-
-    /// Where a table is: in the first item of the window's split (the sidebar, window chrome), in a later one (content)
-    /// or outside any split (a sheet, the settings window).
-    private static func placement(of table: NSTableView, outer: NSSplitView?) -> Placement {
-        guard let outer else {
-            return .none
-        }
-        var current: NSView? = table
-        while let node = current {
-            if node.superview === outer {
-                return outer.subviews.first === node ? .sidebar : .content
-            }
-            current = node.superview
-        }
-        return .none
     }
 
     /// A `Form` without a table (the settings window's, the sheets'): its `HostingScrollView` holds a
@@ -731,6 +705,7 @@ enum UIGeometryDump {
                 probe["groupCards", default: 0] += 1
                 var section = Item(role: .section, name: "form-section", label: "", frame: card)
                 section.system = "grouped-form"
+                section.container = rect(root)
                 items.append(section)
                 var found: [NSView] = []
                 for layer in layers {

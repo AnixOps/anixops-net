@@ -789,10 +789,12 @@ struct MacCommandLineSection: View {
             Text("在终端用 anixops 查看状态、连接、切换节点、测速和导入。运行下方命令后可用：")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .uiGeometry(role: .text, name: "hint", style: .caption)
             HStack(alignment: .top) {
                 Text(command)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
+                    .uiGeometry(role: .text, name: "command", style: .caption)
                 Spacer()
                 Button(copied ? "已复制" : "复制") {
                     NSPasteboard.general.clearContents()
@@ -834,6 +836,7 @@ struct MacAgentAccessSection: View {
                     Text(configuration)
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
+                        .uiGeometry(role: .text, name: "command", style: .caption)
                     Spacer()
                     Button(copied ? "已复制" : "复制") {
                         NSPasteboard.general.clearContents()
@@ -949,6 +952,7 @@ struct MacMetricsSection: View {
                         Text("http://\(address)/metrics")
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
+                            .uiGeometry(role: .text, name: "value", style: .caption)
                     } else {
                         Text(metrics.failure ?? String(localized: "正在启动…"))
                             .foregroundStyle(.secondary)

@@ -74,7 +74,9 @@ grouped form itself, the form's inset is the gutter:
   macos    20 pt   the grouped `Form` (`.formStyle(.grouped)`) of the Settings window and the sheets, laid out by the
                    system: its sections carry `"system": "grouped-form"` and must be exactly 20 pt from the left and
                    from the right edge (within the 1 pt tolerance); 24 pt would be as wrong for them as 20 pt is for
-                   the main window's content
+                   the main window's content. A sheet is a window of its own lying over the window's picture: its
+                   sections carry `"container": [x, y, w, h]` (the sheet's frame), and the inset is measured from
+                   that frame instead of the picture's edges
 
 Linux, Android and Windows have a layout dump. Android: apps/android-native/app/src/test/java/io/anixops/net/ui/LayoutDump.kt,
 from the Compose semantics tree; its cards are Compose surfaces drawn at the page's gutter, so layout.md's 16 pt
@@ -157,6 +159,8 @@ class Node:
     monospace: bool = False
     chrome: bool = False
     system: str = ""
+    # The frame of what a system section sits in (a sheet's content): its inset is measured from this, not the picture.
+    container: tuple[float, float, float, float] | None = None
 
     @property
     def x0(self) -> float:
@@ -245,6 +249,7 @@ def load_page(picture: Path, layout: Path) -> Page:
                 label=raw.get("label") or "", frame=(x, y, w, h), font_px=raw.get("fontPx"),
                 baseline_px=raw.get("baselinePx"), first_baseline_px=raw.get("firstBaselinePx"), lines=int(raw.get("lines", 1)), monospace=bool(raw.get("monospace", False)),
                 chrome=bool(raw.get("chrome", False)), system=str(raw.get("system") or ""),
+                container=tuple(float(v) for v in raw["container"]) if raw.get("container") else None,
             ))
         empty = data.get("empty", "")
         if not isinstance(empty, str):
@@ -566,6 +571,9 @@ class Checker:
                 continue
             self.checked["G3"] += 1
             left, right = node.x0, width - node.x1
+            if node.system and node.container is not None:
+                # A sheet is a window of its own on the picture: the grouped form's inset is from the sheet's edges.
+                left, right = node.x0 - node.container[0], node.container[0] + node.container[2] - node.x1
             inset = SYSTEM_INSET_PT.get((self.page.platform, node.system)) if node.system else None
             if inset is not None:
                 # The system's own inset, exactly: both sides, within the tolerance.
@@ -945,6 +953,10 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             nodes.pop(0)
             nodes[0]["parent"] = None
         nodes[0]["system"] = options["system"]
+        if options.get("container_inset") is not None:
+            # A sheet's content: it starts and ends this many px inside the picture.
+            inset = options["container_inset"]
+            nodes[0]["container"] = [inset, 0, width - 2 * inset, height]
     layout = {"schema": 1, "platform": options.get("platform", "linux"), "page": "fixture", "theme": "light", "language": "en",
               "scale": scale, "size": [width, height], "form": options.get("form", False), "nodes": nodes}
     if options.get("no_nodes"):
@@ -983,6 +995,9 @@ def self_test() -> int:
     expect("G3 macOS system form at 20 pt", rules(platform="macos", system="grouped-form", margin=40), set())
     expect("G3 macOS system form at 24 pt", rules(platform="macos", system="grouped-form", margin=48), {"G3"})
     expect("G3 macOS system form at 16 pt", rules(platform="macos", system="grouped-form", margin=32), {"G3"})
+    # a system section inside a sheet's container is measured from the container
+    expect("G3 system form in a sheet container at 20 pt", rules(platform="macos", system="grouped-form", margin=100, container_inset=60), set())
+    expect("G3 system form in a sheet container at 24 pt", rules(platform="macos", system="grouped-form", margin=108, container_inset=60), {"G3"})
     expect("G3 macOS main content at 24 pt", rules(platform="macos", margin=48), set())
     expect("G3 macOS main content at 20 pt", rules(platform="macos", margin=40), {"G3"})
     # G4
