@@ -81,6 +81,14 @@ jobs:
           python3 .github/scripts/ui_lint.py --self-test
           python3 .github/scripts/ui_lint.py
 
+      # Text and glyph colours reach their contrast ratios (4.5:1 text, 3:1 graphics and label-3) on every platform,
+      # light and dark, computed from the generated token files; a token without a declared pair, or a system
+      # colour without its documented value, fails (docs/ui-ux.md, 颜色对比度). The self-test checks the rules first.
+      - name: UI contrast
+        run: |
+          python3 -I .github/scripts/ui_contrast.py --self-test
+          python3 -I .github/scripts/ui_contrast.py
+
       # iOS / macOS interface text: every Chinese string in apps/ios/Sources is an entry of Localizable.xcstrings
       # with English and Traditional Chinese, and reaches the screen through a lookup, not as a plain String
       # (docs/ui-ux.md, 自动检查). The self-test checks the rules first.

@@ -316,6 +316,42 @@ U9 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按
 需要的颜色令牌里没有时，在 `apps/ios/Design/tokens.json` 里引用 AnixOps Design 已有的令牌加一个名字，再运行 `design_tokens.py` 生成；
 AnixOps Design 里也没有，就先在 anixops-design 提 PR。`ui_lint.py --self-test` 是检查本身的测试，改规则时一起改。
 
+### 第一层：颜色对比度（`ui_contrast.py`，所有原生平台）
+
+CI 的 “UI contrast” 步骤（和 “UI lint” 同在路径分类 job 里，Linux，几秒钟）运行 `.github/scripts/ui_contrast.py`：先跑 `--self-test`（通过和失败的夹具），再对
+各平台生成的令牌文件按 WCAG 2.x 计算每一对前景、背景的对比度，浅色、深色都算，低于下表就失败。运行审计（axe、XCUITest）测的是渲染后的像素，
+毛玻璃、半透明材质和选中态下不可靠，所以对比度以这里为准。
+
+| 平台 | 读取的文件 |
+|---|---|
+| iOS、iPadOS、macOS、小组件 | `BrandTokens.swift`；三个 `AccentColor.colorset`（Mac 的是白字下的填充，其余是底色上的强调色） |
+| Android | `BrandTokens.kt` |
+| Windows | `BrandTokens.xaml`；源码里用到的 WinUI `TextFillColor*Brush` |
+| Linux | `brand-light.css`、`brand-dark.css`；源码里用到的 libadwaita 的 `dim-label` |
+
+每个平台按自己文件里的值算，哪个平台的生成文件落后就只那个平台失败。
+
+| 角色 | 最低对比度 | 适用 |
+|---|---|---|
+| 文字（text） | 4.5:1 | `text`、`text2`、`primary`、`info`、`success`、`warning`、`amberText`、`danger`、`onPrimary`，以及板岩色上的 `Brand.line`、`lineMuted`、`onSlateAccent`、`sky`、`amber` |
+| 不可用文字（inactive） | 3:1 | `text3`（label-3）：禁用、占位、缺失值的文字，WCAG 1.4.3 对不可用控件免除要求，仍保底 3:1；有信息要读的文字用 `text2` |
+| 图形（graphic） | 3:1 | 图表色 `chart1–4`、`Brand.lineFaint`、`indigo`、`purple`，以及色块上的 `onTile` 图形（WCAG 1.4.11） |
+
+背景取令牌允许的那些：`bg`、`surface`，以及半透明填充叠在它们上面的结果（`raised`、`soft`、`successSoft`、`warningSoft`、`dangerSoft`，写作 `soft@bg`）；
+板岩色卡片上取 `slate`、`slate2` 和 `lineFill` / `lineFill2`；相机画面上的文字取 `mediaScrim` 叠在白色上的最坏情况。
+
+**完整性。** 脚本里的 `ROLES` / `BRAND_ROLES` 给生成文件里的每个令牌定一个角色，`PALETTE_PAIRS` / `BRAND_PAIRS` 是前景与背景的配对表。
+文字、不可用文字、图形角色的令牌必须是至少一对的前景，背景和填充角色的令牌必须被至少一对用作背景；
+文件里有而表里没有的令牌、表里有而文件里没有的令牌、低于角色下限的配对都会失败。所以新增令牌时必须同时说明它是什么、在什么底上用。
+不是文字也不表示状态的令牌（边框、阴影、相机底、二维码纸）标 `decorative`，这个决定写在脚本里，随 PR 评审。
+
+**系统颜色。** 应用在没有令牌的地方用平台颜色画文字时，只有把文档给出的亮、暗值写进脚本的 `WINUI_TEXT` / `ADWAITA_TEXT`（带出处注释）才算数；
+用了没声明的系统颜色就失败。当前：WinUI 的 `TextFillColorPrimary / Secondary / Tertiary`（Tertiary 只能用于 `Fill`、`Stroke` 这类图形）；
+libadwaita 的 `dim-label`（0.55 不透明度，浅色底上不到 4.5:1，所以界面一律用 `mesh-quiet`，即 `text2`）。
+Apple 的系统语义色（`.secondary`、`.tertiary`）还没有纳入：它们的值随平台和选中态变化，要换成令牌需要先确认选中行、侧栏里的显示，见 PR 说明。
+
+改规则或表时一起改 `ui_contrast.py --self-test`。
+
 ### 第一层：iOS / macOS 文案本地化（`apple_strings.py`）
 
 iOS、macOS 的界面文字用简体中文写在 Swift 里，由 SwiftUI / Foundation 到 `apps/ios/Sources/NetworkCoreApp/Resources/Localizable.xcstrings`
@@ -339,13 +375,13 @@ iOS、macOS 的界面文字用简体中文写在 Swift 里，由 SwiftUI / Found
 ### 第二层：运行检查（截图任务里，各平台并行）
 
 用各平台已经构建好的 App 跑无障碍检查，不另起构建，并且和截图分在并行的 job 里，不拉长 CI：桌面端用 axe（对比度、文字溢出截断、弹层与背景分层），
-macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被截断、动态字体），Android、Windows、Linux 原生端接各自的无障碍检查。
+macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动态字体，对比度见第一层 `ui_contrast.py`），Android、Windows、Linux 原生端接各自的无障碍检查。
 每一页浅色、深色都查。
 
 | 平台 | 入口 | 查什么 |
 |---|---|---|
 | 桌面端（Windows、Linux 共用的界面） | `UI screenshots` 工作流的 “Draw and check the screenshots”：`screenshots/render.cjs` 每画一张就调 `screenshots/audit.cjs` | axe（WCAG 2.2 A/AA，serious、critical 为 0，含对比度）；文字被截断而没有省略号、文字出了窗口；对话框、菜单、弹出列表、提示、Toast 和下面的窗口分不开（截图上测：表面与外侧 ΔL* ≥ 4，或边缘 ΔL* ≥ 6）。结果和每个弹层的测量值在产物的 `after/audit.json` |
-| macOS、iOS | 接入中：XCUITest 的 `performAccessibilityAudit(for: .all)`，两种模式的每一页 × 浅色、深色 × 中文、英文 | 第一次运行列出的问题（对比度、元素说明、点击区域、动态字体、文字截断等）修完后，作为阻断检查接入 iOS、macOS 的 UI 测试 job；不设豁免，只排除系统自带的 Touch Bar |
+| macOS、iOS | 接入中：XCUITest 的 `performAccessibilityAudit(for: .all)`，两种模式的每一页 × 浅色、深色 × 中文、英文 | 第一次运行列出的问题（元素说明、点击区域、动态字体、文字截断等；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算，因为毛玻璃和选中态下的像素取样不可靠）修完后，作为阻断检查接入 iOS、macOS 的 UI 测试 job；不设豁免，只排除系统自带的 Touch Bar |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
 | Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |

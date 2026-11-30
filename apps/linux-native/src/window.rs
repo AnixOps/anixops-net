@@ -1072,7 +1072,7 @@ impl SimpleComponent for Shell {
         core.set_xalign(0.0);
         core.set_wrap(true);
         core.add_css_class("caption");
-        core.add_css_class("dim-label");
+        core.add_css_class("mesh-quiet");
         core.set_margin_start(12);
         core.set_margin_end(12);
         core.set_margin_top(4);

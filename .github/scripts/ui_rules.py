@@ -52,6 +52,7 @@ CHECKS = {
     "neutral_terms": SCRIPTS + "neutral_terms.py",
     "no_presets": SCRIPTS + "no_presets.py",
     "design_tokens": SCRIPTS + "design_tokens.py",
+    "ui_contrast": SCRIPTS + "ui_contrast.py",
     "sync_design": SCRIPTS + "sync_design.py",
     "windows_icons": SCRIPTS + "windows_icons.py",
     "ui_rules:pr-body": SCRIPTS + "ui_rules.py",

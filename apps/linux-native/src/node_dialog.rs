@@ -208,7 +208,7 @@ impl NodeDialog {
                 value.set_xalign(1.0);
                 value.set_selectable(true);
                 value.add_css_class("numeric");
-                value.add_css_class(if line.warn { "error" } else { "dim-label" });
+                value.add_css_class(if line.warn { "error" } else { "mesh-quiet" });
                 row.append(&label);
                 row.append(&value);
                 open.checkup_results.append(&row);
@@ -218,7 +218,7 @@ impl NodeDialog {
                 label.set_xalign(0.0);
                 label.set_wrap(true);
                 label.add_css_class("caption");
-                label.add_css_class("dim-label");
+                label.add_css_class("mesh-quiet");
                 open.checkup_results.append(&label);
             }
         }
@@ -256,7 +256,7 @@ impl NodeDialog {
         let keep = gtk::Label::new(None);
         keep.set_xalign(0.0);
         keep.set_wrap(true);
-        keep.add_css_class("dim-label");
+        keep.add_css_class("mesh-quiet");
         let save = gtk::Button::with_label(text("action.save"));
         save.set_widget_name("save");
         save.add_css_class("suggested-action");
@@ -338,7 +338,7 @@ impl NodeDialog {
         checkup_note.set_xalign(0.0);
         checkup_note.set_wrap(true);
         checkup_note.add_css_class("caption");
-        checkup_note.add_css_class("dim-label");
+        checkup_note.add_css_class("mesh-quiet");
         throughput.connect_active_notify({
             let checkup_note = checkup_note.clone();
             move |row| checkup_note.set_label(&checkup::note(language, row.is_active()))
