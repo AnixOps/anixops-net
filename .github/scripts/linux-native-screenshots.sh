@@ -25,7 +25,26 @@ export GTK_A11Y=none
 # The height of the window of the mesh page with its demo members (the others are 720): tall enough for every group
 # to its last row and the page margin below it (the content ends at 932px, with about 36px margin: 968px, 24px spare).
 MESH_HEIGHT=1000
-export MESH_HEIGHT
+# The subnets segment: the same page above the table, and the demo's few subnets (folded) under its names of columns,
+# so the content ends well above the members' (about 900px).
+MESH_SUBNETS_HEIGHT=1000
+# The paths segment: the page above the table (about 560px), the three sections (the default policy, 40px; the links
+# table, its names and three rows, about 190px; the custom paths, its names and two rows, about 150px) and the gaps of
+# 24px and the headings, 28px each, between them: about 1050px with the margin; the demo's `paths` variant.
+MESH_PATHS_HEIGHT=1200
+# The details at the side of a member that is a gateway: the page is as wide as the pane needs to stand beside the
+# table (the breakpoint is 900sp), and as tall as the pane's sections are (the heading and title 96px, then about six
+# sections of a heading and two to four rows each: 1100px with the margin).
+MESH_DETAIL_WIDTH=1600
+MESH_DETAIL_HEIGHT=1280
+# The segment of this device: the page above it (about 330px), then the identity (3 rows), the region (1 to 3 rows),
+# the roles (2 switch rows), the advertised subnets (2 or 3 rows) and how it runs (4 rows), each with its heading and
+# 24px between them: about 1300px with the margin. The pictures of the requested region are the same page.
+MESH_OWN_HEIGHT=1500
+# 添加网络 is 740px high with its header and its footer, taller than the usual window leaves it room for (its content
+# would scroll under the footer, and what is under the footer is not on the picture).
+MESH_ADD_HEIGHT=900
+export MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
 pages=(overview proxies rules extensions activity settings)
 languages=(zh zh-Hant en)
 themes=(light dark)
@@ -65,6 +84,25 @@ if [[ -n "${daemon}" ]]; then
     # more than 720 px, and a group that runs on past the picture's bottom has no bottom to measure.
     shoot "${out}/mesh-members-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --size "1080x${MESH_HEIGHT}" --socket "${core}/run/core.sock"
   done
+  # The segments of the subnets and the paths, and the details of a member at the side (a gateway: it has VMs and
+  # advertised subnets). The wider window keeps the pane beside the table instead of over it.
+  for theme in "${themes[@]}"; do
+    shoot "${out}/mesh-subnets-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-view subnets --size "1080x${MESH_SUBNETS_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-paths-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant paths --mesh-view paths --size "1080x${MESH_PATHS_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-detail-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-select ams-gw --size "${MESH_DETAIL_WIDTH}x${MESH_DETAIL_HEIGHT}" --socket "${core}/run/core.sock"
+  done
+  # The segment of this device, with the region as it is, as a request that waits and as one that was refused, and the
+  # forms the page opens (network settings, 添加网络, editing a custom path, 移除网络), which are dialogs over the page
+  # at the usual size.
+  for theme in "${themes[@]}"; do
+    shoot "${out}/mesh-own-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-own-rejected-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant rejected --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-own-pending-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant pending --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-settings-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog settings --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-add-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog add --size "1080x${MESH_ADD_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-path-edit-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant paths --mesh-view paths --mesh-dialog path-edit --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-remove-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog remove --socket "${core}/run/core.sock"
+  done
   # The same page while the network is being joined and has no members yet: skeleton rows in place of the table.
   for theme in "${themes[@]}"; do
     shoot "${out}/mesh-members-loading-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant joining --socket "${core}/run/core.sock"
@@ -95,19 +133,20 @@ def size(path: Path) -> tuple[int, int]:
 
 files = sorted(out.glob("*.png"))
 # Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
-# each as the table and as the loading state.
+# each as the table and as the loading state, and the segments of the subnets and the paths and the pane of a
+# member's details, the segment of this device (as it is, with a request that waits and with one that was refused) and
+# the four forms over the page.
 mesh = [
-    name
-    for name in (
-        "mesh-members-light.png",
-        "mesh-members-dark.png",
-        "mesh-members-loading-light.png",
-        "mesh-members-loading-dark.png",
+    f"mesh-{kind}-{theme}.png"
+    for kind in (
+        "members", "members-loading", "subnets", "paths", "detail",
+        "own", "own-rejected", "own-pending", "settings", "add", "path-edit", "remove",
     )
-    if (out / name).exists()
+    for theme in ("light", "dark")
+    if (out / f"mesh-{kind}-{theme}.png").exists()
 ]
 expected = 6 * 3 * 2 + 2 + len(mesh)
-if len(files) != expected or len(mesh) not in (0, 4):
+if len(files) != expected or len(mesh) not in (0, 24):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}
 sizes = {}
@@ -124,18 +163,31 @@ for path in files:
 # The window is asked for 1080x720 (420x720 when narrow). What it gets differs by a few pixels with the
 # window's own frame, so the pictures are checked against each other and against a small margin.
 MARGIN = 24
-tall = {name: size for name, size in sizes.items() if name.startswith("mesh-members-") and "-loading-" not in name}
+# What each demo picture is asked to be (width, height): the members', the subnets', the paths' and the details'.
+asked = {
+    "mesh-members-": (1080, int(os.environ["MESH_HEIGHT"])),
+    "mesh-subnets-": (1080, int(os.environ["MESH_SUBNETS_HEIGHT"])),
+    "mesh-paths-": (1080, int(os.environ["MESH_PATHS_HEIGHT"])),
+    "mesh-own-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
+    "mesh-add-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
+    "mesh-detail-": (int(os.environ["MESH_DETAIL_WIDTH"]), int(os.environ["MESH_DETAIL_HEIGHT"])),
+}
+tall = {
+    name: size
+    for name, size in sizes.items()
+    if name.startswith(tuple(asked)) and "-loading-" not in name
+}
 usual = {size for name, size in sizes.items() if not name.startswith(("narrow-", "scale2-")) and name not in tall}
 if len(usual) != 1:
     sys.exit(f"the pages were drawn at different sizes: {sorted(usual)}")
 width, height = usual.pop()
 if not (1080 - MARGIN <= width <= 1080 and 720 - MARGIN <= height <= 720):
     sys.exit(f"the pages are {width}x{height}, expected about 1080x720")
-# The demo members' pictures are as wide as the others and as tall as asked for (the same margin).
-tall_height = int(os.environ["MESH_HEIGHT"])
-for name, (tall_width, got) in tall.items():
-    if tall_width != width or not (tall_height - MARGIN <= got <= tall_height):
-        sys.exit(f"{name} is {tall_width}x{got}, expected {width} wide and about {tall_height} high")
+# The demo pictures are as wide and as tall as asked for (the same margin): nothing of the page is cut at the bottom.
+for name, (got_width, got) in tall.items():
+    want_width, want = next(size for prefix, size in asked.items() if name.startswith(prefix))
+    if not (want_width - MARGIN <= got_width <= want_width) or not (want - MARGIN <= got <= want):
+        sys.exit(f"{name} is {got_width}x{got}, expected about {want_width}x{want}")
 narrow = sizes["narrow-rules-en-light.png"]
 if not (420 - MARGIN <= narrow[0] <= 420 and narrow[1] == height):
     sys.exit(f"the narrow window is {narrow[0]}x{narrow[1]}, expected about 420 wide and {height} high")

@@ -71,11 +71,19 @@ enum MacMeshSection: String, CaseIterable, Identifiable, Hashable {
     }
 
     /// The page CI screenshots open (`-AnixOpsMesh members`, debug builds only); `region` is the members with the
-    /// region request sheet over them. Anything else opens the overview.
+    /// region request sheet over them, `path-add` the paths with the sheet of a new path, `network` the overview with
+    /// the sheet of a new network. Anything else opens the overview.
     static var launch: MacMeshSection {
         #if DEBUG
         let value = UserDefaults.standard.string(forKey: "AnixOpsMesh") ?? ""
-        return value == "region" ? .members : (MacMeshSection(rawValue: value) ?? .overview)
+        switch value {
+        case "region":
+            return .members
+        case "path-add":
+            return .paths
+        default:
+            return MacMeshSection(rawValue: value) ?? .overview
+        }
         #else
         .overview
         #endif
@@ -120,15 +128,20 @@ struct MacMeshPage: View {
                 subnetsTable: { answer, filtered in
                     AnyView(MacMeshSubnets(answer: answer, filtered: filtered, tunnel: tunnel, model: model))
                 },
-                tableColumnsKey: { segment in
+                tableColumnsKeys: { segment in
                     switch segment {
                     case .members:
-                        return MacMeshColumns.membersKey
+                        return [MacMeshColumns.membersKey]
                     case .subnets:
-                        return MacMeshColumns.subnetsKey
+                        return [MacMeshColumns.subnetsKey]
+                    case .paths:
+                        return [MacMeshColumns.linksKey, MacMeshColumns.pathsKey]
                     default:
-                        return nil
+                        return []
                     }
+                },
+                pathsPage: { addPath in
+                    AnyView(MacMeshPaths(tunnel: tunnel, model: model, addPath: addPath))
                 }
             )
         }

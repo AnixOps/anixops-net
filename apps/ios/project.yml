@@ -152,6 +152,7 @@ targets:
       - path: Sources/NetworkCoreAppHost/BrandPalette.swift
       - path: Sources/NetworkCoreAppHost/BrandTokens.swift
       - path: Sources/NetworkCoreAppHost/RouteLine.swift
+      - path: Sources/NetworkCoreAppHost/UIGeometry.swift
       - path: Sources/NetworkCoreApp/Resources/Localizable.xcstrings
     info:
       path: Generated/NetworkCoreWidget-Info.plist
@@ -218,6 +219,7 @@ targets:
       - path: Sources/NetworkCoreAppHost/RequestInspector.swift
       - path: Sources/NetworkCoreAppHost/RouteLine.swift
       - path: Sources/NetworkCoreAppHost/TermsConsentView.swift
+      - path: Sources/NetworkCoreAppHost/UIGeometry.swift
       - path: Sources/NetworkCoreAppHost/RuleSetsView.swift
       - path: Sources/NetworkCoreAppHost/RuleTextEditor.swift
       - path: Sources/NetworkCoreAppHost/RuleToolsView.swift

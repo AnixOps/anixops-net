@@ -9,8 +9,8 @@ import SwiftUI
 // MARK: - Launch
 
 enum MacMeshLaunch {
-    /// The row the CI screenshots select (`-AnixOpsMeshSelect ams-gw`, debug builds only): a member's name or a
-    /// subnet's address. The inspector is then open on it.
+    /// The row the CI screenshots select (`-AnixOpsMeshSelect ams-gw`, debug builds only): a member's name, a
+    /// subnet's address or the target of a custom path. The inspector is then open on it.
     static var select: String? {
         #if DEBUG
         let value = UserDefaults.standard.string(forKey: "AnixOpsMeshSelect") ?? ""
@@ -28,6 +28,8 @@ enum MacMeshLaunch {
 enum MacMeshColumns {
     static let membersKey = "MacMeshMembersColumns"
     static let subnetsKey = "MacMeshSubnetsColumns"
+    static let linksKey = "MacMeshLinksColumns"
+    static let pathsKey = "MacMeshPathsColumns"
     static let membersOpenKey = "MacMeshMembersOpen"
     static let subnetsOpenKey = "MacMeshSubnetsOpen"
 
@@ -138,8 +140,27 @@ private struct MacMeshEmpty: View {
     }
 }
 
+/// A key-value row of the inspector: the key and the value in one regular weight at one size, on one baseline
+/// (G8); the value trailing and wrapping to the right edge, the key never cut. Section headings are not rows and
+/// keep their own style.
+struct MacInspectorKeyValueStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            configuration.label
+                .font(.body)
+                .fontWeight(.regular)
+                .fixedSize()
+            Spacer(minLength: 8)
+            configuration.content
+                .font(.body)
+                .fontWeight(.regular)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+}
+
 /// The inspector's column and the page of the nothing-selected case.
-private struct MacMeshInspector<Content: View>: View {
+struct MacMeshInspector<Content: View>: View {
     let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -154,6 +175,8 @@ private struct MacMeshInspector<Content: View>: View {
                 .accessibilityIdentifier("mesh-inspector")
         }
         .environment(\.inspectorEmbedded, true)
+        // Narrow enough that the tables keep every column at the smallest window; a long value (an internal domain)
+        // takes the whole row width under its label instead (`MeshCopyRow`).
         .inspectorColumnWidth(min: 240, ideal: 240, max: 360)
     }
 }
@@ -355,6 +378,7 @@ struct MacMeshMembers: View {
             MacMeshInspector {
                 if let selection {
                     MeshMemberDetail(id: selection, tunnel: tunnel, model: model)
+                        .labeledContentStyle(MacInspectorKeyValueStyle())
                         .id(selection)
                 }
             }
@@ -850,5 +874,226 @@ struct MacMeshSubnetDetail: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Links
+
+/// One line of the 跨区链路 table of 路径: a pair of regions with the state of the link between them.
+struct MacMeshLinkLine: Identifiable {
+    let id: String
+    let pair: String
+    /// The status dot's state (`online`, `partial` for a detour, `unreachable`).
+    let dot: String
+    let state: String
+    let borders: String
+    let latency: Int?
+    /// The loss as text (1.2%), empty where the kernel measured none.
+    let loss: String
+    let lossValue: Double?
+
+    /// Sort keys: a value that is not there goes last.
+    var latencyKey: Int {
+        latency ?? Int.max
+    }
+
+    var lossKey: Double {
+        lossValue ?? Double.greatestFiniteMagnitude
+    }
+
+    init(link: MeshObject) {
+        let from = link.string("from") ?? ""
+        let to = link.string("to") ?? ""
+        id = "\(from)-\(to)"
+        pair = "\(MeshText.region(link.string("fromName"))) – \(MeshText.region(link.string("toName")))"
+        let state = link.string("state")
+        var text = MeshText.regionLinkState(state)
+        if state == "detour", let via = link.string("viaName").map(MeshText.region) {
+            text += " · " + String(localized: "经\(via)")
+        }
+        self.state = text
+        dot = state == "down" ? "unreachable" : (state == "detour" ? "partial" : "online")
+        borders = link.strings("borders").formatted(.list(type: .and, width: .narrow))
+        latency = state == "down" ? nil : link.int("latencyMs")
+        lossValue = link.double("loss")
+        loss = lossValue.map { $0.formatted(.percent.precision(.fractionLength(0...1))) } ?? ""
+    }
+}
+
+/// 跨区链路 on the Mac: the table of the links between regions, in the columns of the member table (a value that
+/// is not there is 「—」 in label-3). It sits in the group of its section and is as tall as its rows (at most
+/// `limit` of them until the page shows all, N24); the page scrolls, not the table. Only the first column
+/// flexes (N9); the header sorts (N16) and the columns are the user's, kept under `MacMeshColumns.linksKey` and
+/// given back by 更多 → 恢复默认 (N17); ⌘A selects every row.
+struct MacMeshLinks: View {
+    /// The rows a comfortable page shows of a table before 显示全部 (density N24).
+    static let limit = 10
+
+    let links: [MeshObject]
+    var showsAll = false
+    @State private var selection = Set<String>()
+    @State private var sortOrder: [KeyPathComparator<MacMeshLinkLine>] = []
+    @AppStorage(MacMeshColumns.linksKey) private var storedColumns = ""
+
+    private var shown: [MacMeshLinkLine] {
+        let all = links.map { MacMeshLinkLine(link: $0) }
+        let sorted = sortOrder.isEmpty ? all : all.sorted(using: sortOrder)
+        return showsAll ? sorted : Array(sorted.prefix(Self.limit))
+    }
+
+    var body: some View {
+        let lines = shown
+        Table(of: MacMeshLinkLine.self, selection: $selection, sortOrder: $sortOrder,
+              columnCustomization: MacMeshColumns.customization($storedColumns)) {
+            TableColumn("链路", value: \MacMeshLinkLine.pair) { line in
+                MacMeshValueCell(value: line.pair)
+                    .accessibilityIdentifier("row-link-\(line.id)")
+            }
+            .width(min: 120, ideal: 160)
+            .customizationID("pair")
+            .disabledCustomizationBehavior(.visibility)
+            TableColumn("状态", value: \MacMeshLinkLine.state) { line in
+                HStack(alignment: .center, spacing: BrandSpacing.xs) {
+                    MeshStateDot(state: line.dot)
+                    MacMeshValueCell(value: line.state)
+                }
+            }
+            .width(min: 140, ideal: 140, max: 140)
+            .customizationID("state")
+            TableColumn("边界成员", value: \MacMeshLinkLine.borders) { line in
+                MacMeshValueCell(value: line.borders)
+            }
+            .width(min: 120, ideal: 120, max: 120)
+            .customizationID("borders")
+            TableColumn("延迟 (ms)", value: \MacMeshLinkLine.latencyKey) { line in
+                MacMeshLatencyCell(milliseconds: line.latency, failed: false)
+            }
+            .width(min: 64, ideal: 64, max: 64)
+            .customizationID("latency")
+            TableColumn("丢包", value: \MacMeshLinkLine.lossKey) { line in
+                MacMeshValueCell(value: line.loss)
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 56, ideal: 56, max: 56)
+            .customizationID("loss")
+        } rows: {
+            ForEach(lines) { line in
+                TableRow(line)
+            }
+        }
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .scrollDisabled(true)
+        .scrollContentBackground(.hidden)
+        .frame(height: 32 + 28 * CGFloat(max(lines.count, 1)))
+        .accessibilityLabel(Text("跨区链路"))
+        .accessibilityIdentifier("list-links")
+    }
+}
+
+// MARK: - Custom paths
+
+/// One line of the 自定义路径 table: a path with its target, the route it takes and its state.
+struct MacMeshPathLine: Identifiable {
+    let id: String
+    let target: String
+    /// `本机 → 途经点 → 目标`.
+    let route: String
+    let status: String
+    /// The status dot's state.
+    let dot: String
+
+    init(path: MeshObject) {
+        id = path.string("id") ?? ""
+        target = path.string("targetLabel") ?? ""
+        route = ([String(localized: "本机")] + path.strings("via") + [target]).joined(separator: " → ")
+        status = ([MeshCustomPathRow.stateText(path)] + MeshCustomPathRow.reasonParts(path)).joined(separator: " · ")
+        switch path.string("state") {
+        case "fallback", "first_hop_only":
+            dot = "partial"
+        case "pending":
+            dot = "joining"
+        default:
+            dot = "online"
+        }
+    }
+}
+
+/// 自定义路径 on the Mac: the table of the paths the user added, a selected path's editor in the window's
+/// inspector. Row actions are the context menu's (编辑, 移除) and the Delete key's; a removal can be undone, so
+/// it asks nothing. Only the target column flexes (N9); the header sorts (N16) and the columns are the user's,
+/// kept under `MacMeshColumns.pathsKey` and given back by 更多 → 恢复默认 (N17).
+struct MacMeshCustomPaths: View {
+    /// The rows a list of the user's own things shows before 显示全部 (density N26).
+    static let limit = 5
+
+    let paths: [MeshObject]
+    var showsAll = false
+    var busy = false
+    @Binding var selection: String?
+    let remove: (String) -> Void
+    @State private var sortOrder: [KeyPathComparator<MacMeshPathLine>] = []
+    @AppStorage(MacMeshColumns.pathsKey) private var storedColumns = ""
+
+    private var shown: [MacMeshPathLine] {
+        let all = paths.map { MacMeshPathLine(path: $0) }
+        let sorted = sortOrder.isEmpty ? all : all.sorted(using: sortOrder)
+        return showsAll ? sorted : Array(sorted.prefix(Self.limit))
+    }
+
+    var body: some View {
+        let lines = shown
+        Table(of: MacMeshPathLine.self, selection: $selection, sortOrder: $sortOrder,
+              columnCustomization: MacMeshColumns.customization($storedColumns)) {
+            TableColumn("目标", value: \MacMeshPathLine.target) { line in
+                HStack(alignment: .center, spacing: BrandSpacing.xs) {
+                    MeshStateDot(state: line.dot)
+                    MacMeshValueCell(value: line.target)
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text(verbatim: line.target))
+                .accessibilityIdentifier("row-path-\(line.id)")
+            }
+            .width(min: 120, ideal: 160)
+            .customizationID("target")
+            .disabledCustomizationBehavior(.visibility)
+            TableColumn("路径", value: \MacMeshPathLine.route) { line in
+                MacMeshValueCell(value: line.route, truncation: .middle)
+            }
+            .width(min: 200, ideal: 240, max: 240)
+            .customizationID("route")
+            TableColumn("状态", value: \MacMeshPathLine.status) { line in
+                MacMeshValueCell(value: line.status)
+            }
+            .width(min: 160, ideal: 200, max: 200)
+            .customizationID("state")
+        } rows: {
+            ForEach(lines) { line in
+                TableRow(line)
+            }
+        }
+        .tableStyle(.inset(alternatesRowBackgrounds: false))
+        .scrollDisabled(true)
+        .scrollContentBackground(.hidden)
+        .frame(height: 32 + 28 * CGFloat(max(lines.count, 1)))
+        .contextMenu(forSelectionType: String.self) { ids in
+            if let id = ids.first, ids.count == 1 {
+                Button("编辑") {
+                    selection = id
+                }
+                Divider()
+                Button("移除", role: .destructive) {
+                    remove(id)
+                }
+                .disabled(busy)
+            }
+        }
+        .onDeleteCommand {
+            if let selection, !busy {
+                remove(selection)
+            }
+        }
+        .accessibilityLabel(Text("自定义路径"))
+        .accessibilityIdentifier("list-paths")
     }
 }

@@ -245,6 +245,16 @@ struct MeshPage: View {
             #endif
         }
 
+        /// The sheet CI screenshots open on the Mac (`-AnixOpsMesh network` or `path-add`, debug builds only).
+        static var launchSheet: String? {
+            #if DEBUG && os(macOS)
+            let value = UserDefaults.standard.string(forKey: "AnixOpsMesh")
+            return ["network", "path-add"].contains(value) ? value : nil
+            #else
+            nil
+            #endif
+        }
+
         /// Whether the launch argument is `region`: the request sheet is open at launch.
         static var launchRegion: Bool {
             #if DEBUG
@@ -270,8 +280,12 @@ struct MeshPage: View {
     var membersTable: ((_ answer: MeshObject) -> AnyView)?
     /// 子网 on the Mac (a table, `MacMeshSubnets`): the answer, and whether a search narrows it. nil on iOS.
     var subnetsTable: ((_ answer: MeshObject, _ filtered: Bool) -> AnyView)?
-    /// The Mac's tables remember their columns under a key; 更多 offers 恢复默认 for the page's table (N17). nil on iOS.
-    var tableColumnsKey: ((_ segment: Segment) -> String?)?
+    /// The Mac's tables remember their columns under a key each; 更多 offers 恢复默认 for the page's tables (N17).
+    /// nil on iOS.
+    var tableColumnsKeys: ((_ segment: Segment) -> [String])?
+    /// 路径 on the Mac (a grouped form, `MacMeshPaths`): given the action that opens the sheet of a new path; a path
+    /// is edited in the inspector. nil on iOS.
+    var pathsPage: ((_ addPath: @escaping () -> Void) -> AnyView)?
     @Environment(\.brand) private var brand
     @State private var segment = Segment.launch ?? .members
     @State private var query = ""
@@ -282,11 +296,11 @@ struct MeshPage: View {
     @State private var groupOpen: [String: Bool] = [:]
     /// The member whose detail is shown.
     @State private var detail: String?
-    @State private var adding = false
+    @State private var adding = MeshPage.Segment.launchSheet == "network"
     /// The network whose removal waits for confirmation (T1), by name.
     @State private var removing: String?
     /// 添加路径 (a panel on phones).
-    @State private var addingPath = false
+    @State private var addingPath = MeshPage.Segment.launchSheet == "path-add"
     /// The region request sheet (kernel 0.4), with the region it opens on; nil target is the first one.
     @State private var requestingRegion = MeshPage.Segment.launchRegion
     @State private var regionTarget: String?
@@ -306,6 +320,13 @@ struct MeshPage: View {
     /// Search is for the lists: every iOS segment, and on the Mac the 成员 and 子网 pages.
     private var searchShown: Bool {
         fixed == nil || fixed == .members || fixed == .subnets
+    }
+
+    private func confirmRemoval() {
+        removing = nil
+        Task {
+            await model.removeNetwork(tunnel: tunnel)
+        }
     }
 
     private func openRegionRequest(_ target: String?) {
@@ -332,28 +353,35 @@ struct MeshPage: View {
             }
         .sheet(isPresented: $requestingRegion) {
             MeshRegionSheet(tunnel: tunnel, model: model, preselected: regionTarget)
+                .meshSheetPalette()
         }
         .sheet(isPresented: $addingPath) {
             MeshPathSheet(status: model.status) { draft in
                 await model.addPath(draft, tunnel: tunnel)
             }
+            .meshSheetPalette()
         }
         .sheet(isPresented: $adding) {
             MeshNetworkSheet(taken: Set(model.saved.map(\.name))) { network, secret in
                 await model.addNetwork(network, secret: secret, tunnel: tunnel)
             }
+            .meshSheetPalette()
         }
         .confirmationDialog(
             "移除网络“\(removing ?? "")”？",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             titleVisibility: .visible
         ) {
-            Button("移除网络", role: .destructive) {
-                removing = nil
-                Task {
-                    await model.removeNetwork(tunnel: tunnel)
-                }
+            #if os(macOS)
+            // The button names the object and the verb, as the title does.
+            Button("移除“\(removing ?? "")”", role: .destructive) {
+                confirmRemoval()
             }
+            #else
+            Button("移除网络", role: .destructive) {
+                confirmRemoval()
+            }
+            #endif
         } message: {
             Text("本机退出该网络并删除其密钥。")
         }
@@ -378,6 +406,10 @@ struct MeshPage: View {
             membersTable(members)
         } else if fixed == .subnets, model.network != nil, let subnetsTable {
             subnetsTable(MeshObject(MeshView.subnets(status: model.status, query: query)), !query.isEmpty)
+        } else if fixed == .paths, model.network != nil, let pathsPage {
+            pathsPage {
+                addingPath = true
+            }
         } else if fixed == nil {
             form.topControlBar(brand) {
                 segmentPicker
@@ -429,8 +461,20 @@ struct MeshPage: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.top, 8)
+            .padding(.bottom, segmentBottomGap)
         }
+    }
+
+    /// The space between the segmented control and the first card under it: on the phone more than the 8 pt that
+    /// the control is from the bar's top, so the control does not read as part of the card (a dark control and a
+    /// dark card are one colour, 7 pt apart).
+    private var segmentBottomGap: CGFloat {
+        #if os(iOS)
+        12
+        #else
+        8
+        #endif
     }
 
     /// 更多: 添加网络, then 移除网络 after a divider (docs/mesh-ui.md, 入口与导航).
@@ -441,9 +485,11 @@ struct MeshPage: View {
             } label: {
                 Label("添加网络", systemImage: "plus")
             }
-            if model.network != nil, let key = tableColumnsKey?(shownSegment) {
+            if model.network != nil, let keys = tableColumnsKeys?(shownSegment), !keys.isEmpty {
                 Button {
-                    UserDefaults.standard.removeObject(forKey: key)
+                    for key in keys {
+                        UserDefaults.standard.removeObject(forKey: key)
+                    }
                 } label: {
                     Label("恢复默认", systemImage: "arrow.counterclockwise")
                 }
@@ -474,19 +520,23 @@ struct MeshPage: View {
                         Text(network.string("name") ?? network.string("id") ?? "")
                             .font(.headline)
                             .foregroundStyle(brand.text)
+                            .uiGeometry(role: .text, name: "name", style: .headline)
                         HStack(spacing: 6) {
                             MeshStateDot(state: state)
                             Text(statusLine(network))
                                 .font(.footnote)
                                 .foregroundStyle(brand.text2)
+                                .uiGeometry(role: .text, name: "status", style: .footnote)
                         }
                     }
                     Spacer(minLength: 8)
                     MeshJoinToggle(tunnel: tunnel, model: model)
+                        .switchRowInset()
                 }
                 .listRowBackground(brand.surface)
                 if let security = MeshText.security(network.string("security")) {
-                    LabeledContent("加密模式") {
+                    // Centred: the tag has padding of its own, and a first-baseline row would move the key off the middle.
+                    GeoLabeledContent("加密模式", centered: true) {
                         MeshSecurityTag(security: network.string("security"))
                             .accessibilityLabel(security)
                     }
@@ -500,15 +550,18 @@ struct MeshPage: View {
                         MeshCopyRow(title: "虚拟地址", value: address)
                     }
                     if let region = own.string("region") {
-                        LabeledContent("地区") {
+                        GeoLabeledContent("地区") {
                             Text(regionLine(own, code: region))
                                 .foregroundStyle(brand.text2)
+                                .geometryValue()
                         }
                         .listRowBackground(brand.surface)
+                        #if !os(iOS)
                         // The Mac has it in 本机, under 身份.
                         if !showsOwn {
                             MeshRegionRows(tunnel: tunnel, model: model, request: openRegionRequest)
                         }
+                        #endif
                     }
                 }
                 if let refusal = model.refusal {
@@ -517,6 +570,16 @@ struct MeshPage: View {
                     }
                 }
             }
+            #if os(iOS)
+            // The region request is a card of its own, a sentence with its action, not a key-value row of the card
+            // above: it is another kind of row, and a group holds rows of one kind (alignment G6, G7).
+            let regionRows = MeshRegionRows(tunnel: tunnel, model: model, request: openRegionRequest)
+            if !showsOwn, model.own?.string("region") != nil, regionRows.hasRows {
+                Section {
+                    regionRows
+                }
+            }
+            #endif
         } else {
             emptySection
         }
@@ -907,15 +970,17 @@ struct MeshNoticeRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: noticeAlignment, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .modifier(MeshNoticeIconFont())
                     .foregroundStyle(brand.warning)
+                    .uiGeometry(role: .icon, name: "notice-icon")
                     .accessibilityHidden(true)
                 Text(text)
                     .font(.subheadline)
                     .foregroundStyle(brand.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .uiGeometry(role: .text, name: "notice", style: .subheadline)
                     .textSelection(.enabled)
                 if let dismiss {
                     Button(action: dismiss) {
@@ -960,14 +1025,6 @@ private struct MeshNoticeIconFont: ViewModifier {
 }
 
 extension MeshNoticeRow {
-    fileprivate var noticeAlignment: VerticalAlignment {
-        #if os(macOS)
-        .center
-        #else
-        .top
-        #endif
-    }
-
     /// A tinted strip on iOS; on the Mac a normal row, the tone shown by the icon alone.
     fileprivate var rowBackground: Color {
         #if os(macOS)
@@ -990,13 +1047,15 @@ struct MeshCopyRow: View {
     var body: some View {
         Group {
             if embedded {
-                // In the Mac inspector the row is one line: label, then the value trailing, cut in the middle
-                // when it does not fit (a `LabeledContent` would wrap the value under the label).
-                // When the whole value does not fit beside the label, the label goes on top and the value
-                // (cut in the middle) with the copy button under it.
+                // In the Mac inspector the row is one line when label and value fit together: the label and the
+                // value in one regular weight at one size, the value trailing. When they do not, the label goes
+                // on top and the value beside the copy button; when that does not fit either, the copy button
+                // moves up beside the label and the value takes the whole row width; after that the value wraps to
+                // two lines. Only a value too long for two lines is cut in the middle.
+                // (A `LabeledContent` would wrap the value under the label.)
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: copySpacing) {
-                        Text(title)
+                    HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
+                        keyText
                             .layoutPriority(1)
                             .fixedSize()
                         Spacer(minLength: copySpacing)
@@ -1005,25 +1064,68 @@ struct MeshCopyRow: View {
                         copyButton
                     }
                     VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        Text(title)
-                        HStack(alignment: .center, spacing: copySpacing) {
+                        keyText
+                        HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
                             valueText
+                                .fixedSize(horizontal: true, vertical: false)
+                            Spacer(minLength: 0)
+                            copyButton
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
+                            keyText
+                            Spacer(minLength: copySpacing)
+                            copyButton
+                        }
+                        valueText
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        keyText
+                        HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
+                            valueText
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                             copyButton
                         }
                     }
                 }
             } else {
-                LabeledContent(title) {
+                #if os(iOS)
+                // The key over the value, the copy button trailing and centred on the two: a long domain name does
+                // not fit beside its key, so the rows of one kind (the domain, the address) are all two lines
+                // instead of the long one wrapping alone (alignment G6, G9).
+                HStack(alignment: .center, spacing: copySpacing) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title)
+                            .uiGeometry(role: .text, name: "key", style: .body)
+                        valueText
+                    }
+                    Spacer(minLength: copySpacing)
+                    copyButton
+                }
+                .accessibilityElement(children: .contain)
+                #else
+                GeoLabeledContent(title) {
                     HStack(alignment: .center, spacing: copySpacing) {
                         valueText
                         copyButton
                     }
                 }
+                #endif
             }
         }
         .listRowBackground(brand.surface)
         .meshIdentifier(identifier)
+    }
+
+    /// The key: regular weight, in the value's size (a key-value row has one size and one baseline).
+    private var keyText: some View {
+        Text(title)
+            .font(.body)
+            .fontWeight(.regular)
     }
 
     private var valueText: some View {
@@ -1034,6 +1136,7 @@ struct MeshCopyRow: View {
             .truncationMode(.middle)
             .help(value)
             .textSelection(.enabled)
+            .uiGeometry(role: .text, name: "value", style: .subheadline)
     }
 
     private var copyButton: some View {
@@ -1042,6 +1145,7 @@ struct MeshCopyRow: View {
         } label: {
             Image(systemName: "doc.on.doc")
                 .meshCopyIconSize()
+                .uiGeometry(role: .icon, name: "copy-icon")
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("复制")
@@ -1307,14 +1411,15 @@ struct MeshMemberDetail: View {
             if let member {
                 Section {
                     if embedded {
-                        LabeledContent("名称") {
+                        GeoLabeledContent("名称") {
                             Text(verbatim: member.string("name") ?? "")
                                 .foregroundStyle(brand.text2)
+                                .geometryValue()
                                 .meshSingleLine(member.string("name") ?? "", when: embedded)
                         }
                         .listRowBackground(brand.surface)
                     }
-                    LabeledContent("状态") {
+                    GeoLabeledContent("状态") {
                         HStack(spacing: 6) {
                             let state = isSelf ? "online" : member.string("state")
                             MeshStateDot(state: state)
@@ -1333,15 +1438,15 @@ struct MeshMemberDetail: View {
                         MeshCopyRow(title: "虚拟地址（IPv6）", value: address)
                     }
                     if let role = MeshText.role(member.string("role")) {
-                        LabeledContent("角色") {
-                            Text(role).foregroundStyle(brand.text2)
+                        GeoLabeledContent("角色") {
+                            Text(role).foregroundStyle(brand.text2).geometryValue()
                                 .meshSingleLine(role, when: embedded)
                         }
                         .listRowBackground(brand.surface)
                     }
                     if let region = member.string("region") {
-                        LabeledContent("地区") {
-                            Text(regionName(region, status: status)).foregroundStyle(brand.text2)
+                        GeoLabeledContent("地区") {
+                            Text(regionName(region, status: status)).foregroundStyle(brand.text2).geometryValue()
                                 .meshSingleLine(regionName(region, status: status), when: embedded)
                         }
                         .listRowBackground(brand.surface)
@@ -1350,9 +1455,10 @@ struct MeshMemberDetail: View {
                 notes(member, status: status)
                 if !isSelf {
                     Section("当前路径") {
-                        LabeledContent("连接") {
+                        GeoLabeledContent("连接") {
                             Text(MeshText.connection(member.string("connection"), hops: member.int("hops") ?? 0))
                                 .foregroundStyle(brand.text2)
+                                .geometryValue()
                                 .meshSingleLine(MeshText.connection(member.string("connection"), hops: member.int("hops") ?? 0), when: embedded)
                         }
                         .listRowBackground(brand.surface)
@@ -1363,12 +1469,13 @@ struct MeshMemberDetail: View {
                                 .foregroundStyle(brand.text)
                                 .listRowBackground(brand.surface)
                         }
-                        LabeledContent("路径") {
+                        GeoLabeledContent("路径") {
                             Text(MeshText.pathState(member.string("pathState")))
                                 .foregroundStyle(brand.text2)
+                                .geometryValue()
                         }
                         .listRowBackground(brand.surface)
-                        LabeledContent("延迟") {
+                        GeoLabeledContent("延迟") {
                             latency(member)
                         }
                         .listRowBackground(brand.surface)
@@ -1580,7 +1687,7 @@ struct MeshSubnetRow: View {
             }
         )
         #if os(macOS)
-        LabeledContent("走组网") {
+        GeoLabeledContent("走组网") {
             Toggle("走组网", isOn: isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
@@ -1704,6 +1811,10 @@ struct MeshCustomPathRow: View {
     }
 
     private var stateText: String {
+        Self.stateText(path)
+    }
+
+    static func stateText(_ path: MeshObject) -> String {
         switch path.string("state") {
         case "fallback":
             return String(localized: "已回落")
@@ -1725,7 +1836,14 @@ struct MeshCustomPathRow: View {
         if let advertiser = path.string("advertiser") {
             parts.append(String(localized: "由 \(advertiser) 通告"))
         }
-        // `reason` (mesh-status.md): a node that does not forward on this path is not an unreachable one.
+        parts.append(contentsOf: Self.reasonParts(path))
+        return parts.joined(separator: " · ")
+    }
+
+    /// Why the path fell back (`reason`, mesh-status.md): a node that does not forward on this path is not an
+    /// unreachable one. Nothing while the path is in effect.
+    static func reasonParts(_ path: MeshObject) -> [String] {
+        var parts: [String] = []
         let state = path.string("state")
         if state == "fallback" || (state == "first_hop_only" && path.string("reason") != nil) {
             switch path.string("reason") {
@@ -1749,6 +1867,6 @@ struct MeshCustomPathRow: View {
                 }
             }
         }
-        return parts.joined(separator: " · ")
+        return parts
     }
 }

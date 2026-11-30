@@ -207,8 +207,11 @@ struct NotificationSettingsSection: View {
                 EmptyView()
             }
             Toggle("插件脚本的通知", isOn: binding(\.scripts))
+                .switchRowInset()
             Toggle("连接意外断开", isOn: binding(\.connection))
+                .switchRowInset()
             Toggle("订阅自动更新失败", isOn: binding(\.subscriptions))
+                .switchRowInset()
         } footer: {
             if permission == .denied, settings.anyOn {
                 Text("系统设置里关闭了 AnixOps Net 的通知，上面的开关目前不会发出任何通知。")

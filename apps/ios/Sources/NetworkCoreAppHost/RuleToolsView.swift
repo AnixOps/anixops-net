@@ -212,16 +212,21 @@ struct RuleTestSection: View {
         Section {
             TextField("域名或 IP", text: $host, prompt: Text(verbatim: "example.com"))
                 .plainTextEntry(url: true)
+                .wholePointHeight()
                 .listRowBackground(brand.surface)
             TextField("端口", text: $port, prompt: Text(verbatim: "443"))
                 .plainTextEntry(url: false)
+                .wholePointHeight()
                 .listRowBackground(brand.surface)
             Toggle(isOn: $udp) {
                 Text(verbatim: "UDP")
             }
+            .switchRowInset()
+            .wholePointHeight()
             .listRowBackground(brand.surface)
             TextField("域名解析到的 IP（可选）", text: $address)
                 .plainTextEntry(url: true)
+                .wholePointHeight()
                 .listRowBackground(brand.surface)
             Button {
                 Task {
@@ -230,8 +235,10 @@ struct RuleTestSection: View {
             } label: {
                 if testing {
                     ProgressView()
+                        .wholePointHeight()
                 } else {
                     Label("测试", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                        .wholePointHeight()
                 }
             }
             .disabled(testing || host.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -240,6 +247,7 @@ struct RuleTestSection: View {
                 Text("内核无响应，请确认已连接。")
                     .font(.caption)
                     .foregroundStyle(brand.danger)
+                    .wholePointHeight()
                     .listRowBackground(brand.surface)
             }
             if let answer {
@@ -248,28 +256,34 @@ struct RuleTestSection: View {
                         .font(.footnote.monospaced())
                         .textSelection(.enabled)
                 }
+                .wholePointHeight()
                 .listRowBackground(brand.surface)
                 LabeledContent("出口") {
                     Text(verbatim: answer.test.path)
                 }
+                .wholePointHeight()
                 .listRowBackground(brand.surface)
                 if answer.test.needsAddress {
                     Text("这条规则要看目标 IP。填上域名解析到的 IP 再测；解析失败时连接会被拒绝。")
                         .font(.caption)
                         .foregroundStyle(brand.warning)
+                        .wholePointHeight()
                         .listRowBackground(brand.surface)
                 }
                 if answer.mode != "rule" {
                     Text(answer.mode == "global" ? "当前是全局模式，实际连接不按规则分流。" : "当前是直连模式，实际连接不按规则分流。")
                         .font(.caption)
                         .foregroundStyle(brand.warning)
+                        .wholePointHeight()
                         .listRowBackground(brand.surface)
                 }
             }
         } header: {
             Text("规则测试")
+                .wholePointHeight()
         } footer: {
             Text("查看当前规则对此类连接的匹配结果与出口，不发起连接，不计入命中次数。")
+                .wholePointHeight()
         }
     }
 
@@ -372,6 +386,7 @@ struct RuleNote: View {
             Text(text)
                 .font(.caption)
                 .foregroundStyle(brand.warning)
+                .wholePointHeight()
                 .listRowBackground(brand.surface)
         }
     }
@@ -386,6 +401,7 @@ struct ProcessRulesNote: View {
             Text("订阅含 PROCESS-NAME 规则，iOS 和 macOS 不支持，规则不生效。")
                 .font(.caption)
                 .foregroundStyle(brand.warning)
+                .wholePointHeight()
                 .listRowBackground(brand.surface)
         }
     }

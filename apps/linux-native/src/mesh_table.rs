@@ -1,31 +1,85 @@
-//! The columns of the members table as the user set them: which are shown, in what order and how wide, kept
-//! between runs. This is the table's own memory (docs/ui-ux.md, N17): the page draws what [`Layout`] says, the
-//! menu of the columns changes it, and "Restore defaults" is [`Layout::standard`].
+//! The columns of the mesh tables as the user set them: which are shown, in what order and how wide, kept
+//! between runs, one setting for each table ([`Table`]). This is the table's own memory (docs/ui-ux.md, N17): the
+//! page draws what [`Layout`] says, the menu of the columns changes it, and "Restore defaults" is
+//! [`Layout::standard_for`].
 //!
-//! The member column is not part of it: it is always first and takes the room that is left. The latency column
-//! is always last (numbers are right-aligned against the table's edge, and the lines of the other regions end in
-//! it too), so only the three columns between them change places.
+//! The first column (the member, the subnet) is not part of it: it is always first and takes the room that is
+//! left. The latency column is always last (numbers are right-aligned against the table's edge, and the lines of
+//! the other regions end in it too), so only the columns between them change places.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-/// A column after the member's.
+/// A table whose columns the user can set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Table {
+    /// The members.
+    Members,
+    /// The subnets.
+    Subnets,
+}
+
+impl Table {
+    /// Every table.
+    pub const ALL: [Table; 2] = [Table::Members, Table::Subnets];
+
+    /// The name of the table in the settings file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Table::Members => "members",
+            Table::Subnets => "subnets",
+        }
+    }
+
+    /// The columns after the first one, in the standard order.
+    pub fn columns(self) -> &'static [Column] {
+        match self {
+            Table::Members => &[
+                Column::Address,
+                Column::Connection,
+                Column::Transport,
+                Column::Latency,
+            ],
+            Table::Subnets => &[
+                Column::Type,
+                Column::Advertiser,
+                Column::Region,
+                Column::Latency,
+            ],
+        }
+    }
+}
+
+/// A column after the first one (the member's, the subnet's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Column {
+    /// The members' virtual address.
     Address,
+    /// How a member is reached.
     Connection,
+    /// TCP or UDP.
     Transport,
+    /// The latency; last in every table.
     Latency,
+    /// The subnets' type: host group, external network, summary.
+    Type,
+    /// The member that advertises a subnet.
+    Advertiser,
+    /// The region of a subnet.
+    Region,
 }
 
 impl Column {
-    /// Every column, in the standard order.
-    pub const ALL: [Column; 4] = [
+    /// Every column of every table (the latency once).
+    pub const ALL: [Column; 7] = [
         Column::Address,
         Column::Connection,
         Column::Transport,
         Column::Latency,
+        Column::Type,
+        Column::Advertiser,
+        Column::Region,
     ];
 
     /// The name in the settings file.
@@ -35,6 +89,9 @@ impl Column {
             Column::Connection => "connection",
             Column::Transport => "transport",
             Column::Latency => "latency",
+            Column::Type => "type",
+            Column::Advertiser => "advertiser",
+            Column::Region => "region",
         }
     }
 
@@ -50,16 +107,24 @@ impl Column {
             Column::Connection => "mesh.column.connection",
             Column::Transport => "mesh.column.transport",
             Column::Latency => "mesh.column.latency",
+            Column::Type => "mesh.column.type",
+            Column::Advertiser => "mesh.column.advertiser",
+            Column::Region => "mesh.region",
         }
     }
 
-    /// What the table is sorted by when this column's name is pressed (a [`crate::mesh::Query::SORTS`] id), or
-    /// `None` for a column the daemon cannot sort by.
-    pub fn sort(self) -> Option<&'static str> {
-        match self {
-            Column::Address => Some("address"),
-            Column::Latency => Some("latency"),
-            Column::Connection | Column::Transport => None,
+    /// What the table is sorted by when this column's name is pressed (a [`crate::mesh::Query::SORTS`] id for the
+    /// members, one of [`crate::mesh::SUBNET_SORTS`] for the subnets), or `None` for a column that cannot be
+    /// sorted by: the core sorts the members by name, address and latency only.
+    pub fn sort(self, table: Table) -> Option<&'static str> {
+        match (table, self) {
+            (_, Column::Latency) => Some("latency"),
+            (Table::Members, Column::Address) => Some("address"),
+            (Table::Members, _) => None,
+            (Table::Subnets, Column::Type) => Some("type"),
+            (Table::Subnets, Column::Advertiser) => Some("advertiser"),
+            (Table::Subnets, Column::Region) => Some("region"),
+            (Table::Subnets, _) => None,
         }
     }
 
@@ -75,6 +140,9 @@ impl Column {
             Column::Connection => (12, 16, 22),
             Column::Transport => (4, 5, 8),
             Column::Latency => (6, 8, 11),
+            Column::Type => (12, 16, 22),
+            Column::Advertiser => (10, 14, 20),
+            Column::Region => (10, 14, 18),
         };
         match width {
             Width::Narrow => narrow,
@@ -133,25 +201,38 @@ pub struct Entry {
     pub width: Width,
 }
 
-/// The columns after the member's, in the order they are drawn.
+/// The columns of one table after the first one, in the order they are drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
+    table: Table,
     entries: Vec<Entry>,
 }
 
 impl Layout {
-    /// The columns as they are before the user changes anything.
+    /// The members' columns as they are before the user changes anything.
     pub fn standard() -> Self {
+        Self::standard_for(Table::Members)
+    }
+
+    /// The columns of a table as they are before the user changes anything.
+    pub fn standard_for(table: Table) -> Self {
         Self {
-            entries: Column::ALL
-                .into_iter()
+            table,
+            entries: table
+                .columns()
+                .iter()
                 .map(|column| Entry {
-                    column,
+                    column: *column,
                     visible: true,
                     width: Width::Normal,
                 })
                 .collect(),
         }
+    }
+
+    /// The table these columns are of.
+    pub fn table(&self) -> Table {
+        self.table
     }
 
     /// Every column, shown or not, in order.
@@ -177,9 +258,9 @@ impl Layout {
             })
     }
 
-    /// Whether this is [`Layout::standard`].
+    /// Whether this is [`Layout::standard_for`] its table.
     pub fn is_standard(&self) -> bool {
-        *self == Layout::standard()
+        *self == Layout::standard_for(self.table)
     }
 
     pub fn set_visible(&mut self, column: Column, visible: bool) {
@@ -233,11 +314,16 @@ impl Layout {
         })
     }
 
-    /// Reads the settings. What is not understood is left as it is in [`Layout::standard`]: a column that is not
-    /// named keeps its place after the named ones, an unknown name or width is skipped, and a column that is
-    /// not movable is put back at the end.
+    /// Reads the settings of the members table; see [`Layout::from_json_for`].
     pub fn from_json(value: &Value) -> Self {
-        let mut layout = Layout::standard();
+        Self::from_json_for(Table::Members, value)
+    }
+
+    /// Reads the settings of a table. What is not understood is left as it is in [`Layout::standard_for`]: a
+    /// column that is not named keeps its place after the named ones, an unknown name or width is skipped, a
+    /// column that is not of the table is skipped, and a column that is not movable is put back at the end.
+    pub fn from_json_for(table: Table, value: &Value) -> Self {
+        let mut layout = Layout::standard_for(table);
         let Some(list) = value.get("columns").and_then(Value::as_array) else {
             return layout;
         };
@@ -247,6 +333,7 @@ impl Layout {
                 .get("id")
                 .and_then(Value::as_str)
                 .and_then(Column::from_id)
+                .filter(|column| table.columns().contains(column))
             else {
                 continue;
             };
@@ -281,9 +368,6 @@ impl Layout {
     }
 }
 
-/// The name of the members table in the settings file.
-pub const MEMBERS: &str = "members";
-
 /// The settings file: `mesh-tables.json` in the user's configuration folder, or `None` without a home.
 pub fn settings_file() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
@@ -299,20 +383,23 @@ pub fn settings_file() -> Option<PathBuf> {
 }
 
 /// The layout of a table kept in `file`; the standard one when there is none or it cannot be read.
-pub fn load_from(file: &Path, table: &str) -> Layout {
+pub fn load_from(file: &Path, table: Table) -> Layout {
     let Ok(text) = std::fs::read_to_string(file) else {
-        return Layout::standard();
+        return Layout::standard_for(table);
     };
     let Ok(root) = serde_json::from_str::<Value>(&text) else {
-        return Layout::standard();
+        return Layout::standard_for(table);
     };
-    root.get(table)
-        .map_or_else(Layout::standard, Layout::from_json)
+    root.get(table.key()).map_or_else(
+        || Layout::standard_for(table),
+        |value| Layout::from_json_for(table, value),
+    )
 }
 
-/// Writes the layout of a table into `file`, leaving the other tables in it as they are. The standard layout is
+/// Writes the layout of its table into `file`, leaving the other tables in it as they are. The standard layout is
 /// written as an absence, so that "Restore defaults" leaves no trace.
-pub fn save_to(file: &Path, table: &str, layout: &Layout) -> std::io::Result<()> {
+pub fn save_to(file: &Path, layout: &Layout) -> std::io::Result<()> {
+    let table = layout.table().key();
     let mut root = std::fs::read_to_string(file)
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
@@ -333,16 +420,19 @@ pub fn save_to(file: &Path, table: &str, layout: &Layout) -> std::io::Result<()>
     std::fs::write(file, text)
 }
 
-/// The members table's layout as the user left it.
-pub fn load() -> Layout {
-    settings_file().map_or_else(Layout::standard, |file| load_from(&file, MEMBERS))
+/// A table's layout as the user left it.
+pub fn load(table: Table) -> Layout {
+    settings_file().map_or_else(
+        || Layout::standard_for(table),
+        |file| load_from(&file, table),
+    )
 }
 
-/// Keeps the members table's layout. A folder that cannot be written is not worth a message: the table keeps
-/// working and the setting is not kept.
+/// Keeps a table's layout. A folder that cannot be written is not worth a message: the table keeps working and
+/// the setting is not kept.
 pub fn save(layout: &Layout) {
     if let Some(file) = settings_file() {
-        let _ = save_to(&file, MEMBERS, layout);
+        let _ = save_to(&file, layout);
     }
 }
 
@@ -354,7 +444,7 @@ mod tests {
     fn the_standard_layout_shows_every_column_in_order() {
         let layout = Layout::standard();
         let order: Vec<Column> = layout.shown().map(|entry| entry.column).collect();
-        assert_eq!(order, Column::ALL.to_vec());
+        assert_eq!(order, Table::Members.columns().to_vec());
         assert!(layout.is_standard());
     }
 
@@ -437,17 +527,136 @@ mod tests {
             std::env::temp_dir().join(format!("anixops-net-mesh-table-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         let file = folder.join("nested").join("mesh-tables.json");
-        assert_eq!(load_from(&file, "members"), Layout::standard());
+        assert_eq!(load_from(&file, Table::Members), Layout::standard());
 
-        let mut layout = Layout::standard();
-        layout.set_visible(Column::Address, false);
-        save_to(&file, "members", &layout).unwrap();
-        save_to(&file, "subnets", &layout).unwrap();
-        assert_eq!(load_from(&file, "members"), layout);
+        let mut members = Layout::standard();
+        members.set_visible(Column::Address, false);
+        let mut subnets = Layout::standard_for(Table::Subnets);
+        subnets.set_visible(Column::Region, false);
+        subnets.shift(Column::Advertiser, true);
+        save_to(&file, &members).unwrap();
+        save_to(&file, &subnets).unwrap();
+        // Each table has its own key, and one does not read the other's.
+        assert_eq!(load_from(&file, Table::Members), members);
+        assert_eq!(load_from(&file, Table::Subnets), subnets);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let root: Value = serde_json::from_str(&text).unwrap();
+        assert!(root.get("members").is_some() && root.get("subnets").is_some());
 
-        save_to(&file, "members", &Layout::standard()).unwrap();
-        assert_eq!(load_from(&file, "members"), Layout::standard());
-        assert_eq!(load_from(&file, "subnets"), layout);
+        save_to(&file, &Layout::standard()).unwrap();
+        assert_eq!(load_from(&file, Table::Members), Layout::standard());
+        assert_eq!(load_from(&file, Table::Subnets), subnets);
+        save_to(&file, &Layout::standard_for(Table::Subnets)).unwrap();
+        assert_eq!(
+            load_from(&file, Table::Subnets),
+            Layout::standard_for(Table::Subnets)
+        );
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_subnets_have_their_own_columns_and_the_latency_is_last_in_both() {
+        let layout = Layout::standard_for(Table::Subnets);
+        assert_eq!(layout.table(), Table::Subnets);
+        let order: Vec<Column> = layout.shown().map(|entry| entry.column).collect();
+        assert_eq!(
+            order,
+            vec![
+                Column::Type,
+                Column::Advertiser,
+                Column::Region,
+                Column::Latency
+            ]
+        );
+        assert!(layout.is_standard());
+        // A members' layout is not the subnets' standard, and the other way round.
+        assert_ne!(layout, Layout::standard());
+        for table in Table::ALL {
+            assert_eq!(table.columns().last(), Some(&Column::Latency));
+            assert!(!Column::Latency.movable());
+        }
+        let mut moved = layout.clone();
+        moved.shift(Column::Region, true);
+        assert!(!moved.is_standard());
+        assert_eq!(
+            moved
+                .entries()
+                .iter()
+                .map(|entry| entry.column)
+                .collect::<Vec<_>>(),
+            vec![
+                Column::Type,
+                Column::Region,
+                Column::Advertiser,
+                Column::Latency
+            ]
+        );
+        assert!(!moved.can_shift(Column::Advertiser, false));
+    }
+
+    #[test]
+    fn a_table_does_not_take_in_another_table_s_columns() {
+        // The members' file names a subnets column and the other way round: they are skipped, not shown.
+        let odd = json!({ "columns": [
+            { "id": "region", "visible": false },
+            { "id": "address", "width": "wide" },
+        ] });
+        let members = Layout::from_json_for(Table::Members, &odd);
+        assert_eq!(
+            members
+                .entries()
+                .iter()
+                .map(|entry| entry.column)
+                .collect::<Vec<_>>(),
+            vec![
+                Column::Address,
+                Column::Connection,
+                Column::Transport,
+                Column::Latency
+            ]
+        );
+        assert_eq!(members.entry(Column::Address).width, Width::Wide);
+        let subnets = Layout::from_json_for(Table::Subnets, &odd);
+        assert!(!subnets.entry(Column::Region).visible);
+        assert_eq!(
+            subnets
+                .entries()
+                .iter()
+                .map(|entry| entry.column)
+                .collect::<Vec<_>>(),
+            vec![
+                Column::Region,
+                Column::Type,
+                Column::Advertiser,
+                Column::Latency
+            ]
+        );
+    }
+
+    #[test]
+    fn what_each_column_sorts_by() {
+        assert_eq!(Column::Address.sort(Table::Members), Some("address"));
+        assert_eq!(Column::Connection.sort(Table::Members), None);
+        assert_eq!(Column::Transport.sort(Table::Members), None);
+        assert_eq!(Column::Latency.sort(Table::Members), Some("latency"));
+        for (column, id) in [
+            (Column::Type, "type"),
+            (Column::Advertiser, "advertiser"),
+            (Column::Region, "region"),
+            (Column::Latency, "latency"),
+        ] {
+            assert_eq!(column.sort(Table::Subnets), Some(id));
+            assert!(crate::mesh::SUBNET_SORTS.contains(&id));
+        }
+        for column in Table::Members.columns() {
+            if let Some(id) = column.sort(Table::Members) {
+                assert!(crate::mesh::Query::SORTS.contains(&id));
+            }
+        }
+        // Ids of the columns are unique, so the settings file can tell them apart.
+        let mut ids: Vec<&str> = Column::ALL.iter().map(|column| column.id()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), Column::ALL.len());
     }
 }
