@@ -5,7 +5,8 @@
 //
 // The description is read from the file PR_BODY_FILE names (or, without it, the PR_BODY environment variable).
 // Where the pictures come from does not matter: the drawn desktop interface, the macOS app, an iOS simulator or
-// real windows at several scale factors all feed the same comparison, as long as both sides were taken the same way. Needs `pngjs` and `pixelmatch` resolvable.
+// real windows at several scale factors all feed the same comparison, as long as both sides were taken the same
+// way. Needs `pngjs` and `pixelmatch` resolvable.
 const fs = require("node:fs");
 const path = require("node:path");
 const { PNG } = require("pngjs");
