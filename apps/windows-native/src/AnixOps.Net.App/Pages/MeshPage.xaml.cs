@@ -939,7 +939,7 @@ public sealed partial class MeshPage : Page
             notes.Add(named);
         }
         notes.AddRange(row.Marks);
-        var strip = new NameStrip { NaturalName = MiddleEllipsis.Width(title, row.Display) };
+        var strip = new NameStrip { NaturalName = MiddleEllipsis.Width(title, row.Display), Captions = widths.Take(widths.Length - 1).Any(width => width > 0) };
         strip.Fill(lead, choose, new List<FrameworkElement>(), notes.Select(text => (FrameworkElement)new TextBlock { Text = text, Style = Look("MeshCaption") }));
         line.Children.Add(At(strip, 0));
 
@@ -1317,7 +1317,7 @@ public sealed partial class MeshPage : Page
         {
             captions.Add(new TextBlock { Text = via, Style = Look("MeshCaption") });
         }
-        var strip = new NameStrip();
+        var strip = new NameStrip { Captions = MemberColumns.Take(MemberColumns.Length - 1).Any(width => width > 0) };
         strip.Fill(lead, new TextBlock { Text = group.Title ?? "", Style = Look("MeshStrong") }, new List<FrameworkElement> { MakeTag(new MeshTag(summary.State, summary.StateTone)) }, captions);
         line.Children.Add(At(strip, 0));
         if (summary.Detail is { } detail)
@@ -1405,7 +1405,7 @@ public sealed partial class MeshPage : Page
         {
             captions.Add(new TextBlock { Text = contains, Style = Look("MeshCaption") });
         }
-        var strip = new NameStrip();
+        var strip = new NameStrip { Captions = MemberColumns.Take(MemberColumns.Length - 1).Any(width => width > 0) };
         strip.Fill(lead, NameButton(title, "Mesh.Select." + row.Id, row.Id, row.Name), tags, captions);
         line.Children.Add(At(strip, 0));
         var widths = MemberColumns;

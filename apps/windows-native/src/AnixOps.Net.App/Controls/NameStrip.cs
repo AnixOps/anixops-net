@@ -20,6 +20,13 @@ internal sealed class NameStrip : Panel
     /// <summary>The space between two parts.</summary>
     public double Gap { get; set; } = 6;
 
+    /// <summary>
+    /// Whether the captions may be shown at all. A table that is down to the name and its last column has no room for a
+    /// second, smaller line of text beside a value (a key and a value share one size and one baseline); the captions
+    /// are then left out, as they are when the width is short, and said in the details.
+    /// </summary>
+    public bool Captions { get; set; } = true;
+
     /// <summary>The least width the name keeps before the tag is moved over it.</summary>
     public double MinName { get; set; } = 48;
 
@@ -72,13 +79,13 @@ internal sealed class NameStrip : Panel
             {
                 tags += Gap + size.Width;
             }
-            else if (index >= 2)
+            else if (index >= 2 && Captions)
             {
                 captions += Gap + size.Width;
             }
         }
         var room = double.IsInfinity(available.Width) ? double.PositiveInfinity : available.Width;
-        var everything = lead + Gap + name + tags + captions <= room;
+        var everything = Captions && lead + Gap + name + tags + captions <= room;
         var shown = name;
         if (!everything)
         {
@@ -112,7 +119,7 @@ internal sealed class NameStrip : Panel
         {
             captions += Gap + Children[index].DesiredSize.Width;
         }
-        var captionsFit = left + tags + captions <= final.Width + 0.5;
+        var captionsFit = Captions && left + tags + captions <= final.Width + 0.5;
         var x = 0.0;
         for (var index = 0; index < Children.Count; index++)
         {
