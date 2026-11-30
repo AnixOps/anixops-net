@@ -11,7 +11,7 @@ version = 2
 # RustSec 公告直接让 CI 失败。确实不可达或已缓解的公告，在这里加
 # { id = "RUSTSEC-xxxx-xxxx", reason = "..." }，写清楚原因。
 ignore = [
-    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 只有在 nightly 工具链编译且 CPU 支持 avx512ifma/avx512vl 时才会启用存在缺陷的 AVX-512 后端；本仓库所有构建（CI 与发布）均使用 stable 工具链，不触发该后端。修复版只有 5.x，而 x25519-dalek 2.0.1 要求 ^4；待 x25519-dalek 放开到 curve25519-dalek 5.x 后删除本条。" },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 只有在 nightly 工具链编译且 CPU 支持 avx512ifma/avx512vl 时才会启用存在缺陷的 AVX-512 后端；本仓库所有构建（CI 与发布）均使用 stable 工具链，不触发该后端。路径为 boringtun 0.7.1 → x25519-dalek 2.0.1 → curve25519-dalek 4.x，修复版只有 5.x；待 boringtun 改用 x25519-dalek 3.x（curve25519-dalek 5.x）后删除本条。" },
 ]
 
 [licenses]

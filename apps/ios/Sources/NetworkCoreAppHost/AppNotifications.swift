@@ -181,7 +181,7 @@ extension TunnelController {
     }
 }
 
-/// The notification switches in Settings, shared by the iOS settings form and the macOS settings page.
+/// The notification switches in Settings, shared by the iOS settings form and the macOS Settings window's 通知 tab.
 struct NotificationSettingsSection: View {
     var tunnel: TunnelController
     @State private var settings = AppNotifications.settings
@@ -190,7 +190,7 @@ struct NotificationSettingsSection: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Section {
+        SettingsSection(header: "通知") {
             switch permission.map({ NotificationPermission.offer(status: $0, settings: settings) }) ?? .nothing {
             case .ask:
                 Button("允许 AnixOps Net 发送通知") {
@@ -209,8 +209,6 @@ struct NotificationSettingsSection: View {
             Toggle("插件脚本的通知", isOn: binding(\.scripts))
             Toggle("连接意外断开", isOn: binding(\.connection))
             Toggle("订阅自动更新失败", isOn: binding(\.subscriptions))
-        } header: {
-            Text("通知")
         } footer: {
             if permission == .denied, settings.anyOn {
                 Text("系统设置里关闭了 AnixOps Net 的通知，上面的开关目前不会发出任何通知。")

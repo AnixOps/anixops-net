@@ -19,7 +19,7 @@ G1, G2, G9, G10), read from the source on every platform:
                       danger-soft, fill-1/2/3, label-2/3, separator.
   U3 disabled-opacity a disabled control drawn by fading it. Faded accent reads as a grey-blue block in dark mode
                       and the text drops below 3:1. Disabled is fill-1 behind label-3 text (actions.md H10).
-  U4 settings-budget  the first screen of SettingsView (iOS) and MacSettingsPage (macOS), the `Form` only, has more
+  U4 settings-budget  the first screen of SettingsView (iOS), the `Form` only, has more
                       than 8 sections or 16 rows (density.md N25). Advanced and privacy items live on sub-pages.
                       A section view the composite table below does not know fails, so none is left uncounted.
   U5 fold-user-lists  a ForEach over a list the user adds (plugins, scripts, Wi-Fi rules, rules, hosts, mappings,
@@ -56,6 +56,11 @@ G1, G2, G9, G10), read from the source on every platform:
                       token files are the only place a size or a family is written.
   U12 icon-size       a XAML `FontIcon` / `SymbolIcon` with a literal FontSize, Width or Height (G9): the icon takes the
                       size of the type token of the text next to it (BrandTypeBodySize, BrandTypeCaptionSize ...).
+  U13 mac-settings    the macOS Settings is not its own window (macos-structure.md X6, X2): no `Settings {` scene in
+                      apps/ios/Sources/NetworkCoreMac, a `.pickerStyle(.segmented)` in MacSettingsView.swift (one of many
+                      is a pop-up button), a `.frame(maxWidth: <number>)` there (the window is fixed in width, the
+                      content is never capped and centred), or a `.buttonStyle(.brandPrimary / .brandSecondary)` there (G2: a
+                      button in the Settings window is a system button). A `.tint(` there is U10.
 
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
@@ -224,7 +229,6 @@ SETTINGS_ROW_BUDGET = 16
 # the check off.
 SETTINGS_PAGES = (
     ("apps/ios/Sources/NetworkCoreAppHost/SettingsView.swift", "SettingsView"),
-    ("apps/ios/Sources/NetworkCoreMac/MacPages.swift", "MacSettingsPage"),
 )
 
 # Views a settings Form may use as a whole section, as (sections, rows) in their worst case on the first screen,
@@ -238,9 +242,8 @@ SETTINGS_COMPOSITES = {
 }
 
 # A row is one of these used directly in the Form or in a Section of it. What sits inside one (a Label in a
-# NavigationLink, a Link in a LabeledContent) belongs to that row. SettingsSubpageRow is the macOS push row.
-SETTINGS_ROW_VIEWS = ("Toggle", "Picker", "NavigationLink", "Button", "Link", "LabeledContent", "Label", "TextField",
-                      "SettingsSubpageRow")
+# NavigationLink, a Link in a LabeledContent) belongs to that row.
+SETTINGS_ROW_VIEWS = ("Toggle", "Picker", "NavigationLink", "Button", "Link", "LabeledContent", "Label", "TextField")
 
 # What counts as a list the user adds (U5 / U6): any identifier in the collection expression that is one of these
 # words. The one place to extend when a new kind of user list appears.
@@ -657,7 +660,8 @@ CHECKBOX_LINES = {
 CHECKBOX_MESSAGE = ("U9 native-switch checkbox outside a dialog, confirmation or sheet; a setting that takes effect "
                     "at once is the platform's switch (G1)")
 
-SWITCH_CONTAINERS = "GroupedForm|Form|List|Section"
+# SettingsSection is the app's own wrapper around Section (AppModeViews.swift): rows in it are rows of a Section.
+SWITCH_CONTAINERS = "GroupedForm|Form|List|SettingsSection|Section"
 TOGGLE = re.compile(r"(?<![\w.])Toggle\s*\(")
 MODIFIER = re.compile(r"\s*\.(\w+)")
 
@@ -994,6 +998,37 @@ def accent_assets(root: Path, files: list[str]) -> list[str]:
     return found
 
 
+MAC_SOURCES = "apps/ios/Sources/NetworkCoreMac/"
+MAC_SETTINGS_VIEW = MAC_SOURCES + "MacSettingsView.swift"
+
+
+def check_mac_settings(texts: dict[str, str]) -> list[str]:
+    """U13: the macOS app has a `Settings {` scene, and MacSettingsView.swift has no segmented picker and no numeric
+    maxWidth cap. `texts` is every Swift source of the Mac app by path."""
+    masked = {path: mask_swift(text) for path, text in texts.items() if path.startswith(MAC_SOURCES)}
+    found = []
+    if not any(re.search(r"(?<![\w.])Settings\s*\{", code) for code in masked.values()):
+        found.append(f"{MAC_SOURCES}NetworkCoreMacApp.swift:1: U13 mac-settings: no `Settings {{ }}` scene in the macOS app; "
+                     "settings are a window of their own opened with ⌘, (X6)")
+    code = masked.get(MAC_SETTINGS_VIEW)
+    if code is None:
+        found.append(f"{MAC_SETTINGS_VIEW}:1: U13 mac-settings: file not found; update MAC_SETTINGS_VIEW in ui_lint.py")
+        return found
+    original = texts[MAC_SETTINGS_VIEW].splitlines()
+    for pattern, message in (
+        (r"\.pickerStyle\(\s*\.segmented\s*\)", "a segmented picker in the Settings window; one of many is a "
+                                                   "pop-up button, `.pickerStyle(.menu)` (X6)"),
+        (r"\.frame\(\s*maxWidth\s*:\s*\d", "a numeric `.frame(maxWidth:)` cap; the window has a fixed width and "
+                                              "forms fill it (X2, X6)"),
+        (r"\.buttonStyle\(\s*\.brand(?:Primary|Secondary)\w*\s*\)", "a brand-styled button in the Settings window; "
+                                                                      "buttons there are system buttons, `.bordered` (G2)"),
+    ):
+        for m in re.finditer(pattern, code):
+            number = code.count("\n", 0, m.start()) + 1
+            found.append(f"{MAC_SETTINGS_VIEW}:{number}: U13 mac-settings: {message}\n    {original[number - 1].strip()[:160]}")
+    return found
+
+
 def tracked(root: Path) -> list[str]:
     out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], check=True, capture_output=True).stdout
     return [p for p in out.decode("utf-8").split("\0") if p]
@@ -1039,6 +1074,7 @@ def check_structure(root: Path, files: list[str]) -> list[str]:
         mac = set()
     for path, text in texts.items():
         findings.extend(check_toggles(path, text, path in mac))
+    findings.extend(check_mac_settings(texts))
     return findings
 
 
@@ -1310,6 +1346,7 @@ def self_test() -> int:
         (view.format('#if !os(macOS)\nToggle("a", isOn: $a)\n#elseif DEBUG\nText("a")\n#endif'), True, None),
         (view.format('ControlWidgetToggle("a", isOn: on, action: x) { on in Text("a") }'), True, None),
         (view.format('Text("Toggle(\\"a\\")") // Toggle("a", isOn: $a)'), True, None),
+        (view.format('SettingsSection(header: "a") { Toggle("a", isOn: $a) } footer: { }'), True, None),
     ]
     for source, macos, expected in toggles:
         got = check_toggles("T.swift", source, macos)
@@ -1387,6 +1424,32 @@ def self_test() -> int:
         if rule != expected:
             failed += 1
             print(f"self-test: {path} {source!r} gave {rule}, expected {expected}")
+    view = MAC_SETTINGS_VIEW
+    app = MAC_SOURCES + "NetworkCoreMacApp.swift"
+    scene = "struct A: App { var body: some Scene { Settings { MacSettingsView() } } }"
+    settings_cases = [
+        ({app: scene, view: "struct V: View { var body: some View { Form { } } }"}, False),
+        ({app: "struct A: App { var body: some Scene { Window(\"a\", id: \"m\") { } } }",
+          view: "struct V: View { }"}, True),
+        # A `Settings` that is only a word in a comment or a string is not a scene.
+        ({app: "// Settings { }\nlet s = \"Settings { }\"", view: "struct V: View { }"}, True),
+        ({app: scene, view: "Picker(\"x\", selection: $a) { }\n.pickerStyle(.segmented)"}, True),
+        ({app: scene, view: "Picker(\"x\", selection: $a) { }\n.pickerStyle(.menu)"}, False),
+        ({app: scene, view: "Form { }\n.frame(maxWidth: 720)"}, True),
+        ({app: scene, view: "Form { }\n.frame(maxWidth: .infinity)"}, False),
+        ({app: scene, view: "TabView { }\n.frame(width: 620)"}, False),
+        ({app: scene, view: "// .pickerStyle(.segmented) is not allowed here"}, False),
+        ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.brandSecondary)"}, True),
+        ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.brandPrimaryCompact)"}, True),
+        ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.bordered)"}, False),
+        ({app: scene}, True),
+    ]
+    for texts, expect in settings_cases:
+        got = check_mac_settings(texts)
+        if bool(got) != expect:
+            failed += 1
+            print(f"self-test: U13 {list(texts.values())[-1][:60]!r} gave {got or 'no finding'}, "
+                  f"expected {'a finding' if expect else 'none'}")
     conditions = [("os(macOS)", True), ("os(iOS)", False), ("!os(macOS)", False), ("os(iOS) || os(macOS)", True),
                   ("canImport(UIKit)", False), ("canImport(AppKit)", True), ("DEBUG", True), ("DEBUG && os(iOS)", False),
                   ("compiler(>=6.2)", True), ("targetEnvironment(simulator)", True)]
@@ -1395,7 +1458,7 @@ def self_test() -> int:
             failed += 1
             print(f"self-test: #if {condition} gave {not expected}, expected {expected}")
     total = (len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
-             + len(toggles) + len(accents) + len(conditions))
+             + len(toggles) + len(accents) + len(conditions) + len(settings_cases))
     print(f"ui_lint self-test: {total - failed}/{total} passed")
     return 1 if failed else 0
 

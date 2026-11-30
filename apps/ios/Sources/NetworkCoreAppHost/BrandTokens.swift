@@ -13,7 +13,7 @@ enum Brand {
     static let amber = Color(hex: 0xF59E0B)
     static let line = Color(hex: 0xF5F5F7)
     static let lineMuted = Color(hex: 0xA1A1A6)
-    static let onSlateAccent = Color(hex: 0x8994F8)
+    static let onSlateAccent = Color(hex: 0x98A2FA)
     static let lineFaint = Color(hex: 0x8E8E93)
     static let lineFill = Color(hex: 0x787880, opacity: 0.16)
     static let lineFill2 = Color(hex: 0x787880, opacity: 0.24)
@@ -73,8 +73,8 @@ extension BrandPalette {
         raised: Color(hex: 0x787880, opacity: 0.16),
         border: Color(hex: 0x545458, opacity: 0.48),
         borderStrong: Color(hex: 0x545458, opacity: 0.8),
-        soft: Color(hex: 0x818CF8, opacity: 0.18),
-        primary: Color(hex: 0x8994F8),
+        soft: Color(hex: 0x818CF8, opacity: 0.22),
+        primary: Color(hex: 0x98A2FA),
         primaryFill: Color(hex: 0x5B63E6),
         onPrimary: Color(hex: 0xFFFFFF),
         text: Color(hex: 0xF5F5F7),
@@ -82,10 +82,10 @@ extension BrandPalette {
         text3: Color(hex: 0x8E8E93),
         success: Color(hex: 0x30D158),
         successSoft: Color(hex: 0x30D158, opacity: 0.16),
-        info: Color(hex: 0x8994F8),
+        info: Color(hex: 0x98A2FA),
         warning: Color(hex: 0xFF9F0A),
         warningSoft: Color(hex: 0xFF9F0A, opacity: 0.16),
-        danger: Color(hex: 0xFF6D62),
+        danger: Color(hex: 0xFF776C),
         dangerFill: Color(hex: 0xE0242F),
         dangerSoft: Color(hex: 0xFF453A, opacity: 0.16),
         amberText: Color(hex: 0xFF9F0A),
