@@ -548,6 +548,8 @@ pub enum FormProblem {
     /// A line that is not a peer.
     Peer(String),
     Address,
+    /// The listening port is not a number from 1 to 65535.
+    Port,
 }
 
 /// A peer line read: `[tcp://|udp://]host[:port]`.
@@ -569,6 +571,8 @@ pub struct NetworkForm {
     pub peers: String,
     /// The IPv4 virtual address with its prefix, or empty when the network assigns one.
     pub address: String,
+    /// The listening port (TCP and UDP, the same number), or empty for the core's default.
+    pub listen: String,
     /// The network runs the older mode without forward secrecy.
     pub standard: bool,
 }
@@ -615,7 +619,15 @@ impl NetworkForm {
         if !address.is_empty() && !valid_address(address) {
             return Some(FormProblem::Address);
         }
+        if self.listen_port().is_none() && !self.listen.trim().is_empty() {
+            return Some(FormProblem::Port);
+        }
         None
+    }
+
+    /// The listening port written, or `None` when it is empty or not a port.
+    pub fn listen_port(&self) -> Option<u16> {
+        read_port(self.listen.trim())
     }
 
     /// The sentence for a problem.
@@ -626,6 +638,7 @@ impl NetworkForm {
             FormProblem::Peers => words.get("mesh.add.problem_peers"),
             FormProblem::Peer(line) => words.fmt("mesh.add.problem_peer", &[line]),
             FormProblem::Address => words.get("mesh.add.problem_address"),
+            FormProblem::Port => words.get("mesh.add.problem_port"),
         }
     }
 
@@ -640,6 +653,16 @@ impl NetworkForm {
         let address = self.address.trim();
         if !address.is_empty() {
             node.insert("address".into(), json!(address));
+        }
+        // Empty keeps the core's default: nothing is sent.
+        if let Some(port) = self.listen_port() {
+            node.insert(
+                "listen".into(),
+                json!([
+                    {"transport": "tcp", "port": port},
+                    {"transport": "udp", "port": port},
+                ]),
+            );
         }
         let peers: Vec<Value> = self
             .peer_lines()
@@ -1209,8 +1232,32 @@ mod tests {
             secret: secret.into(),
             peers: peers.into(),
             address: address.into(),
+            listen: String::new(),
             standard,
         }
+    }
+
+    #[test]
+    fn the_listening_port_is_optional_and_checked() {
+        let mut one = form("office", "s3cret", "hub.example.com", "", false);
+        assert_eq!(one.problem(), None);
+        assert!(one.config().unwrap()["node"].get("listen").is_none());
+        one.listen = " 12000 ".into();
+        assert_eq!(one.problem(), None);
+        assert_eq!(
+            one.config().unwrap()["node"]["listen"],
+            json!([
+                {"transport": "tcp", "port": 12000},
+                {"transport": "udp", "port": 12000},
+            ])
+        );
+        for bad in ["0", "65536", "-1", "abc", "1.5", "１１"] {
+            one.listen = bad.into();
+            assert_eq!(one.problem(), Some(FormProblem::Port), "{bad}");
+            assert_eq!(one.config(), None);
+        }
+        one.listen = "65535".into();
+        assert_eq!(one.problem(), None);
     }
 
     #[test]

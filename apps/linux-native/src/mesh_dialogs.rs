@@ -638,7 +638,7 @@ pub fn settings(language: Language, settings: &Settings, submit: Submit) -> adw:
     frame.dialog
 }
 
-/// 添加网络: name, secret, peers, virtual address and encryption. The region is the network's to assign. `taken`
+/// 添加网络: name, secret, peers, virtual address, listening port and encryption. The region is the network's to assign. `taken`
 /// are the names a new network cannot have: the saved ones.
 pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialog {
     let words = Words(language);
@@ -672,6 +672,21 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     auto.add_css_class("mesh-quiet");
     address_group.add(&auto);
 
+    // The listening port (Linux only): empty keeps the core's default; the note sits in the same card.
+    let listen = adw::EntryRow::new();
+    listen.set_widget_name("mesh-add-listen");
+    listen.set_title(&markup(&words.get("mesh.add.listen")));
+    listen.set_input_purpose(gtk::InputPurpose::Digits);
+    let listen_group = group(None);
+    listen_group.add(&listen);
+    let listen_note = adw::ActionRow::new();
+    listen_note.set_widget_name("mesh-add-listen-note");
+    listen_note.set_title(&markup(&words.get("mesh.add.listen_hint")));
+    listen_note.set_activatable(false);
+    listen_note.set_selectable(false);
+    listen_note.add_css_class("mesh-quiet");
+    listen_group.add(&listen_note);
+
     // Forward secrecy or the standard mode: two ways, one chosen.
     let security = group(Some(&words.get("mesh.security")));
     let (secure_row, secure) = radio_row(
@@ -698,10 +713,11 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     });
 
     let form = {
-        let (name, secret, address, peers, standard) = (
+        let (name, secret, address, listen, peers, standard) = (
             name.clone(),
             secret.clone(),
             address.clone(),
+            listen.clone(),
             peers.clone(),
             standard.clone(),
         );
@@ -710,6 +726,7 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
             secret: secret.text().to_string(),
             peers: typed(&peers),
             address: address.text().to_string(),
+            listen: listen.text().to_string(),
             standard: standard.is_active(),
         }
     };
@@ -727,7 +744,13 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
         740,
         Some(dirty),
     );
-    frame.fill(&[&identity, &peers_group, &address_group, &security]);
+    frame.fill(&[
+        &identity,
+        &peers_group,
+        &address_group,
+        &listen_group,
+        &security,
+    ]);
     if let Some(button) = &frame.primary {
         button.connect_clicked({
             let frame = frame.clone();
@@ -1186,9 +1209,9 @@ pub fn path(
     frame.dialog
 }
 
-/// 移除网络: the question names the network and the button repeats the verb (D2); it stays off until the network's
-/// name is typed (T2). Cancel is the answer that is ready (D6), and the confirming button is the destructive one
-/// (E4). `removed` is told what came of the removal: the reason the core refused it, or `None`.
+/// 移除网络: the platform's own question; it names the network and the button repeats the verb (D2), with no name to
+/// type. Cancel is the answer that is ready (D6), and the confirming button is the destructive one (E4). `removed` is
+/// told what came of the removal: the reason the core refused it, or `None`.
 pub fn remove(
     language: Language,
     name: &str,
@@ -1200,30 +1223,13 @@ pub fn remove(
     let body = words.get("mesh.network.remove_body");
     let question = adw::AlertDialog::new(Some(heading.as_str()), Some(body.as_str()));
     question.set_widget_name("mesh-remove");
-    let prompt = note(&words.fmt("mesh.network.remove_type", &[name]));
-    prompt.set_widget_name("mesh-remove-prompt");
-    let typed_name = gtk::Entry::new();
-    typed_name.set_widget_name("mesh-remove-name");
-    typed_name.update_property(&[gtk::accessible::Property::Label(
-        words.get("mesh.name").as_str(),
-    )]);
-    let column = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    column.append(&prompt);
-    column.append(&typed_name);
-    question.set_extra_child(Some(&column));
     question.add_response(CANCEL, &words.get("action.cancel"));
     question.add_response(REMOVE, &words.get("mesh.network.remove"));
     question.set_response_appearance(REMOVE, adw::ResponseAppearance::Destructive);
-    question.set_response_enabled(REMOVE, false);
     // Enter does not remove anything: the answer that is ready is the harmless one.
     question.set_default_response(Some(CANCEL));
     question.set_close_response(CANCEL);
     let wanted = name.to_owned();
-    typed_name.connect_changed({
-        let question = question.clone();
-        let wanted = wanted.clone();
-        move |entry| question.set_response_enabled(REMOVE, entry.text().trim() == wanted)
-    });
     question.connect_response(None, move |_, response| {
         if response == REMOVE {
             let removed = Rc::clone(&removed);
