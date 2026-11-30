@@ -4106,19 +4106,23 @@ mod tests {
         let element = snapshot["members"][1].clone();
         let found = hops(&Words(Language::English), &snapshot, Some(&element));
         assert_eq!(found.len(), 2);
-        assert_eq!(found[0].value.as_deref(), Some("Europe"));
-        assert_eq!(found[1].label, "lon-host");
+        assert_eq!(found[0].label, "Via");
+        assert_eq!(found[0].value.as_deref(), Some("fra-border · Europe"));
+        assert_eq!(found[1].label, "Via");
         assert_eq!(
             found[1].value.as_deref(),
-            Some("Asia Pacific · Cross-region link")
+            Some("lon-host · Asia Pacific · Cross-region link")
         );
         let chinese = hops(&Words(Language::Chinese), &snapshot, Some(&element));
-        assert_eq!(chinese[1].value.as_deref(), Some("亚太 · 跨区链路"));
+        assert_eq!(chinese[1].label, "经过");
+        assert_eq!(
+            chinese[1].value.as_deref(),
+            Some("lon-host · 亚太 · 跨区链路")
+        );
         // What the snapshot does not know is not made up: a member it has no record of is shown by its id.
         let unknown = json!({ "path": ["m-404"] });
         let lone = hops(&Words(Language::English), &snapshot, Some(&unknown));
-        assert_eq!(lone[0].label, "m-404");
-        assert_eq!(lone[0].value, None);
+        assert_eq!(lone[0].value.as_deref(), Some("m-404"));
     }
 
     #[test]
