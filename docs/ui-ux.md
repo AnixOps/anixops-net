@@ -362,9 +362,11 @@ GTK 里 `.mesh-missing` 以外的 `@brand_text_3` 都失败，改用 `text2`。�
 `SystemFillColorCritical / Success / Caution`（文字 4.5:1，`Fill`、`Stroke` 3:1，背景取 `BrandBg`、`BrandSurface`），其他 `System*Brush`（例如 `SystemFillColorAttention`，现在没有用到）先从 microsoft-ui-xaml 的 `Common_themeresources_any.xaml` 取值声明再用；
 libadwaita 的 `dim-label`（0.55 不透明度，浅色底上不到 4.5:1，所以界面一律用 `mesh-quiet`，即 `text2`）。
 
-**待决定：Apple 的系统语义色。** `.secondary`、`.tertiary`（约 85 处）还没有纳入检查，这是待决定的事项，不是允许：
-它们的值在白底上不到 4.5:1（iOS 的 secondaryLabel 约 3.4:1），而 Mac 表格和侧栏的选中行依赖它们随选中态自动反色，直接换成令牌会让选中行的文字变暗。
-决定之前这部分没有对比度保证；决定后要么逐处换成 `text2` / `text3` 并把这些系统色加进脚本（带文档值），要么由设计规范给出选中态的做法。
+**Apple 的系统语义色（已决定）。** Apple 端的次要、三级文字继续用系统颜色（`.secondary`、`.tertiary`、`secondaryLabel`、`tertiaryLabel`），不换成令牌；
+要求是在「增强对比度」打开时它们在所在的背景上不低于 4.5:1，默认对比度下这些系统颜色按此决定接受，不按 4.5:1 检查，上面的 `text3` 源码检查也不管它们。
+这一条目前还没有自动检查：Apple 不公布 `secondaryLabel`、`tertiaryLabel` 在增强对比度下的数值（HIG 的「系统颜色」只给了系统灰和色相的增强对比度值，
+并说明数值会随版本变化，不要写死），没有出处的数字不能写进脚本。在拿到有出处的数值之前，这一条靠截图和 XCUITest 在增强对比度下的运行审计把关，
+`ui_contrast.py` 以后补上配对时放在 `SYSTEM` 表里，用的背景是 `bg`、`surface` 和系统背景。
 
 改规则或表时一起改 `ui_contrast.py --self-test`。
 
