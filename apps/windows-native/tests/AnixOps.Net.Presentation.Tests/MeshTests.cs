@@ -189,7 +189,8 @@ public sealed class MeshTests
         var own = local.Rows[0];
         Assert.Equal(["Endpoint", "This device"], own.Tags.Select(tag => tag.Text));
         Assert.Equal("This device", own.Connection);
-        Assert.Equal(MeshShown.Unknown, own.Latency);
+        Assert.Equal("This device", own.Latency);
+        Assert.True(own.Self);
         Assert.Equal(MeshShown.Unknown, own.Transport);
 
         var border = local.Rows[1];

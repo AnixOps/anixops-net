@@ -394,6 +394,7 @@ public sealed record MeshChildShown(string Kind, string Name, string? Detail, bo
 /// <param name="Children">What it unfolds into.</param>
 /// <param name="Visible">How many children show before "N more".</param>
 /// <param name="Remaining">"N more", or null when all show.</param>
+/// <param name="Self">Whether it is this device: its latency is not measured, and the cell says so in words, with no dot.</param>
 public sealed record MeshRowShown(
     string Id,
     string Name,
@@ -409,7 +410,8 @@ public sealed record MeshRowShown(
     bool Open,
     IReadOnlyList<MeshChildShown> Children,
     int Visible,
-    string? Remaining);
+    string? Remaining,
+    bool Self = false);
 
 /// <summary>A summary range under another region's line.</summary>
 public sealed record MeshRangeShown(string Text, MeshTag? Kind, MeshTone State, string Latency, MeshTone LatencyTone);
@@ -709,12 +711,13 @@ public sealed record MeshShown(
             row.Address ?? Unknown,
             MeshText.Connection(strings, row.Connection, row.Hops),
             row.Transport?.ToUpperInvariant() ?? Unknown,
-            row.Self ? Unknown : MeshText.Latency(strings, row.LatencyMs),
+            row.Self ? strings["mesh.connection.self"] : MeshText.Latency(strings, row.LatencyMs),
             row.Self ? MeshTone.Neutral : MeshText.ToneOf(row.Tone),
             row.Open,
             children,
             visible,
-            visible < children.Count ? strings.Format("mesh.more", children.Count - visible) : null);
+            visible < children.Count ? strings.Format("mesh.more", children.Count - visible) : null,
+            row.Self);
     }
 }
 
