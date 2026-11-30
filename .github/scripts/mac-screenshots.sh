@@ -181,6 +181,30 @@ shoot() {
         pkill -x "${name}" || true
         exit 1
     fi
+    # The accent of the window is the AccentColor asset's value for the requested appearance. The runner's system
+    # accent is multicolour, which is when the asset applies (the Mac follows the system accent; a person who picked
+    # another accent colour in System Settings sees that one). An app that lost the asset draws system blue in every
+    # accent element (progress bars, default buttons, links), and the pictures then differ from main's all at once.
+    local accent_expected accent_got
+    accent_expected="$(python3 - "$(dirname "$0")/../../apps/ios/Sources/NetworkCoreMac/Resources/Assets.xcassets/AccentColor.colorset/Contents.json" "${appearance}" <<'PY'
+import json, sys
+path, appearance = sys.argv[1], sys.argv[2]
+def number(value):
+    return int(value, 16) if value.lower().startswith("0x") else round(float(value) * 255)
+for entry in json.load(open(path))["colors"]:
+    dark = any(a.get("value") == "dark" for a in entry.get("appearances", []))
+    if dark == (appearance == "dark"):
+        c = entry["color"]["components"]
+        print("%02X%02X%02X" % tuple(number(c[k]) for k in ("red", "green", "blue")))
+        break
+PY
+)"
+    accent_got="$(sed -n 's/.*"accent":"\([0-9A-Fa-f]*\)".*/\1/p' "${ready}")"
+    if [ -z "${accent_expected}" ] || [ "${accent_got}" != "${accent_expected}" ]; then
+        echo "::error::the accent of the window of ${section} (${appearance}) is ${accent_got:-missing}, not the AccentColor asset's ${accent_expected:-unknown} (ready state: $(cat "${ready}")); the pictures would draw system blue instead of the brand accent" >&2
+        pkill -x "${name}" || true
+        exit 1
+    fi
     if ! grep -q '"sizeOK":true' "${ready}"; then
         echo "::error::the window of ${section} (${appearance}) does not have the size of the pictures (ready state: $(cat "${ready}")); not taking a picture of a window of a random size" >&2
         pkill -x "${name}" || true
@@ -188,7 +212,7 @@ shoot() {
     fi
     # One line per picture, so runs can be compared shot by shot: the appearance of the window and of the app, the
     # window's size, and the seconds from the launch to the moment the app wrote the ready file.
-    echo "shot $(basename "${file}"): appearance=$(sed -n 's/.*"appearance":"\([a-z]*\)".*/\1/p' "${ready}")/$(sed -n 's/.*"appAppearance":"\([a-z]*\)".*/\1/p' "${ready}") size=$(sed -n 's/.*"width":\([0-9]*\).*/\1/p' "${ready}")x$(sed -n 's/.*"height":\([0-9]*\).*/\1/p' "${ready}") ready-after=$(( $(stat -f %m "${ready}") - launched ))s" >&2
+    echo "shot $(basename "${file}"): appearance=$(sed -n 's/.*"appearance":"\([a-z]*\)".*/\1/p' "${ready}")/$(sed -n 's/.*"appAppearance":"\([a-z]*\)".*/\1/p' "${ready}") accent=$(sed -n 's/.*"accent":"\([0-9A-Fa-f]*\)".*/\1/p' "${ready}") size=$(sed -n 's/.*"width":\([0-9]*\).*/\1/p' "${ready}")x$(sed -n 's/.*"height":\([0-9]*\).*/\1/p' "${ready}") ready-after=$(( $(stat -f %m "${ready}") - launched ))s" >&2
     local rect=""
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"

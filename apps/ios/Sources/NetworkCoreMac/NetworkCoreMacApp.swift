@@ -12,10 +12,10 @@ struct NetworkCoreMacApp: App {
     @State private var updater = AppUpdater()
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
 
+    // The app's own appearance choice goes to AppKit before any window exists (`MacAppDelegate`).
+    @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
+
     init() {
-        // The app's own appearance choice goes to AppKit before any window exists, so the title bar, the sidebar
-        // and the toolbar do their first material pass in it (not in the system's and then again in the app's).
-        MacAppAppearance.apply(MacAppAppearance.stored)
         EngineCapabilities.install()
         ClientHealthMonitor.shared.start()
         AppNotifications.install()
@@ -753,6 +753,18 @@ enum MacAppAppearance {
         // Not assigned again when unchanged: setting it makes every window redraw.
         if NSApplication.shared.appearance?.name != target?.name {
             NSApplication.shared.appearance = target
+        }
+    }
+}
+
+/// Applies the stored appearance in `applicationWillFinishLaunching`: after AppKit has finished its own launch (the
+/// AccentColor asset applies from there; set from `App.init` the accent came out system blue in every picture) and
+/// before the first window is created, so the title bar, the sidebar and the toolbar do their first material pass in
+/// the app's appearance, not in the system's and then again in the app's.
+final class MacAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            MacAppAppearance.apply(MacAppAppearance.stored)
         }
     }
 }

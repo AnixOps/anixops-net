@@ -46,6 +46,19 @@ enum MacScreenshotReady {
         }
     }
 
+    /// `NSColor.controlAccentColor` as `RRGGBB` (upper case sRGB), resolved in the window's own appearance. The
+    /// picture's accent elements draw it; `mac-screenshots.sh` compares it with the AccentColor asset.
+    private static func accentHex(in appearance: NSAppearance) -> String {
+        var hex = "none"
+        appearance.performAsCurrentDrawingAppearance {
+            if let color = NSColor.controlAccentColor.usingColorSpace(.sRGB) {
+                func byte(_ value: CGFloat) -> Int { Int((value * 255).rounded()) }
+                hex = String(format: "%02X%02X%02X", byte(color.redComponent), byte(color.greenComponent), byte(color.blueComponent))
+            }
+        }
+        return hex
+    }
+
     /// The window the picture is of: the Settings window (narrow) for a Settings tab, else the main window.
     private static func target() -> NSWindow? {
         let wantsSettings = MacSettingsTab.launch != nil
@@ -143,6 +156,7 @@ enum MacScreenshotReady {
                     "appActive": true, "keyWindow": true, "scrollAtRest": false, "sizeOK": false,
                     "appearance": name(of: window.effectiveAppearance),
                     "appAppearance": name(of: NSApp.effectiveAppearance),
+                    "accent": accentHex(in: window.effectiveAppearance),
                     "width": Int(window.frame.width), "height": Int(window.frame.height),
                 ]
                 continue
@@ -156,12 +170,14 @@ enum MacScreenshotReady {
             // The sidebar and the page are at rest: every scroll view at its top inset. Nothing moves between
             // polls: neither the scroll offsets nor the appearance nor the window's frame.
             let scroll = scrollState(of: window)
-            let signature = "\(windowAppearance)|\(appAppearance)|\(window.frame)|\(scroll.offsets)"
+            let accent = accentHex(in: window.effectiveAppearance)
+            let signature = "\(windowAppearance)|\(appAppearance)|\(accent)|\(window.frame)|\(scroll.offsets)"
             let moving = previousSignature != nil && previousSignature != signature
             previousSignature = signature
             last = [
                 "appActive": true, "keyWindow": true, "scrollAtRest": false, "sizeOK": sizeOK,
                 "appearance": windowAppearance, "appAppearance": appAppearance,
+                "accent": accent,
                 "scrollOffsets": scroll.offsets.map { Double($0) }, "scrollViews": scroll.details,
                 "width": Int(window.frame.width),
                 "height": Int(window.frame.height),
@@ -186,6 +202,7 @@ enum MacScreenshotReady {
                 "sizeOK": sizeOK,
                 "appearance": windowAppearance,
                 "appAppearance": appAppearance,
+                "accent": accent,
                 "sheet": window.attachedSheet != nil,
                 "firstResponder": window.firstResponder.map { String(describing: type(of: $0)) } ?? "none",
                 "width": Int(window.frame.width),
