@@ -46,6 +46,7 @@ struct MacMeshPaths: View {
                         await model.editPath(selection, with: edited, tunnel: tunnel)
                     }
                     // The editor starts over when another path, or the saved one, is shown.
+                    .labeledContentStyle(MacInspectorKeyValueStyle())
                     .id("\(selection)|\(draft.isMember)|\(draft.target)|\(draft.via.joined(separator: ","))")
                 }
             }
@@ -76,7 +77,7 @@ struct MacMeshPaths: View {
 
     private func policy(_ answer: MeshObject) -> some View {
         Section("默认选路") {
-            Picker("路径策略", selection: Binding(
+            Picker("选路策略", selection: Binding(
                 get: { answer.string("policy") == "hops" ? "hops" : "latency" },
                 set: { policy in
                     guard policy != answer.string("policy") else {
@@ -200,6 +201,8 @@ struct MacMeshPaths: View {
                         Label("添加路径", systemImage: "plus")
                     }
                     .buttonStyle(.borderless)
+                    // A section header draws its content in secondary grey; the action keeps the system accent.
+                    .foregroundStyle(Color.accentColor)
                     .disabled(model.busy)
                     .accessibilityIdentifier("mesh-path-add")
                 }
