@@ -143,18 +143,9 @@ impl Frame {
                 footer.append(&close);
                 footer.append(button);
             }
-            // A dialog that only closes has one close button, in its title bar, and no footer: a second way to
-            // close it would only repeat the first. It is the dialog's own button made by hand, so that it has
-            // the name of the catalogue (the library's is named in the system's language only).
-            None => {
-                header.pack_start(&spinner);
-                header.set_show_end_title_buttons(false);
-                close.set_icon_name("window-close-symbolic");
-                close.add_css_class("flat");
-                close.set_tooltip_text(Some(cancel));
-                close.update_property(&[gtk::accessible::Property::Label(cancel)]);
-                header.pack_end(&close);
-            }
+            // A dialog that only closes has the close button of its title bar and no footer: a second way to
+            // close it would only repeat the first.
+            None => header.pack_start(&spinner),
         }
 
         let view = adw::ToolbarView::new();
