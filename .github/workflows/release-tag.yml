@@ -103,35 +103,53 @@ jobs:
             exit 1
           fi
 
-          # Same-commit CI on main must have finished successfully, as release.yml's CI gate requires.
+          # Same-commit CI on main (or in its merge queue) must have finished successfully, as release.yml's CI
+          # gate requires. A push run whose commit the merge queue already verified skips the build jobs, so the
+          # selected run is the newest one in which every job ran and passed.
           runs_json="$(gh api --method GET "repos/${REPO}/actions/workflows/ci.yml/runs" \
-            -f branch=main -f status=completed -f head_sha="${target}" -f per_page=20)"
-          ci_run="$(jq -c --arg sha "${target}" '
+            -f status=completed -f head_sha="${target}" -f per_page=20)"
+          if [ "$(jq -r '.total_count // 0' <<< "${runs_json}")" -gt "$(jq -r '.workflow_runs | length' <<< "${runs_json}")" ]; then
+            echo "::error::CI workflow runs query returned paginated results."
+            exit 1
+          fi
+          candidates="$(jq -c --arg sha "${target}" '
             [ .workflow_runs[]
-              | select(.head_branch == "main" and .head_sha == $sha)
-              | select(.event == "push" or .event == "workflow_dispatch")
+              | select(.head_sha == $sha)
+              | select(
+                  ((.event == "push" or .event == "workflow_dispatch") and .head_branch == "main")
+                  or (.event == "merge_group" and (.head_branch | startswith("gh-readonly-queue/main/")))
+                )
               | select(.conclusion == "success") ]
-            | sort_by(.created_at, .run_attempt) | last // empty' <<< "${runs_json}")"
-          if [ -z "${ci_run}" ]; then
+            | sort_by(.created_at, .run_attempt) | reverse | .[]' <<< "${runs_json}")"
+          if [ -z "${candidates}" ]; then
             echo "::error::No successful CI run on main for ${target}. Wait for CI to pass, then run this again."
             exit 1
           fi
-          ci_url="$(jq -r '.html_url' <<< "${ci_run}")"
-          ci_id="$(jq -r '.id' <<< "${ci_run}")"
-          # Like release.yml's CI gate: a documentation-only push skips the build jobs, so every job of the
-          # selected run must have run and passed.
-          jobs_json="$(gh api --method GET "repos/${REPO}/actions/runs/${ci_id}/jobs" -f filter=latest -f per_page=100)"
-          if [ "$(jq -r '.total_count // 0' <<< "${jobs_json}")" -gt "$(jq -r '.jobs | length' <<< "${jobs_json}")" ]; then
-            echo "::error::CI workflow jobs query returned paginated results."
-            exit 1
-          fi
-          if ! jq -e '[.jobs[] | select(.name == "CI summary" and .conclusion == "success")] | length > 0' <<< "${jobs_json}" >/dev/null; then
-            echo "::error::CI run ${ci_url} has no successful CI summary job."
-            exit 1
-          fi
-          not_run="$(jq -r '[.jobs[] | select(.conclusion != "success") | "\(.name)=\(.conclusion)"] | join(", ")' <<< "${jobs_json}")"
-          if [ -n "${not_run}" ]; then
-            echo "::error::CI run ${ci_url} did not run and pass every job (${not_run}). Run the CI workflow manually on main for ${target}, then run this again."
+          ci_url=""
+          last_reason=""
+          while IFS= read -r ci_run; do
+            [ -n "${ci_run}" ] || continue
+            ci_id="$(jq -r '.id' <<< "${ci_run}")"
+            run_url="$(jq -r '.html_url' <<< "${ci_run}")"
+            jobs_json="$(gh api --method GET "repos/${REPO}/actions/runs/${ci_id}/jobs" -f filter=latest -f per_page=100)"
+            if [ "$(jq -r '.total_count // 0' <<< "${jobs_json}")" -gt "$(jq -r '.jobs | length' <<< "${jobs_json}")" ]; then
+              echo "::error::CI workflow jobs query returned paginated results."
+              exit 1
+            fi
+            if ! jq -e '[.jobs[] | select(.name == "CI summary" and .conclusion == "success")] | length > 0' <<< "${jobs_json}" >/dev/null; then
+              last_reason="CI run ${run_url} has no successful CI summary job"
+              continue
+            fi
+            not_run="$(jq -r '[.jobs[] | select(.conclusion != "success") | "\(.name)=\(.conclusion)"] | join(", ")' <<< "${jobs_json}")"
+            if [ -n "${not_run}" ]; then
+              last_reason="CI run ${run_url} did not run and pass every job (${not_run})"
+              continue
+            fi
+            ci_url="${run_url}"
+            break
+          done <<< "${candidates}"
+          if [ -z "${ci_url}" ]; then
+            echo "::error::${last_reason}. Run the CI workflow manually on main for ${target}, then run this again."
             exit 1
           fi
 

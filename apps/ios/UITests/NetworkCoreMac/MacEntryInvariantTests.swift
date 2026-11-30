@@ -6,12 +6,14 @@ import XCTest
 ///    overview's larger switch has its own identifier (`home-connect-switch`).
 /// 2. A failure shows on the page the user is on: the overview's notice, or the notice above any other page.
 ///
+/// Settings is its own window with no sidebar (`MacSettingsView`), so it is not one of the pages here.
+///
 /// Each case launches the debug build with the demo data (`-AnixOpsDemo YES`, as the screenshots do) on one page.
 /// CI passes the built app's path as `TEST_RUNNER_ANIXOPS_APP`, and the user agreement's version as
 /// `TEST_RUNNER_ANIXOPS_TERMS`, so no case stops at the consent screen.
 final class MacEntryInvariantTests: XCTestCase {
-    private static let proxyPages = ["home", "proxies", "rules", "extensions", "activity", "requests", "settings"]
-    private static let debugPages = ["activity", "extensions", "exit", "settings"]
+    private static let proxyPages = ["home", "proxies", "rules", "extensions", "activity", "requests"]
+    private static let debugPages = ["activity", "extensions", "exit"]
     private static let notice = "UI test notice"
 
     override func setUp() {
