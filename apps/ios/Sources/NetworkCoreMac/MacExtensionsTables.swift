@@ -192,10 +192,10 @@ struct MacPluginInspector: View {
                 GeoLabeledContent("来源") {
                     if let url = plugin.sourceURL {
                         Text(verbatim: url.absoluteString)
+                            .geometryValue()
                             .lineLimit(2)
                             .truncationMode(.middle)
                             .textSelection(.enabled)
-                            .geometryValue()
                     } else {
                         Text("本地")
                             .geometryValue()
