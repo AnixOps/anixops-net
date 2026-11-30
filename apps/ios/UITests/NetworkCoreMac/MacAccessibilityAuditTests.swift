@@ -126,6 +126,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
         var found = 0
         var findings: [Finding] = []
         var noElement: [Finding] = []
+        // Hosting containers the identity rule passed (`isHostingGroup`); each is then checked for content (below).
+        var hosting: [(String, XCUIElement)] = []
         // Menu controls whose Action issue the filter dropped; each is then proven to open (below).
         var menus: [(String, XCUIElement)] = []
         // The handler stays cheap: one read of the element's description per issue, no attachment, no screenshot and no
@@ -147,6 +149,10 @@ final class MacAccessibilityAuditTests: XCTestCase {
                 if Self.isSystemElement(lineage) {
                     return true
                 }
+                if Self.isHostingGroup(issue, lineage) {
+                    hosting.append((path, element))
+                    return true
+                }
                 if Self.isMenuControlAction(issue, lineage) {
                     menus.append((path, element))
                     return true
@@ -156,6 +162,32 @@ final class MacAccessibilityAuditTests: XCTestCase {
             }
         } catch {
             failures.append("\(state): \(error)")
+        }
+        // Content check of every hosting container: it must hold an accessible element with a label or a value, and a
+        // table cell's table must still expose its columns' identifiers. One query per container.
+        var hostingPassed = 0
+        var hostingPaths: [String: Int] = [:]
+        var columnsExposed: Bool?
+        for (path, element) in hosting {
+            var verified = element.descendants(matching: .any)
+                .matching(NSPredicate(format: "label != '' OR value != nil")).firstMatch.exists
+            if verified, path.contains("Cell") {
+                if columnsExposed == nil {
+                    columnsExposed = app.descendants(matching: .tableColumn)
+                        .matching(NSPredicate(format: "identifier != ''")).firstMatch.exists
+                }
+                verified = columnsExposed ?? false
+            }
+            if verified {
+                hostingPassed += 1
+                hostingPaths[path, default: 0] += 1
+            } else {
+                findings.append(Finding(description: "Element has no description (hosting container without accessible content)", detail: "", path: path))
+            }
+        }
+        print("AUDIT-HOSTING page=\(state) passed=\(hostingPassed) of \(hosting.count)")
+        for (path, count) in hostingPaths.sorted(by: { $0.key < $1.key }) {
+            print("AUDIT-HOSTING page=\(state) \(count) × \(path)")
         }
         if !noElement.isEmpty {
             // Which element a record without one is about (the Touch Bar, an app-level element or something else): what
@@ -172,7 +204,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
             }
             let lines = counts.sorted { $0.key < $1.key }.map { "  \($0.value) × \($0.key)" }
             let summary = lines.joined(separator: "\n")
-            print("AUDIT-ISSUES page=\(state) total=\(found) failing=\(findings.count)\n\(summary)")
+            print("AUDIT-ISSUES page=\(state) total=\(found) failing=\(findings.count) hosting-identity-passed=\(hostingPassed)\n\(summary)")
             let attachment = XCTAttachment(string: summary)
             attachment.name = "audit-\(state)-issues"
             attachment.lifetime = .keepAlways
@@ -195,6 +227,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
     private struct Step {
         let type: String
         let identifier: String
+        let label: String
     }
 
     private static func lineage(of element: XCUIElement?) -> [Step] {
@@ -216,7 +249,11 @@ final class MacAccessibilityAuditTests: XCTestCase {
             if let range = text.range(of: "identifier: '") {
                 identifier = String(text[range.upperBound...].prefix { $0 != "'" })
             }
-            return Step(type: type, identifier: identifier)
+            var label = ""
+            if let range = text.range(of: "label: '") {
+                label = String(text[range.upperBound...].prefix { $0 != "'" })
+            }
+            return Step(type: type, identifier: identifier, label: label)
         }
     }
 
@@ -234,7 +271,33 @@ final class MacAccessibilityAuditTests: XCTestCase {
         lineage.contains { trafficLightIdentifiers.contains($0.identifier) || $0.type == "TouchBar" }
     }
 
-    /// 3. The Action issue (`.action`) of a MenuButton or a PopUpButton, anywhere, and only that issue type: every
+    /// 3. (Decision of 2026-11-30, 22:09Z, on issue #377.) The "no description" issue (`.sufficientElementDescription`)
+    ///    of a plain Group (no identifier, no label) whose parent is `Cell` (in `OutlineRow > Cell > Group`), `Window`
+    ///    (the main window and the Settings window) or `SplitGroup`. Evidence (runs 46504278526 and 46509500060): these
+    ///    are the hosting views AppKit and SwiftUI put around the app's views, which the app cannot label: every cell of
+    ///    every Table and List is `Outline > OutlineRow > Cell > Group` even for a plain `Text`; `.combine` did not
+    ///    remove it; the window's content view and the split view's column views are `Window > Group` and
+    ///    `SplitGroup > Group`, with the app's own labelled containers (主窗口, 侧边栏, 内容) below them. The identity
+    ///    rule is not enough: each such container is also checked for content, at least one descendant with a label
+    ///    or a value, and for a cell the table must still expose its column identifiers; a container without
+    ///    content fails. Every other issue type on these elements fails, and the number passed is printed per page.
+    private static func isHostingGroup(_ issue: XCUIAccessibilityAuditIssue, _ lineage: [Step]) -> Bool {
+        guard issue.auditType == .sufficientElementDescription, lineage.count >= 3,
+              let group = lineage.last, group.type == "Group", group.identifier.isEmpty, group.label.isEmpty else {
+            return false
+        }
+        let parent = lineage[lineage.count - 2]
+        switch parent.type {
+        case "Window", "SplitGroup":
+            return true
+        case "Cell":
+            return lineage[lineage.count - 3].type == "OutlineRow"
+        default:
+            return false
+        }
+    }
+
+    /// 4. The Action issue (`.action`) of a MenuButton or a PopUpButton, anywhere, and only that issue type: every
     ///    other issue on the same control (label, hit region, description) is the app's own and fails. These are
     ///    AppKit menu controls: SwiftUI's toolbar `Menu` becomes a menu toolbar item (issue #377 items 2 and 3:
     ///    `mesh-more`, `line.3.horizontal.decrease.circle`; the record persists with `.menuStyle(.borderlessButton)`),
