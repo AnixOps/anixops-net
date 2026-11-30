@@ -187,8 +187,8 @@ public sealed class MeshTests
         Assert.Equal(["par-laptop", "fra-border", "lon-host", "pve-home"], local.Rows.Select(row => row.Name));
 
         var own = local.Rows[0];
-        Assert.Equal(["Endpoint", "This device"], own.Tags.Select(tag => tag.Text));
-        // This device is named by its tag alone: the connection and the latency do not apply to it.
+        Assert.Equal(["Endpoint"], own.Tags.Select(tag => tag.Text));
+        // This device is named by its connection column alone, not after the name: the connection and the latency do not apply to it.
         Assert.Equal("This device", own.Connection);
         Assert.Equal(MeshShown.Unknown, own.Latency);
         Assert.True(own.Self);
@@ -246,8 +246,8 @@ public sealed class MeshTests
         Assert.Equal("中断", groups[2].Summary!.State);
         Assert.Equal("直连", groups[0].Rows[1].Connection);
         Assert.Equal("边界", groups[0].Rows[1].Tags[0].Text);
-        // This device is named by its tag; its connection is not shown.
-        Assert.Contains("本机", groups[0].Rows[0].Tags.Select(tag => tag.Text));
+        // This device is named once, in the connection column, and not after its name.
+        Assert.DoesNotContain("本机", groups[0].Rows[0].Tags.Select(tag => tag.Text));
         Assert.Equal("本机", groups[0].Rows[0].Connection);
     }
 
@@ -491,7 +491,7 @@ public sealed class MeshTests
         Assert.Equal("office", network.Id);
         Assert.Equal("joined", network.State);
         Assert.Equal("forward_secrecy", network.Security);
-        Assert.Equal("par-phone", status.Self!.Name);
+        Assert.Equal("par-pc", status.Self!.Name);
         Assert.Equal("eu", status.Self.Region);
         Assert.Equal("fra-border", status.Self.RegionBorder);
         Assert.Equal(4, status.Raw.GetProperty("members").GetArrayLength());
@@ -874,8 +874,9 @@ public sealed class MeshTests
         Assert.Equal(MeshTone.Warning, Fact(detail, "latency").Dot);
 
         var hops = detail.Sections.Single(section => section.Key == "hops");
-        Assert.Equal(["fra-border", "sha-host"], hops.Facts.Select(fact => fact.Label));
-        Assert.Equal(["Europe", "Mainland China · Cross-region link"], hops.Facts.Select(fact => fact.Value));
+        Assert.Equal(["Via", "Via"], hops.Facts.Select(fact => fact.Label));
+        Assert.Equal(["fra-border · Europe", "sha-host · Mainland China · Cross-region link"], hops.Facts.Select(fact => fact.Value));
+        Assert.Equal("Route selection", Fact(detail, "path_state").Label);
 
         Assert.Equal(["192.168.1.0/24"], detail.Sections.Single(section => section.Key == "subnets").Facts.Select(fact => fact.Label));
         var vm = Assert.Single(detail.Sections.Single(section => section.Key == "vms").Facts);
@@ -906,7 +907,9 @@ public sealed class MeshTests
         Assert.Equal("内网域名", Fact(detail, "domain").Label);
         Assert.Equal("跨区 2 跳", Fact(detail, "connection").Value);
         Assert.Equal("已回落", Fact(detail, "path_state").Value);
-        Assert.Equal("中国大陆 · 跨区链路", detail.Sections.Single(section => section.Key == "hops").Facts[1].Value);
+        Assert.Equal("sha-host · 中国大陆 · 跨区链路", detail.Sections.Single(section => section.Key == "hops").Facts[1].Value);
+        Assert.Equal("选路方式", Fact(detail, "path_state").Label);
+        Assert.Equal("经过", detail.Sections.Single(section => section.Key == "hops").Facts[0].Label);
         Assert.Equal("当前路径", detail.Sections.Single(section => section.Key == "path").Title);
     }
 

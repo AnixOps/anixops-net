@@ -197,7 +197,7 @@ public sealed record MeshDetailShown(string Id, string Heading, string Title, IR
                 note = before is not null && before != code ? strings.Format("mesh.detail.cross_region", region) : region;
                 before = code;
             }
-            hops.Add(new MeshFact("hop", name, note));
+            hops.Add(new MeshFact("hop", strings["mesh.detail.via"], note is null ? name : name + " · " + note));
         }
         return hops;
     }
