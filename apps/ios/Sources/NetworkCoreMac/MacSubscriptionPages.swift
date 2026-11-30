@@ -361,7 +361,8 @@ private struct MacSubscriptionPage: View {
             TableColumn("延迟 ms", value: \MacNodeRow.delay) { (row: MacNodeRow) in
                 MacDelayCell(latency: row.latency)
             }
-            .width(min: 60, ideal: 64, max: 80)
+            // The last column takes what is left (no `max`), so no gap or trailing header divider follows it.
+            .width(min: 60, ideal: 64)
             .customizationID("delay")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -955,7 +956,8 @@ private struct MacPolicyGroupsPage: View {
             TableColumn("延迟 ms", value: \MacPolicyRow.delay) { (row: MacPolicyRow) in
                 MacDelayCell(latency: row.latency)
             }
-            .width(min: 60, ideal: 64, max: 80)
+            // The last column takes what is left (no `max`), so no gap or trailing header divider follows it.
+            .width(min: 60, ideal: 64)
             .customizationID("delay")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))

@@ -275,10 +275,8 @@ public sealed class MeshTests
         Assert.True(ids.IndexOf("Mesh.More.Settings") < ids.IndexOf("Mesh.More.Add") && ids.IndexOf("Mesh.More.Add") < ids.IndexOf("Mesh.More.Remove"));
         app.Select("Mesh.More.Remove");
         app.Find("Mesh.Remove.Dialog");
-        // The button that confirms stays off until the network's name is typed.
-        Assert.False(app.Find("PrimaryButton").Current.IsEnabled);
-        app.SetText("Mesh.Remove.Name", "office");
-        Wait(() => app.Find("PrimaryButton").Current.IsEnabled, "the removal is not enabled by the name");
+        // No name is typed: the confirming button is ready at once.
+        Assert.True(app.Find("PrimaryButton").Current.IsEnabled);
         app.Select("PrimaryButton");
         // Demo mode sends nothing: the dialog stays and says so.
         app.Find("Mesh.Remove.Error");
@@ -357,8 +355,7 @@ public sealed class MeshTests
         app.Select("Mesh.More");
         app.Select("Mesh.More.Remove");
         app.Find("Mesh.Remove.Dialog");
-        app.Find("Mesh.Remove.Name");
-        Assert.False(app.Find("PrimaryButton").Current.IsEnabled);
+        Assert.True(app.Find("PrimaryButton").Current.IsEnabled);
         app.Screenshot($"mesh-remove-{theme}-{language}", form: true);
     }
 

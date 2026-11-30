@@ -98,7 +98,7 @@ struct MacActivityDashboardPage: View {
                     EventsLine(events: model.events.events)
                 }
             }
-            .padding(20)
+            .padding(24)
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .toolbar {
@@ -185,6 +185,7 @@ private struct MacLiveCard<Trailing: View, Content: View>: View {
                 Text(title)
                     .font(.headline)
                     .foregroundStyle(brand.text)
+                    .uiGeometry(role: .text, name: "title", style: .headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 trailing
@@ -194,6 +195,7 @@ private struct MacLiveCard<Trailing: View, Content: View>: View {
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .macCardBackground()
+        .uiGeometry(role: .section, name: "card")
     }
 }
 

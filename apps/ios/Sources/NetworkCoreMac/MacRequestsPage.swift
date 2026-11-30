@@ -191,11 +191,12 @@ struct MacRequestsPage: View {
         }
         .focusedSceneValue(\.requestListCommands, commands)
         .onAppear {
-            if let saved = try? JSONDecoder().decode(TableColumnCustomization<RuntimeControl.Connection>.self, from: storedColumns) {
+            if !macTablesInDemo, let saved = try? JSONDecoder().decode(TableColumnCustomization<RuntimeControl.Connection>.self, from: storedColumns) {
                 columns = saved
             }
         }
         .onChange(of: columns) { _, value in
+            if macTablesInDemo { return }
             storedColumns = (try? JSONEncoder().encode(value)) ?? Data()
         }
         .onAppear(perform: takeSeed)
@@ -799,6 +800,7 @@ private struct MacRequestInspector: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(connection.hostName)
+                    .uiGeometry(role: .text, name: "key", style: .headline)
                 InspectorChips(connection: connection)
                 InspectorIdentity(connection: connection)
             }
