@@ -64,14 +64,13 @@ struct MacActivityDashboardPage: View {
                 }
                 HStack(alignment: .top, spacing: 16) { // equal heights: cards fill the row
                     MacLiveCard(title: "今日流量") {
-                        SystemSegmentedControl(
-                            label: String(localized: "时间范围"),
-                            items: [
-                                (value: TrafficRibbon.Period.today, title: String(localized: "今天")),
-                                (value: TrafficRibbon.Period.week, title: String(localized: "7 天")),
-                            ],
-                            selection: $period
-                        )
+                        Picker("时间范围", selection: $period) {
+                            Text("今天").tag(TrafficRibbon.Period.today)
+                            Text("7 天").tag(TrafficRibbon.Period.week)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
                     } content: {
                         if model.stats == nil {
                             placeholder("连接后开始统计")

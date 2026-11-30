@@ -506,13 +506,6 @@ struct ThroughputPanel: View {
                 figure("▲", "上传", traffic?.uploadRate, peak.upload, brand.liveUpload)
                 figure("▼", "下载", traffic?.downloadRate, peak.download, brand.liveDownload)
             }
-            #if os(macOS)
-            SystemSegmentedControl(
-                label: String(localized: "时间范围"),
-                items: ThroughputWindow.allCases.map { (value: $0, title: LiveText.window($0)) },
-                selection: $window
-            )
-            #else
             Picker("时间范围", selection: $window) {
                 ForEach(ThroughputWindow.allCases) { option in
                     Text(verbatim: LiveText.window(option)).tag(option)
@@ -520,7 +513,6 @@ struct ThroughputPanel: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            #endif
             ThroughputChart(
                 samples: samples,
                 window: window,

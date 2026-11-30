@@ -64,22 +64,6 @@ struct HttpExchangeView: View {
             rawValue
         }
 
-        #if os(macOS)
-        /// The title as a string, for the system segmented control.
-        var plainTitle: String {
-            switch self {
-            case .overview:
-                return String(localized: "概览")
-            case .request:
-                return String(localized: "请求")
-            case .response:
-                return String(localized: "响应")
-            case .timeline:
-                return String(localized: "时间线")
-            }
-        }
-        #endif
-
         var title: LocalizedStringKey {
             switch self {
             case .overview:
@@ -101,15 +85,6 @@ struct HttpExchangeView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            #if os(macOS)
-            SystemSegmentedControl(
-                label: String(localized: "请求的哪一部分"),
-                items: Tab.allCases.map { (value: $0, title: $0.plainTitle) },
-                selection: tab
-            )
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
-            #else
             Picker(selection: tab) {
                 ForEach(Tab.allCases) { item in
                     Text(item.title).tag(item)
@@ -121,7 +96,6 @@ struct HttpExchangeView: View {
             .labelsHidden()
             .padding(.horizontal, 16)
             .padding(.bottom, 10)
-            #endif
             Divider()
             switch tab.wrappedValue {
             case .overview:
@@ -399,30 +373,8 @@ private struct MessagePane: View {
         return chosen == .query && query.isEmpty ? .headers : chosen
     }
 
-    #if os(macOS)
-    private var partItems: [(value: Part, title: String)] {
-        var items = [(value: Part.headers, title: String(localized: "头 \(message.headers.count)"))]
-        if !query.isEmpty {
-            items.append((value: Part.query, title: String(localized: "查询 \(query.count)")))
-        }
-        items.append((value: Part.body, title: String(localized: "正文")))
-        return items
-    }
-    #endif
-
     var body: some View {
         VStack(spacing: 0) {
-            #if os(macOS)
-            SystemSegmentedControl(
-                label: isRequest ? String(localized: "请求的部分") : String(localized: "响应的部分"),
-                items: partItems,
-                selection: Binding(get: { part }, set: { partName = $0.rawValue })
-            )
-            .fixedSize()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            #else
             Picker(selection: Binding(get: { part }, set: { partName = $0.rawValue })) {
                 Text("头 \(message.headers.count)").tag(Part.headers)
                 if !query.isEmpty {
@@ -438,7 +390,6 @@ private struct MessagePane: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            #endif
             Divider()
             switch part {
             case .headers:
