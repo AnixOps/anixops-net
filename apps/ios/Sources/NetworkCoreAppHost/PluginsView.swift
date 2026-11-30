@@ -235,6 +235,7 @@ struct DecryptionToggle: View {
             Text("HTTPS 解密").uiGeometry(role: .text, name: "key", style: .body)
         }
         .toggleStyle(.switch)
+        .switchRowInset()
         .listRowBackground(brand.surface)
     }
 }
