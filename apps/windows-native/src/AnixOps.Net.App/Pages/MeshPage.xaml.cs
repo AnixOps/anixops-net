@@ -612,6 +612,15 @@ public sealed partial class MeshPage : Page
         DetailPane.HorizontalAlignment = overlay ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
         Grid.SetColumn(DetailPane, overlay ? 0 : 1);
         Grid.SetColumnSpan(DetailPane, overlay ? 2 : 1);
+        // Over the lists, not over the header: the pane starts where the views (members, subnets, paths) start, so the
+        // network's card and its join switch are never covered.
+        var top = 0.0;
+        if (overlay && DetailPane.Visibility == Visibility.Visible)
+        {
+            Body.UpdateLayout();
+            top = Math.Max(0, Views.TransformToVisual(Body).TransformPoint(new Windows.Foundation.Point(0, 0)).Y + ListScroll.VerticalOffset);
+        }
+        DetailPane.Margin = new Thickness(0, top, 0, 0);
     }
 
     private void DrawHeader(MeshHeaderShown header)

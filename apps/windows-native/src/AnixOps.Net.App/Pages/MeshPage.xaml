@@ -251,7 +251,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="ListScroll" Grid.Column="0" VerticalScrollBarVisibility="Auto">
                 <StackPanel Padding="0,0,0,32" Spacing="{StaticResource BrandSpacingXs}">
                     <!-- Says that what is shown is made up (demo mode). -->
                     <TextBlock
