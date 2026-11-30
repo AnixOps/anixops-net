@@ -1,5 +1,5 @@
 //! The mesh page's widgets: the header (network name, status, encryption, the switch that joins), the notices,
-//! the four segments (members, subnets, paths, this device; this device's is not built yet), the table of members
+//! the four segments (members, subnets, paths, this device), the table of members
 //! grouped by region or role, the table of subnets, and the pane at the side that shows the details of the member
 //! or the subnet that was chosen ([`crate::mesh_detail`]). What they say is decided in [`crate::mesh`]; this only
 //! draws it.
@@ -30,15 +30,21 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
 
 use crate::mesh::{
-    filter_label, member_key, subnet_key, GroupShown, HeaderShown, NoticeShown, PageKind, Query,
-    RowShown, Shown, SubnetShown, SummaryShown, Tag, Tone, Words,
+    self, filter_label, member_key, subnet_key, GroupShown, HeaderShown, NoticeShown, PageKind,
+    Query, RowShown, Shown, SubnetShown, SummaryShown, Tag, Tone, Words,
 };
 use crate::mesh_detail::DetailPane;
+use crate::mesh_dialogs::{self, Done, Submit};
+use crate::mesh_own::{
+    networks_request, saved_names, Change, Forms, Outcome, OwnShown, PathDraft, Request,
+};
+use crate::mesh_own_page::{self, Act, Do, TOOL};
 use crate::mesh_paths_page::{self, PathTable, Sort};
 use crate::mesh_table::{self, Column, Layout as Columns, Table, Width};
 use crate::optical::OpticalBox;
@@ -108,6 +114,13 @@ pub enum Asked {
     /// Ask the core again for what it did not answer.
     Retry,
 }
+
+/// What the page sends to the core: the request and, once the core has answered, what came of it. Nothing that
+/// changes the network is sent in demo mode; the window decides.
+pub type Dispatch = Rc<dyn Fn(Request, Box<dyn FnOnce(Outcome)>)>;
+
+/// How long the line that says what was removed, with the button that takes it back, stays.
+const BANNER_FOR: Duration = Duration::from_secs(8);
 
 /// What a row of a boxed list does when it is activated.
 #[derive(Clone, Debug)]
@@ -237,6 +250,9 @@ impl Sizes {
     }
 }
 
+/// The action of the page banner's button: the undo of what the banner says, where there is one.
+type BannerAction = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+
 struct Inner {
     language: Language,
     /// The page: a split view with the details at its side, in a bin that folds the pane over the page when the
@@ -271,6 +287,31 @@ struct Inner {
     members: gtk::Box,
     subnets: gtk::Box,
     paths: gtk::Box,
+    /// The segment of this device: its parts are drawn again when what they say changes.
+    own: gtk::Box,
+    own_drawn: RefCell<Option<Option<OwnShown>>>,
+    /// The name of the control that had the focus when a change was sent: it has it again when its segment is drawn
+    /// again.
+    own_focus: RefCell<Option<String>>,
+    /// Sends to the core.
+    send: Dispatch,
+    /// Why the last change was refused, under the header.
+    change_error: gtk::Label,
+    /// What the page says of what it did (a network or a path was removed), with a button that undoes it where it
+    /// can, and the number of the saying that is on, so that an old timeout does not hide a newer saying.
+    banner: adw::Banner,
+    banner_action: BannerAction,
+    banner_generation: Cell<u32>,
+    /// The menu of the network, and the button that adds a network where there is none.
+    more: gtk::MenuButton,
+    add_button: gtk::Button,
+    /// All the custom paths are shown, not the first few.
+    custom_all: Cell<bool>,
+    /// A form is open; the form `--mesh-dialog` asked for, until it is open.
+    dialog_open: Cell<bool>,
+    dialog_wanted: Cell<Option<&'static str>>,
+    /// The form that was asked for by `--mesh-dialog` is drawn as it is, with no field in editing.
+    dialog_resting: Cell<bool>,
     /// The row over the tables: the search, and for the members the menus, the filter's tag, the count and the
     /// menu of the columns.
     bar: gtk::Box,
@@ -518,6 +559,20 @@ pub(crate) fn frame_with(
     separated: bool,
     height: i32,
 ) -> gtk::ListBoxRow {
+    frame_tailed(line, reference, also, separated, height, None)
+}
+
+/// A row like [`frame_with`] with a control at its end that is not part of the line: it is centred in the row
+/// itself, where the glyphs of the text are centred too, and so is not moved with the line when the line is
+/// shifted to centre the glyphs. The line has to leave room for it.
+pub(crate) fn frame_tailed(
+    line: &gtk::Box,
+    reference: &gtk::Label,
+    also: &[&gtk::Label],
+    separated: bool,
+    height: i32,
+    tail: Option<&gtk::Widget>,
+) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.set_valign(gtk::Align::Fill);
     content.set_vexpand(true);
@@ -532,6 +587,12 @@ pub(crate) fn frame_with(
     content.append(&centred);
     let outer = gtk::Overlay::new();
     outer.set_child(Some(&content));
+    if let Some(tail) = tail {
+        tail.set_halign(gtk::Align::End);
+        tail.set_valign(gtk::Align::Center);
+        tail.set_margin_end(ROW_MARGIN);
+        outer.add_overlay(tail);
+    }
     if separated {
         let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
         separator.set_valign(gtk::Align::Start);
@@ -547,6 +608,63 @@ pub(crate) fn frame_with(
 
 pub(crate) fn line() -> gtk::Box {
     gtk::Box::new(gtk::Orientation::Horizontal, 12)
+}
+
+/// One entry of the menu of a row: its words, whether it is destructive, whether a line stands over it, and what
+/// it does.
+pub(crate) struct MenuItem {
+    pub label: String,
+    pub destructive: bool,
+    pub separated: bool,
+    pub press: Rc<dyn Fn()>,
+}
+
+/// The ⋯ button of a row: a flat square with the icon, named for a screen reader and with a tip.
+pub(crate) fn menu_button(label: &str, name: &str) -> gtk::MenuButton {
+    let button = gtk::MenuButton::new();
+    button.set_icon_name("view-more-symbolic");
+    button.set_widget_name(name);
+    button.add_css_class("flat");
+    button.add_css_class("mesh-copy");
+    button.set_valign(gtk::Align::Center);
+    button.set_size_request(TOOL, TOOL);
+    button.set_tooltip_text(Some(label));
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    button
+}
+
+/// Gives a menu button its entries: a popover of flat buttons, a hairline over the ones that are separated and the
+/// words of a destructive one in the colour of danger. What an entry does is done after the menu has closed, since
+/// it may draw the row (and the menu with it) again.
+pub(crate) fn fill_menu(button: &gtk::MenuButton, items: Vec<MenuItem>) {
+    let popover = gtk::Popover::new();
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    for item in items {
+        if item.separated {
+            column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        }
+        let label = gtk::Label::new(Some(item.label.as_str()));
+        label.set_xalign(0.0);
+        if item.destructive {
+            label.add_css_class("error");
+        }
+        let entry = gtk::Button::new();
+        entry.set_child(Some(&label));
+        entry.add_css_class("flat");
+        entry.update_property(&[gtk::accessible::Property::Label(item.label.as_str())]);
+        let press = item.press;
+        let popover = popover.downgrade();
+        entry.connect_clicked(move |_| {
+            if let Some(popover) = popover.upgrade() {
+                popover.popdown();
+            }
+            let press = Rc::clone(&press);
+            glib::idle_add_local_once(move || press());
+        });
+        column.append(&entry);
+    }
+    popover.set_child(Some(&column));
+    button.set_popover(Some(&popover));
 }
 
 /// Removes everything from a box.
@@ -621,7 +739,12 @@ fn skeleton_list(label: &str) -> gtk::ListBox {
 
 impl MeshPage {
     /// Builds the page. `asked` is called with what the user asks for.
-    pub fn new(language: Language, asked: impl Fn(Asked) + 'static) -> Self {
+    pub fn new(
+        language: Language,
+        asked: impl Fn(Asked) + 'static,
+        send: impl Fn(Request, Box<dyn FnOnce(Outcome)>) + 'static,
+    ) -> Self {
+        let send: Dispatch = Rc::new(send);
         let words = Words(language);
         let asked: Rc<dyn Fn(Asked)> = Rc::new(asked);
         let syncing = Rc::new(Cell::new(false));
@@ -638,9 +761,22 @@ impl MeshPage {
         name.set_ellipsize(gtk::pango::EllipsizeMode::End);
         name.set_selectable(true);
         name.add_css_class("title-2");
+        name.set_hexpand(true);
+        // The menu of the network (its settings, adding one, removing this one) is at the end of the name's row.
+        let more = menu_button(words.get("mesh.menu").as_str(), "mesh-more");
+        more.set_visible(false);
+        // The button is centred in the row and not in the line, which is moved to centre the glyphs of the name.
+        name.set_margin_end(TOOL + 12);
         let name_line = line();
         name_line.append(&name);
-        let name_row = frame(&name_line, &name, false, TITLE_HEIGHT);
+        let name_row = frame_tailed(
+            &name_line,
+            &name,
+            &[],
+            false,
+            TITLE_HEIGHT,
+            Some(more.upcast_ref()),
+        );
         name_row.set_focusable(false);
 
         let status_dot = dot(Tone::Neutral);
@@ -698,11 +834,37 @@ impl MeshPage {
         refusal.set_selectable(true);
         refusal.add_css_class("error");
         refusal.set_visible(false);
+        let change_error = gtk::Label::new(None);
+        change_error.set_widget_name("mesh-change-error");
+        change_error.set_xalign(0.0);
+        change_error.set_wrap(true);
+        change_error.set_selectable(true);
+        change_error.add_css_class("error");
+        change_error.set_visible(false);
+        let banner = adw::Banner::new("");
+        banner.set_widget_name("mesh-banner");
+        banner.set_use_markup(false);
+        let banner_action: BannerAction = Rc::new(RefCell::new(None));
+        banner.connect_button_clicked({
+            let banner_action = Rc::clone(&banner_action);
+            move |_| {
+                let action = banner_action.borrow().clone();
+                if let Some(action) = action {
+                    action();
+                }
+            }
+        });
+        let add_button = gtk::Button::with_label(words.get("mesh.network.add").as_str());
+        add_button.set_widget_name("mesh-add-network");
+        add_button.add_css_class("suggested-action");
+        add_button.add_css_class("pill");
+        add_button.set_halign(gtk::Align::Center);
+        add_button.set_visible(false);
         let notices = gtk::Box::new(gtk::Orientation::Vertical, 8);
         notices.set_widget_name("mesh-notices");
         notices.set_visible(false);
 
-        // The four segments. This device's is not built yet and says so.
+        // The four segments.
         let views = gtk::Stack::new();
         views.set_vexpand(true);
         let segments = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -859,13 +1021,9 @@ impl MeshPage {
         let paths = gtk::Box::new(gtk::Orientation::Vertical, 12);
         paths.set_widget_name("mesh-paths-view");
         views.add_named(&paths, Some("paths"));
-        let placeholder = adw::StatusPage::new();
-        placeholder.set_icon_name(Some("network-workgroup-symbolic"));
-        placeholder.set_title(words.get("mesh.view.own").as_str());
-        placeholder.set_description(Some(
-            glib::markup_escape_text(words.get("page.unfinished").as_str()).as_str(),
-        ));
-        views.add_named(&placeholder, Some("own"));
+        let own = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        own.set_widget_name("mesh-own");
+        views.add_named(&own, Some("own"));
         // The bar is over the members and the subnets, which share the search; the other segments have none.
         let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
         body.append(&bar);
@@ -882,12 +1040,14 @@ impl MeshPage {
         network.append(&notices);
         network.append(&card);
         network.append(&refusal);
+        network.append(&change_error);
         network.append(&segments);
         network.append(&body);
 
         let message = adw::StatusPage::new();
         message.set_widget_name("mesh-message");
         message.set_icon_name(Some("network-workgroup-symbolic"));
+        message.set_child(Some(&add_button));
         // Before the first answer, the list is skeleton rows (F5).
         let waiting = gtk::Box::new(gtk::Orientation::Vertical, 0);
         waiting.append(&skeleton_list(words.get("mesh.state.joining").as_str()));
@@ -903,6 +1063,7 @@ impl MeshPage {
         column.set_margin_start(16);
         column.set_margin_end(16);
         column.append(&demo);
+        column.append(&banner);
         column.append(&stack);
         let clamp = adw::Clamp::new();
         clamp.set_maximum_size(COLUMN);
@@ -995,6 +1156,20 @@ impl MeshPage {
             members,
             subnets,
             paths,
+            own,
+            own_drawn: RefCell::new(None),
+            own_focus: RefCell::new(None),
+            send,
+            change_error,
+            banner,
+            banner_action,
+            banner_generation: Cell::new(0),
+            more,
+            add_button,
+            custom_all: Cell::new(false),
+            dialog_open: Cell::new(false),
+            dialog_wanted: Cell::new(None),
+            dialog_resting: Cell::new(false),
             bar,
             search,
             group_menu,
@@ -1036,6 +1211,7 @@ impl MeshPage {
         inner.connect_sticky();
         inner.connect_views();
         inner.connect_detail();
+        inner.connect_network_menu();
         inner.sync_bar();
         Self { inner }
     }
@@ -1049,6 +1225,12 @@ impl MeshPage {
     /// screenshots (`--mesh-select`).
     pub fn select_on_show(&self, wanted: &str) {
         *self.inner.pending_select.borrow_mut() = Some(wanted.to_owned());
+    }
+
+    /// Opens the form with this name (`settings`, `add`, `region`, `path-edit`, `remove`) as soon as the page has
+    /// what it needs. For the screenshots (`--mesh-dialog`).
+    pub fn open_dialog_on_show(&self, name: &'static str) {
+        self.inner.dialog_wanted.set(Some(name));
     }
 
     /// Puts the focus in the search field whenever the page comes into view (K6): the first field of the page, so
@@ -1100,6 +1282,10 @@ impl MeshPage {
             .set_label(shown.refusal.as_deref().unwrap_or_default());
         inner.refusal.set_visible(shown.refusal.is_some());
         inner.draw_notices(&shown.notices);
+        inner.more.set_visible(shown.kind == PageKind::Network);
+        inner
+            .add_button
+            .set_visible(shown.kind == PageKind::NoNetwork && shown.demo.is_none());
 
         let sorting = inner.sorting.get();
         let (members, subnets, paths) = {
@@ -1122,6 +1308,8 @@ impl MeshPage {
         if paths {
             inner.draw_paths();
         }
+        inner.draw_own();
+        inner.sync_facts();
         // The details follow what the answers say now, and what was asked for before they came is opened.
         inner.sync_detail();
         inner.select_pending();
@@ -1129,6 +1317,7 @@ impl MeshPage {
         if inner.focus_wanted.get() {
             inner.take_focus_later();
         }
+        inner.open_requested();
     }
 
     /// Shows one of the segments, as pressing its button does.
@@ -1199,7 +1388,7 @@ impl Inner {
         self.join.set_sensitive(join_enabled);
     }
 
-    fn draw_notices(&self, notices: &[NoticeShown]) {
+    fn draw_notices(self: &Rc<Self>, notices: &[NoticeShown]) {
         if self.state.borrow().notices == notices {
             return;
         }
@@ -1214,12 +1403,15 @@ impl Inner {
             banner.set_widget_name("mesh-notice");
             banner.set_use_markup(false);
             banner.set_revealed(true);
-            // Only the notices the docs give an action to have a button. The settings of a network are not built
-            // yet (staged for L3, docs/mesh-ui.md); the nearest place that exists is this device's segment.
-            if let (Some(action), Some(own)) = (notice.action, self.segment("own")) {
+            // Only the notices the docs give an action to have a button: 「网络设置」 opens the settings.
+            if let Some(action) = notice.action {
                 banner.set_button_label(Some(Words(self.language).get(action.label_id()).as_str()));
-                let own = own.clone();
-                banner.connect_button_clicked(move |_| own.set_active(true));
+                let page = Rc::downgrade(self);
+                banner.connect_button_clicked(move |_| {
+                    if let Some(page) = page.upgrade() {
+                        page.open_settings();
+                    }
+                });
             }
             self.notices.append(&banner);
         }
@@ -1263,6 +1455,13 @@ impl Inner {
             self.queue_sticky();
             return;
         };
+        if let Some(text) = &members.failure {
+            // What the core did not answer is an error with a way to ask again, not the list it gave before.
+            self.set_count(Table::Members, None);
+            self.members.append(&self.failure_state(&words, text));
+            self.queue_sticky();
+            return;
+        }
         if members.loading {
             self.set_count(Table::Members, None);
             self.members
@@ -2058,6 +2257,7 @@ impl Inner {
                 page.view.set(id);
             }
             page.sync_bar();
+            page.sync_facts();
             page.sticky_for.set(Some(usize::MAX));
             page.queue_sticky();
         });
@@ -2509,9 +2709,540 @@ impl Inner {
                     }
                 }),
             };
+            let editing = self.editing();
             self.paths
-                .append(&mesh_paths_page::build(&words, paths, &sorting));
+                .append(&mesh_paths_page::build(&words, paths, &sorting, &editing));
         }
+    }
+}
+
+impl Inner {
+    /// What the forms work from, as of the last drawing.
+    fn forms(&self) -> Option<Forms> {
+        self.state
+            .borrow()
+            .shown
+            .as_ref()
+            .and_then(|shown| shown.forms.clone())
+    }
+
+    /// Says why a change was refused, under the header, or says nothing.
+    fn say(&self, text: Option<&str>) {
+        self.change_error.set_label(text.unwrap_or_default());
+        self.change_error.set_visible(text.is_some());
+    }
+
+    /// Says the refusal with this code.
+    fn say_refusal(&self, code: &str) {
+        let words = Words(self.language);
+        self.say(Some(mesh::failure(&words, Some(code)).as_str()));
+    }
+
+    /// What the forms call to send a change.
+    fn submit(self: &Rc<Self>) -> Submit {
+        let page = Rc::downgrade(self);
+        Rc::new(move |change: Change, done: Done| match page.upgrade() {
+            Some(page) => page.send_change(change, done),
+            None => done(None),
+        })
+    }
+
+    /// Works out the command of a change and sends it; `done` is told the code of why it was refused, or nothing.
+    fn send_change(&self, change: Change, done: Done) {
+        let forms = self.forms().unwrap_or_default();
+        match change.request(&forms) {
+            Ok(request) => (self.send)(request, Box::new(move |outcome| done(outcome.code))),
+            Err(code) => done(Some(code.to_owned())),
+        }
+    }
+
+    /// Shows a form over the page, one at a time.
+    fn present(self: &Rc<Self>, dialog: &impl IsA<adw::Dialog>) {
+        if self.dialog_open.replace(true) {
+            return;
+        }
+        let page = Rc::downgrade(self);
+        dialog.connect_closed(move |_| {
+            if let Some(page) = page.upgrade() {
+                page.dialog_open.set(false);
+            }
+        });
+        let resting = self.dialog_resting.replace(false);
+        if resting {
+            mesh_dialogs::rest_focus(dialog.upcast_ref());
+        }
+        dialog.present(Some(&self.root));
+        if resting {
+            mesh_dialogs::rest_focus(dialog.upcast_ref());
+        }
+    }
+
+    fn open_settings(self: &Rc<Self>) {
+        let Some(settings) = self.forms().and_then(|forms| forms.settings) else {
+            return;
+        };
+        self.say(None);
+        let dialog = mesh_dialogs::settings(self.language, &settings, self.submit());
+        self.present(&dialog);
+    }
+
+    fn open_region(self: &Rc<Self>) {
+        let Some(forms) = self.forms() else {
+            return;
+        };
+        if forms.targets.is_empty() {
+            return;
+        }
+        let preselected = self
+            .state
+            .borrow()
+            .shown
+            .as_ref()
+            .and_then(|shown| shown.own.as_ref())
+            .and_then(|own| own.region.as_ref())
+            .and_then(|region| region.preselected.clone());
+        self.say(None);
+        let dialog = mesh_dialogs::region(
+            self.language,
+            &forms.targets,
+            preselected.as_deref(),
+            self.submit(),
+        );
+        self.present(&dialog);
+    }
+
+    /// The names of the networks that are saved are asked for first, so that the form can say a name is taken.
+    fn open_add(self: &Rc<Self>) {
+        self.say(None);
+        let page = Rc::downgrade(self);
+        (self.send)(
+            networks_request(),
+            Box::new(move |outcome| {
+                if let Some(page) = page.upgrade() {
+                    let taken = saved_names(&outcome.answer);
+                    let dialog = mesh_dialogs::add(page.language, taken, page.submit());
+                    page.present(&dialog);
+                }
+            }),
+        );
+    }
+
+    fn open_path(self: &Rc<Self>, id: Option<&str>) {
+        let Some(forms) = self.forms() else {
+            return;
+        };
+        let slot = id.and_then(|id| forms.paths.iter().find(|slot| slot.id == id).cloned());
+        if id.is_some() && slot.is_none() {
+            return;
+        }
+        self.say(None);
+        let dialog = mesh_dialogs::path(self.language, &forms, slot.as_ref(), self.submit());
+        self.present(&dialog);
+    }
+
+    fn open_remove(self: &Rc<Self>) {
+        let Some(name) = self.forms().map(|forms| forms.network_name) else {
+            return;
+        };
+        self.say(None);
+        let page = Rc::downgrade(self);
+        let removed_name = name.clone();
+        let removed: Rc<dyn Fn(Option<String>)> = Rc::new(move |code| {
+            let Some(page) = page.upgrade() else {
+                return;
+            };
+            match code {
+                None => {
+                    let words = Words(page.language);
+                    let text = words.fmt("mesh.network.removed", &[removed_name.as_str()]);
+                    page.show_banner(&text, None);
+                }
+                // The question has closed by now, so the refusal is said on the page.
+                Some(code) => page.say_refusal(&code),
+            }
+        });
+        let alert = mesh_dialogs::remove(self.language, &name, self.submit(), removed);
+        self.present(&alert);
+    }
+
+    /// Takes a custom path out at once; the banner that says so has the button that puts it back.
+    fn remove_path(self: &Rc<Self>, id: &str) {
+        let Some(forms) = self.forms() else {
+            return;
+        };
+        let Some(slot) = forms.paths.iter().find(|slot| slot.id == id).cloned() else {
+            return;
+        };
+        let target = self
+            .state
+            .borrow()
+            .shown
+            .as_ref()
+            .and_then(|shown| shown.paths.as_ref())
+            .and_then(|paths| paths.custom.iter().find(|path| path.id == id))
+            .map(|path| path.target.clone())
+            .unwrap_or_else(|| slot.draft.target.clone());
+        self.say(None);
+        let page = Rc::downgrade(self);
+        self.send_change(
+            Change::Paths {
+                remove: Some(id.to_owned()),
+                add: None,
+            },
+            Box::new(move |code| {
+                let Some(page) = page.upgrade() else {
+                    return;
+                };
+                if let Some(code) = code {
+                    page.say_refusal(&code);
+                    return;
+                }
+                let words = Words(page.language);
+                let undo: Rc<dyn Fn()> = {
+                    let page = Rc::downgrade(&page);
+                    let draft = slot.draft.clone();
+                    Rc::new(move || {
+                        if let Some(page) = page.upgrade() {
+                            page.restore_path(draft.clone());
+                        }
+                    })
+                };
+                page.show_banner(
+                    &words.fmt("mesh.path.removed", &[target.as_str()]),
+                    Some((words.get("mesh.path.undo"), undo)),
+                );
+            }),
+        );
+    }
+
+    /// Puts back the path that was taken out.
+    fn restore_path(self: &Rc<Self>, draft: PathDraft) {
+        self.hide_banner();
+        self.say(None);
+        let page = Rc::downgrade(self);
+        self.send_change(
+            Change::Paths {
+                remove: None,
+                add: Some(draft),
+            },
+            Box::new(move |code| {
+                if let (Some(code), Some(page)) = (code, page.upgrade()) {
+                    page.say_refusal(&code);
+                }
+            }),
+        );
+    }
+
+    /// Says what was done, for a few seconds, with the button that undoes it where there is one.
+    fn show_banner(self: &Rc<Self>, text: &str, action: Option<(String, Rc<dyn Fn()>)>) {
+        let generation = self.banner_generation.get().wrapping_add(1);
+        self.banner_generation.set(generation);
+        self.banner.set_title(text);
+        match action {
+            Some((label, press)) => {
+                self.banner.set_button_label(Some(label.as_str()));
+                *self.banner_action.borrow_mut() = Some(press);
+            }
+            None => {
+                self.banner.set_button_label(None);
+                *self.banner_action.borrow_mut() = None;
+            }
+        }
+        self.banner.set_revealed(true);
+        let page = Rc::downgrade(self);
+        glib::timeout_add_local_once(BANNER_FOR, move || {
+            if let Some(page) = page.upgrade() {
+                if page.banner_generation.get() == generation {
+                    page.banner.set_revealed(false);
+                }
+            }
+        });
+    }
+
+    fn hide_banner(&self) {
+        self.banner_generation
+            .set(self.banner_generation.get().wrapping_add(1));
+        self.banner.set_revealed(false);
+    }
+
+    /// The menu of the network, and the button that adds one where there is none.
+    fn connect_network_menu(self: &Rc<Self>) {
+        let words = Words(self.language);
+        let page = Rc::downgrade(self);
+        let item = |label: String, destructive: bool, separated: bool, press: fn(&Rc<Inner>)| {
+            let page = page.clone();
+            MenuItem {
+                label,
+                destructive,
+                separated,
+                press: Rc::new(move || {
+                    if let Some(page) = page.upgrade() {
+                        press(&page);
+                    }
+                }),
+            }
+        };
+        fill_menu(
+            &self.more,
+            vec![
+                item(
+                    words.get("mesh.action.network_settings"),
+                    false,
+                    false,
+                    Inner::open_settings,
+                ),
+                item(words.get("mesh.network.add"), false, false, Inner::open_add),
+                item(
+                    words.get("mesh.network.remove"),
+                    true,
+                    true,
+                    Inner::open_remove,
+                ),
+            ],
+        );
+        self.add_button.connect_clicked({
+            let page = page.clone();
+            move |_| {
+                if let Some(page) = page.upgrade() {
+                    page.open_add();
+                }
+            }
+        });
+    }
+
+    /// While the segment of this device shows, the domain, the address and the region are its identity and its
+    /// region, so the header does not say them twice.
+    fn sync_facts(&self) {
+        let own = self.view.get() == "own";
+        for fact in [&self.domain, &self.address, &self.region] {
+            fact.row.set_visible(!own && !fact.value.label().is_empty());
+        }
+    }
+
+    /// What the custom paths ask of the page.
+    fn editing(self: &Rc<Self>) -> mesh_paths_page::Editing {
+        let page = Rc::downgrade(self);
+        mesh_paths_page::Editing {
+            all: self.custom_all.get(),
+            toggle_all: {
+                let page = page.clone();
+                Rc::new(move || {
+                    if let Some(page) = page.upgrade() {
+                        page.toggle_custom_all();
+                    }
+                })
+            },
+            add: {
+                let page = page.clone();
+                Rc::new(move || {
+                    if let Some(page) = page.upgrade() {
+                        page.open_path(None);
+                    }
+                })
+            },
+            edit: {
+                let page = page.clone();
+                Rc::new(move |id: &str| {
+                    if let Some(page) = page.upgrade() {
+                        page.open_path(Some(id));
+                    }
+                })
+            },
+            remove: {
+                let page = page.clone();
+                Rc::new(move |id: &str| {
+                    if let Some(page) = page.upgrade() {
+                        page.remove_path(id);
+                    }
+                })
+            },
+        }
+    }
+
+    /// Shows all the custom paths, or folds them again. The segment is drawn again once the signal has been handled
+    /// (the button goes away with it), and the focus goes back to the button.
+    fn toggle_custom_all(self: &Rc<Self>) {
+        self.custom_all.set(!self.custom_all.get());
+        let page = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            let Some(page) = page.upgrade() else {
+                return;
+            };
+            page.draw_paths();
+            if let Some(button) = find_named(&page.paths, "mesh-paths-custom-all") {
+                let _ = button.grab_focus();
+            }
+        });
+    }
+
+    /// What the segment of this device asks of the page.
+    fn act(self: &Rc<Self>) -> Act {
+        let page = Rc::downgrade(self);
+        Rc::new(move |what, widget| {
+            if let Some(page) = page.upgrade() {
+                page.do_own(what, widget);
+            }
+        })
+    }
+
+    /// The name of the control of the segment that has the focus, when there is one.
+    fn focused_own(&self) -> Option<String> {
+        let root = self.own.root()?;
+        let focus = gtk::prelude::RootExt::focus(&root)?;
+        let name = focus.widget_name().to_string();
+        (focus.is_ancestor(&self.own) && name.starts_with("mesh-")).then_some(name)
+    }
+
+    /// Draws the segment of this device again when what it says has changed. The control that had the focus has it
+    /// again.
+    fn draw_own(self: &Rc<Self>) {
+        let own = match self.state.borrow().shown.as_ref() {
+            Some(shown) => shown.own.clone(),
+            None => return,
+        };
+        if self.own_drawn.borrow().as_ref() == Some(&own) {
+            return;
+        }
+        let focused = self
+            .own_focus
+            .borrow_mut()
+            .take()
+            .or_else(|| self.focused_own());
+        clear(&self.own);
+        let words = Words(self.language);
+        match &own {
+            Some(own) => self
+                .own
+                .append(&mesh_own_page::build(&words, own, &self.act())),
+            None => {
+                let none = quiet(words.get("mesh.own.none").as_str());
+                none.set_widget_name("mesh-own-none");
+                none.set_wrap(true);
+                none.set_ellipsize(gtk::pango::EllipsizeMode::None);
+                none.set_margin_top(24);
+                none.set_margin_bottom(24);
+                self.own.append(&none);
+            }
+        }
+        *self.own_drawn.borrow_mut() = Some(own);
+        if let Some(name) = focused {
+            let page = Rc::downgrade(self);
+            glib::idle_add_local_once(move || {
+                if let Some(page) = page.upgrade() {
+                    if let Some(widget) = find_named(&page.own, &name) {
+                        let _ = widget.grab_focus();
+                    }
+                }
+            });
+        }
+    }
+
+    /// A control of the segment of this device asked for something. A form is opened; anything else is sent, and the
+    /// control waits for the answer. A refusal puts the segment back as the core says it is (a switch goes back).
+    fn do_own(self: &Rc<Self>, what: Do, widget: gtk::Widget) {
+        let change = match what {
+            Do::RequestRegion => {
+                self.open_region();
+                return;
+            }
+            Do::WithdrawRegion => Change::WithdrawRegion,
+            Do::Relay(on) => Change::Relay(on),
+            Do::HostMode(on) => Change::HostMode(on),
+            Do::Advertise(cidr) => Change::Advertise(cidr),
+            Do::Withdraw(cidr) => Change::Withdraw(cidr),
+        };
+        let role = match &change {
+            Change::Relay(on) => Some((true, *on)),
+            Change::HostMode(on) => Some((false, *on)),
+            _ => None,
+        };
+        self.say(None);
+        let name = widget.widget_name().to_string();
+        if name.starts_with("mesh-") {
+            *self.own_focus.borrow_mut() = Some(name);
+        }
+        widget.set_sensitive(false);
+        let page = Rc::downgrade(self);
+        self.send_change(
+            change,
+            Box::new(move |code| {
+                let Some(page) = page.upgrade() else {
+                    return;
+                };
+                widget.set_sensitive(true);
+                match code {
+                    None => {
+                        if let Some((relay, on)) = role {
+                            page.keep_role(relay, on);
+                        }
+                        page.own_focus.borrow_mut().take();
+                        if widget.is_mapped() {
+                            let _ = widget.grab_focus();
+                        }
+                    }
+                    Some(code) => {
+                        page.say_refusal(&code);
+                        let again = Rc::clone(&page);
+                        mesh_own_page::later(move || {
+                            *again.own_drawn.borrow_mut() = None;
+                            again.draw_own();
+                        });
+                    }
+                }
+            }),
+        );
+    }
+
+    /// A role the core took is what the segment now shows, so that the next round of answers does not draw it again.
+    fn keep_role(&self, relay: bool, on: bool) {
+        if let Some(Some(own)) = self.own_drawn.borrow_mut().as_mut() {
+            if let Some(roles) = own.roles.as_mut() {
+                if relay {
+                    roles.relay = Some(on);
+                } else {
+                    roles.host_mode = Some(on);
+                }
+            }
+        }
+    }
+
+    /// Opens the form `--mesh-dialog` asked for, once the page has what it needs.
+    fn open_requested(self: &Rc<Self>) {
+        let Some(wanted) = self.dialog_wanted.get() else {
+            return;
+        };
+        let Some(forms) = self.forms() else {
+            return;
+        };
+        let ready = match wanted {
+            "settings" => forms.settings.is_some(),
+            "region" => !forms.targets.is_empty(),
+            "path-edit" => !forms.paths.is_empty(),
+            _ => true,
+        };
+        if !ready || self.dialog_open.get() {
+            return;
+        }
+        self.dialog_wanted.set(None);
+        self.dialog_resting.set(true);
+        let page = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            let Some(page) = page.upgrade() else {
+                return;
+            };
+            match wanted {
+                "settings" => page.open_settings(),
+                "add" => page.open_add(),
+                "region" => page.open_region(),
+                "remove" => page.open_remove(),
+                _ => {
+                    let first = page
+                        .forms()
+                        .and_then(|forms| forms.paths.first().map(|slot| slot.id.clone()));
+                    page.open_path(first.as_deref());
+                }
+            }
+        });
     }
 }
 

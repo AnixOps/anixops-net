@@ -167,8 +167,9 @@ public sealed record Measurement(int Rows, IReadOnlyList<FilterSample> Filters, 
 
 /// <param name="Text">The filter typed.</param>
 /// <param name="Matches">How many requests it kept.</param>
-/// <param name="Milliseconds">From setting the filter box's text until two frames after the list showed the result.</param>
-public sealed record FilterSample(string Text, int Matches, double Milliseconds);
+/// <param name="Milliseconds">The median of <paramref name="Samples"/>.</param>
+/// <param name="Samples">One per timed repetition, after an untimed warm-up: from setting the filter box's text until two frames after the list showed the result.</param>
+public sealed record FilterSample(string Text, int Matches, double Milliseconds, IReadOnlyList<double> Samples);
 
 /// <param name="Steps">How many times the list was moved.</param>
 /// <param name="BlankRows">Rows inside the viewport that had no content on the frame after a move, over all steps.</param>

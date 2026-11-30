@@ -1,5 +1,6 @@
 //! The paths segment of the mesh page (docs/mesh-ui.md, "Paths"): the default routing, the cross-region links and
-//! the custom paths. It only shows; adding and removing a path comes later. What it says is decided in
+//! the custom paths. It shows them and asks for the changes of a custom path (add, edit, remove) through
+//! [`Editing`]; the page does the rest. What it says is decided in
 //! [`crate::mesh`] ([`PathsShown`]); this draws it with the cards, rows and cells of the tables.
 //!
 //! Each of the three is a heading over its content, and the heading is closer to its own content than to the
@@ -13,9 +14,10 @@ use std::rc::Rc;
 use adw::prelude::*;
 
 use crate::mesh::{CustomShown, LinkShown, PathsShown, Tone, Words, CUSTOM_SORTS, LINK_SORTS};
+use crate::mesh_own_page::TOOL;
 use crate::mesh_page::{
-    cell, dot, frame_with, latency_cell, line, paint, quiet, Fact, ARROW, DOT_GAP, ROW_HEIGHT,
-    ROW_MARGIN, ROW_PADDING,
+    cell, dot, fill_menu, frame_with, latency_cell, line, menu_button, paint, quiet, spacer, Fact,
+    MenuItem, ARROW, DOT_GAP, ROW_HEIGHT, ROW_MARGIN, ROW_PADDING,
 };
 
 /// How one of the two tables is sorted: the column (one of [`LINK_SORTS`] or [`CUSTOM_SORTS`]) and whether the
@@ -46,6 +48,20 @@ pub struct Sorting {
     pub press: Rc<dyn Fn(PathTable, &'static str)>,
 }
 
+/// What the custom paths let the user do: add one, edit or remove a row (by the path's id), and show all of them
+/// or fold them to the first few.
+pub struct Editing {
+    /// All the rows are shown, not only the first [`FOLDED`].
+    pub all: bool,
+    pub toggle_all: Rc<dyn Fn()>,
+    pub add: Rc<dyn Fn()>,
+    pub edit: Rc<dyn Fn(&str)>,
+    pub remove: Rc<dyn Fn(&str)>,
+}
+
+/// How many custom paths show before the rest fold under 「显示全部」.
+pub const FOLDED: usize = 5;
+
 /// Between the three sections.
 const SECTION_GAP: i32 = 24;
 /// Between a section's heading and what it is about.
@@ -60,41 +76,66 @@ const LOSS_CHARS: i32 = 7;
 const VIA_CHARS: i32 = 28;
 
 /// The paths as one column of sections.
-pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting) -> gtk::Box {
+pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editing) -> gtk::Box {
     let page = gtk::Box::new(gtk::Orientation::Vertical, SECTION_GAP);
     page.set_widget_name("mesh-paths");
     page.append(&section(
         &words.get("mesh.paths.default"),
         "mesh-paths-default",
         &policy(words, paths),
+        None,
     ));
     page.append(&section(
         &words.get("mesh.paths.links"),
         "mesh-paths-links",
         &links(words, paths, sorting),
+        None,
     ));
+    let add = gtk::Button::with_label(words.get("mesh.path.add").as_str());
+    add.set_widget_name("mesh-paths-add");
+    add.add_css_class("mesh-row-button");
+    add.connect_clicked({
+        let add_path = Rc::clone(&editing.add);
+        move |_| add_path()
+    });
     page.append(&section(
         &words.get("mesh.paths.custom"),
         "mesh-paths-custom",
-        &custom(words, paths, sorting),
+        &custom(words, paths, sorting, editing),
+        Some(&add),
     ));
     page
 }
 
-/// A heading over what it is about.
-fn section(title: &str, name: &str, body: &impl IsA<gtk::Widget>) -> gtk::Box {
+/// A heading over what it is about, with the button of the section (adding to it) at the heading's end.
+pub(crate) fn section(
+    title: &str,
+    name: &str,
+    body: &impl IsA<gtk::Widget>,
+    action: Option<&gtk::Button>,
+) -> gtk::Box {
     let column = gtk::Box::new(gtk::Orientation::Vertical, HEADING_GAP);
     column.set_widget_name(name);
     let heading = gtk::Label::new(Some(title));
     heading.set_xalign(0.0);
+    heading.set_hexpand(true);
+    heading.set_valign(gtk::Align::Center);
     heading.add_css_class("heading");
-    column.append(&heading);
+    match action {
+        Some(action) => {
+            let top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            top.append(&heading);
+            top.append(action);
+            column.append(&top);
+        }
+        None => column.append(&heading),
+    }
     column.append(body);
     column
 }
 
 /// A rounded card of rows with a name for a screen reader.
-fn card(name: &str, label: &str) -> gtk::ListBox {
+pub(crate) fn card(name: &str, label: &str) -> gtk::ListBox {
     let card = gtk::ListBox::new();
     card.set_selection_mode(gtk::SelectionMode::None);
     card.add_css_class("boxed-list");
@@ -337,7 +378,7 @@ fn link_row(link: &LinkShown, separated: bool, groups: [&gtk::SizeGroup; 4]) -> 
     frame
 }
 
-fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting) -> gtk::Widget {
+fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editing) -> gtk::Widget {
     if let Some(none) = &paths.custom_empty {
         return nothing(none, "mesh-paths-custom-empty").upcast();
     }
@@ -369,26 +410,60 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting) -> gtk::Widget {
         Some(&states),
         true,
     ));
+    // Room for the menu at the end of each row, so that the names stand over their columns.
+    names.append(&spacer(TOOL));
     table.append(&names);
 
     let list = card("mesh-paths-custom-card", &words.get("mesh.paths.custom"));
     let (by, descending) = sorting
         .custom
         .map_or((None, false), |(by, down)| (Some(by), down));
-    for (place, path) in paths.sorted_custom(by, descending).into_iter().enumerate() {
-        list.append(&custom_row(path, place > 0, &routes, &states));
+    let sorted = paths.sorted_custom(by, descending);
+    let total = sorted.len();
+    let shown = if editing.all {
+        total
+    } else {
+        total.min(FOLDED)
+    };
+    for (place, path) in sorted.into_iter().take(shown).enumerate() {
+        list.append(&custom_row(
+            words,
+            path,
+            place > 0,
+            &routes,
+            &states,
+            editing,
+        ));
     }
     table.append(&list);
+    if total > FOLDED {
+        let label = if editing.all {
+            words.get("mesh.path.show_less")
+        } else {
+            words.fmt("mesh.path.show_all", &[&total.to_string()])
+        };
+        let toggle = gtk::Button::with_label(&label);
+        toggle.set_widget_name("mesh-paths-custom-all");
+        toggle.add_css_class("flat");
+        toggle.set_halign(gtk::Align::Start);
+        toggle.connect_clicked({
+            let toggle_all = Rc::clone(&editing.toggle_all);
+            move |_| toggle_all()
+        });
+        table.append(&toggle);
+    }
     table.upcast()
 }
 
 /// One custom path: where it goes (a member, or a subnet and who advertises it), the members it goes through,
 /// and whether it holds or has fallen back to the default, with the member that cannot be reached.
 fn custom_row(
+    words: &Words,
     path: &CustomShown,
     separated: bool,
     routes: &gtk::SizeGroup,
     states: &gtk::SizeGroup,
+    editing: &Editing,
 ) -> gtk::ListBoxRow {
     let row = line();
     let target = gtk::Label::new(Some(path.target.as_str()));
@@ -419,6 +494,38 @@ fn custom_row(
     row.append(&via);
     let (pair, word) = status(&path.state, path.state_tone);
     row.append(&pinned(states, &pair, STATE_CHARS, true));
+    // One menu for the row: edit, and under a line, remove.
+    let more = menu_button(
+        &words.get("mesh.menu"),
+        &format!("mesh-custom-{}-menu", path.id),
+    );
+    more.update_property(&[gtk::accessible::Property::Description(path.target.as_str())]);
+    let id = path.id.clone();
+    fill_menu(
+        &more,
+        vec![
+            MenuItem {
+                label: words.get("action.edit"),
+                destructive: false,
+                separated: false,
+                press: {
+                    let edit = Rc::clone(&editing.edit);
+                    let id = id.clone();
+                    Rc::new(move || edit(id.as_str()))
+                },
+            },
+            MenuItem {
+                label: words.get("action.remove"),
+                destructive: true,
+                separated: true,
+                press: {
+                    let remove = Rc::clone(&editing.remove);
+                    Rc::new(move || remove(id.as_str()))
+                },
+            },
+        ],
+    );
+    row.append(&more);
     let also = [&detail, &problem, &via, &word];
     let frame = frame_with(&row, &target, &also, separated, ROW_HEIGHT);
     frame.set_focusable(false);
