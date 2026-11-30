@@ -1761,8 +1761,10 @@ fn shoot(
     window.destroy();
 }
 
+/// The window has a size and is on the screen: a window that is not mapped yet has nothing to draw, which a
+/// picture taken then reports as 「the window drew nothing」.
 fn has_size(window: &adw::ApplicationWindow) -> bool {
-    window.width() > 0 && window.height() > 0
+    window.width() > 0 && window.height() > 0 && window.is_mapped()
 }
 
 /// Draws the window as it is now into a PNG file, with the window's own renderer, and writes the layout of
