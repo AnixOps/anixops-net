@@ -1100,8 +1100,10 @@ struct MeshCopyRow: View {
                     HStack(alignment: .center, spacing: copySpacing) {
                         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                             keyText
-                            valueText
-                                .lineLimit(2)
+                            // Break opportunities after the dots and slashes: a domain name or an address wraps there
+                            // instead of being cut in the middle, and never truncates.
+                            styledValue(breaking: true)
+                                .lineLimit(4)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
@@ -1152,8 +1154,10 @@ struct MeshCopyRow: View {
             .uiGeometry(role: .text, name: "key", style: .body)
     }
 
-    private var valueText: some View {
-        Text(value)
+    private var valueText: some View { styledValue(breaking: false) }
+
+    private func styledValue(breaking: Bool) -> some View {
+        Text(breaking ? Self.breakable(value) : value)
             .meshValueMonospaced()
             .foregroundStyle(brand.text2)
             .lineLimit(1)
@@ -1175,6 +1179,18 @@ struct MeshCopyRow: View {
     private var copyIcon: some View {
         Image(systemName: "doc.on.doc")
             .meshCopyIconSize()
+    }
+
+    /// The value with a zero-width space after each separator, so that a long name wraps at them.
+    private static func breakable(_ value: String) -> String {
+        var out = ""
+        for character in value {
+            out.append(character)
+            if ".-/:".contains(character) {
+                out.append("\u{200B}")
+            }
+        }
+        return out
     }
 
     private var copyButton: some View {

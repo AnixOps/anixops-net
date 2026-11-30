@@ -474,7 +474,7 @@ struct MacMeshMembers: View {
             TableColumn("名称", value: \MacMeshMemberLine.name) { line in
                 nameCell(line)
             }
-            .width(min: 132, ideal: 160)
+            .width(min: 156, ideal: 168)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("角色", value: \MacMeshMemberLine.role) { line in
@@ -485,17 +485,17 @@ struct MacMeshMembers: View {
             TableColumn("虚拟地址", value: \MacMeshMemberLine.addressKey) { line in
                 MacMeshValueCell(value: line.address, applies: !line.isGroup, monospaced: true, truncation: .middle)
             }
-            .width(min: 104, ideal: 104, max: 104)
+            .width(min: 100, ideal: 104, max: 104)
             .customizationID("address")
             TableColumn("连接", value: \MacMeshMemberLine.connection) { line in
                 connectionCell(line)
             }
-            .width(min: 72, ideal: 72, max: 72)
+            .width(min: 60, ideal: 72, max: 72)
             .customizationID("connection")
             TableColumn("延迟 (ms)", value: \MacMeshMemberLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed, blank: line.isGroup && !line.failed)
             }
-            .width(min: 64, ideal: 64, max: 64)
+            .width(min: 60, ideal: 64, max: 64)
             .customizationID("latency")
         } rows: {
             ForEach(lines) { line in
