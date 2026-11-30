@@ -407,9 +407,16 @@ struct DnsSettingsView: View {
     // MARK: macOS lists
     // One row per entry in a bordered list with the system's + and − under it, as in System Settings.
 
-    /// Every list sizes to its rows (28 pt each, at least one) so none scrolls inside the form.
+    /// Row content height; the lists pin their minimum row height to it so rows never grow taller.
+    private static let macRowHeight: CGFloat = 28
+    /// Separator the bordered list draws under each row.
+    private static let macRowSeparator: CGFloat = 1
+    /// Top plus bottom inset of the bordered list's own frame.
+    private static let macListInset: CGFloat = 8
+
+    /// Every list sizes to its rows (at least one, for the empty placeholder) so none scrolls inside the form.
     private func listHeight(_ count: Int) -> CGFloat {
-        CGFloat(max(count, 1)) * 28 + 4
+        CGFloat(max(count, 1)) * (Self.macRowHeight + Self.macRowSeparator) + Self.macListInset
     }
 
     /// The one-line secondary text an empty list shows, as System Settings does.
@@ -458,12 +465,15 @@ struct DnsSettingsView: View {
                             }
                         }
                         .lineLimit(1)
-                        .frame(height: 28)
+                        .frame(height: Self.macRowHeight, alignment: .center)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                         .help(Text(verbatim: serverDetail(server)))
                         .tag(server.name)
                     }
                 }
                 .listStyle(.bordered)
+                .environment(\.defaultMinListRowHeight, Self.macRowHeight)
+                .scrollDisabled(true)
                 .contextMenu(forSelectionType: String.self) { names in
                     if names.count == 1, let name = names.first, let server = dns.servers.first(where: { $0.name == name }) {
                         serverMenu(server)
@@ -522,7 +532,8 @@ struct DnsSettingsView: View {
                             Text(verbatim: rule.server)
                                 .foregroundStyle(.secondary)
                         }
-                        .frame(height: 28)
+                        .frame(height: Self.macRowHeight, alignment: .center)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                         .help(Text(verbatim: rule.summary))
                         .tag(index)
                     }
@@ -534,6 +545,8 @@ struct DnsSettingsView: View {
                     }
                 }
                 .listStyle(.bordered)
+                .environment(\.defaultMinListRowHeight, Self.macRowHeight)
+                .scrollDisabled(true)
                 .contextMenu(forSelectionType: Int.self) { indices in
                     if !indices.isEmpty {
                         Button(role: .destructive) {
@@ -594,11 +607,14 @@ struct DnsSettingsView: View {
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                         }
-                        .frame(height: 28)
+                        .frame(height: Self.macRowHeight, alignment: .center)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                         .tag(name)
                     }
                 }
                 .listStyle(.bordered)
+                .environment(\.defaultMinListRowHeight, Self.macRowHeight)
+                .scrollDisabled(true)
                 .contextMenu(forSelectionType: String.self) { names in
                     if !names.isEmpty {
                         Button(role: .destructive) {
