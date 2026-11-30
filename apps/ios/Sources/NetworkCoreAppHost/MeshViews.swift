@@ -936,7 +936,7 @@ struct MeshNoticeRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: noticeAlignment, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .modifier(MeshNoticeIconFont())
                     .foregroundStyle(brand.warning)
@@ -945,8 +945,8 @@ struct MeshNoticeRow: View {
                 Text(text)
                     .font(.subheadline)
                     .foregroundStyle(brand.text)
-                    .uiGeometry(role: .text, name: "notice", style: .subheadline)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .uiGeometry(role: .text, name: "notice", style: .subheadline)
                     .textSelection(.enabled)
                 if let dismiss {
                     Button(action: dismiss) {
@@ -992,14 +992,6 @@ private struct MeshNoticeIconFont: ViewModifier {
 }
 
 extension MeshNoticeRow {
-    fileprivate var noticeAlignment: VerticalAlignment {
-        #if os(macOS)
-        .center
-        #else
-        .top
-        #endif
-    }
-
     /// A tinted strip on iOS; on the Mac a normal row, the tone shown by the icon alone.
     fileprivate var rowBackground: Color {
         #if os(macOS)

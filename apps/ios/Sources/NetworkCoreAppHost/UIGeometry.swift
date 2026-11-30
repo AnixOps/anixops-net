@@ -195,31 +195,39 @@ extension View {
         self
         #endif
     }
-
-    /// The row background in the brand surface colour. On iOS it reaches one pixel below the row: UIKit's list layout
-    /// ceils each cell's origin to the pixel grid, and float error in sums of 1/3 pt sometimes moves a cell down a whole
-    /// pixel, leaving a 1 px gap where the grouped background shows through (rules-light, G5). The next cell draws over
-    /// the overlap, and the separator belongs to the cell above, so nothing else changes.
-    @ViewBuilder
-    func brandRowBackground(_ colour: Color) -> some View {
-        #if os(iOS)
-        listRowBackground(RowSurface(colour: colour))
-        #else
-        listRowBackground(colour)
-        #endif
-    }
 }
 
 #if os(iOS)
-private struct RowSurface: View {
-    var colour: Color
-    @Environment(\.displayScale) private var scale
+/// Rounds the height of what it wraps up to a whole point, the content centred in it. UIKit's list layout ceils each
+/// cell's origin to the pixel grid; when headers, footers and rows above are a third of a point tall, float error in
+/// the sum sometimes moves a cell a whole pixel down and leaves a 1 px gap where the grouped background shows
+/// (rules-light, G5). With every element a whole number of points, every origin is exact.
+struct WholePointHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(proposal)
+        return CGSize(width: size.width, height: max(0, (size.height - 0.001).rounded(.up)))
+    }
 
-    var body: some View {
-        colour.padding(.bottom, -1 / max(scale, 1))
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        child.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
+                    proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 #endif
+
+extension View {
+    /// See `WholePointHeight`. A no-op off iOS.
+    @ViewBuilder
+    func wholePointHeight() -> some View {
+        #if os(iOS)
+        WholePointHeight { self }
+        #else
+        self
+        #endif
+    }
+}
 
 extension Text {
     /// A text that is the value of a key-value row; `style` is the font the row gives it.
