@@ -48,7 +48,8 @@ G1, G2, G9, G10), read from the source on every platform:
                       `*Defaults.*Colors(` of a control, XAML `SystemAccentColor*`, `ToggleSwitch*` and `AccentButton*`
                       resources outside Theme/BrandTokens.xaml, GTK `accent_*` colours and `.accent` outside
                       brand-light.css / brand-dark.css. The brand accent is set once per platform (ACCENT_THEME below);
-                      on Apple that is the AccentColor colour set of each app target's asset catalog.
+                      on Apple that is the BrandAccent modifier in the app root files (ACCENT_ROOTS, one
+                      `.tint(` each, applied to every scene root) next to the AccentColor colour set.
   U11 text-styles     a point size or font family written in the code: Swift `.system(size:` and `Font.custom(`,
                       Compose `N.sp`, `fontSize =`, `FontFamily(` and `FontFamily.Monospace` and the like, XAML and C# literal `FontSize` and
                       `FontFamily`, GTK CSS `font-size` and `font-family` (G10). Text takes the platform's text styles
@@ -908,9 +909,14 @@ ACCENT_THEME = (
     "apps/linux-native/data/brand-dark.css",
 )
 
+# The Apple app roots: each holds exactly one `.tint(`, in its BrandAccent modifier, applied to every scene's root view.
+ACCENT_ROOTS = (
+    "apps/ios/Sources/NetworkCoreAppHost/NetworkCoreAppMain.swift",
+    "apps/ios/Sources/NetworkCoreMac/NetworkCoreMacApp.swift",
+)
 ACCENT_SWIFT = r("U10", r"(?<!\.regular)\.tint\(|\.accentColor\(",
-                 "accent colour set on a view; the brand accent is the AccentColor of the asset catalog, set once for "
-                 "the app target, and every view takes it (G2)")
+                 "accent colour set on a view; the brand accent is set once, in the BrandAccent modifier of the app "
+                 "root (NetworkCoreAppMain.swift, NetworkCoreMacApp.swift), and every view takes it (G2)")
 ACCENT_KOTLIN = (
     r("U10", r"\bMaterialTheme\(|\b(?:light|dark)ColorScheme\(|\bdynamic(?:Light|Dark)ColorScheme\(|\bcolorScheme\.copy\(",
       "accent colour set outside the app theme; AnixTheme in ui/theme/Theme.kt is the one place that builds the colour scheme (G2)"),
@@ -930,7 +936,9 @@ ACCENT_CSHARP = r("U10", r"\bResources\[\s*\"(?:SystemAccentColor|AccentFill|Acc
 
 def check_accent(path: str, text: str) -> list[str]:
     """U10 for an accent colour set below the app theme, on every platform. The theme definitions in ACCENT_THEME
-    are the one place each platform sets it and are not read."""
+    are the one place each platform sets it and are not read. The Apple app roots in ACCENT_ROOTS may hold one
+    `.tint(` / `.accentColor(` each (the BrandAccent modifier every scene root uses); a second one there, or any in
+    another file, is flagged."""
     if path in ACCENT_THEME:
         return []
     suffix = Path(path).suffix
@@ -962,6 +970,8 @@ def check_accent(path: str, text: str) -> list[str]:
                 if rule.pattern.search(code):
                     found.append((number, f"{rule.rule} system-controls {rule.message}"))
                     break
+    if path in ACCENT_ROOTS:
+        found = sorted(found)[1:]
     return [f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}" for number, message in sorted(found)]
 
 
@@ -1402,6 +1412,11 @@ def self_test() -> int:
         ("Page.xaml.cs", 'Application.Current.Resources["AccentButtonBackground"] = b;', "U10"),
         ("Page.xaml.cs", 'ConfirmButton.Style = (Style)Application.Current.Resources["AccentButtonStyle"];', None),
         # GTK: libadwaita's accent colours are defined in the two theme stylesheets.
+        (ACCENT_ROOTS[0], "content.tint(brand.primary)", None),
+        (ACCENT_ROOTS[1], "content.tint(brand.primary)", None),
+        (ACCENT_ROOTS[0], "content.tint(a)\ncontent.tint(b)", "U10"),
+        (ACCENT_ROOTS[1], "content.tint(a)\nview.accentColor(b)", "U10"),
+        ("apps/ios/Sources/NetworkCoreAppHost/Other.swift", "content.tint(brand.primary)", "U10"),
         ("a.css", "@define-color accent_color #ff0000;", "U10"),
         ("a.css", "@define-color accent_bg_color @brand_primary_fill;", "U10"),
         ("a.css", "window { accent-color: red; }", "U10"),

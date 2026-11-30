@@ -19,6 +19,7 @@ struct NetworkCoreAppMain: App {
     var body: some Scene {
         WindowGroup {
             RootView(tunnel: tunnel)
+                .modifier(BrandAccent())
                 .preferredColorScheme(appearance.colorScheme)
                 .task {
                     #if DEBUG
@@ -61,6 +62,17 @@ struct NetworkCoreAppMain: App {
             await tunnel.refreshInBackground()
             await LiveActivityController.sync(tunnel: tunnel)
         }
+    }
+}
+
+/// The brand accent, set once for the whole scene (tab bar, links, list icons, controls). The AccentColor asset is
+/// the build-time accent but SwiftUI views do not read it, so the scene root applies it here; no other view tints
+/// (`ui_lint.py` U10). It is read from the scheme the scene resolved, so it sits inside `.preferredColorScheme`.
+private struct BrandAccent: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content.tint(scheme == .dark ? BrandPalette.dark.primary : BrandPalette.light.primary)
     }
 }
 
