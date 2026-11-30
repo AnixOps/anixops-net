@@ -171,6 +171,19 @@ shoot() {
         pkill -x "${name}" || true
         exit 1
     fi
+    # The window and the app are drawn in the requested appearance (the app sets it for the whole application,
+    # but a window that has not taken it yet draws its title bar and sidebar material in the other one), and the main
+    # window has the one size of every picture.
+    if ! grep -q "\"appearance\":\"${appearance}\"" "${ready}" || ! grep -q "\"appAppearance\":\"${appearance}\"" "${ready}"; then
+        echo "::error::the window of ${section} (${appearance}) is not drawn in the ${appearance} appearance (ready state: $(cat "${ready}")); not taking a picture of a window in a random state" >&2
+        pkill -x "${name}" || true
+        exit 1
+    fi
+    if ! grep -q '"sizeOK":true' "${ready}"; then
+        echo "::error::the window of ${section} (${appearance}) does not have the size of the pictures (ready state: $(cat "${ready}")); not taking a picture of a window of a random size" >&2
+        pkill -x "${name}" || true
+        exit 1
+    fi
     local rect=""
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"

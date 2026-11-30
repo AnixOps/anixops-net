@@ -13,6 +13,9 @@ struct NetworkCoreMacApp: App {
     @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
 
     init() {
+        // The app's own appearance choice goes to AppKit before any window exists, so the title bar, the sidebar
+        // and the toolbar do their first material pass in it (not in the system's and then again in the app's).
+        MacAppAppearance.apply(MacAppAppearance.stored)
         EngineCapabilities.install()
         ClientHealthMonitor.shared.start()
         AppNotifications.install()
@@ -24,6 +27,9 @@ struct NetworkCoreMacApp: App {
             MacRootView(tunnel: tunnel, state: state)
                 .environment(updater)
                 .preferredColorScheme(appearance.colorScheme)
+                .onChange(of: appearance) { _, new in
+                    MacAppAppearance.apply(new)
+                }
                 // SwiftUI's Toggle is a checkbox on macOS; every instant-effect setting in the window is a switch.
                 .toggleStyle(.switch)
                 // CI screenshots of the Settings window's tabs open it at launch (`-AnixOpsSettingsTab`).
@@ -86,6 +92,9 @@ struct NetworkCoreMacApp: App {
             MacSettingsView(tunnel: tunnel, state: state)
                 .environment(updater)
                 .preferredColorScheme(appearance.colorScheme)
+                .onChange(of: appearance) { _, new in
+                    MacAppAppearance.apply(new)
+                }
                 .toggleStyle(.switch)
         }
         // The window takes the size of the selected tab: fixed width, the height of its content.
@@ -716,5 +725,34 @@ private struct MenuBarContent: View {
     private func showWindow() {
         openWindow(id: MacAppState.mainWindowID)
         NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+/// The appearance picked in Settings, applied to the whole app at the AppKit level. `.preferredColorScheme` only
+/// reaches the window once SwiftUI has built it, so AppKit's materials (title bar, sidebar, toolbar) could draw
+/// their first pass in the system appearance and then again in the app's. `NSApplication.appearance` is inherited
+/// by every window, including ones opened later; `nil` follows the system.
+@MainActor
+enum MacAppAppearance {
+    /// The stored choice, read from the defaults directly (the `-appearance dark` launch argument of the screenshots
+    /// is in the same domain); `@AppStorage` is not read outside a scene's body.
+    static var stored: Appearance {
+        Appearance(rawValue: UserDefaults.standard.string(forKey: Appearance.storageKey) ?? "") ?? .system
+    }
+
+    static func apply(_ appearance: Appearance) {
+        let target: NSAppearance?
+        switch appearance.normalized {
+        case .system:
+            target = nil
+        case .light:
+            target = NSAppearance(named: .aqua)
+        case .dark, .oled:
+            target = NSAppearance(named: .darkAqua)
+        }
+        // Not assigned again when unchanged: setting it makes every window redraw.
+        if NSApplication.shared.appearance?.name != target?.name {
+            NSApplication.shared.appearance = target
+        }
     }
 }
