@@ -203,6 +203,9 @@ public sealed class MeshTests
         app.Select("Mesh.View.Own");
         app.WaitForName("Mesh.Own.Region.Status", strings["mesh.notice.region_rejected"]);
         app.WaitForName("Mesh.Own.Region.Reason", strings.Format("mesh.region.reason", strings["mesh.demo.reject_reason"]));
+        // A refused request can only be made again.
+        Assert.Equal(strings["mesh.region.request"], app.Find("Mesh.Own.Region.Request").Current.Name);
+        Assert.DoesNotContain(app.Elements(), element => element.Current.AutomationId == "Mesh.Own.Region.Withdraw");
         app.Screenshot($"mesh-own-rejected-{theme}-{language}");
     }
 
@@ -219,6 +222,7 @@ public sealed class MeshTests
         app.Select("Mesh.View.Own");
         app.WaitForName("Mesh.Own.Region.Status", strings.Format("mesh.region.pending_request", MeshText.Region(strings, "ap")));
         Assert.DoesNotContain(app.Elements(), element => element.Current.AutomationId == "Mesh.Own.Region.Request");
+        Assert.Equal(strings["mesh.region.withdraw"], app.Find("Mesh.Own.Region.Withdraw").Current.Name);
         app.Screenshot($"mesh-own-pending-{theme}-{language}");
     }
 

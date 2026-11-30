@@ -44,6 +44,11 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
 
 G2 and G10 are static checks in ui_lint.py.
 
+A text whose label has no letter or digit (a dash for a missing value, a separator dot) is a placeholder: its ink has
+no cap height. It is part of the text block like any text, but is measured as a capital letter on its baseline (from
+the baseline up by `CAP_HEIGHT` times its `fontPx`), not by its ink. A placeholder without `fontPx` and `baselinePx`
+is measured by its ink like other text.
+
 The text block of a row (G6, G7, G9): from the top of the first line's glyphs to the baseline of the last line.
 Top: the first pixel row inside the text frames whose coverage reaches half of the darkest pixel's (a cap, an
 ascender, an ideograph); coverage is the difference from the background of the row. Bottom: the baselinePx of the last line when every text of the row has
@@ -113,6 +118,7 @@ ROLES = {
     "separator", "other",
 }
 TOLERANCE_PT = 1.0
+CAP_HEIGHT = 0.7  # cap height of a font as a share of its size, for texts that have no capital to measure
 EPS = 1e-6
 # A pixel is ink when one of its channels differs from the background by this much (of 255); a line that
 # separates rows is much fainter than text, so it has its own threshold.
@@ -425,17 +431,34 @@ class Checker:
     def row_texts(self, row: Node) -> list[Node]:
         return self.tree.in_row(row, "text", outside_buttons=True)
 
+    @staticmethod
+    def placeholder(text: Node) -> bool:
+        """A text with no letter or digit in it (a dash for a value that is not there, a separator dot) whose font size
+        and baseline the platform wrote: its glyphs have no cap height, so its ink says nothing about where its line
+        sits."""
+        return (bool(text.label) and not any(c.isalnum() for c in text.label)
+                and text.font_px is not None and text.baseline_px is not None)
+
     def row_ink(self, row: Node) -> tuple[int, int, int, int] | None:
-        """The ink of the row's text; the frames of the row's texts are the only place it is looked for."""
+        """The ink of the row's text; the frames of the row's texts are the only place it is looked for. A placeholder
+        is measured as a capital letter on its baseline: from the baseline up by the cap height of its font size."""
         if row.id not in self._ink:
-            texts = self.row_texts(row)
-            clipped = [
-                Node(t.id, t.parent, t.role, t.name, t.label,
-                     (max(t.x0, row.x0), max(t.y0, row.y0), min(t.x1, row.x1) - max(t.x0, row.x0),
-                      min(t.y1, row.y1) - max(t.y0, row.y0)))
-                for t in texts
-            ]
-            self._ink[row.id] = ink_extent(self.page, clipped, row) if clipped else None
+            clipped = []
+            marks = []
+            for t in self.row_texts(row):
+                if self.placeholder(t):
+                    marks.append((t.baseline_px - CAP_HEIGHT * t.font_px, t.baseline_px))
+                    continue
+                clipped.append(Node(t.id, t.parent, t.role, t.name, t.label,
+                                    (max(t.x0, row.x0), max(t.y0, row.y0), min(t.x1, row.x1) - max(t.x0, row.x0),
+                                     min(t.y1, row.y1) - max(t.y0, row.y0))))
+            found = ink_extent(self.page, clipped, row) if clipped else None
+            if marks:
+                top = min(m[0] for m in marks)
+                bottom = max(m[1] for m in marks)
+                # The extent is (left, top, right, bottom); only the vertical part is used for the block.
+                found = (0, top, 0, bottom) if found is None else (found[0], min(found[1], top), found[2], max(found[3], bottom))
+            self._ink[row.id] = found
         return self._ink[row.id]
 
     def block(self, row: Node) -> tuple[float, float] | None:
@@ -865,17 +888,35 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         top = y + (h - text_h) // 2 + ink_dy[index]
         right_font = options.get("font_right", 28.0)
         right_base = options.get("base_right", 0)
+        dashes = options.get("dashes") and index == 0
         for side, (x, w, font, base) in {
             "key": (ink_x, 180, 28.0, 0), "value": (540, 180, right_font, right_base),
         }.items():
             at = top + (options.get("value_dy", 0) if side == "value" else 0)
-            draw.rectangle((x, at, x + w - 1, at + text_h - 1), fill=ink)
-            nodes.append({"id": f"{rid}{side}", "parent": rid, "role": "text", "name": side, "label": side,
-                          "frame": [x, at, w, text_h], "fontPx": font, "baselinePx": at + text_h + base})
+            if options.get("title_dash") and index == 0:
+                continue
+            if dashes:
+                # A dash: a bar that stands well above the baseline and is a few pixels high.
+                draw.rectangle((x, at + 10, x + 27, at + 13), fill=ink)
+            else:
+                draw.rectangle((x, at, x + w - 1, at + text_h - 1), fill=ink)
+            nodes.append({"id": f"{rid}{side}", "parent": rid, "role": "text", "name": side,
+                          "label": "\u2014" if dashes else side,
+                          "frame": [x, at, w, text_h], "fontPx": font,
+                          "baselinePx": at + text_h + base - (4 if dashes else 0)})
             if "first_baseline_right" in options:
                 nodes[-1]["firstBaselinePx"] = at + text_h + (options["first_baseline_right"] if side == "value" else 0)
             if side == "key" and "lines" in options:
                 nodes[-1]["lines"] = options["lines"][index]
+        if index == 0 and options.get("title_dash"):
+            # A title with a dash under it (a missing value on the second line): the block runs from the title's cap to the
+            # dash's baseline, and is centred in the row.
+            draw.rectangle((80, y + 16, 80 + 179, y + 35), fill=ink)
+            draw.rectangle((80, y + 60, 80 + 27, y + 63), fill=ink)
+            nodes.append({"id": f"{rid}title", "parent": rid, "role": "text", "name": "title", "label": "title",
+                          "frame": [80, y + 16, 180, 20], "fontPx": 28.0, "baselinePx": y + 36, "lines": 1})
+            nodes.append({"id": f"{rid}dash", "parent": rid, "role": "text", "name": "dash", "label": "\u2014",
+                          "frame": [80, y + 46, 180, 28], "fontPx": 28.0, "baselinePx": y + 72, "lines": 1})
         if index == 0 and "icon_dy" in options:
             cy = top + text_h / 2 + options["icon_dy"]
             draw.rectangle((300, cy - 20, 339, cy + 19), fill=(0, 100, 220))
@@ -970,6 +1011,12 @@ def self_test() -> int:
     # G9
     expect("G9 icon centred", rules(icon_dy=0), set())
     expect("G9 icon low", rules(icon_dy=10), {"G9"})
+    # A placeholder (a dash) is measured as a capital on its baseline, not by its ink
+    expect("a dash-only row, centred", rules(dashes=True), set())
+    expect("a dash-only row, icon centred", rules(dashes=True, icon_dy=0), set())
+    expect("a dash-only row, low", rules(dashes=True, ink_dy=[12, 0, 0]), {"G6"})
+    expect("a dash-only row, icon low", rules(dashes=True, icon_dy=10), {"G9"})
+    expect("a two-line title with a dash under it", rules(title_dash=True), set())
     # G11
     expect("G11 one badge", rules(badges=1), set())
     expect("G11 two badges", rules(badges=2), {"G11"})

@@ -188,8 +188,9 @@ public sealed class MeshTests
 
         var own = local.Rows[0];
         Assert.Equal(["Endpoint", "This device"], own.Tags.Select(tag => tag.Text));
+        // This device is named by its tag alone: the connection and the latency do not apply to it.
         Assert.Equal("This device", own.Connection);
-        Assert.Equal("This device", own.Latency);
+        Assert.Equal(MeshShown.Unknown, own.Latency);
         Assert.True(own.Self);
         Assert.Equal(MeshShown.Unknown, own.Transport);
 
@@ -245,6 +246,8 @@ public sealed class MeshTests
         Assert.Equal("中断", groups[2].Summary!.State);
         Assert.Equal("直连", groups[0].Rows[1].Connection);
         Assert.Equal("边界", groups[0].Rows[1].Tags[0].Text);
+        // This device is named by its tag; its connection is not shown.
+        Assert.Contains("本机", groups[0].Rows[0].Tags.Select(tag => tag.Text));
         Assert.Equal("本机", groups[0].Rows[0].Connection);
     }
 
@@ -418,7 +421,7 @@ public sealed class MeshTests
         Assert.Equal(8, shown.Children.Count);
         Assert.Equal("3 more", shown.Remaining);
         Assert.Equal("8 subnets", shown.Contains);
-        Assert.Equal("Relayed, 2 hops", shown.Connection);
+        Assert.Equal("Relayed (hops: 2)", shown.Connection);
         Assert.Equal("130", shown.Latency);
         Assert.Equal(MeshTone.Warning, shown.LatencyTone);
         Assert.Equal(["Gateway", "Address unmanaged"], shown.Tags.Select(tag => tag.Text));
@@ -522,8 +525,8 @@ public sealed class MeshTests
     public void TheDemoSaysItIsMadeUp()
     {
         var shown = MeshShown.Show(English, MeshLink.Connected, demo: true, Regions(), false, new MeshQuery(), null);
-        Assert.Equal("Demo data: these members are not a real network.", shown.Demo);
-        Assert.Equal("演示数据：这些成员不是真实网络。", MeshShown.Show(Chinese, MeshLink.Connected, true, Regions(), false, new MeshQuery(), null).Demo);
+        Assert.Equal("Demo data, not a real network.", shown.Demo);
+        Assert.Equal("演示数据，不是真实网络。", MeshShown.Show(Chinese, MeshLink.Connected, true, Regions(), false, new MeshQuery(), null).Demo);
         Assert.Null(Network(English, Regions()).Demo);
         // Without the service the demo says that too, not a made-up answer.
         Assert.Equal(English["core.unavailable"], MeshShown.Show(English, MeshLink.Unavailable, true, null, false, new MeshQuery(), null).Message);
@@ -865,7 +868,7 @@ public sealed class MeshTests
         // The mark of the shared layer is a line of its own.
         Assert.Equal("Address unmanaged", Fact(detail, "mark").Label);
 
-        Assert.Equal("Cross-region, 2 hops", Fact(detail, "connection").Value);
+        Assert.Equal("Cross-region (hops: 2)", Fact(detail, "connection").Value);
         Assert.Equal("Fallen back", Fact(detail, "path_state").Value);
         Assert.Equal("140", Fact(detail, "latency").Value);
         Assert.Equal(MeshTone.Warning, Fact(detail, "latency").Dot);

@@ -37,7 +37,8 @@ internal sealed class MeshSettingsDialog : ContentDialog
         policy = settings.Policy == "hops" ? "hops" : "latency";
         MeshDialogs.Prepare(this, strings, strings["mesh.action.network_settings"], "Mesh.Settings.Dialog");
         CloseButtonText = strings["action.close"];
-        DefaultButton = ContentDialogButton.Close;
+        // Closing is not the main action of this dialog: its one button keeps the default look (actions A1, E1).
+        DefaultButton = ContentDialogButton.None;
         var column = MeshDialogs.Column(440);
         if (settings.DnsEnabled is not null)
         {
@@ -71,7 +72,7 @@ internal sealed class MeshSettingsDialog : ContentDialog
             Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"],
             TextWrapping = TextWrapping.Wrap,
         });
-        toggle = new ToggleSwitch { IsOn = enabled, OnContent = strings["mesh.switch.on"], OffContent = strings["mesh.switch.off"], MinWidth = 0 };
+        toggle = new ToggleSwitch { IsOn = enabled, OnContent = string.Empty, OffContent = string.Empty, MinWidth = 0 };
         AutomationProperties.SetAutomationId(toggle, "Mesh.Settings.Dns");
         AutomationProperties.SetName(toggle, strings["mesh.settings.dns_enabled"]);
         toggle.Toggled += OnDnsToggled;
