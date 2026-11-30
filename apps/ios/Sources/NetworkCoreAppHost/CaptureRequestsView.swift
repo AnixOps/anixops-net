@@ -589,6 +589,10 @@ struct RequestListCommands {
     let togglePause: () -> Void
     /// nil where the list has no detail pane beside it (a narrow window, a phone).
     let toggleDetails: (() -> Void)?
+    /// The request page of the Mac app only: its sources column and its table columns.
+    var showsSources = false
+    var toggleSources: (() -> Void)?
+    var resetColumns: (() -> Void)?
 }
 
 private struct RequestListCommandsKey: FocusedValueKey {

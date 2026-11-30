@@ -26,6 +26,8 @@ use crate::connections;
 use crate::groups::{self, Choice, Group};
 use crate::launch::{Appearance, Launch};
 use crate::layout_dump::{self, Meta};
+use crate::mesh::{self, Answers as MeshAnswers, Link as MeshLink, Query as MeshQuery};
+use crate::mesh_page::{Asked as MeshAsked, MeshPage};
 use crate::node::{self, Details, Draft};
 use crate::node_dialog::Wish;
 use crate::overview::{self, Overview, Pending, Press};
@@ -38,6 +40,8 @@ use crate::{Language, APP_ID};
 
 const BRAND_LIGHT: &str = include_str!("../data/brand-light.css");
 const BRAND_DARK: &str = include_str!("../data/brand-dark.css");
+/// The style classes of the mesh page, in the brand's colour names.
+const MESH_STYLE: &str = include_str!("../data/mesh.css");
 
 /// The usual size of the window, in logical pixels.
 const DEFAULT_SIZE: (i32, i32) = (1080, 720);
@@ -161,6 +165,33 @@ struct Shell {
     /// Counts the changes of the link to the daemon, so that the answer to something asked of a daemon
     /// that has gone since is not taken for the present one's.
     era: u32,
+    /// The mesh page's state.
+    mesh: MeshState,
+    /// Set while a screenshot of the mesh page still waits for what it is to show (the page's answers).
+    waiting: Arc<AtomicBool>,
+}
+
+/// What the window knows about the mesh and what the user asked of it.
+struct MeshState {
+    /// The made-up network of `--demo-mesh`, which replaces the daemon's answer to `mesh_status`.
+    demo: bool,
+    variant: Option<&'static str>,
+    /// The daemon last said it has a mesh. With the demo this decides whether the sidebar shows the entry.
+    available: bool,
+    /// The daemon said it has no mesh.
+    unavailable: bool,
+    /// A notice stands (`view.mesh_entry`): the sidebar's row has the dot.
+    attention: bool,
+    /// The last round of answers; `None` until the daemon has given one.
+    answers: Option<MeshAnswers>,
+    /// What the list is narrowed by.
+    query: MeshQuery,
+    /// The error code of the last refused press of the join switch.
+    refusal: Option<String>,
+    /// The daemon is joining or leaving the network the user chose.
+    joining: bool,
+    /// A question about the mesh is out; the next one waits for its answer.
+    asking: Arc<AtomicBool>,
 }
 
 #[derive(Debug)]
@@ -209,6 +240,25 @@ enum Show {
     /// The daemon closed the connection with this id (all of them for `None`), or could not; the number as
     /// in `Done`.
     Closed(u32, Option<u64>),
+    /// The daemon's answers about the mesh to a question asked in this era with this query.
+    Mesh(u32, MeshQuery, MeshReply),
+    /// The user asked for something on the mesh page.
+    MeshAsk(MeshAsked),
+    /// The daemon finished joining or leaving, or could not; with the code of why it would not.
+    MeshJoined(u32, Option<String>),
+}
+
+/// What came of asking the daemon about the mesh.
+#[derive(Debug)]
+enum MeshReply {
+    /// The daemon has no mesh (it refused the question).
+    Unavailable,
+    /// The question did not get through; it is asked again at the next tick.
+    Failed,
+    /// Only the status and the entry's attention were asked for (the mesh page is not shown).
+    Status(Box<mesh::Status>, bool),
+    /// The whole round.
+    Round(Box<MeshAnswers>),
 }
 
 struct ShellWidgets {
@@ -219,6 +269,9 @@ struct ShellWidgets {
     stack: gtk::Stack,
     overview: OverviewPage,
     proxies: ProxiesPage,
+    mesh: MeshPage,
+    /// The dot of the mesh row in the sidebar, shown while a notice stands.
+    mesh_dot: gtk::Image,
     /// The value of [`Shell::imports`] at which the link's box was last emptied.
     emptied: u32,
     status: adw::StatusPage,
@@ -228,6 +281,7 @@ struct ShellWidgets {
 /// The names of the two things the page area shows.
 const OVERVIEW_PAGE: &str = "overview";
 const PROXIES_PAGE: &str = "proxies";
+const MESH_PAGE: &str = "mesh";
 const PLACEHOLDER_PAGE: &str = "placeholder";
 
 impl Shell {
@@ -574,6 +628,81 @@ impl Shell {
         });
     }
 
+    /// How the mesh page can reach the core.
+    fn mesh_link(&self) -> MeshLink {
+        match self.core {
+            LinkState::Connecting => MeshLink::Connecting,
+            LinkState::Connected { .. } => MeshLink::Connected,
+            LinkState::Unavailable { .. } => MeshLink::Unavailable,
+        }
+    }
+
+    /// The mesh page for what is known now.
+    fn mesh_shown(&self) -> mesh::Shown {
+        mesh::shown(
+            self.language,
+            self.mesh_link(),
+            self.mesh.demo,
+            self.mesh.answers.as_ref(),
+            self.mesh.unavailable,
+            &self.mesh.query,
+            self.mesh.refusal.as_deref(),
+        )
+    }
+
+    /// Asks the daemon about the mesh on another thread, unless an earlier question is still out. The status
+    /// is asked for at every tick (it decides whether the sidebar shows the entry); the rest of the round only
+    /// while the mesh page is the one shown.
+    fn refresh_mesh(&self, sender: &ComponentSender<Self>) {
+        if !self.core_answers() || self.mesh.asking.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let whole = sections::ALL[self.current].id == sections::MESH;
+        let link = Arc::clone(&self.link);
+        let asking = Arc::clone(&self.mesh.asking);
+        let input = sender.input_sender().clone();
+        let query = self.mesh.query.clone();
+        let (demo, variant, language, era) =
+            (self.mesh.demo, self.mesh.variant, self.language, self.era);
+        thread::spawn(move || {
+            let reply = ask_mesh(&link, demo, variant, language, &query, whole);
+            asking.store(false, Ordering::SeqCst);
+            let _ = input.send(Show::Mesh(era, query, reply));
+        });
+    }
+
+    /// Joins or leaves the network the page shows, on another thread. Nothing is sent in demo mode.
+    fn join_mesh(&mut self, wanted: bool, sender: &ComponentSender<Self>) {
+        let network = self
+            .mesh
+            .answers
+            .as_ref()
+            .and_then(|answers| answers.status.network.as_ref())
+            .map(|network| network.id.clone());
+        let Some(network) = network else {
+            return;
+        };
+        if self.mesh.demo || !self.core_answers() || self.mesh.joining {
+            return;
+        }
+        self.mesh.joining = true;
+        self.mesh.refusal = None;
+        let link = Arc::clone(&self.link);
+        let input = sender.input_sender().clone();
+        let era = self.era;
+        thread::spawn(move || {
+            let code = match link.ask(
+                mesh::Status::JOIN_COMMAND,
+                mesh::Status::join_args(&network, wanted),
+                PRESS_PATIENCE,
+            ) {
+                Ok(answer) => mesh::Status::refusal_code(&answer),
+                Err(_) => Some("other".to_owned()),
+            };
+            let _ = input.send(Show::MeshJoined(era, code));
+        });
+    }
+
     /// The line at the foot of the sidebar. Why the daemon does not answer is for the log, not for here.
     fn core_text(&self) -> String {
         match &self.core {
@@ -584,6 +713,66 @@ impl Shell {
             LinkState::Unavailable { .. } => self.text("core.unavailable").to_owned(),
         }
     }
+}
+
+/// Whether an error of the link is the core refusing the question (a core built without a mesh), and not the link
+/// failing or the answer being slow.
+fn refused(problem: &str) -> bool {
+    !["did not answer in time", "closed", "not connected"]
+        .iter()
+        .any(|transient| problem.contains(transient))
+}
+
+/// Asks the daemon about the mesh: its status (the demo snapshot replaces the answer to that one question, the
+/// shared `view.mesh_*` questions are always the daemon's) and, for `whole`, what the page shows made of it.
+fn ask_mesh(
+    link: &CoreLink,
+    demo: bool,
+    variant: Option<&'static str>,
+    language: Language,
+    query: &MeshQuery,
+    whole: bool,
+) -> MeshReply {
+    let snapshot = if demo {
+        mesh::demo::status(language, variant)
+    } else {
+        match link.ask(mesh::Status::COMMAND, mesh::Status::args(), ASK_PATIENCE) {
+            Ok(answer) => answer,
+            // A core built without a mesh refuses the command; a slow or lost answer is asked for again.
+            Err(problem) if refused(&problem) => return MeshReply::Unavailable,
+            Err(_) => return MeshReply::Failed,
+        }
+    };
+    let status = mesh::Status::read(&snapshot);
+    if !status.available {
+        return MeshReply::Unavailable;
+    }
+    if !whole {
+        // The sidebar's dot follows the notices also while the page is not shown.
+        let Ok(entry) = link.ask(
+            mesh::Entry::COMMAND,
+            mesh::Entry::args(&status.raw),
+            ASK_PATIENCE,
+        ) else {
+            return MeshReply::Failed;
+        };
+        let attention = mesh::Entry::read(&entry).attention;
+        return MeshReply::Status(Box::new(status), attention);
+    }
+    let ask = |command: &str, args: serde_json::Value| link.ask(command, args, ASK_PATIENCE);
+    let (Ok(entry), Ok(members), Ok(notices)) = (
+        ask(mesh::Entry::COMMAND, mesh::Entry::args(&status.raw)),
+        ask(mesh::Members::COMMAND, query.args(&status.raw)),
+        ask(mesh::Notice::COMMAND, mesh::Entry::args(&status.raw)),
+    ) else {
+        return MeshReply::Failed;
+    };
+    MeshReply::Round(Box::new(MeshAnswers {
+        entry: mesh::Entry::read(&entry),
+        members: mesh::Members::read(&members),
+        notices: mesh::Notice::read(&notices),
+        status,
+    }))
 }
 
 /// Starts looking for the daemon. The window answers what the daemon asks of this user's session (the
@@ -607,7 +796,8 @@ fn link(socket: Option<String>, sender: &ComponentSender<Shell>) -> CoreLink {
 }
 
 /// One row of the sidebar: the section's icon and name.
-fn row(section: &Section, name: &str) -> gtk::ListBoxRow {
+/// The mesh row also returns its dot of attention, hidden until a notice stands.
+fn row(section: &Section, name: &str) -> (gtk::ListBoxRow, Option<gtk::Image>) {
     let icon = gtk::Image::from_icon_name(section.icon);
     // The name beside it says what the row is; the icon adds nothing for a screen reader.
     icon.set_accessible_role(gtk::AccessibleRole::Presentation);
@@ -617,12 +807,27 @@ fn row(section: &Section, name: &str) -> gtk::ListBoxRow {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     line.append(&icon);
     // The name's glyphs are centred in the row, as the icon is.
-    line.append(&crate::optical::OpticalBox::new(&label, &label));
+    let centred = crate::optical::OpticalBox::new(&label, &label);
+    centred.set_hexpand(true);
+    line.append(&centred);
+    // The dot says that there is something to read on the page; the row's description says it in words, so that
+    // it is not left to the colour.
+    let dot = (section.id == sections::MESH).then(|| {
+        let dot = gtk::Image::from_icon_name("media-record-symbolic");
+        dot.set_pixel_size(8);
+        dot.set_valign(gtk::Align::Center);
+        dot.add_css_class("warning");
+        dot.set_accessible_role(gtk::AccessibleRole::Presentation);
+        dot.set_widget_name("nav-mesh-attention");
+        dot.set_visible(false);
+        line.append(&dot);
+        dot
+    });
     let row = gtk::ListBoxRow::new();
     row.set_child(Some(&line));
     row.set_widget_name(&format!("nav-{}", section.id));
     row.update_property(&[gtk::accessible::Property::Label(name)]);
-    row
+    (row, dot)
 }
 
 /// The list a section's row is in, and the row's place in that list.
@@ -702,6 +907,22 @@ impl SimpleComponent for Shell {
             closing_all: false,
             imports: 0,
             era: 0,
+            mesh: MeshState {
+                demo: launch.demo_mesh,
+                variant: launch.mesh_variant,
+                available: false,
+                unavailable: false,
+                attention: false,
+                answers: None,
+                query: MeshQuery::default(),
+                refusal: None,
+                joining: false,
+                asking: Arc::new(AtomicBool::new(false)),
+            },
+            // A screenshot of the demo mesh page is taken once the page has what it shows.
+            waiting: Arc::new(AtomicBool::new(
+                launch.screenshot.is_some() && launch.demo_mesh && launch.page == sections::MESH,
+            )),
         };
 
         let style = adw::StyleManager::default();
@@ -725,10 +946,14 @@ impl SimpleComponent for Shell {
             list.add_css_class("navigation-sidebar");
             list.update_property(&[gtk::accessible::Property::Label(model.text("nav.label"))]);
         }
+        let mut mesh_dot = None;
         for section in sections::shown() {
             let list = if section.footer { &footer } else { &pages };
-            list.append(&row(section, model.text(section.title)));
+            let (row, dot) = row(section, model.text(section.title));
+            mesh_dot = mesh_dot.or(dot);
+            list.append(&row);
         }
+        let mesh_dot = mesh_dot.unwrap_or_default();
         let scroller = gtk::ScrolledWindow::new();
         scroller.set_hscrollbar_policy(gtk::PolicyType::Never);
         scroller.set_child(Some(&pages));
@@ -771,11 +996,20 @@ impl SimpleComponent for Shell {
             let sender = sender.clone();
             move |asked| sender.input(Show::Ask(asked))
         });
+        let mesh = MeshPage::new(model.language, {
+            let sender = sender.clone();
+            move |asked| sender.input(Show::MeshAsk(asked))
+        });
+        // The search field has the focus when the page opens (K6); a screenshot is drawn as it is.
+        if launch.screenshot.is_none() {
+            mesh.focus_on_open();
+        }
         let status = adw::StatusPage::new();
         status.set_widget_name("page");
         let stack = gtk::Stack::new();
         stack.add_named(overview.widget(), Some(OVERVIEW_PAGE));
         stack.add_named(proxies.widget(), Some(PROXIES_PAGE));
+        stack.add_named(mesh.widget(), Some(MESH_PAGE));
         stack.add_named(&status, Some(PLACEHOLDER_PAGE));
         let content_view = adw::ToolbarView::new();
         content_view.add_top_bar(&adw::HeaderBar::new());
@@ -821,6 +1055,8 @@ impl SimpleComponent for Shell {
             stack,
             overview,
             proxies,
+            mesh,
+            mesh_dot,
             emptied: 0,
             status,
             core,
@@ -865,8 +1101,9 @@ impl SimpleComponent for Shell {
                 language: model.language.id(),
                 form: launch.node,
             };
+            let waiting = Arc::clone(&model.waiting);
             glib::timeout_add_local_once(SETTLE, move || {
-                shoot(window, file, meta, Instant::now() + SIZE_PATIENCE);
+                shoot(window, file, meta, Instant::now() + SIZE_PATIENCE, waiting);
             });
         }
 
@@ -878,6 +1115,7 @@ impl SimpleComponent for Shell {
             Show::Page(index) => {
                 self.current = index;
                 self.list(&sender);
+                self.refresh_mesh(&sender);
             }
             Show::Core(state) => {
                 self.core = state;
@@ -903,14 +1141,78 @@ impl SimpleComponent for Shell {
                 self.closing.clear();
                 self.closing_all = false;
                 self.era = self.era.wrapping_add(1);
+                // The mesh of the daemon that was is not the mesh of the one that comes back.
+                self.mesh.available = false;
+                self.mesh.unavailable = false;
+                self.mesh.answers = None;
+                self.mesh.attention = false;
+                self.mesh.refusal = None;
+                self.mesh.joining = false;
                 self.refresh(&sender);
                 self.list(&sender);
                 self.list_connections(&sender);
+                self.refresh_mesh(&sender);
             }
             Show::Tick => {
                 self.refresh(&sender);
                 self.list(&sender);
                 self.list_connections(&sender);
+                self.refresh_mesh(&sender);
+            }
+            // An answer from a daemon that has gone since says nothing about now.
+            Show::Mesh(era, ..) | Show::MeshJoined(era, _) if era != self.era => {}
+            Show::Mesh(..) if !self.core_answers() => {}
+            Show::Mesh(_, query, reply) => {
+                match reply {
+                    MeshReply::Unavailable => {
+                        self.mesh.available = false;
+                        self.mesh.unavailable = true;
+                        self.mesh.answers = None;
+                        self.mesh.attention = false;
+                    }
+                    // Asked again at the next tick; what was shown stays until then.
+                    MeshReply::Failed => {}
+                    MeshReply::Status(status, attention) => {
+                        self.mesh.available = status.available;
+                        self.mesh.unavailable = false;
+                        self.mesh.attention = attention;
+                    }
+                    MeshReply::Round(answers) => {
+                        self.mesh.available = true;
+                        self.mesh.unavailable = false;
+                        self.mesh.attention = answers.entry.attention;
+                        // An answer to a search the user has typed past is not shown.
+                        if query == self.mesh.query {
+                            self.mesh.answers = Some(*answers);
+                        }
+                    }
+                }
+                if query != self.mesh.query {
+                    self.refresh_mesh(&sender);
+                }
+            }
+            Show::MeshAsk(MeshAsked::Search(search)) => {
+                self.mesh.query.search = search;
+                self.refresh_mesh(&sender);
+            }
+            Show::MeshAsk(MeshAsked::GroupBy(group_by)) => {
+                self.mesh.query.group_by = group_by;
+                self.refresh_mesh(&sender);
+            }
+            Show::MeshAsk(MeshAsked::Filter(filter)) => {
+                self.mesh.query.filter = filter;
+                self.refresh_mesh(&sender);
+            }
+            Show::MeshAsk(MeshAsked::Sort(sort)) => {
+                self.mesh.query.sort = sort;
+                self.refresh_mesh(&sender);
+            }
+            Show::MeshAsk(MeshAsked::Join(wanted)) => self.join_mesh(wanted, &sender),
+            Show::MeshJoined(_, code) => {
+                self.mesh.joining = false;
+                self.mesh.refusal = code;
+                // The network as it is after this, not at the next tick.
+                self.refresh_mesh(&sender);
             }
             Show::Connections(connection_list::Wish::Opened) => {
                 self.watching = true;
@@ -1193,9 +1495,48 @@ impl SimpleComponent for Shell {
             widgets.proxies.clear_link();
             widgets.emptied = self.imports;
         }
+        // The mesh row is in the sidebar while the daemon has a mesh (or in demo mode), and while its page is open.
+        for (index, candidate) in sections::ALL.iter().enumerate() {
+            let (footer, at) = place(index);
+            let list = if footer {
+                &widgets.footer
+            } else {
+                &widgets.pages
+            };
+            if let Some(row) = list.row_at_index(at) {
+                row.set_visible(sections::is_visible(
+                    candidate,
+                    self.mesh.available,
+                    self.mesh.demo,
+                    index == self.current,
+                ));
+                if candidate.id == sections::MESH {
+                    row.update_property(&[gtk::accessible::Property::Description(
+                        if self.mesh.attention {
+                            self.text("mesh.entry.attention")
+                        } else {
+                            ""
+                        },
+                    )]);
+                }
+            }
+        }
+        widgets.mesh_dot.set_visible(self.mesh.attention);
+        let mesh_shown = self.mesh_shown();
+        widgets.mesh.show(
+            &mesh_shown,
+            !self.mesh.demo
+                && !self.mesh.joining
+                && self.core_answers()
+                && mesh_shown.header.is_some(),
+        );
+        if section.id == sections::MESH && mesh_shown.kind == mesh::PageKind::Network {
+            self.waiting.store(false, Ordering::SeqCst);
+        }
         widgets.stack.set_visible_child_name(match section.id {
             sections::OVERVIEW => OVERVIEW_PAGE,
             sections::PROXIES => PROXIES_PAGE,
+            sections::MESH => MESH_PAGE,
             _ => PLACEHOLDER_PAGE,
         });
         widgets.status.set_icon_name(Some(section.icon));
@@ -1210,8 +1551,8 @@ impl SimpleComponent for Shell {
     }
 }
 
-/// Puts the brand's accent over libadwaita's colours, for the scheme that is showing. High contrast keeps
-/// the system's colours.
+/// Puts the brand's accent over libadwaita's colours, for the scheme that is showing, and with it the style classes
+/// of the mesh page. High contrast keeps the system's colours.
 fn brand(style: &adw::StyleManager) {
     let Some(display) = gdk::Display::default() else {
         return;
@@ -1223,13 +1564,19 @@ fn brand(style: &adw::StyleManager) {
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
     let apply = move |style: &adw::StyleManager| {
-        provider.load_from_string(if style.is_high_contrast() {
-            ""
-        } else if style.is_dark() {
-            BRAND_DARK
+        let css = if style.is_high_contrast() {
+            String::new()
         } else {
-            BRAND_LIGHT
-        });
+            format!(
+                "{}\n{MESH_STYLE}",
+                if style.is_dark() {
+                    BRAND_DARK
+                } else {
+                    BRAND_LIGHT
+                }
+            )
+        };
+        provider.load_from_string(&css);
     };
     apply(style);
     style.connect_dark_notify(apply.clone());
@@ -1238,15 +1585,36 @@ fn brand(style: &adw::StyleManager) {
 
 /// Draws the window into `file` and then destroys it. A window that has no size yet is waited for, up
 /// to `deadline`, and then given `SETTLE` again so the page it shows has laid out before it is drawn.
-fn shoot(window: adw::ApplicationWindow, file: PathBuf, meta: Meta, deadline: Instant) {
+///
+/// `waiting` is set while the page the picture is of still waits for what it shows (the mesh page's answers from
+/// the daemon): the picture waits for it too, up to `deadline`, and then gives the page `SETTLE` to lay out.
+fn shoot(
+    window: adw::ApplicationWindow,
+    file: PathBuf,
+    meta: Meta,
+    deadline: Instant,
+    waiting: Arc<AtomicBool>,
+) {
+    if waiting.load(Ordering::SeqCst) && Instant::now() < deadline {
+        glib::timeout_add_local_once(SIZE_POLL, move || {
+            if waiting.load(Ordering::SeqCst) {
+                shoot(window, file, meta, deadline, waiting);
+            } else {
+                glib::timeout_add_local_once(SETTLE, move || {
+                    shoot(window, file, meta, deadline, waiting);
+                });
+            }
+        });
+        return;
+    }
     if !has_size(&window) && Instant::now() < deadline {
         glib::timeout_add_local_once(SIZE_POLL, move || {
             if has_size(&window) {
                 glib::timeout_add_local_once(SETTLE, move || {
-                    shoot(window, file, meta, deadline);
+                    shoot(window, file, meta, deadline, waiting);
                 });
             } else {
-                shoot(window, file, meta, deadline);
+                shoot(window, file, meta, deadline, waiting);
             }
         });
         return;

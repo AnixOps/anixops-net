@@ -514,6 +514,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 try session.start()
                 self.session = session
                 self.startedAt = Date()
+                self.enableConnectionDetails(session)
                 self.reloadBase = base
                 self.runningConfig = config
                 self.trafficStats.start { [weak session] request in
@@ -601,6 +602,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
             self.session = session
             self.startedAt = Date()
+            self.enableConnectionDetails(session)
             self.watchNetworkPath()
             self.watchPhysicalNetwork(session)
             self.watchMeshRoutes(session, remoteAddress: tunnelProtocol.serverAddress)
@@ -737,6 +739,13 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
             self.resetEngine(request, reason: "network change", session: session)
         }
+    }
+
+    /// Asks the engine for the process, the source and the decision trace of each new connection, once after the start.
+    /// They only live in memory and leave with a list or inspector request; an engine without the command answers
+    /// `unsupported` and the pages simply show less.
+    private func enableConnectionDetails(_ session: EmbeddedRuntimeSession) {
+        _ = session.control(RuntimeControl.setConnectionDetails(process: true, routeTrace: true).request)
     }
 
     /// Tells the engine the network under the tunnel for its `subnet` policy groups. Only the type is logged: the
