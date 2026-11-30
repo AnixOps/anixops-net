@@ -67,8 +67,6 @@ reset_state() {
     rm -rf "${HOME}/Library/Saved Application State/${bundle}.savedState" \
         "${HOME}/Library/Containers/${bundle}/Data/Library/Preferences/${bundle}.plist" \
         "${HOME}/Library/Containers/${bundle}/Data/Library/Saved Application State/${bundle}.savedState"
-    # Let the preferences daemon drop its cached copy of the domain.
-    killall cfprefsd 2>/dev/null || true
 }
 
 shoot() {

@@ -34,7 +34,6 @@ pkill -x "AnixOps Net" || true
 bundle="com.example.networkcore.macos"
 defaults delete "${bundle}" 2>/dev/null || true
 rm -rf "${HOME}/Library/Saved Application State/${bundle}.savedState"
-killall cfprefsd 2>/dev/null || true
 
 # The test target has no target application (apps/ios/project.yml): the tests launch the app built for this
 # commit by its path. xcodebuild hands TEST_RUNNER_-prefixed variables to the test process without the prefix.
