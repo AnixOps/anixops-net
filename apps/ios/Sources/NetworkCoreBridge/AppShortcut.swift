@@ -73,6 +73,12 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
     public static let requestDetails = AppShortcut(
         id: "requests.details", title: "显示或隐藏详情", key: "i", modifiers: [.command, .option], group: .requests
     )
+    public static let requestSources = AppShortcut(
+        id: "requests.sources", title: "显示或隐藏来源", key: "l", modifiers: [.command, .option], group: .requests
+    )
+    public static let requestColumns = AppShortcut(
+        id: "requests.columns", title: "恢复默认列", key: "r", modifiers: [.command, .option], group: .requests
+    )
 
     /// How many sidebar pages have a shortcut: ⌘1 to ⌘9.
     public static let pageCount = 9
@@ -94,6 +100,6 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
     /// Every fixed shortcut, in the order the shortcut list shows them. The page shortcuts are listed by the
     /// caller, which knows the pages' names.
     public static let all: [AppShortcut] = [
-        palette, shortcuts, settings, importNodes, toggle, dashboard, pauseRequests, requestDetails,
+        palette, shortcuts, settings, importNodes, toggle, dashboard, pauseRequests, requestDetails, requestSources, requestColumns,
     ]
 }
