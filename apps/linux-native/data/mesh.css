@@ -1,0 +1,47 @@
+/* The mesh page's own style classes, written in the tokens of brand-light.css and brand-dark.css (label-2, label-3,
+   fill-1, the soft accent and the borders). The colours are named, never written out, so the two schemes share
+   this file. High contrast loads neither this nor the brand file, and the text keeps the system's colour. */
+
+/* Secondary text: label-2, 4.5:1 and more on the card and on every fill. */
+.mesh-quiet {
+  color: @brand_text_2;
+}
+
+/* A value that is missing ("—"): label-3, for text that carries nothing. */
+.mesh-missing {
+  color: @brand_text_3;
+}
+
+/* The role of a member, a neutral tag after its name. The tag draws the frame, the text inside it is a plain label. */
+.mesh-tag {
+  border: 1px solid @brand_border_strong;
+  border-radius: 4px;
+  padding: 0 6px;
+}
+
+/* What a search found among the children of a member. */
+.mesh-match {
+  background: @brand_soft;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+/* A row that waits for its content. */
+.mesh-skeleton {
+  background: @brand_raised;
+  border-radius: 4px;
+}
+
+/* A column's name that sorts the table: the text of a button without the button's own padding, so that it stands
+   where the text of the cells below it stands, and in the weight of the names that do not sort (a button's text is
+   heavier than a label's). Its colour is the label's, label-2. */
+button.mesh-head {
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  font-weight: normal;
+}
+
+button.mesh-head label {
+  font-weight: normal;
+}

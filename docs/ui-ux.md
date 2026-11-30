@@ -135,28 +135,32 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 | L2、L3 数值可点 | `RequestQuery` 作为筛选种子；点击站点、策略、路线、规则、状态都打开按它筛过的请求页 | `LiveActivity.swift`；macOS `MacAppState.requestSeed`，iOS `ConnectionsView(seed:)` |
 | L4 颜色 | `BrandPalette.live*`：上传 chart-3、下载 chart-2、代理 chart-1、直连 success、拒绝 danger、慢和变化 warning、结束 label-3；只用令牌 | `LiveViews.swift` |
 | L5 吞吐 | `ThroughputChart` / `ThroughputPanel`：上下镜像曲线，1 分钟、10 分钟、1 小时窗口；刷新间隔常量 `DashboardModel.throughputRefreshSeconds`（1 秒） | `DashboardModel.swift` |
-| L6–L9 链路时延 | `LatencyPath` / `LatencyPathView`：节点一跳用实测值，网关和 DNS 两跳虚线标“无法测量” | 标识 `activity.latency.hop.*` |
-| L10、L11 活跃连接 | `ConnectionsSummary`、`RouteBreakdown`：代理、直连、拒绝三类 | `activity.card.connections` |
+| L6–L9 链路时延 | `LatencyPath` / `LatencyPathView`：网关和 DNS 两跳取内核 `path_latency`（DNS 显示最快的服务器，悬停列出全部服务器与失败原因），节点一跳用实测值；网关点开是带地址、延迟或失败原因和测量时间的浮层，DNS 点开 DNS 设置，节点点开代理页，目标一段无链接；失败的一跳写“无法测量”，节点到目标一段内核不提供，画虚线并写“无法测量” | 标识 `activity.latency.hop.*`；`DashboardModel.pathProbe` 每 5 秒一次 |
+| L10、L11 活跃连接 | `ConnectionsSummary`、`RouteBreakdown`：代理、直连、拒绝三类；前三个来源在有进程信息时是应用，否则是站点；流量去向卡增加“按应用” | `activity.card.connections` |
 | L12 流量带 | `TrafficRibbon`：今天 / 7 天，代理与直连分段（`TrafficStats.Hour.direct`） | `activity.card.traffic` |
 | L13 规则命中 | `RuleHitSummary`：标明“自规则载入起累计” | `activity.card.ruleHits` |
 | L14 事件 | `EventsLine`、`AllEventsView` | `activity.events` |
 | L14 固定顺序 | macOS 活动页卡片不重排；iOS 保留“编辑活动” | `MacActivityDashboardPage.swift` |
-| L16–L21 请求列表 | macOS 三栏：来源、列表、检查器；iOS 列表与详情。状态筛选（全部 / 活跃 / 已结束 / 失败）、筛选框、时间线条、页脚合计 | `MacRequestsPage.swift`、`ConnectionsView.swift` |
-| L22–L25 检查器 | `RouteDecisionSection`（命中规则与策略链）、`InspectorThroughput`、`InspectorAddresses`、复制为规则、断开 | `RequestInspector.swift` |
+| L16–L21 请求列表 | macOS 三栏：来源（有进程信息时“按应用 / 按站点”分段，另有“局域网设备”分组）、列表、检查器；iOS 列表与详情，来源仍按站点。macOS 的状态筛选（全部 / 活跃 / 已结束 / 失败）和搜索（`.searchable`，筛选标记是搜索标记）在窗口工具栏里，表格多选（⌘A）、右键菜单与工具栏“更多”一致，行高 28 pt；页脚只写选中数和合计（L20：已选 S 条 · 共 M 条 · 合计 ▲ … ▼ …，过滤隐藏行时写“共 M 条（全部 N 条）”）；时间线条 | `MacRequestsPage.swift`、`ConnectionsView.swift` |
+| L22–L25 检查器 | `InspectorIdentity`（应用与 PID，或局域网设备）、`RouteDecisionSection`（命中前评估的规则以 ✕ 行列出，超出部分写“… 另有 N 条”；命中规则与位置；策略组链与选择原因）、`InspectorThroughput`、`InspectorAddresses`、复制为规则、断开 | `RequestInspector.swift` |
 
 macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；侧栏里没有设置。macOS 的概览页只留策略组、网络、DNS、出口地址和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
 
 ### 无障碍标识
 
-特定标识：`activity.context`、`activity.card.throughput|latency|connections|traffic|ruleHits`、`activity.latency.hop.gateway|dns|node|target`、`activity.events`、`requests.sourceColumn`、`requests.filterField`、`requests.scope`、`requests.table`（macOS）/ `requests.list`（iOS）、`requests.row.stripe`、`requests.row.timeline`、`requests.footer`、`requests.inspector`（macOS）/ `requests.detail`（iOS）、`inspector.routeDecision`、`inspector.copyAsRule`、`inspector.disconnect`。通用前缀：分组 `section-`、行 `row-`、图标和状态点 `icon-`、徽标和标签 `badge-`；同一元素同时有特定和通用标识时，外层用特定标识，内层用通用标识。
+特定标识：`activity.context`、`activity.card.throughput|latency|connections|traffic|ruleHits`、`activity.latency.hop.gateway|dns|node|target`、`activity.events`、`requests.sourceColumn`、`requests.scope`、`requests.table`（macOS）/ `requests.list`（iOS）、`requests.row.stripe`、`requests.row.timeline`、`requests.footer`、`requests.inspector`（macOS）/ `requests.detail`（iOS）、`inspector.routeDecision`、`inspector.copyAsRule`、`inspector.disconnect`。通用前缀：分组 `section-`、行 `row-`、图标和状态点 `icon-`、徽标和标签 `badge-`；同一元素同时有特定和通用标识时，外层用特定标识，内层用通用标识。
 
-### 第一阶段做不到的条文
+### 第二阶段已实现，仍有的限制
 
-| 条文 | 原因 |
+L8、L15、L23 随内核 `connection_details` 与 `path_latency`（kernel `docs/architecture/connection-details.md`）实现；引擎启动后由隧道扩展发一次 `set_connection_details {"process": true, "route_trace": true}`，只影响之后新建的连接。
+
+| 限制 | 原因 |
 |---|---|
-| L6–L8 网关和 DNS 两跳时延 | 内核只测节点这一跳；两跳画虚线并写“无法测量” |
-| L15 按应用来源、局域网设备分组 | 内核连接记录没有应用和设备；来源列只有“按站点” |
-| L23 未命中规则的逐条列表 | 内核只报命中的那一条；检查器只显示命中规则和策略链到出口 |
+| 节点到目标一段 | 内核不提供，画虚线并写“无法测量” |
+| macOS 和 iOS 隧道没有应用与 PID | 网络扩展看不到其他进程的套接字；来源列只有“按站点”，检查器不显示身份行 |
+| 路由判定的判定轨迹 | 只对开关打开之后新建的连接有；之前的连接只显示命中规则和策略链 |
+| 判定轨迹只保留最后 16 条未命中规则 | 更早的写“… 另有 N 条”，被域名索引略过的另写一行 |
+| 远端地址与地区 | 经代理且本地未解析的域名没有远端地址；地区只来自已加载的规则集，不在线查询 |
 | L13 固定时间窗口的规则命中 | 内核只给载入以来的累计；标签如实写“自规则载入起累计” |
 | L12 更长的统计窗口 | 统计按小时保留 7 天；只有今天和 7 天 |
 
@@ -211,6 +215,8 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 | 打开仪表盘 | `⌥⌘D` | 无 |
 | 请求：暂停或继续刷新 | `⇧⌘P` | `Ctrl+Shift+P` |
 | 请求：显示或隐藏详情 | `⌥⌘I` | `Ctrl+Shift+I` |
+| 请求：显示或隐藏来源（macOS） | `⌥⌘L` | 无 |
+| 请求：恢复默认列（macOS） | `⌥⌘R` | 无 |
 
 ### 命令面板（K10–K16）
 
@@ -378,7 +384,7 @@ anixops-design 的 210 条编号规则（`third_party/anixops-design/guidelines/
 
 1. **自动检查**（`checks`）：上面各层中真实存在并阻断 CI 的检查，例如 `ui_lint:U3`、`apple_strings`、`android:DensityTest`、`linux:a11y`。检查 id 登记在 `ui_rules.py` 的 `CHECKS`，每个 id 指向实现它的文件，文件不存在即失败。
 2. **PR 自查**（`selfcheck`）：自动检查没覆盖的部分写成一个中文问题。改到界面代码的 PR，描述里的 `## 界面自查` 一节必须为每个自查规则写一行 `- <ID> 符合` 或 `- <ID> 不涉及`，缺一条或有「不符合」CI 即失败（独立工作流 `ui-selfcheck.yml`：描述被编辑时也会重新检查，运行时从 API 读取当前描述；规则登记检查是 CI 里独立的 `ui-rules` 任务，列入 CI summary）。清单由 `python3 .github/scripts/ui_rules.py --selfcheck-template` 生成，PR 模板里有说明。
-3. **不适用或待内核**（`reason`）：面板和终端界面不在本仓库，记为 `not-applicable`；需要内核提供字段才能度量的（L8、L15、L23）记为 `pending-kernel`，都要写原因。
+3. **不适用或待内核**（`reason`）：面板和终端界面不在本仓库，记为 `not-applicable`；需要内核提供字段才能度量而内核尚未提供的记为 `pending-kernel`，都要写原因；L8、L15、L23 已由内核 `connection_details` 提供，改为 `selfcheck`。
 
 CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.json` 里有而登记表里没有；登记表引用了不存在的规则或检查；某条登记既无检查、也无自查问题、也无原因。每当一项自动检查落地，把对应规则的 `selfcheck` 换成 `checks`，自查清单随之变短。规范确实不适用时先改 anixops-design，不在这里加豁免。
 
@@ -393,7 +399,7 @@ CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.j
   界面变化：mac-proxies-*, mac-palette-light
   ```
 
-  前后图和差异图在产物 `mac-screenshot-report-<sha>` 里。改完描述后重跑这个 job 即可，它会重新读描述。演示数据的时钟是固定的（请求时间、在线时长、到期日），同一份代码截多少次像素都一样。找不到 main 的截图（过期，或这台机器截不了图）时只给警告，不让 PR 失败。新页面或新状态在 `mac-screenshots.sh` 里加一行 `shoot`。设置窗口的标签不是侧栏页面：`shoot settings light proxy "" <标签>`（`general`、`connection`、`appearance`、`notifications`、`privacy`、`advanced`，不写即通用）用启动参数 `-AnixOpsSettingsTab` 随主窗口打开设置窗口，只截设置窗口（脚本按宽度小于主窗口找到它）；截图名 `settings-light`（通用）、`settings-connection-light` 等，调试模式是 `debug-settings-light`。
+  前后图和差异图在产物 `mac-screenshot-report-<sha>` 里。改完描述后重跑这个 job 即可，它会重新读描述。演示数据的时钟是固定的（请求时间、在线时长、到期日），同一份代码截多少次像素都一样。基线只认带有效 `.complete` 标记的截图：截图脚本拍完最后一张才写这个标记（含张数和文件名清单，由 `.github/scripts/screenshot-complete.sh` 写入和校验），被取消或中途失败的运行不会有，只会上传 `mac-screenshots-partial-<sha>` 供排查；比对会跳过不完整的那一份、改用更早的提交。找不到 main 的截图（过期、不完整，或这台机器截不了图）时只给警告，不让 PR 失败。新页面或新状态在 `mac-screenshots.sh` 里加一行 `shoot`。设置窗口的标签不是侧栏页面：`shoot settings light proxy "" <标签>`（`general`、`connection`、`appearance`、`notifications`、`privacy`、`advanced`，不写即通用）用启动参数 `-AnixOpsSettingsTab` 随主窗口打开设置窗口，只截设置窗口（脚本按宽度小于主窗口找到它）；截图名 `settings-light`（通用）、`settings-connection-light` 等，调试模式是 `debug-settings-light`。
 - **iOS**：“iOS screenshots” job（和 macOS 的并行）用 `.github/scripts/ios-screenshots.sh` 新建一台 iPhone 模拟器，装上模拟器版 App，用演示数据逐个标签页截图；状态栏固定为 9:41、满电。产物是 `ios-screenshots-<sha>`，比对方式和 macOS 完全一样，截图名前面加 `ios-`（例如 `ios-proxies-light`），报告在 `ios-screenshot-report-<sha>`。runner 换了新机型时所有截图尺寸都会变，报告里是“尺寸变了”，确认一次即可。
 - 比对工具（`.github/scripts/screenshot-diff/diff.cjs`）只认两个目录的 PNG，不管截图怎么来的。macOS、iOS 模拟器和真实 Windows / Linux 窗口在不同缩放下的截图，都按“同样的方法拍两遍，再交给它比”接入。
 

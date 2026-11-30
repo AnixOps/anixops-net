@@ -293,7 +293,7 @@ private struct H2FrameRow: View {
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(brand.text2)
             }
-            Text(verbatim: ([String(localized: "\(frame.length) 字节")] + frame.flags).joined(separator: " · "))
+            Text(verbatim: ([TrafficFormat.bytes(UInt64(clamping: frame.length))] + frame.flags).joined(separator: " · "))
                 .font(.caption2.monospaced())
                 .foregroundStyle(brand.text2)
         }

@@ -1,6 +1,7 @@
 //! The sections, in order: the same list as the other desktop clients (a test compares it with the Windows one).
-//! The mesh section is in the list but not in the sidebar: there is no Linux mesh page yet, and the mesh UI is behind
-//! a release gate. See [`is_shown`].
+//! The mesh section has a row in the sidebar like the others, but the row is only visible while the core has a mesh
+//! (the daemon answers `mesh_status` as available) or the window runs in demo mode: the mesh UI is behind a release
+//! gate. See [`is_visible`].
 
 /// One entry of the sidebar and the page behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,10 +79,17 @@ pub const ALL: [Section; 7] = [
     },
 ];
 
-/// Whether the section has a row in the sidebar (and so a page that `--page` can open). The mesh entry appears once
-/// the Linux mesh page exists, gated like Windows: only when the daemon answers `mesh_status` as available.
-pub fn is_shown(section: &Section) -> bool {
-    section.id != MESH
+/// Whether the section has a row in the sidebar (and so a page that `--page` can open). Every section has one; the
+/// mesh row is made visible or hidden by [`is_visible`], so the places of the rows do not change with it.
+pub fn is_shown(_section: &Section) -> bool {
+    true
+}
+
+/// Whether the row of the section is visible. Gated like Windows: the mesh row shows only when the daemon answers
+/// `mesh_status` as available (`mesh_available`) or in demo mode (`demo`); the page that is open stays reachable
+/// (`current`), so that it can say why there is nothing to show. The other rows are always visible.
+pub fn is_visible(section: &Section, mesh_available: bool, demo: bool, current: bool) -> bool {
+    section.id != MESH || mesh_available || demo || current
 }
 
 /// The sections that are in the sidebar, in order.
@@ -132,11 +140,27 @@ mod tests {
     }
 
     #[test]
-    fn the_sidebar_has_six_rows_without_mesh() {
-        assert_eq!(shown().count(), 6);
-        assert!(shown().all(|section| section.id != MESH));
-        assert_eq!(find(MESH), None);
-        assert_eq!(position(MESH), None);
+    fn the_mesh_row_follows_the_core_or_the_demo() {
+        let mesh = find(MESH).expect("the mesh row exists");
+        // Without a mesh in the core, and not open: hidden. With one, in demo mode, or while open: visible.
+        assert!(!is_visible(mesh, false, false, false));
+        assert!(is_visible(mesh, true, false, false));
+        assert!(is_visible(mesh, false, true, false));
+        assert!(is_visible(mesh, false, false, true));
+        // The other rows do not depend on it, and the six of them are all there is without a mesh.
+        let visible: Vec<_> = shown()
+            .filter(|section| is_visible(section, false, false, false))
+            .collect();
+        assert_eq!(visible.len(), 6);
+        assert!(visible.iter().all(|section| section.id != MESH));
+        assert_eq!(shown().count(), 7);
+    }
+
+    #[test]
+    fn the_entry_sits_right_after_the_proxies() {
+        let ids: Vec<_> = ALL.iter().map(|section| section.id).collect();
+        let proxies = ids.iter().position(|id| *id == PROXIES).unwrap();
+        assert_eq!(ids.iter().position(|id| *id == MESH), Some(proxies + 1));
     }
 
     #[test]
