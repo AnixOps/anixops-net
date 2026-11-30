@@ -25,8 +25,11 @@ import glob
 import json
 import os
 import re
+import socket
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ElementTree
 
@@ -36,10 +39,18 @@ APACHE_NAMES = re.compile(r"apache.*(2\.0|version 2)|^apache-2\.0$|apache licens
 APACHE_URLS = ("apache.org/licenses/license-2.0",)
 MAVEN_REPOSITORIES = ("https://dl.google.com/dl/android/maven2", "https://repo.maven.apache.org/maven2")
 GOOGLE_GROUPS = ("androidx.", "com.android.", "com.google.android.")
+FETCH_ATTEMPTS = 4  # per repository, for transient failures only
+FETCH_BACKOFF_SECONDS = 2.0  # doubled after each failed attempt: 2s, 4s, 8s
+FETCH_TIMEOUT_SECONDS = 30
+TRANSIENT_HTTP_STATUS = frozenset({408, 425, 429})  # and every 5xx
 
 
 class NoticeError(Exception):
     pass
+
+
+class PomFetchError(NoticeError):
+    """The POM could not be fetched for a reason other than not existing: the answer is unknown, not "missing"."""
 
 
 # --- Cargo ---------------------------------------------------------------------------------------------------------
@@ -131,19 +142,68 @@ def strip_namespaces(element):
     return element
 
 
+def open_url(url, timeout):
+    with urllib.request.urlopen(url, timeout=timeout) as response:
+        return response.read().decode("utf-8", errors="replace")
+
+
+def is_transient(error):
+    """Timeouts, connection errors, HTTP 408/425/429 and 5xx may succeed on a retry; other HTTP errors will not."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in TRANSIENT_HTTP_STATUS or error.code >= 500
+    return isinstance(error, (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError, EOFError)) \
+        or error.__class__.__module__.startswith("http.client")
+
+
+def fetch_url(url):
+    """(text, None) on success, (None, "404") when the repository does not have the file.
+
+    Transient failures are retried with exponential backoff; each failed attempt is printed with its real error.
+    Raises PomFetchError when the attempts run out or the error is not worth retrying (403, 401, ...).
+    """
+    last = None
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        try:
+            return open_url(url, FETCH_TIMEOUT_SECONDS), None
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                return None, "404"
+            last = error
+        except Exception as error:  # noqa: BLE001 - classified below, never swallowed
+            last = error
+        kind = "transient" if is_transient(last) else "permanent"
+        print(f"GET {url} failed ({kind}, attempt {attempt}/{FETCH_ATTEMPTS}): {last.__class__.__name__}: {last}",
+              file=sys.stderr)
+        if kind == "permanent":
+            break
+        if attempt < FETCH_ATTEMPTS:
+            time.sleep(FETCH_BACKOFF_SECONDS * 2 ** (attempt - 1))
+    raise PomFetchError(f"GET {url}: {last.__class__.__name__}: {last}")
+
+
 def fetch_pom(group, name, version, cache):
+    """The POM text from the Gradle cache or a Maven repository; None only when every repository answers 404.
+
+    A repository that fails (after retries) is not a 404: unless another repository delivers the POM, this raises
+    PomFetchError, so a network failure is never reported as a missing POM.
+    """
     pattern = os.path.join(cache, group, name, version, "*", f"{name}-{version}.pom")
     for path in sorted(glob.glob(pattern)):
         with open(path, encoding="utf-8", errors="replace") as f:
             return f.read()
     repositories = MAVEN_REPOSITORIES if group.startswith(GOOGLE_GROUPS) else MAVEN_REPOSITORIES[::-1]
     relative = f"{group.replace('.', '/')}/{name}/{version}/{name}-{version}.pom"
+    failures = []
     for repository in repositories:
         try:
-            with urllib.request.urlopen(f"{repository}/{relative}", timeout=30) as response:
-                return response.read().decode("utf-8", errors="replace")
-        except Exception:  # noqa: BLE001 - try the next repository
+            text, _ = fetch_url(f"{repository}/{relative}")
+        except PomFetchError as error:
+            failures.append(str(error))
             continue
+        if text is not None:
+            return text
+    if failures:
+        raise PomFetchError("; ".join(failures))
     return None
 
 
@@ -178,9 +238,14 @@ def read_gradle(path, cache, apache_text):
         errors.append(f"{path}: no Gradle modules found")
     for group, name, version in sorted(modules):
         coordinates = f"{group}:{name} {version}"
-        licenses = pom_licenses(group, name, version, cache)
+        try:
+            licenses = pom_licenses(group, name, version, cache)
+        except PomFetchError as error:
+            errors.append(f"Gradle module {coordinates}: NETWORK FAILURE while fetching its POM (the POM was not "
+                          f"found missing; retry the job): {error}")
+            continue
         if licenses is None:
-            errors.append(f"Gradle module {coordinates}: POM not found in the Gradle cache or the Maven repositories")
+            errors.append(f"Gradle module {coordinates}: POM not found in the Gradle cache (and every Maven repository answered 404)")
             continue
         if not licenses:
             errors.append(f"Gradle module {coordinates}: its POM declares no license")
@@ -409,6 +474,79 @@ def self_test():
     run("missing extra file", ["--extra", os.path.join(work, "nope.txt")], False)
     if gradle_modules("+--- a:b:1.0 (n)\n+--- c:d -> 2.0\n") != {("c", "d", "2.0")}:
         failures.append("gradle_modules parsing")
+
+    # fetch_pom: 404 from every repository is "missing"; anything else is a failure, never a missing POM.
+    pom = "<project><licenses><license><name>Apache-2.0</name></license></licenses></project>"
+    saved = (open_url, time.sleep)
+    sleeps = []
+    calls = []
+    time.sleep = sleeps.append
+
+    def http_error(code):
+        return urllib.error.HTTPError("https://x", code, "err", {}, None)
+
+    def serve(responses):
+        def opener(url, timeout):
+            calls.append(url)
+            outcome = responses(url, len([c for c in calls if c == url]))
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return outcome
+        return opener
+
+    def check_fetch(label, responses, want, group="androidx.core"):
+        del calls[:], sleeps[:]
+        globals()["open_url"] = serve(responses)
+        try:
+            got = fetch_pom(group, "core", "1.0", os.path.join(work, "empty-cache"))
+        except PomFetchError:
+            got = "raises"
+        if got != want:
+            failures.append(f"fetch_pom {label}: expected {want!r}, got {got!r}")
+
+    try:
+        check_fetch("first try", lambda url, n: pom, pom)
+        if len(calls) != 1 or not calls[0].startswith("https://dl.google.com/"):
+            failures.append(f"fetch_pom: Google group should ask Google Maven first: {calls}")
+        check_fetch("transient then success", lambda url, n: pom if n == 3 else urllib.error.URLError("reset"), pom)
+        if sleeps != [FETCH_BACKOFF_SECONDS, FETCH_BACKOFF_SECONDS * 2]:
+            failures.append(f"fetch_pom: backoff should double: {sleeps}")
+        check_fetch("429 then success", lambda url, n: pom if n == 2 else http_error(429), pom)
+        check_fetch("timeout then success", lambda url, n: pom if n == 2 else socket.timeout("timed out"), pom)
+        check_fetch("404 on google, found on central", lambda url, n: http_error(404) if "dl.google" in url else pom, pom)
+        check_fetch("404 everywhere is missing", lambda url, n: http_error(404), None)
+        if len(calls) != 2 or sleeps:
+            failures.append(f"fetch_pom: a 404 must not be retried: {calls} {sleeps}")
+        check_fetch("persistent 503 raises", lambda url, n: http_error(503), "raises")
+        if len(calls) != 2 * FETCH_ATTEMPTS:
+            failures.append(f"fetch_pom: expected {FETCH_ATTEMPTS} attempts per repository, got {len(calls)}")
+        check_fetch("persistent timeout raises", lambda url, n: socket.timeout("timed out"), "raises")
+        check_fetch("404 on one, 503 on the other raises", lambda url, n: http_error(404) if "dl.google" in url
+                    else http_error(503), "raises")
+        check_fetch("403 raises without retry", lambda url, n: http_error(403), "raises")
+        if len(calls) != 2 or sleeps:
+            failures.append(f"fetch_pom: 403 must fail fast: {calls} {sleeps}")
+        # The error text keeps the real exception.
+        globals()["open_url"] = serve(lambda url, n: urllib.error.URLError("Temporary failure in name resolution"))
+        try:
+            fetch_pom("org.example", "x", "1.0", cache)
+            failures.append("fetch_pom: network failure did not raise")
+        except PomFetchError as error:
+            if "Temporary failure in name resolution" not in str(error):
+                failures.append(f"fetch_pom: real exception lost: {error}")
+        # Through the build: a network failure fails the job with a network message, not "POM not found".
+        write("deps-net.txt", "+--- org.example:netfail:1.0\n")
+        globals()["open_url"] = serve(lambda url, n: urllib.error.URLError("connection reset"))
+        _, _, _, errors = read_gradle(os.path.join(work, "deps-net.txt"), os.path.join(work, "empty-cache"), apache)
+        if len(errors) != 1 or "NETWORK FAILURE" not in errors[0] or "POM not found" in errors[0]:
+            failures.append(f"read_gradle: network failure message wrong: {errors}")
+        globals()["open_url"] = serve(lambda url, n: http_error(404))
+        _, _, _, errors = read_gradle(os.path.join(work, "deps-net.txt"), os.path.join(work, "empty-cache"), apache)
+        if len(errors) != 1 or "POM not found" not in errors[0] or "NETWORK" in errors[0]:
+            failures.append(f"read_gradle: missing POM message wrong: {errors}")
+    finally:
+        globals()["open_url"] = saved[0]
+        time.sleep = saved[1]
 
     for failure in failures:
         print(f"::error::self-test: {failure}")
