@@ -351,14 +351,15 @@ CI 的 “UI contrast” 步骤（和 “UI lint” 同在路径分类 job 里�
 GTK 里 `.mesh-missing` 以外的 `@brand_text_3` 都失败，改用 `text2`。这是按写法判断：返回 `Color` 的辅助函数（如 `liveEnded`、`dotColor`、状态色函数）里的
 `text3` 不跟踪，它们现在都是形状和图标的颜色；以后用在文字上要先改成 `text2`。
 
-**渐变。** 板岩色渐变上的文字不只看两端：`GRADIENTS` 里的每一条渐变取 11 个采样点，分别按 gamma 编码的 sRGB（SwiftUI、Skia 的做法）和线性光插值，
+**渐变。** 板岩色渐变上的文字不只看两端：`GRADIENTS` 里的每一条渐变取 11 个采样点（从起点到 `max_t`），分别按 gamma 编码的 sRGB（SwiftUI、Skia 的做法）和线性光插值，
 每个前景色在每个采样点上都要达到 4.5:1。源码里起点或终点是板岩色（`Brand.slate`、`Brand.slate2`、`heroStart`、`heroEnd`）的 `LinearGradient` /
-`linearGradient`，必须是 `GRADIENTS` 里声明的那一条，否则失败。小组件背景因此从 slate 到 indigo 改为 slate 到 slate2（和应用内的英雄卡一致）：
-`lineMuted` 在 indigo 一端只有约 1.7:1。
+`linearGradient`，必须是 `GRADIENTS` 里声明的那一条，否则失败。小组件背景是 slate 到 indigo：纯 indigo 上没有任何令牌文字能到 4.5:1（白色 4.47:1），
+所以渐变的终点设为 `UnitPoint(x: 1.25, y: 1.25)`，右下角只走到 80%（`max_t = 0.8`，脚本检查源码里的终点必须是这个值），
+这一段上只有 `line` 达到 4.5:1（`lineMuted` 只到约 35%），小组件上的文字一律用 `Brand.line`。小组件路由线的描边（`sky`、`lineFaint`）画在渐变上，按图形 3:1 还没有检查。
 
 **系统颜色。** 应用在没有令牌的地方用平台颜色画文字或图形时，只有把文档给出的亮、暗值写进脚本的 `WINUI_TEXT` / `ADWAITA_TEXT`（带出处注释）才算数；
 用了没声明的系统颜色就失败。当前：WinUI 的 `TextFillColorPrimary / Secondary / Tertiary`（Tertiary 只能用于 `Fill`、`Stroke` 这类图形）、
-`SystemFillColorCritical / Success / Caution / Attention`（文字 4.5:1，`Fill`、`Stroke` 3:1，背景取 `BrandBg`、`BrandSurface`），其他 `System*Brush` 先声明再用；
+`SystemFillColorCritical / Success / Caution`（文字 4.5:1，`Fill`、`Stroke` 3:1，背景取 `BrandBg`、`BrandSurface`），其他 `System*Brush`（例如 `SystemFillColorAttention`，现在没有用到）先从 microsoft-ui-xaml 的 `Common_themeresources_any.xaml` 取值声明再用；
 libadwaita 的 `dim-label`（0.55 不透明度，浅色底上不到 4.5:1，所以界面一律用 `mesh-quiet`，即 `text2`）。
 
 **待决定：Apple 的系统语义色。** `.secondary`、`.tertiary`（约 85 处）还没有纳入检查，这是待决定的事项，不是允许：

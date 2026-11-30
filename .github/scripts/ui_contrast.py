@@ -135,14 +135,13 @@ BRAND_PAIRS = [
 #   SystemFillColorCritical  Light #C42B1C  Default #FF99A4
 #   SystemFillColorSuccess   Light #0F7B0F  Default #6CCB5F
 #   SystemFillColorCaution   Light #9D5D00  Default #FCE100
-#   SystemFillColorAttention Light #005FB8  Default #60CDFF
+# SystemFillColorAttention is not declared (nothing uses it); a use fails until its value is taken from the file above.
 # Any other TextFillColor* or System* brush the XAML or C# uses fails until it is declared here.
 # Backgrounds: the app's own BrandBg / BrandSurface (the XAML palette of the same theme).
 WINUI_TEXT = {
     "SystemFillColorCriticalBrush": {"light": (0xC4, 0x2B, 0x1C, 1.0), "dark": (0xFF, 0x99, 0xA4, 1.0)},
     "SystemFillColorSuccessBrush": {"light": (0x0F, 0x7B, 0x0F, 1.0), "dark": (0x6C, 0xCB, 0x5F, 1.0)},
     "SystemFillColorCautionBrush": {"light": (0x9D, 0x5D, 0x00, 1.0), "dark": (0xFC, 0xE1, 0x00, 1.0)},
-    "SystemFillColorAttentionBrush": {"light": (0x00, 0x5F, 0xB8, 1.0), "dark": (0x60, 0xCD, 0xFF, 1.0)},
     "TextFillColorPrimaryBrush": {"light": (0, 0, 0, 0xE4 / 255), "dark": (255, 255, 255, 1.0)},
     "TextFillColorSecondaryBrush": {"light": (0, 0, 0, 0x9E / 255), "dark": (255, 255, 255, 0xC5 / 255)},
     "TextFillColorTertiaryBrush": {"light": (0, 0, 0, 0x72 / 255), "dark": (255, 255, 255, 0x87 / 255)},
@@ -177,7 +176,14 @@ SCHEME_PAIRS = (
 # Dark gradients that carry text. Each stop is a slate token; every foreground is checked on 11 samples of the
 # gradient, interpolated in gamma-encoded sRGB (SwiftUI, Skia) and in linear light, at the text threshold. A gradient
 # in the sources that starts or ends on a slate colour must be declared here (heroStart / heroEnd are the slate pair).
-GRADIENTS = [("slate", "slate2", ["line", "lineMuted", "onSlateAccent", "sky", "amber"])]
+# Each entry: start, end, foregrounds, max_t. max_t is how far along the gradient the card can be seen: 1.0 is the whole
+# gradient; the widget's slate to indigo gradient ends at UnitPoint(1.25, 1.25), so its bottom-trailing corner is at
+# t = 0.8 and the pure indigo end is never drawn. No token reaches 4.5:1 on pure indigo (white is 4.47:1), and only
+# `line` reaches it on the visible part (lineMuted holds to about t = 0.35), so `line` is the only text colour there.
+GRADIENTS = [
+    ("slate", "slate2", ["line", "lineMuted", "onSlateAccent", "sky", "amber"], 1.0),
+    ("slate", "indigo", ["line"], 0.8),
+]
 GRADIENT_STOPS = 11
 SLATE_STOPS = {"slate": "slate", "slate2": "slate2", "heroStart": "slate", "heroEnd": "slate2"}
 
@@ -574,11 +580,11 @@ def _from_linear(v: float) -> float:
     return 255 * (v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055)
 
 
-def gradient_samples(start, end) -> list[tuple]:
-    """GRADIENT_STOPS opaque colours along the gradient, in both interpolation spaces."""
+def gradient_samples(start, end, max_t: float = 1.0) -> list[tuple]:
+    """GRADIENT_STOPS opaque colours from the start to `max_t` of the gradient, in both interpolation spaces."""
     out = []
     for i in range(GRADIENT_STOPS):
-        t = i / (GRADIENT_STOPS - 1)
+        t = max_t * i / (GRADIENT_STOPS - 1)
         out.append(("gamma", t, tuple(start[k] + (end[k] - start[k]) * t for k in range(3))))
         out.append(("linear", t, tuple(_from_linear(_to_linear(start[k]) + (_to_linear(end[k]) - _to_linear(start[k])) * t)
                                        for k in range(3))))
@@ -588,11 +594,11 @@ def gradient_samples(start, end) -> list[tuple]:
 def check_gradients(brand: dict, gradients: list, label: str) -> tuple[list[str], int]:
     errors: list[str] = []
     count = 0
-    for start, end, foregrounds in gradients:
+    for start, end, foregrounds, max_t in gradients:
         if start not in brand or end not in brand:
             errors.append(f"{label}: gradient {start} to {end} names a colour the brand file does not define")
             continue
-        for mode, t, colour in gradient_samples(brand[start][:3], brand[end][:3]):
+        for mode, t, colour in gradient_samples(brand[start][:3], brand[end][:3], max_t):
             for fg in foregrounds:
                 count += 1
                 if fg not in brand:
@@ -607,14 +613,15 @@ def check_gradients(brand: dict, gradients: list, label: str) -> tuple[list[str]
 
 def check_gradient_uses(files: dict[str, str], gradients: list) -> list[str]:
     """A gradient in the Apple or Android sources that starts or ends on a slate colour carries text on a dark card; it
-    must be one of the declared gradients."""
-    declared = {(a, b) for a, b, _ in gradients}
+    must be one of the declared gradients, and one declared with max_t below 1 must end at the point that puts its
+    visible end at max_t (Swift: endPoint UnitPoint(x: 1/max_t, y: 1/max_t))."""
+    declared = {(a, b): max_t for a, b, _, max_t in gradients}
     errors = []
-    patterns = (re.compile(r"LinearGradient\(colors:\s*\[([^\]]*)\]"),
-                re.compile(r"linearGradient\(\s*(?:colors\s*=\s*)?listOf\(([^)]*)\)"))
+    patterns = (re.compile(r"LinearGradient\(colors:\s*\[([^\]]*)\](.{0,200})", re.S),
+                re.compile(r"linearGradient\(\s*(?:colors\s*=\s*)?listOf\(([^)]*)\)(.{0,200})", re.S))
     for path, text in sorted(files.items()):
-        if not (path.startswith(APPLE_SRC) and path.endswith(".swift")
-                or path.startswith(ANDROID_SRC) and path.endswith(".kt")):
+        swift = path.startswith(APPLE_SRC) and path.endswith(".swift")
+        if not (swift or path.startswith(ANDROID_SRC) and path.endswith(".kt")):
             continue
         for pattern in patterns:
             for m in pattern.finditer(text):
@@ -622,10 +629,16 @@ def check_gradient_uses(files: dict[str, str], gradients: list) -> list[str]:
                 if not any(stop in SLATE_STOPS for stop in stops):
                     continue
                 mapped = [SLATE_STOPS.get(stop, stop) for stop in stops]
-                if len(mapped) != 2 or (mapped[0], mapped[1]) not in declared:
+                key = (mapped[0], mapped[1]) if len(mapped) == 2 else None
+                if key not in declared:
                     errors.append(f"{path}: gradient [{', '.join(stops)}] starts or ends on a slate colour but is not "
                                   "declared in GRADIENTS of ui_contrast.py, so the text on it is not checked at every "
                                   "point; use slate to slate2 or declare it")
+                elif declared[key] < 1.0:
+                    needle = f"UnitPoint(x: {1 / declared[key]:g}, y: {1 / declared[key]:g})"
+                    if not swift or needle not in m.group(2)[:120]:
+                        errors.append(f"{path}: gradient [{', '.join(stops)}] is declared visible only to "
+                                      f"t = {declared[key]:g}; its endPoint must be `{needle}`")
     return errors
 
 
@@ -996,12 +1009,24 @@ def self_test() -> int:
     expect("a gradient has 11 samples in each space", len(gradient_samples((0, 0, 0), (255, 255, 255))) == 22)
     errors, _ = check_gradients(FIXTURE_BRAND, GRADIENTS, "t")
     expect("slate to slate2 passes at every sample", errors == [])
-    errors, _ = check_gradients(FIXTURE_BRAND, [("slate", "indigo", ["lineMuted"])], "t")
+    errors, _ = check_gradients(FIXTURE_BRAND, [("slate", "indigo", ["lineMuted"], 0.8)], "t")
     expect("muted text fails on the slate to indigo gradient", any("gradient at" in e for e in errors))
+    errors, _ = check_gradients(FIXTURE_BRAND, [("slate", "indigo", ["line"], 0.8)], "t")
+    expect("line holds on slate to indigo up to t = 0.8", errors == [])
+    errors, _ = check_gradients(FIXTURE_BRAND, [("slate", "indigo", ["line"], 1.0)], "t")
+    expect("line fails at the pure indigo end", any("gradient at 1.0" in e for e in errors))
+    errors, _ = check_gradients(FIXTURE_BRAND, [("slate", "indigo", ["onTile"], 1.0)], "t")
+    expect("white fails at the pure indigo end", errors != [])
     swift = APPLE_SRC + "A/W.swift"
     kotlin = ANDROID_SRC + "java/H.kt"
-    expect("slate to indigo in a source fails",
-           len(check_gradient_uses({swift: "LinearGradient(colors: [Brand.slate, Brand.indigo], startPoint: .a)"},
+    expect("slate to indigo to the corner fails",
+           len(check_gradient_uses({swift: "LinearGradient(colors: [Brand.slate, Brand.indigo], startPoint: .a, "
+                                           "endPoint: .bottomTrailing)"}, GRADIENTS)) == 1)
+    expect("slate to indigo ending at 1.25 passes",
+           check_gradient_uses({swift: "LinearGradient(colors: [Brand.slate, Brand.indigo], startPoint: .topLeading, "
+                                       "endPoint: UnitPoint(x: 1.25, y: 1.25))"}, GRADIENTS) == [])
+    expect("slate to teal is undeclared",
+           len(check_gradient_uses({swift: "LinearGradient(colors: [Brand.slate, Brand.tileTeal], startPoint: .a)"},
                                    GRADIENTS)) == 1)
     expect("slate to slate2 in a source passes",
            check_gradient_uses({swift: "LinearGradient(colors: [Brand.slate, Brand.slate2], startPoint: .a)"},
