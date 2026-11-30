@@ -1049,8 +1049,9 @@ struct MeshCopyRow: View {
             if embedded {
                 // In the Mac inspector the row is one line when label and value fit together: the label and the
                 // value in one regular weight at one size, the value trailing. When they do not, the label goes
-                // on top and the value takes the whole row width beside the copy button, on one line when it
-                // fits and on two when it does not. Only a value too long for two lines is cut in the middle.
+                // on top and the value beside the copy button; when that does not fit either, the copy button
+                // moves up beside the label and the value takes the whole row width; after that the value wraps to
+                // two lines. Only a value too long for two lines is cut in the middle.
                 // (A `LabeledContent` would wrap the value under the label.)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
@@ -1070,6 +1071,15 @@ struct MeshCopyRow: View {
                             Spacer(minLength: 0)
                             copyButton
                         }
+                    }
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
+                            keyText
+                            Spacer(minLength: copySpacing)
+                            copyButton
+                        }
+                        valueText
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                         keyText
