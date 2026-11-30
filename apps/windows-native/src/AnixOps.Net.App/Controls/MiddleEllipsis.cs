@@ -11,8 +11,8 @@ namespace AnixOps.Net.App.Controls;
 /// only cuts at the end, so this keeps the whole value, measures a copy of the text (a hidden TextBlock with the same
 /// font) and puts the head, "…" and the tail into the block when its width changes. The whole value stays in the
 /// tooltip and in the automation name, so assistive technology reads all of it. The room is measured on an element
-/// that takes the width of its cell, not its content's (the block itself when it is stretched, or the cell the block
-/// sits in), or the text would never grow back; the cell decides the width, this only cuts.
+/// that takes the width of its cell, not its content's (a cell the block sits in; never the block itself, whose
+/// width is its text's and would shrink with every cut), or the text would never grow back; the cell decides the width, this only cuts.
 /// </summary>
 internal static class MiddleEllipsis
 {
@@ -48,6 +48,8 @@ internal static class MiddleEllipsis
         if (fresh)
         {
             state.Room.SizeChanged += (_, e) => Refit(block, state, e.NewSize.Width);
+            // A room that was arranged before the first Set, or whose size did not change after it, is measured once it is shown.
+            state.Room.Loaded += (_, _) => Refit(block, state, state.Room.ActualWidth);
         }
         else if (state.Room.ActualWidth > 0)
         {
@@ -92,7 +94,8 @@ internal static class MiddleEllipsis
             {
                 probe.Text = candidate;
                 probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-                return probe.DesiredSize.Width <= width - 0.5;
+                // The room may be exactly as wide as the whole text (a cell the strip sizes to it): equal fits.
+                return probe.DesiredSize.Width <= width + 0.01;
             }
             var shown = MiddleTruncation.Fit(state.Full, Fits);
             if (block.Text != shown)

@@ -112,8 +112,10 @@
         <Style x:Key="MeshCellSecondary" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
+        <!-- A number in a column: the body font with tabular figures, so that the digits line up and a latency and a loss
+             side by side are one typeface. -->
         <Style x:Key="MeshNumber" BasedOn="{StaticResource MeshCell}" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource BrandMonoFontFamily}" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
         <!-- What is said besides a value (a count, a note, a hint, the name of a column): the size of the values, in label 2.
@@ -159,7 +161,8 @@
              so that it stands where the text of the cells below it stands. -->
         <Style x:Key="MeshHeadButton" BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button">
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="MinHeight" Value="{StaticResource MeshIconSize}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Background" Value="Transparent" />
@@ -253,6 +256,7 @@
                     <TextBlock
                         x:Name="DemoText"
                         AutomationProperties.AutomationId="Mesh.Demo"
+                        Padding="0,4,0,0"
                         Style="{StaticResource MeshNote}"
                         Visibility="Collapsed" />
 
@@ -374,14 +378,20 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock
-                                        x:Name="DomainText"
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.AutomationId="Mesh.Domain"
-                                        IsTextSelectionEnabled="True"
-                                        Style="{StaticResource OpticalBodyTextStyle}"
-                                        TextTrimming="CharacterEllipsis"
-                                        TextWrapping="NoWrap" />
+                                    <!-- The room the value is cut to (MiddleEllipsis): a cell that fills the column, not the text's own width. -->
+                                    <Grid x:Name="DomainRoom">
+                                        <TextBlock
+                                            x:Name="DomainText"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Mesh.Domain"
+                                            FontFamily="{StaticResource BrandMonoFontFamily}"
+                                            FontWeight="Normal"
+                                            IsTextSelectionEnabled="True"
+                                            Style="{StaticResource OpticalBodyTextStyle}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="NoWrap" />
+                                    </Grid>
                                     <Button
                                         x:Name="CopyDomainButton"
                                         Grid.Column="1"
@@ -418,14 +428,20 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock
-                                        x:Name="AddressText"
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.AutomationId="Mesh.Address"
-                                        IsTextSelectionEnabled="True"
-                                        Style="{StaticResource OpticalBodyTextStyle}"
-                                        TextTrimming="CharacterEllipsis"
-                                        TextWrapping="NoWrap" />
+                                    <!-- The room the value is cut to (MiddleEllipsis): a cell that fills the column, not the text's own width. -->
+                                    <Grid x:Name="AddressRoom">
+                                        <TextBlock
+                                            x:Name="AddressText"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Mesh.Address"
+                                            FontFamily="{StaticResource BrandMonoFontFamily}"
+                                            FontWeight="Normal"
+                                            IsTextSelectionEnabled="True"
+                                            Style="{StaticResource OpticalBodyTextStyle}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="NoWrap" />
+                                    </Grid>
                                     <Button
                                         x:Name="CopyAddressButton"
                                         Grid.Column="1"
@@ -499,9 +515,10 @@
                         Severity="Informational" />
 
                     <!-- The bar over the tables, in one row (N20): the search, the filter with the tag of the one that is on, how many
-                         members there are, then the grouping, the sort order and the columns' menu. Where the list is too narrow for
-                         them beside the search, those three take a row under it. -->
-                    <Grid x:Name="FilterBar" ColumnSpacing="8" RowSpacing="8" Visibility="Collapsed">
+                         members there are, then the grouping, the sort order and the columns' menu. Never a second row: where the
+                         list is narrow the buttons keep only their icons (their names are in the tooltips), and the search gives way
+                         down to its least width. -->
+                    <Grid x:Name="FilterBar" ColumnSpacing="8" Visibility="Collapsed">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -509,14 +526,10 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
                         <TextBox
                             x:Name="SearchBox"
                             Grid.Column="0"
-                            MinWidth="160"
+                            MinWidth="140"
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="Mesh.Search"
                             IsSpellCheckEnabled="False"
@@ -548,6 +561,7 @@
                             Grid.Column="3"
                             AutomationProperties.AutomationId="Mesh.Count"
                             Style="{StaticResource MeshNote}"
+                            TextWrapping="NoWrap"
                             Visibility="Collapsed" />
                         <StackPanel
                             x:Name="Tools"
@@ -663,23 +677,32 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Grid ColumnSpacing="8">
+                    <Grid ColumnSpacing="8" RowSpacing="{StaticResource BrandSpacingXxs}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXxs}">
-                            <TextBlock
-                                x:Name="DetailHeading"
-                                Style="{StaticResource MeshNote}" />
-                            <TextBlock
-                                x:Name="DetailTitle"
-                                AutomationProperties.AutomationId="Mesh.Detail.Title"
-                                Style="{StaticResource OpticalSubtitleTextStyle}"
-                                TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock
+                            x:Name="DetailHeading"
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Style="{StaticResource MeshNote}" />
+                        <!-- The close button stands on the title's line, not between the two lines. -->
+                        <TextBlock
+                            x:Name="DetailTitle"
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="Mesh.Detail.Title"
+                            Style="{StaticResource OpticalSubtitleTextStyle}"
+                            TextTrimming="CharacterEllipsis" />
                         <Button
                             x:Name="CloseDetailButton"
+                            Grid.Row="1"
                             Grid.Column="1"
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="Mesh.Detail.Close"
@@ -692,7 +715,7 @@
                         <StackPanel
                             x:Name="DetailBody"
                             AutomationProperties.AutomationId="Mesh.Detail"
-                            Padding="0,0,0,32"
+                            Padding="0,4,0,32"
                             Spacing="{StaticResource BrandSpacingSm}" />
                     </ScrollViewer>
                 </Grid>

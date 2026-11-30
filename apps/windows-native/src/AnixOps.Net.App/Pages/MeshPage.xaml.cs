@@ -72,16 +72,18 @@ public sealed partial class MeshPage : Page
     private const double OverlayInset = 12;
     private const double NavGain = 172;
 
-    // From this width of the list on, the bar over the tables is one row (N20); below it the grouping, the sort order and
-    // the columns' menu take a row under the search. The header card stacks its keys over its values below the second.
-    private const double BarWide = 760;
+    // The bar over the tables is always one row (N20). From BarWide of list on its buttons carry their names; below it the
+    // grouping, the sort order and the columns' menu are icons (the names are in their tooltips and automation names), and
+    // below BarNarrow the filter is an icon too. The header card stacks its keys over its values below StackBelow.
+    private const double BarWide = 820;
+    private const double BarNarrow = 600;
     private const double StackBelow = 420;
 
     // How long "Copied" stands in the place of a copy button's icon (M18).
     private static readonly TimeSpan CopiedFor = TimeSpan.FromSeconds(1.5);
 
     // The columns of the two tables of the paths view after the first: state, borders, latency, loss; waypoints, state.
-    private static readonly double[] LinkWidths = [150, 130, 72, 64];
+    private static readonly double[] LinkWidths = [150, 130, 104, 64];
     private static readonly double[] CustomWidths = [200, 170];
 
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -123,7 +125,9 @@ public sealed partial class MeshPage : Page
     private bool navCollapsed;
     private NavigationView? navigation;
     private NavigationViewPaneDisplayMode savedMode;
-    private bool compactTools;
+    private bool iconTools;
+    private bool iconFilter;
+    private string barState = "";
     private bool stacked;
     private List<MemberColumn> memberColumns = new();
     private double[] subnetColumns = SubnetWidths;
@@ -203,6 +207,9 @@ public sealed partial class MeshPage : Page
         demo = model.Demo;
         variant = model.Variant;
         active = true;
+        // Every text takes its font fallback from the interface language, not from the system's: without it a Simplified
+        // Chinese text falls back to the face of another locale (組 for 组).
+        UiLanguage.Apply(this, words.Language);
         focusSearch = true;
         layout = MeshTableStore.Load(settingsFile, MeshTableStore.Members);
 
@@ -590,6 +597,7 @@ public sealed partial class MeshPage : Page
         AutomationProperties.SetAutomationId(restore, "Mesh.Columns.restore");
         restore.Click += (_, _) => Change(MeshColumnLayout.Standard);
         ColumnsMenu.Items.Add(restore);
+        UiLanguage.Apply(ColumnsMenu, words.Language);
     }
 
     // The columns were changed: kept for the next time (per table), and drawn.
@@ -635,6 +643,7 @@ public sealed partial class MeshPage : Page
             };
             menu.Items.Add(item);
         }
+        UiLanguage.Apply(menu, strings!.Language);
     }
 
     // Drawing.
@@ -744,6 +753,7 @@ public sealed partial class MeshPage : Page
         {
             focusSearch = false;
         }
+        UiLanguage.Apply(this, strings.Language);
         drawn++;
         DispatcherQueue.TryEnqueue(UpdateSticky);
     }
@@ -777,10 +787,11 @@ public sealed partial class MeshPage : Page
         var list = beside ? width - PaneWidth - PaneGap : width;
         memberColumns = FitMembers(known ? list : double.PositiveInfinity);
         subnetColumns = known ? Fit(SubnetWidths, SubnetDrop, list) : SubnetWidths;
-        compactTools = known && list < BarWide;
+        iconTools = known && list < BarWide;
+        iconFilter = known && list < BarNarrow;
         stacked = known && list < StackBelow;
         layoutKey = string.Join(
-            "|", overlay, wantCompact, compactTools, stacked, string.Join(",", memberColumns.Select(column => column.Column + ":" + column.Width)), string.Join(",", subnetColumns));
+            "|", overlay, wantCompact, iconTools, iconFilter, stacked, string.Join(",", memberColumns.Select(column => column.Column + ":" + column.Width)), string.Join(",", subnetColumns));
     }
 
     private NavigationView? FindNavigation()
@@ -861,12 +872,7 @@ public sealed partial class MeshPage : Page
 
     private void ApplyLayout()
     {
-        // The grouping, the sort order and the columns' menu stand at the end of the bar's row, or under the search.
-        var row = compactTools;
-        Grid.SetRow(Tools, row ? 1 : 0);
-        Grid.SetColumn(Tools, row ? 0 : 4);
-        Grid.SetColumnSpan(Tools, row ? 5 : 1);
-        Tools.HorizontalAlignment = row ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        ApplyBar();
 
         // The lines of the header card: key and value side by side, or the value under its key.
         Grid.SetRow(JoinSwitch, stacked ? 1 : 0);
@@ -883,6 +889,28 @@ public sealed partial class MeshPage : Page
         Stack(DomainLabel, DomainLine);
         Stack(AddressLabel, AddressLine);
         Stack(RegionLabel, RegionText);
+    }
+
+    // The buttons of the bar: their names, or only their icons with the names in the tooltips (never a second row).
+    private void ApplyBar()
+    {
+        var state = $"{iconTools}|{iconFilter}|{strings!.Language}";
+        if (state == barState)
+        {
+            return;
+        }
+        barState = state;
+        BarButton(FilterButton, strings["mesh.filter"], "\uE71C", iconFilter);
+        BarButton(GroupButton, strings["mesh.group"], "\uE8FD", iconTools);
+        BarButton(SortButton, strings["mesh.sort"], "\uE8CB", iconTools);
+        BarButton(ColumnsButton, strings["mesh.columns"], "\uE80A", iconTools);
+    }
+
+    private static void BarButton(DropDownButton button, string name, string glyph, bool icon)
+    {
+        button.Content = icon ? new FontIcon { FontSize = TypeSize("Body"), Glyph = glyph } : name;
+        ToolTipService.SetToolTip(button, icon ? name : null);
+        AutomationProperties.SetName(button, name);
     }
 
     private void Stack(FrameworkElement key, FrameworkElement value)
@@ -931,11 +959,11 @@ public sealed partial class MeshPage : Page
         var domain = header.Domain is not null;
         DomainRow.Visibility = domain ? Visibility.Visible : Visibility.Collapsed;
         DomainSep.Visibility = DomainRow.Visibility;
-        MiddleEllipsis.Set(DomainText, header.Domain);
+        MiddleEllipsis.Set(DomainText, header.Domain, DomainRoom);
         var address = header.Address is not null;
         AddressRow.Visibility = address ? Visibility.Visible : Visibility.Collapsed;
         AddressSep.Visibility = AddressRow.Visibility;
-        MiddleEllipsis.Set(AddressText, header.Address);
+        MiddleEllipsis.Set(AddressText, header.Address, AddressRoom);
         var region = header.Region is not null;
         RegionRow.Visibility = region ? Visibility.Visible : Visibility.Collapsed;
         RegionSep.Visibility = RegionRow.Visibility;
@@ -1115,7 +1143,7 @@ public sealed partial class MeshPage : Page
             var single = new TextBlock { Text = fact.Label, Style = Look("MeshCell") };
             if (fact.Mono)
             {
-                single.FontFamily = Mono;
+                Monospaced(single);
             }
             ToolTipService.SetToolTip(single, fact.Label);
             AutomationProperties.SetAutomationId(single, id);
@@ -1134,7 +1162,8 @@ public sealed partial class MeshPage : Page
         // column at the end would keep the value 6 px short of the card's trailing inset (alignment.md G7).
         // A host or an address is cut in the middle (N12): the cut is made to the width of the column (a cell that
         // fills it), not to the text's own, so the text grows back when the column does.
-        var middle = fact.Mono || fact.Key is "domain" or "vm" or "device";
+        var mono = fact.Mono || fact.Key == "domain";
+        var middle = mono || fact.Key is "vm" or "device";
         var value = new Grid { ColumnSpacing = 6, HorizontalAlignment = middle ? HorizontalAlignment.Stretch : HorizontalAlignment.Right };
         var dotColumn = -1;
         var textColumn = 0;
@@ -1157,9 +1186,9 @@ public sealed partial class MeshPage : Page
         }
         string content = fact.Value;
         var text = new TextBlock { Text = content, Style = Look(content == MeshShown.Unknown ? "MeshMissing" : "MeshCell"), IsTextSelectionEnabled = fact.CopyLabel is not null };
-        if (fact.Mono)
+        if (mono)
         {
-            text.FontFamily = Mono;
+            Monospaced(text);
         }
         ToolTipService.SetToolTip(text, content);
         AutomationProperties.SetAutomationId(text, id);
@@ -1234,7 +1263,7 @@ public sealed partial class MeshPage : Page
             focusable[id] = button;
             lead.Children.Add(button);
         }
-        var title = new TextBlock { Style = Look("MeshCell"), FontFamily = Mono };
+        var title = Monospaced(new TextBlock { Style = Look("MeshCell") });
         var choose = NameButton(title, "Mesh.SubnetSelect." + row.Id, row.Id, row.Display);
         // Cut to the width of the button, which the strip decides on whatever the text inside is at the moment.
         MiddleEllipsis.Set(title, row.Display, choose);
@@ -1508,7 +1537,7 @@ public sealed partial class MeshPage : Page
         var line = PathLine(widths);
         for (var index = 0; index < columns.Length; index++)
         {
-            var head = new TextBlock { Text = columns[index].Text, Style = Look("MeshNote") };
+            var head = new TextBlock { Text = columns[index].Text, Style = Look("MeshNote"), TextWrapping = TextWrapping.NoWrap };
             if (columns[index].Right)
             {
                 head.HorizontalAlignment = HorizontalAlignment.Right;
@@ -1596,7 +1625,7 @@ public sealed partial class MeshPage : Page
             var label = new TextBlock { Text = path.Target, Style = Look("MeshCell") };
             if (path.Mono)
             {
-                label.FontFamily = Mono;
+                Monospaced(label);
             }
             target.Children.Add(label);
             if (path.Detail is { } detail)
@@ -1842,7 +1871,7 @@ public sealed partial class MeshPage : Page
         var line = NewLine();
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(34, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         name.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(range.State)) });
-        name.Children.Add(new TextBlock { Text = range.Text, Style = Look("MeshCell"), FontFamily = Mono });
+        name.Children.Add(Monospaced(new TextBlock { Text = range.Text, Style = Look("MeshCell") }));
         if (range.Kind is { } kind)
         {
             name.Children.Add(MakeTag(kind));
@@ -1958,7 +1987,7 @@ public sealed partial class MeshPage : Page
         var text = new TextBlock { Text = child.Name, Style = Look("MeshCell") };
         if (child.Kind == "subnet")
         {
-            text.FontFamily = Mono;
+            Monospaced(text);
         }
         if (child.Match)
         {
@@ -1997,7 +2026,7 @@ public sealed partial class MeshPage : Page
         var block = new TextBlock { Text = text, Style = Look(missing ? "MeshMissing" : style) };
         if (mono && !missing)
         {
-            block.FontFamily = Mono;
+            Monospaced(block);
         }
         if (right)
         {
@@ -2025,6 +2054,14 @@ public sealed partial class MeshPage : Page
     // The type scale and the monospace stack of BrandTokens.xaml: the size of text and of the icon next to it, and the
     // font of addresses and other identifiers.
     private static double TypeSize(string step) => (double)Application.Current.Resources["BrandType" + step + "Size"];
+
+    // An address or a domain: the monospace stack, in the regular weight (emphasis is never made with weight, H10).
+    private static TextBlock Monospaced(TextBlock block)
+    {
+        block.FontFamily = Mono;
+        block.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
+        return block;
+    }
 
     private static FontFamily Mono => (FontFamily)Application.Current.Resources["BrandMonoFontFamily"];
 
