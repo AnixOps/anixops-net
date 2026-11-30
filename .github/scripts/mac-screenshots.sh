@@ -318,4 +318,4 @@ ls -l "${out}"
 # The last action, and only when every shot above was taken (set -e stops the script before here otherwise, and a
 # cancelled job never gets here): a directory without the marker is never used as a baseline.
 "$(dirname "$0")/screenshot-complete.sh" write "${out}" \
-    || echo "::warning::the macOS screenshots are incomplete; they will not serve as a baseline"
+    || { echo "::error::the macOS screenshots are incomplete"; exit 1; }
