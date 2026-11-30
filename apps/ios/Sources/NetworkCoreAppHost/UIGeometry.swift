@@ -29,8 +29,15 @@ enum UIGeometryRole: String {
     }
 }
 
-#if DEBUG && canImport(UIKit)
+#if DEBUG && (canImport(UIKit) || canImport(AppKit))
+#if canImport(UIKit)
 import UIKit
+/// The platform's view class that the probes are made of.
+typealias GeometryPlatformView = UIView
+#else
+import AppKit
+typealias GeometryPlatformView = NSView
+#endif
 
 /// What one marked element tells the dump. The frame is not stored: the probe view that sits behind the element
 /// has the element's frame, and the dump asks it for the frame in window coordinates when it writes, so a scrolled
@@ -43,7 +50,7 @@ final class GeometryBox: @unchecked Sendable {
     /// The baselines in points from the top of the element, as the alignment guides of a text report them.
     var first: CGFloat?
     var last: CGFloat?
-    weak var view: UIView?
+    weak var view: GeometryPlatformView?
 
     func configure(role: UIGeometryRole, name: String, label: String, style: Font.TextStyle?) {
         self.role = role
@@ -67,6 +74,7 @@ final class GeometryRegistry: @unchecked Sendable {
     }
 }
 
+#if canImport(UIKit)
 final class GeometryProbeView: UIView {}
 
 /// A clear view behind the marked element, the same size, that the dump measures.
@@ -86,6 +94,29 @@ private struct GeometryProbe: UIViewRepresentable {
         box.view = view
     }
 }
+#else
+/// Never takes a click: the element in front of it does.
+final class GeometryProbeView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The Mac probe: a clear `NSView` behind the marked element, the same size, that `UIGeometryDump` (NetworkCoreMac)
+/// measures in window coordinates.
+private struct GeometryProbe: NSViewRepresentable {
+    let box: GeometryBox
+
+    func makeNSView(context: Context) -> GeometryProbeView {
+        let view = GeometryProbeView()
+        box.view = view
+        GeometryRegistry.shared.add(box)
+        return view
+    }
+
+    func updateNSView(_ view: GeometryProbeView, context: Context) {
+        box.view = view
+    }
+}
+#endif
 
 private struct GeometryModifier: ViewModifier {
     let role: UIGeometryRole
@@ -128,7 +159,7 @@ extension View {
 }
 #else
 extension View {
-    /// Release builds, and platforms without the dump: no change.
+    /// Release builds: no change.
     @inline(__always)
     func uiGeometry(role: UIGeometryRole, name: String = "", label: String = "", style: Font.TextStyle? = nil) -> some View {
         self

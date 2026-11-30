@@ -45,7 +45,7 @@ struct MacHomePage: View {
                         showProxies: { state.section = .proxies }
                     )
                 }
-                .padding(20)
+                .padding(24)
                 .frame(maxWidth: 1240)
                 .frame(maxWidth: .infinity)
             }
@@ -218,6 +218,7 @@ private struct MacHeroCard: View {
             RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
                 .strokeBorder(Brand.lineEdge, lineWidth: 1)
         )
+        .uiGeometry(role: .section, name: "hero")
     }
 
     @ViewBuilder
@@ -316,6 +317,7 @@ private struct MacSubscriptionCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+        .uiGeometry(role: .section, name: "subscription")
     }
 
     private func allowance(_ group: SubscriptionGroup) -> some View {
@@ -853,12 +855,14 @@ struct MacCard<Content: View>: View {
             Text(title)
                 .font(.headline)
                 .foregroundStyle(brand.text)
+                .uiGeometry(role: .text, name: "title", style: .headline)
             content
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(brand.border))
+        .uiGeometry(role: .section, name: "card")
     }
 }
 

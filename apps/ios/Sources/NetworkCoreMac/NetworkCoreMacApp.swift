@@ -52,6 +52,8 @@ struct NetworkCoreMacApp: App {
                     // `TunnelController.isDemo`, read directly: the sidebar's sections are not on the main actor.
         if UserDefaults.standard.bool(forKey: "AnixOpsDemo") {
                         tunnel.loadDemo()
+                        // `-AnixOpsGeometry <name>`: writes the page's layout for the geometry check (MacGeometryDump.swift).
+                        UIGeometryDump.startIfRequested()
                         return
                     }
                     #endif

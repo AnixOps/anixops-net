@@ -56,6 +56,12 @@ for window in windows {
 }
 SWIFT
 
+# The debug app writes the page's layout under the picture's name (MacGeometryDump.swift, for ui_geometry.py) into its
+# temporary folder: inside the container when the app is sandboxed, the user's temporary folder otherwise.
+layout_folders() {
+    printf '%s\n' "${HOME}/Library/Containers/com.example.networkcore.macos/Data/tmp" "${TMPDIR:-/tmp}"
+}
+
 shoot() {
     # A fourth argument opens the command palette (`palette`) or the import sheet (`import`) over the page and
     # names the picture after it.
@@ -108,8 +114,19 @@ shoot() {
     if [ "${section}" = terms ]; then
         accepted="none"
     fi
+    local shot geo_sheet=NO geo_form=NO folder
+    shot="$(basename "${file}" .png)"
+    # A sheet lying over the window is in the picture (the window's rectangle is shot) and its layout is the sheet's.
+    if [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; then
+        geo_sheet=YES
+        geo_form=YES
+    fi
+    while IFS= read -r folder; do
+        rm -f "${folder}/${shot}.layout.json"
+    done < <(layout_folders)
+    rm -f "${out}/${shot}.layout.json"
     # The text caret is always drawn: a blinking one is on or off at random in the picture.
-    open -n "${app}" --args -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
+    open -n "${app}" --args -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsGeometry "${shot}" -AnixOpsGeometryForm "${geo_form}" -AnixOpsGeometrySheet "${geo_sheet}" -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
         -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     export ANIXOPS_WINDOW="${window}"
@@ -132,6 +149,9 @@ shoot() {
         previous="${current}"
         sleep 1
     done
+    # The app writes the layout every 2 seconds: wait for a write after the page has settled, so the layout is the
+    # page that is shot.
+    sleep 3
     local rect=""
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
@@ -146,6 +166,18 @@ shoot() {
         # A picture of the whole screen cannot be compared with a window (screenshot-compare.sh).
         touch "${out}/.incomplete"
     fi
+    local found=""
+    while IFS= read -r folder; do
+        if [ -f "${folder}/${shot}.layout.json" ]; then
+            cp "${folder}/${shot}.layout.json" "${out}/${shot}.layout.json"
+            found=yes
+            break
+        fi
+    done < <(layout_folders)
+    if [ -z "${found}" ]; then
+        # ui_geometry.py fails on a picture without a layout, naming it.
+        echo "::warning::no layout was written for ${shot}" >&2
+    fi
     pkill -x "${name}" || true
     sleep 1
 }
@@ -153,7 +185,7 @@ shoot() {
 # A throw-away first launch: the first window on a fresh machine is laid out before the screen has settled
 # (home-light came out 1024x677 once where every other run gives 1024x674). Its picture is deleted.
 shoot home light
-rm -f "${out}/home-light.png"
+rm -f "${out}/home-light.png" "${out}/home-light.layout.json"
 shoot home light
 shoot home dark
 shoot proxies light

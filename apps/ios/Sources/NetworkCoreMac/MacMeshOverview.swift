@@ -77,7 +77,7 @@ struct MacMeshOverview: View {
                     membersCard
                 }
             }
-            .padding(20)
+            .padding(24)
             .frame(maxWidth: .infinity)
         }
     }
@@ -181,6 +181,7 @@ extension View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(brand.border))
+            .uiGeometry(role: .section, name: "card")
     }
 }
 
@@ -210,6 +211,7 @@ private struct MacMeshHero: View {
             RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous)
                 .strokeBorder(Brand.lineEdge, lineWidth: 1)
         )
+        .uiGeometry(role: .section, name: "hero")
     }
 
     private func mark(joined: Bool) -> some View {

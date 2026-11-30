@@ -323,6 +323,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被
 | Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | Android（几何） | `android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | iOS（几何） | “iOS screenshots” job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
+| macOS（几何） | “macOS screenshots…” job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 
 桌面端的密度检查（`audit.cjs` 的 `density`，对应 AnixOps Design 的 N25–N27）直接读页面结构：带 `data-settings-first-screen` 的设置首屏不超过 8 个分组、16 行，
 高度不超过两个参考窗口（2 × 760 px，不是当前截图的视口，因为截图有窄窗口、笔记本等不同尺寸）；带 `data-user-list`（`folded` / `expanded` / `short`）的用户自添加列表，
@@ -363,7 +364,7 @@ G2、G10 由第一层的 `ui_lint.py`（U10、U11）检查，G1、G9 的静态�
 | Android | 已接入：`android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由截图测试里的 `LayoutDump.kt` 从 Compose 语义树（未合并）写到 `app/build/layout-dumps/`（不进已提交的截图目录）；每张截图先在测试自己的 Activity 里组合一次写布局，再由 Roborazzi 录图，图的大小必须等于组合根的大小；检查器读已提交的 PNG 和布局，对不上由 `dump-calibration` 拦下 |
 | Windows 原生 | 已接入：`windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，在安装测试之后跑，`Test` 步骤成功才跑；UI 测试每拍一张图就通过 WM_COPYDATA 请求窗口写同名布局（`Layout/LayoutDump.cs`，遍历 XAML 可视树，换算为图的像素；窗口的客户区原点与图左上角的差由窗口自己用 `ClientToScreen` 算），`form` 由测试声明（对话框的截图只量对话框）；产物 `windows-native-geometry-<sha>` |
 | iOS | 已接入：“iOS screenshots” job 的 “Screenshot geometry (alignment.md G1–G11)”，只在截图步骤成功时跑；演示数据的调试版 App 用 `-AnixOpsGeometry <截图名>` 启动时，`UIGeometryDump.swift` 每 2 秒把当前页写成 `<截图名>.layout.json`（应用的 Documents 目录），`ios-screenshots.sh` 在截图稳定后用 `simctl get_app_container` 取出，放在同名 PNG 旁；产物 `ios-geometry-<sha>`（含 `layouts/`）。整个导出在 `#if DEBUG` 内，由 `TunnelController.isDemo` 加启动参数触发，发布版不变 |
-| macOS | 依次接入：导出器的 SwiftUI 修饰符（`UIGeometry.swift`）已在 Mac 目标里，是空操作；窗口坐标的导出、`mac-screenshots.sh` 和 “macOS screenshots” job 的接入等 Mac 三栏改版合并后再做 |
+| macOS | 已接入：“macOS screenshots…” job 的 “Screenshot geometry (alignment.md G1–G11)”，在 UI 测试之后跑，只在截图步骤成功时跑；演示数据的调试版 App 用 `-AnixOpsGeometry <截图名>` 启动时，`MacGeometryDump.swift` 每 2 秒把当前页写成 `<截图名>.layout.json`（App 的临时目录，沙盒内在容器里），`mac-screenshots.sh` 在页面稳定、等过一次写入后拍图，再把它放在同名 PNG 旁；产物 `mac-geometry-<sha>`（含 `layouts/`）。整个导出在 `#if DEBUG` 内，发布版不变 |
 
 Android 的布局靠界面代码里的测试标签（`Components.kt`）：`section` 是圆角卡片本身（不含标题），`row` / `row-item` 是卡片里的一行，`separator` 是 `RowDivider`，
 `switch`、`radio` 是控件本身（不是切换它的整行），`icon` 是行内图标；没有标签的节点按语义角色（Switch、Checkbox、RadioButton、Button、Image）或有文字就是 `text`。
@@ -406,5 +407,7 @@ CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.j
 - 比对工具（`.github/scripts/screenshot-diff/diff.cjs`）只认两个目录的 PNG，不管截图怎么来的。macOS、iOS 模拟器和真实 Windows / Linux 窗口在不同缩放下的截图，都按“同样的方法拍两遍，再交给它比”接入。
 
 iOS 的角色来自两处：原生 `List` / `Form` 在 iOS 上是 `UICollectionView` / `UITableView`，SwiftUI 取不到单元格和卡片的框，所以 `UIGeometryDump.swift` 直接读 UIKit：每个单元格是 `row`，同一分组的单元格合起来是 `section`（分组的单元格不全在屏幕上就不写 `section`），`UISwitch` 是 `switch`。自己画的卡片、图标、徽标、页面内容和文字用修饰符 `.uiGeometry(role:name:style:)`（`UIGeometry.swift`）显式标出：`BrandCard`、`Tile` 是 `section`，`BrandIconWell` 是 `icon`，`ProtocolBadge` 是 `badge`，首页的内容列是 `page-content`（在 16 pt 边距之内）。修饰符在元素后面放一个同大小的透明探针视图，导出时才换算成窗口坐标，所以滚动后的位置也是准的；文字再用 `alignmentGuide(.firstTextBaseline)` 和 `.lastTextBaseline` 取首、末行基线（用零大小的 background / overlay 迫使 SwiftUI 去问这两个基线），字号取自 `style` 对应的系统字体，行数由基线间距除以行高得到。点换算为图的像素乘 `displayScale`；被导航栏、标签栏遮住或滚出屏幕的节点不写；只导出最上层弹出的页面（sheet 下面的页面不写）。区域变更 sheet 声明 `form`。
+
+macOS 的角色用同一套修饰符（`UIGeometry.swift`，Mac 上的探针是 `NSView`），`MacGeometryDump.swift` 读 `NSSwitch` 作 `switch`。图是窗口本身（`screencapture -o -l`，含标题栏、不含阴影），盖着 sheet 的图（导入、添加网络、添加路径）是窗口的屏幕矩形，所以图的左上角是主窗口 frame 的左上角，大小是 frame 乘 `backingScaleFactor`；视图的框经 `convertToScreen` 换算：`x = (屏幕 x − 窗口 minX) × scale`，`y = (窗口 maxY − 屏幕 maxY) × scale`，sheet 因此也落在它所依附的窗口的图上。这些盖着 sheet 的图声明 `form`，写 sheet 里的节点；命令面板盖住页面，面板图不写页面的节点。设置窗口的分组表单（`Form` 的 `.grouped`）由 SwiftUI 自己画，没有可读的视图，所以暂时只有文字标记，没有 `section` / `row`，等对应的视图标上再检查 G3–G7。已标 `section` 的 Mac 页面：概览的首卡和订阅卡、仪表盘卡、活动页的卡、代理 / 规则页的 `MacCard`、组网概览的首卡和卡；这些页的内容边距按桌面的 24 pt。
 
 Windows 的角色写在 XAML 和创建元素的代码里（`Layout/UiGeometry.cs` 的附加属性 `UiGeometry.Role`）：`page-content` 是页面内容列（在页边距之内），`section` 是圆角卡片本身（卡片自己不带内边距，内边距在行上，对应 G7），`row` 是卡片或列表里的一行（`ListViewItem` 通过共用的 `ItemContainerStyle`，侧边栏的 `NavigationViewItem` 在创建处标），`badge` 是 Mesh 的标签边框，状态点（`Ellipse`）标 `icon`；`ToggleSwitch`、`CheckBox`、`RadioButton`、按钮、`FontIcon`、有文字的 `TextBlock` 按类型就是对应角色。`NavigationView` 标 `UiGeometry.Chrome`，它的条目列表是 `chrome` 分组。文字的基线用同一段文字去掉基线下方空白后的排版高度求得，行数由 `TextPointer` 的字符矩形求得。

@@ -828,6 +828,7 @@ jobs:
       # The unsigned debug build opens with made-up data (`-AnixOpsDemo YES`), so the pictures need no account,
       # no certificate and no tunnel. A machine without a screen session must not fail the build.
       - name: Take macOS screenshots with demo data
+        id: screenshots
         continue-on-error: true
         shell: bash
         run: .github/scripts/mac-screenshots.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" "${RUNNER_TEMP}/mac-screenshots"
@@ -848,6 +849,27 @@ jobs:
             ${{ runner.temp }}/mac-ui-tests-attachments
           if-no-files-found: ignore
           retention-days: 3
+
+      # The second layer of docs/ui-ux.md: the debug app wrote the page's layout beside every picture
+      # (MacGeometryDump.swift, as <name>.layout.json, in picture pixels), and ui_geometry.py measures alignment.md
+      # G1-G11 on the two. A picture without a layout fails. Blocks the job; the upload below still runs when it
+      # fails. It runs only when the screenshot step succeeded: after a failed run the pictures are incomplete.
+      - name: Screenshot geometry (alignment.md G1–G11)
+        id: geometry
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "${RUNNER_TEMP}/geometry-venv"
+          "${RUNNER_TEMP}/geometry-venv/bin/python" -m pip install --quiet --disable-pip-version-check "pillow==11.3.0"
+          python="${RUNNER_TEMP}/geometry-venv/bin/python"
+          "${python}" -I .github/scripts/ui_geometry.py --self-test
+          shots="${RUNNER_TEMP}/mac-screenshots"
+          out="${RUNNER_TEMP}/mac-geometry"
+          # Kept next to the report (copied first: the check below fails the step) to diagnose from the layouts.
+          mkdir -p "${out}/layouts"
+          cp "${shots}"/*.layout.json "${out}/layouts/"
+          "${python}" .github/scripts/ui_geometry.py "${shots}" --out "${out}"
 
       - name: Find the pull requests of this run
         id: prs
@@ -921,6 +943,15 @@ jobs:
           path: ${{ runner.temp }}/mac-screenshots
           include-hidden-files: true
           if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload the macOS geometry report
+        if: ${{ always() && steps.geometry.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-geometry-${{ github.sha }}
+          path: ${{ runner.temp }}/mac-geometry
+          if-no-files-found: warn
           retention-days: 3
 
       - name: Upload the macOS screenshot comparison
