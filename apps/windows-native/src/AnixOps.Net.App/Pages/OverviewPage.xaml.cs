@@ -108,7 +108,7 @@ public sealed partial class OverviewPage : Page
             core.Changed -= OnCoreChanged;
         }
         // A dialog does not outlive the page it is over.
-        listDialog?.Hide();
+        listDialog?.Close();
     }
 
     private bool Connected => core?.Status.State == LinkState.Connected;
