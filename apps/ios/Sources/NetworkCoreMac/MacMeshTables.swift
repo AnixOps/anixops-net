@@ -175,7 +175,10 @@ struct MacMeshInspector<Content: View>: View {
                 .accessibilityIdentifier("mesh-inspector")
         }
         .environment(\.inspectorEmbedded, true)
-        .inspectorColumnWidth(min: 240, ideal: 240, max: 360)
+        // As wide as the requests page's inspector: at 240 an internal domain in the monospaced face
+        // (`name.region.mesh.internal`, about 180 pt) and its copy button did not fit the row, and the domain was cut
+        // in the middle with room to spare in the window. The user can still narrow or widen it.
+        .inspectorColumnWidth(min: 260, ideal: 300, max: 480)
     }
 }
 
