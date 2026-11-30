@@ -9,6 +9,9 @@
 # The pictures are compared pixel by pixel (screenshot-compare.sh), so nothing in them may depend on when or
 # where they were taken: the status bar is overridden (9:41, full battery), the demo data has a fixed clock, and
 # the device type is named here rather than left to whatever the machine has booted.
+#
+# Every wait is bounded (see "Bounded waits" below): a hang ends the run with an ::error:: that names the picture and
+# the command, and a progress line with the time is printed at the start of every picture.
 set -euo pipefail
 
 app="$1"
