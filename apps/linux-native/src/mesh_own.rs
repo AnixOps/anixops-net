@@ -1793,14 +1793,30 @@ mod tests {
                 via: vec!["m-1".into()]
             }
         );
-        // A path with no waypoint is a direct one.
         assert_eq!(
             slots[1].draft,
             PathDraft {
                 is_member: true,
                 target: "m-3".into(),
-                via: Vec::new()
+                via: vec!["m-1".into()]
             }
+        );
+        // Several waypoints keep their order.
+        let mut several = status.clone();
+        several["paths"][1] = json!({
+            "id": "p-2", "target": {"peer": "m-5"}, "via": ["m-1", "m-3"], "state": "active"
+        });
+        assert_eq!(
+            current_paths(&several)[1].draft,
+            PathDraft {
+                is_member: true,
+                target: "m-5".into(),
+                via: vec!["m-1".into(), "m-3".into()]
+            }
+        );
+        assert_eq!(
+            routing(&several, None, None).unwrap()[1],
+            json!({"to_peer": "10.144.144.6", "via": ["10.144.144.1", "10.144.144.3"]})
         );
         assert!(current_paths(&demo(None)).is_empty());
         let members = path_members(&status);
@@ -1868,7 +1884,7 @@ mod tests {
             kept,
             vec![
                 json!({"to_subnet": "192.168.20.0/24", "via": ["10.144.144.1"]}),
-                json!({"to_peer": "10.144.144.3", "via": []}),
+                json!({"to_peer": "10.144.144.3", "via": ["10.144.144.1"]}),
             ]
         );
         // Removing one leaves the other.

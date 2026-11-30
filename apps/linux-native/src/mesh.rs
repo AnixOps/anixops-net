@@ -2668,7 +2668,7 @@ pub mod demo {
                     "paths".into(),
                     json!([
                         {"id": "p-1", "target": {"subnet": "192.168.20.0/24"}, "via": ["m-1"], "state": "active"},
-                        {"id": "p-2", "target": {"peer": "m-3"}, "via": [], "state": "active"}
+                        {"id": "p-2", "target": {"peer": "m-3"}, "via": ["m-1"], "state": "active"}
                     ]),
                 );
             }
