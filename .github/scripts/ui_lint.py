@@ -80,6 +80,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -898,10 +899,12 @@ def check_controls(path: str, text: str) -> list[str]:
 
 # The one place each platform sets its accent colour, by exact path. Everything else takes the accent from the
 # theme (G2); a tint on a container reaches every switch and button inside it.
+# Each entry is (path, BrandTokens token). The Mac accent is drawn mostly as a fill under white text (default button,
+# sidebar selection, switches), so it takes primaryFill; iOS uses it as a text and icon tint, so it takes primary.
 ACCENT_ASSETS = (
-    "apps/ios/Sources/NetworkCoreApp/Resources/Assets.xcassets/AccentColor.colorset/Contents.json",
-    "apps/ios/Sources/NetworkCoreMac/Resources/Assets.xcassets/AccentColor.colorset/Contents.json",
-    "apps/ios/Sources/NetworkCoreWidget/Assets.xcassets/AccentColor.colorset/Contents.json",
+    ("apps/ios/Sources/NetworkCoreApp/Resources/Assets.xcassets/AccentColor.colorset/Contents.json", "primary"),
+    ("apps/ios/Sources/NetworkCoreMac/Resources/Assets.xcassets/AccentColor.colorset/Contents.json", "primaryFill"),
+    ("apps/ios/Sources/NetworkCoreWidget/Assets.xcassets/AccentColor.colorset/Contents.json", "primary"),
 )
 ACCENT_THEME = (
     "apps/android-native/app/src/main/java/io/anixops/net/ui/theme/Theme.kt",
@@ -984,13 +987,23 @@ def check_accent(path: str, text: str) -> list[str]:
     return [f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}" for number, message in sorted(found)]
 
 
+def contrast_with_white(hex6: str) -> float:
+    """WCAG contrast ratio of white against the sRGB colour RRGGBB."""
+    def channel(i: int) -> float:
+        v = int(hex6[i:i + 2], 16) / 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    luminance = 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
+    return 1.05 / (luminance + 0.05)
+
+
 def accent_assets(root: Path, files: list[str]) -> list[str]:
     """The Apple side of the one accent definition: each app target has the AccentColor colour set, in the light and
-    dark colour of the brand primary, and project.yml names it as the accent of the target."""
+    dark colour of its brand token (primary, or primaryFill on the Mac, where it is a fill under white text), and
+    project.yml names it as the accent of the target."""
     found = []
     tokens = (root / "apps/ios/Sources/NetworkCoreAppHost/BrandTokens.swift").read_text(encoding="utf-8")
-    primary = re.findall(r"\bprimary:\s*Color\(hex:\s*0x([0-9A-Fa-f]{6})\)", tokens)
-    for path in ACCENT_ASSETS:
+    for path, token in ACCENT_ASSETS:
+        primary = re.findall(rf"\b{token}:\s*Color\(hex:\s*0x([0-9A-Fa-f]{{6}})\)", tokens)
         if path not in files:
             found.append(f"{path}:1: U10 system-controls the AccentColor colour set is missing; every app target takes "
                          "its accent from it (G2)")
@@ -1007,8 +1020,14 @@ def accent_assets(root: Path, files: list[str]) -> list[str]:
                          "a dark entry with 0xNN components")
             continue
         if len(primary) >= 2 and got != {"light": primary[0].upper(), "dark": primary[1].upper()}:
-            found.append(f"{path}:1: U10 system-controls AccentColor is {got}, the brand primary in BrandTokens.swift is "
+            found.append(f"{path}:1: U10 system-controls AccentColor is {got}, the brand {token} in BrandTokens.swift is "
                          f"light {primary[0].upper()} dark {primary[1].upper()}; the two are one colour (G2)")
+        if token == "primaryFill":
+            for mode, value in got.items():
+                ratio = contrast_with_white(value)
+                if ratio < 4.5:
+                    found.append(f"{path}:1: U10 system-controls white text on the Mac accent fill ({mode} {value}) is "
+                                 f"{ratio:.2f}:1, below 4.5:1 (C-contrast)")
     spec = (root / "apps/ios/project.yml").read_text(encoding="utf-8")
     count = len(re.findall(r"^\s+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME:\s*AccentColor\s*$", spec, re.M))
     if count < len(ACCENT_ASSETS):
@@ -1485,7 +1504,45 @@ def self_test() -> int:
         if swift_condition(condition) != expected:
             failed += 1
             print(f"self-test: #if {condition} gave {not expected}, expected {expected}")
-    total = (len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
+    # AccentColor colour sets: app and widget take primary, the Mac takes primaryFill, and white on it needs 4.5:1.
+    def accent_json(light: str, dark: str) -> str:
+        def comp(h: str) -> dict:
+            return {"color-space": "srgb", "components": {"alpha": "1.000", "red": "0x" + h[0:2], "green": "0x" + h[2:4],
+                                                          "blue": "0x" + h[4:6]}}
+        return json.dumps({"colors": [
+            {"color": comp(light), "idiom": "universal"},
+            {"appearances": [{"appearance": "luminosity", "value": "dark"}], "color": comp(dark), "idiom": "universal"}]})
+    tokens_swift = ("static let light = Palette(primary: Color(hex: 0x4753E8), primaryFill: Color(hex: 0x4F5BE8))\n"
+                    "static let dark = Palette(primary: Color(hex: 0x98A2FA), primaryFill: Color(hex: 0x5B63E6))\n")
+    app_path, mac_path, widget_path = (path for path, _ in ACCENT_ASSETS)
+    good = {app_path: ("4753E8", "98A2FA"), mac_path: ("4F5BE8", "5B63E6"), widget_path: ("4753E8", "98A2FA")}
+    accent_cases = [
+        (good, "", "ok"),
+        ({**good, mac_path: ("4753E8", "98A2FA")}, "", "U10"),
+        ({**good, app_path: ("4F5BE8", "5B63E6")}, "", "U10"),
+        ({**good, mac_path: ("4F5BE8", "5B63E7")}, "", "U10"),
+        ({**good, mac_path: ("98A2FA", "98A2FA")}, "    98A2FA\n", "contrast"),
+    ]
+    for assets, extra, expect in accent_cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "apps/ios").mkdir(parents=True)
+            (base / "apps/ios/project.yml").write_text(
+                "".join("    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor\n" for _ in assets), encoding="utf-8")
+            brand = base / "apps/ios/Sources/NetworkCoreAppHost/BrandTokens.swift"
+            brand.parent.mkdir(parents=True)
+            brand.write_text(tokens_swift.replace("0x4F5BE8", "0x98A2FA") if expect == "contrast" else tokens_swift,
+                             encoding="utf-8")
+            for path, (light, dark) in assets.items():
+                (base / path).parent.mkdir(parents=True, exist_ok=True)
+                (base / path).write_text(accent_json(light, dark), encoding="utf-8")
+            got = accent_assets(base, list(assets))
+        ok = (not got) if expect == "ok" else (
+            any("C-contrast" in f for f in got) if expect == "contrast" else bool(got))
+        if not ok:
+            failed += 1
+            print(f"self-test: accent {expect} gave {got or 'no finding'}")
+    total = (len(accent_cases) + len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
              + len(toggles) + len(accents) + len(conditions) + len(settings_cases))
     print(f"ui_lint self-test: {total - failed}/{total} passed")
     return 1 if failed else 0
