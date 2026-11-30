@@ -112,10 +112,14 @@ if [ -z "${PR// /}" ]; then
     echo "::error::no pull request to read the description of"
     exit 1
 fi
-PR_BODY=""
+# The descriptions go to a file, not the environment: with the pull requests a baseline fallback adds, they can pass
+# the kernel's limit for one environment string (128 KiB), and then every program started after it fails with
+# "Argument list too long".
+body_file="${work}/pr-body.md"
+: > "${body_file}"
 for number in ${PR} ${extra}; do
-    PR_BODY="${PR_BODY}"$'\n'"$(gh api "repos/${REPO}/pulls/${number}" --jq '.body // ""')"
+    { echo; gh api "repos/${REPO}/pulls/${number}" --jq '.body // ""'; } >> "${body_file}"
 done
-export PR_BODY
+export PR_BODY_FILE="${body_file}"
 NODE_PATH="${work}/tools/node_modules" node "$(dirname "$0")/screenshot-diff/diff.cjs" \
     --before "${work}/before" --after "${work}/after" --report "${work}/report" --label "${label}"

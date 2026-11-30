@@ -16,6 +16,11 @@ enum MacScreenshotReady {
         UserDefaults.standard.string(forKey: "AnixOpsReadyFile")
     }
 
+    /// Set once, when the ready file is written with the page at rest. The geometry dump writes no layout before it is
+    /// set and puts it in every layout (`readyToken`), so a layout that carries the token of the ready file is the
+    /// page as it was at rest, and the script takes the picture only after such a layout exists.
+    static var token: String?
+
     /// The window the picture is of: the Settings window (narrow) for a Settings tab, else the main window.
     private static func target() -> NSWindow? {
         let wantsSettings = MacSettingsTab.launch != nil
@@ -120,7 +125,9 @@ enum MacScreenshotReady {
             guard Date().timeIntervalSince(since) >= 1 else {
                 continue
             }
+            let token = UUID().uuidString
             let state: [String: Any] = [
+                "token": token,
                 "appActive": NSApp.isActive,
                 "keyWindow": isKey,
                 "scrollAtRest": true,
@@ -134,6 +141,7 @@ enum MacScreenshotReady {
             ]
             if let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) {
                 try? data.write(to: URL(fileURLWithPath: path))
+                Self.token = token
             }
             return
         }

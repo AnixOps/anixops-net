@@ -872,10 +872,11 @@ struct MacMeshSubnetDetail: View {
             if let region = row.string("regionName") {
                 value("地区", MeshText.region(region))
             }
-            LabeledContent("延迟") {
+            GeoLabeledContent("延迟") {
                 Text(verbatim: latencyText)
                     .monospacedDigit()
                     .foregroundStyle(brand.text2)
+                    .geometryValue()
             }
             .listRowBackground(brand.surface)
         }
@@ -892,9 +893,10 @@ struct MacMeshSubnetDetail: View {
     }
 
     private func value(_ title: LocalizedStringKey, _ text: String) -> some View {
-        LabeledContent(title) {
+        GeoLabeledContent(title) {
             Text(verbatim: text)
                 .foregroundStyle(brand.text2)
+                .geometryValue()
                 .meshSingleLine(text, when: true)
         }
         .listRowBackground(brand.surface)
@@ -1057,6 +1059,8 @@ struct MacMeshLinks: View {
         return showsAll ? sorted : Array(sorted.prefix(Self.limit))
     }
 
+    /// The columns' minimum widths add up to less than the narrowest pane the table gets (the path editor's inspector
+    /// open leaves 516 pt): with larger minimums the table was wider than the pane and its last column was cut off.
     var body: some View {
         let lines = shown
         Table(of: MacMeshLinkLine.self, selection: $selection, sortOrder: $sortOrder,

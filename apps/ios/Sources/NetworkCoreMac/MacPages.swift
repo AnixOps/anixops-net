@@ -785,14 +785,12 @@ struct MacCommandLineSection: View {
     }
 
     var body: some View {
-        Section("命令行") {
-            Text("在终端用 anixops 查看状态、连接、切换节点、测速和导入。运行下方命令后可用：")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        Section {
             HStack(alignment: .top) {
                 Text(command)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
+                    .uiGeometry(role: .text, name: "command", style: .caption)
                 Spacer()
                 Button(copied ? "已复制" : "复制") {
                     NSPasteboard.general.clearContents()
@@ -800,6 +798,12 @@ struct MacCommandLineSection: View {
                     copied = true
                 }
             }
+        } header: {
+            Text("命令行")
+        } footer: {
+            // The explanation is the section's footer, where a grouped form puts it, not a row of its own.
+            Text("在终端用 anixops 查看状态、连接、切换节点、测速和导入。运行下方命令后可用：")
+                .uiGeometry(role: .text, name: "hint", style: .caption)
         }
     }
 }
@@ -834,6 +838,7 @@ struct MacAgentAccessSection: View {
                     Text(configuration)
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
+                        .uiGeometry(role: .text, name: "command", style: .caption)
                     Spacer()
                     Button(copied ? "已复制" : "复制") {
                         NSPasteboard.general.clearContents()
@@ -949,6 +954,7 @@ struct MacMetricsSection: View {
                         Text("http://\(address)/metrics")
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
+                            .uiGeometry(role: .text, name: "value", style: .caption)
                     } else {
                         Text(metrics.failure ?? String(localized: "正在启动…"))
                             .foregroundStyle(.secondary)
@@ -1076,12 +1082,14 @@ struct MacCard<Content: View>: View {
             Text(title)
                 .font(.headline)
                 .foregroundStyle(brand.text)
+                .uiGeometry(role: .text, name: "title", style: .headline)
             content
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(brand.border))
+        .uiGeometry(role: .section, name: "card")
     }
 }
 

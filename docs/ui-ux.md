@@ -301,6 +301,7 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U14 macOS 内容宽度封顶 | macOS 主窗口 Swift 里数字的 `.frame(maxWidth:)`；只有行尾带 `// empty-state` 注释、宽度不超过 520 的空状态文字块可以（macos-structure X2） | 表格和表单撑满窗口；空状态文字块加 `// empty-state` |
 | U15 macOS 推页 | `NetworkCoreMac` 里的 `NavigationLink`、`navigationDestination`（macos-structure X4） | 侧栏用 tag 选择，详情放右侧检查器，新建用表单 sheet |
 | U16 macOS 滑动操作 | `NetworkCoreAppHost` 里 macOS 编译器看得到的 `.swipeActions`（macos-structure X9） | 放进 `#if os(iOS)`，Mac 用 `.contextMenu` |
+| U17 macOS 表单内边距 | `NetworkCoreMac` 里直接加在 `Form` / `GroupedForm` 上的 `.contentMargins(`、`.padding(`、`.safeAreaPadding(`（alignment G3） | 分组表单的内边距由系统决定，不手工覆盖；要留白改外层容器 |
 
 U9 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
@@ -351,6 +352,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被
 | Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | Android（几何） | `android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | iOS（几何） | “iOS screenshots (part 1/2)” job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
+| macOS（几何） | “macOS screenshots…” job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 
 桌面端的密度检查（`audit.cjs` 的 `density`，对应 AnixOps Design 的 N25–N27）直接读页面结构：带 `data-settings-first-screen` 的设置首屏不超过 8 个分组、16 行，
 高度不超过两个参考窗口（2 × 760 px，不是当前截图的视口，因为截图有窄窗口、笔记本等不同尺寸）；带 `data-user-list`（`folded` / `expanded` / `short`）的用户自添加列表，
@@ -370,7 +372,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被
 | 规则 | 测量 |
 |---|---|
 | G1 | 非表单页出现 checkbox |
-| G3 | 页面内容和分组到图边的距离小于边距（手机 16 pt、桌面 24 pt；平台自己画的分组表单按其内边距，Linux 为 libadwaita 的 12 pt） |
+| G3 | 页面内容和分组到图边的距离小于边距（手机 16 pt、桌面 24 pt；平台自己画的分组表单按其内边距，Linux 为 libadwaita 的 12 pt，macOS 为系统分组 `Form` 的 20 pt） |
 | G4 | 分组四角没有圆角，或分组和图一样宽 |
 | G5 | 同一分组里分隔线的起点或终点不一致 |
 | G6 | 上下留白相等：文字块中线与行中线偏差不超过 1 点；同类行高度不等 |
@@ -391,7 +393,7 @@ G2、G10 由第一层的 `ui_lint.py`（U10、U11）检查，G1、G9 的静态�
 | Android | 已接入：`android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，布局由截图测试里的 `LayoutDump.kt` 从 Compose 语义树（未合并）写到 `app/build/layout-dumps/`（不进已提交的截图目录）；每张截图先在测试自己的 Activity 里组合一次写布局，再由 Roborazzi 录图，图的大小必须等于组合根的大小；检查器读已提交的 PNG 和布局，对不上由 `dump-calibration` 拦下 |
 | Windows 原生 | 已接入：`windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，在安装测试之后跑，`Test` 步骤成功才跑；UI 测试每拍一张图就通过 WM_COPYDATA 请求窗口写同名布局（`Layout/LayoutDump.cs`，遍历 XAML 可视树，换算为图的像素；窗口的客户区原点与图左上角的差由窗口自己用 `ClientToScreen` 算），`form` 由测试声明（对话框的截图只量对话框）；产物 `windows-native-geometry-<sha>` |
 | iOS | 已接入：“iOS screenshots (part N)” job（两台 macOS 各拍一半，各自跑一次）的 “Screenshot geometry (alignment.md G1–G11)”，只在截图步骤成功时跑；演示数据的调试版 App 用 `-AnixOpsGeometry <截图名>` 启动时，`UIGeometryDump.swift` 每 2 秒把当前页写成 `<截图名>.layout.json`（应用的 Documents 目录），`ios-screenshots.sh` 在截图稳定后用 `simctl get_app_container` 取出，放在同名 PNG 旁；产物 `ios-geometry-part<N>-<sha>`（含 `layouts/`）。整个导出在 `#if DEBUG` 内，由 `TunnelController.isDemo` 加启动参数触发，发布版不变 |
-| macOS | 依次接入：导出器的 SwiftUI 修饰符（`UIGeometry.swift`）已在 Mac 目标里，是空操作；窗口坐标的导出、`mac-screenshots.sh` 和 “macOS screenshots” job 的接入等 Mac 三栏改版合并后再做 |
+| macOS | 已接入：“macOS screenshots…” job 的 “Screenshot geometry (alignment.md G1–G11)”，在 UI 测试之后跑，只在截图步骤成功时跑；演示数据的调试版 App 用 `-AnixOpsGeometry <截图名>` 启动时，`MacGeometryDump.swift` 每 2 秒把当前页写成 `<截图名>.layout.json`（App 的临时目录，沙盒内在容器里），`mac-screenshots.sh` 只在页面静止后才写，并在每份布局里写入就绪文件的令牌（`readyToken`），`mac-screenshots.sh` 等到带当前令牌的布局出现才拍图，再把它放在同名 PNG 旁；产物 `mac-geometry-<sha>`（含 `layouts/`）。整个导出在 `#if DEBUG` 内，发布版不变 |
 
 Android 的布局靠界面代码里的测试标签（`Components.kt`）：`section` 是圆角卡片本身（不含标题），`row` / `row-item` 是卡片里的一行，`separator` 是 `RowDivider`，
 `switch`、`radio` 是控件本身（不是切换它的整行），`icon` 是行内图标；没有标签的节点按语义角色（Switch、Checkbox、RadioButton、Button、Image）或有文字就是 `text`。
@@ -434,5 +436,20 @@ CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.j
 - 比对工具（`.github/scripts/screenshot-diff/diff.cjs`）只认两个目录的 PNG，不管截图怎么来的。macOS、iOS 模拟器和真实 Windows / Linux 窗口在不同缩放下的截图，都按“同样的方法拍两遍，再交给它比”接入。
 
 iOS 的角色来自两处：原生 `List` / `Form` 在 iOS 上是 `UICollectionView` / `UITableView`，SwiftUI 取不到单元格和卡片的框，所以 `UIGeometryDump.swift` 直接读 UIKit：每个单元格是 `row`，同一分组的单元格合起来是 `section`（分组的单元格不全在屏幕上就不写 `section`），`UISwitch` 是 `switch`。自己画的卡片、图标、徽标、页面内容和文字用修饰符 `.uiGeometry(role:name:style:)`（`UIGeometry.swift`）显式标出：`BrandCard`、`Tile` 是 `section`，`BrandIconWell` 是 `icon`，`ProtocolBadge` 是 `badge`，首页的内容列是 `page-content`（在 16 pt 边距之内）。修饰符在元素后面放一个同大小的透明探针视图，导出时才换算成窗口坐标，所以滚动后的位置也是准的；文字再用 `alignmentGuide(.firstTextBaseline)` 和 `.lastTextBaseline` 取首、末行基线（用零大小的 background / overlay 迫使 SwiftUI 去问这两个基线），字号取自 `style` 对应的系统字体，行数由基线间距除以行高得到。点换算为图的像素乘 `displayScale`；被导航栏、标签栏遮住或滚出屏幕的节点不写；只导出最上层弹出的页面（sheet 下面的页面不写）。区域变更 sheet 声明 `form`。
+
+macOS 的角色用同一套修饰符（`UIGeometry.swift`，Mac 上的探针是 `NSView`），`MacGeometryDump.swift` 读 `NSSwitch` 作 `switch`。图是窗口本身（`screencapture -o -l`，含标题栏、不含阴影），盖着 sheet 的图（导入、添加网络、添加路径）是窗口的屏幕矩形，所以图的左上角是主窗口 frame 的左上角，大小是 frame 乘 `backingScaleFactor`；视图的框经 `convertToScreen` 换算：`x = (屏幕 x − 窗口 minX) × scale`，`y = (窗口 maxY − 屏幕 maxY) × scale`，sheet 因此也落在它所依附的窗口的图上。这些盖着 sheet 的图声明 `form`，写 sheet 里的节点；命令面板盖住页面，面板图不写页面的节点。原生分组表单（`Form` 的 `.grouped`：设置窗口各页、总览、sheet 里的表单、组网和扩展的检查器）和表格（`Table`）由 SwiftUI 画，没有每个分组、每一行的视图可读，也没有可以逐个加修饰符的位置（分组和行在与 iOS 共用的代码里），所以 `MacGeometryDump.swift` 读它们背后的 `NSTableView`，规则固定：(1) 侧边栏（只按结构认：窗口最外层竖分栏的第一项里的表；不按祖先的类名认，SwiftUI 宿主视图的泛型类名嵌着整个视图类型，会把所有表都当成侧边栏；不在该分栏的后续项里时 `.sourceList` 样式的表也算）和窄于 280 pt 的表是窗口外壳，不导出；内容区的分组 `Form` / `List` 是 `SwiftUIOutlineTableView`（`NSOutlineView` 子类），和 `NSTableView` 一样读；sheet 只取可见的窗口（可见、不透明、在屏幕上，SwiftUI 留着的隐藏 sheet 窗口不算）；设置窗口的 `Form` 没有表，由 `HostingScrollView` 里的 `PlatformGroupContainer` 导出：容器本身横跨整个内容区，不是 `section`；卡片是它的 `_NSGraphicsView` 子视图（同一张卡按层重复，按框去重），每张卡一个 `section`（`form-section`），行是卡内与卡等宽的 `_FocusRingView` 框，加上焦点环没覆盖的纵向空段（每段一行），没有焦点环的卡整张是一行（`form-row`）；sheet 里的 `PlatformGroupContainer` 同样处理，sheet 的图层还包括标记所在的、可见且与主窗口相交的其他窗口；`probe` 的 `groupContainers`、`groupCards`、`groups`、`groupRows` 与 `tableSeen`、`tableSkipHidden/Sidebar/SourceList/Narrow/Empty/NoRows`、`tableInContent` 计数说明每张表为何被收或被拒，布局里的 `groupTree` 记第一张卡的子视图树供 CI 日志诊断；(2) 有表头的表是 `Table`：视口内整行都在图上的每一行写 `row`（`table-row`），不写 `section`（表是一张列表不是卡片），行高由 G6 比较；(3) 没有表头的表是分组表单：每一行的框取自 `rect(ofRow:)`，卡片的范围取自 AppKit 对这张表自己的绘制（`cacheDisplay`，不是截图）：行中线上多数采样点与表的背景色不同的行在卡片里（分组标题行只有文字，不在），相邻两行的分界线上下各一个像素都是背景色处断开成两个分组，卡片的左右边是第一行中线上第一个和最后一个连续两个与背景不同的像素，上下边是分组首行、末行中线向外第一个连续两个背景像素之前的像素；分组写 `section`（`form-section`），行写 `row`（`form-row`），行的框是表里的行框裁到卡片内；与表一样宽的一段（朴素列表）不是卡片，不写；被图或滚动区域截断的分组整个不写；(4) 行里的文字、图标、开关仍由原来的修饰符和 `NSSwitch` 标出，由“最小的更高一级节点”认作所在行的子节点；没标的文字不参与 G6 的文字块居中、G7 和 G8。导出的 `probe` 记录 `tables`、`forms`、`formCards`、`formRows`、`tableRows`、`formNoCard`（找不到卡片的表）和 `formCut`，页面没有分组时可由此判断是找不到表还是找不到卡片。已标 `section` 的自绘卡片：仪表盘卡、活动页的卡、代理 / 规则页的 `MacCard`、组网概览的首卡和卡；这些自绘页的内容边距按桌面的 24 pt。
+
+`chart` 角色（可选，各平台通用）：自绘或 Swift Charts 的图表（吞吐曲线 `throughput-chart`、流量统计 `traffic-chart`）用 `.uiGeometry(role: .chart, name:)` 标出。图表里的网格线和基线是图表自己的内容，不是行分隔线；G5 在没有 `separator` 节点时会从像素里找横线，这一步跳过 `chart` 节点框内的像素，图表之外的分隔线仍照常比较，容差不变。自测覆盖两种情况：只有图表内的线不报 G5，图表之外起点不一致的分隔线仍报 G5。
+
+`table` 角色（Mac）：分组卡片里的 `Table`（表头线和行线按表格自己的单元格内边距缩进，起点与卡片的行分隔线不同）由 Mac 导出标成 `table` 节点，范围是表格的滚动视图；G5 的像素扫描跳过 `table` 节点框内的像素，与 `chart` 相同，表格之外的分隔线仍照常比较，容差不变。
+
+背景渐变处不判像素（`dump-calibration`、G4 圆角）：macOS 26 的工具栏在滚到下面的内容上画一层柔和渐变，贴着工具栏的第一张卡片的上沿落在渐变里，卡片外的颜色与卡片内一样深，像素说不出边在哪里。检查器取卡片左右两侧各 4 pt 的背景列，在被检边上下各 8 pt 内颜色不一致（色差不小于 1）就不判这一条边或这个角；这两列在卡片之外，帧放错位置不会让它们变得不一致，所以错位的导出仍然报错。下沿以卡片下方的颜色为界，不用上方渐变里的颜色。
+
+Mac 的分组表单没有表（含有进度条等非朴素行的 `Form`，如组网概览）时由 `PlatformGroupContainer` 导出，主窗口的页面与设置窗口、sheet 同样处理；`GroupedForm`（`BrandPalette.swift`）在 macOS 上就是 `Form { }.formStyle(.grouped)`，在 iOS 上是 `List`。设置页的说明文字放在分组的 footer，不单独占一行：命令行分组的说明是 `Section` 的 `footer`，保留 `text` 标记（`hint`）。
+
+
+macOS 的边距分两种，都是数据而不是页面名：主窗口里自绘的内容（`page-content`、自绘卡片）左右各 24 pt；设置窗口和 sheet 里的 `.formStyle(.grouped)` 分组表单由系统排版，它自己的内边距左右各 20 pt，这是平台的值，不是例外，也不是放宽。导出器给 `PlatformGroupContainer` 的卡片 `section` 写 `"system": "grouped-form"`，`ui_geometry.py` 的 G3 对 `containerKind` 为 `settings`、`sheet` 的分组要求左右各恰好 20 pt（同样 1 pt × scale 容差）；主窗口页面里的分组表单（`containerKind` 为 `detail`、`inspector`，`container` 是它所在的分栏：`NSSplitView` 里最近的被排列子视图，没有分栏时是所在滚动视图）由系统在分栏里排版，应用只选分栏，所以只要求左右内边距相等（容差同上），不要求具体数值；`.contentMargins(`、`.padding(` 不得直接加在 `Form` / `GroupedForm` 上（U17），对其余分组和内容仍要求 24 pt；24 pt 对系统分组和 20 pt 对主窗口内容都算违规（自检各有用例）。
+
+系统分组里每一行的高度由行里的控件决定（弹出按钮约 38 pt、开关约 36 pt、文本框、多行说明各不相同），所以导出器按行里的内容给每个 `form-row` 命名：`form-row-<控件>-<文字行数>`，控件是 `switch`、`popup`、`segmented`、`field`、`button` 或 `text`（没有控件），文字行数是行内已标记文字的纵向带数（重叠的合并，每带取其行数）。G6 把行名算进“同一类”，同名的行仍必须等高，规则不变。焦点环没覆盖的纵向空段只有卡片内边距、里面没有任何控件或已标记节点时不算行。主窗口里的内容表（`NSOutlineView`）的宽度按它在图上画出的宽度（表和所在滚动视图的 bounds 换算到图）判断是否窄于 280 pt，`tableDiag` 记录每张表的类、框、行数和被收或被拒的原因，写在布局里供 CI 日志诊断。
 
 Windows 的角色写在 XAML 和创建元素的代码里（`Layout/UiGeometry.cs` 的附加属性 `UiGeometry.Role`）：`page-content` 是页面内容列（在页边距之内），`section` 是圆角卡片本身（卡片自己不带内边距，内边距在行上，对应 G7），`row` 是卡片或列表里的一行（`ListViewItem` 通过共用的 `ItemContainerStyle`，侧边栏的 `NavigationViewItem` 在创建处标），`badge` 是 Mesh 的标签边框，状态点（`Ellipse`）标 `icon`；`ToggleSwitch`、`CheckBox`、`RadioButton`、按钮、`FontIcon`、有文字的 `TextBlock` 按类型就是对应角色。`NavigationView` 标 `UiGeometry.Chrome`，它的条目列表是 `chrome` 分组。文字的基线用同一段文字去掉基线下方空白后的排版高度求得，行数由 `TextPointer` 的字符矩形求得。
