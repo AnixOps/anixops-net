@@ -42,11 +42,6 @@ public sealed partial class MeshPage : Page
     // width. The latency never goes. A column of no width is not drawn.
     private sealed record MemberColumn(MeshColumn Column, double Width);
 
-    // The widths of the subnet table's columns after the subnet's: type, advertiser, region, latency; they give way in
-    // the order of the second array (indexes into the first, the first to go first).
-    private static readonly double[] SubnetWidths = [130, 150, 110, 88];
-    private static readonly int[] SubnetDrop = [2, 0, 1];
-
     // The least width of the name column: the unfold button, the dot, a name and the role tag.
     private const double NameMinimum = 200;
 
@@ -130,13 +125,18 @@ public sealed partial class MeshPage : Page
     private string barState = "";
     private bool stacked;
     private List<MemberColumn> memberColumns = new();
-    private double[] subnetColumns = SubnetWidths;
+    private List<MemberColumn> subnetColumns = new();
     private string layoutKey = "";
 
     // The members table as the user set it, where it is kept, and how the list is ordered by the header (N16, N17).
     private MeshColumnLayout layout = MeshColumnLayout.Standard;
     private readonly string? settingsFile = MeshTableStore.DefaultFile();
     private MeshSorting sorting = new();
+
+    // The same for the subnets table: its columns are kept under their own name, and the core does not sort subnets, so
+    // the page orders them (MeshSubnetSorting).
+    private MeshColumnLayout subnetLayout = MeshColumnLayout.StandardSubnets;
+    private MeshSubnetSorting subnetSorting = new();
 
     // The pieces of the members table that stay on top while it scrolls under them (N16, N18, N29): the group headers
     // of the last drawing, and what the bar made last shows.
@@ -209,6 +209,7 @@ public sealed partial class MeshPage : Page
         active = true;
         focusSearch = true;
         layout = MeshTableStore.Load(settingsFile, MeshTableStore.Members);
+        subnetLayout = MeshTableStore.Load(settingsFile, MeshTableStore.Subnets);
 
         Heading.Text = words["nav.mesh"];
         SearchBox.PlaceholderText = words["mesh.search"];
@@ -546,6 +547,14 @@ public sealed partial class MeshPage : Page
         Draw();
     }
 
+    // A subnet column's name was pressed: the page orders the rows itself (the core does not sort subnets).
+    private void SortSubnetsBy(string id)
+    {
+        subnetSorting = subnetSorting.Press(id);
+        version++;
+        Draw();
+    }
+
     // The menu of the columns (N17): shown or hidden, earlier or later, how wide, and the way back to the standard.
     // It is made again each time it opens, from the layout as it is.
     private void OnColumnsOpening(object? sender, object e)
@@ -555,8 +564,10 @@ public sealed partial class MeshPage : Page
             return;
         }
         var words = strings;
+        // The menu is of the table that is shown: the subnets' columns on the subnets view, else the members'.
+        var current = view == 1 ? subnetLayout : layout;
         ColumnsMenu.Items.Clear();
-        foreach (var entry in layout.Entries)
+        foreach (var entry in current.Entries)
         {
             var column = entry.Column;
             var id = "Mesh.Columns." + MeshColumns.Id(column);
@@ -564,15 +575,15 @@ public sealed partial class MeshPage : Page
             AutomationProperties.SetAutomationId(sub, id);
             var visible = new ToggleMenuFlyoutItem { Text = words["mesh.columns.visible"], IsChecked = entry.Visible };
             AutomationProperties.SetAutomationId(visible, id + ".visible");
-            visible.Click += (_, _) => Change(layout.WithVisible(column, !entry.Visible));
+            visible.Click += (_, _) => Change(current.WithVisible(column, !entry.Visible));
             sub.Items.Add(visible);
-            var earlier = new MenuFlyoutItem { Text = words["mesh.columns.earlier"], IsEnabled = layout.CanShift(column, true) };
+            var earlier = new MenuFlyoutItem { Text = words["mesh.columns.earlier"], IsEnabled = current.CanShift(column, true) };
             AutomationProperties.SetAutomationId(earlier, id + ".earlier");
-            earlier.Click += (_, _) => Change(layout.Shift(column, true));
+            earlier.Click += (_, _) => Change(current.Shift(column, true));
             sub.Items.Add(earlier);
-            var later = new MenuFlyoutItem { Text = words["mesh.columns.later"], IsEnabled = layout.CanShift(column, false) };
+            var later = new MenuFlyoutItem { Text = words["mesh.columns.later"], IsEnabled = current.CanShift(column, false) };
             AutomationProperties.SetAutomationId(later, id + ".later");
-            later.Click += (_, _) => Change(layout.Shift(column, false));
+            later.Click += (_, _) => Change(current.Shift(column, false));
             sub.Items.Add(later);
             sub.Items.Add(new MenuFlyoutSeparator());
             foreach (var width in MeshColumns.Widths)
@@ -584,15 +595,15 @@ public sealed partial class MeshPage : Page
                     IsChecked = entry.Width == width,
                 };
                 AutomationProperties.SetAutomationId(item, id + ".width." + MeshColumns.Id(width));
-                item.Click += (_, _) => Change(layout.WithWidth(column, width));
+                item.Click += (_, _) => Change(current.WithWidth(column, width));
                 sub.Items.Add(item);
             }
             ColumnsMenu.Items.Add(sub);
         }
         ColumnsMenu.Items.Add(new MenuFlyoutSeparator());
-        var restore = new MenuFlyoutItem { Text = words["mesh.columns.restore"], IsEnabled = !layout.IsStandard };
+        var restore = new MenuFlyoutItem { Text = words["mesh.columns.restore"], IsEnabled = !current.IsStandard };
         AutomationProperties.SetAutomationId(restore, "Mesh.Columns.restore");
-        restore.Click += (_, _) => Change(MeshColumnLayout.Standard);
+        restore.Click += (_, _) => Change(MeshColumnLayout.StandardFor(view == 1 ? MeshTableStore.Subnets : MeshTableStore.Members));
         ColumnsMenu.Items.Add(restore);
         UiLanguage.Apply(ColumnsMenu, words.Language);
     }
@@ -600,8 +611,16 @@ public sealed partial class MeshPage : Page
     // The columns were changed: kept for the next time (per table), and drawn.
     private void Change(MeshColumnLayout next)
     {
-        layout = next;
-        MeshTableStore.Save(settingsFile, MeshTableStore.Members, layout);
+        if (view == 1)
+        {
+            subnetLayout = next;
+            MeshTableStore.Save(settingsFile, MeshTableStore.Subnets, subnetLayout);
+        }
+        else
+        {
+            layout = next;
+            MeshTableStore.Save(settingsFile, MeshTableStore.Members, layout);
+        }
         version++;
         Draw();
     }
@@ -651,7 +670,10 @@ public sealed partial class MeshPage : Page
         {
             return;
         }
-        var shown = MeshShown.Show(strings, Link, demo, answers, unavailable, query, refusal);
+        var ordered = answers is { Subnets: { } listed }
+            ? answers with { Subnets = listed with { Rows = subnetSorting.Order(listed.Rows, strings) } }
+            : answers;
+        var shown = MeshShown.Show(strings, Link, demo, ordered, unavailable, query, refusal);
         var detail = shown.Kind == MeshPageKind.Network ? DetailFor() : null;
         Plan(detail is not null);
         // The list is loading before the first answer and while a network is joined that has no members yet; the skeleton
@@ -667,7 +689,7 @@ public sealed partial class MeshPage : Page
         {
             busyTimer.Stop();
         }
-        var print = $"{view}|{version}|{joinBusy}|{Connected}|{selected}|{layoutKey}|{sorting}|{copied}|{skeleton}|{JsonSerializer.Serialize(shown)}|{JsonSerializer.Serialize(detail)}";
+        var print = $"{view}|{version}|{joinBusy}|{Connected}|{selected}|{layoutKey}|{sorting}|{subnetSorting}|{copied}|{skeleton}|{JsonSerializer.Serialize(shown)}|{JsonSerializer.Serialize(detail)}";
         if (!force && print == lastDrawn)
         {
             return;
@@ -702,7 +724,9 @@ public sealed partial class MeshPage : Page
         // the sort order and the columns' menu.
         FilterBar.Visibility = members || subnets ? Visibility.Visible : Visibility.Collapsed;
         FilterButton.Visibility = members ? Visibility.Visible : Visibility.Collapsed;
-        Tools.Visibility = members ? Visibility.Visible : Visibility.Collapsed;
+        Tools.Visibility = members || subnets ? Visibility.Visible : Visibility.Collapsed;
+        GroupButton.Visibility = members ? Visibility.Visible : Visibility.Collapsed;
+        SortButton.Visibility = members ? Visibility.Visible : Visibility.Collapsed;
         var tagged = members && query.Filter != "all";
         FilterTag.Visibility = tagged ? Visibility.Visible : Visibility.Collapsed;
         if (tagged)
@@ -781,13 +805,13 @@ public sealed partial class MeshPage : Page
         var beside = detailOpen && known && width >= needed;
         overlay = detailOpen && known && !beside;
         var list = beside ? width - PaneWidth - PaneGap : width;
-        memberColumns = FitMembers(known ? list : double.PositiveInfinity);
-        subnetColumns = known ? Fit(SubnetWidths, SubnetDrop, list) : SubnetWidths;
+        memberColumns = Fit(layout, known ? list : double.PositiveInfinity);
+        subnetColumns = Fit(subnetLayout, known ? list : double.PositiveInfinity);
         iconTools = known && list < BarWide;
         iconFilter = known && list < BarNarrow;
         stacked = known && list < StackBelow;
         layoutKey = string.Join(
-            "|", overlay, wantCompact, iconTools, iconFilter, stacked, string.Join(",", memberColumns.Select(column => column.Column + ":" + column.Width)), string.Join(",", subnetColumns));
+            "|", overlay, wantCompact, iconTools, iconFilter, stacked, string.Join(",", memberColumns.Select(column => column.Column + ":" + column.Width)), string.Join(",", subnetColumns.Select(column => column.Column + ":" + column.Width)));
     }
 
     private NavigationView? FindNavigation()
@@ -824,14 +848,14 @@ public sealed partial class MeshPage : Page
     }
 
     // The columns the user shows, in their order, with the width they chose; the ones that do not fit a card of this width
-    // are given no width, in the order of MeshColumns.DropOrder. A column the user hid stays hidden: it is not in the
-    // list at all.
-    private List<MemberColumn> FitMembers(double room)
+    // are given no width, in the order the table's layout says they give way. A column the user hid stays hidden: it is
+    // not in the list at all.
+    private static List<MemberColumn> Fit(MeshColumnLayout table, double room)
     {
-        var shown = layout.Shown.Select(entry => new MemberColumn(entry.Column, MeshColumns.Pixels(entry.Column, entry.Width))).ToList();
+        var shown = table.Shown.Select(entry => new MemberColumn(entry.Column, MeshColumns.Pixels(entry.Column, entry.Width))).ToList();
         // The gap counts for every column, drawn or not: a grid puts its spacing between all of them.
         var need = RowInsets + NameMinimum + ColumnGap * shown.Count + shown.Sum(column => column.Width);
-        foreach (var column in MeshColumns.DropOrder)
+        foreach (var column in table.DropOrder)
         {
             if (need <= room)
             {
@@ -844,24 +868,6 @@ public sealed partial class MeshPage : Page
             }
             need -= shown[at].Width;
             shown[at] = shown[at] with { Width = 0 };
-        }
-        return shown;
-    }
-
-    // The columns that fit a card of this width: the ones that do not are given no width, in the order of drop.
-    private static double[] Fit(double[] widths, int[] drop, double room)
-    {
-        var shown = (double[])widths.Clone();
-        // The gap counts for every column, drawn or not: a grid puts its spacing between all of them.
-        var need = RowInsets + NameMinimum + ColumnGap * widths.Length + shown.Sum();
-        foreach (var index in drop)
-        {
-            if (need <= room)
-            {
-                break;
-            }
-            need -= shown[index];
-            shown[index] = 0;
         }
         return shown;
     }
@@ -1239,9 +1245,8 @@ public sealed partial class MeshPage : Page
         var key = "subnet:" + row.Id;
         var expandable = row.Children.Count > 0;
         var open = expandable && rowOpen.TryGetValue(key, out var chosen) && chosen;
-        var widths = SubnetColumns;
         var stack = new StackPanel();
-        var line = NewLine(widths);
+        var line = NewLine(SubnetWidths);
         Choose(line, row.Id);
         AutomationProperties.SetAutomationId(line, "Mesh.SubnetRow." + row.Id);
         AutomationProperties.SetName(line, row.Display);
@@ -1270,7 +1275,7 @@ public sealed partial class MeshPage : Page
             notes.Add(named);
         }
         notes.AddRange(row.Marks);
-        var strip = new NameStrip { NaturalName = MiddleEllipsis.Width(title, row.Display), Captions = widths.Take(widths.Length - 1).Any(width => width > 0) };
+        var strip = new NameStrip { NaturalName = MiddleEllipsis.Width(title, row.Display), Captions = subnetColumns.Count(column => column.Width > 0) >= 2 };
         strip.Fill(lead, choose, new List<FrameworkElement>(), notes.Select(text => (FrameworkElement)new TextBlock { Text = text, Style = Look("MeshNote") }));
         line.Children.Add(At(strip, 0));
 
@@ -1280,15 +1285,15 @@ public sealed partial class MeshPage : Page
         {
             AutomationProperties.SetName(type, strings!["mesh.not_applicable"]);
         }
-        Cell(line, widths, type, 1);
-        Cell(line, widths, Plain(row.Advertiser, "MeshCell"), 2);
-        Cell(line, widths, Plain(row.Region, "MeshCellSecondary"), 3);
+        SubnetCell(line, MeshColumn.Type, type);
+        SubnetCell(line, MeshColumn.Advertiser, Plain(row.Advertiser, "MeshCell"));
+        SubnetCell(line, MeshColumn.Region, Plain(row.Region, "MeshCellSecondary"));
         var latency = LatencyCell(row.Latency, row.LatencyTone);
         if (row.Latency == MeshShown.Unknown)
         {
             AutomationProperties.SetName(latency, strings!["mesh.not_applicable"]);
         }
-        Cell(line, widths, latency, 4);
+        SubnetCell(line, MeshColumn.Latency, latency);
         stack.Children.Add(line);
 
         if (open)
@@ -1323,7 +1328,7 @@ public sealed partial class MeshPage : Page
     private void ApplyColumns()
     {
         MemberHeadHost.Child = BuildMemberHead(false);
-        SubnetHeadHost.Child = BuildSubnetHead();
+        SubnetHeadHost.Child = BuildSubnetHead(false);
     }
 
     // The header row of the members table (N16): the names of the columns that sort are the sort controls. A press sorts
@@ -1346,18 +1351,20 @@ public sealed partial class MeshPage : Page
         return line;
     }
 
-    // The header row of the subnets table.
-    private Grid BuildSubnetHead()
+    // The header row of the subnets table (N16, N17): the same as the members', with every column sorting (the page orders
+    // the rows) and the same columns' menu on its context menu.
+    private Grid BuildSubnetHead(bool pinned)
     {
-        var widths = SubnetColumns;
-        var line = NewLine(widths);
-        var names = new[] { strings!["mesh.column.type"], strings["mesh.column.advertiser"], strings["mesh.region"], strings["mesh.column.latency"] };
-        line.Children.Add(At(HeadCell(strings["mesh.column.subnet"], null, false, false), 0));
-        for (var index = 0; index < names.Length; index++)
+        var line = NewLine(SubnetWidths);
+        line.ContextFlyout = ColumnsMenu;
+        line.Children.Add(At(HeadCell(strings!["mesh.column.subnet"], MeshSubnetSorting.Subnet, false, pinned, subnets: true), 0));
+        for (var index = 0; index < subnetColumns.Count; index++)
         {
-            if (widths[index] > 0)
+            var column = subnetColumns[index];
+            if (column.Width > 0)
             {
-                line.Children.Add(At(HeadCell(names[index], null, index == names.Length - 1, false), index + 1));
+                var head = HeadCell(strings[MeshColumns.TitleKey(column.Column)], MeshColumns.SubnetSort(column.Column), MeshColumns.Right(column.Column), pinned, subnets: true);
+                line.Children.Add(At(head, index + 1));
             }
         }
         return line;
@@ -1366,7 +1373,7 @@ public sealed partial class MeshPage : Page
     // The name of a column: a button that sorts when the column can be sorted, else a text; the same size and colour
     // either way (label 2, the size of the values). The arrow stands after the name, or before it in a column of numbers,
     // which end at the right edge. The name says in words which way the table is sorted, for assistive technology.
-    private FrameworkElement HeadCell(string title, string? sort, bool right, bool pinned)
+    private FrameworkElement HeadCell(string title, string? sort, bool right, bool pinned, bool subnets = false)
     {
         if (sort is null)
         {
@@ -1377,13 +1384,14 @@ public sealed partial class MeshPage : Page
             }
             return plain;
         }
-        var current = sorting.Id == sort;
+        var current = subnets ? subnetSorting.Id == sort : sorting.Id == sort;
+        var descending = subnets ? subnetSorting.Descending : sorting.Descending;
         var label = new TextBlock { Text = title, Style = Look("MeshNote") };
         var arrow = new FontIcon
         {
             FontSize = TypeSize("Caption"),
             VerticalAlignment = VerticalAlignment.Center,
-            Glyph = sorting.Descending ? "\uE70D" : "\uE70E",
+            Glyph = descending ? "\uE70D" : "\uE70E",
             Visibility = current ? Visibility.Visible : Visibility.Collapsed,
         };
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
@@ -1403,11 +1411,21 @@ public sealed partial class MeshPage : Page
             Style = Look("MeshHeadButton"),
             HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left,
         };
-        var id = (pinned ? "Mesh.Sticky.Head." : "Mesh.Head.") + sort;
+        var id = (pinned ? "Mesh.Sticky.Head." : "Mesh.Head.") + (subnets ? "subnet." : "") + sort;
         AutomationProperties.SetAutomationId(button, id);
         AutomationProperties.SetName(button, title);
-        AutomationProperties.SetHelpText(button, !current ? "" : strings![sorting.Descending ? "mesh.sort.descending" : "mesh.sort.ascending"]);
-        button.Click += (_, _) => SortBy(sort);
+        AutomationProperties.SetHelpText(button, !current ? "" : strings![descending ? "mesh.sort.descending" : "mesh.sort.ascending"]);
+        button.Click += (_, _) =>
+        {
+            if (subnets)
+            {
+                SortSubnetsBy(sort);
+            }
+            else
+            {
+                SortBy(sort);
+            }
+        };
         if (!pinned)
         {
             focusable[id] = button;
@@ -1459,7 +1477,7 @@ public sealed partial class MeshPage : Page
         {
             stickyKey = key;
             var stack = new StackPanel();
-            stack.Children.Add(members ? BuildMemberHead(true) : BuildSubnetHead());
+            stack.Children.Add(members ? BuildMemberHead(true) : BuildSubnetHead(true));
             if (pinned is not null)
             {
                 stack.Children.Add(Hairline());
@@ -1696,7 +1714,17 @@ public sealed partial class MeshPage : Page
 
     private double[] MemberWidths => memberColumns.Select(column => column.Width).ToArray();
 
-    private double[] SubnetColumns => subnetColumns;
+    private double[] SubnetWidths => subnetColumns.Select(column => column.Width).ToArray();
+
+    // A cell of the subnets table after the subnet: not drawn while its column is hidden or has no width.
+    private void SubnetCell(Grid line, MeshColumn column, FrameworkElement element)
+    {
+        var at = subnetColumns.FindIndex(known => known.Column == column);
+        if (at >= 0 && subnetColumns[at].Width > 0)
+        {
+            line.Children.Add(At(element, at + 1));
+        }
+    }
 
     // The grid column of a member column, or -1 when it is hidden or has given way.
     private int MemberSpot(MeshColumn column)
@@ -1732,15 +1760,6 @@ public sealed partial class MeshPage : Page
     }
 
     private Grid NewLine() => NewLine(MemberWidths);
-
-    // A cell after the first: not drawn while its column has no width.
-    private static void Cell(Grid line, double[] widths, FrameworkElement element, int column)
-    {
-        if (column == 0 || widths[column - 1] > 0)
-        {
-            line.Children.Add(At(element, column));
-        }
-    }
 
     // The first column of a row has the name; the others are cells. The line that is chosen shows it.
     private void Choose(Grid line, string key)

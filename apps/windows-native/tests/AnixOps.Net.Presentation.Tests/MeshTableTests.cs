@@ -121,13 +121,14 @@ public sealed class MeshTableTests
 
             var layout = MeshColumnLayout.Standard.WithVisible(MeshColumn.Address, false);
             Assert.True(MeshTableStore.Save(file, "members", layout));
-            Assert.True(MeshTableStore.Save(file, "subnets", layout));
+            var subnets = MeshColumnLayout.StandardSubnets.WithVisible(MeshColumn.Region, false);
+            Assert.True(MeshTableStore.Save(file, "subnets", subnets));
             Assert.Equal(layout, MeshTableStore.Load(file, "members"));
 
             // "Restore defaults" leaves no trace of the table, and none of the other one.
             Assert.True(MeshTableStore.Save(file, "members", MeshColumnLayout.Standard));
             Assert.Equal(MeshColumnLayout.Standard, MeshTableStore.Load(file, "members"));
-            Assert.Equal(layout, MeshTableStore.Load(file, "subnets"));
+            Assert.Equal(subnets, MeshTableStore.Load(file, "subnets"));
             var root = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
             Assert.False(root.ContainsKey("members"));
         }
@@ -176,7 +177,7 @@ public sealed class MeshTableTests
     {
         foreach (var strings in new[] { Strings.For(Strings.English), Strings.For(Strings.Chinese), Strings.For(Strings.TraditionalChinese) })
         {
-            foreach (var column in MeshColumns.All)
+            foreach (var column in MeshColumns.All.Concat(MeshColumns.Subnets))
             {
                 Assert.NotEmpty(strings[MeshColumns.TitleKey(column)]);
             }
@@ -207,6 +208,146 @@ public sealed class MeshTableTests
         }
         Assert.True(MeshColumns.Right(MeshColumn.Latency));
         Assert.False(MeshColumns.Movable(MeshColumn.Latency));
+    }
+
+    [Fact]
+    public void TheSubnetsTableHasItsOwnColumnsAndStandard()
+    {
+        var layout = MeshColumnLayout.StandardSubnets;
+        Assert.Equal(MeshColumns.Subnets, Order(layout));
+        Assert.True(layout.IsStandard);
+        Assert.NotEqual(MeshColumnLayout.Standard, layout);
+        Assert.Equal(MeshColumnLayout.StandardSubnets, MeshColumnLayout.StandardFor("subnets"));
+        Assert.Equal(MeshColumnLayout.Standard, MeshColumnLayout.StandardFor("members"));
+
+        // They move among themselves, the latency stays last, and a change makes a layout that is not the standard.
+        var moved = layout.Shift(MeshColumn.Region, earlier: true);
+        Assert.Equal(new[] { MeshColumn.Type, MeshColumn.Region, MeshColumn.Advertiser, MeshColumn.Latency }, Order(moved));
+        Assert.False(moved.IsStandard);
+        Assert.False(layout.CanShift(MeshColumn.Latency, earlier: true));
+        Assert.False(layout.CanShift(MeshColumn.Region, earlier: false));
+        Assert.False(layout.WithWidth(MeshColumn.Type, MeshColumnWidth.Wide).IsStandard);
+
+        // They give way in the order region, type, advertiser; the latency never.
+        Assert.Equal(new[] { MeshColumn.Region, MeshColumn.Type, MeshColumn.Advertiser }, layout.DropOrder.ToArray());
+        Assert.DoesNotContain(MeshColumn.Latency, layout.DropOrder);
+        Assert.Equal(new[] { 130d, 150d, 110d, 88d }, MeshColumns.Subnets.Select(column => MeshColumns.Pixels(column, MeshColumnWidth.Normal)).ToArray());
+        foreach (var column in MeshColumns.Subnets)
+        {
+            Assert.True(MeshColumns.Pixels(column, MeshColumnWidth.Narrow) < MeshColumns.Pixels(column, MeshColumnWidth.Normal));
+            Assert.True(MeshColumns.Pixels(column, MeshColumnWidth.Normal) < MeshColumns.Pixels(column, MeshColumnWidth.Wide));
+        }
+    }
+
+    [Fact]
+    public void TheSubnetsLayoutIsKeptUnderTheSubnetsKeyAndNotTakenForTheMembers()
+    {
+        var file = TemporaryFile();
+        try
+        {
+            Assert.Equal(MeshColumnLayout.StandardSubnets, MeshTableStore.Load(file, MeshTableStore.Subnets));
+            var layout = MeshColumnLayout.StandardSubnets
+                .Shift(MeshColumn.Advertiser, earlier: true)
+                .WithVisible(MeshColumn.Region, false)
+                .WithWidth(MeshColumn.Latency, MeshColumnWidth.Wide);
+            Assert.True(MeshTableStore.Save(file, MeshTableStore.Subnets, layout));
+            var root = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+            Assert.True(root.ContainsKey("subnets"));
+            Assert.False(root.ContainsKey("members"));
+            Assert.Equal(layout, MeshTableStore.Load(file, MeshTableStore.Subnets));
+            Assert.Equal(MeshColumnLayout.Standard, MeshTableStore.Load(file, MeshTableStore.Members));
+
+            // The members' key does not disturb it, and restoring the defaults removes only the subnets' key.
+            Assert.True(MeshTableStore.Save(file, MeshTableStore.Members, MeshColumnLayout.Standard.WithVisible(MeshColumn.Transport, false)));
+            Assert.Equal(layout, MeshTableStore.Load(file, MeshTableStore.Subnets));
+            Assert.True(MeshTableStore.Save(file, MeshTableStore.Subnets, MeshColumnLayout.StandardSubnets));
+            root = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+            Assert.False(root.ContainsKey("subnets"));
+            Assert.True(root.ContainsKey("members"));
+        }
+        finally
+        {
+            Remove(file);
+        }
+    }
+
+    [Fact]
+    public void AColumnOfTheOtherTableInTheFileIsSkipped()
+    {
+        // The members' columns under the subnets' key (and the other way round) are not columns of that table.
+        var odd = MeshColumnLayout.FromJson(JsonNode.Parse("""{"columns": [{"id": "address", "visible": false}, {"id": "region", "width": "wide"}]}"""), subnets: true);
+        Assert.Equal(new[] { MeshColumn.Region, MeshColumn.Type, MeshColumn.Advertiser, MeshColumn.Latency }, Order(odd));
+        Assert.Equal(MeshColumnWidth.Wide, odd.Entry(MeshColumn.Region).Width);
+        var members = MeshColumnLayout.FromJson(JsonNode.Parse("""{"columns": [{"id": "region"}, {"id": "transport"}]}"""));
+        Assert.Equal(new[] { MeshColumn.Transport, MeshColumn.Address, MeshColumn.Connection, MeshColumn.Latency }, Order(members));
+        Assert.Equal(MeshColumnLayout.StandardSubnets, MeshColumnLayout.FromJson(null, subnets: true));
+    }
+
+    private static MeshSubnetRow Subnet(string cidr, string kind = "lan", string? advertiser = null, string? region = null, long? latency = null, string state = "ok") =>
+        new(cidr, cidr, kind, null, null, false, null, [], region, advertiser, [], [], latency, null, state, "mesh", [], []);
+
+    private static List<string> Names(IEnumerable<MeshSubnetRow> rows) => rows.Select(row => row.Cidr).ToList();
+
+    [Fact]
+    public void ASubnetPressSortsAndASecondPressReverses()
+    {
+        var sorting = new MeshSubnetSorting();
+        Assert.Null(sorting.Id);
+        var first = sorting.Press("latency");
+        Assert.Equal(new MeshSubnetSorting("latency", false), first);
+        Assert.Equal(new MeshSubnetSorting("latency", true), first.Press("latency"));
+        Assert.Equal(new MeshSubnetSorting("latency", false), first.Press("latency").Press("latency"));
+        Assert.Equal(new MeshSubnetSorting("type", false), first.Press("latency").Press("type"));
+        // Every column of the table sorts.
+        Assert.All(MeshColumns.Subnets, column => Assert.False(string.IsNullOrEmpty(MeshColumns.SubnetSort(column))));
+    }
+
+    [Fact]
+    public void SubnetsSortNumericallyByAddressThenPrefix()
+    {
+        var english = Strings.For(Strings.English);
+        var rows = new[]
+        {
+            Subnet("10.0.10.0/24"), Subnet("10.0.2.0/24"), Subnet("192.168.1.0/24"), Subnet("10.0.2.0/16"),
+            Subnet("fd00::/8"), Subnet("9.255.0.0/16"), Subnet("2001:db8::/32"),
+        };
+        var up = new MeshSubnetSorting(MeshSubnetSorting.Subnet).Order(rows, english);
+        Assert.Equal(new[] { "9.255.0.0/16", "10.0.2.0/16", "10.0.2.0/24", "10.0.10.0/24", "192.168.1.0/24", "2001:db8::/32", "fd00::/8" }, Names(up));
+        var down = new MeshSubnetSorting(MeshSubnetSorting.Subnet, true).Order(rows, english);
+        Assert.Equal(Names(up).AsEnumerable().Reverse().ToList(), Names(down));
+        // No sorting keeps the core's order.
+        Assert.Equal(Names(rows), Names(new MeshSubnetSorting().Order(rows, english)));
+    }
+
+    [Fact]
+    public void SubnetsSortByLatencyAdvertiserAndTypeWithMissingValuesAndRefusedLast()
+    {
+        var english = Strings.For(Strings.English);
+        var rows = new[]
+        {
+            Subnet("10.1.0.0/24", "external", advertiser: "node-b", latency: 40),
+            Subnet("10.2.0.0/24", "lan"),
+            Subnet("10.3.0.0/24", "summary", advertiser: "node-a", latency: 12),
+            Subnet("203.0.113.0/24", "external", advertiser: "node-c", state: "refused"),
+            Subnet("10.4.0.0/24", "external", advertiser: "node-a", latency: 90),
+        };
+        var latency = new MeshSubnetSorting("latency").Order(rows, english);
+        Assert.Equal(new[] { "10.3.0.0/24", "10.1.0.0/24", "10.4.0.0/24", "10.2.0.0/24", "203.0.113.0/24" }, Names(latency));
+        // Turned round: the missing value and the refused range stay at the end.
+        var slowest = new MeshSubnetSorting("latency", true).Order(rows, english);
+        Assert.Equal(new[] { "10.4.0.0/24", "10.1.0.0/24", "10.3.0.0/24", "10.2.0.0/24", "203.0.113.0/24" }, Names(slowest));
+
+        var advertiser = new MeshSubnetSorting("advertiser").Order(rows, english);
+        Assert.Equal(new[] { "10.3.0.0/24", "10.4.0.0/24", "10.1.0.0/24", "10.2.0.0/24", "203.0.113.0/24" }, Names(advertiser));
+
+        // A LAN subnet has no type: it is at the end whichever way the types go; equal types keep the core's order.
+        var type = new MeshSubnetSorting("type").Order(rows, english);
+        Assert.Equal("10.2.0.0/24", Names(type)[3]);
+        Assert.Equal(new[] { "10.1.0.0/24", "10.4.0.0/24" }, Names(type).Where(name => name is "10.1.0.0/24" or "10.4.0.0/24"));
+        var typeBack = new MeshSubnetSorting("type", true).Order(rows, english);
+        Assert.Equal("10.2.0.0/24", Names(typeBack)[3]);
+        Assert.Equal("203.0.113.0/24", Names(typeBack)[4]);
+        Assert.Equal(rows.Length, typeBack.Count);
     }
 
     [Fact]
