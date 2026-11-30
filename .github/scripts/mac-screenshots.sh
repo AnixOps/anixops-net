@@ -125,9 +125,12 @@ shoot() {
     if [ "${section}" = terms ]; then
         accepted="none"
     fi
-    # The text caret is always drawn: a blinking one is on or off at random in the picture.
+    # The app writes this file once its window is the key window of the active app (MacScreenshotReady).
+    local ready="${out}/.ready.json"
+    rm -f "${ready}"
     reset_state
-    open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
+    # The text caret is always drawn: a blinking one is on or off at random in the picture.
+    open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
         -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     export ANIXOPS_WINDOW="${window}"
@@ -150,6 +153,19 @@ shoot() {
         previous="${current}"
         sleep 1
     done
+    # A window that is not key draws its title bar, traffic lights and sidebar in the inactive state, and two runs
+    # then differ. Repeated equal shots would not catch it (an inactive window is stable too), so the app says
+    # that it is key and active; without that the picture is not taken.
+    for _ in $(seq 1 60); do
+        [ -s "${ready}" ] && break
+        sleep 0.5
+    done
+    if ! [ -s "${ready}" ] || ! grep -q '"appActive":true' "${ready}" || ! grep -q '"keyWindow":true' "${ready}"; then
+        echo "::error::the window of ${section} (${appearance}) is not the key window of the active app; not taking a picture of a window in a random state" >&2
+        pkill -x "${name}" || true
+        exit 1
+    fi
+    cat "${ready}" >&2
     local rect=""
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
