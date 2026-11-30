@@ -375,6 +375,7 @@ struct ThroughputChart: View {
                 AxisValueLabel(format: window == .minute ? .dateTime.minute().second() : .dateTime.hour().minute())
             }
         }
+        #if !os(macOS)
         .overlay(alignment: .topLeading) {
             peakLabel(uploadPeak)
         }
@@ -382,6 +383,7 @@ struct ThroughputChart: View {
             peakLabel(downloadPeak)
                 .padding(.bottom, 22)
         }
+        #endif
         // The chart slides a second at a time; with Reduce Motion it redraws.
         .animation(reduceMotion ? nil : .linear(duration: 1), value: samples.last?.date)
         .frame(height: height)
@@ -403,12 +405,21 @@ struct ThroughputChart: View {
         return String(localized: "上传 \(up)，下载 \(down)")
     }
 
+    /// On the Mac the card is the system's grouped background, so the fills fade out instead of into a brand surface.
+    private var fadeColor: Color {
+        #if os(macOS)
+        return .clear
+        #else
+        return brand.surface
+        #endif
+    }
+
     private var uploadFill: LinearGradient {
-        LinearGradient(colors: [brand.liveUpload, brand.surface], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [brand.liveUpload, fadeColor], startPoint: .top, endPoint: .bottom)
     }
 
     private var downloadFill: LinearGradient {
-        LinearGradient(colors: [brand.liveDownload, brand.surface], startPoint: .bottom, endPoint: .top)
+        LinearGradient(colors: [brand.liveDownload, fadeColor], startPoint: .bottom, endPoint: .top)
     }
 
     private func up(_ sample: ThroughputSample) -> Double {
@@ -1143,7 +1154,7 @@ struct ActivityContextLine: View {
 
     var body: some View {
         let current = LatencyPath.currentNode(nodeName: tunnel.nodeName, groups: model.groups)
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 16, alignment: .topLeading)], alignment: .leading, spacing: 12) {
+        contextLayout {
             contextItem("网络", DashboardModel.name(of: model.network.interface))
             if let profile = tunnel.subscriptions.active?.name, !profile.isEmpty {
                 contextItem("配置", profile)
@@ -1156,6 +1167,20 @@ struct ActivityContextLine: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("activity.context")
+    }
+
+    /// The Mac's window is wide enough for one row of equal columns; the phone's items wrap in an adaptive grid.
+    @ViewBuilder
+    private func contextLayout<Items: View>(@ViewBuilder _ items: () -> Items) -> some View {
+        #if os(macOS)
+        HStack(alignment: .top, spacing: 16) {
+            items()
+        }
+        #else
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 16, alignment: .topLeading)], alignment: .leading, spacing: 12) {
+            items()
+        }
+        #endif
     }
 
     private func nodeText(group: String?, node: String) -> String {
@@ -1194,9 +1219,14 @@ struct ActivityContextLine: View {
                         await model.lookUpExitAddress()
                     }
                 }
+                #if os(macOS)
+                .buttonStyle(.link)
+                .font(.headline)
+                #else
                 .buttonStyle(.plain)
                 .font(.headline)
                 .foregroundStyle(brand.primary)
+                #endif
             case .loading:
                 Text("查询中…")
                     .font(.headline)
@@ -1221,9 +1251,14 @@ struct ActivityContextLine: View {
                         await model.lookUpExitAddress()
                     }
                 }
+                #if os(macOS)
+                .buttonStyle(.link)
+                .font(.headline)
+                #else
                 .buttonStyle(.plain)
                 .font(.headline)
                 .foregroundStyle(brand.primary)
+                #endif
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

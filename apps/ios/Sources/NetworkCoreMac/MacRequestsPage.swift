@@ -720,7 +720,6 @@ private struct MacRequestSources: View {
 private struct MacRequestSelection: View {
     var tunnel: TunnelController
     let connections: [RuntimeControl.Connection]
-    @Environment(\.brand) private var brand
     @State private var copied = false
     @State private var confirmingDisconnect = false
 
@@ -729,11 +728,12 @@ private struct MacRequestSelection: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        Form {
+            Section {
                 Text("已选 \(connections.count) 条")
                     .font(.headline)
-                    .foregroundStyle(brand.text)
+            }
+            Section {
                 HStack(spacing: 8) {
                     Button {
                         Pasteboard.copy(RuleSuggestion.lines(for: connections))
@@ -741,7 +741,6 @@ private struct MacRequestSelection: View {
                     } label: {
                         Text(copied ? "已复制" : "复制为规则")
                     }
-                    .buttonStyle(.bordered)
                     .accessibilityIdentifier("inspector.copyAsRule")
                     Menu {
                         Button(role: .destructive) {
@@ -760,8 +759,8 @@ private struct MacRequestSelection: View {
                     Spacer(minLength: 0)
                 }
             }
-            .padding(16)
         }
+        .formStyle(.grouped)
         .confirmationDialog(
             "断开 \(disconnectable.count) 条连接？",
             isPresented: $confirmingDisconnect,
@@ -784,7 +783,6 @@ private struct MacRequestSelection: View {
 private struct MacRequestInspector: View {
     var tunnel: TunnelController
     let connection: RuntimeControl.Connection
-    @Environment(\.brand) private var brand
     @State private var copied = false
     @State private var confirmingDisconnect = false
 
@@ -793,26 +791,27 @@ private struct MacRequestInspector: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        Form {
+            Section {
                 Text(verbatim: connection.hostName)
                     .font(.headline)
-                    .foregroundStyle(brand.text)
                     .textSelection(.enabled)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(connection.hostName)
                 InspectorChips(connection: connection)
                 InspectorIdentity(connection: connection)
-                section("路由判定", id: "route") {
-                    RouteDecisionSection(tunnel: tunnel, connection: connection)
-                }
-                section("流量", id: "throughput") {
-                    InspectorThroughput(connection: connection)
-                }
-                section("地址", id: "addresses") {
-                    InspectorAddresses(connection: connection)
-                }
+            }
+            section("路由判定", id: "route") {
+                RouteDecisionSection(tunnel: tunnel, connection: connection)
+            }
+            section("流量", id: "throughput") {
+                InspectorThroughput(connection: connection)
+            }
+            section("地址", id: "addresses") {
+                InspectorAddresses(connection: connection)
+            }
+            Section {
                 HStack(spacing: 8) {
                     Button {
                         Pasteboard.copy(RuleSuggestion.line(for: connection))
@@ -820,7 +819,6 @@ private struct MacRequestInspector: View {
                     } label: {
                         Text(copied ? "已复制" : "复制为规则")
                     }
-                    .buttonStyle(.bordered)
                     .accessibilityIdentifier("inspector.copyAsRule")
                     Menu {
                         Button(role: .destructive) {
@@ -840,8 +838,8 @@ private struct MacRequestInspector: View {
                     Spacer(minLength: 0)
                 }
             }
-            .padding(16)
         }
+        .formStyle(.grouped)
         .confirmationDialog(
             "断开 \(connection.hostName) 的连接？",
             isPresented: $confirmingDisconnect,
@@ -855,18 +853,18 @@ private struct MacRequestInspector: View {
         }
     }
 
+    /// A system grouped section, the style of the proxies inspector.
     private func section<Content: View>(
         _ title: LocalizedStringKey,
         id: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(brand.text2)
+        Section {
             content()
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("section-inspector-\(id)")
+        } header: {
+            Text(title)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("section-inspector-\(id)")
     }
 }

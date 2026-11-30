@@ -241,6 +241,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 | 请求：显示或隐藏详情 | `⌥⌘I` | `Ctrl+Shift+I` |
 | 请求：显示或隐藏来源（macOS） | `⌥⌘L` | 无 |
 | 请求：恢复默认列（macOS） | `⌥⌘R` | 无 |
+| 请求：清除筛选（macOS 调试模式，菜单栏“筛选”子菜单里与工具栏“筛选”菜单同样的勾选项） | `⇧⌘F` | 无 |
 
 ### 命令面板（K10–K16）
 
