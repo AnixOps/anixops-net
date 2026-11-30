@@ -1,0 +1,363 @@
+//! The segment of this device on the mesh page (docs/mesh-ui.md, "本机"): who the device is, its region, the two
+//! roles, the subnets it advertises and how it runs. What it says is decided in [`crate::mesh_own`]
+//! ([`OwnShown`]); this draws it with the cards, rows and cells of the tables, a native switch for each role (a
+//! setting that takes effect at once) and a text button on the rows that ask for something.
+//!
+//! Each part is a heading over one rounded card of rows with hairlines. The rows are as high as the rows of the
+//! tables; a switch row is the libadwaita one. A control that sends something is asked through [`Act`], which
+//! gets the control too: the page makes it wait for the answer.
+
+use std::rc::Rc;
+
+use adw::prelude::*;
+use gtk::glib;
+
+use crate::mesh::{Words, UNKNOWN};
+use crate::mesh_own::{Advertise, AdvertisedShown, OwnLine, OwnShown, RegionShown, RolesShown};
+use crate::mesh_page::{dot, frame_with, line, quiet, spacer, DOT, ROW_HEIGHT};
+use crate::mesh_paths_page::{card, section};
+
+/// What the user asked for on this segment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Do {
+    /// Open the form that asks for another region.
+    RequestRegion,
+    /// Withdraw the request that waits or was refused.
+    WithdrawRegion,
+    /// Relay for the other members, or stop.
+    Relay(bool),
+    /// Host mode on or off.
+    HostMode(bool),
+    /// Advertise a range this device could.
+    Advertise(String),
+    /// Stop advertising a range.
+    Withdraw(String),
+}
+
+/// What is done with a request, and the control that made it, which waits for the answer.
+pub type Act = Rc<dyn Fn(Do, gtk::Widget)>;
+
+/// The side of the square buttons at the end of a row, in logical pixels: the copy button and the menu of a row.
+pub(crate) const TOOL: i32 = 28;
+
+/// The parts, one under another.
+pub fn build(words: &Words, own: &OwnShown, act: &Act) -> gtk::Box {
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 24);
+    page.set_widget_name("mesh-own-parts");
+    if !own.identity.is_empty() {
+        let title = words.get("mesh.own.identity");
+        page.append(&section(
+            &title,
+            "mesh-own-identity",
+            &facts(words, "mesh-own-identity-card", &title, &own.identity),
+            None,
+        ));
+    }
+    if let Some(region) = &own.region {
+        let title = words.get("mesh.region");
+        page.append(&section(
+            &title,
+            "mesh-own-region-part",
+            &region_card(words, &title, region, act),
+            None,
+        ));
+    }
+    if let Some(roles) = &own.roles {
+        let title = words.get("mesh.own.roles");
+        page.append(&section(
+            &title,
+            "mesh-own-roles",
+            &roles_card(words, &title, roles, act),
+            None,
+        ));
+    }
+    if let Some(rows) = &own.advertising {
+        let title = words.get("mesh.own.advertised");
+        page.append(&section(
+            &title,
+            "mesh-own-advertised",
+            &advertised_card(words, &title, rows, own.advertising_empty.as_deref(), act),
+            None,
+        ));
+    }
+    if !own.running.is_empty() {
+        let title = words.get("mesh.own.running");
+        page.append(&section(
+            &title,
+            "mesh-own-running",
+            &facts(words, "mesh-own-running-card", &title, &own.running),
+            None,
+        ));
+    }
+    page
+}
+
+/// A card of keys and their values, the keys in one column.
+fn facts(words: &Words, name: &str, title: &str, lines: &[OwnLine]) -> gtk::ListBox {
+    let list = card(name, title);
+    let keys = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+    for (place, fact) in lines.iter().enumerate() {
+        list.append(&fact_row(words, fact, &keys, place > 0));
+    }
+    list
+}
+
+/// One key and its value. An address or a domain is in the address font and can be selected; a value that is
+/// copied has the button that does (it says 「已复制」 for a moment).
+fn fact_row(
+    words: &Words,
+    fact: &OwnLine,
+    keys: &gtk::SizeGroup,
+    separated: bool,
+) -> gtk::ListBoxRow {
+    let key = gtk::Label::new(Some(fact.label.as_str()));
+    key.set_xalign(0.0);
+    key.set_valign(gtk::Align::BaselineFill);
+    key.add_css_class("mesh-quiet");
+    keys.add_widget(&key);
+    let value = gtk::Label::new(Some(fact.value.as_str()));
+    value.set_widget_name(&format!("mesh-own-{}", fact.key));
+    value.set_xalign(0.0);
+    value.set_hexpand(true);
+    value.set_valign(gtk::Align::BaselineFill);
+    value.set_tooltip_text(Some(fact.value.as_str()));
+    if fact.mono {
+        value.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        value.set_selectable(true);
+        value.add_css_class("monospace");
+        value.add_css_class("numeric");
+    } else {
+        value.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    }
+    if fact.value == UNKNOWN {
+        value.add_css_class("mesh-missing");
+    }
+    let row_line = line();
+    row_line.append(&key);
+    row_line.append(&value);
+    if let Some(copy) = &fact.copy {
+        let button = crate::mesh_detail::copy_button(words, copy, &fact.value);
+        button.set_widget_name(&format!("mesh-own-{}-copy", fact.key));
+        button.add_css_class("mesh-copy");
+        button.set_size_request(TOOL, TOOL);
+        row_line.append(&button);
+    }
+    let row = frame_with(&row_line, &key, &[&value], separated, ROW_HEIGHT);
+    row.set_focusable(false);
+    row.update_property(&[
+        gtk::accessible::Property::Label(fact.label.as_str()),
+        gtk::accessible::Property::Description(fact.value.as_str()),
+    ]);
+    row
+}
+
+/// A button with words at the end of a row.
+fn row_button(label: &str, name: &str, description: &str) -> gtk::Button {
+    let button = gtk::Button::with_label(label);
+    button.set_widget_name(name);
+    button.add_css_class("mesh-row-button");
+    button.set_valign(gtk::Align::Center);
+    // Said with what it is about, so that the buttons of a list are told apart.
+    button.update_property(&[
+        gtk::accessible::Property::Label(label),
+        gtk::accessible::Property::Description(description),
+    ]);
+    button
+}
+
+/// A press of a button asks the page for something, and the button waits for the answer.
+fn ask(button: &gtk::Button, act: &Act, what: Do) {
+    let act = Rc::clone(act);
+    button.connect_clicked(move |button| act(what.clone(), button.clone().upcast()));
+}
+
+fn region_card(words: &Words, title: &str, region: &RegionShown, act: &Act) -> gtk::ListBox {
+    let list = card("mesh-own-region-card", title);
+    // The region and why it is there; the button that asks for another one is at the end of the row.
+    let key = gtk::Label::new(Some(words.get("mesh.region.current").as_str()));
+    key.set_xalign(0.0);
+    key.set_valign(gtk::Align::BaselineFill);
+    key.add_css_class("mesh-quiet");
+    let value = gtk::Label::new(Some(region.current.as_str()));
+    value.set_widget_name("mesh-own-region");
+    value.set_xalign(0.0);
+    value.set_hexpand(true);
+    value.set_valign(gtk::Align::BaselineFill);
+    value.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    value.set_tooltip_text(Some(region.current.as_str()));
+    let first = line();
+    first.append(&key);
+    first.append(&value);
+    if region.can_request {
+        let request = words.get("mesh.region.request");
+        let button = row_button(&request, "mesh-own-region-request", &region.current);
+        ask(&button, act, Do::RequestRegion);
+        first.append(&button);
+    }
+    // Without a request or a suggestion to say, the button that withdraws stands here.
+    if region.status.is_none() && region.can_withdraw {
+        let withdraw = words.get("mesh.region.withdraw");
+        let button = row_button(&withdraw, "mesh-own-region-withdraw", &region.current);
+        ask(&button, act, Do::WithdrawRegion);
+        first.append(&button);
+    }
+    let row = frame_with(&first, &key, &[&value], false, ROW_HEIGHT);
+    row.set_focusable(false);
+    row.update_property(&[
+        gtk::accessible::Property::Label(words.get("mesh.region.current").as_str()),
+        gtk::accessible::Property::Description(region.current.as_str()),
+    ]);
+    list.append(&row);
+
+    if let Some(status) = &region.status {
+        // The state of the request (a dot and a sentence), and under it the reason it was refused.
+        let state = line();
+        state.append(&dot(status.tone));
+        let sentence = gtk::Label::new(Some(status.text.as_str()));
+        sentence.set_widget_name("mesh-own-region-status");
+        sentence.set_xalign(0.0);
+        sentence.set_hexpand(true);
+        sentence.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        sentence.set_tooltip_text(Some(status.text.as_str()));
+        state.append(&sentence);
+        if region.can_withdraw {
+            let withdraw = words.get("mesh.region.withdraw");
+            let button = row_button(&withdraw, "mesh-own-region-withdraw", &status.text);
+            ask(&button, act, Do::WithdrawRegion);
+            state.append(&button);
+        }
+        let row = frame_with(&state, &sentence, &[], true, ROW_HEIGHT);
+        row.set_focusable(false);
+        row.update_property(&[gtk::accessible::Property::Label(status.text.as_str())]);
+        list.append(&row);
+        if let Some(reason) = &status.reason {
+            let why = line();
+            why.append(&spacer(DOT));
+            let text = quiet(reason);
+            text.set_widget_name("mesh-own-region-reason");
+            text.set_hexpand(true);
+            text.set_tooltip_text(Some(reason.as_str()));
+            why.append(&text);
+            let row = frame_with(&why, &text, &[], true, ROW_HEIGHT);
+            row.set_focusable(false);
+            row.update_property(&[gtk::accessible::Property::Label(reason.as_str())]);
+            list.append(&row);
+        }
+    }
+    list
+}
+
+/// A role is a native switch that takes effect at once: a press sends it, and a refusal puts it back.
+fn role_row(label: &str, name: &str, on: bool, act: &Act, what: fn(bool) -> Do) -> adw::SwitchRow {
+    let row = adw::SwitchRow::new();
+    row.set_widget_name(name);
+    row.set_use_markup(false);
+    row.set_title(label);
+    row.set_active(on);
+    row.connect_active_notify({
+        let act = Rc::clone(act);
+        move |row| act(what(row.is_active()), row.clone().upcast())
+    });
+    row
+}
+
+fn roles_card(words: &Words, title: &str, roles: &RolesShown, act: &Act) -> gtk::ListBox {
+    let list = card("mesh-own-roles-card", title);
+    if let Some(relay) = roles.relay {
+        list.append(&role_row(
+            &words.get("mesh.role.relay"),
+            "mesh-own-relay",
+            relay,
+            act,
+            Do::Relay,
+        ));
+    }
+    if let Some(host) = roles.host_mode {
+        list.append(&role_row(
+            &words.get("mesh.role.host_mode"),
+            "mesh-own-host-mode",
+            host,
+            act,
+            Do::HostMode,
+        ));
+    }
+    list
+}
+
+fn advertised_card(
+    words: &Words,
+    title: &str,
+    rows: &[AdvertisedShown],
+    empty: Option<&str>,
+    act: &Act,
+) -> gtk::ListBox {
+    let list = card("mesh-own-advertised-card", title);
+    if let Some(empty) = empty {
+        let note = quiet(empty);
+        note.set_widget_name("mesh-own-advertised-none");
+        note.set_hexpand(true);
+        let none = line();
+        none.append(&note);
+        let row = frame_with(&none, &note, &[], false, ROW_HEIGHT);
+        row.set_focusable(false);
+        row.update_property(&[gtk::accessible::Property::Label(empty)]);
+        list.append(&row);
+        return list;
+    }
+    for (place, row) in rows.iter().enumerate() {
+        let cidr = gtk::Label::new(Some(row.cidr.as_str()));
+        cidr.set_widget_name(&format!("mesh-own-subnet-{}", row.cidr));
+        cidr.set_xalign(0.0);
+        cidr.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        cidr.set_selectable(true);
+        cidr.add_css_class("monospace");
+        cidr.add_css_class("numeric");
+        cidr.set_tooltip_text(Some(row.cidr.as_str()));
+        let hint = quiet(row.hint.as_deref().unwrap_or_default());
+        hint.set_visible(row.hint.is_some());
+        hint.set_hexpand(true);
+        if let Some(text) = &row.hint {
+            hint.set_tooltip_text(Some(text.as_str()));
+        } else {
+            cidr.set_hexpand(true);
+        }
+        let item = line();
+        item.append(&cidr);
+        item.append(&hint);
+        if let Some(action) = row.action {
+            let (label, what, kind) = match action {
+                Advertise::Start => (
+                    words.get("mesh.advertise.start"),
+                    Do::Advertise(row.cidr.clone()),
+                    "advertise",
+                ),
+                Advertise::Stop => (
+                    words.get("mesh.advertise.stop"),
+                    Do::Withdraw(row.cidr.clone()),
+                    "withdraw",
+                ),
+            };
+            let button = row_button(
+                &label,
+                &format!("mesh-own-subnet-{}-{kind}", row.cidr),
+                &row.cidr,
+            );
+            ask(&button, act, what);
+            item.append(&button);
+        }
+        let frame = frame_with(&item, &cidr, &[&hint], place > 0, ROW_HEIGHT);
+        frame.set_focusable(false);
+        frame.update_property(&[
+            gtk::accessible::Property::Label(row.cidr.as_str()),
+            gtk::accessible::Property::Description(row.hint.as_deref().unwrap_or_default()),
+        ]);
+        list.append(&frame);
+    }
+    list
+}
+
+/// A refusal of a change is drawn again after the signal that asked for it has been handled: the control that
+/// asked goes away with the segment.
+pub fn later(work: impl FnOnce() + 'static) {
+    glib::idle_add_local_once(work);
+}

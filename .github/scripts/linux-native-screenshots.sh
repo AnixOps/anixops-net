@@ -37,7 +37,11 @@ MESH_PATHS_HEIGHT=1200
 # sections of a heading and two to four rows each: 1100px with the margin).
 MESH_DETAIL_WIDTH=1600
 MESH_DETAIL_HEIGHT=1280
-export MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT
+# The segment of this device: the page above it (about 330px), then the identity (3 rows), the region (1 to 3 rows),
+# the roles (2 switch rows), the advertised subnets (2 or 3 rows) and how it runs (4 rows), each with its heading and
+# 24px between them: about 1300px with the margin. The pictures of the requested region are the same page.
+MESH_OWN_HEIGHT=1500
+export MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT
 pages=(overview proxies rules extensions activity settings)
 languages=(zh zh-Hant en)
 themes=(light dark)
@@ -84,6 +88,18 @@ if [[ -n "${daemon}" ]]; then
     shoot "${out}/mesh-paths-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant paths --mesh-view paths --size "1080x${MESH_PATHS_HEIGHT}" --socket "${core}/run/core.sock"
     shoot "${out}/mesh-detail-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-select ams-gw --size "${MESH_DETAIL_WIDTH}x${MESH_DETAIL_HEIGHT}" --socket "${core}/run/core.sock"
   done
+  # The segment of this device, with the region as it is, as a request that waits and as one that was refused, and the
+  # forms the page opens (network settings, 添加网络, editing a custom path, 移除网络), which are dialogs over the page
+  # at the usual size.
+  for theme in "${themes[@]}"; do
+    shoot "${out}/mesh-own-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-own-rejected-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant rejected --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-own-pending-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant pending --mesh-view own --size "1080x${MESH_OWN_HEIGHT}" --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-settings-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog settings --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-add-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog add --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-path-edit-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant paths --mesh-view paths --mesh-dialog path-edit --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-remove-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-dialog remove --socket "${core}/run/core.sock"
+  done
   # The same page while the network is being joined and has no members yet: skeleton rows in place of the table.
   for theme in "${themes[@]}"; do
     shoot "${out}/mesh-members-loading-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant joining --socket "${core}/run/core.sock"
@@ -115,15 +131,19 @@ def size(path: Path) -> tuple[int, int]:
 files = sorted(out.glob("*.png"))
 # Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
 # each as the table and as the loading state, and the segments of the subnets and the paths and the pane of a
-# member's details.
+# member's details, the segment of this device (as it is, with a request that waits and with one that was refused) and
+# the four forms over the page.
 mesh = [
     f"mesh-{kind}-{theme}.png"
-    for kind in ("members", "members-loading", "subnets", "paths", "detail")
+    for kind in (
+        "members", "members-loading", "subnets", "paths", "detail",
+        "own", "own-rejected", "own-pending", "settings", "add", "path-edit", "remove",
+    )
     for theme in ("light", "dark")
     if (out / f"mesh-{kind}-{theme}.png").exists()
 ]
 expected = 6 * 3 * 2 + 2 + len(mesh)
-if len(files) != expected or len(mesh) not in (0, 10):
+if len(files) != expected or len(mesh) not in (0, 24):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}
 sizes = {}
@@ -145,6 +165,7 @@ asked = {
     "mesh-members-": (1080, int(os.environ["MESH_HEIGHT"])),
     "mesh-subnets-": (1080, int(os.environ["MESH_SUBNETS_HEIGHT"])),
     "mesh-paths-": (1080, int(os.environ["MESH_PATHS_HEIGHT"])),
+    "mesh-own-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
     "mesh-detail-": (int(os.environ["MESH_DETAIL_WIDTH"]), int(os.environ["MESH_DETAIL_HEIGHT"])),
 }
 tall = {

@@ -277,7 +277,7 @@ impl DetailPane {
 }
 
 /// The button that copies a value, whole, whatever the pane shows of it. It says 「已复制」 for a moment.
-fn copy_button(words: &Words, name: &str, value: &str) -> gtk::Button {
+pub(crate) fn copy_button(words: &Words, name: &str, value: &str) -> gtk::Button {
     let button = gtk::Button::from_icon_name("edit-copy-symbolic");
     button.set_widget_name("mesh-detail-copy");
     button.add_css_class("flat");

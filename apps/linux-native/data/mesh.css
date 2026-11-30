@@ -70,3 +70,17 @@ button.mesh-toggle {
 .mesh-pane {
   background: @brand_raised;
 }
+
+/* The square buttons at the end of a row (copy, the menu of a row): flat, with the room of the icon only. */
+button.mesh-copy,
+menubutton.mesh-copy > button {
+  padding: 4px;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* A button with words at the end of a row: it is as high as the row's text allows. */
+button.mesh-row-button {
+  padding: 3px 12px;
+  min-height: 0;
+}

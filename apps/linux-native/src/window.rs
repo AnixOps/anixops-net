@@ -18,7 +18,7 @@ use client_session::system_proxy::Desktop;
 use client_window::{CoreLink, LinkOptions, LinkState, WindowEnd};
 use gtk::{gdk, gio, glib};
 use relm4::{ComponentParts, ComponentSender, RelmApp, SimpleComponent};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::checkup;
 use crate::connection_list;
@@ -27,6 +27,7 @@ use crate::groups::{self, Choice, Group};
 use crate::launch::{Appearance, Launch};
 use crate::layout_dump::{self, Meta};
 use crate::mesh::{self, Answers as MeshAnswers, Link as MeshLink, Query as MeshQuery};
+use crate::mesh_own::{Outcome, Region as MeshRegion, Request as MeshRequest};
 use crate::mesh_page::{Asked as MeshAsked, MeshPage};
 use crate::node::{self, Details, Draft};
 use crate::node_dialog::Wish;
@@ -246,6 +247,8 @@ enum Show {
     MeshAsk(MeshAsked),
     /// The daemon finished joining or leaving, or could not; with the code of why it would not.
     MeshJoined(u32, Option<String>),
+    /// A change the mesh page sent was taken: the network as it is after this is asked for now.
+    MeshChanged,
 }
 
 /// What came of asking the daemon about the mesh.
@@ -760,13 +763,20 @@ fn ask_mesh(
         return MeshReply::Status(Box::new(status), attention);
     }
     let ask = |command: &str, args: serde_json::Value| link.ask(command, args, ASK_PATIENCE);
-    let (Ok(entry), Ok(members), Ok(notices)) = (
+    let (Ok(entry), Ok(notices)) = (
         ask(mesh::Entry::COMMAND, mesh::Entry::args(&status.raw)),
-        ask(mesh::Members::COMMAND, query.args(&status.raw)),
         ask(mesh::Notice::COMMAND, mesh::Entry::args(&status.raw)),
     ) else {
         return MeshReply::Failed;
     };
+    // The members the core did not answer are an error with a retry (as the subnets and the paths are), not the list
+    // that was shown before.
+    let members = ask(mesh::Members::COMMAND, query.args(&status.raw))
+        .ok()
+        .map(|answer| mesh::Members::read(&answer));
+    let region = ask(MeshRegion::COMMAND, mesh::Entry::args(&status.raw))
+        .ok()
+        .map(|answer| MeshRegion::read(&answer));
     // The segments of the subnets and the paths are asked for in the same round; a core that does not answer them
     // fails those segments (an error with a retry) rather than the whole page.
     let subnets = ask(
@@ -779,18 +789,73 @@ fn ask_mesh(
         .ok()
         .map(|answer| mesh::Paths::read(&answer));
     let failed = mesh::Failed {
+        members: members.is_none(),
         subnets: subnets.is_none(),
         paths: paths.is_none(),
     };
     MeshReply::Round(Box::new(MeshAnswers {
         entry: mesh::Entry::read(&entry),
-        members: mesh::Members::read(&members),
+        members: members.unwrap_or_else(|| mesh::Members::read(&json!({}))),
         notices: mesh::Notice::read(&notices),
         subnets,
         paths,
+        region,
         failed,
         status,
     }))
+}
+
+/// What the mesh page sends to the core. A request that changes the network is not sent in demo mode (the page is
+/// told so, as the core's refusal); the others are asked on another thread, and the page is told what came of it on
+/// this one. A change that was taken makes the window ask for the network as it is now.
+fn mesh_sender(
+    link: Arc<CoreLink>,
+    demo: bool,
+    sender: ComponentSender<Shell>,
+) -> impl Fn(MeshRequest, Box<dyn FnOnce(Outcome)>) + 'static {
+    move |request, answered| {
+        if demo {
+            let outcome = if request.changes {
+                Outcome {
+                    code: Some("demo_change".to_owned()),
+                    answer: Value::Null,
+                }
+            } else {
+                Outcome {
+                    code: None,
+                    answer: json!([]),
+                }
+            };
+            answered(outcome);
+            return;
+        }
+        let changes = request.changes;
+        let link = Arc::clone(&link);
+        let task = gio::spawn_blocking(move || {
+            match link.ask(request.command, request.args, PRESS_PATIENCE) {
+                Ok(answer) => Outcome {
+                    code: mesh::Status::refusal_code(&answer),
+                    answer,
+                },
+                Err(_) => Outcome {
+                    code: Some("other".to_owned()),
+                    answer: Value::Null,
+                },
+            }
+        });
+        let sender = sender.clone();
+        glib::spawn_future_local(async move {
+            let outcome = task.await.unwrap_or_else(|_| Outcome {
+                code: Some("other".to_owned()),
+                answer: Value::Null,
+            });
+            let taken = changes && outcome.code.is_none();
+            answered(outcome);
+            if taken {
+                sender.input(Show::MeshChanged);
+            }
+        });
+    }
 }
 
 /// Starts looking for the daemon. The window answers what the daemon asks of this user's session (the
@@ -1014,10 +1079,14 @@ impl SimpleComponent for Shell {
             let sender = sender.clone();
             move |asked| sender.input(Show::Ask(asked))
         });
-        let mesh = MeshPage::new(model.language, {
-            let sender = sender.clone();
-            move |asked| sender.input(Show::MeshAsk(asked))
-        });
+        let mesh = MeshPage::new(
+            model.language,
+            {
+                let sender = sender.clone();
+                move |asked| sender.input(Show::MeshAsk(asked))
+            },
+            mesh_sender(Arc::clone(&model.link), launch.demo_mesh, sender.clone()),
+        );
         // The search field has the focus when the page opens (K6); a screenshot is drawn as it is.
         if launch.screenshot.is_none() {
             mesh.focus_on_open();
@@ -1028,6 +1097,9 @@ impl SimpleComponent for Shell {
         }
         if let Some(wanted) = &launch.mesh_select {
             mesh.select_on_show(wanted);
+        }
+        if let Some(dialog) = launch.mesh_dialog {
+            mesh.open_dialog_on_show(dialog);
         }
         let status = adw::StatusPage::new();
         status.set_widget_name("page");
@@ -1124,7 +1196,7 @@ impl SimpleComponent for Shell {
             let meta = Meta {
                 page: launch.page,
                 language: model.language.id(),
-                form: launch.node,
+                form: launch.node || launch.mesh_dialog.is_some(),
             };
             let waiting = Arc::clone(&model.waiting);
             glib::timeout_add_local_once(SETTLE, move || {
@@ -1234,6 +1306,10 @@ impl SimpleComponent for Shell {
             }
             Show::MeshAsk(MeshAsked::Retry) => self.refresh_mesh(&sender),
             Show::MeshAsk(MeshAsked::Join(wanted)) => self.join_mesh(wanted, &sender),
+            Show::MeshChanged => {
+                self.mesh.refusal = None;
+                self.refresh_mesh(&sender);
+            }
             Show::MeshJoined(_, code) => {
                 self.mesh.joining = false;
                 self.mesh.refusal = code;
