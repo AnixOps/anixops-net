@@ -14,8 +14,11 @@ use gtk::glib;
 
 use crate::mesh::{Words, UNKNOWN};
 use crate::mesh_own::{Advertise, AdvertisedShown, OwnLine, OwnShown, RegionShown, RolesShown};
-use crate::mesh_page::{dot, frame_with, line, quiet, spacer, DOT, ROW_HEIGHT};
+use crate::mesh_page::{dot, frame_with, line, quiet, ROW_HEIGHT};
 use crate::mesh_paths_page::{card, section};
+
+/// A row with a second line under its sentence.
+const STACKED_HEIGHT: i32 = 56;
 
 /// What the user asked for on this segment.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -239,7 +242,7 @@ fn region_card(
     list.append(&row);
 
     if let Some(status) = &region.status {
-        // The state of the request (a dot and a sentence), and under it the reason it was refused.
+        // The state of the request (a dot and a sentence), and under it, as its subtitle, the reason it was refused.
         let state = line();
         state.append(&dot(status.tone));
         let sentence = gtk::Label::new(Some(status.text.as_str()));
@@ -248,24 +251,33 @@ fn region_card(
         sentence.set_hexpand(true);
         sentence.set_ellipsize(gtk::pango::EllipsizeMode::End);
         sentence.set_tooltip_text(Some(status.text.as_str()));
-        state.append(&sentence);
-        let row = frame_with(&state, &sentence, &[], true, ROW_HEIGHT);
-        row.set_focusable(false);
-        row.update_property(&[gtk::accessible::Property::Label(status.text.as_str())]);
-        list.append(&row);
-        if let Some(reason) = &status.reason {
-            let why = line();
-            why.append(&spacer(DOT));
+        let reason = status.reason.as_ref().map(|reason| {
             let text = quiet(reason);
             text.set_widget_name("mesh-own-region-reason");
             text.set_hexpand(true);
             text.set_tooltip_text(Some(reason.as_str()));
-            why.append(&text);
-            let row = frame_with(&why, &text, &[], true, ROW_HEIGHT);
-            row.set_focusable(false);
-            row.update_property(&[gtk::accessible::Property::Label(reason.as_str())]);
-            list.append(&row);
+            text
+        });
+        let row = match &reason {
+            Some(text) => {
+                let stack = gtk::Box::new(gtk::Orientation::Vertical, 2);
+                stack.set_hexpand(true);
+                stack.append(&sentence);
+                stack.append(text);
+                state.append(&stack);
+                frame_with(&state, &sentence, &[text], true, STACKED_HEIGHT)
+            }
+            None => {
+                state.append(&sentence);
+                frame_with(&state, &sentence, &[], true, ROW_HEIGHT)
+            }
+        };
+        row.set_focusable(false);
+        row.update_property(&[gtk::accessible::Property::Label(status.text.as_str())]);
+        if let Some(reason) = &status.reason {
+            row.update_property(&[gtk::accessible::Property::Description(reason.as_str())]);
         }
+        list.append(&row);
     }
     list
 }

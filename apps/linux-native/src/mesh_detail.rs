@@ -174,7 +174,7 @@ impl DetailPane {
         // The names of places (hops, machines) are as long as the places are: a column of their own in the card.
         let places = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         for (place, fact) in section.facts.iter().enumerate() {
-            let group = if matches!(fact.key, "hop" | "vm" | "advertiser" | "device") {
+            let group = if matches!(fact.key, "vm" | "advertiser" | "device") {
                 &places
             } else {
                 keys
@@ -217,7 +217,7 @@ impl DetailPane {
 
         // A line that only names where something is (a hop and its region, a machine and its domain) is the name
         // in the text's colour and the value, quiet, against the edge; any other has its name quiet.
-        let names_a_place = matches!(fact.key, "hop" | "vm" | "advertiser" | "device");
+        let names_a_place = matches!(fact.key, "vm" | "advertiser" | "device");
         let key = gtk::Label::new(Some(fact.label.as_str()));
         key.set_xalign(0.0);
         key.set_ellipsize(gtk::pango::EllipsizeMode::End);
