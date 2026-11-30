@@ -135,7 +135,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
                 add(attachment)
                 // The job log carries every issue's identity too, so a failure can be read without the attachments.
                 let path = Self.lineage(of: element).map { "\($0.type)#\($0.identifier)" }.joined(separator: " > ")
-                print("AUDIT-ISSUE page=\(state) type=\(issue.auditType) \"\(issue.compactDescription)\" path=\(path)")
+                print("AUDIT-ISSUE page=\(state) type=\(issue.auditType) \"\(issue.compactDescription)\" detail=\"\(issue.detailedDescription)\" path=\(path)")
                 // No element: nothing identifies what the issue is about, so it is never filtered.
                 guard let element else {
                     return false
@@ -162,7 +162,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
         // A toolbar menu is dropped from the audit only when it works: clicking it opens a menu with items.
         for (state, element) in menus {
             if let problem = verifyMenuOpens(element, in: app) {
-                failures.append("\(state): toolbar menu \(element.identifier) \(element.title) \(problem)")
+                failures.append("\(state): menu control \(element.identifier) \(element.title) \(problem)")
             }
         }
     }
@@ -214,8 +214,10 @@ final class MacAccessibilityAuditTests: XCTestCase {
         lineage.contains { trafficLightIdentifiers.contains($0.identifier) || $0.type == "TouchBar" }
     }
 
-    /// 3. The Action issue (`.action`) of a MenuButton in the window's toolbar, and only that issue type: every
-    ///    other issue on the same button (label, hit region, description) is the app's own and fails. SwiftUI's
+    /// 3. The Action issue (`.action`) of a MenuButton in the window's toolbar or of a PopUpButton, and only that
+    ///    issue type: every other issue on the same control (label, hit region, description) is the app's own and
+    ///    fails. A PopUpButton is an NSPopUpButton (a SwiftUI menu `Picker`; Settings › 通用), the same AppKit menu
+    ///    mechanism as the toolbar's menus. SwiftUI's
     ///    toolbar `Menu` becomes an AppKit menu toolbar item whose accessibility element carries no press action
     ///    (issue #377 items 2 and 3: `mesh-more` and `line.3.horizontal.decrease.circle`; the record persists with
     ///    `.menuStyle(.borderlessButton)`; path `Window > Toolbar > Group > MenuButton`). The button is dropped from
@@ -223,7 +225,17 @@ final class MacAccessibilityAuditTests: XCTestCase {
     ///    a menu with at least one item, and dismisses it with Escape (`verifyMenuOpens`); a button that does not
     ///    open fails.
     private static func isToolbarMenuAction(_ issue: XCUIAccessibilityAuditIssue, _ element: XCUIElement, _ lineage: [Step]) -> Bool {
-        issue.auditType == .action && element.elementType == .menuButton && lineage.dropLast().contains { $0.type == "Toolbar" }
+        guard issue.auditType == .action else {
+            return false
+        }
+        switch element.elementType {
+        case .menuButton:
+            return lineage.dropLast().contains { $0.type == "Toolbar" }
+        case .popUpButton:
+            return true
+        default:
+            return false
+        }
     }
 
     /// Returns nil when the menu opens with items, else what went wrong.

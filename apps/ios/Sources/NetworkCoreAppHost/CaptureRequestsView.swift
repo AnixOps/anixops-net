@@ -838,59 +838,75 @@ struct CaptureRequestTable: View {
     var body: some View {
         Table(rows.sorted(using: sortOrder), selection: $selection, sortOrder: $sortOrder, columnCustomization: columns) {
             TableColumn("时间", value: \.startedAt) { row in
-                Text(CaptureClock.time(row.startedAt))
-                    .monospacedDigit()
-                    .foregroundStyle(brand.text2)
+                TableCellContent {
+                    Text(CaptureClock.time(row.startedAt))
+                        .monospacedDigit()
+                        .foregroundStyle(brand.text2)
+                }
             }
             .width(min: Widths.time.min, ideal: Widths.time.ideal, max: Widths.time.max)
             .customizationID("time")
             TableColumn("方法", value: \.method) { row in
-                Text(row.method)
-                    .font(.body.monospaced().weight(.semibold))
-                    .foregroundStyle(brand.primary)
+                TableCellContent {
+                    Text(row.method)
+                        .font(.body.monospaced().weight(.semibold))
+                        .foregroundStyle(brand.primary)
+                }
             }
             .width(min: Widths.method.min, ideal: Widths.method.ideal, max: Widths.method.max)
             .customizationID("method")
             TableColumn("状态", value: \.sortStatus) { row in
-                Text(statusText(row))
-                    .fontWeight(.semibold)
-                    .monospacedDigit()
-                    .foregroundStyle(statusColor(row))
+                TableCellContent {
+                    Text(statusText(row))
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                        .foregroundStyle(statusColor(row))
+                }
             }
             .width(min: Widths.status.min, ideal: Widths.status.ideal, max: Widths.status.max)
             .customizationID("status")
             TableColumn("主机", value: \.host) { row in
-                Text(row.host)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                TableCellContent {
+                    Text(row.host)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
             .width(min: Widths.host.min, ideal: Widths.host.ideal, max: Widths.host.max)
             .customizationID("host")
             TableColumn("路径", value: \.path) { row in
-                Text(verbatim: row.path)
-                    .font(.body.monospaced())
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                TableCellContent {
+                    Text(verbatim: row.path)
+                        .font(.body.monospaced())
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
             .width(min: Widths.path.min, ideal: Widths.path.ideal, max: Widths.path.max)
             .customizationID("path")
             TableColumn("类型") { row in
-                Text(typeText(row))
-                    .foregroundStyle(brand.text2)
+                TableCellContent {
+                    Text(typeText(row))
+                        .foregroundStyle(brand.text2)
+                }
             }
             .width(min: 48, ideal: 80, max: 140)
             .customizationID("type")
             TableColumn("大小", value: \.responseSize) { row in
-                Text(row.responseSize > 0 ? TrafficFormat.bytes(row.responseSize) : "")
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                TableCellContent {
+                    Text(row.responseSize > 0 ? TrafficFormat.bytes(row.responseSize) : "")
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             .width(min: 56, ideal: 72, max: 96)
             .customizationID("size")
             TableColumn("耗时", value: \.sortDuration) { row in
-                Text(row.duration.map { "\(Int(($0 * 1000).rounded())) ms" } ?? "")
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                TableCellContent {
+                    Text(row.duration.map { "\(Int(($0 * 1000).rounded())) ms" } ?? "")
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             .width(min: 56, ideal: 68, max: 96)
             .customizationID("duration")

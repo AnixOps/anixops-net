@@ -116,6 +116,8 @@ struct MacRequestsPage: View {
         )) {
             inspector
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 480)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("检查器")
         }
         .toolbar {
             ToolbarItemGroup {
@@ -348,75 +350,91 @@ struct MacRequestsPage: View {
         let timeline = RequestTimeline(rows: shown, now: now)
         return Table(shown, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
             TableColumn("") { connection in
-                Rectangle()
-                    .fill(brand.liveColor(connection.status))
-                    .frame(width: 3)
-                    .frame(maxHeight: .infinity)
-                    .accessibilityLabel(Text(verbatim: LiveText.status(connection.status)))
-                    .accessibilityIdentifier("requests.row.stripe")
+                TableCellContent {
+                    Rectangle()
+                        .fill(brand.liveColor(connection.status))
+                        .frame(width: 3)
+                        .frame(maxHeight: .infinity)
+                        .accessibilityLabel(Text(verbatim: LiveText.status(connection.status)))
+                        .accessibilityIdentifier("requests.row.stripe")
+                }
             }
             .width(8)
             .customizationID("stripe")
             .disabledCustomizationBehavior(.all)
             TableColumn("时间", value: \.startedAt) { connection in
-                Text(connection.startedAt, format: LiveText.clock)
-                    .monospacedDigit()
-                    .foregroundStyle(brand.text2)
-                    .lineLimit(1)
+                TableCellContent {
+                    Text(connection.startedAt, format: LiveText.clock)
+                        .monospacedDigit()
+                        .foregroundStyle(brand.text2)
+                        .lineLimit(1)
+                }
             }
             .width(64)
             .customizationID("time")
             .disabledCustomizationBehavior([.visibility, .resize])
             TableColumn("主机", value: \.hostName) { connection in
-                Text(verbatim: connection.hostName)
-                    .foregroundStyle(brand.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(connection.target)
-                    .accessibilityIdentifier("row-request-\(connection.id)")
+                TableCellContent {
+                    Text(verbatim: connection.hostName)
+                        .foregroundStyle(brand.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(connection.target)
+                        .accessibilityIdentifier("row-request-\(connection.id)")
+                }
             }
             .width(hostWidth)
             .customizationID("host")
             .disabledCustomizationBehavior([.visibility, .resize])
             TableColumn("规则", value: \.rule) { connection in
-                Text(verbatim: LiveText.rule(connection.rule))
-                    .foregroundStyle(brand.text2)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(LiveText.rule(connection.rule))
+                TableCellContent {
+                    Text(verbatim: LiveText.rule(connection.rule))
+                        .foregroundStyle(brand.text2)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(LiveText.rule(connection.rule))
+                }
             }
             .width(Self.ruleWidth)
             .customizationID("rule")
             .disabledCustomizationBehavior(.resize)
             TableColumn("策略") { connection in
-                RouteChip(route: connection.route, node: LiveText.node(of: connection))
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("requests.cell.policy")
+                TableCellContent {
+                    RouteChip(route: connection.route, node: LiveText.node(of: connection))
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("requests.cell.policy")
+                }
             }
             .width(96)
             .customizationID("policy")
             .disabledCustomizationBehavior([.visibility, .resize])
             TableColumn("流量", value: \.totalBytes) { connection in
-                Text(verbatim: TrafficFormat.traffic(connection.totalBytes, of: connection))
-                    .monospacedDigit()
-                    .foregroundStyle(brand.text)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .accessibilityIdentifier("requests.cell.bytes")
+                TableCellContent {
+                    Text(verbatim: TrafficFormat.traffic(connection.totalBytes, of: connection))
+                        .monospacedDigit()
+                        .foregroundStyle(brand.text)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .accessibilityIdentifier("requests.cell.bytes")
+                }
             }
             .width(72)
             .customizationID("bytes")
             .disabledCustomizationBehavior([.visibility, .resize])
             TableColumn("时长", value: \.elapsed) { connection in
-                Text(verbatim: LiveText.duration(connection.duration(now: now)))
-                    .monospacedDigit()
-                    .foregroundStyle(brand.text2)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                TableCellContent {
+                    Text(verbatim: LiveText.duration(connection.duration(now: now)))
+                        .monospacedDigit()
+                        .foregroundStyle(brand.text2)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             .width(Self.durationWidth)
             .customizationID("duration")
             .disabledCustomizationBehavior(.resize)
             TableColumn("时间线") { connection in
-                RequestTimelineBar(connection: connection, timeline: timeline, now: now)
+                TableCellContent {
+                    RequestTimelineBar(connection: connection, timeline: timeline, now: now)
+                }
             }
             .width(Self.timelineWidth)
             .customizationID("timeline")

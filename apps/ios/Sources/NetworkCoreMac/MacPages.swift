@@ -380,35 +380,41 @@ struct MacHomePage: View {
             header("策略组", count: rows.count)
             Table(rows, selection: $groupSelection, sortOrder: $groupSort, columnCustomization: macColumnCustomization($groupColumns)) {
                 TableColumn("组", value: \MacGroupRow.name) { (row: MacGroupRow) in
-                    Text(verbatim: row.name)
-                        .lineLimit(1)
+                    TableCellContent {
+                        Text(verbatim: row.name)
+                            .lineLimit(1)
+                    }
                 }
                 .width(min: 90, ideal: 150, max: 240)
                 .customizationID("name")
                 .disabledCustomizationBehavior(.visibility)
                 TableColumn("当前节点", value: \MacGroupRow.current) { (row: MacGroupRow) in
-                    if row.current.isEmpty {
-                        Text(verbatim: "—")
-                            .foregroundStyle(.tertiary)
-                    } else {
-                        Text(verbatim: row.current)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    TableCellContent {
+                        if row.current.isEmpty {
+                            Text(verbatim: "—")
+                                .foregroundStyle(.tertiary)
+                        } else {
+                            Text(verbatim: row.current)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                 }
                 .width(min: 100, ideal: 160, max: 300)
                 .customizationID("current")
                 TableColumn("延迟 ms", value: \MacGroupRow.delay) { (row: MacGroupRow) in
-                    Group {
-                        if let latency = row.latency {
-                            Text(verbatim: "\(latency)")
-                        } else {
-                            Text(verbatim: "—")
-                                .foregroundStyle(.tertiary)
+                    TableCellContent {
+                        Group {
+                            if let latency = row.latency {
+                                Text(verbatim: "\(latency)")
+                            } else {
+                                Text(verbatim: "—")
+                                    .foregroundStyle(.tertiary)
+                            }
                         }
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                     }
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 // The last column takes what is left, so no empty header cell follows it.
                 .width(min: 70, ideal: 84)
@@ -458,16 +464,20 @@ struct MacHomePage: View {
             header("最近事件", count: rows.count)
             Table(rows, selection: $eventSelection, sortOrder: $eventSort, columnCustomization: macColumnCustomization($eventColumns)) {
                 TableColumn("时间", value: \MacEventRow.date) { (row: MacEventRow) in
-                    Text(row.date, format: LiveText.clock)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                    TableCellContent {
+                        Text(row.date, format: LiveText.clock)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .width(min: 70, ideal: 84, max: 110)
                 .customizationID("time")
                 TableColumn("事件", value: \MacEventRow.text) { (row: MacEventRow) in
-                    Text(verbatim: row.text)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    TableCellContent {
+                        Text(verbatim: row.text)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                 }
                 // The last column takes what is left, so no empty header cell follows it.
                 .width(min: 120, ideal: 240)
@@ -889,15 +899,21 @@ struct MacAgentAccessLogView: View {
             } else {
                 Table(Array(log.entries.reversed())) {
                     TableColumn("时间") { entry in
-                        Text(entry.at, format: .dateTime.month().day().hour().minute().second())
-                            .monospacedDigit()
+                        TableCellContent {
+                            Text(entry.at, format: .dateTime.month().day().hour().minute().second())
+                                .monospacedDigit()
+                        }
                     }
                     TableColumn("请求") { entry in
-                        Text(verbatim: entry.call)
-                            .font(.system(.body, design: .monospaced))
+                        TableCellContent {
+                            Text(verbatim: entry.call)
+                                .font(.system(.body, design: .monospaced))
+                        }
                     }
                     TableColumn("结果") { entry in
-                        Text(Self.outcome(entry.outcome))
+                        TableCellContent {
+                            Text(Self.outcome(entry.outcome))
+                        }
                     }
                 }
             }
