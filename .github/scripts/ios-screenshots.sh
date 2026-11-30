@@ -58,19 +58,65 @@ xcrun simctl install "${device}" "${app}"
 # The app's data folder: where the app writes the layouts (the container is made on install and kept for the run).
 data="$(xcrun simctl get_app_container "${device}" "${bundle}" data)"
 
+# True while the app's process is running on the simulator.
+app_running() {
+    xcrun simctl spawn "${device}" launchctl list 2> /dev/null | grep -q "UIKitApplication:${bundle}\\["
+}
+
+# The first launch after the appearance changed has shown a different picture on some runs (the system material
+# under the tab bar was not the one of the new appearance), while every later launch in that appearance was right.
+# `simctl ui appearance` reads back the setting, not the state of the system's materials. So after a real change one
+# launch is made and thrown away: the app is brought up, the read-back must still say the wanted appearance, it
+# stays in the foreground for a fixed time, then it is stopped. Any failure here stops the run.
+warm_up_after_change() {
+    local wanted="$1" waited=0
+    echo "appearance changed to ${wanted}: warm-up launch before the first picture"
+    xcrun simctl launch "${device}" "${bundle}" -AnixOpsDemo YES -AppleLanguages "(${language})" -terms-accepted-version "${terms}" > /dev/null
+    until app_running; do
+        waited=$((waited + 1))
+        if [ "${waited}" -gt 60 ]; then
+            echo "the warm-up launch after the change to ${wanted} never came up" >&2
+            return 1
+        fi
+        sleep 1
+    done
+    if [ "$(xcrun simctl ui "${device}" appearance 2> /dev/null)" != "${wanted}" ]; then
+        echo "the simulator left the ${wanted} appearance during the warm-up launch" >&2
+        return 1
+    fi
+    sleep 3
+    if [ "$(xcrun simctl ui "${device}" appearance 2> /dev/null)" != "${wanted}" ]; then
+        echo "the simulator left the ${wanted} appearance during the warm-up launch" >&2
+        return 1
+    fi
+    xcrun simctl terminate "${device}" "${bundle}" > /dev/null 2>&1 || true
+    sleep 1
+}
+
 # Puts the simulator into the light or dark appearance and waits until it says that it is there: now and then
-# the simulator does not take the change, and every picture after it would be of the other appearance.
+# the simulator does not take the change, and every picture after it would be of the other appearance. When the
+# appearance really changes, the first launch in it is a warm-up (above) and not a picture.
 look() {
-    local wanted="$1"
+    local wanted="$1" changed=no
+    if [ "$(xcrun simctl ui "${device}" appearance 2> /dev/null)" != "${wanted}" ]; then
+        changed=yes
+    fi
+    local ok=no
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         if [ "$(xcrun simctl ui "${device}" appearance 2> /dev/null)" = "${wanted}" ]; then
-            return 0
+            ok=yes
+            break
         fi
         xcrun simctl ui "${device}" appearance "${wanted}" || true
         sleep 1
     done
-    echo "the simulator did not change to the ${wanted} appearance" >&2
-    return 1
+    if [ "${ok}" != yes ]; then
+        echo "the simulator did not change to the ${wanted} appearance" >&2
+        return 1
+    fi
+    if [ "${changed}" = yes ]; then
+        warm_up_after_change "${wanted}"
+    fi
 }
 
 shoot() {
@@ -120,12 +166,16 @@ shoot() {
             same=0
         fi
         if [ "${same}" -ge 2 ]; then
+            echo "shot ${file##*/}: appearance=${appearance} pictures=$((tries + 1)) settled=yes"
             break
         fi
         tries=$((tries + 1))
         if [ "${tries}" -ge 15 ]; then
-            echo "::warning::${file##*/} did not settle after ${tries} pictures; keeping the last one"
-            break
+            echo "shot ${file##*/}: appearance=${appearance} pictures=${tries} settled=no"
+            # A picture that never held still is not a picture to compare: fail, on every event.
+            echo "::error::${file##*/} did not settle after ${tries} pictures (no two in a row were the same)"
+            touch "${out}/.incomplete"
+            exit 1
         fi
         previous="${current}"
         sleep 4
