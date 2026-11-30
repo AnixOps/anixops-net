@@ -175,14 +175,16 @@ struct MacPluginInspector: View {
         let counts = plugin.counts
         return Form {
             Section {
-                Toggle("启用", isOn: Binding(
+                Toggle(isOn: Binding(
                     get: { plugin.isEnabled },
                     set: { enabled in
                         Task {
                             await model.setEnabled(enabled, for: plugin.id, tunnel: tunnel)
                         }
                     }
-                ))
+                )) {
+                    Text("启用").uiGeometry(role: .text, name: "key", style: .body)
+                }
                 .toggleStyle(.switch)
                 GeoLabeledContent("名称") {
                     Text(verbatim: plugin.name)
@@ -522,21 +524,27 @@ private struct MacMappingFields: View {
     var body: some View {
         Form {
             Section {
-                Picker("类型", selection: $draft.entry.kind) {
+                Picker(selection: $draft.entry.kind) {
                     Text("Map Local").tag(DebugMappings.Kind.local)
                     Text("Map Remote").tag(DebugMappings.Kind.remote)
+                } label: {
+                    Text("类型").uiGeometry(role: .text, name: "key", style: .body)
                 }
                 .pickerStyle(.segmented)
                 TextField("名称（可选）", text: $draft.entry.name)
                     .uiGeometry(role: .text, name: "value", style: .body)
             }
             Section("匹配请求") {
+                // The section's header ("匹配请求") already says what the three choices are for; a label of its own did
+                // not fit beside the control and sat above it, which made this row twice as tall as its neighbours.
                 Picker("匹配方式", selection: $draft.entry.match) {
                     Text("此 URL").tag(DebugMappings.Match.url)
                     Text("以此开头").tag(DebugMappings.Match.prefix)
                     Text("正则").tag(DebugMappings.Match.regex)
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
+                .geometryButton(name: "segmented")
                 TextField(draft.entry.match == .regex ? "正则表达式" : "URL", text: $draft.entry.pattern, axis: .vertical)
                     .font(.body.monospaced())
                     .autocorrectionDisabled()

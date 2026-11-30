@@ -50,6 +50,7 @@ ascender, an ideograph); coverage is the difference from the background of the r
 one, otherwise the bottom of the dense ink (the pixel rows of the last line that hold less than a quarter of its
 densest row, descenders, are not counted). The block's centre is (top + bottom) / 2; G6 and G9 compare it with
 the vertical centre of the row and of the icon, switch or dot.
+A row that is only a button has the button's extent as its block in G7 (a section's first and last row count even when they hold no text).
 G7's insets come from element frames, not ink: leading is the smallest x of the children of the rows minus the
 section's x; trailing is the section's right edge minus the largest right edge of the children of the rows that
 have trailing content (a child whose centre is in the right half of its row).
@@ -480,6 +481,20 @@ class Checker:
         bottom = max(baselines) if baselines and all(b is not None for b in baselines) else ink[3]
         return float(ink[1]), float(bottom)
 
+    def content(self, row: Node) -> tuple[float, float] | None:
+        """What G7 measures a row by: its text block, or, for a row that is only a button (a full-width action such as
+        "use a custom certificate"), the button's own extent. The row's content is the button there, so a section whose
+        first or last row is such a row is measured at that row, not at the nearest row that has text."""
+        block = self.block(row)
+        if block is not None:
+            return block
+        if self.tree.in_row(row, "text"):
+            return None
+        buttons = self.tree.in_row(row, "button")
+        if not buttons:
+            return None
+        return min(b.y0 for b in buttons), max(b.y1 for b in buttons)
+
     def edges(self, x: float, y0: float, y1: float, inside, outside, outside_below=None) -> tuple[int, int] | None:
         """Where, on the pixel column x, the colour `inside` starts near y0 and ends near y1 (pixel rows, the end
         exclusive). A pixel is inside when it is closer to `inside` than to `outside` (above), or to `outside_below`
@@ -755,7 +770,7 @@ class Checker:
     # G7: a section's padding matches its rows.
     def g7(self) -> None:
         for section in (n for n in self.page.nodes if n.role == "section" and not n.chrome):
-            rows = [(r, self.block(r)) for r in self.tree.rows_of(section)]
+            rows = [(r, self.content(r)) for r in self.tree.rows_of(section)]
             rows = [(r, b) for r, b in rows if b is not None]
             if not rows:
                 continue
@@ -920,7 +935,8 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     (start of each separator), chart ("over" or "away": a chart node over the separators or away from them), separator_nodes (False: the separators are only in the pixels), font_right,
     lines (the key's line count, per row), base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
     (in the first row), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
-    highlighted) and dump_dy (the layout is this many px lower than the picture)."""
+    highlighted), dump_dy (the layout is this many px lower than the picture), button_last (the last row is only a button) and button_x.
+    """
     scale = 2.0
     width, height = 800, 600
     margin = options.get("margin", 48)
@@ -959,6 +975,14 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
                       "label": f"Row {index}",
                       "frame": [margin, y, width - 2 * margin, h]})
         top = y + (h - text_h) // 2 + ink_dy[index]
+        if options.get("button_last") and index == len(heights) - 1:
+            # A row that is only a button: no text, the button drawn and marked.
+            bx = options.get("button_x", ink_x)
+            draw.rectangle((bx, top, bx + 139, top + text_h - 1), fill=(200, 200, 205))
+            nodes.append({"id": f"{rid}button", "parent": rid, "role": "button", "name": "action", "label": "",
+                          "frame": [bx, top, 140, text_h]})
+            y += h
+            continue
         right_font = options.get("font_right", 28.0)
         right_base = options.get("base_right", 0)
         for side, (x, w, font, base) in {
@@ -1109,6 +1133,10 @@ def self_test() -> int:
     expect("G7 mixed row heights, padded at the bottom", rules(heights=[88, 120, 88], lines=[1, 2, 1], bottom_pad=20), {"G7"})
     expect("G7 mixed row heights, padded at the top", rules(heights=[88, 120, 88], lines=[1, 2, 1], top_pad=20), {"G7"})
     expect("G7 content pushed right", rules(ink_x=140), {"G7"})
+    # G7: a last row that is only a button is where the section ends
+    expect("G7 button-only last row, flush", rules(button_last=True), set())
+    expect("G7 button-only last row, padded at the bottom", rules(button_last=True, bottom_pad=20), {"G7"})
+    expect("G7 button-only last row, pushed outwards", rules(button_last=True, button_x=56), {"G7"})
     # G8
     expect("G8 value in another size", rules(font_right=36.0), {"G8"})
     expect("G8 value on another baseline", rules(base_right=8), {"G8"})

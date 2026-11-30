@@ -398,18 +398,18 @@ private struct MacDecryptionPage: View {
     /// The list of decrypted domains opens in a sheet; the row says how many there are.
     private var hostsSection: some View {
         Section {
-            LabeledContent {
-                HStack(spacing: 8) {
-                    Text(hostsSummary)
-                        .foregroundStyle(.secondary)
-                        .geometryValue()
-                    Button("管理…") {
-                        managingHosts = true
-                    }
-                    .geometryButton()
+            // Centred explicitly: a `LabeledContent` aligns its label and content on the first text baseline, which put
+            // the small bordered button 2 pt above the row's centre.
+            HStack(alignment: .center, spacing: 8) {
+                GeoLabel(title: "解密域名", systemImage: "globe")
+                Spacer(minLength: 8)
+                Text(hostsSummary)
+                    .foregroundStyle(.secondary)
+                    .geometryValue()
+                Button("管理…") {
+                    managingHosts = true
                 }
-            } label: {
-                Label("解密域名", systemImage: "globe")
+                .geometryButton()
             }
         } footer: {
             Text("仅解密此处、插件和映射中所列域名，其余 HTTPS 原样转发。")
