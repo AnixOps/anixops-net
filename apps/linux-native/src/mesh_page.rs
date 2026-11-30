@@ -2503,7 +2503,7 @@ impl Inner {
             let sorting = mesh_paths_page::Sorting {
                 links: self.link_sorting.get(),
                 custom: self.custom_sorting.get(),
-                press: Rc::new(move |table, id| {
+                press: Rc::new(move |table: PathTable, id: &'static str| {
                     if let Some(page) = page.upgrade() {
                         page.sort_paths(table, id);
                     }

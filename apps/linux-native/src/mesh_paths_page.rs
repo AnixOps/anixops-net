@@ -8,13 +8,43 @@
 //! core does not sort either, so the page does: the names of the columns sort by the column (N16). What is missing
 //! is the quiet "—".
 
+use std::rc::Rc;
+
 use adw::prelude::*;
 
-use crate::mesh::{CustomShown, LinkShown, PathsShown, Tone, Words};
+use crate::mesh::{CustomShown, LinkShown, PathsShown, Tone, Words, CUSTOM_SORTS, LINK_SORTS};
 use crate::mesh_page::{
-    cell, dot, frame_with, latency_cell, line, paint, quiet, Fact, DOT_GAP, ROW_HEIGHT, ROW_MARGIN,
-    ROW_PADDING,
+    cell, dot, frame_with, latency_cell, line, paint, quiet, Fact, ARROW, DOT_GAP, ROW_HEIGHT,
+    ROW_MARGIN, ROW_PADDING,
 };
+
+/// How one of the two tables is sorted: the column (one of [`LINK_SORTS`] or [`CUSTOM_SORTS`]) and whether the
+/// order is turned round; `None` keeps the core's order.
+pub type Sort = Option<(&'static str, bool)>;
+
+/// Which of the two tables of the segment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathTable {
+    Links,
+    Custom,
+}
+
+impl PathTable {
+    /// The part of the names of the column buttons that tells the table.
+    pub fn key(self) -> &'static str {
+        match self {
+            PathTable::Links => "links",
+            PathTable::Custom => "custom",
+        }
+    }
+}
+
+/// How the two tables are sorted, and what to do when the name of a column is pressed.
+pub struct Sorting {
+    pub links: Sort,
+    pub custom: Sort,
+    pub press: Rc<dyn Fn(PathTable, &'static str)>,
+}
 
 /// Between the three sections.
 const SECTION_GAP: i32 = 24;
