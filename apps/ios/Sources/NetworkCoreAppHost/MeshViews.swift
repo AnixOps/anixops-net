@@ -1074,17 +1074,10 @@ struct MeshCopyRow: View {
         Group {
             if embedded {
                 // In the Mac inspector the row is one line when label and value fit together: the label and the
-<<<<<<< HEAD
-                // value in one regular weight at one size, the value trailing. When they do not, the label goes
-                // on top and the value under it in the row's full width, the copy button beside the label;
-                // a value that is still longer wraps.
-                // (A `LabeledContent` would wrap the value under the label.)
-=======
                 // value in one regular weight at one size, the value trailing. When they do not, the value goes under
                 // the label and the copy button trails, centred on the two lines (G9); the value wraps to a second
                 // line when it does not fit beside the button, and only a value too long for two lines is cut in the
                 // middle. (A `LabeledContent` would wrap the value under the label.)
->>>>>>> origin/main
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
                         keyText
@@ -1095,21 +1088,6 @@ struct MeshCopyRow: View {
                             .fixedSize(horizontal: true, vertical: false)
                         copyButton
                     }
-<<<<<<< HEAD
-                    // The value has the row's full width under the label, the copy button beside the label; a value
-                    // longer than the row wraps (never cut: a domain name or an address is read whole).
-                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
-                            keyText
-                            Spacer(minLength: 0)
-                            copyButton
-                        }
-                        valueText
-                            .lineLimit(3)
-                            .truncationMode(.tail)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-=======
                     HStack(alignment: .center, spacing: copySpacing) {
                         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                             keyText
@@ -1128,7 +1106,6 @@ struct MeshCopyRow: View {
                         }
                         Spacer(minLength: 0)
                         copyButton
->>>>>>> origin/main
                     }
                 }
             } else {
