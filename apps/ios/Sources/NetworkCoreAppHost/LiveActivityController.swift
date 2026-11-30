@@ -15,6 +15,15 @@ enum LiveActivityController {
     static let storageKey = "live-activity"
 
     static func sync(enabled: Bool, connection: NEVPNStatus, nodeName: String?, outboundKind: String?, connectedSince: Date?) {
+        #if DEBUG
+        // The demo (screenshots, UI tests) is "connected" from the first frame, so this ran at launch on the main
+        // thread: `Activity.activities`, `ActivityAuthorizationInfo` and `Activity.request` are synchronous calls to
+        // the Live Activity daemon, which a freshly booted simulator starts on first use. Nothing in the demo shows
+        // an activity, and a made-up connection must not start a real one.
+        if TunnelController.isDemo {
+            return
+        }
+        #endif
         let state = enabled ? contentState(connection: connection, nodeName: nodeName, outboundKind: outboundKind, connectedSince: connectedSince) : nil
         let running = Activity<TunnelActivityAttributes>.activities
         guard let state else {
