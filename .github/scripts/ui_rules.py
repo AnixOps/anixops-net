@@ -64,6 +64,7 @@ CHECKS = {
     "android:CodeTextsTest": ANDROID_TESTS + "CodeTextsTest.kt",
     "ios:EntryInvariantTests": "apps/ios/UITests/NetworkCoreApp/EntryInvariantTests.swift",
     "macos:MacEntryInvariantTests": "apps/ios/UITests/NetworkCoreMac/MacEntryInvariantTests.swift",
+    "macos:MacAccessibilityAuditTests": "apps/ios/UITests/NetworkCoreMac/MacAccessibilityAuditTests.swift",
     "apple:CommandPaletteTests": APPLE_TESTS + "CommandPaletteTests.swift",
     "apple:LatencyGradeTests": APPLE_TESTS + "LatencyGradeTests.swift",
     "apple:LocalizationCatalogueTests": APPLE_TESTS + "LocalizationCatalogueTests.swift",

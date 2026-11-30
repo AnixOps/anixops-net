@@ -274,6 +274,26 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 | macOS | `apps/ios/UITests/NetworkCoreMac/MacEntryInvariantTests.swift`（XCUITest，CI 用演示数据运行）：两个模式的每一页检查侧栏底部有且只有一个连接开关（概览没有第二个开关），注入的失败提示在每一页都能看到（页面含代理 › 策略组和规则的三个子页）；`testSidebarListsTheObjects` 检查侧栏有订阅、策略组、我的规则、规则集、DNS 各一行 |
 | iOS | `apps/ios/UITests/NetworkCoreApp/EntryInvariantTests.swift`（XCUITest，CI 的 iOS 模拟器上用演示数据运行）：每个模式的每个标签检查连接开关（`connect-switch`）和失败提示（`app-notice`） |
 
+## macOS 无障碍审计门禁
+
+`MacAccessibilityAuditTests` 用截图用的演示数据启动（`-AnixOpsDemo YES`，参数同 `mac-screenshots.sh`），对下面每个页面跑 `XCUIApplication.performAccessibilityAudit`，有任何问题就失败（`#377`）：
+
+- 主窗口：代理模式的 11 页（概览、代理、策略组、我的规则、规则集、DNS、插件、映射、解密、活动、请求）和调试模式的 3 页；
+- 组网：概览、成员（无选中、选中行并打开检查器、地址未托管）、子网（同样两种）、路径（无选中、选中自定义路径打开编辑器）、本机（正常、被拒绝）、以及地区、添加网络、添加路径三张表单；
+- 设置窗口的 6 个标签（通用、连接、外观、通知、隐私、高级）和调试模式的设置；命令面板、导入表单、模式选择、首次启动的用户协议。
+
+规则：
+
+1. **审计类型**：除 `.contrast` 外的全部。对比度由 XCUI 按渲染像素测量，在 vibrancy 和选中态下不可靠，改由颜色令牌的静态对比度检查判定。
+2. **只按元素身份过滤，且只过滤 App 自己不拥有的元素**，判断用 `issue.element` 的 identifier、元素类型和祖先；不按问题类型、描述文字或 frame 过滤：
+   - 窗口的红绿灯按钮（`_XCUI:CloseWindow`、`_XCUI:MinimizeWindow`、`_XCUI:FullScreenWindow`、`_XCUI:ZoomWindow`）及其内部元素：标题栏由 AppKit 绘制，App 无法给它们加说明；
+   - Touch Bar 及其内部元素：系统界面，条目不是 App 提供的；
+   - 工具栏里有 identifier 或标题的 MenuButton：SwiftUI 工具栏的 `Menu` 是 AppKit 菜单工具栏项，其辅助功能元素没有按压动作，审计报“Action is missing”（`mesh-more`、`line.3.horizontal.decrease.circle`，改成 `.menuStyle(.borderlessButton)` 后仍然存在）。这一类**先证明可用再过滤**：测试对每个被过滤掉的这类元素点击一次，必须弹出带菜单项的菜单，再按 Esc 关闭；打不开就失败。
+3. **没有元素的问题不过滤**，一律判失败；每条问题和窗口树都作为附件上传（成功时也上传）。
+4. 其余的问题都是 App 自己的：给容器加标签或 `.accessibilityElement(children: .contain)`，不加豁免。
+
+新增页面或状态时同时加进 `MacAccessibilityAuditTests` 和 `mac-screenshots.sh`。
+
 ## 自动检查
 
 UI/UX 问题不靠人截图指出。下面三层按顺序拦截，前两层是 CI 门槛，第三层每天自动跑。查出的现有问题直接修，不加豁免、不加白名单；规范确实不适用时先改 anixops-design 的规范，再改检查。
@@ -345,7 +365,8 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（对比度、文字被
 | 平台 | 入口 | 查什么 |
 |---|---|---|
 | 桌面端（Windows、Linux 共用的界面） | `UI screenshots` 工作流的 “Draw and check the screenshots”：`screenshots/render.cjs` 每画一张就调 `screenshots/audit.cjs` | axe（WCAG 2.2 A/AA，serious、critical 为 0，含对比度）；文字被截断而没有省略号、文字出了窗口；对话框、菜单、弹出列表、提示、Toast 和下面的窗口分不开（截图上测：表面与外侧 ΔL* ≥ 4，或边缘 ΔL* ≥ 6）。结果和每个弹层的测量值在产物的 `after/audit.json` |
-| macOS、iOS | 接入中：XCUITest 的 `performAccessibilityAudit(for: .all)`，两种模式的每一页 × 浅色、深色 × 中文、英文 | 第一次运行列出的问题（对比度、元素说明、点击区域、动态字体、文字截断等）修完后，作为阻断检查接入 iOS、macOS 的 UI 测试 job；不设豁免，只排除系统自带的 Touch Bar |
+| macOS | 阻断：“macOS UI tests and accessibility audit” job 里的 `apps/ios/UITests/NetworkCoreMac/MacAccessibilityAuditTests.swift`，对每一页跑 `performAccessibilityAudit`（见下文「macOS 无障碍审计门禁」） | 除对比度外的全部审计类型，任何一条问题都判失败；不设允许清单 |
+| iOS | 接入中：XCUITest 的 `performAccessibilityAudit`，两种模式的每一页 | 修完第一次运行列出的问题后，作为阻断检查接入 iOS 的 UI 测试 job；不设豁免，只排除系统自带的部分 |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
 | Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
