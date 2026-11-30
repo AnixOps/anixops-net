@@ -14,6 +14,9 @@ enum UIGeometryRole: String {
     case separator
     /// A drawn chart: its gridlines and baselines are the chart's own, not row separators, so the pixel scan skips it.
     case chart
+    /// A table drawn inside a grouped card (the Mac's `Table`): its header rule and row rules run inset by the table's
+    /// own cell padding, not at the card's separators, so the pixel scan skips it as it skips a chart.
+    case table
     /// A control with a label of its own (the Mac's bordered button): the texts and icons inside it belong to it, not
     /// to the row.
     case button
@@ -275,6 +278,19 @@ extension View {
     func geometryButton(name: String = "action") -> some View {
         #if os(macOS)
         uiGeometry(role: .button, name: name)
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
+    /// `uiGeometry` on the Mac only: for an element a shared view marks on the Mac while the phone's dump has not
+    /// been taught to read it yet.
+    @ViewBuilder
+    func macGeometry(role: UIGeometryRole, name: String = "", label: String = "", style: Font.TextStyle? = nil) -> some View {
+        #if os(macOS)
+        uiGeometry(role: role, name: name, label: label, style: style)
         #else
         self
         #endif

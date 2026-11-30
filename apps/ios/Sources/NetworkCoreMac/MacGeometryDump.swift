@@ -387,7 +387,8 @@ enum UIGeometryDump {
                 best = min(best ?? 4, 4)
             }
             if best == nil, items.contains(where: {
-                $0.role == .row && $0.name == "table-row" && area.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY))
+                ($0.role == .row && $0.name == "table-row" || $0.role == .table)
+                    && area.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY))
             }) {
                 best = 5
             }
@@ -599,6 +600,15 @@ enum UIGeometryDump {
                         probe["tableRows", default: 0] += 1
                     }
                 }
+                // The table's own region (its scroll view, from the sidebar's right edge): inside a grouped card its
+                // header and row rules are the table's, not the card's separators.
+                var region = rect(table.enclosingScrollView?.bounds ?? table.bounds, table.enclosingScrollView ?? table)
+                if region.minX < sidebarMaxX, region.maxX > sidebarMaxX {
+                    region = CGRect(x: sidebarMaxX, y: region.minY, width: region.maxX - sidebarMaxX, height: region.height)
+                }
+                if whole(table, region) {
+                    items.append(Item(role: .table, name: "table", label: "", frame: region))
+                }
                 continue
             }
             if raster == nil {
@@ -642,7 +652,7 @@ enum UIGeometryDump {
                     } else if split.arrangedSubviews.count >= 3, split.arrangedSubviews.last === current {
                         kind = "inspector"
                     }
-                    return (rect(current), kind)
+                    return (visibleColumn(rect(current), kind: kind, split: split, of: current), kind)
                 }
                 node = current.superview
             }
@@ -651,6 +661,46 @@ enum UIGeometryDump {
                 scroll = current.superview
             }
             return (rect(scroll ?? root), "detail")
+        }
+        /// On macOS 26 a split item extends under the floating sidebar (and the detail under an open inspector), so
+        /// the item's frame is wider than the column the person sees. The visible column starts at the sidebar's right
+        /// edge and, for the detail, ends where the inspector starts; the inspector never reaches under the sidebar.
+        func visibleColumn(_ frame: CGRect, kind: String, split: NSSplitView, of arranged: NSView) -> CGRect {
+            var minX = frame.minX
+            var maxX = frame.maxX
+            var tables: [NSTableView] = []
+            findTables(in: root, into: &tables)
+            for table in tables where table.selectionHighlightStyle == .sourceList && !isHidden(table) {
+                var edge = rect(table).maxX
+                if let scroll = table.enclosingScrollView {
+                    edge = max(edge, rect(scroll).maxX)
+                }
+                if edge < frame.maxX {
+                    minX = max(minX, edge)
+                }
+            }
+            if kind == "detail" {
+                for other in split.arrangedSubviews where other !== arranged && !other.isHidden && other.frame.width > 1 {
+                    var isInspector = false
+                    if let controller = split.delegate as? NSSplitViewController,
+                       let item = controller.splitViewItems.first(where: { $0.viewController.view === other }) {
+                        isInspector = item.behavior == .inspector
+                    } else if split.arrangedSubviews.count >= 3, split.arrangedSubviews.last === other {
+                        isInspector = true
+                    }
+                    let box = rect(other)
+                    let left = box.minX
+                    // An item that lies over the right part of this one is the inspector too, whichever way the split
+                    // view controller names it.
+                    if !isInspector, left > minX, box.maxX >= frame.maxX - 1 {
+                        isInspector = true
+                    }
+                    if isInspector, left > minX, left < maxX {
+                        maxX = left
+                    }
+                }
+            }
+            return CGRect(x: minX, y: frame.minY, width: max(maxX - minX, 0), height: frame.height)
         }
         func isGroup(_ view: NSView) -> Bool {
             String(describing: type(of: view)).contains("PlatformGroupContainer")

@@ -13,7 +13,7 @@ The layout file lists the widgets that are on the picture, all in picture pixels
      "nodes": [{"id": "n3", "parent": "n1", "role": "row", "name": "...", "label": "...",
                 "frame": [x, y, w, h], "fontPx": 26.0, "baselinePx": 431.0, "monospace": false}]}
 
-`role` is one of page-content, section, row, text, icon, switch, checkbox, radio, button, badge, separator, chart, other.
+`role` is one of page-content, section, row, text, icon, switch, checkbox, radio, button, badge, separator, chart, table, other.
 `lines` (default 1) is the number of lines a text takes; rows of one kind (G6) have the same children, with
 the same line counts. `fontPx` and `baselinePx` (the last line's baseline) are written for text where the platform knows them; a
 platform that also writes `firstBaselinePx` (Android) has G8 compare that, as a wrapped value lines up with its key
@@ -126,7 +126,7 @@ SYSTEM_INSET_PT = {("macos", "grouped-form"): 20.0}
 COLUMN_KINDS = {"detail", "inspector"}
 ROLES = {
     "page-content", "section", "row", "text", "icon", "switch", "checkbox", "radio", "button", "badge",
-    "separator", "chart", "other",
+    "separator", "chart", "table", "other",
 }
 TOLERANCE_PT = 1.0
 EPS = 1e-6
@@ -480,21 +480,23 @@ class Checker:
         bottom = max(baselines) if baselines and all(b is not None for b in baselines) else ink[3]
         return float(ink[1]), float(bottom)
 
-    def edges(self, x: float, y0: float, y1: float, inside, outside) -> tuple[int, int] | None:
+    def edges(self, x: float, y0: float, y1: float, inside, outside, outside_below=None) -> tuple[int, int] | None:
         """Where, on the pixel column x, the colour `inside` starts near y0 and ends near y1 (pixel rows, the end
-        exclusive). A pixel is inside when it is closer to `inside` than to `outside`."""
+        exclusive). A pixel is inside when it is closer to `inside` than to `outside` (above), or to `outside_below`
+        when the edge at y1 has a different colour beyond it (the gap under a card is not the backdrop above it)."""
         width, height = self.page.image.size
         span = round(8 * self.page.scale)
         column = round(x)
         if not 0 <= column < width:
             return None
 
-        def inner(y: int) -> bool:
+        def inner(y: int, beyond) -> bool:
             pixel = self.page.image.getpixel((column, y))
-            return delta_e(pixel, inside) < delta_e(pixel, outside)
+            return delta_e(pixel, inside) < delta_e(pixel, beyond)
 
-        top = [y for y in range(max(0, round(y0) - span), min(height, round(y0) + span + 1)) if inner(y)]
-        bottom = [y for y in range(max(0, round(y1) - span), min(height, round(y1) + span)) if inner(y)]
+        below = outside if outside_below is None else outside_below
+        top = [y for y in range(max(0, round(y0) - span), min(height, round(y0) + span + 1)) if inner(y, outside)]
+        bottom = [y for y in range(max(0, round(y1) - span), min(height, round(y1) + span)) if inner(y, below)]
         if not top or not bottom:
             return None
         return top[0], bottom[-1] + 1
@@ -540,13 +542,37 @@ class Checker:
                 # No background of its own to look for.
                 continue
             self.checked["calibration"] += 1
-            self.check_edges(section, x, fill, above)
+            self.check_edges(section, x, fill, above, below)
 
-    def check_edges(self, node: Node, x: float, inside, outside) -> None:
-        found = self.edges(x, node.y0, node.y1, inside, outside)
+    def backdrop_flat(self, node: Node, y: float) -> bool:
+        """Whether the page behind `node` is one flat colour around the height y: the pixel columns just left and right
+        of the node, 8 pt above to 8 pt below y. A gradient there (the soft fade a toolbar draws over the content that
+        scrolls under it) hides the edge being looked for: the outside of the edge is as dark as the inside, so the
+        pixels cannot say where the edge is. The columns are outside the node, so a misplaced frame cannot make them
+        uneven."""
+        width, height = self.page.image.size
+        span = round(8 * self.page.scale)
+        gap = round(4 * self.page.scale)
+        for x in (round(node.x0) - gap, round(node.x1) + gap - 1):
+            if not 0 <= x < width:
+                continue
+            column = [
+                self.page.image.getpixel((x, row))
+                for row in range(max(0, round(y) - span), min(height, round(y) + span + 1))
+            ]
+            if column and any(delta_e(pixel, column[0]) >= SAME_COLOUR for pixel in column):
+                return False
+        return True
+
+    def check_edges(self, node: Node, x: float, inside, outside, outside_below=None) -> None:
+        found = self.edges(x, node.y0, node.y1, inside, outside, outside_below)
         if found is None:
             return
-        off = max(abs(found[0] - node.y0), abs(found[1] - node.y1))
+        # An edge that lies in a gradient of the backdrop cannot be located in the pixels: not judged (as a corner that
+        # is not on the picture is not).
+        top = abs(found[0] - node.y0) if self.backdrop_flat(node, node.y0) else 0.0
+        bottom = abs(found[1] - node.y1) if self.backdrop_flat(node, node.y1) else 0.0
+        off = max(top, bottom)
         if off > self.tol + EPS:
             self.fail("dump-calibration", node, off, self.tol,
                       f"layout dump misaligned: frame y {node.y0:.1f}px to {node.y1:.1f}px, pixels {found[0]}px to {found[1]}px")
@@ -621,6 +647,9 @@ class Checker:
                 # A corner that is not on the picture (the section runs on under the edge) cannot be judged.
                 if cx < 0 or cy < 0 or cx + 2 > width or cy + 2 > height:
                     continue
+                # Nor can a corner whose backdrop is a gradient: the pixels outside the radius are the card's colour there.
+                if not self.backdrop_flat(node, cy):
+                    continue
                 pixels = [self.page.image.getpixel((cx + dx, cy + dy)) for dx in (0, 1) for dy in (0, 1)]
                 if all(delta_e(p, fill) < SAME_COLOUR for p in pixels):
                     square += 1
@@ -657,9 +686,11 @@ class Checker:
             return []
         fill = background(self.page, box)
         mask = ink_mask(self.page, box, fill, LINE_DELTA)
-        # What is inside a `chart` is the chart's own gridlines and baselines, not a row separator: its pixels are not scanned.
+        # What is inside a `chart` is the chart's own gridlines and baselines, not a row separator: its pixels are not
+        # scanned. A `table` drawn inside the card is the same: its header rule and row rules are inset by the table's
+        # own cell padding, they are not the card's separators.
         blank = ImageDraw.Draw(mask)
-        for chart in (n for n in self.page.nodes if n.role == "chart" and self.tree.section.get(n.id) is section):
+        for chart in (n for n in self.page.nodes if n.role in ("chart", "table") and self.tree.section.get(n.id) is section):
             blank.rectangle((
                 math.floor(chart.x0) - box[0], math.floor(chart.y0) - box[1],
                 math.ceil(chart.x1) - box[0], math.ceil(chart.y1) - box[1],
@@ -965,7 +996,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         # "over": a chart that holds every separator-like line (its gridlines); "away": a small chart that holds none.
         frame = ([section[0] + 8, section_y + 8, section[2] - section[0] - 16, section_h - 16] if options["chart"] == "over"
                  else [section[0] + 8, section_y + 8, 40, 20])
-        nodes.append({"id": "chart", "parent": "s", "role": "chart", "name": "chart", "label": "", "frame": frame})
+        nodes.append({"id": "chart", "parent": "s", "role": options.get("chart_role", "chart"), "name": "chart", "label": "", "frame": frame})
     for node in nodes:
         node["frame"][1] += options.get("dump_dy", 0)
         for field_name in ("baselinePx", "firstBaselinePx"):
@@ -1057,6 +1088,9 @@ def self_test() -> int:
     # G5: lines inside a chart are the chart's, not separators; a real uneven separator outside it still fails
     expect("G5 lines only inside a chart", rules(separator_nodes=False, sep_x=[80, 120], chart="over"), set())
     expect("G5 uneven separator outside the chart", rules(separator_nodes=False, sep_x=[80, 120], chart="away"), {"G5"})
+    # A table inside the card is skipped the same way: its header and row rules are inset by its own cell padding
+    expect("G5 lines only inside a table", rules(separator_nodes=False, sep_x=[80, 120], chart="over", chart_role="table"), set())
+    expect("G5 uneven separator outside the table", rules(separator_nodes=False, sep_x=[80, 120], chart="away", chart_role="table"), {"G5"})
     # G6
     expect("G6 text low in the row", rules(ink_dy=[0, 0, 12]), {"G6"})
     expect("G6 text 1 pt off centre", rules(ink_dy=[0, 0, 1]), set())

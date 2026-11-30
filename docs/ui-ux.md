@@ -441,6 +441,10 @@ macOS 的角色用同一套修饰符（`UIGeometry.swift`，Mac 上的探针是 
 
 `chart` 角色（可选，各平台通用）：自绘或 Swift Charts 的图表（吞吐曲线 `throughput-chart`、流量统计 `traffic-chart`）用 `.uiGeometry(role: .chart, name:)` 标出。图表里的网格线和基线是图表自己的内容，不是行分隔线；G5 在没有 `separator` 节点时会从像素里找横线，这一步跳过 `chart` 节点框内的像素，图表之外的分隔线仍照常比较，容差不变。自测覆盖两种情况：只有图表内的线不报 G5，图表之外起点不一致的分隔线仍报 G5。
 
+`table` 角色（Mac）：分组卡片里的 `Table`（表头线和行线按表格自己的单元格内边距缩进，起点与卡片的行分隔线不同）由 Mac 导出标成 `table` 节点，范围是表格的滚动视图；G5 的像素扫描跳过 `table` 节点框内的像素，与 `chart` 相同，表格之外的分隔线仍照常比较，容差不变。
+
+背景渐变处不判像素（`dump-calibration`、G4 圆角）：macOS 26 的工具栏在滚到下面的内容上画一层柔和渐变，贴着工具栏的第一张卡片的上沿落在渐变里，卡片外的颜色与卡片内一样深，像素说不出边在哪里。检查器取卡片左右两侧各 4 pt 的背景列，在被检边上下各 8 pt 内颜色不一致（色差不小于 1）就不判这一条边或这个角；这两列在卡片之外，帧放错位置不会让它们变得不一致，所以错位的导出仍然报错。下沿以卡片下方的颜色为界，不用上方渐变里的颜色。
+
 Mac 的分组表单没有表（含有进度条等非朴素行的 `Form`，如组网概览）时由 `PlatformGroupContainer` 导出，主窗口的页面与设置窗口、sheet 同样处理；`GroupedForm`（`BrandPalette.swift`）在 macOS 上就是 `Form { }.formStyle(.grouped)`，在 iOS 上是 `List`。设置页的说明文字放在分组的 footer，不单独占一行：命令行分组的说明是 `Section` 的 `footer`，保留 `text` 标记（`hint`）。
 
 

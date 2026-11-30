@@ -402,9 +402,11 @@ private struct MacDecryptionPage: View {
                 HStack(spacing: 8) {
                     Text(hostsSummary)
                         .foregroundStyle(.secondary)
+                        .geometryValue()
                     Button("管理…") {
                         managingHosts = true
                     }
+                    .geometryButton()
                 }
             } label: {
                 Label("解密域名", systemImage: "globe")
@@ -446,9 +448,11 @@ private struct MacDecryptionPage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(certificate.state.title)
                         .font(.headline)
+                        .uiGeometry(role: .text, name: "key", style: .headline)
                     Text(certificate.state.detail)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .uiGeometry(role: .text, name: "note", style: .footnote)
                     if certificate.state == .notTrusted, let reason = certificate.failureReason {
                         Text("系统返回：\(reason)")
                             .font(.caption2)
@@ -464,11 +468,13 @@ private struct MacDecryptionPage: View {
                         }
                         plugins.refreshTrust()
                     }
+                    .geometryButton()
                 } else if certificate.state != .trusted {
                     Button("信任证书…") {
                         certificate.trust()
                         plugins.refreshTrust()
                     }
+                    .geometryButton()
                     .help("把根证书加入登录钥匙串并设为始终信任，系统会要求输入登录密码。")
                 }
             }
@@ -506,6 +512,7 @@ private struct MacDecryptionPage: View {
             Button("使用自定义根证书…") {
                 importingRoot = true
             }
+            .geometryButton()
             .help("替换为团队已有的 CA，各设备信任同一根证书。")
 
             if let error = certificate.error {

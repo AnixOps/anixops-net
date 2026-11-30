@@ -1104,9 +1104,16 @@ struct MeshCopyRow: View {
                 }
                 .accessibilityElement(children: .contain)
                 #else
+                // The Mac's copy icon is taller than the line of text (17.5 against 16 pt), which made these rows half a
+                // point taller than the others and left the text off the row's middle (alignment G6). The button is
+                // laid over the end of the value instead, so the line of text alone sets the row's height; an
+                // invisible icon of zero height keeps its width free.
                 GeoLabeledContent(title) {
                     HStack(alignment: .center, spacing: copySpacing) {
                         valueText
+                        copyIcon.hidden().frame(height: 0)
+                    }
+                    .overlay(alignment: .trailing) {
                         copyButton
                     }
                 }
@@ -1145,12 +1152,16 @@ struct MeshCopyRow: View {
         #endif
     }
 
+    private var copyIcon: some View {
+        Image(systemName: "doc.on.doc")
+            .meshCopyIconSize()
+    }
+
     private var copyButton: some View {
         Button {
             Pasteboard.copy(value)
         } label: {
-            Image(systemName: "doc.on.doc")
-                .meshCopyIconSize()
+            copyIcon
                 .uiGeometry(role: .icon, name: "copy-icon")
         }
         .buttonStyle(.borderless)

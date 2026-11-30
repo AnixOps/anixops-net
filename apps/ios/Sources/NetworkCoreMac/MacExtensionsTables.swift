@@ -184,53 +184,62 @@ struct MacPluginInspector: View {
                     }
                 ))
                 .toggleStyle(.switch)
-                LabeledContent("名称") {
+                GeoLabeledContent("名称") {
                     Text(verbatim: plugin.name)
                         .textSelection(.enabled)
+                        .geometryValue()
                 }
-                LabeledContent("来源") {
+                GeoLabeledContent("来源") {
                     if let url = plugin.sourceURL {
                         Text(verbatim: url.absoluteString)
                             .lineLimit(2)
                             .truncationMode(.middle)
                             .textSelection(.enabled)
+                            .geometryValue()
                     } else {
                         Text("本地")
+                            .geometryValue()
                     }
                 }
             }
             Section("内容") {
-                LabeledContent("解密主机") {
+                GeoLabeledContent("解密主机") {
                     Text(verbatim: "\(counts.hostnames)")
                         .monospacedDigit()
+                        .geometryValue()
                 }
                 switch counts.source {
                 case let .kernel(applied, unsupported):
-                    LabeledContent("生效行数") {
+                    GeoLabeledContent("生效行数") {
                         Text(verbatim: "\(applied)")
                             .monospacedDigit()
+                            .geometryValue()
                     }
                     if unsupported > 0 {
-                        LabeledContent("不支持行数") {
+                        GeoLabeledContent("不支持行数") {
                             Text(verbatim: "\(unsupported)")
                                 .monospacedDigit()
+                                .geometryValue()
                         }
                     }
                 case let .sections(rewrites, rules):
-                    LabeledContent("重写") {
+                    GeoLabeledContent("重写") {
                         Text(verbatim: "\(rewrites)")
                             .monospacedDigit()
+                            .geometryValue()
                     }
                     if rules > 0 {
-                        LabeledContent("分流规则") {
+                        GeoLabeledContent("分流规则") {
                             Text(verbatim: "\(rules)")
                                 .monospacedDigit()
+                                .geometryValue()
                         }
                     }
                 }
-                LabeledContent("脚本") {
+                GeoLabeledContent("脚本") {
                     Text(verbatim: "\(counts.scripts)")
                         .monospacedDigit()
+                        .geometryValue()
                 }
             }
             hostsSection(plugin)
@@ -264,10 +273,12 @@ struct MacPluginInspector: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
+                        .uiGeometry(role: .text, name: "value", style: .body)
                 }
                 if hosts.count > Self.shownHosts {
                     Text("还有 \(hosts.count - Self.shownHosts) 个")
                         .foregroundStyle(.secondary)
+                        .uiGeometry(role: .text, name: "value", style: .body)
                 }
             }
         }
@@ -298,16 +309,19 @@ struct MacPluginInspector: View {
                         await model.revoke(reference.path, tunnel: tunnel)
                     }
                 }
+                .geometryButton()
             } else if reference.url != nil {
                 Button("允许…") {
                     pendingScript = reference
                 }
                 .disabled(model.isDownloading)
+                .geometryButton()
             }
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: reference.tag ?? reference.url?.lastPathComponent ?? reference.path)
                     .lineLimit(1)
+                    .uiGeometry(role: .text, name: "key", style: .body)
                 Group {
                     if let allowed {
                         Text("已允许 · \(String(allowed.sha256.prefix(12)))")
@@ -319,6 +333,7 @@ struct MacPluginInspector: View {
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+                .uiGeometry(role: .text, name: "note", style: .footnote)
             }
         }
     }
@@ -513,6 +528,7 @@ private struct MacMappingFields: View {
                 }
                 .pickerStyle(.segmented)
                 TextField("名称（可选）", text: $draft.entry.name)
+                    .uiGeometry(role: .text, name: "value", style: .body)
             }
             Section("匹配请求") {
                 Picker("匹配方式", selection: $draft.entry.match) {
@@ -524,15 +540,18 @@ private struct MacMappingFields: View {
                 TextField(draft.entry.match == .regex ? "正则表达式" : "URL", text: $draft.entry.pattern, axis: .vertical)
                     .font(.body.monospaced())
                     .autocorrectionDisabled()
+                    .uiGeometry(role: .text, name: "value", style: .body)
             }
             if draft.entry.kind == .local {
                 Section("响应") {
                     TextField("状态码", value: $draft.entry.status, format: .number.grouping(.never))
                         .monospacedDigit()
+                        .uiGeometry(role: .text, name: "value", style: .body)
                     TextField("响应头", text: $draft.headerText, prompt: Text(verbatim: "Content-Type: application/json"), axis: .vertical)
                         .font(.body.monospaced())
                         .lineLimit(2...6)
                         .autocorrectionDisabled()
+                        .uiGeometry(role: .text, name: "value", style: .body)
                 }
                 Section("响应体") {
                     if draft.binaryBody {
@@ -550,6 +569,7 @@ private struct MacMappingFields: View {
                     TextField("目标 URL", text: $draft.entry.target, axis: .vertical)
                         .font(.body.monospaced())
                         .autocorrectionDisabled()
+                        .uiGeometry(role: .text, name: "value", style: .body)
                 }
             }
             if let failure {

@@ -1038,6 +1038,8 @@ struct MacMeshLinks: View {
         return showsAll ? sorted : Array(sorted.prefix(Self.limit))
     }
 
+    /// The columns' minimum widths add up to less than the narrowest pane the table gets (the path editor's inspector
+    /// open leaves 516 pt): with larger minimums the table was wider than the pane and its last column was cut off.
     var body: some View {
         let lines = shown
         Table(of: MacMeshLinkLine.self, selection: $selection, sortOrder: $sortOrder,
@@ -1046,7 +1048,7 @@ struct MacMeshLinks: View {
                 MacMeshValueCell(value: line.pair)
                     .accessibilityIdentifier("row-link-\(line.id)")
             }
-            .width(min: 120, ideal: 160)
+            .width(min: 100, ideal: 160)
             .customizationID("pair")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("状态", value: \MacMeshLinkLine.state) { line in
@@ -1055,12 +1057,12 @@ struct MacMeshLinks: View {
                     MacMeshValueCell(value: line.state)
                 }
             }
-            .width(min: 140, ideal: 140, max: 140)
+            .width(min: 80, ideal: 140, max: 140)
             .customizationID("state")
             TableColumn("边界成员", value: \MacMeshLinkLine.borders) { line in
                 MacMeshValueCell(value: line.borders)
             }
-            .width(min: 120, ideal: 120, max: 120)
+            .width(min: 90, ideal: 120, max: 120)
             .customizationID("borders")
             TableColumn("延迟 (ms)", value: \MacMeshLinkLine.latencyKey) { line in
                 MacMeshLatencyCell(milliseconds: line.latency, failed: false)
