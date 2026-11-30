@@ -141,7 +141,9 @@ private struct MacDelayCell: View {
     private var content: some View {
         switch latency {
         case .none:
+            // Nothing is drawn; the cell still says that the node was not tested.
             Text(verbatim: "")
+                .accessibilityLabel("未测试")
         case .measuring:
             ProgressView()
                 .controlSize(.small)

@@ -356,6 +356,7 @@ struct MacRequestsPage: View {
                         .frame(width: 3)
                         .frame(maxHeight: .infinity)
                         .accessibilityLabel(Text(verbatim: LiveText.status(connection.status)))
+                        .accessibilityAddTraits(.isImage)
                 }
             }
             .width(8)

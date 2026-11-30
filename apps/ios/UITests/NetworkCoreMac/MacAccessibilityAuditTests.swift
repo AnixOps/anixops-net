@@ -114,6 +114,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
         let description: String
         let detail: String
         let path: String
+        /// The head of the element's own description (type, frame, label, value, subtree), for attributing it.
+        var snippet = ""
     }
 
     private func audit(_ app: XCUIApplication, state: String, failures: inout [String]) {
@@ -144,7 +146,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
                     findings.append(finding)
                     return true
                 }
-                let lineage = Self.lineage(of: element)
+                let text = element.debugDescription
+                let lineage = Self.lineage(fromDescription: text)
                 let path = lineage.map { $0.identifier.isEmpty ? $0.type : "\($0.type)#\($0.identifier)" }.joined(separator: " > ")
                 if Self.isSystemElement(lineage) {
                     return true
@@ -157,7 +160,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
                     menus.append((path, element))
                     return true
                 }
-                findings.append(Finding(description: issue.compactDescription, detail: issue.detailedDescription, path: path))
+                findings.append(Finding(description: issue.compactDescription, detail: issue.detailedDescription, path: path,
+                                        snippet: String(text.prefix(700))))
                 return true
             }
         } catch {
@@ -202,6 +206,10 @@ final class MacAccessibilityAuditTests: XCTestCase {
             for finding in findings {
                 counts["\(finding.description) | \(finding.path)", default: 0] += 1
             }
+            var shown = Set<String>()
+            for finding in findings where !finding.snippet.isEmpty && shown.insert("\(finding.description) | \(finding.path)").inserted {
+                print("AUDIT-DETAIL page=\(state) \(finding.description) | \(finding.path)\n\(finding.snippet)")
+            }
             let lines = counts.sorted { $0.key < $1.key }.map { "  \($0.value) × \($0.key)" }
             let summary = lines.joined(separator: "\n")
             print("AUDIT-ISSUES page=\(state) total=\(found) failing=\(findings.count) hosting-identity-passed=\(hostingPassed)\n\(summary)")
@@ -230,9 +238,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
         let label: String
     }
 
-    private static func lineage(of element: XCUIElement?) -> [Step] {
-        guard let description = element?.debugDescription,
-              let start = description.range(of: "Path to element:\n") else {
+    private static func lineage(fromDescription description: String) -> [Step] {
+        guard let start = description.range(of: "Path to element:\n") else {
             return []
         }
         var path = String(description[start.upperBound...])
