@@ -194,7 +194,7 @@ public sealed class MeshColumnLayout : IEquatable<MeshColumnLayout>
     public IReadOnlyList<MeshColumnEntry> Shown => entries.Where(entry => entry.Visible).ToList();
 
     /// <summary>Whether this is the standard layout of its table.</summary>
-    public bool IsStandard => Equals(StandardFor(subnets));
+    public bool IsStandard => Equals(subnets ? StandardSubnets : Standard);
 
     /// <summary>The setting of a column.</summary>
     public MeshColumnEntry Entry(MeshColumn column) =>
