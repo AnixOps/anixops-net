@@ -437,6 +437,9 @@ private struct MacSidebarStatus: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
         }
+        // A labelled container, so the accessibility audit finds no anonymous group at the sidebar's foot.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("连接状态")
     }
 }
 

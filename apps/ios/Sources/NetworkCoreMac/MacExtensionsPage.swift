@@ -96,6 +96,7 @@ private struct MacPluginsPage: View {
                 } label: {
                     Label("更多", systemImage: "ellipsis.circle")
                 }
+                .macToolbarMenu()
                 MacInspectorToggle(shown: $showsInspector, fits: inspectorFits)
             }
         }
@@ -233,6 +234,7 @@ private struct MacMappingsPage: View {
                 } label: {
                     Label("更多", systemImage: "ellipsis.circle")
                 }
+                .macToolbarMenu()
                 MacInspectorToggle(shown: $showsInspector, fits: inspectorFits)
             }
         }
