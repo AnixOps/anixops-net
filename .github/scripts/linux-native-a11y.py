@@ -1396,8 +1396,29 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             app = start("--mesh-dialog", "settings")
             until("the network settings", lambda: showing(app, text("mesh.action.network_settings")))
             until("the switch of the internal domains", lambda: showing(app, text("mesh.settings.dns_enabled")))
-            until("the button that closes the settings", lambda: showing(app, text("action.close"), buttons))
-            press(app, text("action.close"), buttons)
+            # The dialog has no button of its own at the foot: it is closed by the close button of its title bar,
+            # which is the library's. The library names it in the system's language ("Close" here), the page's
+            # words are accepted too; either way it has to be named. It is looked for from the dialog's title up,
+            # so that the close button of the window itself is not taken for it.
+            close_names = {text("action.close"), "Close"}
+
+            def settings_close():
+                title = showing(app, text("mesh.action.network_settings"))
+                node = title.get_parent() if title is not None else None
+                while node is not None and node != app:
+                    for found, _ in walk(node):
+                        if (role(found) in buttons and found.get_name() in close_names
+                                and found.get_state_set().contains(Atspi.StateType.SHOWING)):
+                            return found
+                    node = node.get_parent()
+                return None
+
+            close = until("the button that closes the settings", settings_close)
+            if not close.get_name():
+                fail("the button that closes the settings has no accessible name")
+            action = close.get_action_iface()
+            if action is None or not action.do_action(0):
+                fail("the button that closes the settings could not be pressed through the accessibility interface")
             until("the settings to be closed", lambda: showing(app, text("mesh.settings.dns_enabled")) is None)
             stop(windows.pop())
 

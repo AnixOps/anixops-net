@@ -35,6 +35,28 @@ expect Cargo.lock all
 expect .github/workflows/release.yml all
 # The screenshot geometry checker is a script of the workflows: every job runs, the platform ones read it.
 expect .github/scripts/ui_geometry.py all
+# Platform-specific scripts select only the jobs that invoke them.
+expect .github/scripts/linux-native-a11y.py linux_native
+expect .github/scripts/linux-native-screenshots.sh linux_native
+expect .github/scripts/linux-mcp-e2e.py linux_native
+expect .github/scripts/native-msi-lifecycle.ps1 windows_native
+for apple_script in mac-screenshots.sh mac-ui-tests.sh ios-screenshots.sh ios-ui-tests.sh merge-group-prs.sh \
+  verify-ios-package-manifest.sh appcast-tamper-check.sh appcast-anixkit-interop.sh; do
+  expect ".github/scripts/${apple_script}" apple
+done
+# Scripts shared by several platforms, used by release workflows or called by other scripts still run everything.
+expect .github/scripts/screenshot-compare.sh all
+expect .github/scripts/screenshot-complete.sh all
+expect .github/scripts/apt-install.sh all
+expect .github/scripts/fetch-wintun.ps1 all
+expect .github/scripts/check-windows-icons.ps1 all
+expect .github/scripts/rc_compat.rs all
+expect .github/scripts/build-ios-runtime-xcframework.sh all
+expect .github/scripts/android-signing-gate.sh all
+expect .github/scripts/classify-changes.sh all
+# A script no rule names fails closed.
+expect .github/scripts/brand-new-script.sh all
+expect .github/scripts/brand-new-linux-native-check.py all
 # Unknown inputs fail closed.
 expect examples/mitm/demo.sgmodule all
 expect some-new-config.toml all

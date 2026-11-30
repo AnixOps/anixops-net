@@ -6,6 +6,7 @@
 # skipped, and they are listed by name. A new input that a job reads (a tool's configuration, a new folder) is
 # therefore checked until someone maps it to a narrower set of jobs. Before, unnamed paths were ignored, which let
 # changes to deny.toml and .cargo/config.toml skip the jobs that read them (third-party review F15).
+# Platform-specific scripts under .github/scripts/ select only their platform's jobs (listed by file below).
 # .github/scripts/classify-changes.test.sh pins the mapping for representative paths.
 set -euo pipefail
 
@@ -16,6 +17,21 @@ all() { rust=true; windows=true; apple=true; android_native=true; windows_native
 while IFS= read -r path; do
   case "${path}" in
     "") ;;
+    # Platform-specific scripts: an explicit per-file list (no globs, so a new script falls through to the
+    # `.github/*` rule below and runs everything). Each file is named only when every workflow that invokes it
+    # (ci.yml, release workflows, other scripts) belongs to the one platform group; scripts shared by several
+    # platforms, used by a release workflow, or called by another script (the iOS runtime build chain, the
+    # screenshot comparison, ui_geometry.py, the Windows shims, apt-install.sh) stay in the run-everything rule.
+    # Jobs that always run (the `changes` job's checks, ui-rules, ci-summary) need no flag.
+    .github/scripts/linux-native-a11y.py | .github/scripts/linux-native-screenshots.sh | .github/scripts/linux-mcp-e2e.py)
+      linux_native=true ;;
+    .github/scripts/native-msi-lifecycle.ps1) windows_native=true ;;
+    # The Apple jobs (macOS screenshots and UI tests, iOS screenshots and UI tests, Swift package job).
+    .github/scripts/mac-screenshots.sh | .github/scripts/mac-ui-tests.sh | .github/scripts/ios-screenshots.sh \
+      | .github/scripts/ios-ui-tests.sh | .github/scripts/merge-group-prs.sh \
+      | .github/scripts/verify-ios-package-manifest.sh | .github/scripts/appcast-tamper-check.sh \
+      | .github/scripts/appcast-anixkit-interop.sh)
+      apple=true ;;
     # Workspace, lockfile, workflows and scripts, and the Rust tool configuration every Rust job reads:
     # cargo-deny's rules (rust-deps) and cargo's own settings (every build).
     Cargo.toml | Cargo.lock | .github/* | deny.toml | .cargo/* | rust-toolchain | rust-toolchain.toml) all ;;

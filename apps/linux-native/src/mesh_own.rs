@@ -394,7 +394,9 @@ pub fn own_shown(
             status,
             can_request: region.is_some_and(|region| region.can_request)
                 && !request.is_some_and(|request| request.state == "pending"),
-            can_withdraw: region.is_some_and(|region| region.can_withdraw),
+            // Only a request that waits is withdrawn; a refused one is answered with a new request.
+            can_withdraw: region.is_some_and(|region| region.can_withdraw)
+                && request.is_some_and(|request| request.state == "pending"),
             preselected: region
                 .and_then(|region| region.suggestion.as_ref())
                 .map(|suggestion| suggestion.region.clone())
@@ -1314,7 +1316,7 @@ mod tests {
                 status.reason,
                 Some(words(language).fmt("mesh.region.reason", &["Not now"]))
             );
-            assert!(shown.can_request);
+            assert!(shown.can_request && !shown.can_withdraw);
             // The suggestion wins over the region asked for before.
             assert_eq!(shown.preselected.as_deref(), Some("na"));
         }
@@ -1788,16 +1790,33 @@ mod tests {
             PathDraft {
                 is_member: false,
                 target: "192.168.20.0/24".into(),
-                via: vec!["m-3".into()]
+                via: vec!["m-1".into()]
             }
         );
         assert_eq!(
             slots[1].draft,
             PathDraft {
                 is_member: true,
+                target: "m-3".into(),
+                via: vec!["m-1".into()]
+            }
+        );
+        // Several waypoints keep their order.
+        let mut several = status.clone();
+        several["paths"][1] = json!({
+            "id": "p-2", "target": {"peer": "m-5"}, "via": ["m-1", "m-3"], "state": "active"
+        });
+        assert_eq!(
+            current_paths(&several)[1].draft,
+            PathDraft {
+                is_member: true,
                 target: "m-5".into(),
                 via: vec!["m-1".into(), "m-3".into()]
             }
+        );
+        assert_eq!(
+            routing(&several, None, None).unwrap()[1],
+            json!({"to_peer": "10.144.144.6", "via": ["10.144.144.1", "10.144.144.3"]})
         );
         assert!(current_paths(&demo(None)).is_empty());
         let members = path_members(&status);
@@ -1864,21 +1883,21 @@ mod tests {
         assert_eq!(
             kept,
             vec![
-                json!({"to_subnet": "192.168.20.0/24", "via": ["10.144.144.3"]}),
-                json!({"to_peer": "10.144.144.6", "via": ["10.144.144.1", "10.144.144.3"]}),
+                json!({"to_subnet": "192.168.20.0/24", "via": ["10.144.144.1"]}),
+                json!({"to_peer": "10.144.144.3", "via": ["10.144.144.1"]}),
             ]
         );
         // Removing one leaves the other.
         let rest = routing(&status, Some("p-1"), None).unwrap();
         assert_eq!(rest.len(), 1);
-        assert_eq!(rest[0]["to_peer"], "10.144.144.6");
+        assert_eq!(rest[0]["to_peer"], "10.144.144.3");
         // A path to the same target is replaced, not repeated.
         let replaced = routing(
             &status,
             None,
             Some(&PathDraft {
                 is_member: true,
-                target: "m-5".into(),
+                target: "m-3".into(),
                 via: vec!["m-2".into()],
             }),
         )

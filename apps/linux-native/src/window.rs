@@ -695,7 +695,12 @@ impl Shell {
         let Some(network) = network else {
             return;
         };
-        if self.mesh.demo || !self.core_answers() || self.mesh.joining {
+        if self.mesh.demo {
+            // The switch stays usable in demo mode; it turns back and the page says nothing was joined or left.
+            self.mesh.refusal = Some("demo".to_owned());
+            return;
+        }
+        if !self.core_answers() || self.mesh.joining {
             return;
         }
         self.mesh.joining = true;
@@ -1657,9 +1662,7 @@ impl SimpleComponent for Shell {
         let mesh_shown = self.mesh_shown();
         widgets.mesh.show(
             &mesh_shown,
-            !self.mesh.demo
-                && !self.mesh.joining
-                && self.core_answers()
+            (self.mesh.demo || (!self.mesh.joining && self.core_answers()))
                 && mesh_shown.header.is_some(),
         );
         if section.id == sections::MESH && mesh_shown.kind == mesh::PageKind::Network {
