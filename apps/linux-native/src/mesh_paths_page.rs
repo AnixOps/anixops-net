@@ -5,7 +5,8 @@
 //! Each of the three is a heading over its content, and the heading is closer to its own content than to the
 //! section before it. The links and the custom paths are tables: the names of the columns over a rounded card of
 //! rows with hairlines, the first column taking what is left and the others fixed, as in every other table. The
-//! core does not sort either, so the names of the columns are plain text. What is missing is the quiet "—".
+//! core does not sort either, so the page does: the names of the columns sort by the column (N16). What is missing
+//! is the quiet "—".
 
 use adw::prelude::*;
 
