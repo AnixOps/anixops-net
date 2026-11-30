@@ -96,7 +96,6 @@ struct ProxiesView: View {
                 QRShareSheet(title: item.title, link: item.link)
                     .brandSheet()
                     .environment(\.brand, brand)
-                    .tint(brand.primary)
             }
             .alert("无法分享", isPresented: Binding(get: { shareFailure != nil }, set: { if !$0 { shareFailure = nil } })) {
                 Button("好", role: .cancel) {}
@@ -109,7 +108,6 @@ struct ProxiesView: View {
                 }
                 .brandSheet()
                 .environment(\.brand, brand)
-                .tint(brand.primary)
             }
             .sheet(item: $checking) { item in
                 NodeCheckupSheet(node: item.node) { throughput in
@@ -117,7 +115,6 @@ struct ProxiesView: View {
                 }
                 .brandSheet()
                 .environment(\.brand, brand)
-                .tint(brand.primary)
             }
             .confirmationDialog(
                 "删除订阅组“\(deleting?.name ?? "")”？",
@@ -244,7 +241,6 @@ struct ProxiesView: View {
                         } label: {
                             Label("编辑", systemImage: "pencil")
                         }
-                        .tint(brand.primary)
                     }
                     #endif
                 }

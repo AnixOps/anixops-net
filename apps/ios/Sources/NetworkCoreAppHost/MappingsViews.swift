@@ -111,7 +111,6 @@ struct MappingsView: View {
             .formSheetFrame()
             .brandSheet()
             .environment(\.brand, brand)
-            .tint(brand.primary)
             .decryptionConsentAlert(tunnel, inSheet: true)
         }
         .confirmationDialog(
@@ -515,7 +514,6 @@ struct DecryptHostsView: View {
             .formSheetFrame()
             .brandSheet()
             .environment(\.brand, brand)
-            .tint(brand.primary)
             .decryptionConsentAlert(tunnel, inSheet: true)
         }
         .task(id: tunnel.connection) {

@@ -1,6 +1,7 @@
 //! How the window is started. The options fix the surroundings for tests and screenshots; a user starts the
 //! window without any: `--language zh|zh-Hant|en`, `--theme light|dark`, `--page <id>`, `--size <w>x<h>`,
-//! `--screenshot <file.png>`, `--socket <path>`, `--show subscriptions|groups|node|connections`. What is not understood is ignored.
+//! `--screenshot <file.png>`, `--socket <path>`, `--show subscriptions|groups|node|connections`, `--demo-mesh` (a switch that takes no
+//! value) and `--mesh-variant pending|rejected|joining`. What is not understood is ignored.
 
 use std::path::PathBuf;
 
@@ -42,6 +43,11 @@ pub struct Launch {
     pub node: bool,
     /// Open the overview page's list of open connections over the window (`--show connections`).
     pub connections: bool,
+    /// Show the made-up mesh network and send nothing that changes state (`--demo-mesh`): the screenshots of the
+    /// mesh page, since the CI core has the mesh closed.
+    pub demo_mesh: bool,
+    /// With `--demo-mesh`: the demo in which the region change request is `pending` or `rejected`.
+    pub mesh_variant: Option<&'static str>,
 }
 
 impl Default for Launch {
@@ -57,6 +63,8 @@ impl Default for Launch {
             groups: false,
             node: false,
             connections: false,
+            demo_mesh: false,
+            mesh_variant: None,
         }
     }
 }
@@ -77,6 +85,11 @@ impl Launch {
                 Some((name, value)) => (name, Some(value.to_owned())),
                 None => (argument, None),
             };
+            // A switch: it takes no value, so the argument after it is still read as an option of its own.
+            if name == "--demo-mesh" {
+                launch.demo_mesh = !matches!(value.as_deref(), Some("false" | "0"));
+                continue;
+            }
             if !matches!(
                 name,
                 "--language"
@@ -86,6 +99,7 @@ impl Launch {
                     | "--screenshot"
                     | "--socket"
                     | "--show"
+                    | "--mesh-variant"
             ) {
                 continue;
             }
@@ -119,6 +133,14 @@ impl Launch {
                 }
                 "--socket" if !value.is_empty() => {
                     launch.socket = Some(value);
+                }
+                "--mesh-variant" => {
+                    if let Some(variant) = crate::mesh::demo::VARIANTS
+                        .into_iter()
+                        .find(|variant| *variant == value)
+                    {
+                        launch.mesh_variant = Some(variant);
+                    }
                 }
                 "--show" if value == "subscriptions" => launch.subscriptions = true,
                 "--show" if value == "groups" => launch.groups = true,
@@ -178,6 +200,40 @@ mod tests {
         assert!(!Launch::default().connections);
         assert!(Launch::parse(["--show", "connections"]).connections);
         assert!(!Launch::parse(["--show", "connections"]).node);
+    }
+
+    #[test]
+    fn the_demo_mesh_is_a_switch() {
+        // A switch takes no value: the option after it is still read.
+        let launch = Launch::parse([
+            "--demo-mesh",
+            "--page",
+            "mesh",
+            "--mesh-variant",
+            "rejected",
+        ]);
+        assert!(launch.demo_mesh);
+        assert_eq!(launch.page, sections::MESH);
+        assert_eq!(launch.mesh_variant, Some("rejected"));
+
+        let plain = Launch::parse(["--page", "mesh"]);
+        assert!(!plain.demo_mesh);
+        assert_eq!(plain.mesh_variant, None);
+        assert_eq!(Launch::parse(Vec::<String>::new()), Launch::default());
+
+        assert_eq!(
+            Launch::parse(["--demo-mesh", "--mesh-variant", "sideways"]).mesh_variant,
+            None
+        );
+        assert_eq!(
+            Launch::parse(["--mesh-variant=pending"]).mesh_variant,
+            Some("pending")
+        );
+        assert!(!Launch::parse(["--demo-mesh=false"]).demo_mesh);
+        assert_eq!(
+            Launch::parse(["--demo-mesh", "--theme", "dark"]).appearance,
+            Appearance::Dark
+        );
     }
 
     #[test]

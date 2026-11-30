@@ -251,7 +251,6 @@ struct LocalRulesView: View {
                     Button(rule.enabled ? "停用" : "启用") {
                         toggleRule(rule.id)
                     }
-                    .tint(rule.enabled ? .gray : brand.primary)
                 }
                 #endif
             }
@@ -323,7 +322,6 @@ struct LocalRulesView: View {
                             commit(next)
                         }
                     }
-                    .tint(subscription.enabled ? .gray : brand.primary)
                 }
                 #endif
             }

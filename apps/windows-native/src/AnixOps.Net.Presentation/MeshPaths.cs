@@ -1,0 +1,141 @@
+using System.Text.Json;
+
+namespace AnixOps.Net.Presentation;
+
+/// <summary>One cross-region link (<c>view.mesh_paths</c>, <c>links</c>).</summary>
+/// <param name="From">The region the link starts in (a code).</param>
+/// <param name="To">The region it ends in (a code).</param>
+/// <param name="Via">The region a detour goes through (a code), or null.</param>
+/// <param name="Borders">The border members the link runs between, by name.</param>
+/// <param name="LatencyMs">The link's latency.</param>
+/// <param name="Loss">The link's loss as a ratio, only where the link reports it.</param>
+/// <param name="State">`ok`, `detour` or `down`.</param>
+public sealed record MeshLinkRow(string From, string To, string? Via, IReadOnlyList<string> Borders, long? LatencyMs, double? Loss, string State);
+
+/// <summary>One custom path (<c>view.mesh_paths</c>, <c>custom</c>).</summary>
+/// <param name="Id">The path's id.</param>
+/// <param name="TargetKind">`member` or `subnet`.</param>
+/// <param name="TargetLabel">The member's name or the subnet.</param>
+/// <param name="Advertiser">For a subnet: the member that advertises it, or null.</param>
+/// <param name="Via">The waypoints, by name.</param>
+/// <param name="State">`active` or `fallback`.</param>
+/// <param name="Unreachable">The waypoint that cannot be reached, or null.</param>
+public sealed record MeshCustomRow(string Id, string TargetKind, string TargetLabel, string? Advertiser, IReadOnlyList<string> Via, string State, string? Unreachable);
+
+/// <summary>The path view (<c>view.mesh_paths</c>). <c>Links</c> is null when the core reports none (a single region),
+/// <c>Custom</c> is null before custom paths exist: both are shown as an empty section.</summary>
+public sealed record MeshPaths(string Policy, IReadOnlyList<MeshLinkRow>? Links, IReadOnlyList<MeshCustomRow>? Custom)
+{
+    /// <summary>The shared question; the arguments are those of <see cref="MeshEntry.Args"/>.</summary>
+    public const string Command = "view.mesh_paths";
+
+    /// <summary>Reads the answer.</summary>
+    public static MeshPaths Read(JsonElement answer)
+    {
+        IReadOnlyList<MeshLinkRow>? links = MeshJson.Member(answer, "links") is { ValueKind: JsonValueKind.Array }
+            ? MeshJson.List(answer, "links")
+                .Select(link => new MeshLinkRow(
+                    MeshJson.Text(link, "from") ?? "",
+                    MeshJson.Text(link, "to") ?? "",
+                    MeshJson.Text(link, "via"),
+                    Texts(link, "borders"),
+                    MeshJson.Int(link, "latencyMs"),
+                    MeshJson.Double(link, "loss"),
+                    MeshJson.Text(link, "state") ?? "ok"))
+                .ToList()
+            : null;
+        IReadOnlyList<MeshCustomRow>? custom = MeshJson.Member(answer, "custom") is { ValueKind: JsonValueKind.Array }
+            ? MeshJson.List(answer, "custom")
+                .Select(path => new MeshCustomRow(
+                    MeshJson.Text(path, "id") ?? "",
+                    MeshJson.Text(path, "targetKind") ?? "subnet",
+                    MeshJson.Text(path, "targetLabel") ?? MeshJson.Text(path, "target") ?? "",
+                    MeshJson.Text(path, "advertiser"),
+                    Texts(path, "via"),
+                    MeshJson.Text(path, "state") ?? "active",
+                    MeshJson.Text(path, "unreachable")))
+                .ToList()
+            : null;
+        return new MeshPaths(MeshJson.Text(answer, "policy") ?? "latency", links, custom);
+    }
+
+    private static List<string> Texts(JsonElement value, string name) =>
+        MeshJson.List(value, name).Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!).ToList();
+}
+
+/// <summary>One cross-region link as drawn: a line of the links section.</summary>
+/// <param name="Title">"Europe to Mainland China".</param>
+/// <param name="State">Reachable, detoured or down.</param>
+/// <param name="StateTone">The dot in front of the state.</param>
+/// <param name="Via">"Via Asia Pacific" for a detour, else null.</param>
+/// <param name="Borders">The border members, or the unknown mark.</param>
+/// <param name="Latency">The number or the unknown mark.</param>
+/// <param name="LatencyTone">The latency's dot.</param>
+/// <param name="Loss">"1.2%" or the unknown mark.</param>
+public sealed record MeshLinkShown(string Title, string State, MeshTone StateTone, string? Via, string Borders, string Latency, MeshTone LatencyTone, string Loss);
+
+/// <summary>One custom path as drawn.</summary>
+/// <param name="Id">The path's id.</param>
+/// <param name="Target">The member or the subnet.</param>
+/// <param name="Mono">The target is an address, drawn in the address font.</param>
+/// <param name="Detail">"Advertised by ams-gw" for a subnet, else null.</param>
+/// <param name="Via">The waypoints, joined by arrows, or the unknown mark.</param>
+/// <param name="State">Active or fallen back.</param>
+/// <param name="StateTone">The dot in front of the state.</param>
+/// <param name="Problem">"sha-host unreachable" while fallen back, else null.</param>
+public sealed record MeshCustomShown(string Id, string Target, bool Mono, string? Detail, string Via, string State, MeshTone StateTone, string? Problem);
+
+/// <summary>The paths view as it is drawn: three sections, read only.</summary>
+/// <param name="Policy">The default routing in words.</param>
+/// <param name="Links">The cross-region links.</param>
+/// <param name="LinksEmpty">Why there are none, or null.</param>
+/// <param name="Custom">The custom paths.</param>
+/// <param name="CustomEmpty">Why there are none, or null.</param>
+public sealed record MeshPathsShown(
+    string Policy,
+    IReadOnlyList<MeshLinkShown> Links,
+    string? LinksEmpty,
+    IReadOnlyList<MeshCustomShown> Custom,
+    string? CustomEmpty)
+{
+    /// <summary>The arrow between waypoints.</summary>
+    public const string Arrow = " → ";
+
+    /// <summary>The routing policy in words: lowest latency (the default) or fewest hops.</summary>
+    public static string PolicyText(Strings strings, string? policy) =>
+        strings[policy == "hops" ? "mesh.policy.hops" : "mesh.policy.latency"];
+
+    /// <summary>Works out what the view draws.</summary>
+    public static MeshPathsShown From(Strings strings, MeshPaths paths)
+    {
+        var separator = strings.Language == Strings.English ? ", " : "、";
+        var links = (paths.Links ?? new List<MeshLinkRow>()).Select(link => new MeshLinkShown(
+            strings.Format("mesh.paths.pair", MeshText.Region(strings, link.From), MeshText.Region(strings, link.To)),
+            MeshText.LinkState(strings, link.State),
+            MeshText.LinkTone(link.State),
+            link.State == "detour" && link.Via is { } via ? strings.Format("mesh.link.via", MeshText.Region(strings, via)) : null,
+            link.Borders.Count == 0 ? MeshShown.Unknown : string.Join(separator, link.Borders),
+            link.LatencyMs is { } ms ? ms.ToString(System.Globalization.CultureInfo.InvariantCulture) : MeshShown.Unknown,
+            MeshText.LatencyTone(link.LatencyMs),
+            link.Loss is { } loss ? MeshText.Loss(loss) : MeshShown.Unknown)).ToList();
+        var custom = (paths.Custom ?? new List<MeshCustomRow>()).Select(path =>
+        {
+            var fallen = path.State == "fallback";
+            return new MeshCustomShown(
+                path.Id,
+                path.TargetLabel,
+                path.TargetKind == "subnet",
+                path.Advertiser is { } advertiser ? strings.Format("mesh.path.advertiser", advertiser) : null,
+                path.Via.Count == 0 ? MeshShown.Unknown : string.Join(Arrow, path.Via),
+                strings[fallen ? "mesh.mark.fallback" : "mesh.path.active"],
+                fallen ? MeshTone.Warning : MeshTone.Good,
+                fallen && path.Unreachable is { } member ? strings.Format("mesh.path.unreachable", member) : null);
+        }).ToList();
+        return new MeshPathsShown(
+            PolicyText(strings, paths.Policy),
+            links,
+            links.Count == 0 ? strings["mesh.paths.links_none"] : null,
+            custom,
+            custom.Count == 0 ? strings["mesh.paths.custom_none"] : null);
+    }
+}
