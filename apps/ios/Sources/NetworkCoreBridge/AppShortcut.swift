@@ -91,7 +91,7 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
     )
 
     public static let lookUpExitIP = AppShortcut(
-        id: "home.exitIP", title: "查询出口 IP", key: "l", modifiers: [.command, .option], group: .app
+        id: "home.exitIP", title: "查询出口 IP", key: "e", modifiers: [.command, .shift], group: .app
     )
     public static let importPlugin = AppShortcut(
         id: "extensions.importPlugin", title: "导入插件…", key: "i", modifiers: [.command, .shift], group: .app
