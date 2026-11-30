@@ -85,6 +85,7 @@ struct MacPluginsTable: View {
                     .truncationMode(.tail)
                     .help(Text(verbatim: row.name))
             }
+            .width(min: 100, ideal: 140)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("来源", value: \MacPluginRow.source) { (row: MacPluginRow) in
@@ -93,21 +94,21 @@ struct MacPluginsTable: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .width(min: 90, ideal: 160, max: 240)
+            .width(min: 90, ideal: 120, max: 200)
             .customizationID("source")
             TableColumn("主机", value: \MacPluginRow.hosts) { (row: MacPluginRow) in
                 Text(verbatim: "\(row.hosts)")
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 50, ideal: 60, max: 90)
+            .width(min: 40, ideal: 48, max: 60)
             .customizationID("hosts")
             TableColumn("脚本", value: \MacPluginRow.scripts) { (row: MacPluginRow) in
                 Text(verbatim: "\(row.scripts)")
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 50, ideal: 60, max: 90)
+            .width(min: 40, ideal: 48, max: 60)
             .customizationID("scripts")
             TableColumn("启用") { (row: MacPluginRow) in
                 Toggle("启用", isOn: Binding(
@@ -122,8 +123,9 @@ struct MacPluginsTable: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .accessibilityLabel(Text(verbatim: row.name))
+                .frame(maxWidth: .infinity, alignment: .center)
             }
-            .width(min: 56, ideal: 64, max: 80)
+            .width(52)
             .customizationID("enabled")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -155,7 +157,6 @@ struct MacPluginInspector: View {
     var tunnel: TunnelController
     @ObservedObject var model: PluginsModel
     let selection: Set<UUID>
-    let delete: (Set<UUID>) -> Void
     @State private var pendingScript: MitmScriptReference?
 
     private static let shownHosts = 30
@@ -234,11 +235,6 @@ struct MacPluginInspector: View {
             }
             hostsSection(plugin)
             scriptsSection(plugin)
-            Section {
-                Button("删除插件…", role: .destructive) {
-                    delete([plugin.id])
-                }
-            }
         }
         .formStyle(.grouped)
         .confirmationDialog(
@@ -352,27 +348,27 @@ struct MacMappingsTable: View {
         Table(rows, selection: $selection, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("匹配") { (row: MacMappingRow) in
                 Text(verbatim: row.entry.pattern)
-                    .font(.body.monospaced())
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(Text(verbatim: row.entry.pattern))
             }
+            .width(min: 120, ideal: 170)
             .customizationID("pattern")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("类型") { (row: MacMappingRow) in
                 Text(verbatim: row.entry.kind == .local ? "Map Local" : "Map Remote")
                     .lineLimit(1)
             }
-            .width(min: 80, ideal: 100, max: 140)
+            .width(min: 80, ideal: 96, max: 140)
             .customizationID("kind")
             TableColumn("目标") { (row: MacMappingRow) in
                 Text(verbatim: MappingsView.result(row.entry))
-                    .font(.body.monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .help(Text(verbatim: MappingsView.result(row.entry)))
             }
-            .width(min: 120, ideal: 220, max: 320)
+            .width(min: 110, ideal: 150, max: 240)
             .customizationID("target")
             TableColumn("启用") { (row: MacMappingRow) in
                 Toggle("启用", isOn: Binding(
@@ -391,8 +387,9 @@ struct MacMappingsTable: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .accessibilityLabel(Text(verbatim: row.entry.pattern))
+                .frame(maxWidth: .infinity, alignment: .center)
             }
-            .width(min: 56, ideal: 64, max: 80)
+            .width(52)
             .customizationID("enabled")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))

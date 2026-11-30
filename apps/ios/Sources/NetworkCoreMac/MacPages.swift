@@ -378,6 +378,7 @@ struct MacHomePage: View {
                     Text(verbatim: row.name)
                         .lineLimit(1)
                 }
+                .width(min: 90, ideal: 150, max: 240)
                 .customizationID("name")
                 .disabledCustomizationBehavior(.visibility)
                 TableColumn("当前节点", value: \MacGroupRow.current) { (row: MacGroupRow) in
@@ -390,6 +391,7 @@ struct MacHomePage: View {
                             .lineLimit(1)
                     }
                 }
+                .width(min: 100, ideal: 160, max: 300)
                 .customizationID("current")
                 TableColumn("延迟 ms", value: \MacGroupRow.delay) { (row: MacGroupRow) in
                     Group {
@@ -403,7 +405,8 @@ struct MacHomePage: View {
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .width(min: 70, ideal: 84, max: 120)
+                // The last column takes what is left, so no empty header cell follows it.
+                .width(min: 70, ideal: 84)
                 .customizationID("delay")
             }
             .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -461,6 +464,8 @@ struct MacHomePage: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
+                // The last column takes what is left, so no empty header cell follows it.
+                .width(min: 120, ideal: 240)
                 .customizationID("event")
                 .disabledCustomizationBehavior(.visibility)
             }

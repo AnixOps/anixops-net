@@ -55,9 +55,7 @@ private struct MacPluginsPage: View {
             deleting = plugins.library.plugins.filter { ids.contains($0.id) }
         }
         .macInspector(isPresented: $showsInspector, fits: $inspectorFits) {
-            MacPluginInspector(tunnel: tunnel, model: plugins, selection: selection) { ids in
-                deleting = plugins.library.plugins.filter { ids.contains($0.id) }
-            }
+            MacPluginInspector(tunnel: tunnel, model: plugins, selection: selection)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             statusBar
@@ -89,6 +87,11 @@ private struct MacPluginsPage: View {
                 }
                 .disabled(plugins.isDownloading)
                 Menu {
+                    Button("删除插件…", role: .destructive) {
+                        deleting = plugins.library.plugins.filter { selection.contains($0.id) }
+                    }
+                    .disabled(selection.isEmpty)
+                    Divider()
                     MacResetColumnsButton(stored: $columns)
                 } label: {
                     Label("更多", systemImage: "ellipsis.circle")
@@ -259,6 +262,14 @@ private struct MacMappingsPage: View {
             .environment(\.brand, brand)
             .decryptionConsentAlert(tunnel, inSheet: true)
         }
+        .task {
+            #if DEBUG
+            if TunnelController.isDemo, UserDefaults.standard.string(forKey: "AnixOpsSubpage") == "mappings" {
+                // Screenshots: the first mapping is selected, so the inspector shows its editor.
+                selection = tunnel.debugMappings.entries.first.map { [$0.id] } ?? []
+            }
+            #endif
+        }
     }
 
     private func request(_ ids: Set<UUID>) {
@@ -334,7 +345,6 @@ private struct MacDecryptionPage: View {
             MacPhoneCaptureSection(tunnel: tunnel)
         }
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
         .sheet(isPresented: $managingHosts) {
             NavigationStack {
                 DecryptHostsView(tunnel: tunnel)
