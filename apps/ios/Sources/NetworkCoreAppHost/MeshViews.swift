@@ -1024,13 +1024,14 @@ struct MeshCopyRow: View {
     var body: some View {
         Group {
             if embedded {
-                // In the Mac inspector the row is one line: label, then the value trailing, cut in the middle
-                // when it does not fit (a `LabeledContent` would wrap the value under the label).
-                // When the whole value does not fit beside the label, the label goes on top and the value
-                // (cut in the middle) with the copy button under it.
+                // In the Mac inspector the row is one line when label and value fit together: the label and the
+                // value in one regular weight at one size, the value trailing. When they do not, the label goes
+                // on top and the value takes the whole row width beside the copy button, on one line when it
+                // fits and on two when it does not. Only a value too long for two lines is cut in the middle.
+                // (A `LabeledContent` would wrap the value under the label.)
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center, spacing: copySpacing) {
-                        Text(title)
+                    HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
+                        keyText
                             .layoutPriority(1)
                             .fixedSize()
                         Spacer(minLength: copySpacing)
@@ -1039,9 +1040,20 @@ struct MeshCopyRow: View {
                         copyButton
                     }
                     VStack(alignment: .leading, spacing: BrandSpacing.xs) {
-                        Text(title)
-                        HStack(alignment: .center, spacing: copySpacing) {
+                        keyText
+                        HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
                             valueText
+                                .fixedSize(horizontal: true, vertical: false)
+                            Spacer(minLength: 0)
+                            copyButton
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: BrandSpacing.xs) {
+                        keyText
+                        HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
+                            valueText
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                             copyButton
                         }
@@ -1058,6 +1070,13 @@ struct MeshCopyRow: View {
         }
         .listRowBackground(brand.surface)
         .meshIdentifier(identifier)
+    }
+
+    /// The key: regular weight, in the value's size (a key-value row has one size and one baseline).
+    private var keyText: some View {
+        Text(title)
+            .font(.body)
+            .fontWeight(.regular)
     }
 
     private var valueText: some View {
