@@ -911,9 +911,9 @@ jobs:
           tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
 
       # The unsigned debug build opens with made-up data (`-AnixOpsDemo YES`), so the pictures need no account,
-      # no certificate and no tunnel. A machine without a screen session must not fail the build.
+      # no certificate and no tunnel. A capture that fails or does not complete fails the job on every event: a
+      # skipped capture would silently skip the comparison with main as well.
       - name: Take macOS screenshots with demo data
-        continue-on-error: true
         shell: bash
         run: .github/scripts/mac-screenshots.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" "${RUNNER_TEMP}/mac-screenshots"
 
@@ -968,6 +968,14 @@ jobs:
             echo "complete=false" >> "${GITHUB_OUTPUT}"
             echo "::warning::the macOS screenshots are incomplete (${reason}); they are not uploaded as a baseline"
           fi
+
+      # An incomplete set never passes, on any event (a push has no comparison step to catch it).
+      - name: Fail when the macOS screenshots are incomplete
+        if: ${{ always() && steps.mac-shots.outputs.complete != 'true' }}
+        shell: bash
+        run: |
+          echo "::error::the macOS screenshots are incomplete; the capture must complete"
+          exit 1
 
       # Main's pictures are the baseline later pull requests compare with, so they are kept longer.
       - name: Upload the macOS screenshots
@@ -1029,11 +1037,10 @@ jobs:
           tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
 
       # The same for the iPhone app, in a simulator made for this run: demo data, a fixed status bar, one picture
-      # per tab. A machine that cannot boot a simulator must not fail the build. This part's pictures only; the
-      # script writes this part's `.complete` as its last action.
+      # per tab. A capture that fails fails the part (and so the merge job): never a silent skip. This part's
+      # pictures only; the script writes this part's `.complete` as its last action.
       - name: Take iOS screenshots with demo data
         id: screenshots
-        continue-on-error: true
         shell: bash
         env:
           IOS_SHOT_PART: ${{ matrix.part }}
@@ -1246,9 +1253,15 @@ jobs:
         shell: bash
         env:
           SHOOT_RESULT: ${{ needs.apple-ios-screenshots-shoot.result }}
+          SET_COMPLETE: ${{ steps.ios-shots.outputs.complete }}
         run: |
           if [[ "${SHOOT_RESULT}" != success ]]; then
             echo "::error::the iOS screenshot parts did not all succeed (${SHOOT_RESULT})"
+            exit 1
+          fi
+          # Also when the merged set is incomplete or flagged `.incomplete`, on every event.
+          if [[ "${SET_COMPLETE}" != true ]]; then
+            echo "::error::the merged iOS screenshots are incomplete; every part must complete"
             exit 1
           fi
 
