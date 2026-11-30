@@ -3309,10 +3309,7 @@ mod tests {
         );
         assert_eq!(page.kind, PageKind::NoNetwork);
         assert_eq!(page.message, "No networks");
-        assert_eq!(
-            page.demo.as_deref(),
-            Some("Demo data, not a real network.")
-        );
+        assert_eq!(page.demo.as_deref(), Some("Demo data, not a real network."));
     }
 
     #[test]
