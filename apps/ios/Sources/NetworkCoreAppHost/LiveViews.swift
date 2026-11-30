@@ -506,6 +506,13 @@ struct ThroughputPanel: View {
                 figure("▲", "上传", traffic?.uploadRate, peak.upload, brand.liveUpload)
                 figure("▼", "下载", traffic?.downloadRate, peak.download, brand.liveDownload)
             }
+            #if os(macOS)
+            SystemSegmentedControl(
+                label: String(localized: "时间范围"),
+                items: ThroughputWindow.allCases.map { (value: $0, title: LiveText.window($0)) },
+                selection: $window
+            )
+            #else
             Picker("时间范围", selection: $window) {
                 ForEach(ThroughputWindow.allCases) { option in
                     Text(verbatim: LiveText.window(option)).tag(option)
@@ -513,6 +520,7 @@ struct ThroughputPanel: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            #endif
             ThroughputChart(
                 samples: samples,
                 window: window,
@@ -1154,7 +1162,7 @@ struct ActivityContextLine: View {
 
     var body: some View {
         let current = LatencyPath.currentNode(nodeName: tunnel.nodeName, groups: model.groups)
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 16, alignment: .topLeading)], alignment: .leading, spacing: 12) {
+        contextLayout {
             contextItem("网络", DashboardModel.name(of: model.network.interface))
             if let profile = tunnel.subscriptions.active?.name, !profile.isEmpty {
                 contextItem("配置", profile)
@@ -1167,6 +1175,20 @@ struct ActivityContextLine: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("activity.context")
+    }
+
+    /// The Mac's window is wide enough for one row of equal columns; the phone's items wrap in an adaptive grid.
+    @ViewBuilder
+    private func contextLayout<Items: View>(@ViewBuilder _ items: () -> Items) -> some View {
+        #if os(macOS)
+        HStack(alignment: .top, spacing: 16) {
+            items()
+        }
+        #else
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 16, alignment: .topLeading)], alignment: .leading, spacing: 12) {
+            items()
+        }
+        #endif
     }
 
     private func nodeText(group: String?, node: String) -> String {

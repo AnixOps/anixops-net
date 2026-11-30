@@ -64,13 +64,14 @@ struct MacActivityDashboardPage: View {
                 }
                 HStack(alignment: .top, spacing: 16) { // equal heights: cards fill the row
                     MacLiveCard(title: "今日流量") {
-                        Picker("时间范围", selection: $period) {
-                            Text("今天").tag(TrafficRibbon.Period.today)
-                            Text("7 天").tag(TrafficRibbon.Period.week)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
+                        SystemSegmentedControl(
+                            label: String(localized: "时间范围"),
+                            items: [
+                                (value: TrafficRibbon.Period.today, title: String(localized: "今天")),
+                                (value: TrafficRibbon.Period.week, title: String(localized: "7 天")),
+                            ],
+                            selection: $period
+                        )
                     } content: {
                         if model.stats == nil {
                             placeholder("连接后开始统计")
@@ -200,7 +201,8 @@ private struct MacLiveCard<Trailing: View, Content: View>: View {
 private extension View {
     /// The system's grouped-content background, the one the grouped forms of the other Mac pages use.
     func macCardBackground() -> some View {
-        background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+        background(Color(nsColor: .quaternarySystemFill), in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(Color(nsColor: .separatorColor)))
     }
 }
 

@@ -207,7 +207,7 @@ struct CaptureRequestsView: View {
             .environment(\.inspectorEmbedded, true)
             #endif
             #if os(macOS)
-            .inspectorColumnWidth(min: 320, ideal: 380, max: 720)
+            .inspectorColumnWidth(min: 300, ideal: 340, max: 720)
             #else
             .inspectorColumnWidth(min: 320, ideal: 420, max: 720)
             #endif
@@ -752,7 +752,7 @@ struct CaptureRequestTable: View {
     private enum Widths {
         static let time: (min: CGFloat?, ideal: CGFloat?, max: CGFloat?) = {
             #if os(macOS)
-            return (min: 56, ideal: 60, max: 72)
+            return (min: 68, ideal: 68, max: 76)
             #else
             return (min: 64, ideal: 72, max: 96)
             #endif
@@ -773,14 +773,14 @@ struct CaptureRequestTable: View {
         }()
         static let host: (min: CGFloat?, ideal: CGFloat?, max: CGFloat?) = {
             #if os(macOS)
-            return (min: 100, ideal: 110, max: 110)
+            return (min: 90, ideal: 90, max: 90)
             #else
             return (min: 100, ideal: 180, max: nil)
             #endif
         }()
         static let path: (min: CGFloat?, ideal: CGFloat?, max: CGFloat?) = {
             #if os(macOS)
-            return (min: 90, ideal: 160, max: nil)
+            return (min: 70, ideal: 110, max: nil)
             #else
             return (min: 120, ideal: 260, max: nil)
             #endif
