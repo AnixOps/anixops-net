@@ -26,7 +26,9 @@ struct MacRequestsPage: View {
     @State private var loaded = false
     @State private var paused = false
     @State private var query = RequestQuery()
-    @State private var selection: UInt64?
+    @State private var selection: Set<UInt64> = []
+    /// The connections a menu is about to disconnect, waiting for the answer to the question.
+    @State private var disconnecting: [RuntimeControl.Connection] = []
     @State private var selected: RuntimeControl.Connection?
     @State private var showsInspector = true
     /// nil: the sources show when there is room; true or false once the reader chose.
@@ -47,11 +49,16 @@ struct MacRequestsPage: View {
         everything.filter(query.matches).sorted(using: sortOrder)
     }
 
+    /// The one selected connection; nil with none or several selected.
     private var inspected: RuntimeControl.Connection? {
-        guard let selection else {
+        guard selection.count == 1, let id = selection.first else {
             return nil
         }
-        return everything.first { $0.id == selection } ?? (selected?.id == selection ? selected : nil)
+        return everything.first { $0.id == id } ?? (selected?.id == id ? selected : nil)
+    }
+
+    private var selectedRows: [RuntimeControl.Connection] {
+        everything.filter { selection.contains($0.id) }
     }
 
     private var commands: RequestListCommands {
@@ -59,7 +66,10 @@ struct MacRequestsPage: View {
             paused: paused,
             showsDetails: showsInspector,
             togglePause: { paused.toggle() },
-            toggleDetails: { showsInspector.toggle() }
+            toggleDetails: { showsInspector.toggle() },
+            showsSources: sourcesShown,
+            toggleSources: { toggleSources() },
+            resetColumns: { resetColumns() }
         )
     }
 
@@ -89,8 +99,6 @@ struct MacRequestsPage: View {
                     Divider()
                 }
                 VStack(spacing: 0) {
-                    filterBar
-                    Divider()
                     table
                     Divider()
                     footer
@@ -103,7 +111,7 @@ struct MacRequestsPage: View {
         .background(brand.bg)
         // The inspector opens with a selection and stays closed without one; the toolbar button hides it.
         .inspector(isPresented: Binding(
-            get: { showsInspector && inspected != nil },
+            get: { showsInspector && !selection.isEmpty },
             set: { showsInspector = $0 }
         )) {
             inspector
@@ -111,13 +119,17 @@ struct MacRequestsPage: View {
         }
         .toolbar {
             ToolbarItemGroup {
-                Button {
-                    let show = !sourcesShown
-                    sources = show
-                    if show, !hasRoomForSources {
-                        // No room for all three: the sources replace the inspector.
-                        showsInspector = false
+                Picker("状态", selection: $query.state) {
+                    ForEach(RequestStateFilter.allCases) { option in
+                        Text(verbatim: LiveText.state(option)).tag(option)
                     }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("requests.scope")
+                Button {
+                    toggleSources()
                 } label: {
                     Image(systemName: "sidebar.leading")
                 }
@@ -130,8 +142,10 @@ struct MacRequestsPage: View {
                 }
                 .help(showsInspector ? "隐藏详情" : "显示详情")
                 .accessibilityLabel(showsInspector ? "隐藏详情" : "显示详情")
-                .disabled(inspected == nil)
+                .disabled(selection.isEmpty)
                 Menu {
+                    rowActions(for: selection)
+                    Divider()
                     Button("恢复默认") {
                         resetColumns()
                     }
@@ -150,6 +164,31 @@ struct MacRequestsPage: View {
                 .accessibilityLabel(paused ? "继续记录" : "暂停记录")
             }
         }
+        // Search and its filter tokens live in the window toolbar (macos-structure X5, live-data L16).
+        .searchable(text: $query.text, tokens: $query.tokens, placement: .toolbar, prompt: "搜索主机、规则或节点") { token in
+            Text(verbatim: LiveText.tokenLabel(token))
+        }
+        .onSubmit(of: .search) {
+            query.commitText(aliases: LiveText.kindAliases)
+        }
+        .confirmationDialog(
+            disconnectTitle,
+            isPresented: Binding(
+                get: { !disconnecting.isEmpty },
+                set: { if !$0 { disconnecting = [] } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("断开", role: .destructive) {
+                let targets = disconnecting
+                disconnecting = []
+                Task {
+                    for connection in targets {
+                        _ = await tunnel.control(.closeConnection(connection.id))
+                    }
+                }
+            }
+        }
         .focusedSceneValue(\.requestListCommands, commands)
         .onAppear {
             if let saved = try? JSONDecoder().decode(TableColumnCustomization<RuntimeControl.Connection>.self, from: storedColumns) {
@@ -163,8 +202,8 @@ struct MacRequestsPage: View {
         .onChange(of: state.requestSeed) { _, _ in
             takeSeed()
         }
-        .onChange(of: selection) { _, id in
-            selected = everything.first { $0.id == id }
+        .onChange(of: selection) { _, ids in
+            selected = ids.count == 1 ? everything.first(where: { $0.id == ids.first }) : nil
         }
         .task(id: tunnel.connection) {
             while !Task.isCancelled {
@@ -176,72 +215,59 @@ struct MacRequestsPage: View {
         }
     }
 
-    // MARK: Filter field and state (L16)
+    // MARK: Row actions (X9)
 
-    private var filterBar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "line.3.horizontal.decrease")
-                    .foregroundStyle(brand.text2)
-                    .accessibilityHidden(true)
-                ForEach(query.tokens) { token in
-                    tokenChip(token)
-                }
-                TextField("搜索主机、规则或节点", text: $query.text)
-                    .textFieldStyle(.plain)
-                    .onSubmit {
-                        query.commitText(aliases: LiveText.kindAliases)
-                    }
-                if !query.text.isEmpty {
-                    Button {
-                        query.text = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(brand.text2)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("清除搜索")
-                }
-            }
-            .padding(.horizontal, 8)
-            .frame(minHeight: 28)
-            .background(brand.raised, in: RoundedRectangle(cornerRadius: BrandRadius.control, style: .continuous))
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("requests.filterField")
-            Picker("状态", selection: $query.state) {
-                ForEach(RequestStateFilter.allCases) { option in
-                    Text(verbatim: LiveText.state(option)).tag(option)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .accessibilityIdentifier("requests.scope")
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+    private func canDisconnect(_ connection: RuntimeControl.Connection) -> Bool {
+        connection.isActive && tunnel.connection == .connected && tunnel.viewedCapture == nil
     }
 
-    private func tokenChip(_ token: RequestToken) -> some View {
-        HStack(spacing: 4) {
-            Text(verbatim: LiveText.tokenLabel(token))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(brand.text)
-                .lineLimit(1)
-            Button {
-                query.remove(token)
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(brand.text2)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("移除筛选")
+    private var disconnectTitle: LocalizedStringKey {
+        if disconnecting.count == 1, let connection = disconnecting.first {
+            return "断开 \(connection.hostName) 的连接？"
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(brand.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(brand.border))
+        return "断开 \(disconnecting.count) 条连接？"
+    }
+
+    private func toggleSources() {
+        let show = !sourcesShown
+        sources = show
+        if show, !hasRoomForSources {
+            // No room for all three: the sources replace the inspector.
+            showsInspector = false
+        }
+    }
+
+    /// The actions of a row, the same in the row's context menu and the toolbar's menu; disconnecting comes last and asks
+    /// first (E4). Rows are not deleted, so the Delete key has no action here.
+    @ViewBuilder
+    private func rowActions(for ids: Set<UInt64>) -> some View {
+        let chosen = everything.filter { ids.contains($0.id) }
+        Button("复制为规则") {
+            Pasteboard.copy(RuleSuggestion.lines(for: chosen))
+        }
+        .disabled(chosen.isEmpty)
+        if chosen.count == 1, let connection = chosen.first {
+            Divider()
+            Button("只看这个站点") {
+                query.add(RequestToken(.site, connection.hostName))
+            }
+            Button("只看这个策略") {
+                query.add(RequestToken(.policy, RequestToken.policyKey(connection)))
+            }
+            Button("只看这条规则") {
+                query.add(RequestToken(.rule, connection.rule))
+            }
+            if let app = connection.app {
+                Button("只看这个应用") {
+                    query.add(RequestToken(.app, app.name))
+                }
+            }
+        }
+        Divider()
+        Button("断开连接", role: .destructive) {
+            disconnecting = chosen.filter(canDisconnect)
+        }
+        .disabled(!chosen.contains(where: canDisconnect))
     }
 
     // MARK: Table (L17-L19)
@@ -398,31 +424,16 @@ struct MacRequestsPage: View {
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .contextMenu(forSelectionType: UInt64.self) { ids in
-            if let id = ids.first, let connection = everything.first(where: { $0.id == id }) {
-                Button("复制为规则") {
-                    Pasteboard.copy(RuleSuggestion.line(for: connection))
-                }
-                Divider()
-                Button("只看这个站点") {
-                    query.add(RequestToken(.site, connection.hostName))
-                }
-                Button("只看这个策略") {
-                    query.add(RequestToken(.policy, RequestToken.policyKey(connection)))
-                }
-                Button("只看这条规则") {
-                    query.add(RequestToken(.rule, connection.rule))
-                }
-                if let app = connection.app {
-                    Button("只看这个应用") {
-                        query.add(RequestToken(.app, app.name))
-                    }
-                }
-            } else {
+            if ids.isEmpty {
                 Button("恢复默认") {
                     resetColumns()
                 }
+            } else {
+                rowActions(for: ids)
             }
         }
+        // Rows 28 pt high (macos-structure X11).
+        .environment(\.defaultMinListRowHeight, 28)
         .overlay {
             if shown.isEmpty {
                 Text(emptyText)
@@ -447,11 +458,19 @@ struct MacRequestsPage: View {
 
     private var footer: some View {
         let totals = RequestTotals(shown: rows, of: everything.count)
+        let upload = TrafficFormat.bytes(totals.upload)
+        let download = TrafficFormat.bytes(totals.download)
         return HStack(spacing: 12) {
-            Text("显示 \(totals.total) 条中的 \(totals.shown) 条 · 活跃 \(totals.active) · 合计 ▲ \(TrafficFormat.bytes(totals.upload)) ▼ \(TrafficFormat.bytes(totals.download))")
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(brand.text2)
-                .lineLimit(1)
+            Group {
+                if totals.shown == totals.total {
+                    Text("已选 \(selection.count) 条 · 共 \(totals.shown) 条 · 合计 ▲ \(upload) ▼ \(download)")
+                } else {
+                    Text("已选 \(selection.count) 条 · 共 \(totals.shown) 条（全部 \(totals.total) 条） · 合计 ▲ \(upload) ▼ \(download)")
+                }
+            }
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(brand.text2)
+            .lineLimit(1)
             Spacer(minLength: 8)
             if paused {
                 Text("已暂停记录")
@@ -474,6 +493,10 @@ struct MacRequestsPage: View {
                 .id(connection.id)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("requests.inspector")
+        } else if selection.count > 1 {
+            MacRequestSelection(tunnel: tunnel, connections: selectedRows)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("requests.inspector")
         }
     }
 
@@ -491,9 +514,9 @@ struct MacRequestsPage: View {
         #if DEBUG
         if TunnelController.isDemo {
             list = tunnel.lastConnections ?? list
-            if !loaded, selection == nil {
+            if !loaded, selection.isEmpty, let first = list.active.first?.id {
                 // The screenshots show the inspector: the demo opens on its first active connection.
-                selection = list.active.first?.id
+                selection = [first]
             }
             loaded = true
             return
@@ -690,6 +713,69 @@ private struct MacRequestSources: View {
     /// The application's own icon; the system's generic one for a path that is gone.
     private static func icon(at path: String) -> NSImage {
         NSWorkspace.shared.icon(forFile: path)
+    }
+}
+
+/// The inspector with several rows selected: how many, and the actions that apply to all of them.
+private struct MacRequestSelection: View {
+    var tunnel: TunnelController
+    let connections: [RuntimeControl.Connection]
+    @Environment(\.brand) private var brand
+    @State private var copied = false
+    @State private var confirmingDisconnect = false
+
+    private var disconnectable: [RuntimeControl.Connection] {
+        connections.filter { $0.isActive && tunnel.connection == .connected && tunnel.viewedCapture == nil }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("已选 \(connections.count) 条")
+                    .font(.headline)
+                    .foregroundStyle(brand.text)
+                HStack(spacing: 8) {
+                    Button {
+                        Pasteboard.copy(RuleSuggestion.lines(for: connections))
+                        copied = true
+                    } label: {
+                        Text(copied ? "已复制" : "复制为规则")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("inspector.copyAsRule")
+                    Menu {
+                        Button(role: .destructive) {
+                            confirmingDisconnect = true
+                        } label: {
+                            Text("断开连接")
+                        }
+                        .disabled(disconnectable.isEmpty)
+                    } label: {
+                        Label("更多", systemImage: "ellipsis.circle")
+                    }
+                    .labelStyle(.iconOnly)
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("更多")
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(16)
+        }
+        .confirmationDialog(
+            "断开 \(disconnectable.count) 条连接？",
+            isPresented: $confirmingDisconnect,
+            titleVisibility: .visible
+        ) {
+            Button("断开", role: .destructive) {
+                let targets = disconnectable
+                Task {
+                    for connection in targets {
+                        _ = await tunnel.control(.closeConnection(connection.id))
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -812,6 +812,12 @@ public enum RuleSuggestion {
         }
         return "DOMAIN,\(host),\(policy)"
     }
+
+    /// One line per connection, in order, a rule written once however many connections share it.
+    public static func lines(for connections: [RuntimeControl.Connection]) -> String {
+        var seen = Set<String>()
+        return connections.map(line(for:)).filter { seen.insert($0).inserted }.joined(separator: "\n")
+    }
 }
 
 /// The applications of the connections, busiest first. Connections without a process do not count; the engine reports

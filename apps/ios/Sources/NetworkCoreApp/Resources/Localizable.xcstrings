@@ -25957,22 +25957,6 @@
         }
       }
     },
-    "显示 %lld 条中的 %lld 条 · 活跃 %lld · 合计 ▲ %@ ▼ %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Showing %2$lld of %1$lld · Active %3$lld · Total ▲ %4$@ ▼ %5$@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "顯示 %lld 條中的 %lld 條 · 活躍 %lld · 合計 ▲ %@ ▼ %@"
-          }
-        }
-      }
-    },
     "已暂停记录": {
       "localizations": {
         "en": {
@@ -26465,6 +26449,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "訊息 %lld · %@"
+          }
+        }
+      }
+    },
+    "显示或隐藏来源": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or Hide Sources"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示或隱藏來源"
+          }
+        }
+      }
+    },
+    "恢复默认列": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore Default Columns"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復預設欄"
+          }
+        }
+      }
+    },
+    "已选 %lld 条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld selected"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已選 %lld 條"
+          }
+        }
+      }
+    },
+    "断开 %lld 条连接？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect %lld connections?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中斷 %lld 條連線？"
+          }
+        }
+      }
+    },
+    "已选 %lld 条 · 共 %lld 条 · 合计 ▲ %@ ▼ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld selected · %2$lld total · Total ▲ %3$@ ▼ %4$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已選 %lld 條 · 共 %lld 條 · 合計 ▲ %@ ▼ %@"
+          }
+        }
+      }
+    },
+    "已选 %lld 条 · 共 %lld 条（全部 %lld 条） · 合计 ▲ %@ ▼ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld selected · %2$lld shown of %3$lld · Total ▲ %4$@ ▼ %5$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已選 %lld 條 · 共 %lld 條（全部 %lld 條） · 合計 ▲ %@ ▼ %@"
           }
         }
       }

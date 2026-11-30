@@ -141,14 +141,14 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 | L13 规则命中 | `RuleHitSummary`：标明“自规则载入起累计” | `activity.card.ruleHits` |
 | L14 事件 | `EventsLine`、`AllEventsView` | `activity.events` |
 | L14 固定顺序 | macOS 活动页卡片不重排；iOS 保留“编辑活动” | `MacActivityDashboardPage.swift` |
-| L16–L21 请求列表 | macOS 三栏：来源（有进程信息时“按应用 / 按站点”分段，另有“局域网设备”分组）、列表、检查器；iOS 列表与详情，来源仍按站点。状态筛选（全部 / 活跃 / 已结束 / 失败）、筛选框、时间线条、页脚合计 | `MacRequestsPage.swift`、`ConnectionsView.swift` |
+| L16–L21 请求列表 | macOS 三栏：来源（有进程信息时“按应用 / 按站点”分段，另有“局域网设备”分组）、列表、检查器；iOS 列表与详情，来源仍按站点。macOS 的状态筛选（全部 / 活跃 / 已结束 / 失败）和搜索（`.searchable`，筛选标记是搜索标记）在窗口工具栏里，表格多选（⌘A）、右键菜单与工具栏“更多”一致，行高 28 pt；页脚只写选中数和合计（L20：已选 S 条 · 共 M 条 · 合计 ▲ … ▼ …，过滤隐藏行时写“共 M 条（全部 N 条）”）；时间线条 | `MacRequestsPage.swift`、`ConnectionsView.swift` |
 | L22–L25 检查器 | `InspectorIdentity`（应用与 PID，或局域网设备）、`RouteDecisionSection`（命中前评估的规则以 ✕ 行列出，超出部分写“… 另有 N 条”；命中规则与位置；策略组链与选择原因）、`InspectorThroughput`、`InspectorAddresses`、复制为规则、断开 | `RequestInspector.swift` |
 
 macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；侧栏里没有设置。macOS 的概览页只留策略组、网络、DNS、出口地址和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
 
 ### 无障碍标识
 
-特定标识：`activity.context`、`activity.card.throughput|latency|connections|traffic|ruleHits`、`activity.latency.hop.gateway|dns|node|target`、`activity.events`、`requests.sourceColumn`、`requests.filterField`、`requests.scope`、`requests.table`（macOS）/ `requests.list`（iOS）、`requests.row.stripe`、`requests.row.timeline`、`requests.footer`、`requests.inspector`（macOS）/ `requests.detail`（iOS）、`inspector.routeDecision`、`inspector.copyAsRule`、`inspector.disconnect`。通用前缀：分组 `section-`、行 `row-`、图标和状态点 `icon-`、徽标和标签 `badge-`；同一元素同时有特定和通用标识时，外层用特定标识，内层用通用标识。
+特定标识：`activity.context`、`activity.card.throughput|latency|connections|traffic|ruleHits`、`activity.latency.hop.gateway|dns|node|target`、`activity.events`、`requests.sourceColumn`、`requests.scope`、`requests.table`（macOS）/ `requests.list`（iOS）、`requests.row.stripe`、`requests.row.timeline`、`requests.footer`、`requests.inspector`（macOS）/ `requests.detail`（iOS）、`inspector.routeDecision`、`inspector.copyAsRule`、`inspector.disconnect`。通用前缀：分组 `section-`、行 `row-`、图标和状态点 `icon-`、徽标和标签 `badge-`；同一元素同时有特定和通用标识时，外层用特定标识，内层用通用标识。
 
 ### 第二阶段已实现，仍有的限制
 
@@ -215,6 +215,8 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 | 打开仪表盘 | `⌥⌘D` | 无 |
 | 请求：暂停或继续刷新 | `⇧⌘P` | `Ctrl+Shift+P` |
 | 请求：显示或隐藏详情 | `⌥⌘I` | `Ctrl+Shift+I` |
+| 请求：显示或隐藏来源（macOS） | `⌥⌘L` | 无 |
+| 请求：恢复默认列（macOS） | `⌥⌘R` | 无 |
 
 ### 命令面板（K10–K16）
 

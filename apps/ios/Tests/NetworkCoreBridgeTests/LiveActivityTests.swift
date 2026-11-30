@@ -382,6 +382,10 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertEqual(RuleSuggestion.line(for: list.active[0]), "DOMAIN,video.example.com,PROXY")
         XCTAssertEqual(RuleSuggestion.line(for: list.active[1]), "DOMAIN,img.example.cn,DIRECT")
         XCTAssertEqual(RuleSuggestion.line(for: list.closed[0]), "DOMAIN,ads.example.net,REJECT")
+        XCTAssertEqual(
+            RuleSuggestion.lines(for: [list.active[0], list.active[1], list.active[0]]),
+            "DOMAIN,video.example.com,PROXY\nDOMAIN,img.example.cn,DIRECT"
+        )
         let bare = """
         {"id":9,"network":"tcp","host":null,"destination":"203.0.113.7:443","rule":"FINAL","chain":[],"outbound":"DIRECT",
          "started_at_ms":1000,"ended_at_ms":null,"upload":0,"download":0,"error":null}

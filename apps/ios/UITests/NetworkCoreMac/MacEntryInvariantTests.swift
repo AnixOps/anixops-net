@@ -57,6 +57,12 @@ final class MacEntryInvariantTests: XCTestCase {
             XCTAssertLessThanOrEqual(cell.frame.maxX, table.frame.maxX + 1, "\(identifier) is past the table's right edge")
             XCTAssertGreaterThanOrEqual(cell.frame.minX, table.frame.minX, "\(identifier) is before the table's left edge")
         }
+        // Rows are 28 pt high (macos-structure X11).
+        let rows = table.tableRows.allElementsBoundByIndex.prefix(3)
+        XCTAssertFalse(rows.isEmpty, "no rows in the requests table")
+        for row in rows {
+            XCTAssertEqual(row.frame.height, 28, accuracy: 0.5, "a requests row is not 28 pt high")
+        }
         let sideways = table.scrollBars.allElementsBoundByIndex.filter { $0.frame.width > $0.frame.height }
         XCTAssertEqual(sideways.count, 0, "the requests table scrolls sideways")
         app.terminate()
