@@ -154,7 +154,7 @@ jobs:
 
       # Pull requests run only the platforms their paths touch. Manual runs, every push to main that changes
       # anything besides documentation, and any change to the workspace, lockfile, workflows, scripts, Rust tool
-      # configuration or a path classify-changes.sh does not name run everything. A push to main that only changes
+      # configuration or a path classify-changes.sh does not name run everything (a script under .github/scripts/ selects only its own platform's jobs when classify-changes.sh lists it by file, e.g. linux-native-a11y.py runs only the Linux native job; unlisted and shared scripts run everything). A push to main that only changes
       # documentation (root *.md other than TERMS.md and PRIVACY.md, docs/) runs nothing: no build reads those files. Its CI summary then has skipped jobs, which release.yml does not
       # accept, so such a commit is released only after a manual (full) run.
       #
