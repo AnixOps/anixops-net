@@ -472,7 +472,6 @@ private struct MacSubscriptionPage: View {
                 .labelStyle(.iconOnly)
         }
         .menuIndicator(.hidden)
-        .macToolbarMenu()
         .help(Text("订阅组操作"))
     }
 
@@ -1022,7 +1021,6 @@ private struct MacPolicyGroupsPage: View {
                         .labelStyle(.iconOnly)
                 }
                 .menuIndicator(.hidden)
-                .macToolbarMenu()
                 MacInspectorToggle(shown: $showsInspector, fits: inspectorFits)
             }
         }
@@ -1255,7 +1253,6 @@ private struct MacMyRulesPage: View {
                         .labelStyle(.iconOnly)
                 }
                 .menuIndicator(.hidden)
-                .macToolbarMenu()
             }
         }
         .focusedSceneValue(\.macPageCommands, MacPageCommands(editRules: { editing = true }, resetColumns: { columns = nil }))
@@ -1409,7 +1406,6 @@ private struct MacRuleSetsPage: View {
                             .labelStyle(.iconOnly)
                     }
                     .menuIndicator(.hidden)
-                    .macToolbarMenu()
                     MacInspectorToggle(shown: $showsInspector, fits: inspectorFits)
                 }
             }

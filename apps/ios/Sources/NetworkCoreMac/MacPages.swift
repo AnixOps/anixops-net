@@ -77,7 +77,6 @@ struct MacHomePage: View {
                 } label: {
                     Label("更多", systemImage: "ellipsis.circle")
                 }
-                .macToolbarMenu()
             }
         }
         .focusedSceneValue(
@@ -690,7 +689,6 @@ struct MacDiagnosticsMenu: View {
         } label: {
             Label("诊断", systemImage: "stethoscope")
         }
-        .macToolbarMenu()
         .help("诊断")
     }
 

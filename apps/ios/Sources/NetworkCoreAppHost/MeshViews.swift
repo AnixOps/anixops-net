@@ -511,7 +511,6 @@ struct MeshPage: View {
         } label: {
             Label("更多", systemImage: "ellipsis.circle")
         }
-        .macToolbarMenu()
         .accessibilityIdentifier("mesh-more")
     }
 
@@ -787,7 +786,6 @@ struct MeshPage: View {
             Label("分组、筛选与排序", systemImage: "line.3.horizontal.decrease.circle")
         }
         .labelStyle(.iconOnly)
-        .macToolbarMenu()
     }
 
     // MARK: Subnets
@@ -1901,19 +1899,5 @@ struct MeshCustomPathRow: View {
             }
         }
         return parts
-    }
-}
-
-extension View {
-    /// A menu in a window toolbar. On the Mac the toolbar's default menu item reports no action to the accessibility
-    /// audit ("Action is missing"); the borderless menu style is a pop-up button with a press action. The look in the
-    /// toolbar is unchanged, and iOS is untouched.
-    @ViewBuilder
-    func macToolbarMenu() -> some View {
-        #if os(macOS)
-        menuStyle(.borderlessButton)
-        #else
-        self
-        #endif
     }
 }

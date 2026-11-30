@@ -152,7 +152,6 @@ struct MacRequestsPage: View {
                 } label: {
                     Label("更多", systemImage: "ellipsis.circle")
                 }
-                .macToolbarMenu()
                 .labelStyle(.iconOnly)
                 .help("更多")
                 .accessibilityIdentifier("requests.moreMenu")
@@ -753,7 +752,6 @@ private struct MacRequestSelection: View {
                     } label: {
                         Label("更多", systemImage: "ellipsis.circle")
                     }
-                    .macToolbarMenu()
                     .labelStyle(.iconOnly)
                     .menuStyle(.borderlessButton)
                     .fixedSize()
@@ -833,7 +831,6 @@ private struct MacRequestInspector: View {
                     } label: {
                         Label("更多", systemImage: "ellipsis.circle")
                     }
-                    .macToolbarMenu()
                     .labelStyle(.iconOnly)
                     .menuStyle(.borderlessButton)
                     .fixedSize()
