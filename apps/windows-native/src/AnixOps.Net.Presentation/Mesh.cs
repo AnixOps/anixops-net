@@ -696,10 +696,6 @@ public sealed record MeshShown(
         {
             tags.Add(new MeshTag(role, MeshTone.Accent));
         }
-        if (row.Self)
-        {
-            tags.Add(new MeshTag(strings["mesh.self"], MeshTone.Neutral));
-        }
         foreach (var mark in row.Marks)
         {
             if (MeshText.Mark(strings, mark) is { } text)

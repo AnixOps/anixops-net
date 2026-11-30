@@ -909,7 +909,8 @@ fn row(section: &Section, name: &str) -> (gtk::ListBoxRow, Option<gtk::Image>) {
     line.append(&icon);
     // The name's glyphs are centred in the row, as the icon is.
     let centred = crate::optical::OpticalBox::new(&label, &label);
-    centred.set_hexpand(true);
+    // The mesh row's dot follows the name; every other row's name fills the row.
+    centred.set_hexpand(section.id != sections::MESH);
     line.append(&centred);
     // The dot says that there is something to read on the page; the row's description says it in words, so that
     // it is not left to the colour.

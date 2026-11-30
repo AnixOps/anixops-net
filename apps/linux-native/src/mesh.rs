@@ -1078,12 +1078,6 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
             tone: Tone::Accent,
         });
     }
-    if row.own {
-        tags.push(Tag {
-            text: words.get("mesh.self"),
-            tone: Tone::Neutral,
-        });
-    }
     for mark in &row.marks {
         if let Some(text) = self::mark(words, mark) {
             tags.push(Tag {
@@ -2302,7 +2296,16 @@ fn hops(words: &Words, status: &Value, element: Option<&Value>) -> Vec<DetailFac
             });
             before = Some(code);
         }
-        found.push(DetailFact::new("hop", name, note));
+        // The hop is what the path goes through: the line's name is 经过, and the value the member with its region.
+        let value = match note {
+            Some(note) => format!("{name} · {note}"),
+            None => name,
+        };
+        found.push(DetailFact::new(
+            "hop",
+            words.get("mesh.detail.via"),
+            Some(value),
+        ));
     }
     found
 }
@@ -2935,21 +2938,15 @@ mod tests {
         assert!(group.summary.is_none());
         assert_eq!(group.detail.as_deref(), Some("1 paths fallen back"));
 
-        // This device: the role, then its own mark; no latency, no colour.
+        // This device: the role only (the connection column says it is this device); no latency, no colour.
         let own = &group.rows[0];
         assert_eq!(own.name, "par-laptop");
         assert_eq!(
             own.tags,
-            vec![
-                Tag {
-                    text: "Endpoint".into(),
-                    tone: Tone::Accent
-                },
-                Tag {
-                    text: "This device".into(),
-                    tone: Tone::Neutral
-                },
-            ]
+            vec![Tag {
+                text: "Endpoint".into(),
+                tone: Tone::Accent
+            }]
         );
         assert_eq!(own.latency, UNKNOWN);
         assert_eq!(own.latency_tone, Tone::Neutral);
@@ -3516,6 +3513,7 @@ mod tests {
             "mesh.detail.path_state",
             "mesh.detail.role",
             "mesh.detail.state",
+            "mesh.detail.via",
             "mesh.detail.subnet",
             "mesh.detail.subnets",
             "mesh.detail.vms",
@@ -4013,7 +4011,10 @@ mod tests {
             .collect();
         assert_eq!(
             listed,
-            vec![("fra-border", Some("Europe")), ("ams-gw", Some("Europe"))]
+            vec![
+                ("Via", Some("fra-border · Europe")),
+                ("Via", Some("ams-gw · Europe"))
+            ]
         );
         let subnets = detail
             .sections
@@ -4031,8 +4032,8 @@ mod tests {
         let members = Members::read(&json!({
             "groupBy": "none",
             "groups": [{ "key": null, "count": 1, "open": true, "rows": [{
-                "id": "m-self", "name": "par-phone", "self": true, "role": "client", "state": "online",
-                "address": "10.144.144.5/24", "domain": "par-phone.eu.mesh.internal",
+                "id": "m-self", "name": "par-pc", "self": true, "role": "server", "state": "online",
+                "address": "10.144.144.5/24", "domain": "par-pc.eu.mesh.internal",
                 "connection": "self", "hops": 0,
             }] }],
         }));
@@ -4105,19 +4106,23 @@ mod tests {
         let element = snapshot["members"][1].clone();
         let found = hops(&Words(Language::English), &snapshot, Some(&element));
         assert_eq!(found.len(), 2);
-        assert_eq!(found[0].value.as_deref(), Some("Europe"));
-        assert_eq!(found[1].label, "lon-host");
+        assert_eq!(found[0].label, "Via");
+        assert_eq!(found[0].value.as_deref(), Some("fra-border · Europe"));
+        assert_eq!(found[1].label, "Via");
         assert_eq!(
             found[1].value.as_deref(),
-            Some("Asia Pacific · Cross-region link")
+            Some("lon-host · Asia Pacific · Cross-region link")
         );
         let chinese = hops(&Words(Language::Chinese), &snapshot, Some(&element));
-        assert_eq!(chinese[1].value.as_deref(), Some("亚太 · 跨区链路"));
+        assert_eq!(chinese[1].label, "经过");
+        assert_eq!(
+            chinese[1].value.as_deref(),
+            Some("lon-host · 亚太 · 跨区链路")
+        );
         // What the snapshot does not know is not made up: a member it has no record of is shown by its id.
         let unknown = json!({ "path": ["m-404"] });
         let lone = hops(&Words(Language::English), &snapshot, Some(&unknown));
-        assert_eq!(lone[0].label, "m-404");
-        assert_eq!(lone[0].value, None);
+        assert_eq!(lone[0].value.as_deref(), Some("m-404"));
     }
 
     #[test]
