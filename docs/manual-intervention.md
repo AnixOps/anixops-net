@@ -4,6 +4,19 @@
 [AnixOps/networkcore_anixops](https://github.com/AnixOps/networkcore_anixops) 迁出前的历史人工验收记录仍在内核仓库的
 `docs/manual-intervention.md`。
 
+## 合并队列（macOS 任务只在队列里跑）
+
+PR 只跑快速检查，macOS / iOS 任务在 GitHub 合并队列里跑，通过后才进入 main（ci.yml、AGENT.md「合并队列」）。需要仓库管理员一次性设置：
+
+- 仓库 Settings > General > Pull Requests：勾选 "Allow auto-merge"。
+- 创建标签 `ci:apple`（给 PR 加上后，macOS / iOS 任务在 PR 上提前运行）。
+- `main` 的 ruleset：
+  - 添加 "Require status checks to pass"，检查项 `CI summary`（来源 GitHub Actions）。
+  - 添加 "Require merge queue"：Merge method = Squash；Build concurrency = 3；Min group size = 1；Max group size = 5；Wait time to meet minimum group size = 5 minutes；Status check timeout = 120 minutes；勾选 "Only merge non-failing pull requests"。
+- 在启用队列规则之前，PR 仍照旧运行 macOS 任务（检测不到队列规则时不跳过），所以可先合并本改动再设置。
+- `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
+- main 的 push 运行照常分类，只跳过已在队列验证过的 macOS / iOS 任务；Apple 缓存改由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 和队列的 merge_group 运行，不接受 schedule。
+
 ## 仓库迁移后的设置（2026-10-26）
 
 客户端于 2026-10-26 从内核仓库迁入本仓库。迁移后需要维护者在本仓库完成：
@@ -14,6 +27,19 @@
 - [ ] 手动运行一次 `iOS internal TestFlight`，确认能上传。迁移后 build number = 本仓库 workflow run number + 1000，
   保证比内核仓库上传过的 build 大。
 - [x] Windows MSI / 便携 ZIP 与 Linux GUI tarball / .deb 的发布 workflow 已迁入本仓库 `release.yml`（`v*` tag 发布，手动触发只打包和证明）。推送发布 tag 需要维护者明确同意。
+
+## 不向中国大陆提供客户端（2026-11-27）
+
+维护者 2026-11-27 决定：AnixOps Net 客户端不在中国大陆发行，项目不以规避任何国家或地区的网络管理规定为目的。
+用户协议 2.2.0 第 1 节「提供地区」写明了这一点，GitHub Pages 下载页也有说明。组网只走内网，不受这条规则影响。
+
+- [x] App Store Connect 的销售范围不含中国大陆和法国（2026-11-23 设置，见下文法国区一节）。
+- [x] 面板的 ANX 版下载（`/s/<token>/client`）和 TestFlight 邀请由 AnixOps-ansible `control-host` 的 nginx 按 APNIC
+  登记的中国大陆地址段返回 451；官网 anixops.com 的 Net 下载入口由 Cloudflare Worker 按访问者国家拦截。
+- [ ] Google Play：在 Play Console「测试 → 封闭测试 → 国家/地区」以及以后的正式版里，确认没有选中中国大陆。
+  Google Play 不在中国大陆提供服务，控制台通常不列出该地区；以控制台实际显示为准。改 Play 配置需要维护者同意。
+- [ ] GitHub Releases 和 GitHub Pages 下载页（anixops.github.io/anixops-net）不能按国家拒绝请求，目前只靠页面和用户协议说明。
+  如果要在这两处也拦截，需要把下载页迁到经 Cloudflare 代理的自有域名，并由维护者决定是否这样做。
 
 ## iOS TestFlight/App Store Connect Upload Workflow
 

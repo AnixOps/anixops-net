@@ -1027,6 +1027,22 @@
         }
       }
     },
+    "不适用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not applicable"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不適用"
+          }
+        }
+      }
+    },
     "不收集流量和浏览记录": {
       "localizations": {
         "en": {
@@ -2047,6 +2063,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "安裝描述檔"
+          }
+        }
+      }
+    },
+    "通用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一般"
           }
         }
       }
@@ -22441,6 +22473,22 @@
         }
       }
     },
+    "%@ · %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld"
+          }
+        }
+      }
+    },
     "%@ · %lld/%lld 台在线": {
       "localizations": {
         "en": {
@@ -26017,6 +26065,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "依時間排序"
+          }
+        }
+      }
+    },
+    "延迟 (ms)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latency (ms)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "延遲 (ms)"
+          }
+        }
+      }
+    },
+    "网段": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subnet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網段"
+          }
+        }
+      }
+    },
+    "通告者": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advertiser"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通告者"
           }
         }
       }

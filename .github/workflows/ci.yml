@@ -5,14 +5,22 @@ on:
     branches:
       - main
   pull_request:
+    # `ci:apple` must be on the pull request before a commit is pushed: a re-run reuses the original event
+    # payload, so a label added later is not seen until the next push.
+  # The merge queue runs the full set (every macOS job) on the exact commit that will reach main.
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
+  # Daily full run on main: refreshes the caches the Apple jobs (skipped on pushes the merge queue verified) save.
+  schedule:
+    - cron: "17 2 * * *"
 
 permissions:
   contents: read
 
-# Superseded pull request runs are cancelled. Runs on main and manual dispatch
-# always finish so every merged commit has a complete result; each main commit
-# has its own group, so a merge does not wait for the previous merge's run.
+# Superseded pull request runs are cancelled. Runs on main, in the merge queue and manual dispatch
+# always finish so every merged commit has a complete result; each commit
+# has its own group (merge queue runs are grouped per SHA), so a merge does not wait for the previous merge's run.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -24,7 +32,13 @@ jobs:
     name: Detect changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # actions: read for the push-to-main lookup of the merge queue run; GITHUB_TOKEN can read the public rules.
+    permissions:
+      contents: read
+      actions: read
     outputs:
+      apple_deferred: ${{ steps.changes.outputs.apple_deferred }}
+      verified_by_merge_queue: ${{ steps.changes.outputs.verified_by_merge_queue }}
       rust: ${{ steps.changes.outputs.rust }}
       windows: ${{ steps.changes.outputs.windows }}
       apple: ${{ steps.changes.outputs.apple }}
@@ -138,19 +152,34 @@ jobs:
       # configuration or a path classify-changes.sh does not name run everything. A push to main that only changes
       # documentation (root *.md other than TERMS.md and PRIVACY.md, docs/) runs nothing: no build reads those files. Its CI summary then has skipped jobs, which release.yml does not
       # accept, so such a commit is released only after a manual (full) run.
+      #
+      # Merge queue: the queue run classifies base..head of the queued commit like a pull request, but nothing is
+      # deferred, so every macOS job runs there before the commit reaches main. A pull request defers the macOS
+      # jobs (apple=false, apple_deferred=true) only when the main ruleset has a merge_queue rule; if the rules
+      # cannot be read or have no such rule, macOS runs on the pull request as before (fail closed). The label
+      # `ci:apple` runs them on the pull request anyway. A push to main whose exact commit already passed CI in
+      # the merge queue skips only the macOS jobs; if that lookup fails the push is classified as before. A scheduled run
+      # (daily, main) runs everything like a manual run.
       - name: Classify changed paths
         id: changes
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.event.after }}
         run: |
           set -euo pipefail
           rust=false; windows=false; apple=false; android_native=false
           windows_native=false; linux_native=false
+          apple_deferred=false; verified_by_merge_queue=""
           all() { rust=true; windows=true; apple=true; android_native=true; windows_native=true; linux_native=true; }
           # Documentation no build, test or packaging step reads. TERMS.md and PRIVACY.md are not here: the apps
           # bundle them.
@@ -167,6 +196,21 @@ jobs:
               esac
             done
           }
+          # The run id of a successful merge queue CI run for this exact commit, whose CI summary succeeded.
+          # Prints nothing on any API error.
+          merge_queue_run() {
+            local runs id
+            runs="$(gh api --method GET "repos/${REPO}/actions/workflows/ci.yml/runs" \
+              -f head_sha="${SHA}" -f event=merge_group -f status=completed -f per_page=20 \
+              --jq '[.workflow_runs[] | select(.conclusion == "success" and .head_sha == "'"${SHA}"'")] | sort_by(.created_at) | reverse | .[].id')" || return 0
+            for id in ${runs}; do
+              if gh api --method GET "repos/${REPO}/actions/runs/${id}/jobs" -f filter=latest -f per_page=100 \
+                --jq '[.jobs[] | select(.name == "CI summary" and .conclusion == "success")] | length > 0' 2> /dev/null | grep -qx true; then
+                echo "${id}"
+                return 0
+              fi
+            done
+          }
           if [[ "${EVENT_NAME}" == push ]]; then
             # A new branch, or a force push whose old commit is gone, cannot be diffed: run everything.
             if [[ "${PUSH_BEFORE}" =~ ^0+$ ]] || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
@@ -179,12 +223,36 @@ jobs:
             else
               all
             fi
+            # The macOS jobs of a commit that already passed in the merge queue are not repeated (the other jobs
+            # still run: they refresh caches and baselines and are not runner-constrained). Any API error keeps them.
+            if [[ "${apple}" == true ]] && queue_run="$(merge_queue_run)" && [[ -n "${queue_run}" ]]; then
+              apple=false
+              verified_by_merge_queue="${queue_run}"
+              echo "Commit ${SHA} already passed the macOS jobs in merge queue run ${queue_run}; they are not repeated."
+              {
+                echo "### Verified by the merge queue"
+                echo
+                echo "Run ${queue_run}: ${GITHUB_SERVER_URL}/${REPO}/actions/runs/${queue_run}"
+              } >> "${GITHUB_STEP_SUMMARY}"
+            fi
+          elif [[ "${EVENT_NAME}" == merge_group ]]; then
+            # Fails closed: a path the script does not name runs every job. Nothing is deferred here.
+            classified="$(git diff --name-only "${MG_BASE_SHA}" "${MG_HEAD_SHA}" | bash .github/scripts/classify-changes.sh)"
+            eval "${classified}"
           elif [[ "${EVENT_NAME}" != pull_request ]]; then
             all
           else
             # Fails closed: a path the script does not name runs every job.
             classified="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" | bash .github/scripts/classify-changes.sh)"
             eval "${classified}"
+            if [[ "${apple}" == true ]] && ! jq -e 'index("ci:apple") != null' <<< "${PR_LABELS}" > /dev/null; then
+              # Fail closed: an API error or a missing rule leaves the macOS jobs on the pull request.
+              if gh api "repos/${REPO}/rules/branches/main" --jq '[.[] | select(.type == "merge_queue")] | length > 0' 2> /dev/null | grep -qx true; then
+                apple=false
+                apple_deferred=true
+                echo "The merge queue is active on main: the macOS jobs are deferred to the queue (label ci:apple runs them here)."
+              fi
+            fi
           fi
           {
             echo "rust=${rust}"
@@ -193,6 +261,8 @@ jobs:
             echo "android_native=${android_native}"
             echo "windows_native=${windows_native}"
             echo "linux_native=${linux_native}"
+            echo "apple_deferred=${apple_deferred}"
+            echo "verified_by_merge_queue=${verified_by_merge_queue}"
           } | tee -a "$GITHUB_OUTPUT"
 
   # The interface rule registry. A separate job that no other job needs, so a registry problem does not skip the
@@ -241,7 +311,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.android_native == 'true' || needs.changes.outputs.apple == 'true' }}
+    # Not a macOS job: it still runs on a pull request whose Apple jobs are deferred to the merge queue.
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.android_native == 'true' || needs.changes.outputs.apple == 'true' || needs.changes.outputs.apple_deferred == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -285,7 +356,7 @@ jobs:
       - name: Restore Rust build cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Format
         shell: bash
@@ -377,7 +448,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows-gnu
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Restore windres compatibility shim
         id: windres-shim-cache
@@ -476,7 +547,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ios-runtime
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Build the embedded runtime XCFramework
         shell: bash
@@ -773,17 +844,41 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-      # A pull request's pictures are compared with main's, shot by shot; a change the description does not
-      # acknowledge on a "界面变化：" line fails the job (docs/ui-ux.md). The demo data has a fixed clock, so two
-      # runs of the same code give the same pixels.
-      - name: Compare the macOS screenshots with main
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+      - name: Find the pull requests of this run
+        id: prs
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MG_HEAD_REF: ${{ github.event.merge_group.head_ref }}
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" == pull_request ]]; then
+            echo "prs=${PR_NUMBER}" >> "${GITHUB_OUTPUT}"
+            echo "base=${PR_BASE_SHA}" >> "${GITHUB_OUTPUT}"
+          else
+            # The queued commit carries every pull request of its group; their descriptions are all read.
+            echo "prs=$(bash .github/scripts/merge-group-prs.sh "${MG_HEAD_REF}" "${MG_BASE_SHA}" "${MG_HEAD_SHA}")" >> "${GITHUB_OUTPUT}"
+            echo "base=${MG_BASE_SHA}" >> "${GITHUB_OUTPUT}"
+          fi
+
+      # A pull request's pictures are compared with main's, shot by shot; a change the description does not
+      # acknowledge on a "界面变化：" line fails the job (docs/ui-ux.md). The demo data has a fixed clock, so two
+      # runs of the same code give the same pixels.
+      - name: Compare the macOS screenshots with main
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ steps.prs.outputs.prs }}
+          BASE_SHA: ${{ steps.prs.outputs.base }}
         run: .github/scripts/screenshot-compare.sh "${RUNNER_TEMP}/mac-screenshots" "${RUNNER_TEMP}/mac-screenshot-compare" mac macOS
 
       # Main's pictures are the baseline later pull requests compare with, so they are kept longer.
@@ -795,10 +890,10 @@ jobs:
           path: ${{ runner.temp }}/mac-screenshots
           include-hidden-files: true
           if-no-files-found: ignore
-          retention-days: ${{ github.event_name == 'push' && 30 || 3 }}
+          retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') && 30 || 3 }}
 
       - name: Upload the macOS screenshot comparison
-        if: ${{ always() && github.event_name == 'pull_request' }}
+        if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac-screenshot-report-${{ github.sha }}
@@ -840,14 +935,38 @@ jobs:
         shell: bash
         run: .github/scripts/ios-screenshots.sh apps/ios/build/Build/Products/Debug-iphonesimulator/NetworkCoreApp.app "${RUNNER_TEMP}/ios-screenshots"
 
-      - name: Compare the iOS screenshots with main
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+      - name: Find the pull requests of this run
+        id: prs
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MG_HEAD_REF: ${{ github.event.merge_group.head_ref }}
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" == pull_request ]]; then
+            echo "prs=${PR_NUMBER}" >> "${GITHUB_OUTPUT}"
+            echo "base=${PR_BASE_SHA}" >> "${GITHUB_OUTPUT}"
+          else
+            # The queued commit carries every pull request of its group; their descriptions are all read.
+            echo "prs=$(bash .github/scripts/merge-group-prs.sh "${MG_HEAD_REF}" "${MG_BASE_SHA}" "${MG_HEAD_SHA}")" >> "${GITHUB_OUTPUT}"
+            echo "base=${MG_BASE_SHA}" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Compare the iOS screenshots with main
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ steps.prs.outputs.prs }}
+          BASE_SHA: ${{ steps.prs.outputs.base }}
         run: .github/scripts/screenshot-compare.sh "${RUNNER_TEMP}/ios-screenshots" "${RUNNER_TEMP}/ios-screenshot-compare" ios iOS
 
       - name: Upload the iOS screenshots
@@ -858,10 +977,10 @@ jobs:
           path: ${{ runner.temp }}/ios-screenshots
           include-hidden-files: true
           if-no-files-found: ignore
-          retention-days: ${{ github.event_name == 'push' && 30 || 3 }}
+          retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') && 30 || 3 }}
 
       - name: Upload the iOS screenshot comparison
-        if: ${{ always() && github.event_name == 'pull_request' }}
+        if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-screenshot-report-${{ github.sha }}
@@ -944,7 +1063,7 @@ jobs:
           # The Google Play bundle is built too (left unsigned here: the upload key lives in the google-play
           # environment, used only by play-bundle.yml).
           bundle: "true"
-          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-cache: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Screenshots match the committed baselines
         id: screenshots
@@ -1072,7 +1191,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: windows-gnu-service-release
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Restore windres compatibility shim
         id: windres-shim-cache
@@ -1288,7 +1407,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: linux-native
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Lint, test and build the window
         shell: bash
@@ -1426,7 +1545,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: android-native-x86_64
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --version 3.5.4 --locked
@@ -1444,7 +1563,7 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           gradle-version: "8.14.3"
-          cache-read-only: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+          cache-read-only: ${{ !((github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main') }}
 
       - name: Build the app and its smoke test
         run: gradle -p apps/android-native --no-daemon -Panixops.abis=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
@@ -1500,10 +1619,36 @@ jobs:
         shell: bash
         env:
           RESULTS: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+          APPLE_DEFERRED: ${{ needs.changes.outputs.apple_deferred }}
+          VERIFIED_BY: ${{ needs.changes.outputs.verified_by_merge_queue }}
         run: |
           set -euo pipefail
           echo "${RESULTS}" | jq -r 'to_entries[] | "\(.key)=\(.value.result)"' | tee "${RUNNER_TEMP}/results.txt"
           if grep -Eq '=(failure|cancelled)$' "${RUNNER_TEMP}/results.txt"; then
             echo "::error::one or more CI jobs failed or were cancelled"
             exit 1
+          fi
+          # The classification must have run: without it every job would be skipped and look fine.
+          if ! grep -qx 'changes=success' "${RUNNER_TEMP}/results.txt"; then
+            echo "::error::path classification did not succeed"
+            exit 1
+          fi
+          # A pull request whose macOS jobs wait for the merge queue: reported, not a failure. The queue run
+          # classifies without deferral, so every job it selects is required there and must pass.
+          if [[ "${APPLE_DEFERRED}" == true ]]; then
+            for job in swift ios-xcode-build apple-mac apple-ios-screenshots apple-ios-tests; do
+              if grep -qx "${job}=skipped" "${RUNNER_TEMP}/results.txt"; then
+                echo "${job}: deferred to merge queue"
+                echo "- ${job}: deferred to merge queue" >> "${GITHUB_STEP_SUMMARY}"
+              fi
+            done
+          fi
+          if [[ -n "${VERIFIED_BY}" ]]; then
+            for job in swift ios-xcode-build apple-mac apple-ios-screenshots apple-ios-tests; do
+              if grep -qx "${job}=skipped" "${RUNNER_TEMP}/results.txt"; then
+                echo "${job}: verified in merge queue run ${VERIFIED_BY}"
+                echo "- ${job}: verified in merge queue run ${VERIFIED_BY}" >> "${GITHUB_STEP_SUMMARY}"
+              fi
+            done
           fi

@@ -129,7 +129,7 @@ struct MacRootView: View {
             // Debug mode has no 观察 group: its first page is the capture list, `.activity`.
             let grouped = tunnel.appMode != .debug
             Section {
-                ForEach(sections.filter { $0 != .settings && !(grouped && MacSection.observed.contains($0)) }) { section in
+                ForEach(sections.filter { !(grouped && MacSection.observed.contains($0)) }) { section in
                     if section == .mesh {
                         // Like a mailbox with its folders: the pages of 组网 fold under it.
                         DisclosureGroup(isExpanded: $meshExpanded) {
@@ -157,10 +157,6 @@ struct MacRootView: View {
                             .tag(SidebarItem.section(section))
                     }
                 }
-            }
-            Section {
-                MacSidebarLabel(section: .settings, mode: tunnel.appMode)
-                    .tag(SidebarItem.section(.settings))
             }
         }
         .listStyle(.sidebar)
@@ -211,8 +207,6 @@ struct MacRootView: View {
             MacRequestsPage(tunnel: tunnel, state: state)
         case .exit:
             MacExitPage(tunnel: tunnel, state: state)
-        case .settings:
-            MacSettingsPage(tunnel: tunnel, state: state)
         }
     }
 }
