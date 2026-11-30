@@ -8,7 +8,7 @@ AnixOps Net 是一个 App 两种模式（计划 A3/A4）：**代理**按订阅�
 | | 代理 | 调试 |
 |---|---|---|
 | iOS 标签 | 首页 · 代理 · 规则 · 扩展 · 设置 | 请求 · 改写 · 出口 · 设置 |
-| macOS 侧栏 | 概览 · 代理 · 规则 · 扩展 · 活动 · 设置 | 请求 · 改写 · 出口 · 设置 |
+| macOS 侧栏 | 概览 · 代理 · 规则 · 扩展 · 活动（设置是独立窗口，`⌘,`） | 请求 · 改写 · 出口（设置是独立窗口，`⌘,`） |
 | 打开时 | 概览 | 请求（调试模式没有概览） |
 | 订阅、节点与规则 | 自己的标签 / 侧栏项 | 出口 |
 | 导入节点 | 首页右上角 / 侧栏工具栏 | 出口 › 订阅与节点 |
@@ -82,7 +82,7 @@ HTTPS 解密按域名逐个开启，不默认解密全部流量。
 
 ## 截图
 
-CI 的 macOS 截图（`mac-screenshots-<sha>`）额外包含调试模式的 `debug-activity-light` / `debug-activity-dark`（请求表格和检查器）、`debug-exit-light`、`debug-settings-light`，以及首次启动的 `choose-home-light`。
+CI 的 macOS 截图（`mac-screenshots-<sha>`）额外包含调试模式的 `debug-activity-light` / `debug-activity-dark`（请求表格和检查器）、`debug-exit-light`、`debug-settings-light`（设置窗口的通用标签），以及首次启动的 `choose-home-light`。
 演示数据用 `-AnixOpsMode debug|proxy|choose` 选择模式；调试模式的演示请求由 `TunnelController.demoControl` 应答。
 
 ## 请求列表（计划 E5）
@@ -133,7 +133,7 @@ CI 的 macOS 截图（`mac-screenshots-<sha>`）额外包含调试模式的 `deb
 同一套行为，共用 `apps/windows-gui/ui` 的界面和 `crates/desktop-mitm`。
 
 - **模式**：存储键为 `anixops.app-mode`（`proxy` / `debug`）和 `anixops.debug-exit`（`direct` / `node`），保存在 WebView 的 localStorage（`ui/src/mode.ts`）。首次选择、老用户直接用代理模式、导入节点后自动切到“经过节点”，都与 Apple 端一致。
-- **侧栏**：调试网络下是“请求 · 改写”，下方是“出口 · 设置”，打开就在请求页，没有概览。“改写”就是扩展页（插件、Map Local / Remote、解密证书）；订阅、节点和分流规则（含 DNS）都在“出口”里。Android 窄屏下侧栏变成底栏。
+- **侧栏**：调试网络下是“请求 · 改写”，下方是“出口 · 设置”（macOS 的设置是独立窗口），打开就在请求页，没有概览。“改写”就是扩展页（插件、Map Local / Remote、解密证书）；订阅、节点和分流规则（含 DNS）都在“出口”里。Android 窄屏下侧栏变成底栏。
 - **直连出口**：后端命令 `set_direct_egress` 让引擎使用不含节点的 `{"outbound":{"type":"direct"}}` 配置。Linux、Android 和 Windows 都支持。
 - **请求页**（`pages/RequestsPage.tsx`）：左边是请求表格，右边常驻检查器（选中即看请求和响应，可重放、映射、导出）。窗口窄于 1100 px 时两者轮流显示，Android 上点一行打开详情。
 - **进行中的请求与流**：请求表按 `since_rev` 增量读取（`capture-filter.ts` 的 `mergeRequests` / `nextRev`），请求头读到就出现，响应到来时原位更新；行以 `连接 id:序号`（`requestKey`）标识。类型列附 `SSE n` / `WS n` 和“改写未生效”。检查器在进行中时每两秒重读；选中的请求暂时不在列表中（换了筛选条件正在重读、超出列表上限或被内核淘汰）时，检查器保留选中时的内容并注明“已不在列表中”，打开的重放和映射编辑器不会被关掉，只有选另一条请求、清空抓包或载入会话才换掉它；流结束后，检查器最后一次读到的事件 / 消息（如 SSE 的 `[DONE]`、WebSocket 的 Close）和总数也会并入列表；有事件或 WebSocket 消息时多一个“事件” / “WebSocket”标签（`capture_exchange` + `since_message`，进行中每秒追加，只读）；HTTP/2 连接多一个“HTTP/2 帧”标签（`capture_h2_frames`，可按链路、只看 RST_STREAM / GOAWAY / 错误筛选）。概览里写明改写未生效的原因。

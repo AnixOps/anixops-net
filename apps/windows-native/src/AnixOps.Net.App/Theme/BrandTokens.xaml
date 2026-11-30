@@ -75,10 +75,10 @@
             <SolidColorBrush x:Key="BrandBorderBrush" Color="#7A545458" />
             <Color x:Key="BrandBorderStrongColor">#CC545458</Color>
             <SolidColorBrush x:Key="BrandBorderStrongBrush" Color="#CC545458" />
-            <Color x:Key="BrandSoftColor">#2E818CF8</Color>
-            <SolidColorBrush x:Key="BrandSoftBrush" Color="#2E818CF8" />
-            <Color x:Key="BrandPrimaryColor">#FF8994F8</Color>
-            <SolidColorBrush x:Key="BrandPrimaryBrush" Color="#FF8994F8" />
+            <Color x:Key="BrandSoftColor">#38818CF8</Color>
+            <SolidColorBrush x:Key="BrandSoftBrush" Color="#38818CF8" />
+            <Color x:Key="BrandPrimaryColor">#FF98A2FA</Color>
+            <SolidColorBrush x:Key="BrandPrimaryBrush" Color="#FF98A2FA" />
             <Color x:Key="BrandPrimaryFillColor">#FF5B63E6</Color>
             <SolidColorBrush x:Key="BrandPrimaryFillBrush" Color="#FF5B63E6" />
             <Color x:Key="BrandOnPrimaryColor">#FFFFFFFF</Color>
@@ -93,14 +93,14 @@
             <SolidColorBrush x:Key="BrandSuccessBrush" Color="#FF30D158" />
             <Color x:Key="BrandSuccessSoftColor">#2930D158</Color>
             <SolidColorBrush x:Key="BrandSuccessSoftBrush" Color="#2930D158" />
-            <Color x:Key="BrandInfoColor">#FF8994F8</Color>
-            <SolidColorBrush x:Key="BrandInfoBrush" Color="#FF8994F8" />
+            <Color x:Key="BrandInfoColor">#FF98A2FA</Color>
+            <SolidColorBrush x:Key="BrandInfoBrush" Color="#FF98A2FA" />
             <Color x:Key="BrandWarningColor">#FFFF9F0A</Color>
             <SolidColorBrush x:Key="BrandWarningBrush" Color="#FFFF9F0A" />
             <Color x:Key="BrandWarningSoftColor">#29FF9F0A</Color>
             <SolidColorBrush x:Key="BrandWarningSoftBrush" Color="#29FF9F0A" />
-            <Color x:Key="BrandDangerColor">#FFFF6D62</Color>
-            <SolidColorBrush x:Key="BrandDangerBrush" Color="#FFFF6D62" />
+            <Color x:Key="BrandDangerColor">#FFFF776C</Color>
+            <SolidColorBrush x:Key="BrandDangerBrush" Color="#FFFF776C" />
             <Color x:Key="BrandDangerFillColor">#FFE0242F</Color>
             <SolidColorBrush x:Key="BrandDangerFillBrush" Color="#FFE0242F" />
             <Color x:Key="BrandDangerSoftColor">#29FF453A</Color>
@@ -141,8 +141,8 @@
     <SolidColorBrush x:Key="BrandMarkLineBrush" Color="#FFF5F5F7" />
     <Color x:Key="BrandMarkLineMutedColor">#FFA1A1A6</Color>
     <SolidColorBrush x:Key="BrandMarkLineMutedBrush" Color="#FFA1A1A6" />
-    <Color x:Key="BrandMarkOnSlateAccentColor">#FF8994F8</Color>
-    <SolidColorBrush x:Key="BrandMarkOnSlateAccentBrush" Color="#FF8994F8" />
+    <Color x:Key="BrandMarkOnSlateAccentColor">#FF98A2FA</Color>
+    <SolidColorBrush x:Key="BrandMarkOnSlateAccentBrush" Color="#FF98A2FA" />
     <Color x:Key="BrandMarkLineFaintColor">#FF8E8E93</Color>
     <SolidColorBrush x:Key="BrandMarkLineFaintBrush" Color="#FF8E8E93" />
     <Color x:Key="BrandMarkLineFillColor">#29787880</Color>

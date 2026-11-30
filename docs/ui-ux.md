@@ -22,11 +22,22 @@
 | E3 轻操作 | 常用但次要：刷新、复制、打开、“全部 ›” | 原生链接或图标按钮 | `.link`、`.plain`、`.borderless` |
 | E4 破坏性 | 删除数据、断开连接、移除系统组件 | 原生菜单项或对话框，删除前确认 | `Menu` 里的 `Button(role: .destructive)` 加确认 |
 
-即时生效的设置用 WinUI ToggleSwitch、GTK Switch 或 SwiftUI Toggle。互斥模式用原生分段控件或单选项。
+即时生效的设置用 WinUI ToggleSwitch、GTK Switch 或 SwiftUI Toggle。互斥模式用原生分段控件或单选项；macOS 的设置窗口例外，一选一用弹出按钮（`Picker` 的 `.menu` 样式，macos-structure X6）。
 
 macOS 上 SwiftUI 的 Toggle 默认是复选框，即时生效的开关一律用 .toggleStyle(.switch)；复选框只用于随按钮提交的表单选项或多选列表。
 
 macOS 上设置类页面（带开关、键值行的页面）用分组表单样式（`Form` + `.formStyle(.grouped)`），分割线、行高和分区间距统一；不要把开关行和键值行混在 `List` 里。
+
+macOS 的设置是独立窗口，不在主窗口侧栏里（AnixOps Design `guidelines/macos-structure.md` X6）：`Settings { MacSettingsView() }` 场景，`⌘,` 和应用菜单的“设置…”用系统默认行为打开，命令面板的“设置…”和其他入口一律用 `@Environment(\.openSettings)`，不再有“前往设置页”的状态。窗口顶部是图标加文字的标签栏，宽度固定 620 pt、高度跟内容走，每个标签一个 `.formStyle(.grouped)` 的 `Form`；多选一用弹出按钮（`Picker` 的 `.menu` 样式），不用分段控件；开关用原生 `Toggle` 的 `.switch` 样式，不加 tint。原来的二级页（通知、隐私、高级）现在是标签，不再推页面；需要二级编辑的（Wi‑Fi 规则）用 sheet。
+
+| 标签 | 内容 |
+|---|---|
+| 通用（`gearshape`） | 使用方式、启动（登录时打开）、软件更新、关于（版本、用户协议、隐私政策） |
+| 连接（`network`） | 自动重连；Wi‑Fi 规则（“编辑…”打开 sheet） |
+| 外观（`paintbrush`） | 外观：跟随系统、浅色、深色 |
+| 通知（`bell`） | 插件脚本、连接意外断开、订阅自动更新失败 |
+| 隐私（`hand.raised`） | 崩溃报告、向订阅服务商报告连接质量；调试模式另有“流量统计”（sheet） |
+| 高级（`slider.horizontal.3`） | 接管方式、网关模式、屏蔽 QUIC、命令行、外部工具访问、指标 |
 
 ## 桌面端的控件和字体
 
@@ -133,7 +144,7 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 | L16–L21 请求列表 | macOS 三栏：来源、列表、检查器；iOS 列表与详情。状态筛选（全部 / 活跃 / 已结束 / 失败）、筛选框、时间线条、页脚合计 | `MacRequestsPage.swift`、`ConnectionsView.swift` |
 | L22–L25 检查器 | `RouteDecisionSection`（命中规则与策略链）、`InspectorThroughput`、`InspectorAddresses`、复制为规则、断开 | `RequestInspector.swift` |
 
-macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；其余页面和设置不变。macOS 的概览页只留策略组、网络、DNS、出口地址和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
+macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；侧栏里没有设置。macOS 的概览页只留策略组、网络、DNS、出口地址和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
 
 ### 无障碍标识
 
@@ -193,8 +204,8 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 |---|---|---|
 | 命令面板 | `⌘K` | `Ctrl+K` |
 | 键盘快捷键 | `⌘/` | `Ctrl+/` |
-| 设置 | `⌘,` | `Ctrl+,` |
-| 前往侧栏第 1–9 页 | `⌘1` … `⌘9` | `Ctrl+1` … `Ctrl+9` |
+| 设置（macOS 打开独立的设置窗口，系统默认行为） | `⌘,` | `Ctrl+,` |
+| 前往侧栏第 1–9 页（不含设置） | `⌘1` … `⌘9` | `Ctrl+1` … `Ctrl+9` |
 | 导入节点 | `⌘I` | `Ctrl+I` |
 | 连接或断开 | `⇧⌘C` | `Ctrl+Shift+C` |
 | 打开仪表盘 | `⌥⌘D` | 无 |
@@ -220,7 +231,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 下面几条不随导航改动而变，每个平台都用测试守住，改导航时测试会先失败：
 
 1. **连接开关**：代理模式在概览（首页）上；调试模式没有概览，开关在每一页的固定位置（iPhone、Android 是页面底部的连接条，
-   iPad 是详情栏底部，macOS、Windows、Linux 是侧栏底部）。同一个位置只有一个。
+   iPad 是详情栏底部，macOS、Windows、Linux 是侧栏底部）。同一个位置只有一个。macOS 的设置窗口是系统偏好设置窗口，不在此列（只管主窗口的每一页）；菜单栏项里仍有连接和断开。
 2. **失败要在当前页说出来**：连接失败、VPN 授权被拒、保存设置失败这类提示，在用户正在看的页面上显示，不能只放在概览里。
    概览有自己的提示卡；其他页面用提示条、Snackbar 或侧栏；调试模式在连接条或侧栏里。
 3. **开关不能用时说明原因并给出入口**：没有节点时不只显示一个灰掉的开关，而是写明“先导入”并给出导入入口。
@@ -246,7 +257,7 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U1 颜色字面量 | `#fff`、`rgb()`、`Color(red:)`、`Color.orange`、`.white`、`Color(0xFF…)`、XAML `"#AARRGGBB"` | 对应的令牌：`brand.*` / `Brand.*`、CSS 变量、`BrandTokens.kt`、`BrandTokens.xaml`、GTK `brand-*.css` |
 | U2 派生颜色 | 给颜色 `.opacity()`、`color-mix()`、`.copy(alpha =)` | 浅色底用 `soft` / `successSoft` / `warningSoft` / `dangerSoft`，中性底用 `raised`（fill-1）或 `fill-2/3`，次级文字用 `text2` / `text3`，线用 `border` |
 | U3 淡化禁用 | 禁用态把控件整体调淡（`opacity`） | 禁用文字 `text3`（label-3），底色 `raised`（fill-1）；规范 actions.md H10 |
-| U4 设置首屏超预算（Apple） | `SettingsView`、`MacSettingsPage` 首屏的 `Form` 超过 8 个分区或 16 行（AnixOps Design N25）；首屏用了脚本组成表 `SETTINGS_COMPOSITES` 里没有的 `*Section` | 把不常用的项移到「高级」或「隐私与诊断」二级页；新的组成分区在表里登记它占几个分区、几行 |
+| U4 设置首屏超预算（Apple） | `SettingsView` 首屏的 `Form` 超过 8 个分区或 16 行（AnixOps Design N25）；首屏用了脚本组成表 `SETTINGS_COMPOSITES` 里没有的 `*Section` | 把不常用的项移到「高级」或「隐私与诊断」二级页；新的组成分区在表里登记它占几个分区、几行 |
 | U5 用户列表不折叠（Apple） | 表单或列表里对插件、脚本、Wi‑Fi、规则、主机、映射、重定向的 `ForEach` 直接列出全部（N26） | 只列前 5 条（`.prefix(` 或 `shown` / `visible` 这类变量）加「显示全部 N 个 / 收起」，或放到专门的列表页 |
 | U6 总开关混在条目里（Apple） | 和用户列表 `ForEach` 同一个 `Section` 里的 `Toggle`（N27） | 总开关单独一个分区，放在列表上方 |
 | U7 口语化文案（所有平台的文案表） | 第二人称、语气词和口语词、英文缩写和口头词、感叹号（W1–W3，词表 `formal-copy.json`；占位符 `%@`、`{name}` 先去掉再匹配） | 按上文「界面文案」改写，三种语言一起改 |
@@ -255,6 +266,7 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U10 系统控件 | 自定义 `ToggleStyle`、`Toggle` 上的 `.tint(`、`SwitchDefaults.colors(`、XAML ToggleSwitch / CheckBox / RadioButton / Slider 设置 Template、Foreground、Background、BorderBrush、GTK CSS 里 switch / check / radio / scale 带颜色、背景或边框（G2） | 删掉样式，用系统控件和系统强调色 |
 | U11 文字样式 | Swift `.system(size:`、`Font.custom(`；Compose `N.sp`、`fontSize =`、`FontFamily(`；XAML 和 C# 字面量 `FontSize`、`FontFamily`；GTK CSS `font-size`、`font-family`（G10） | 平台文字样式和字阶令牌：`BrandFont.*`、`BrandType`、XAML `BrandType*Size`、等宽字体 `BrandMonoFontFamily`；令牌文件本身按路径排除 |
 | U12 图标尺寸 | XAML `FontIcon` / `SymbolIcon` 字面量的 `FontSize`、`Width`、`Height`（G9） | 取旁边文字所用字阶的 `BrandType*Size` 资源 |
+| U13 macOS 设置窗口 | macOS 应用里没有 `Settings {` 场景；`MacSettingsView.swift` 里有 `.pickerStyle(.segmented)` 、数字的 `.frame(maxWidth:)` 、`.buttonStyle(.brandPrimary / .brandSecondary)` 或 `.tint(`（macos-structure X2、X6） | 设置做成独立的 `Settings {}` 窗口；多选一用 `.pickerStyle(.menu)`；窗口定宽，内容撑满，不加宽度封顶 |
 
 U9 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
@@ -362,7 +374,7 @@ G6、G9 让内容在行内垂直居中（文字块和图标取同一个中心）
 
 ## 规则覆盖与自查
 
-anixops-design 的 198 条编号规则（`third_party/anixops-design/guidelines/rules.json`，由 `sync_design.py` 引入并在 CI 里校验哈希）加上本页和 `mesh-ui.md` 里带 id 的要求，都登记在 `docs/ui-rules.json`。每条规则必有归宿，不允许「没人管」：
+anixops-design 的 210 条编号规则（`third_party/anixops-design/guidelines/rules.json`，由 `sync_design.py` 引入并在 CI 里校验哈希）加上本页和 `mesh-ui.md` 里带 id 的要求，都登记在 `docs/ui-rules.json`。每条规则必有归宿，不允许「没人管」：
 
 1. **自动检查**（`checks`）：上面各层中真实存在并阻断 CI 的检查，例如 `ui_lint:U3`、`apple_strings`、`android:DensityTest`、`linux:a11y`。检查 id 登记在 `ui_rules.py` 的 `CHECKS`，每个 id 指向实现它的文件，文件不存在即失败。
 2. **PR 自查**（`selfcheck`）：自动检查没覆盖的部分写成一个中文问题。改到界面代码的 PR，描述里的 `## 界面自查` 一节必须为每个自查规则写一行 `- <ID> 符合` 或 `- <ID> 不涉及`，缺一条或有「不符合」CI 即失败（独立工作流 `ui-selfcheck.yml`：描述被编辑时也会重新检查，运行时从 API 读取当前描述；规则登记检查是 CI 里独立的 `ui-rules` 任务，列入 CI summary）。清单由 `python3 .github/scripts/ui_rules.py --selfcheck-template` 生成，PR 模板里有说明。
@@ -381,7 +393,7 @@ CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.j
   界面变化：mac-proxies-*, mac-palette-light
   ```
 
-  前后图和差异图在产物 `mac-screenshot-report-<sha>` 里。改完描述后重跑这个 job 即可，它会重新读描述。演示数据的时钟是固定的（请求时间、在线时长、到期日），同一份代码截多少次像素都一样。基线只认带有效 `.complete` 标记的截图：截图脚本拍完最后一张才写这个标记（含张数和文件名清单，由 `.github/scripts/screenshot-complete.sh` 写入和校验），被取消或中途失败的运行不会有，只会上传 `mac-screenshots-partial-<sha>` 供排查；比对会跳过不完整的那一份、改用更早的提交。找不到 main 的截图（过期、不完整，或这台机器截不了图）时只给警告，不让 PR 失败。新页面或新状态在 `mac-screenshots.sh` 里加一行 `shoot`。
+  前后图和差异图在产物 `mac-screenshot-report-<sha>` 里。改完描述后重跑这个 job 即可，它会重新读描述。演示数据的时钟是固定的（请求时间、在线时长、到期日），同一份代码截多少次像素都一样。基线只认带有效 `.complete` 标记的截图：截图脚本拍完最后一张才写这个标记（含张数和文件名清单，由 `.github/scripts/screenshot-complete.sh` 写入和校验），被取消或中途失败的运行不会有，只会上传 `mac-screenshots-partial-<sha>` 供排查；比对会跳过不完整的那一份、改用更早的提交。找不到 main 的截图（过期、不完整，或这台机器截不了图）时只给警告，不让 PR 失败。新页面或新状态在 `mac-screenshots.sh` 里加一行 `shoot`。设置窗口的标签不是侧栏页面：`shoot settings light proxy "" <标签>`（`general`、`connection`、`appearance`、`notifications`、`privacy`、`advanced`，不写即通用）用启动参数 `-AnixOpsSettingsTab` 随主窗口打开设置窗口，只截设置窗口（脚本按宽度小于主窗口找到它）；截图名 `settings-light`（通用）、`settings-connection-light` 等，调试模式是 `debug-settings-light`。
 - **iOS**：“iOS screenshots” job（和 macOS 的并行）用 `.github/scripts/ios-screenshots.sh` 新建一台 iPhone 模拟器，装上模拟器版 App，用演示数据逐个标签页截图；状态栏固定为 9:41、满电。产物是 `ios-screenshots-<sha>`，比对方式和 macOS 完全一样，截图名前面加 `ios-`（例如 `ios-proxies-light`），报告在 `ios-screenshot-report-<sha>`。runner 换了新机型时所有截图尺寸都会变，报告里是“尺寸变了”，确认一次即可。
 - 比对工具（`.github/scripts/screenshot-diff/diff.cjs`）只认两个目录的 PNG，不管截图怎么来的。macOS、iOS 模拟器和真实 Windows / Linux 窗口在不同缩放下的截图，都按“同样的方法拍两遍，再交给它比”接入。
 

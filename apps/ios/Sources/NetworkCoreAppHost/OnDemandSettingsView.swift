@@ -2,7 +2,7 @@ import NetworkCoreBridge
 import SwiftUI
 
 /// Settings section for reconnecting by itself (VPN On Demand), with a row into the per Wi-Fi rules. Used in the iOS
-/// settings and the macOS settings page; every change applies at once. This view alone owns the settings and saves
+/// settings and the macOS Settings window's 连接 tab; every change applies at once. This view alone owns the settings and saves
 /// them; the rules page edits the same value through a binding, so there is never a second copy that could overwrite
 /// the rules.
 struct OnDemandSections: View {
@@ -11,12 +11,15 @@ struct OnDemandSections: View {
     @State private var loaded = false
     #if os(iOS)
     @Environment(\.brand) private var brand
+    #else
+    @State private var editingRules = false
     #endif
 
     var body: some View {
-        Section {
+        SettingsSection(header: "连接") {
             Toggle("自动重连", isOn: $settings.enabled)
             if settings.enabled {
+                #if os(iOS)
                 NavigationLink {
                     OnDemandWiFiRulesPage(settings: $settings)
                 } label: {
@@ -24,14 +27,41 @@ struct OnDemandSections: View {
                         Text("\(settings.wifi.count) 条")
                     }
                 }
+                #else
+                // The Settings window has no navigation to push to: the rules are edited in a sheet.
+                LabeledContent("Wi-Fi 规则") {
+                    HStack {
+                        Text("\(settings.wifi.count) 条")
+                            .foregroundStyle(.secondary)
+                        Button("编辑…") {
+                            editingRules = true
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+                #endif
             }
-        } header: {
-            Text("连接")
         } footer: {
             Text("意外退出后由系统自动重新连接；手动断开时会一并关闭，下次连接再打开。")
         }
         #if os(iOS)
         .listRowBackground(brand.surface)
+        #else
+        .sheet(isPresented: $editingRules) {
+            NavigationStack {
+                OnDemandWiFiRulesPage(settings: $settings)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") {
+                                editingRules = false
+                            }
+                            .keyboardShortcut(.defaultAction)
+                        }
+                    }
+            }
+            .brandSheet()
+            .formSheetFrame()
+        }
         #endif
         .onAppear {
             guard !loaded else {
@@ -122,9 +152,6 @@ struct OnDemandWiFiRulesPage: View {
         .brandBars(brand)
         #else
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
         #endif
     }
 

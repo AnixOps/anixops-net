@@ -552,170 +552,6 @@ struct MacExitPage: View {
     }
 }
 
-/// Settings: the everyday items (appearance, login item, reconnecting, updates, the version) on the first screen;
-/// notifications, privacy and diagnostics, and the advanced items are pages one level down.
-struct MacSettingsPage: View {
-    var tunnel: TunnelController
-    @ObservedObject var state: MacAppState
-    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system
-    @Environment(\.brand) private var brand
-    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var loginError: String?
-    /// The pushed page; set at launch by `-AnixOpsSettingsPage` in debug builds (CI screenshots).
-    @State private var subpage = SettingsSubpage.launch
-
-    var body: some View {
-        Form {
-            AppModeSection(tunnel: tunnel)
-
-            Section("外观") {
-                Picker("外观", selection: $appearance.normalized) {
-                    ForEach(Appearance.choices) { option in
-                        Text(option.label).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-
-            Section("启动") {
-                Toggle("登录 Mac 后打开 AnixOps Net", isOn: $opensAtLogin)
-                    .onChange(of: opensAtLogin) { _, enabled in
-                        // Also fires when a failed change is reverted below; only act on a real change.
-                        if enabled != (SMAppService.mainApp.status == .enabled) {
-                            setOpensAtLogin(enabled)
-                        }
-                    }
-                if let loginError {
-                    Text(loginError)
-                        .font(.caption)
-                        .foregroundStyle(brand.danger)
-                }
-            }
-
-            OnDemandSections(tunnel: tunnel)
-
-            Section {
-                SettingsSubpageRow(page: .notifications, title: "通知", systemImage: "bell", color: MacTileColor.red, selection: $subpage)
-            }
-
-            MacUpdateSection()
-
-            Section {
-                SettingsSubpageRow(page: .privacy, title: "隐私与诊断", systemImage: "hand.raised", color: MacTileColor.indigo, selection: $subpage)
-                SettingsSubpageRow(page: .advanced, title: "高级", systemImage: "gearshape.2", color: MacTileColor.gray, selection: $subpage)
-            }
-
-            Section("关于") {
-                LabeledContent("版本", value: Self.version)
-                LabeledContent("用户协议") {
-                    Link("查看", destination: TermsConsent.url)
-                }
-                LabeledContent("隐私政策") {
-                    Link("查看", destination: PrivacyPolicy.url)
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
-        .navigationDestination(item: $subpage) { page in
-            subpageContent(page)
-                .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
-                .frame(maxWidth: 720)
-                .frame(maxWidth: .infinity)
-                .navigationTitle(page.title)
-        }
-    }
-
-    @ViewBuilder
-    private func subpageContent(_ page: SettingsSubpage) -> some View {
-        switch page {
-        case .notifications:
-            Form {
-                NotificationSettingsSection(tunnel: tunnel)
-            }
-        case .privacy:
-            Form {
-                PrivacySettingsSection(tunnel: tunnel)
-
-                // Proxy mode reaches the usage history from the overview's usage card; debug mode has no overview.
-                if tunnel.appMode == .debug {
-                    Section("诊断") {
-                        NavigationLink {
-                            TrafficStatsView(tunnel: tunnel)
-                        } label: {
-                            MacTileLabel(title: "流量统计", systemImage: "chart.bar", color: MacTileColor.teal)
-                        }
-                    }
-                }
-            }
-        case .advanced:
-            Form {
-                TakeoverSection(tunnel: tunnel)
-                MacGatewaySection(tunnel: tunnel)
-                BlockQuicSection(tunnel: tunnel)
-                MacCommandLineSection()
-                MacAgentAccessSection()
-                if let metrics = state.metrics {
-                    MacMetricsSection(metrics: metrics)
-                }
-            }
-        }
-    }
-
-    private func setOpensAtLogin(_ enabled: Bool) {
-        do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
-            loginError = nil
-        } catch {
-            loginError = String(localized: "无法更改登录项，请在 系统设置 > 通用 > 登录项 中调整。")
-        }
-        let actual = SMAppService.mainApp.status == .enabled
-        if actual != opensAtLogin {
-            opensAtLogin = actual
-        }
-    }
-
-    private static var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "—"
-        let build = info?["CFBundleVersion"] as? String ?? "—"
-        return "\(short) (\(build))"
-    }
-}
-
-/// A settings row that pushes a sub-page. A button with a chevron, not a `NavigationLink(value:)`, so the page can
-/// also be opened from a launch argument (the settings page owns the selection).
-private struct SettingsSubpageRow: View {
-    let page: SettingsSubpage
-    let title: LocalizedStringKey
-    let systemImage: String
-    let color: Color
-    @Binding var selection: SettingsSubpage?
-
-    var body: some View {
-        Button {
-            selection = page
-        } label: {
-            HStack {
-                MacTileLabel(title: title, systemImage: systemImage, color: color)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 /// Settings > Command Line: how to put the bundled `anixops` tool on the PATH (docs/macos-cli.md). The app is
 /// sandboxed and cannot write /usr/local/bin itself, so it shows the command to copy.
 struct MacCommandLineSection: View {
@@ -907,12 +743,12 @@ struct MacMetricsSection: View {
 
 /// Settings > Software Update: check, download, verify and install a signed update (AppUpdater). Only the action
 /// that applies to the current step is shown.
-private struct MacUpdateSection: View {
+struct MacUpdateSection: View {
     @Environment(AppUpdater.self) private var updater
     @Environment(\.brand) private var brand
 
     var body: some View {
-        Section("软件更新") {
+        Section {
             if updater.isEnabled {
                 Toggle("自动检查更新", isOn: Binding(
                     get: { updater.automatic },
@@ -920,9 +756,13 @@ private struct MacUpdateSection: View {
                 ))
                 status
             } else {
+                LabeledContent("自动更新", value: String(localized: "未配置"))
+            }
+        } header: {
+            Text("软件更新")
+        } footer: {
+            if !updater.isEnabled {
                 Text("这个版本没有配置更新源，请从发布页下载新版本。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -950,7 +790,7 @@ private struct MacUpdateSection: View {
                 Button("下载更新") {
                     Task { await updater.download() }
                 }
-                .buttonStyle(.brandPrimary)
+                .buttonStyle(.borderedProminent)
             }
         case let .downloading(item, fraction):
             VStack(alignment: .leading, spacing: 6) {
@@ -967,7 +807,7 @@ private struct MacUpdateSection: View {
                 Button("安装并退出") {
                     updater.install()
                 }
-                .buttonStyle(.brandPrimary)
+                .buttonStyle(.borderedProminent)
             }
         case let .failed(message):
             checkRow(detail: message, failed: true)
