@@ -248,11 +248,13 @@ struct LocalRulesView: View {
                     ruleRow(rule)
                 }
                 .buttonStyle(.plain)
+                #if os(iOS)
                 .swipeActions(edge: .leading) {
                     Button(rule.enabled ? "停用" : "启用") {
                         toggleRule(rule.id)
                     }
                 }
+                #endif
             }
             .onDelete { offsets in
                 var next = rules
@@ -313,6 +315,7 @@ struct LocalRulesView: View {
                     ruleSetRow(subscription)
                 }
                 .buttonStyle(.plain)
+                #if os(iOS)
                 .swipeActions(edge: .leading) {
                     Button(subscription.enabled ? "停用" : "启用") {
                         var next = rules
@@ -322,6 +325,7 @@ struct LocalRulesView: View {
                         }
                     }
                 }
+                #endif
             }
             .onDelete { offsets in
                 var next = rules

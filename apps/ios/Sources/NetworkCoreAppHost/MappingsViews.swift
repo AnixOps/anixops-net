@@ -176,6 +176,7 @@ struct MappingsView: View {
             .toggleStyle(.switch)
         }
         .listRowBackground(brand.surface)
+        #if os(iOS)
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 deleting = entry
@@ -183,6 +184,7 @@ struct MappingsView: View {
                 Label("删除", systemImage: "trash")
             }
         }
+        #endif
         .contextMenu {
             Button(role: .destructive) {
                 deleting = entry

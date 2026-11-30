@@ -52,11 +52,14 @@ struct RuleTextEditorView: View {
             issueList
         }
         .background(brand.bg.ignoresSafeArea())
+        #if !os(macOS)
         .navigationTitle("编辑规则文本")
         .inlineNavigationTitle()
         // With unsaved changes the system back button (and on iOS the swipe back with it) gives way to one that asks.
         .navigationBarBackButtonHidden(changed)
+        #endif
         .toolbar {
+            #if !os(macOS)
             if changed {
                 ToolbarItem(placement: .navigation) {
                     Button {
@@ -67,6 +70,7 @@ struct RuleTextEditorView: View {
                     }
                 }
             }
+            #endif
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存") {
                     save()

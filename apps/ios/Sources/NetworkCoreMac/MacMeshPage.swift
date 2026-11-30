@@ -33,6 +33,22 @@ enum MacMeshSection: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The sidebar symbol, as the children of 代理 and 规则 have one.
+    var systemImage: String {
+        switch self {
+        case .overview:
+            return "square.grid.2x2"
+        case .members:
+            return "person.2"
+        case .subnets:
+            return "network"
+        case .paths:
+            return "arrow.triangle.branch"
+        case .own:
+            return "laptopcomputer"
+        }
+    }
+
     /// The name as text, for the command palette.
     var name: String {
         switch self {
