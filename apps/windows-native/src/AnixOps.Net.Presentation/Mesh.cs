@@ -364,13 +364,15 @@ public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups
 /// <param name="Notices">The banners.</param>
 /// <param name="Subnets">The list of subnets, or null when it was not asked for.</param>
 /// <param name="Paths">The paths, or null when they were not asked for.</param>
+/// <param name="Region">The region of this device, or null when it was not asked for.</param>
 public sealed record MeshAnswers(
     MeshStatus Status,
     MeshEntry Entry,
     MeshMembers Members,
     IReadOnlyList<MeshNotice> Notices,
     MeshSubnets? Subnets = null,
-    MeshPaths? Paths = null);
+    MeshPaths? Paths = null,
+    MeshRegion? Region = null);
 
 // What is drawn, every sentence ready.
 
@@ -443,7 +445,9 @@ public sealed record MeshMembersShown(IReadOnlyList<MeshGroupShown> Groups, stri
 /// <param name="Key">Identifies it across rounds.</param>
 /// <param name="Text">The sentence.</param>
 /// <param name="Detail">The raw detail of a failure (a port, a network), or null.</param>
-public sealed record MeshNoticeShown(string Key, string Text, string? Detail);
+/// <param name="Action">The one button it offers that this window has a place for (`network_settings`), or null.</param>
+/// <param name="ActionText">The button's name, or null.</param>
+public sealed record MeshNoticeShown(string Key, string Text, string? Detail, string? Action = null, string? ActionText = null);
 
 /// <summary>The header block of the page.</summary>
 /// <param name="Name">The network's name.</param>
@@ -492,6 +496,7 @@ public enum MeshPageKind
 /// <param name="Members">The list.</param>
 /// <param name="Subnets">The subnets view, when the answers have it.</param>
 /// <param name="Paths">The paths view, when the answers have it.</param>
+/// <param name="Own">The page of this device, when the snapshot has the device.</param>
 public sealed record MeshShown(
     MeshPageKind Kind,
     string Message,
@@ -501,7 +506,8 @@ public sealed record MeshShown(
     string? Refusal,
     MeshMembersShown? Members,
     MeshSubnetsShown? Subnets = null,
-    MeshPathsShown? Paths = null)
+    MeshPathsShown? Paths = null,
+    MeshOwnShown? Own = null)
 {
     /// <summary>How many children of a row show before "N more" (docs/mesh-ui.md, N30, N31).</summary>
     public const int FoldedChildren = 5;
@@ -545,7 +551,13 @@ public sealed record MeshShown(
 
         var notices = answers.Notices
             .Where(notice => !RegionNotices.Contains(notice.Id))
-            .Select(notice => new MeshNoticeShown(notice.Key, MeshText.Notice(strings, notice), MeshText.NoticeDetail(notice)))
+            .Select(notice => new MeshNoticeShown(
+                notice.Key,
+                MeshText.Notice(strings, notice),
+                MeshText.NoticeDetail(notice),
+                // The network settings are the one button this window has a place for; take-over is not offered here.
+                notice.Action == "network_settings" ? notice.Action : null,
+                notice.Action == "network_settings" ? strings["mesh.action.network_settings"] : null))
             .ToList();
         return new MeshShown(
             MeshPageKind.Network,
@@ -556,7 +568,8 @@ public sealed record MeshShown(
             refusal is null ? null : MeshText.Failure(strings, refusal),
             MembersFor(strings, answers.Members, query, network.State == "joining"),
             answers.Subnets is { } subnets ? MeshSubnetsShown.From(strings, subnets, query) : null,
-            answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) : null);
+            answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) : null,
+            MeshOwnShown.From(strings, MeshOwn.Read(status.Raw), answers.Region, answers.Members.OwnDomain));
     }
 
     private static MeshShown Plain(MeshPageKind kind, string message, string? demo) =>
@@ -842,6 +855,22 @@ public static class MeshText
         "connecting" or "assigning_address" or "measuring_regions" => strings["mesh.joining." + stage],
         _ => null,
     };
+
+    /// <summary>`self.ipForwarding` in words: on, off or not needed; null when the core does not say.</summary>
+    public static string? IpForwarding(Strings strings, string? state) => state switch
+    {
+        "on" or "off" or "not_needed" => strings["mesh.forwarding." + state],
+        _ => null,
+    };
+
+    /// <summary>The backbone of a border member: "1/2 links up · Partly down", the state alone when the core gives no counts.</summary>
+    public static string Backbone(Strings strings, MeshBackbone backbone)
+    {
+        var state = strings["mesh.backbone." + (backbone.State is "ok" or "partial" or "down" ? backbone.State : "unavailable")];
+        return backbone.LinksUp is { } up && backbone.LinksTotal is { } total
+            ? strings.Format("mesh.backbone.links", up, total) + " · " + state
+            : state;
+    }
 
     /// <summary>The region of this device with why it is there: "Europe · Lowest latency to fra-border".</summary>
     public static string RegionLine(Strings strings, string code, string? state, string? border)
