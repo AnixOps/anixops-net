@@ -26,6 +26,8 @@ struct InspectorFact: View {
         }
         .font(.subheadline)
         .accessibilityElement(children: .combine)
+        // The value is selectable text, so the combined element is not plain text to the audit: one role for it.
+        .accessibilityAddTraits(.isStaticText)
     }
 }
 

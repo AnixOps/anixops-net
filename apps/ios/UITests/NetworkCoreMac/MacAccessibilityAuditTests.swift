@@ -109,63 +109,80 @@ final class MacAccessibilityAuditTests: XCTestCase {
         }
     }
 
+    /// What the audit reported about one element, read once: the issue and the element's path.
+    private struct Finding {
+        let description: String
+        let detail: String
+        let path: String
+    }
+
     private func audit(_ app: XCUIApplication, state: String, failures: inout [String]) {
+        // The pointer rests over no control: one that sits on a control shows its tooltip, which is a window of its own
+        // (HelpTag) and is then audited. It goes to the title bar, and the tooltip gets time to close.
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 4)).hover()
+        Thread.sleep(forTimeInterval: 1.5)
+        print("AUDIT-WINDOW page=\(state) frame=\(window.frame)")
         var found = 0
-        print("AUDIT-WINDOW page=\(state) frame=\(app.windows.firstMatch.frame)")
-        // Toolbar menus whose Action issue the filter dropped; each is then proven to open (below).
+        var findings: [Finding] = []
+        var noElement: [Finding] = []
+        // Menu controls whose Action issue the filter dropped; each is then proven to open (below).
         var menus: [(String, XCUIElement)] = []
+        // The handler stays cheap: one read of the element's description per issue, no attachment, no screenshot and no
+        // further query of the app. Everything is judged from the issue and that path, and the page fails once, at the
+        // end, with the whole list.
         do {
             // Contrast is out (class comment); every other type is audited.
-            try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast)) { [self] issue in
+            try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast)) { issue in
                 found += 1
-                let element = issue.element
-                let text = [
-                    "page: \(state)",
-                    "auditType: \(issue.auditType)",
-                    "compactDescription: \(issue.compactDescription)",
-                    "detailedDescription: \(issue.detailedDescription)",
-                    "element: \(element?.debugDescription ?? "nil")",
-                    "elementType: \(element.map { String(describing: $0.elementType) } ?? "nil")",
-                    "frame: \(element.map { String(describing: $0.frame) } ?? "nil")",
-                    "identifier: \(element?.identifier ?? "nil")",
-                    "label: \(element?.label ?? "nil")",
-                ].joined(separator: "\n")
-                let attachment = XCTAttachment(string: text)
-                attachment.name = "audit-\(state)-\(issue.compactDescription)"
-                attachment.lifetime = .keepAlways
-                add(attachment)
-                // The job log carries every issue's identity too, so a failure can be read without the attachments.
-                let path = Self.lineage(of: element).map { "\($0.type)#\($0.identifier)" }.joined(separator: " > ")
-                print("AUDIT-ISSUE page=\(state) type=\(issue.auditType) \"\(issue.compactDescription)\" detail=\"\(issue.detailedDescription)\" path=\(path)")
                 // No element: nothing identifies what the issue is about, so it is never filtered.
-                guard let element else {
-                    // Nothing says what this is: print the page and the window's tree so it can be attributed.
-                    print("AUDIT-NO-ELEMENT page=\(state) \"\(issue.compactDescription)\" window=\(app.windows.firstMatch.frame)\n\(String(app.windows.firstMatch.debugDescription.prefix(6000)))")
-                    return false
+                guard let element = issue.element else {
+                    let finding = Finding(description: issue.compactDescription, detail: issue.detailedDescription, path: "(no element)")
+                    noElement.append(finding)
+                    findings.append(finding)
+                    return true
                 }
                 let lineage = Self.lineage(of: element)
+                let path = lineage.map { $0.identifier.isEmpty ? $0.type : "\($0.type)#\($0.identifier)" }.joined(separator: " > ")
                 if Self.isSystemElement(lineage) {
                     return true
                 }
-                if Self.isToolbarMenuAction(issue, element, lineage) {
-                    menus.append((state, element))
+                if Self.isMenuControlAction(issue, lineage) {
+                    menus.append((path, element))
                     return true
                 }
-                return false
+                findings.append(Finding(description: issue.compactDescription, detail: issue.detailedDescription, path: path))
+                return true
             }
         } catch {
             failures.append("\(state): \(error)")
         }
-        if found > 0 {
-            let dump = XCTAttachment(string: String(app.debugDescription.prefix(80000)))
-            dump.name = "audit-\(state)-app-dump"
-            dump.lifetime = .keepAlways
-            add(dump)
+        if !noElement.isEmpty {
+            // Which element a record without one is about (the Touch Bar, an app-level element or something else): what
+            // the issue itself says, and what the app has at its top level.
+            print("AUDIT-NO-ELEMENT page=\(state) count=\(noElement.count) touchBars=\(app.touchBars.count) windows=\(app.windows.count)")
+            for finding in noElement {
+                print("AUDIT-NO-ELEMENT page=\(state) compactDescription=\"\(finding.description)\" detailedDescription=\"\(finding.detail)\" element=nil")
+            }
         }
-        // A toolbar menu is dropped from the audit only when it works: clicking it opens a menu with items.
-        for (state, element) in menus {
+        if !findings.isEmpty {
+            var counts: [String: Int] = [:]
+            for finding in findings {
+                counts["\(finding.description) | \(finding.path)", default: 0] += 1
+            }
+            let lines = counts.sorted { $0.key < $1.key }.map { "  \($0.value) × \($0.key)" }
+            let summary = lines.joined(separator: "\n")
+            print("AUDIT-ISSUES page=\(state) total=\(found) failing=\(findings.count)\n\(summary)")
+            let attachment = XCTAttachment(string: summary)
+            attachment.name = "audit-\(state)-issues"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            failures.append("\(state): \(findings.count) issue(s)\n\(summary)")
+        }
+        // A menu control is dropped from the audit only when it works: clicking it opens a menu with items.
+        for (path, element) in menus {
             if let problem = verifyMenuOpens(element, in: app) {
-                failures.append("\(state): menu control \(element.identifier) \(element.title) \(problem)")
+                failures.append("\(state): menu control \(path) \(problem)")
             }
         }
     }
@@ -217,28 +234,16 @@ final class MacAccessibilityAuditTests: XCTestCase {
         lineage.contains { trafficLightIdentifiers.contains($0.identifier) || $0.type == "TouchBar" }
     }
 
-    /// 3. The Action issue (`.action`) of a MenuButton in the window's toolbar or of a PopUpButton, and only that
-    ///    issue type: every other issue on the same control (label, hit region, description) is the app's own and
-    ///    fails. A PopUpButton is an NSPopUpButton (a SwiftUI menu `Picker`; Settings › 通用), the same AppKit menu
-    ///    mechanism as the toolbar's menus. SwiftUI's
-    ///    toolbar `Menu` becomes an AppKit menu toolbar item whose accessibility element carries no press action
-    ///    (issue #377 items 2 and 3: `mesh-more` and `line.3.horizontal.decrease.circle`; the record persists with
-    ///    `.menuStyle(.borderlessButton)`; path `Window > Toolbar > Group > MenuButton`). The button is dropped from
-    ///    the audit only when it works: for every element this class drops, the test clicks it afterwards, requires
-    ///    a menu with at least one item, and dismisses it with Escape (`verifyMenuOpens`); a button that does not
-    ///    open fails.
-    private static func isToolbarMenuAction(_ issue: XCUIAccessibilityAuditIssue, _ element: XCUIElement, _ lineage: [Step]) -> Bool {
-        guard issue.auditType == .action else {
-            return false
-        }
-        switch element.elementType {
-        case .menuButton:
-            return lineage.dropLast().contains { $0.type == "Toolbar" }
-        case .popUpButton:
-            return true
-        default:
-            return false
-        }
+    /// 3. The Action issue (`.action`) of a MenuButton or a PopUpButton, anywhere, and only that issue type: every
+    ///    other issue on the same control (label, hit region, description) is the app's own and fails. These are
+    ///    AppKit menu controls: SwiftUI's toolbar `Menu` becomes a menu toolbar item (issue #377 items 2 and 3:
+    ///    `mesh-more`, `line.3.horizontal.decrease.circle`; the record persists with `.menuStyle(.borderlessButton)`),
+    ///    a menu `Picker` an NSPopUpButton, and their accessibility elements carry no press action. A control is
+    ///    dropped from the audit only when it works: for every element this class drops, the test clicks it afterwards,
+    ///    requires a menu with at least one item, and dismisses it with Escape (`verifyMenuOpens`); a control that does
+    ///    not open fails.
+    private static func isMenuControlAction(_ issue: XCUIAccessibilityAuditIssue, _ lineage: [Step]) -> Bool {
+        issue.auditType == .action && ["MenuButton", "PopUpButton"].contains(lineage.last?.type ?? "")
     }
 
     /// Returns nil when the menu opens with items, else what went wrong.
