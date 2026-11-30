@@ -117,10 +117,20 @@ fn head(name: &str) -> gtk::Box {
     head
 }
 
-/// A cell of a column of fixed width whose content (a dot and a word) stands against its left edge. The cell is
+/// A cell of a column of fixed width whose content (a dot and a word) stands against its left edge, or against its
+/// right edge for the last column of a table, so that the row ends where the card's content does. The cell is
 /// as wide as the column's characters ask and as the names of the column and its other cells.
-fn pinned(group: &gtk::SizeGroup, content: &impl IsA<gtk::Widget>, chars: i32) -> gtk::Overlay {
-    content.set_halign(gtk::Align::Start);
+fn pinned(
+    group: &gtk::SizeGroup,
+    content: &impl IsA<gtk::Widget>,
+    chars: i32,
+    right: bool,
+) -> gtk::Overlay {
+    content.set_halign(if right {
+        gtk::Align::End
+    } else {
+        gtk::Align::Start
+    });
     content.set_valign(gtk::Align::Center);
     let width = cell("", chars, false, false);
     let both = gtk::Overlay::new();
@@ -219,7 +229,7 @@ fn link_row(link: &LinkShown, separated: bool, groups: [&gtk::SizeGroup; 4]) -> 
     who.append(&via);
     row.append(&who);
     let (pair, word) = status(&link.state, link.state_tone);
-    row.append(&pinned(states, &pair, STATE_CHARS));
+    row.append(&pinned(states, &pair, STATE_CHARS, false));
     let border = text_cell(&link.borders, borders, BORDER_CHARS, false);
     row.append(&border);
     let (latency, number) =
@@ -270,7 +280,7 @@ fn custom(words: &Words, paths: &PathsShown) -> gtk::Widget {
     names.append(&head_label(
         &words.get("mesh.column.state"),
         Some(&states),
-        false,
+        true,
     ));
     table.append(&names);
 
@@ -318,7 +328,7 @@ fn custom_row(
     let via = text_cell(&path.via, routes, VIA_CHARS, false);
     row.append(&via);
     let (pair, word) = status(&path.state, path.state_tone);
-    row.append(&pinned(states, &pair, STATE_CHARS));
+    row.append(&pinned(states, &pair, STATE_CHARS, true));
     let also = [&detail, &problem, &via, &word];
     let frame = frame_with(&row, &target, &also, separated, ROW_HEIGHT);
     frame.set_focusable(false);

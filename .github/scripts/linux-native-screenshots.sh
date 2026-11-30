@@ -35,7 +35,7 @@ MESH_PATHS_HEIGHT=1200
 # The details at the side of a member that is a gateway: the page is as wide as the pane needs to stand beside the
 # table (the breakpoint is 900sp), and as tall as the pane's sections are (the heading and title 96px, then about six
 # sections of a heading and two to four rows each: 1100px with the margin).
-MESH_DETAIL_WIDTH=1440
+MESH_DETAIL_WIDTH=1600
 MESH_DETAIL_HEIGHT=1280
 export MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT
 pages=(overview proxies rules extensions activity settings)

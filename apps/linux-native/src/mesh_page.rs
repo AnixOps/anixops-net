@@ -2285,13 +2285,16 @@ impl Inner {
             if let Some(refused) = &subnets.refused {
                 self.subnets.append(&note(refused));
             }
-            self.set_count(Table::Subnets, Some(words.fmt("mesh.count", &["0"])));
+            self.set_count(
+                Table::Subnets,
+                Some(words.fmt("mesh.count.subnets", &["0"])),
+            );
             self.queue_sticky();
             return;
         }
         self.set_count(
             Table::Subnets,
-            Some(words.fmt("mesh.count", &[&subnets.rows.len().to_string()])),
+            Some(words.fmt("mesh.count.subnets", &[&subnets.rows.len().to_string()])),
         );
         let columns = self.subnet_columns.borrow().clone();
         let sizes = Sizes::new();

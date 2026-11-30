@@ -3282,6 +3282,7 @@ mod tests {
             "mesh.members.no_match",
             "mesh.more",
             "mesh.count",
+            "mesh.count.subnets",
             "mesh.self",
             "mesh.detail",
             "proxies.delay.ms",

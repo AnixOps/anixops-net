@@ -102,6 +102,7 @@
   "mesh.contains.subnets": { "zh": "{0} 个子网", "zh-Hant": "{0} 個子網", "en": "{0} subnets" },
   "mesh.contains.vms": { "zh": "{0} 台虚拟机", "zh-Hant": "{0} 台虛擬機", "en": "{0} VMs" },
   "mesh.count": { "zh": "{0} 台", "zh-Hant": "{0} 台", "en": "{0} members" },
+  "mesh.count.subnets": { "zh": "{0} 个网段", "zh-Hant": "{0} 個網段", "en": "{0} subnets" },
   "mesh.demo": { "zh": "演示数据：这些成员不是真实网络。", "zh-Hant": "示範資料：這些成員不是真實網路。", "en": "Demo data: these members are not a real network." },
   "mesh.demo.reject_reason": { "zh": "亚太暂不接收新成员。", "zh-Hant": "亞太暫不接收新成員。", "en": "Asia Pacific is not accepting new members." },
   "mesh.detail": { "zh": "技术详情", "zh-Hant": "技術詳情", "en": "Technical details" },

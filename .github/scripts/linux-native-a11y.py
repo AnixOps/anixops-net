@@ -1361,7 +1361,7 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             # The subnets: the table of the same component, with its names of columns that sort.
             press(app, text("mesh.view.subnets"), buttons)
             until("a subnet of the demo", lambda: showing(app, "192.168.20.0/24"))
-            for column in ("mesh.column.subnet", "mesh.column.type", "mesh.column.advertiser", "mesh.column.region"):
+            for column in ("mesh.column.subnet", "mesh.column.type", "mesh.column.advertiser", "mesh.region"):
                 until(f"the name of the column {text(column)!r}", lambda: showing(app, text(column), buttons))
             press(app, text("mesh.column.advertiser"), buttons)
             until("the subnets after they were sorted", lambda: showing(app, "192.168.20.0/24"))
