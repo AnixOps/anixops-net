@@ -18,7 +18,7 @@ struct ExtensionsView: View {
                     NavigationLink {
                         CertificateView(tunnel: tunnel)
                     } label: {
-                        Label("HTTPS 解密证书", systemImage: "lock.shield")
+                        GeoLabel(title: "HTTPS 解密证书", systemImage: "lock.shield")
                     }
                     .listRowBackground(brand.surface)
                 } header: {

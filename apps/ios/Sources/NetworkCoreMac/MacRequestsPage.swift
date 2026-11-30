@@ -799,6 +799,7 @@ private struct MacRequestInspector: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(connection.hostName)
+                    .uiGeometry(role: .text, name: "key", style: .headline)
                 InspectorChips(connection: connection)
                 InspectorIdentity(connection: connection)
             }
