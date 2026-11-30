@@ -833,6 +833,7 @@ impl Editor {
             let title = format!("{} {}", self.words.get("mesh.path.waypoints"), at + 1);
             row.set_title(&markup(&title));
             row.set_widget_name(&format!("mesh-path-waypoint-{at}"));
+            row.add_css_class("mesh-combo");
             row.set_model(Some(&gtk::StringList::new(&names)));
             row.set_selected(
                 choices
@@ -958,6 +959,7 @@ pub fn path(
     }
     let target = adw::ComboRow::new();
     target.set_widget_name("mesh-path-target");
+    target.add_css_class("mesh-combo");
     target.set_title(&markup(&words.get("mesh.column.target")));
     let advertiser = note("");
     advertiser.set_widget_name("mesh-path-advertiser");

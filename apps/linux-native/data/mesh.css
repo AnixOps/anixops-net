@@ -84,3 +84,13 @@ button.mesh-row-button {
   padding: 3px 12px;
   min-height: 0;
 }
+
+/* The choice a combo row shows stands on the baseline of the row's title: the title's line is taller than the
+   choice's, so the choice is moved down by the difference (the choices of the popup are not). */
+.mesh-combo listview > row label {
+  margin-top: 2px;
+}
+
+.mesh-combo popover listview > row label {
+  margin-top: 0;
+}
