@@ -93,6 +93,24 @@ enum UIGeometryDump {
                 top = attached
             }
         }
+        // The windows of a sheet picture: the sheet hung from the main window (and a sheet hung from that), plus any
+        // other visible window over the main window's rectangle (a child window), whichever way SwiftUI presents it.
+        // Their marks are on the picture; the main window's own marks behind the sheet are not.
+        var layers: [NSWindow] = []
+        if sheet {
+            var chain = main
+            while let attached = chain.attachedSheet {
+                layers.append(attached)
+                chain = attached
+            }
+            for window in NSApp.windows where window !== main && window.isVisible && !layers.contains(window)
+                && !window.isKind(of: NSPanel.self) && window.frame.intersects(main.frame) {
+                layers.append(window)
+            }
+            for window in main.childWindows ?? [] where !layers.contains(window) {
+                layers.append(window)
+            }
+        }
         let scale = main.backingScaleFactor
         let origin = main.frame
         // The title bar and the toolbar, from the top of the window: what lies under them is cut.
@@ -101,7 +119,7 @@ enum UIGeometryDump {
 
         /// A rectangle in a view's own coordinates, on the picture.
         func pictureRectOf(_ rect: CGRect, in view: NSView) -> CGRect {
-            let screen = top.convertToScreen(view.convert(rect, to: nil))
+            let screen = (view.window ?? top).convertToScreen(view.convert(rect, to: nil))
             return CGRect(x: screen.minX - origin.minX, y: origin.maxY - screen.maxY, width: screen.width, height: screen.height)
         }
         func pictureRect(_ view: NSView) -> CGRect {
@@ -113,7 +131,7 @@ enum UIGeometryDump {
         func whole(_ view: NSView, _ rect: CGRect) -> Bool {
             guard rect.width > 0, rect.height > 0,
                   picture.insetBy(dx: -cut, dy: -cut).contains(rect),
-                  top !== main || rect.minY >= barHeight - cut else {
+                  (view.window ?? top) !== main || rect.minY >= barHeight - cut else {
                 return false
             }
             var ancestor = view.superview
@@ -131,20 +149,22 @@ enum UIGeometryDump {
         // What became of the marked views, written beside the nodes (`probe`): a page without nodes says why.
         var probe: [String: Int] = [
             "registered": 0, "noView": 0, "otherWindow": 0, "hidden": 0, "cut": 0, "kept": 0,
-            "tables": 0, "tableRows": 0, "forms": 0, "formRows": 0, "formCards": 0, "formCut": 0, "formNoCard": 0,
+            "layers": layers.count, "tables": 0, "tableRows": 0, "forms": 0, "formRows": 0, "formCards": 0, "formCut": 0, "formNoCard": 0,
         ]
 
         var items: [Item] = []
         if !covered, let content = top.contentView {
-            collectSwitches(in: content, rect: pictureRect, whole: whole, into: &items)
-            collectTables(in: content, rect: pictureRectOf, whole: whole, probe: &probe, into: &items)
+            for root in layers.isEmpty ? [content] : layers.compactMap({ $0.contentView }) {
+                collectSwitches(in: root, rect: pictureRect, whole: whole, into: &items)
+                collectTables(in: root, rect: pictureRectOf, whole: whole, probe: &probe, into: &items)
+            }
             for box in GeometryRegistry.shared.all {
                 probe["registered", default: 0] += 1
                 guard let view = box.view else {
                     probe["noView", default: 0] += 1
                     continue
                 }
-                guard view.window === top else {
+                guard let owner = view.window, layers.isEmpty ? owner === top : layers.contains(where: { $0 === owner }) else {
                     probe["otherWindow", default: 0] += 1
                     continue
                 }
@@ -206,6 +226,7 @@ enum UIGeometryDump {
             }
             nodes.append(node)
         }
+        let diagnostics = diagnose(main: main, layers: layers, scale: scale, origin: origin)
         let dark = main.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         var document: [String: Any] = [
             "schema": 1,
@@ -218,6 +239,8 @@ enum UIGeometryDump {
             "form": form,
             "nodes": nodes,
             "probe": probe,
+            "windows": diagnostics.windows,
+            "viewTree": diagnostics.viewTree,
         ]
         if covered {
             // The palette's panel covers the page: no node of the page behind it, and the gate is told why.
@@ -228,6 +251,47 @@ enum UIGeometryDump {
         }
         let url = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appendingPathComponent("\(name).layout.json")
         try? data.write(to: url, options: .atomic)
+    }
+
+    /// What backs the page, for a CI log that has to say why no table or form was found: every window of the app, and
+    /// for the picture's windows a histogram of the view classes plus the 30 largest views (class, frame in picture
+    /// pixels, depth).
+    private static func diagnose(main: NSWindow, layers: [NSWindow], scale: CGFloat, origin: CGRect) -> (windows: [[String: Any]], viewTree: [String: Any]) {
+        func px(_ rect: CGRect) -> [Int] {
+            [Int(((rect.minX - origin.minX) * scale).rounded()), Int(((origin.maxY - rect.maxY) * scale).rounded()),
+             Int((rect.width * scale).rounded()), Int((rect.height * scale).rounded())]
+        }
+        func name(_ object: Any) -> String {
+            String(String(describing: type(of: object)).prefix(120))
+        }
+        let windows: [[String: Any]] = NSApp.windows.map { window in
+            [
+                "class": name(window), "frame": px(window.frame), "isVisible": window.isVisible,
+                "isSheet": window.isSheet, "attachedSheet": window.attachedSheet.map { name($0) } ?? "",
+                "isMain": window === main, "title": String(window.title.prefix(60)),
+            ]
+        }
+        var histogram: [String: Int] = [:]
+        var largest: [(area: CGFloat, entry: [String: Any])] = []
+        func walk(_ view: NSView, depth: Int) {
+            histogram[name(view), default: 0] += 1
+            if let window = view.window {
+                let screen = window.convertToScreen(view.convert(view.bounds, to: nil))
+                largest.append((screen.width * screen.height, [
+                    "class": name(view), "frame": px(screen), "depth": depth, "hidden": view.isHidden,
+                ]))
+            }
+            for child in view.subviews {
+                walk(child, depth: depth + 1)
+            }
+        }
+        for window in [main] + layers {
+            if let root = window.contentView?.superview ?? window.contentView {
+                walk(root, depth: 0)
+            }
+        }
+        largest.sort { $0.area > $1.area }
+        return (windows, ["histogram": histogram, "largest": largest.prefix(30).map { $0.entry }])
     }
 
     /// The smallest node of a higher rank that holds the node (the checker reads `parent` to find a node's row and section).

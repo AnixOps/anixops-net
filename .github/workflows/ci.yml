@@ -871,6 +871,21 @@ jobs:
           cp "${shots}"/*.layout.json "${out}/layouts/"
           # What the dump made of the marked views of each page (`probe`), so a page without nodes says why in this log.
           "${python}" -I -c 'import json,sys,pathlib; [print(p.name, json.loads(p.read_text(encoding="utf-8")).get("probe")) for p in sorted(pathlib.Path(sys.argv[1]).glob("*.layout.json"))]' "${shots}"
+          # What backs the page (windows, view classes, the largest views), for a few pages only to keep the log short.
+          "${python}" -I -c '
+          import json, sys, pathlib
+          for name in ("home-light", "settings-light", "proxies-light", "import-light", "mesh-network-light"):
+              path = pathlib.Path(sys.argv[1]) / (name + ".layout.json")
+              if not path.is_file():
+                  print("viewTree", name, "missing")
+                  continue
+              doc = json.loads(path.read_text(encoding="utf-8"))
+              tree = doc.get("viewTree") or {}
+              top = sorted((tree.get("histogram") or {}).items(), key=lambda kv: -kv[1])[:25]
+              print("viewTree", name, "windows:", [(w["class"], w["frame"], w["isVisible"], w["isSheet"], w["attachedSheet"], w["title"]) for w in doc.get("windows", [])])
+              print("viewTree", name, "classes:", top)
+              print("viewTree", name, "largest:", [(v["class"], v["frame"], v["depth"]) for v in (tree.get("largest") or [])])
+          ' "${shots}"
           # The gate fails a page without nodes (unless its layout says why) and prints the total of nodes of all pages.
           "${python}" .github/scripts/ui_geometry.py "${shots}" --out "${out}"
 
