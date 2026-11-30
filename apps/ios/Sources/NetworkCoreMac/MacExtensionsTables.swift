@@ -524,13 +524,20 @@ private struct MacMappingFields: View {
     var body: some View {
         Form {
             Section {
-                Picker(selection: $draft.entry.kind) {
-                    Text("Map Local").tag(DebugMappings.Kind.local)
-                    Text("Map Remote").tag(DebugMappings.Kind.remote)
-                } label: {
+                // Centred explicitly: the form's own label-and-control layout aligns them on the first text baseline,
+                // which put the whole row's content 2.5 pt above its centre.
+                HStack(alignment: .center, spacing: 8) {
                     Text("类型").uiGeometry(role: .text, name: "key", style: .body)
+                    Spacer(minLength: 8)
+                    Picker("类型", selection: $draft.entry.kind) {
+                        Text("Map Local").tag(DebugMappings.Kind.local)
+                        Text("Map Remote").tag(DebugMappings.Kind.remote)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .geometryButton(name: "segmented")
                 }
-                .pickerStyle(.segmented)
                 TextField("名称（可选）", text: $draft.entry.name)
                     .uiGeometry(role: .text, name: "value", style: .body)
             }
