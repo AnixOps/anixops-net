@@ -22,51 +22,7 @@ struct NetworkCoreMacApp: App {
     var body: some Scene {
         // One main window: a VPN client has a single connection, so a second one would only repeat it.
         Window("AnixOps Net", id: MacAppState.mainWindowID) {
-<<<<<<< HEAD
             MacMainWindow(tunnel: tunnel, state: state, updater: updater)
-=======
-            MacRootView(tunnel: tunnel, state: state)
-                .environment(updater)
-                .preferredColorScheme(appearance.colorScheme)
-                // SwiftUI's Toggle is a checkbox on macOS; every instant-effect setting in the window is a switch.
-                .toggleStyle(.switch)
-                // CI screenshots of the Settings window's tabs open it at launch (`-AnixOpsSettingsTab`).
-                .modifier(MacSettingsLauncher())
-                // CI screenshots wait until the window is key in an active app (`-AnixOpsReadyFile`).
-                .screenshotReady()
-                .onAppear {
-                    state.dashboard.startNetworkMonitor()
-                }
-                // Logged once here, not by each window that shows the dashboard.
-                .onChange(of: tunnel.connection) { previous, status in
-                    state.dashboard.tunnelChanged(from: previous, to: status, node: tunnel.nodeName)
-                }
-                .onChange(of: tunnel.message) { _, message in
-                    state.dashboard.messageShown(message)
-                }
-                // `anixops://` links from Shortcuts, other apps and web pages (`AppURLCommand`).
-                .onOpenURL { url in
-                    Task {
-                        if await tunnel.handle(url: url) == .openImport {
-                            state.importing = true
-                        }
-                    }
-                }
-                .task {
-                    #if DEBUG
-                    // Screenshots: made-up data instead of the saved configuration (`-AnixOpsDemo YES`).
-                    // `TunnelController.isDemo`, read directly: the sidebar's sections are not on the main actor.
-        if UserDefaults.standard.bool(forKey: "AnixOpsDemo") {
-                        tunnel.loadDemo()
-                        // `-AnixOpsGeometry <name>`: writes the page's layout for the geometry check (MacGeometryDump.swift).
-                        UIGeometryDump.startIfRequested()
-                        return
-                    }
-                    #endif
-                    // Runs for the life of the app, not of this window (`MacAppState.startApp`).
-                    state.startApp(tunnel, updater: updater)
-                }
->>>>>>> origin/main
         }
         // Wide enough for the request table beside its inspector without squeezing the table's columns. The root view
         // keeps 900 x 560 (macos-structure.md X10); the inspector gives way first when the window narrows.
@@ -186,6 +142,8 @@ private struct MacMainWindowWork: ViewModifier {
                 // `TunnelController.isDemo`, read directly: the sidebar's sections are not on the main actor.
                 if UserDefaults.standard.bool(forKey: "AnixOpsDemo") {
                     tunnel.loadDemo()
+                    // `-AnixOpsGeometry <name>`: writes the page's layout for the geometry check (MacGeometryDump.swift).
+                    UIGeometryDump.startIfRequested()
                     return
                 }
                 #endif
