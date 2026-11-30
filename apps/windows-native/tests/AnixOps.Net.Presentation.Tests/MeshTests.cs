@@ -246,7 +246,9 @@ public sealed class MeshTests
         Assert.Equal("中断", groups[2].Summary!.State);
         Assert.Equal("直连", groups[0].Rows[1].Connection);
         Assert.Equal("边界", groups[0].Rows[1].Tags[0].Text);
-        Assert.Equal("本机", groups[0].Rows[0].Connection);
+        // This device is named by its tag; its connection is not shown.
+        Assert.Contains("本机", groups[0].Rows[0].Tags.Select(tag => tag.Text));
+        Assert.Equal(MeshShown.Unknown, groups[0].Rows[0].Connection);
     }
 
     [Fact]
