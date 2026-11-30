@@ -56,6 +56,21 @@ for window in windows {
 }
 SWIFT
 
+# Every picture starts from a clean state. The screenshot build, the UI tests and the app a person runs on this
+# machine share one bundle identifier, so what an earlier launch left behind (the tables' column widths, the window's
+# frame, the folded groups, Saved Application State) changed a table header's divider by a pixel from run to run on
+# the persistent runner. `reset_state` deletes all of it before each launch.
+bundle="com.example.networkcore.macos"
+reset_state() {
+    pkill -x "${name}" || true
+    defaults delete "${bundle}" 2>/dev/null || true
+    rm -rf "${HOME}/Library/Saved Application State/${bundle}.savedState" \
+        "${HOME}/Library/Containers/${bundle}/Data/Library/Preferences/${bundle}.plist" \
+        "${HOME}/Library/Containers/${bundle}/Data/Library/Saved Application State/${bundle}.savedState"
+    # Let the preferences daemon drop its cached copy of the domain.
+    killall cfprefsd 2>/dev/null || true
+}
+
 shoot() {
     # A fourth argument opens the command palette (`palette`) or the import sheet (`import`) over the page and
     # names the picture after it.
@@ -113,7 +128,8 @@ shoot() {
         accepted="none"
     fi
     # The text caret is always drawn: a blinking one is on or off at random in the picture.
-    open -n "${app}" --args -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
+    reset_state
+    open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
         -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     export ANIXOPS_WINDOW="${window}"

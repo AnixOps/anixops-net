@@ -36,8 +36,15 @@ enum MacMeshColumns {
     /// The folded and opened groups of a table, kept in the defaults as JSON so the page finds them as left.
     static func openState(_ stored: Binding<String>) -> Binding<[String: Bool]> {
         Binding(
-            get: { (try? JSONDecoder().decode([String: Bool].self, from: Data(stored.wrappedValue.utf8))) ?? [:] },
+            get: {
+                TunnelController.isDemo
+                    ? [:]
+                    : (try? JSONDecoder().decode([String: Bool].self, from: Data(stored.wrappedValue.utf8))) ?? [:]
+            },
             set: { value in
+                guard !TunnelController.isDemo else {
+                    return
+                }
                 stored.wrappedValue = (try? JSONEncoder().encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
             }
         )
@@ -46,10 +53,16 @@ enum MacMeshColumns {
     static func customization<Row: Identifiable>(_ stored: Binding<String>) -> Binding<TableColumnCustomization<Row>> {
         Binding(
             get: {
-                (try? JSONDecoder().decode(TableColumnCustomization<Row>.self, from: Data(stored.wrappedValue.utf8)))
-                    ?? TableColumnCustomization<Row>()
+                // The demo starts from the default columns and writes nothing back (see `macColumnCustomization`).
+                TunnelController.isDemo
+                    ? TableColumnCustomization<Row>()
+                    : (try? JSONDecoder().decode(TableColumnCustomization<Row>.self, from: Data(stored.wrappedValue.utf8)))
+                        ?? TableColumnCustomization<Row>()
             },
             set: { value in
+                guard !TunnelController.isDemo else {
+                    return
+                }
                 stored.wrappedValue = (try? JSONEncoder().encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
             }
         )

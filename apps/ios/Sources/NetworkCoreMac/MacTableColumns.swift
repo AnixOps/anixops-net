@@ -9,10 +9,20 @@ import SwiftUI
 func macColumnCustomization<Row: Identifiable>(_ stored: Binding<Data?>) -> Binding<TableColumnCustomization<Row>> {
     Binding(
         get: {
-            stored.wrappedValue.flatMap { try? JSONDecoder().decode(TableColumnCustomization<Row>.self, from: $0) }
+            // The demo (screenshots, UI tests) always starts from the default columns: what an earlier run stored
+            // under the same bundle identifier must not decide a column's width by a pixel.
+            if TunnelController.isDemo {
+                return TableColumnCustomization<Row>()
+            }
+            return stored.wrappedValue.flatMap { try? JSONDecoder().decode(TableColumnCustomization<Row>.self, from: $0) }
                 ?? TableColumnCustomization<Row>()
         },
-        set: { stored.wrappedValue = try? JSONEncoder().encode($0) }
+        set: { value in
+            // The demo writes nothing back: the layout the window settled on is not the next run's start.
+            if !TunnelController.isDemo {
+                stored.wrappedValue = try? JSONEncoder().encode(value)
+            }
+        }
     )
 }
 
