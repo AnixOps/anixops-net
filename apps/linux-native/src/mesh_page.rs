@@ -39,7 +39,7 @@ use crate::mesh::{
     RowShown, Shown, SubnetShown, SummaryShown, Tag, Tone, Words,
 };
 use crate::mesh_detail::DetailPane;
-use crate::mesh_paths_page;
+use crate::mesh_paths_page::{self, PathTable, Sort};
 use crate::mesh_table::{self, Column, Layout as Columns, Table, Width};
 use crate::optical::OpticalBox;
 use crate::Language;
@@ -105,6 +105,8 @@ pub enum Asked {
     Sort(&'static str),
     /// Join (`true`) or leave (`false`) the network.
     Join(bool),
+    /// Ask the core again for what it did not answer.
+    Retry,
 }
 
 /// What a row of a boxed list does when it is activated.
@@ -297,6 +299,9 @@ struct Inner {
     columns: RefCell<Columns>,
     subnet_columns: RefCell<Columns>,
     column_actions: RefCell<Vec<ColumnActions>>,
+    /// How the two tables of the paths are sorted; `None` is the order the core gave them in.
+    link_sorting: Cell<Sort>,
+    custom_sorting: Cell<Sort>,
     /// How the subnets are sorted; `None` is the order the core gave them in.
     subnet_sorting: Cell<Option<Sorting>>,
     /// The names of the columns of the subnets as drawn.
@@ -1010,6 +1015,8 @@ impl MeshPage {
             columns: RefCell::new(mesh_table::load(Table::Members)),
             subnet_columns: RefCell::new(mesh_table::load(Table::Subnets)),
             column_actions: RefCell::new(Vec::new()),
+            link_sorting: Cell::new(None),
+            custom_sorting: Cell::new(None),
             subnet_sorting: Cell::new(None),
             subnet_head: RefCell::new(None),
             selected: RefCell::new(None),
@@ -2267,6 +2274,19 @@ impl Inner {
             self.queue_sticky();
             return;
         };
+        if let Some(text) = &subnets.failure {
+            self.subnets.append(&self.failure_state(&words, text));
+            self.set_count(Table::Subnets, None);
+            self.queue_sticky();
+            return;
+        }
+        if subnets.loading {
+            self.subnets
+                .append(&skeleton_list(words.get("mesh.state.joining").as_str()));
+            self.set_count(Table::Subnets, None);
+            self.queue_sticky();
+            return;
+        }
         let note = |text: &str| {
             let label = quiet(text);
             label.set_widget_name("mesh-subnets-refused");
@@ -2415,13 +2435,82 @@ impl Inner {
         head
     }
 
+    /// What a segment says when the core did not answer its question: the sentence and the way to ask again (F5).
+    fn failure_state(&self, words: &Words, text: &str) -> gtk::Box {
+        let label = gtk::Label::new(Some(text));
+        label.set_widget_name("mesh-error");
+        label.add_css_class("mesh-quiet");
+        label.set_wrap(true);
+        label.set_halign(gtk::Align::Center);
+        let retry = gtk::Button::with_label(words.get("mesh.retry").as_str());
+        retry.set_widget_name("mesh-retry");
+        retry.add_css_class("suggested-action");
+        retry.set_halign(gtk::Align::Center);
+        retry.connect_clicked({
+            let asked = Rc::clone(&self.asked);
+            move |_| asked(Asked::Retry)
+        });
+        let state = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        state.set_margin_top(24);
+        state.set_margin_bottom(24);
+        state.append(&label);
+        state.append(&retry);
+        state
+    }
+
+    /// The name of a column of one of the two tables of paths was pressed: sort by it, or turn the order round when
+    /// the table already is. The segment is drawn again once the signal has been handled: the button goes away with
+    /// it, and the focus goes back to the button of the same column.
+    fn sort_paths(self: &Rc<Self>, table: PathTable, id: &'static str) {
+        let cell = match table {
+            PathTable::Links => &self.link_sorting,
+            PathTable::Custom => &self.custom_sorting,
+        };
+        let descending = cell
+            .get()
+            .is_some_and(|(by, descending)| by == id && !descending);
+        cell.set(Some((id, descending)));
+        let page = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            let Some(page) = page.upgrade() else {
+                return;
+            };
+            page.draw_paths();
+            if let Some(button) = find_named(
+                &page.paths,
+                &format!("mesh-paths-head-{}-{id}", table.key()),
+            ) {
+                let _ = button.grab_focus();
+            }
+        });
+    }
+
     /// Draws the paths segment again.
-    fn draw_paths(&self) {
+    fn draw_paths(self: &Rc<Self>) {
         clear(&self.paths);
         let state = self.state.borrow();
-        if let Some(paths) = state.shown.as_ref().and_then(|shown| shown.paths.as_ref()) {
+        let words = Words(self.language);
+        let Some(paths) = state.shown.as_ref().and_then(|shown| shown.paths.as_ref()) else {
+            return;
+        };
+        if let Some(text) = &paths.failure {
+            self.paths.append(&self.failure_state(&words, text));
+        } else if paths.loading {
             self.paths
-                .append(&mesh_paths_page::build(&Words(self.language), paths));
+                .append(&skeleton_list(words.get("mesh.state.joining").as_str()));
+        } else {
+            let page: Weak<Inner> = Rc::downgrade(self);
+            let sorting = mesh_paths_page::Sorting {
+                links: self.link_sorting.get(),
+                custom: self.custom_sorting.get(),
+                press: Rc::new(move |table, id| {
+                    if let Some(page) = page.upgrade() {
+                        page.sort_paths(table, id);
+                    }
+                }),
+            };
+            self.paths
+                .append(&mesh_paths_page::build(&words, paths, &sorting));
         }
     }
 }
@@ -2859,4 +2948,19 @@ fn more_row(text: &str) -> gtk::ListBoxRow {
     let row = frame(&row, &label, true, CHILD_HEIGHT);
     row.update_property(&[gtk::accessible::Property::Label(text)]);
     row
+}
+
+/// The first widget of this name under `root`, if there is one.
+fn find_named(root: &impl IsA<gtk::Widget>, name: &str) -> Option<gtk::Widget> {
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if widget.widget_name() == name {
+            return Some(widget);
+        }
+        if let Some(found) = find_named(&widget, name) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
 }

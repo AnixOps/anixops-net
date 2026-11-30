@@ -29,7 +29,7 @@ const LOSS_CHARS: i32 = 7;
 const VIA_CHARS: i32 = 28;
 
 /// The paths as one column of sections.
-pub fn build(words: &Words, paths: &PathsShown) -> gtk::Box {
+pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting) -> gtk::Box {
     let page = gtk::Box::new(gtk::Orientation::Vertical, SECTION_GAP);
     page.set_widget_name("mesh-paths");
     page.append(&section(
@@ -40,12 +40,12 @@ pub fn build(words: &Words, paths: &PathsShown) -> gtk::Box {
     page.append(&section(
         &words.get("mesh.paths.links"),
         "mesh-paths-links",
-        &links(words, paths),
+        &links(words, paths, sorting),
     ));
     page.append(&section(
         &words.get("mesh.paths.custom"),
         "mesh-paths-custom",
-        &custom(words, paths),
+        &custom(words, paths, sorting),
     ));
     page
 }
@@ -91,17 +91,72 @@ fn policy(words: &Words, paths: &PathsShown) -> gtk::ListBox {
     card
 }
 
-/// The name of a column over its cells: the same text as the names of every table, in the column's size group.
-fn head_label(title: &str, group: Option<&gtk::SizeGroup>, right: bool) -> gtk::Label {
+/// The name of a column over its cells: the text of the names of every table, in the column's size group. It is a
+/// flat button without padding that sorts by the column (N16): pressing it again turns the order round, and the arrow
+/// stands after the name (before it in a column of numbers, which end at the right edge).
+#[allow(clippy::too_many_arguments)]
+fn head_label(
+    words: &Words,
+    sorting: &Sorting,
+    table: PathTable,
+    title: &str,
+    id: &'static str,
+    group: Option<&gtk::SizeGroup>,
+    right: bool,
+) -> gtk::Button {
+    let current = match table {
+        PathTable::Links => sorting.links,
+        PathTable::Custom => sorting.custom,
+    }
+    .filter(|(by, _)| *by == id);
     let label = gtk::Label::new(Some(title));
     label.set_xalign(if right { 1.0 } else { 0.0 });
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
     label.set_valign(gtk::Align::Center);
     label.add_css_class("mesh-quiet");
-    if let Some(group) = group {
-        group.add_widget(&label);
+    let mark = gtk::Image::from_icon_name(if current.is_some_and(|(_, descending)| descending) {
+        "pan-down-symbolic"
+    } else {
+        "pan-up-symbolic"
+    });
+    mark.set_pixel_size(ARROW);
+    mark.set_valign(gtk::Align::Center);
+    mark.add_css_class("mesh-quiet");
+    mark.set_accessible_role(gtk::AccessibleRole::Presentation);
+    mark.set_visible(current.is_some());
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, DOT_GAP);
+    content.set_halign(if right {
+        gtk::Align::End
+    } else {
+        gtk::Align::Start
+    });
+    if right {
+        content.append(&mark);
+        content.append(&label);
+    } else {
+        content.append(&label);
+        content.append(&mark);
     }
-    label
+    let button = gtk::Button::new();
+    button.set_child(Some(&content));
+    button.add_css_class("flat");
+    button.add_css_class("mesh-head");
+    button.set_widget_name(&format!("mesh-paths-head-{}-{id}", table.key()));
+    let state = match current {
+        None => String::new(),
+        Some((_, false)) => words.get("mesh.sort.ascending"),
+        Some((_, true)) => words.get("mesh.sort.descending"),
+    };
+    button.update_property(&[
+        gtk::accessible::Property::Label(title),
+        gtk::accessible::Property::Description(state.as_str()),
+    ]);
+    let press = Rc::clone(&sorting.press);
+    button.connect_clicked(move |_| press(table, id));
+    if let Some(group) = group {
+        group.add_widget(&button);
+    }
+    button
 }
 
 /// The line of the names of the columns: it begins and ends where the content of the rows below it does.
@@ -162,7 +217,7 @@ fn text_cell(text: &str, group: &gtk::SizeGroup, chars: i32, right: bool) -> gtk
     label
 }
 
-fn links(words: &Words, paths: &PathsShown) -> gtk::Widget {
+fn links(words: &Words, paths: &PathsShown, sorting: &Sorting) -> gtk::Widget {
     if let Some(none) = &paths.links_empty {
         return nothing(none, "mesh-paths-links-empty").upcast();
     }
@@ -173,33 +228,28 @@ fn links(words: &Words, paths: &PathsShown) -> gtk::Widget {
     let losses = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
 
     let names = head("mesh-paths-links-head");
-    let first = head_label(&words.get("mesh.column.link"), None, false);
+    let sortable = |title: &str, id: &'static str, group: Option<&gtk::SizeGroup>, right: bool| {
+        head_label(words, sorting, PathTable::Links, title, id, group, right)
+    };
+    let first = sortable(&words.get("mesh.column.link"), LINK_SORTS[0], None, false);
     first.set_hexpand(true);
     names.append(&first);
-    names.append(&head_label(
-        &words.get("mesh.column.state"),
-        Some(&states),
-        false,
-    ));
-    names.append(&head_label(
-        &words.get("mesh.column.border"),
-        Some(&borders),
-        false,
-    ));
-    names.append(&head_label(
-        &words.get("mesh.column.latency"),
-        Some(&latencies),
-        true,
-    ));
-    names.append(&head_label(
-        &words.get("mesh.column.loss"),
-        Some(&losses),
-        true,
-    ));
+    let columns = [
+        ("mesh.column.state", LINK_SORTS[1], &states, false),
+        ("mesh.column.border", LINK_SORTS[2], &borders, false),
+        ("mesh.column.latency", LINK_SORTS[3], &latencies, true),
+        ("mesh.column.loss", LINK_SORTS[4], &losses, true),
+    ];
+    for (title, id, group, right) in columns {
+        names.append(&sortable(&words.get(title), id, Some(group), right));
+    }
     table.append(&names);
 
     let list = card("mesh-paths-links-card", &words.get("mesh.paths.links"));
-    for (place, link) in paths.links.iter().enumerate() {
+    let (by, descending) = sorting
+        .links
+        .map_or((None, false), |(by, down)| (Some(by), down));
+    for (place, link) in paths.sorted_links(by, descending).into_iter().enumerate() {
         list.append(&link_row(
             link,
             place > 0,
@@ -256,7 +306,7 @@ fn link_row(link: &LinkShown, separated: bool, groups: [&gtk::SizeGroup; 4]) -> 
     frame
 }
 
-fn custom(words: &Words, paths: &PathsShown) -> gtk::Widget {
+fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting) -> gtk::Widget {
     if let Some(none) = &paths.custom_empty {
         return nothing(none, "mesh-paths-custom-empty").upcast();
     }
@@ -265,23 +315,36 @@ fn custom(words: &Words, paths: &PathsShown) -> gtk::Widget {
     let states = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
 
     let names = head("mesh-paths-custom-head");
-    let first = head_label(&words.get("mesh.column.target"), None, false);
+    let sortable = |title: &str, id: &'static str, group: Option<&gtk::SizeGroup>, right: bool| {
+        head_label(words, sorting, PathTable::Custom, title, id, group, right)
+    };
+    let first = sortable(
+        &words.get("mesh.column.target"),
+        CUSTOM_SORTS[0],
+        None,
+        false,
+    );
     first.set_hexpand(true);
     names.append(&first);
-    names.append(&head_label(
+    names.append(&sortable(
         &words.get("mesh.column.via"),
+        CUSTOM_SORTS[1],
         Some(&routes),
         false,
     ));
-    names.append(&head_label(
+    names.append(&sortable(
         &words.get("mesh.column.state"),
+        CUSTOM_SORTS[2],
         Some(&states),
         true,
     ));
     table.append(&names);
 
     let list = card("mesh-paths-custom-card", &words.get("mesh.paths.custom"));
-    for (place, path) in paths.custom.iter().enumerate() {
+    let (by, descending) = sorting
+        .custom
+        .map_or((None, false), |(by, down)| (Some(by), down));
+    for (place, path) in paths.sorted_custom(by, descending).into_iter().enumerate() {
         list.append(&custom_row(path, place > 0, &routes, &states));
     }
     table.append(&list);

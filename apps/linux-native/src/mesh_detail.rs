@@ -23,8 +23,9 @@ use crate::Language;
 const STACKED_HEIGHT: i32 = 56;
 /// How long the copy button says that it copied.
 const COPIED_FOR: Duration = Duration::from_millis(1500);
-/// The space around the pane's content, and between its sections.
-const MARGIN: i32 = 16;
+/// The space around the pane's content, and between its sections: the desktop gutter of the guidelines (24), the
+/// same the main content keeps from the window's edge, so the pane's content is not nearer the edge than the page's.
+const MARGIN: i32 = 24;
 const SECTION_GAP: i32 = 24;
 /// Between a section's heading and its card: closer than the sections are to each other.
 const HEADING_GAP: i32 = 8;

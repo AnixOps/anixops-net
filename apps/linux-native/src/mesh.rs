@@ -510,6 +510,15 @@ pub struct Answers {
     pub subnets: Option<Subnets>,
     /// The paths, or `None` when they were not asked for.
     pub paths: Option<Paths>,
+    /// Which of the two the core did not answer (`None` above then, but asked for).
+    pub failed: Failed,
+}
+
+/// The questions of a round that came back with an error.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Failed {
+    pub subnets: bool,
+    pub paths: bool,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -781,14 +790,29 @@ pub fn shown(
             network,
             members_shown(&words, &answers.members, query),
         )),
-        subnets: answers
-            .subnets
-            .as_ref()
-            .map(|subnets| subnets_shown(&words, subnets, query)),
-        paths: answers
-            .paths
-            .as_ref()
-            .map(|paths| paths_shown(&words, paths)),
+        subnets: match (&answers.subnets, answers.failed.subnets) {
+            (Some(subnets), _) => {
+                let mut shown = subnets_shown(&words, subnets, query);
+                if network.state == "joining" && shown.rows.is_empty() {
+                    shown.loading = true;
+                    shown.empty = None;
+                }
+                Some(shown)
+            }
+            (None, true) => Some(SubnetsShown::failed(words.get("mesh.error.subnets"))),
+            (None, false) => None,
+        },
+        paths: match (&answers.paths, answers.failed.paths) {
+            (Some(paths), _) => {
+                let mut shown = paths_shown(&words, paths);
+                if network.state == "joining" && shown.links.is_empty() && shown.custom.is_empty() {
+                    shown.loading = true;
+                }
+                Some(shown)
+            }
+            (None, true) => Some(PathsShown::failed(words.get("mesh.error.paths"))),
+            (None, false) => None,
+        },
         details: details(&words, answers),
     }
 }
@@ -1342,12 +1366,27 @@ pub struct SubnetsShown {
     pub empty: Option<String>,
     /// "3 public ranges refused", or `None`.
     pub refused: Option<String>,
+    /// The network is being joined and nothing is listed yet: skeleton rows, not "no subnets".
+    pub loading: bool,
+    /// The core did not answer: what is said instead of the table, with a way to ask again.
+    pub failure: Option<String>,
 }
 
 /// What the table of subnets can be sorted by, in the order of its columns.
 pub const SUBNET_SORTS: [&str; 5] = ["subnet", "type", "advertiser", "region", "latency"];
 
 impl SubnetsShown {
+    /// The view of a question that was not answered.
+    pub fn failed(text: String) -> Self {
+        Self {
+            rows: Vec::new(),
+            empty: None,
+            refused: None,
+            loading: false,
+            failure: Some(text),
+        }
+    }
+
     /// The rows in the order the table is sorted by (`by` is one of [`SUBNET_SORTS`], `None` keeps the shared
     /// layer's order). A refused range stays last, and what is missing comes after what is there, in either
     /// direction.
@@ -1531,6 +1570,8 @@ fn subnets_shown(words: &Words, subnets: &Subnets, query: &Query) -> SubnetsShow
         }),
         refused: (subnets.refused > 0)
             .then(|| words.fmt("mesh.subnets.refused", &[&subnets.refused.to_string()])),
+        loading: false,
+        failure: None,
     }
 }
 
@@ -1552,6 +1593,11 @@ pub struct LinkShown {
     pub latency_tone: Tone,
     /// "1.2%" or the unknown mark.
     pub loss: String,
+    /// The latency and the loss (in tenths of a percent) to sort by.
+    pub latency_ms: Option<i64>,
+    pub loss_tenths: Option<i64>,
+    /// The link is down: it stays last when the table is sorted.
+    pub down: bool,
 }
 
 /// One custom path as drawn.
@@ -1584,6 +1630,86 @@ pub struct PathsShown {
     pub custom: Vec<CustomShown>,
     /// Why there are no custom paths, or `None`.
     pub custom_empty: Option<String>,
+    /// The network is being joined and nothing is listed yet: skeleton rows.
+    pub loading: bool,
+    /// The core did not answer: what is said instead of the sections, with a way to ask again.
+    pub failure: Option<String>,
+}
+
+/// What the table of cross-region links can be sorted by, in the order of its columns.
+pub const LINK_SORTS: [&str; 5] = ["link", "state", "border", "latency", "loss"];
+/// What the table of custom paths can be sorted by.
+pub const CUSTOM_SORTS: [&str; 3] = ["target", "via", "state"];
+
+/// Orders by what is there: what is missing comes after it in either direction. `None` is missing.
+fn by_value<T: Ord>(a: Option<T>, b: Option<T>, descending: bool) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (a, b) {
+        (Some(x), Some(y)) => {
+            let order = x.cmp(&y);
+            if descending {
+                order.reverse()
+            } else {
+                order
+            }
+        }
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+/// A text for sorting: `None` for the unknown mark.
+fn text_key(text: &str) -> Option<String> {
+    (text != UNKNOWN).then(|| text.to_lowercase())
+}
+
+impl PathsShown {
+    /// The links in the order the table is sorted by (`by` is one of [`LINK_SORTS`]; `None` keeps the core's
+    /// order). A link that is down stays last and what is missing comes after what is there, in either direction.
+    pub fn sorted_links(&self, by: Option<&str>, descending: bool) -> Vec<&LinkShown> {
+        let mut rows: Vec<&LinkShown> = self.links.iter().collect();
+        let Some(by) = by else {
+            return rows;
+        };
+        rows.sort_by(|a, b| {
+            a.down.cmp(&b.down).then_with(|| match by {
+                "state" => by_value(text_key(&a.state), text_key(&b.state), descending),
+                "border" => by_value(text_key(&a.borders), text_key(&b.borders), descending),
+                "latency" => by_value(a.latency_ms, b.latency_ms, descending),
+                "loss" => by_value(a.loss_tenths, b.loss_tenths, descending),
+                _ => by_value(text_key(&a.title), text_key(&b.title), descending),
+            })
+        });
+        rows
+    }
+
+    /// The custom paths in the order the table is sorted by (`by` is one of [`CUSTOM_SORTS`]).
+    pub fn sorted_custom(&self, by: Option<&str>, descending: bool) -> Vec<&CustomShown> {
+        let mut rows: Vec<&CustomShown> = self.custom.iter().collect();
+        let Some(by) = by else {
+            return rows;
+        };
+        rows.sort_by(|a, b| match by {
+            "via" => by_value(text_key(&a.via), text_key(&b.via), descending),
+            "state" => by_value(text_key(&a.state), text_key(&b.state), descending),
+            _ => by_value(text_key(&a.target), text_key(&b.target), descending),
+        });
+        rows
+    }
+
+    /// The view of a question that was not answered.
+    pub fn failed(text: String) -> Self {
+        Self {
+            policy: String::new(),
+            links: Vec::new(),
+            links_empty: None,
+            custom: Vec::new(),
+            custom_empty: None,
+            loading: false,
+            failure: Some(text),
+        }
+    }
 }
 
 /// The arrow between waypoints.
@@ -1635,6 +1761,9 @@ fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
                 .map_or_else(|| UNKNOWN.to_owned(), |ms| ms.to_string()),
             latency_tone: latency_tone(link.latency_ms),
             loss: link.loss.map_or_else(|| UNKNOWN.to_owned(), loss_text),
+            latency_ms: link.latency_ms,
+            loss_tenths: link.loss.map(|ratio| (ratio * 1000.0).round() as i64),
+            down: link.state == "down",
         })
         .collect();
     let custom: Vec<CustomShown> = paths
@@ -1680,6 +1809,8 @@ fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
             .is_empty()
             .then(|| words.get("mesh.paths.custom_none")),
         custom,
+        loading: false,
+        failure: None,
     }
 }
 
@@ -2614,6 +2745,7 @@ mod tests {
             notices: Vec::new(),
             subnets: None,
             paths: None,
+            failed: Failed::default(),
         }
     }
 
@@ -2832,6 +2964,7 @@ mod tests {
             notices: Vec::new(),
             subnets: None,
             paths: None,
+            failed: Failed::default(),
         };
         let page = network(Language::English, &answers, &Query::default());
         let header = page.header.unwrap();
@@ -3118,6 +3251,7 @@ mod tests {
             notices: Vec::new(),
             subnets: None,
             paths: None,
+            failed: Failed::default(),
         };
         let page = shown(
             Language::English,
@@ -3194,6 +3328,7 @@ mod tests {
             notices: Vec::new(),
             subnets: None,
             paths: None,
+            failed: Failed::default(),
         };
         let page = shown(
             Language::English,
@@ -3223,6 +3358,7 @@ mod tests {
             notices: Vec::new(),
             subnets: None,
             paths: None,
+            failed: Failed::default(),
         };
         let page = shown(
             Language::English,
@@ -3272,6 +3408,9 @@ mod tests {
             "mesh.more",
             "mesh.count",
             "mesh.count.subnets",
+            "mesh.error.subnets",
+            "mesh.error.paths",
+            "mesh.retry",
             "mesh.self",
             "mesh.detail",
             "proxies.delay.ms",
@@ -3662,6 +3801,62 @@ mod tests {
                 .as_deref(),
             Some("暂无跨区链路")
         );
+    }
+
+    #[test]
+    fn the_tables_of_paths_sort_with_what_is_down_or_missing_last() {
+        let base = demo::status(Language::English, Some("paths"));
+        let page = paths_page(
+            Language::English,
+            &json!({ "policy": "latency", "links": base["links"], "custom": null }),
+        );
+        let titles =
+            |rows: Vec<&LinkShown>| rows.iter().map(|row| row.title.clone()).collect::<Vec<_>>();
+        // The link that is down is last whichever way the latency goes.
+        let up = titles(page.sorted_links(Some("latency"), false));
+        let down = titles(page.sorted_links(Some("latency"), true));
+        assert_eq!(up.len(), 2);
+        assert_eq!(up, down);
+        assert!(page.sorted_links(Some("loss"), false)[1].down);
+        assert_eq!(page.sorted_links(None, false)[0].title, page.links[0].title);
+
+        let custom = |via: &str, target: &str| CustomShown {
+            id: target.to_owned(),
+            target: target.to_owned(),
+            mono: false,
+            detail: None,
+            via: via.to_owned(),
+            state: "Active".to_owned(),
+            state_tone: Tone::Good,
+            problem: None,
+        };
+        let mut page = page;
+        page.custom = vec![custom(UNKNOWN, "b"), custom("m-3", "c"), custom("m-1", "a")];
+        let ids =
+            |rows: Vec<&CustomShown>| rows.iter().map(|row| row.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(page.sorted_custom(Some("via"), false)), ["a", "c", "b"]);
+        assert_eq!(ids(page.sorted_custom(Some("via"), true)), ["c", "a", "b"]);
+        assert_eq!(
+            ids(page.sorted_custom(Some("target"), true)),
+            ["c", "b", "a"]
+        );
+    }
+
+    #[test]
+    fn a_question_that_failed_or_a_network_still_joining_is_said_not_left_blank() {
+        let words = en();
+        let failed = SubnetsShown::failed(words.get("mesh.error.subnets"));
+        assert_eq!(
+            failed.failure.as_deref(),
+            Some("The subnets could not be read.")
+        );
+        assert!(failed.rows.is_empty() && failed.empty.is_none());
+        let failed = PathsShown::failed(words.get("mesh.error.paths"));
+        assert_eq!(
+            failed.failure.as_deref(),
+            Some("The paths could not be read.")
+        );
+        assert_eq!(Words(Language::Chinese).get("mesh.retry"), "重试");
     }
 
     #[test]

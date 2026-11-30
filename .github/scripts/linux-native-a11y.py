@@ -1369,6 +1369,9 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             press(app, text("mesh.view.paths"), buttons)
             for heading in ("mesh.paths.default", "mesh.paths.links", "mesh.paths.custom"):
                 until(f"the heading {text(heading)!r}", lambda: showing(app, text(heading)))
+            # The names of the columns of the links table sort too: the table is still there afterwards.
+            press(app, text("mesh.column.latency"), buttons)
+            until("the links after they were sorted", lambda: showing(app, text("mesh.column.latency"), buttons))
             stop(windows.pop())
 
             # The details of a member at the side, closed with their button.

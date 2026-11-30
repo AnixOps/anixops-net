@@ -46,9 +46,12 @@ button.mesh-head label {
   font-weight: normal;
 }
 
-/* The row whose details stand at the side: the soft accent behind it, as what a search found has. */
+/* The row whose details stand at the side: a faint tint of the accent and a bar of the accent at its leading edge.
+   The tint is 5%, not the soft fill's 22% in the dark scheme: on the dark card (#333337) label-2 stays 4.55:1 and
+   label-3 3.59:1 (measured 3.56 and 2.81 with the soft fill); the bar carries the selection for the eye. */
 row.mesh-selected {
-  background: @brand_soft;
+  background: alpha(@brand_primary, 0.05);
+  box-shadow: inset 3px 0 0 @brand_primary;
 }
 
 /* The arrow of a row that unfolds, as a button of its own: no padding, so that it stands where the arrow of a row
