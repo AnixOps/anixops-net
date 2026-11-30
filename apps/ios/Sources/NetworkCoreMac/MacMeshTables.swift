@@ -200,13 +200,13 @@ struct MacMeshInspector<Content: View>: View {
     }
 
     var body: some View {
-        NavigationStack {
-            // The audit test finds the inspector's frame by this identifier: on the content (below the toolbar),
-            // not on the column, whose frame also covers the window toolbar's buttons.
-            content
-                .accessibilityIdentifier("mesh-inspector")
-        }
-        .environment(\.inspectorEmbedded, true)
+        // No navigation stack of its own (the requests inspector has none either): a stack inside the page takes the
+        // page's `.searchable` for itself, and the search field of 成员 and 子网 then never reaches the window toolbar.
+        // The audit test finds the inspector's frame by this identifier: on the content (below the toolbar), not on
+        // the column, whose frame also covers the window toolbar's buttons.
+        content
+            .accessibilityIdentifier("mesh-inspector")
+            .environment(\.inspectorEmbedded, true)
         // Narrow enough that the tables keep every column at the smallest window; a long value (an internal domain)
         // takes the whole row width under its label instead (`MeshCopyRow`).
         .inspectorColumnWidth(min: 240, ideal: 240, max: 360)
