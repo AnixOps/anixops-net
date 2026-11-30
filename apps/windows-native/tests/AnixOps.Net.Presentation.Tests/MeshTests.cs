@@ -491,7 +491,7 @@ public sealed class MeshTests
         Assert.Equal("office", network.Id);
         Assert.Equal("joined", network.State);
         Assert.Equal("forward_secrecy", network.Security);
-        Assert.Equal("par-phone", status.Self!.Name);
+        Assert.Equal("par-pc", status.Self!.Name);
         Assert.Equal("eu", status.Self.Region);
         Assert.Equal("fra-border", status.Self.RegionBorder);
         Assert.Equal(4, status.Raw.GetProperty("members").GetArrayLength());
