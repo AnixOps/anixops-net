@@ -13,10 +13,6 @@ struct SRGB {
 enum WCAGContrast {
     static let textMinimum = 4.5
 
-    struct SourceError: Error, CustomStringConvertible {
-        let description: String
-    }
-
     static func luminance(_ colour: SRGB) -> Double {
         func channel(_ value: Double) -> Double {
             let s = value / 255
@@ -40,33 +36,11 @@ enum WCAGContrast {
         return (max(top, bottom) + 0.05) / (min(top, bottom) + 0.05)
     }
 
-    /// The app's own `bg` and `surface` colours per theme ("light", "dark"), read from the generated BrandTokens.swift
-    /// that the test target carries as a resource, so there is no second copy of the values.
-    static func brandBackgrounds(in bundle: Bundle) throws -> [String: [String: SRGB]] {
-        guard let url = bundle.url(forResource: "BrandTokens", withExtension: "swift"),
-              let text = try? String(contentsOf: url, encoding: .utf8) else {
-            throw SourceError(description: "BrandTokens.swift is not in the test bundle (apps/ios/project.yml, resources)")
+    /// The app's own `bg` and `surface` colours per theme ("light", "dark"), from the generated
+    /// BrandBackgroundTokens.swift (design_tokens.py), so there is no second copy of the values.
+    static func brandBackgrounds() -> [String: [String: SRGB]] {
+        BrandBackgroundTokens.values.mapValues { colours in
+            colours.mapValues { SRGB(r: $0[0], g: $0[1], b: $0[2]) }
         }
-        var result: [String: [String: SRGB]] = [:]
-        for theme in ["light", "dark"] {
-            guard let start = text.range(of: "static let \(theme) = BrandPalette(") else {
-                throw SourceError(description: "BrandTokens.swift has no `static let \(theme) = BrandPalette(`")
-            }
-            let rest = String(text[start.upperBound...])
-            let body = String(rest[..<(rest.range(of: "\n    )")?.lowerBound ?? rest.endIndex)])
-            var colours: [String: SRGB] = [:]
-            for name in ["bg", "surface"] {
-                let pattern = "\(name): Color\\(hex: 0x([0-9A-Fa-f]{6})"
-                guard let expression = try? NSRegularExpression(pattern: pattern),
-                      let match = expression.firstMatch(in: body, range: NSRange(body.startIndex..., in: body)),
-                      let digits = Range(match.range(at: 1), in: body),
-                      let value = UInt32(body[digits], radix: 16) else {
-                    throw SourceError(description: "BrandTokens.swift: no \(name) in the \(theme) palette")
-                }
-                colours[name] = SRGB(r: Double((value >> 16) & 0xFF), g: Double((value >> 8) & 0xFF), b: Double(value & 0xFF))
-            }
-            result[theme] = colours
-        }
-        return result
     }
 }

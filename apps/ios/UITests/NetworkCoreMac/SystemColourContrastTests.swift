@@ -7,7 +7,7 @@ import XCTest
 /// alpha over each background, as the window shows them.
 final class SystemColourContrastTests: XCTestCase {
     func testSystemLabelColoursReachFourPointFiveUnderIncreaseContrast() throws {
-        let brand = try WCAGContrast.brandBackgrounds(in: Bundle(for: Self.self))
+        let brand = WCAGContrast.brandBackgrounds()
         var failures: [String] = []
         let appearances: [(String, NSAppearance.Name)] = [
             ("light", .accessibilityHighContrastAqua),

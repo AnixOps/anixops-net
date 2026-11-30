@@ -367,7 +367,7 @@ libadwaita 的 `dim-label`（0.55 不透明度，浅色底上不到 4.5:1，所�
 Apple 不公布 `secondaryLabel`、`tertiaryLabel` 在增强对比度下的数值（HIG 说明数值随版本变化，不要写死），所以不写进脚本，而是让系统自己给值：
 两个 UI 测试 target 里的 `SystemColourContrastTests`（共用 `apps/ios/UITests/Shared/WCAGContrast.swift` 的计算，每对的比值都打印到测试日志）把这些颜色按增强对比度解析出来，
 再按 alpha 叠在它们所在的背景上，要求不低于 4.5:1。iOS（CI 的 “iOS UI tests (entry)”）：浅色、深色样式加 `UITraitCollection(accessibilityContrast: .high)`，
-背景取令牌 `bg`、`surface`（读生成的 `BrandTokens.swift`，作为资源放进测试包）和 `systemBackground`、`secondarySystemBackground`、`systemGroupedBackground`、`secondarySystemGroupedBackground`。
+背景取令牌 `bg`、`surface`（`design_tokens.py` 生成的 `apps/ios/UITests/Shared/BrandBackgroundTokens.swift`，两个测试 target 都编译它）和 `systemBackground`、`secondarySystemBackground`、`systemGroupedBackground`、`secondarySystemGroupedBackground`。
 macOS（CI 的 “macOS UI tests and accessibility audit”）：在 `accessibilityHighContrastAqua` / `accessibilityHighContrastDarkAqua` 外观里解析，转成 sRGB，
 背景取令牌 `bg`、`surface` 和 `windowBackgroundColor`、`controlBackgroundColor`、`underPageBackgroundColor`。有一对不达标，测试就失败，不降低要求，改用令牌或换背景。
 

@@ -97,9 +97,6 @@ targets:
     sources:
       - path: UITests/NetworkCoreApp
       - path: UITests/Shared
-      # The generated tokens, read by SystemColourContrastTests for the app's own backgrounds.
-      - path: Sources/NetworkCoreAppHost/BrandTokens.swift
-        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.networkcore.ios.uitests
@@ -320,8 +317,6 @@ targets:
     sources:
       - path: UITests/NetworkCoreMac
       - path: UITests/Shared
-      - path: Sources/NetworkCoreAppHost/BrandTokens.swift
-        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.networkcore.macos.uitests
