@@ -1,6 +1,8 @@
 //! The mesh page's widgets: the header (network name, status, encryption, the switch that joins), the notices,
-//! the four segments (members, subnets, paths, this device; only the members are built in this step) and the
-//! table of members grouped by region or role. What they say is decided in [`crate::mesh`]; this only draws it.
+//! the four segments (members, subnets, paths, this device; this device's is not built yet), the table of members
+//! grouped by region or role, the table of subnets, and the pane at the side that shows the details of the member
+//! or the subnet that was chosen ([`crate::mesh_detail`]). What they say is decided in [`crate::mesh`]; this only
+//! draws it.
 //!
 //! The members are a few dozen rows at most (other regions are one summary line each), so the table is plain
 //! boxed lists of rows that are drawn again when what they show changes, not a `GtkColumnView`: the lines of
@@ -14,7 +16,11 @@
 //! * the columns can be hidden, moved and widened in the menu "Columns", which also restores the defaults; what the
 //!   user set is kept ([`crate::mesh_table`]);
 //! * the heading of a group that has scrolled out of view stays at the top of the page, and folds the group too;
-//! * the search, the menus, the active filter, the count and the columns' menu are one row.
+//! * the search, the menus, the active filter, the count and the columns' menu are one row;
+//! * the table of subnets is the same table: its own names of columns (sorted by the page, since the core does not
+//!   sort subnets), its own menu of columns kept under its own key, and a header that stays on top;
+//! * a row of a member or a subnet opens its details at the side (a click, Enter or Space), and a row that unfolds
+//!   has its arrow as a button of its own.
 //!
 //! Which groups and rows are unfolded is the page's own: the shared layer says what is open by default (the local
 //! region, a row the search found something in), and what the user unfolded or folded wins over it. Every row has a
@@ -29,30 +35,40 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 
 use crate::mesh::{
-    filter_label, GroupShown, HeaderShown, NoticeShown, PageKind, Query, RowShown, Shown,
-    SummaryShown, Tag, Tone, Words,
+    filter_label, member_key, subnet_key, GroupShown, HeaderShown, NoticeShown, PageKind, Query,
+    RowShown, Shown, SubnetShown, SummaryShown, Tag, Tone, Words,
 };
-use crate::mesh_table::{self, Column, Layout as Columns, Width};
+use crate::mesh_detail::DetailPane;
+use crate::mesh_paths_page::{self, PathTable, Sort};
+use crate::mesh_table::{self, Column, Layout as Columns, Table, Width};
 use crate::optical::OpticalBox;
 use crate::Language;
 
 /// The widest the page's column gets, in logical pixels.
 const COLUMN: i32 = 960;
 /// The height of a member row and of a group's heading, in logical pixels.
-const ROW_HEIGHT: i32 = 40;
+pub(crate) const ROW_HEIGHT: i32 = 40;
 /// The height of a row that belongs to a member (a virtual machine, a subnet, a summary range).
-const CHILD_HEIGHT: i32 = 36;
+pub(crate) const CHILD_HEIGHT: i32 = 36;
 /// The height of the row that holds the network's name.
 const TITLE_HEIGHT: i32 = 48;
 /// The width of the arrow that unfolds a row, and of the dot of its state.
-const ARROW: i32 = 16;
-const DOT: i32 = 10;
+pub(crate) const ARROW: i32 = 16;
+pub(crate) const DOT: i32 = 10;
 /// The space between a latency's dot and its number, and between a column's name and its arrow.
-const DOT_GAP: i32 = 6;
+pub(crate) const DOT_GAP: i32 = 6;
 /// The margin of the content of a row, and the padding a boxed list gives its rows. What stands over a table,
 /// the names of the columns, has both on each side, so that it begins and ends where the rows' content does.
-const ROW_MARGIN: i32 = 12;
-const ROW_PADDING: i32 = 2;
+pub(crate) const ROW_MARGIN: i32 = 12;
+pub(crate) const ROW_PADDING: i32 = 2;
+
+/// The width of the pane of details at the side of the page, in logical pixels: at least and at most.
+const PANE_MIN: f64 = 340.0;
+const PANE_MAX: f64 = 400.0;
+/// Below this width of the page the pane does not stand beside the table but over it.
+const FOLD_AT: f64 = 900.0;
+/// The least the page is asked to be, so that its breakpoint has a size to work from.
+const PAGE_MIN: (i32, i32) = (280, 200);
 
 /// The names of what the page area shows.
 const MESSAGE: &str = "message";
@@ -89,6 +105,8 @@ pub enum Asked {
     Sort(&'static str),
     /// Join (`true`) or leave (`false`) the network.
     Join(bool),
+    /// Ask the core again for what it did not answer.
+    Retry,
 }
 
 /// What a row of a boxed list does when it is activated.
@@ -96,8 +114,10 @@ pub enum Asked {
 enum Action {
     /// Unfold or fold the group or member behind this key; the flag is whether it is open now.
     Toggle(String, bool),
-    /// Show all the children of the member with this id.
+    /// Show all the children of the member with this id (`s:<subnet>` for the children of a subnet).
     More(String),
+    /// Open the details of the member or subnet with this key ([`member_key`], [`subnet_key`]).
+    Select(String),
 }
 
 /// How the table is sorted: by what, and whether the order is the other way round. The daemon sorts by what; the
@@ -130,6 +150,7 @@ struct DrawnGroup {
 
 /// The actions of the menu of the columns, one set per column.
 struct ColumnActions {
+    table: Table,
     column: Column,
     visible: gio::SimpleAction,
     width: gio::SimpleAction,
@@ -139,15 +160,21 @@ struct ColumnActions {
 
 /// A line of the header card under the status: the name of a fact and its value, one row of the card. The names
 /// of all the facts are one size group, so that the values stand in one column.
-struct Fact {
-    row: gtk::ListBoxRow,
+pub(crate) struct Fact {
+    pub(crate) row: gtk::ListBoxRow,
     key: gtk::Label,
     value: gtk::Label,
 }
 
 impl Fact {
     /// `name` is the widget name of the value. An identifier is in the monospace face and can be selected.
-    fn new(name: &str, identifier: bool, keys: &gtk::SizeGroup) -> Self {
+    /// `separated` puts the hairline over the row: every row of a card but its first.
+    pub(crate) fn new(
+        name: &str,
+        identifier: bool,
+        keys: &gtk::SizeGroup,
+        separated: bool,
+    ) -> Self {
         let key = gtk::Label::new(None);
         key.set_xalign(0.0);
         key.set_valign(gtk::Align::BaselineFill);
@@ -167,12 +194,12 @@ impl Fact {
         let line = line();
         line.append(&key);
         line.append(&value);
-        let row = frame_with(&line, &key, &[&value], true, ROW_HEIGHT);
+        let row = frame_with(&line, &key, &[&value], separated, ROW_HEIGHT);
         row.set_focusable(false);
         Self { row, key, value }
     }
 
-    fn set(&self, name: &str, value: Option<&str>) {
+    pub(crate) fn set(&self, name: &str, value: Option<&str>) {
         self.key.set_label(name);
         self.value.set_label(value.unwrap_or_default());
         // A value that is missing is the dash of every other table, in the colour of what carries nothing.
@@ -192,7 +219,7 @@ impl Fact {
 /// One size group for each column after the member's: every cell of a column, its name too, is as wide as the
 /// widest of them, so that the name stands where the cells under it stand whatever the language or the width.
 #[derive(Clone)]
-struct Sizes([gtk::SizeGroup; 4]);
+struct Sizes([gtk::SizeGroup; 7]);
 
 impl Sizes {
     fn new() -> Self {
@@ -212,7 +239,11 @@ impl Sizes {
 
 struct Inner {
     language: Language,
-    root: gtk::Overlay,
+    /// The page: a split view with the details at its side, in a bin that folds the pane over the page when the
+    /// window is narrow.
+    root: adw::BreakpointBin,
+    split: adw::OverlaySplitView,
+    detail: DetailPane,
     scroller: gtk::ScrolledWindow,
     demo: gtk::Label,
     stack: gtk::Stack,
@@ -232,23 +263,54 @@ struct Inner {
     refusal: gtk::Label,
     notices: gtk::Box,
     views: gtk::Stack,
-    /// The button of the segment that stands for the network's own settings: where 「网络设置」 goes.
-    own_view: Option<gtk::ToggleButton>,
+    /// The buttons of the segments, by the name of their page. The one for the network's own settings is where
+    /// 「网络设置」 goes.
+    segments: Vec<(&'static str, gtk::ToggleButton)>,
+    /// The segment that is shown now.
+    view: Cell<&'static str>,
     members: gtk::Box,
+    subnets: gtk::Box,
+    paths: gtk::Box,
+    /// The row over the tables: the search, and for the members the menus, the filter's tag, the count and the
+    /// menu of the columns.
+    bar: gtk::Box,
     search: gtk::SearchEntry,
+    group_menu: gtk::DropDown,
     sort_menu: gtk::DropDown,
+    filter_menu: gtk::DropDown,
+    filter_tag: gtk::Button,
     count: gtk::Label,
+    /// What the count says for each table (members, subnets); `None` while there is nothing to count.
+    counts: RefCell<[Option<String>; 2]>,
     columns_button: gtk::MenuButton,
+    /// The menu of the columns of each table, which the button shows for the segment that is shown.
+    columns_menus: RefCell<Vec<(Table, gio::Menu)>>,
     /// The heading of the group that has scrolled out of view, and the list that holds it.
     sticky: adw::Clamp,
     sticky_list: gtk::ListBox,
+    /// The names of the columns of the subnets, which stay on top when they have scrolled out of view.
+    sticky_head: gtk::ListBox,
+    sticky_head_shown: Cell<bool>,
     /// Set while the page itself changes a control, so that this is not taken for the user's doing.
     syncing: Rc<Cell<bool>>,
     sorting: Rc<Cell<Sorting>>,
     asked: Rc<dyn Fn(Asked)>,
-    /// The columns as set, and what the menu of the columns acts on.
+    /// The columns of each table as set, and what the menus of the columns act on.
     columns: RefCell<Columns>,
+    subnet_columns: RefCell<Columns>,
     column_actions: RefCell<Vec<ColumnActions>>,
+    /// How the two tables of the paths are sorted; `None` is the order the core gave them in.
+    link_sorting: Cell<Sort>,
+    custom_sorting: Cell<Sort>,
+    /// How the subnets are sorted; `None` is the order the core gave them in.
+    subnet_sorting: Cell<Option<Sorting>>,
+    /// The names of the columns of the subnets as drawn.
+    subnet_head: RefCell<Option<gtk::Box>>,
+    /// The details that stand at the side (a key of [`member_key`] or [`subnet_key`]), and the rows that open them.
+    selected: RefCell<Option<String>>,
+    selectable: RefCell<HashMap<String, gtk::ListBoxRow>>,
+    /// A member (by name) or a subnet that is to be opened as soon as the page has it (`--mesh-select`).
+    pending_select: RefCell<Option<String>>,
     /// The groups of the table as drawn, the rows that can take the focus by name, and the one that is to have it
     /// once the table is drawn again.
     drawn_groups: RefCell<Vec<DrawnGroup>>,
@@ -260,8 +322,9 @@ struct Inner {
     /// Set when the page is shown, until the search field has the focus (K6).
     focus_wanted: Cell<bool>,
     state: RefCell<Drawn>,
-    /// The size groups of the columns of the table as drawn.
+    /// The size groups of the columns of the tables as drawn.
     sizes: RefCell<Sizes>,
+    subnet_sizes: RefCell<Sizes>,
 }
 
 pub struct MeshPage {
@@ -269,7 +332,7 @@ pub struct MeshPage {
 }
 
 /// Colours a widget for a status; the other tones leave it as it is.
-fn paint(widget: &impl IsA<gtk::Widget>, tone: Tone) {
+pub(crate) fn paint(widget: &impl IsA<gtk::Widget>, tone: Tone) {
     for class in ["success", "warning", "error", "mesh-info", "mesh-quiet"] {
         widget.remove_css_class(class);
     }
@@ -283,7 +346,7 @@ fn paint(widget: &impl IsA<gtk::Widget>, tone: Tone) {
 }
 
 /// A line of secondary text: the body size, in the colour of label-2.
-fn quiet(text: &str) -> gtk::Label {
+pub(crate) fn quiet(text: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(text));
     label.set_xalign(0.0);
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -292,7 +355,7 @@ fn quiet(text: &str) -> gtk::Label {
 }
 
 /// A cell of a fixed width, in characters. `right` puts the text against the right edge, as numbers are.
-fn cell(text: &str, chars: i32, right: bool, numeric: bool) -> gtk::Label {
+pub(crate) fn cell(text: &str, chars: i32, right: bool, numeric: bool) -> gtk::Label {
     let label = gtk::Label::new(Some(text));
     label.set_width_chars(chars);
     label.set_max_width_chars(chars);
@@ -306,7 +369,7 @@ fn cell(text: &str, chars: i32, right: bool, numeric: bool) -> gtk::Label {
 }
 
 /// A cell of the table that says what the row has: secondary text, or the "—" of what is missing (label-3).
-fn data_cell(text: &str, chars: i32, numeric: bool, monospace: bool) -> gtk::Label {
+pub(crate) fn data_cell(text: &str, chars: i32, numeric: bool, monospace: bool) -> gtk::Label {
     let label = cell(text, chars, false, numeric);
     if text == crate::mesh::UNKNOWN {
         label.add_css_class("mesh-missing");
@@ -324,7 +387,7 @@ fn data_cell(text: &str, chars: i32, numeric: bool, monospace: bool) -> gtk::Lab
 /// (docs/mesh-ui.md); the two are one unit against the right edge of the column. A value that is missing is the
 /// quiet "—" of every other column, and has no dot. The cell is in the column's size group, as wide as the
 /// column in characters asks. Returns the cell and its number.
-fn latency_cell(
+pub(crate) fn latency_cell(
     group: &gtk::SizeGroup,
     text: &str,
     tone: Tone,
@@ -356,7 +419,7 @@ fn latency_cell(
 }
 
 /// A status dot. The row's text says the state; the dot adds nothing for a screen reader.
-fn dot(tone: Tone) -> gtk::Image {
+pub(crate) fn dot(tone: Tone) -> gtk::Image {
     let image = gtk::Image::from_icon_name("media-record-symbolic");
     image.set_pixel_size(DOT);
     image.set_valign(gtk::Align::Center);
@@ -370,7 +433,7 @@ fn dot(tone: Tone) -> gtk::Image {
 }
 
 /// The arrow of a row that unfolds, pointing down while it is open.
-fn arrow(open: bool) -> gtk::Image {
+pub(crate) fn arrow(open: bool) -> gtk::Image {
     let image = gtk::Image::from_icon_name(if open {
         "pan-down-symbolic"
     } else {
@@ -382,8 +445,39 @@ fn arrow(open: bool) -> gtk::Image {
     image
 }
 
+/// The arrow of a row that unfolds, as a button of its own: the row itself opens the details of what it stands
+/// for, so folding is a control beside its name. It takes no padding, so that it stands where the arrow of a
+/// row that does not unfold has its room.
+pub(crate) fn toggle_button(
+    words: &Words,
+    name: &str,
+    open: bool,
+    press: Rc<dyn Fn()>,
+) -> gtk::Button {
+    let button = gtk::Button::new();
+    button.set_child(Some(&arrow(open)));
+    button.add_css_class("flat");
+    button.add_css_class("mesh-toggle");
+    button.set_valign(gtk::Align::Center);
+    button.set_focus_on_click(false);
+    button.update_property(&[
+        gtk::accessible::Property::Label(name),
+        gtk::accessible::Property::Description(
+            words
+                .get(if open {
+                    "mesh.expanded"
+                } else {
+                    "mesh.collapsed"
+                })
+                .as_str(),
+        ),
+    ]);
+    button.connect_clicked(move |_| press());
+    button
+}
+
 /// Room where the arrow of an expandable row would be.
-fn spacer(width: i32) -> gtk::Box {
+pub(crate) fn spacer(width: i32) -> gtk::Box {
     let space = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     space.set_size_request(width, -1);
     space
@@ -391,7 +485,7 @@ fn spacer(width: i32) -> gtk::Box {
 
 /// The role of a member: a neutral tag after its name. The tag draws the frame; its text is a label of its own, so
 /// that the text's frame is the text and nothing else. Returns the tag and the label.
-fn role_tag(text: &str) -> (gtk::Box, gtk::Label) {
+pub(crate) fn role_tag(text: &str) -> (gtk::Box, gtk::Label) {
     let label = gtk::Label::new(Some(text));
     label.set_xalign(0.0);
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -406,13 +500,18 @@ fn role_tag(text: &str) -> (gtk::Box, gtk::Label) {
 
 /// A row of a boxed list with a fixed height. The line's text is centred in it by its glyphs, as the other
 /// pages' rows are; the line above the row is drawn with the row, over its top edge, so that it takes no height.
-fn frame(line: &gtk::Box, reference: &gtk::Label, separated: bool, height: i32) -> gtk::ListBoxRow {
+pub(crate) fn frame(
+    line: &gtk::Box,
+    reference: &gtk::Label,
+    separated: bool,
+    height: i32,
+) -> gtk::ListBoxRow {
     frame_with(line, reference, &[], separated, height)
 }
 
 /// A row whose centred span also counts the glyphs of `also`: the highest top and the lowest baseline of all the
 /// texts of the row, which is what the row's text block is made of.
-fn frame_with(
+pub(crate) fn frame_with(
     line: &gtk::Box,
     reference: &gtk::Label,
     also: &[&gtk::Label],
@@ -446,19 +545,19 @@ fn frame_with(
     row
 }
 
-fn line() -> gtk::Box {
+pub(crate) fn line() -> gtk::Box {
     gtk::Box::new(gtk::Orientation::Horizontal, 12)
 }
 
 /// Removes everything from a box.
-fn clear(container: &gtk::Box) {
+pub(crate) fn clear(container: &gtk::Box) {
     while let Some(child) = container.first_child() {
         container.remove(&child);
     }
 }
 
 /// The text of a list of tags, one after the other.
-fn tag_text(tags: &[&Tag]) -> String {
+pub(crate) fn tag_text(tags: &[&Tag]) -> String {
     tags.iter()
         .map(|tag| tag.text.as_str())
         .collect::<Vec<_>>()
@@ -578,10 +677,10 @@ impl MeshPage {
         status_row.set_focusable(false);
 
         let keys = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
-        let security = Fact::new("mesh-security", false, &keys);
-        let domain = Fact::new("mesh-domain", true, &keys);
-        let address = Fact::new("mesh-address", true, &keys);
-        let region = Fact::new("mesh-region", false, &keys);
+        let security = Fact::new("mesh-security", false, &keys, true);
+        let domain = Fact::new("mesh-domain", true, &keys, true);
+        let address = Fact::new("mesh-address", true, &keys, true);
+        let region = Fact::new("mesh-region", false, &keys, true);
         let card = gtk::ListBox::new();
         card.set_selection_mode(gtk::SelectionMode::None);
         card.add_css_class("boxed-list");
@@ -603,7 +702,7 @@ impl MeshPage {
         notices.set_widget_name("mesh-notices");
         notices.set_visible(false);
 
-        // The four segments. Only the members are built in this step; the others say so.
+        // The four segments. This device's is not built yet and says so.
         let views = gtk::Stack::new();
         views.set_vexpand(true);
         let segments = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -611,7 +710,7 @@ impl MeshPage {
         segments.add_css_class("linked");
         segments.set_halign(gtk::Align::Start);
         let mut first: Option<gtk::ToggleButton> = None;
-        let mut own_view: Option<gtk::ToggleButton> = None;
+        let mut buttons: Vec<(&'static str, gtk::ToggleButton)> = Vec::new();
         for (page, id) in SEGMENTS {
             let button = gtk::ToggleButton::with_label(words.get(id).as_str());
             button.set_widget_name(&format!("mesh-view-{page}"));
@@ -630,9 +729,7 @@ impl MeshPage {
                     }
                 }
             });
-            if page == "own" {
-                own_view = Some(button.clone());
-            }
+            buttons.push((page, button.clone()));
             segments.append(&button);
         }
 
@@ -755,19 +852,24 @@ impl MeshPage {
 
         let members = gtk::Box::new(gtk::Orientation::Vertical, 12);
         members.set_widget_name("mesh-members");
-        let members_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
-        members_page.append(&bar);
-        members_page.append(&members);
-        views.add_named(&members_page, Some("members"));
-        for &(page, id) in &SEGMENTS[1..] {
-            let placeholder = adw::StatusPage::new();
-            placeholder.set_icon_name(Some("network-workgroup-symbolic"));
-            placeholder.set_title(words.get(id).as_str());
-            placeholder.set_description(Some(
-                glib::markup_escape_text(words.get("page.unfinished").as_str()).as_str(),
-            ));
-            views.add_named(&placeholder, Some(page));
-        }
+        views.add_named(&members, Some("members"));
+        let subnets = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        subnets.set_widget_name("mesh-subnets");
+        views.add_named(&subnets, Some("subnets"));
+        let paths = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        paths.set_widget_name("mesh-paths-view");
+        views.add_named(&paths, Some("paths"));
+        let placeholder = adw::StatusPage::new();
+        placeholder.set_icon_name(Some("network-workgroup-symbolic"));
+        placeholder.set_title(words.get("mesh.view.own").as_str());
+        placeholder.set_description(Some(
+            glib::markup_escape_text(words.get("page.unfinished").as_str()).as_str(),
+        ));
+        views.add_named(&placeholder, Some("own"));
+        // The bar is over the members and the subnets, which share the search; the other segments have none.
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        body.append(&bar);
+        body.append(&views);
 
         let demo = quiet("");
         demo.set_widget_name("mesh-demo");
@@ -781,7 +883,7 @@ impl MeshPage {
         network.append(&card);
         network.append(&refusal);
         network.append(&segments);
-        network.append(&views);
+        network.append(&body);
 
         let message = adw::StatusPage::new();
         message.set_widget_name("mesh-message");
@@ -817,23 +919,59 @@ impl MeshPage {
         sticky_list.add_css_class("boxed-list");
         sticky_list.set_widget_name("mesh-sticky");
         sticky_list.set_focusable(false);
+        sticky_list.set_visible(false);
         sticky_list.update_state(&[gtk::accessible::State::Hidden(true)]);
+        let sticky_head = gtk::ListBox::new();
+        sticky_head.set_selection_mode(gtk::SelectionMode::None);
+        sticky_head.add_css_class("boxed-list");
+        sticky_head.set_widget_name("mesh-sticky-head");
+        sticky_head.set_focusable(false);
+        sticky_head.set_visible(false);
+        sticky_head.update_state(&[gtk::accessible::State::Hidden(true)]);
         let sticky_column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         sticky_column.set_margin_start(16);
         sticky_column.set_margin_end(16);
         sticky_column.append(&sticky_list);
+        sticky_column.append(&sticky_head);
         let sticky = adw::Clamp::new();
         sticky.set_maximum_size(COLUMN);
         sticky.set_child(Some(&sticky_column));
         sticky.set_valign(gtk::Align::Start);
         sticky.set_visible(false);
-        let root = gtk::Overlay::new();
-        root.set_child(Some(&scroller));
-        root.add_overlay(&sticky);
+        let content_overlay = gtk::Overlay::new();
+        content_overlay.set_child(Some(&scroller));
+        content_overlay.add_overlay(&sticky);
+
+        // The details of the member or subnet that was chosen stand at the side of the table; the table keeps its
+        // place (N21). Where the page is too narrow for both, the pane comes over it.
+        let detail = DetailPane::new(language);
+        let split = adw::OverlaySplitView::new();
+        split.set_sidebar_position(gtk::PackType::End);
+        split.set_show_sidebar(false);
+        split.set_min_sidebar_width(PANE_MIN);
+        split.set_max_sidebar_width(PANE_MAX);
+        split.set_sidebar_width_fraction(0.34);
+        split.set_enable_show_gesture(false);
+        split.set_enable_hide_gesture(false);
+        split.set_content(Some(&content_overlay));
+        split.set_sidebar(Some(detail.widget()));
+        let root = adw::BreakpointBin::new();
+        root.set_width_request(PAGE_MIN.0);
+        root.set_height_request(PAGE_MIN.1);
+        root.set_child(Some(&split));
+        let fold = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            FOLD_AT,
+            adw::LengthUnit::Sp,
+        ));
+        fold.add_setter(&split, "collapsed", Some(&true.to_value()));
+        root.add_breakpoint(fold);
 
         let inner = Rc::new(Inner {
             language,
             root,
+            split,
+            detail,
             scroller,
             demo,
             stack,
@@ -852,19 +990,38 @@ impl MeshPage {
             refusal,
             notices,
             views,
-            own_view,
+            segments: buttons,
+            view: Cell::new("members"),
             members,
+            subnets,
+            paths,
+            bar,
             search,
+            group_menu,
             sort_menu,
+            filter_menu,
+            filter_tag,
             count,
+            counts: RefCell::new([None, None]),
             columns_button,
+            columns_menus: RefCell::new(Vec::new()),
             sticky,
             sticky_list,
+            sticky_head,
+            sticky_head_shown: Cell::new(false),
             syncing,
             sorting,
             asked,
-            columns: RefCell::new(mesh_table::load()),
+            columns: RefCell::new(mesh_table::load(Table::Members)),
+            subnet_columns: RefCell::new(mesh_table::load(Table::Subnets)),
             column_actions: RefCell::new(Vec::new()),
+            link_sorting: Cell::new(None),
+            custom_sorting: Cell::new(None),
+            subnet_sorting: Cell::new(None),
+            subnet_head: RefCell::new(None),
+            selected: RefCell::new(None),
+            selectable: RefCell::new(HashMap::new()),
+            pending_select: RefCell::new(None),
             drawn_groups: RefCell::new(Vec::new()),
             rows: RefCell::new(HashMap::new()),
             focus_after: RefCell::new(None),
@@ -873,15 +1030,25 @@ impl MeshPage {
             focus_wanted: Cell::new(false),
             state: RefCell::new(Drawn::default()),
             sizes: RefCell::new(Sizes::new()),
+            subnet_sizes: RefCell::new(Sizes::new()),
         });
         inner.build_columns_menu(&words);
         inner.connect_sticky();
+        inner.connect_views();
+        inner.connect_detail();
+        inner.sync_bar();
         Self { inner }
     }
 
     /// The page, to put into the window.
-    pub fn widget(&self) -> &gtk::Overlay {
+    pub fn widget(&self) -> &adw::BreakpointBin {
         &self.inner.root
+    }
+
+    /// Opens the details of the member with this name, or of the subnet, as soon as the page has them. For the
+    /// screenshots (`--mesh-select`).
+    pub fn select_on_show(&self, wanted: &str) {
+        *self.inner.pending_select.borrow_mut() = Some(wanted.to_owned());
     }
 
     /// Puts the focus in the search field whenever the page comes into view (K6): the first field of the page, so
@@ -935,17 +1102,30 @@ impl MeshPage {
         inner.draw_notices(&shown.notices);
 
         let sorting = inner.sorting.get();
-        let changed = {
+        let (members, subnets, paths) = {
             let mut state = inner.state.borrow_mut();
-            let changed = state.shown.as_ref().map(|old| &old.members) != Some(&shown.members)
+            let old = state.shown.as_ref();
+            let members = old.map(|old| &old.members) != Some(&shown.members)
                 || state.sorting != Some(sorting);
+            let subnets = old.map(|old| &old.subnets) != Some(&shown.subnets);
+            let paths = old.map(|old| &old.paths) != Some(&shown.paths);
             state.shown = Some(shown.clone());
             state.sorting = Some(sorting);
-            changed
+            (members, subnets, paths)
         };
-        if changed {
+        if members {
             inner.draw_members();
         }
+        if subnets {
+            inner.draw_subnets();
+        }
+        if paths {
+            inner.draw_paths();
+        }
+        // The details follow what the answers say now, and what was asked for before they came is opened.
+        inner.sync_detail();
+        inner.select_pending();
+        inner.mark_selected();
         if inner.focus_wanted.get() {
             inner.take_focus_later();
         }
@@ -953,7 +1133,10 @@ impl MeshPage {
 
     /// Shows one of the segments, as pressing its button does.
     pub fn show_view(&self, page: &str) {
-        self.inner.views.set_visible_child_name(page);
+        match self.inner.segment(page) {
+            Some(button) => button.set_active(true),
+            None => self.inner.views.set_visible_child_name(page),
+        }
     }
 }
 
@@ -1032,8 +1215,8 @@ impl Inner {
             banner.set_use_markup(false);
             banner.set_revealed(true);
             // Only the notices the docs give an action to have a button. The settings of a network are not built
-            // yet (staged for L2, docs/mesh-ui.md); the nearest place that exists is this device's segment.
-            if let (Some(action), Some(own)) = (notice.action, &self.own_view) {
+            // yet (staged for L3, docs/mesh-ui.md); the nearest place that exists is this device's segment.
+            if let (Some(action), Some(own)) = (notice.action, self.segment("own")) {
                 banner.set_button_label(Some(Words(self.language).get(action.label_id()).as_str()));
                 let own = own.clone();
                 banner.connect_button_clicked(move |_| own.set_active(true));
@@ -1060,7 +1243,12 @@ impl Inner {
     /// Draws the table of members again.
     fn draw_members(self: &Rc<Self>) {
         clear(&self.members);
-        self.rows.borrow_mut().clear();
+        self.rows
+            .borrow_mut()
+            .retain(|name, _| name.starts_with("mesh-subnet-"));
+        self.selectable
+            .borrow_mut()
+            .retain(|key, _| key.starts_with("subnet:"));
         self.drawn_groups.borrow_mut().clear();
         // The heading on top is worked out again for what is drawn now.
         self.sticky_for.set(Some(usize::MAX));
@@ -1071,12 +1259,12 @@ impl Inner {
             .as_ref()
             .and_then(|shown| shown.members.as_ref())
         else {
-            self.count.set_visible(false);
+            self.set_count(Table::Members, None);
             self.queue_sticky();
             return;
         };
         if members.loading {
-            self.count.set_visible(false);
+            self.set_count(Table::Members, None);
             self.members
                 .append(&skeleton_list(words.get("mesh.state.joining").as_str()));
             self.queue_sticky();
@@ -1090,15 +1278,15 @@ impl Inner {
             label.set_margin_top(24);
             label.set_margin_bottom(24);
             self.members.append(&label);
-            self.count.set_label(&words.fmt("mesh.count", &["0"]));
-            self.count.set_visible(true);
+            self.set_count(Table::Members, Some(words.fmt("mesh.count", &["0"])));
             self.queue_sticky();
             return;
         }
         let total: usize = members.groups.iter().map(|group| group.rows.len()).sum();
-        self.count
-            .set_label(&words.fmt("mesh.count", &[&total.to_string()]));
-        self.count.set_visible(true);
+        self.set_count(
+            Table::Members,
+            Some(words.fmt("mesh.count", &[&total.to_string()])),
+        );
         let columns = self.columns.borrow().clone();
         let descending = self.sorting.get().descending;
         // Every column has a new size group, so that the cells of this drawing and the names of its columns agree.
@@ -1124,6 +1312,7 @@ impl Inner {
                 });
             }
         }
+        self.mark_selected();
         self.queue_sticky();
     }
 
@@ -1141,6 +1330,7 @@ impl Inner {
         head.append(&spacer(DOT));
         let member = self.head_cell(
             words,
+            Table::Members,
             words.get("mesh.column.member").as_str(),
             Some("name"),
             None,
@@ -1152,8 +1342,9 @@ impl Inner {
             let column = entry.column;
             let name = self.head_cell(
                 words,
+                Table::Members,
                 words.get(column.title_id()).as_str(),
-                column.sort(),
+                column.sort(Table::Members),
                 Some(sizes.of(column)),
                 column.right(),
             );
@@ -1168,6 +1359,7 @@ impl Inner {
     fn head_cell(
         self: &Rc<Self>,
         words: &Words,
+        table: Table,
         title: &str,
         sort: Option<&'static str>,
         group: Option<&gtk::SizeGroup>,
@@ -1180,7 +1372,7 @@ impl Inner {
         label.add_css_class("mesh-quiet");
         let widget: gtk::Widget = match sort {
             None => label.upcast(),
-            Some(id) => self.sort_button(words, title, id, label, right),
+            Some(id) => self.sort_button(words, table, title, id, label, right),
         };
         if let Some(group) = group {
             group.add_widget(&widget);
@@ -1193,14 +1385,16 @@ impl Inner {
     fn sort_button(
         self: &Rc<Self>,
         words: &Words,
+        table: Table,
         title: &str,
         id: &'static str,
         label: gtk::Label,
         right: bool,
     ) -> gtk::Widget {
-        let sorting = self.sorting.get();
-        let current = sorting.id == id;
-        let mark = gtk::Image::from_icon_name(if sorting.descending {
+        let sorting = self.sorting_of(table);
+        let current = sorting.is_some_and(|sorting| sorting.id == id);
+        let descending = sorting.is_some_and(|sorting| sorting.descending);
+        let mark = gtk::Image::from_icon_name(if descending {
             "pan-down-symbolic"
         } else {
             "pan-up-symbolic"
@@ -1228,7 +1422,7 @@ impl Inner {
         button.add_css_class("flat");
         button.add_css_class("mesh-head");
         button.set_widget_name(&format!("mesh-head-{id}"));
-        let state = match (current, sorting.descending) {
+        let state = match (current, descending) {
             (false, _) => String::new(),
             (true, false) => words.get("mesh.sort.ascending"),
             (true, true) => words.get("mesh.sort.descending"),
@@ -1240,15 +1434,38 @@ impl Inner {
         let page = Rc::downgrade(self);
         button.connect_clicked(move |_| {
             if let Some(page) = page.upgrade() {
-                page.sort_by(id);
+                page.sort_by(table, id);
             }
         });
         button.upcast()
     }
 
+    /// How a table is sorted now; the subnets are not sorted until a name of a column is pressed.
+    fn sorting_of(&self, table: Table) -> Option<Sorting> {
+        match table {
+            Table::Members => Some(self.sorting.get()),
+            Table::Subnets => self.subnet_sorting.get(),
+        }
+    }
+
     /// The name of a column was pressed: sort by it, or turn the order round when the table already is. The sort
     /// menu follows. The table is drawn again once the signal has been handled: the button goes away with it.
-    fn sort_by(self: &Rc<Self>, id: &'static str) {
+    fn sort_by(self: &Rc<Self>, table: Table, id: &'static str) {
+        if table == Table::Subnets {
+            // The core does not sort the subnets: the page does, and draws them again.
+            let before = self.subnet_sorting.get();
+            self.subnet_sorting.set(Some(Sorting {
+                id,
+                descending: before.is_some_and(|before| before.id == id && !before.descending),
+            }));
+            let page = Rc::downgrade(self);
+            glib::idle_add_local_once(move || {
+                if let Some(page) = page.upgrade() {
+                    page.draw_subnets();
+                }
+            });
+            return;
+        }
         let before = self.sorting.get();
         let after = Sorting {
             id,
@@ -1345,6 +1562,8 @@ impl Inner {
             let key = format!("r:{}", member.id);
             let expandable = !member.children.is_empty();
             let member_open = expandable && state.open.get(&key).copied().unwrap_or(member.open);
+            // The row opens the details; folding is the arrow's own button.
+            let toggle = expandable.then(|| self.folder(Action::Toggle(key, member_open)));
             let row = member_row(
                 words,
                 member,
@@ -1353,13 +1572,14 @@ impl Inner {
                 !actions.is_empty(),
                 columns,
                 sizes,
+                toggle,
             );
             self.remember(&row);
             add(
                 &list,
                 &mut actions,
                 row,
-                expandable.then_some(Action::Toggle(key, member_open)),
+                Some(Action::Select(member_key(&member.id))),
             );
             if !member_open {
                 continue;
@@ -1389,12 +1609,41 @@ impl Inner {
         list
     }
 
-    /// Notes a row that can take the focus again after the table is drawn anew.
+    /// Notes a row that can take the focus again after the table is drawn anew, and a member's row as the one
+    /// that opens the member's details.
     fn remember(&self, row: &gtk::ListBoxRow) {
         let name = row.widget_name().to_string();
-        if name.starts_with("mesh-group-") || name.starts_with("mesh-row-") {
+        if let Some(id) = name.strip_prefix("mesh-row-") {
+            self.selectable
+                .borrow_mut()
+                .insert(member_key(id), row.clone());
+        }
+        if let Some(id) = name.strip_prefix("mesh-subnet-") {
+            self.selectable
+                .borrow_mut()
+                .insert(subnet_key(id), row.clone());
+        }
+        if name.starts_with("mesh-group-")
+            || name.starts_with("mesh-row-")
+            || name.starts_with("mesh-subnet-")
+        {
             self.rows.borrow_mut().insert(name, row.clone());
         }
+    }
+
+    /// What the button of an arrow does: the action, once the click has been handled. The table is drawn again
+    /// then, not inside the click: the button goes away with it.
+    fn folder(self: &Rc<Self>, action: Action) -> Rc<dyn Fn()> {
+        let page: Weak<Inner> = Rc::downgrade(self);
+        Rc::new(move || {
+            let page = page.clone();
+            let action = action.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(page) = page.upgrade() {
+                    page.apply(&action);
+                }
+            });
+        })
     }
 
     /// Makes a row's activation (a click, Enter, Space) do what the row says. The list is drawn again once the
@@ -1421,12 +1670,25 @@ impl Inner {
     /// Unfolds or folds, or shows the rest. The focus goes back to the row that was pressed, or for the rest of
     /// the children to the member that has them, so that it is not lost with the row that is drawn again.
     fn apply(self: &Rc<Self>, action: &Action) {
-        let focus = match action {
-            Action::Toggle(key, _) => match key.strip_prefix("g:") {
-                Some(group) => format!("mesh-group-{group}"),
-                None => format!("mesh-row-{}", key.strip_prefix("r:").unwrap_or(key)),
+        // What is drawn again is the table of the subnets or the table of the members; the focus goes back to
+        // the row that was pressed.
+        let (focus, subnets) = match action {
+            Action::Select(key) => {
+                self.open_detail(key);
+                return;
+            }
+            Action::Toggle(key, _) => match (key.strip_prefix("g:"), key.strip_prefix("s:")) {
+                (Some(group), _) => (format!("mesh-group-{group}"), false),
+                (_, Some(subnet)) => (format!("mesh-subnet-{subnet}"), true),
+                _ => (
+                    format!("mesh-row-{}", key.strip_prefix("r:").unwrap_or(key)),
+                    false,
+                ),
             },
-            Action::More(id) => format!("mesh-row-{id}"),
+            Action::More(id) => match id.strip_prefix("s:") {
+                Some(subnet) => (format!("mesh-subnet-{subnet}"), true),
+                None => (format!("mesh-row-{id}"), false),
+            },
         };
         {
             let mut state = self.state.borrow_mut();
@@ -1437,139 +1699,164 @@ impl Inner {
                 Action::More(id) => {
                     state.all.insert(id.clone());
                 }
+                Action::Select(_) => {}
             }
         }
         *self.focus_after.borrow_mut() = Some(focus);
-        self.draw_members();
+        if subnets {
+            self.draw_subnets();
+        } else {
+            self.draw_members();
+        }
     }
 
-    /// The menu of the columns: for each column whether it is shown, which way it moves and how wide it is,
-    /// then "Restore defaults". What is chosen takes effect at once and is kept.
+    /// The menus of the columns, one for each table: for each column whether it is shown, which way it moves and
+    /// how wide it is, then "Restore defaults". What is chosen takes effect at once and is kept. The button
+    /// shows the menu of the table of the segment that is shown.
     fn build_columns_menu(self: &Rc<Self>, words: &Words) {
-        const GROUP: &str = "mesh-columns";
         let page = Rc::downgrade(self);
-        let group = gio::SimpleActionGroup::new();
-        let menu = gio::Menu::new();
         let mut all = Vec::new();
-        for column in Column::ALL {
-            let id = column.id();
-            let visible =
-                gio::SimpleAction::new_stateful(&format!("visible-{id}"), None, &true.to_variant());
-            visible.connect_activate({
-                let page = page.clone();
-                move |action, _| {
-                    let on = !action
-                        .state()
-                        .and_then(|state| state.get::<bool>())
-                        .unwrap_or(true);
-                    if let Some(page) = page.upgrade() {
-                        page.change_columns(|columns| columns.set_visible(column, on));
+        for table in Table::ALL {
+            let prefix = format!("mesh-columns-{}", table.key());
+            let group = gio::SimpleActionGroup::new();
+            let menu = gio::Menu::new();
+            for column in table.columns().iter().copied() {
+                let id = column.id();
+                let visible = gio::SimpleAction::new_stateful(
+                    &format!("visible-{id}"),
+                    None,
+                    &true.to_variant(),
+                );
+                visible.connect_activate({
+                    let page = page.clone();
+                    move |action, _| {
+                        let on = !action
+                            .state()
+                            .and_then(|state| state.get::<bool>())
+                            .unwrap_or(true);
+                        if let Some(page) = page.upgrade() {
+                            page.change_columns(table, |columns| columns.set_visible(column, on));
+                        }
                     }
-                }
-            });
-            let width = gio::SimpleAction::new_stateful(
-                &format!("width-{id}"),
-                Some(glib::VariantTy::STRING),
-                &Width::Normal.id().to_variant(),
-            );
-            width.connect_activate({
-                let page = page.clone();
-                move |_, parameter| {
-                    let chosen = parameter
-                        .and_then(|parameter| parameter.str())
-                        .and_then(Width::from_id);
-                    if let (Some(width), Some(page)) = (chosen, page.upgrade()) {
-                        page.change_columns(|columns| columns.set_width(column, width));
+                });
+                let width = gio::SimpleAction::new_stateful(
+                    &format!("width-{id}"),
+                    Some(glib::VariantTy::STRING),
+                    &Width::Normal.id().to_variant(),
+                );
+                width.connect_activate({
+                    let page = page.clone();
+                    move |_, parameter| {
+                        let chosen = parameter
+                            .and_then(|parameter| parameter.str())
+                            .and_then(Width::from_id);
+                        if let (Some(width), Some(page)) = (chosen, page.upgrade()) {
+                            page.change_columns(table, |columns| columns.set_width(column, width));
+                        }
                     }
-                }
-            });
-            let earlier = gio::SimpleAction::new(&format!("earlier-{id}"), None);
-            earlier.connect_activate({
-                let page = page.clone();
-                move |_, _| {
-                    if let Some(page) = page.upgrade() {
-                        page.change_columns(|columns| columns.shift(column, true));
+                });
+                let earlier = gio::SimpleAction::new(&format!("earlier-{id}"), None);
+                earlier.connect_activate({
+                    let page = page.clone();
+                    move |_, _| {
+                        if let Some(page) = page.upgrade() {
+                            page.change_columns(table, |columns| columns.shift(column, true));
+                        }
                     }
-                }
-            });
-            let later = gio::SimpleAction::new(&format!("later-{id}"), None);
-            later.connect_activate({
-                let page = page.clone();
-                move |_, _| {
-                    if let Some(page) = page.upgrade() {
-                        page.change_columns(|columns| columns.shift(column, false));
+                });
+                let later = gio::SimpleAction::new(&format!("later-{id}"), None);
+                later.connect_activate({
+                    let page = page.clone();
+                    move |_, _| {
+                        if let Some(page) = page.upgrade() {
+                            page.change_columns(table, |columns| columns.shift(column, false));
+                        }
                     }
+                });
+                for action in [&visible, &width, &earlier, &later] {
+                    group.add_action(action);
                 }
-            });
-            for action in [&visible, &width, &earlier, &later] {
-                group.add_action(action);
-            }
 
-            let submenu = gio::Menu::new();
-            let shown = gio::Menu::new();
-            shown.append(
-                Some(words.get("mesh.columns.visible").as_str()),
-                Some(format!("{GROUP}.visible-{id}").as_str()),
-            );
-            submenu.append_section(None, &shown);
-            if column.movable() {
-                let moves = gio::Menu::new();
-                moves.append(
-                    Some(words.get("mesh.columns.earlier").as_str()),
-                    Some(format!("{GROUP}.earlier-{id}").as_str()),
+                let submenu = gio::Menu::new();
+                let shown = gio::Menu::new();
+                shown.append(
+                    Some(words.get("mesh.columns.visible").as_str()),
+                    Some(format!("{prefix}.visible-{id}").as_str()),
                 );
-                moves.append(
-                    Some(words.get("mesh.columns.later").as_str()),
-                    Some(format!("{GROUP}.later-{id}").as_str()),
-                );
-                submenu.append_section(None, &moves);
+                submenu.append_section(None, &shown);
+                if column.movable() {
+                    let moves = gio::Menu::new();
+                    moves.append(
+                        Some(words.get("mesh.columns.earlier").as_str()),
+                        Some(format!("{prefix}.earlier-{id}").as_str()),
+                    );
+                    moves.append(
+                        Some(words.get("mesh.columns.later").as_str()),
+                        Some(format!("{prefix}.later-{id}").as_str()),
+                    );
+                    submenu.append_section(None, &moves);
+                }
+                let widths = gio::Menu::new();
+                for choice in Width::ALL {
+                    let item =
+                        gio::MenuItem::new(Some(words.get(choice.title_id()).as_str()), None);
+                    item.set_action_and_target_value(
+                        Some(format!("{prefix}.width-{id}").as_str()),
+                        Some(&choice.id().to_variant()),
+                    );
+                    widths.append_item(&item);
+                }
+                submenu.append_section(None, &widths);
+                menu.append_submenu(Some(words.get(column.title_id()).as_str()), &submenu);
+                all.push(ColumnActions {
+                    table,
+                    column,
+                    visible,
+                    width,
+                    earlier,
+                    later,
+                });
             }
-            let widths = gio::Menu::new();
-            for choice in Width::ALL {
-                let item = gio::MenuItem::new(Some(words.get(choice.title_id()).as_str()), None);
-                item.set_action_and_target_value(
-                    Some(format!("{GROUP}.width-{id}").as_str()),
-                    Some(&choice.id().to_variant()),
-                );
-                widths.append_item(&item);
-            }
-            submenu.append_section(None, &widths);
-            menu.append_submenu(Some(words.get(column.title_id()).as_str()), &submenu);
-            all.push(ColumnActions {
-                column,
-                visible,
-                width,
-                earlier,
-                later,
+            let restore = gio::SimpleAction::new("restore", None);
+            restore.connect_activate({
+                let page = page.clone();
+                move |_, _| {
+                    if let Some(page) = page.upgrade() {
+                        page.change_columns(table, |columns| {
+                            *columns = Columns::standard_for(table)
+                        });
+                    }
+                }
             });
+            group.add_action(&restore);
+            let last = gio::Menu::new();
+            last.append(
+                Some(words.get("mesh.columns.restore").as_str()),
+                Some(format!("{prefix}.restore").as_str()),
+            );
+            menu.append_section(None, &last);
+
+            self.columns_button
+                .insert_action_group(&prefix, Some(&group));
+            self.columns_menus.borrow_mut().push((table, menu));
         }
-        let restore = gio::SimpleAction::new("restore", None);
-        restore.connect_activate({
-            let page = page.clone();
-            move |_, _| {
-                if let Some(page) = page.upgrade() {
-                    page.change_columns(|columns| *columns = Columns::standard());
-                }
-            }
-        });
-        group.add_action(&restore);
-        let last = gio::Menu::new();
-        last.append(
-            Some(words.get("mesh.columns.restore").as_str()),
-            Some(format!("{GROUP}.restore").as_str()),
-        );
-        menu.append_section(None, &last);
-
-        self.columns_button.set_menu_model(Some(&menu));
-        self.columns_button.insert_action_group(GROUP, Some(&group));
         *self.column_actions.borrow_mut() = all;
         self.sync_column_actions();
+        self.sync_bar();
     }
 
-    /// Makes the menu of the columns show the columns as they are set.
+    /// The columns of a table as set.
+    fn columns_of(&self, table: Table) -> &RefCell<Columns> {
+        match table {
+            Table::Members => &self.columns,
+            Table::Subnets => &self.subnet_columns,
+        }
+    }
+
+    /// Makes the menus of the columns show the columns as they are set.
     fn sync_column_actions(&self) {
-        let columns = self.columns.borrow();
         for actions in self.column_actions.borrow().iter() {
+            let columns = self.columns_of(actions.table).borrow();
             let entry = columns.entry(actions.column);
             actions.visible.set_state(&entry.visible.to_variant());
             actions.width.set_state(&entry.width.id().to_variant());
@@ -1582,16 +1869,19 @@ impl Inner {
         }
     }
 
-    /// Changes the columns, keeps them and draws the table again.
-    fn change_columns(self: &Rc<Self>, change: impl FnOnce(&mut Columns)) {
+    /// Changes the columns of a table, keeps them and draws the table again.
+    fn change_columns(self: &Rc<Self>, table: Table, change: impl FnOnce(&mut Columns)) {
         {
-            let mut shown = self.columns.borrow_mut();
+            let mut shown = self.columns_of(table).borrow_mut();
             let columns: &mut Columns = &mut shown;
             change(columns);
             mesh_table::save(columns);
         }
         self.sync_column_actions();
-        self.draw_members();
+        match table {
+            Table::Members => self.draw_members(),
+            Table::Subnets => self.draw_subnets(),
+        }
     }
 
     /// Lets the heading of the group stay on top while the group is scrolled, and pressing it fold the group.
@@ -1638,13 +1928,21 @@ impl Inner {
 
     /// The heading on top is the one of the last group whose own heading has scrolled out of view and that still
     /// has rows under it.
-    fn update_sticky(&self) {
+    fn update_sticky(self: &Rc<Self>) {
+        self.update_sticky_group();
+        self.update_sticky_head();
+        self.sticky
+            .set_visible(self.sticky_list.is_visible() || self.sticky_head.is_visible());
+    }
+
+    /// The heading of a group that has scrolled out of view, in the table of members.
+    fn update_sticky_group(&self) {
         let wanted = {
             let Ok(drawn) = self.drawn_groups.try_borrow() else {
                 return;
             };
             let mut wanted = None;
-            for group in drawn.iter() {
+            for group in drawn.iter().filter(|_| self.view.get() == "members") {
                 let Some(bounds) = group.list.compute_bounds(&self.scroller) else {
                     continue;
                 };
@@ -1663,7 +1961,7 @@ impl Inner {
         }
         *self.sticky_action.borrow_mut() = None;
         let Some(index) = wanted else {
-            self.sticky.set_visible(false);
+            self.sticky_list.set_visible(false);
             return;
         };
         let Ok(state) = self.state.try_borrow() else {
@@ -1676,11 +1974,11 @@ impl Inner {
             .and_then(|shown| shown.members.as_ref())
             .and_then(|members| members.groups.get(index))
         else {
-            self.sticky.set_visible(false);
+            self.sticky_list.set_visible(false);
             return;
         };
         let Some(title) = &group.title else {
-            self.sticky.set_visible(false);
+            self.sticky_list.set_visible(false);
             return;
         };
         let key = format!("g:{}", group.key);
@@ -1694,7 +1992,526 @@ impl Inner {
         row.set_activatable(true);
         self.sticky_list.append(&row);
         *self.sticky_action.borrow_mut() = Some(Action::Toggle(key, open));
-        self.sticky.set_visible(true);
+        self.sticky_list.set_visible(true);
+    }
+
+    /// The names of the columns of the subnets, which stay on top once they have scrolled out of view.
+    fn update_sticky_head(self: &Rc<Self>) {
+        let wanted = self.view.get() == "subnets"
+            && self
+                .subnet_head
+                .borrow()
+                .as_ref()
+                .and_then(|head| head.compute_bounds(&self.scroller))
+                .is_some_and(|bounds| bounds.y() < -1.0)
+            && self
+                .subnets
+                .compute_bounds(&self.scroller)
+                .is_some_and(|bounds| bounds.y() + bounds.height() > (2 * ROW_HEIGHT) as f32);
+        if wanted == self.sticky_head_shown.get() {
+            return;
+        }
+        self.sticky_head_shown.set(wanted);
+        while let Some(row) = self.sticky_head.first_child() {
+            self.sticky_head.remove(&row);
+        }
+        if wanted {
+            let words = Words(self.language);
+            let columns = self.subnet_columns.borrow().clone();
+            let sizes = self.subnet_sizes.borrow().clone();
+            let head = self.subnets_head(&words, &columns, &sizes);
+            // The row of a list has its own padding: the names begin where the rows' content does.
+            head.set_margin_start(ROW_MARGIN);
+            head.set_margin_end(ROW_MARGIN);
+            let row = gtk::ListBoxRow::new();
+            row.set_activatable(false);
+            row.set_focusable(false);
+            row.set_height_request(ROW_HEIGHT);
+            row.set_child(Some(&head));
+            self.sticky_head.append(&row);
+        }
+        self.sticky_head.set_visible(wanted);
+    }
+
+    /// The button of a segment.
+    fn segment(&self, page: &str) -> Option<&gtk::ToggleButton> {
+        self.segments
+            .iter()
+            .find(|(name, _)| *name == page)
+            .map(|(_, button)| button)
+    }
+
+    /// Follows the segment that is shown: what the bar over the table offers, the count, the menu of the columns
+    /// and the heading that stays on top.
+    fn connect_views(self: &Rc<Self>) {
+        let page = Rc::downgrade(self);
+        self.views.connect_visible_child_name_notify(move |views| {
+            let Some(page) = page.upgrade() else {
+                return;
+            };
+            let name = views.visible_child_name().unwrap_or_default();
+            if let Some(id) = SEGMENTS
+                .iter()
+                .map(|(id, _)| *id)
+                .find(|id| *id == name.as_str())
+            {
+                page.view.set(id);
+            }
+            page.sync_bar();
+            page.sticky_for.set(Some(usize::MAX));
+            page.queue_sticky();
+        });
+    }
+
+    /// Shows in the bar what the segment that is shown has: the search for the members and the subnets, the
+    /// grouping, the sort order and the filter for the members only.
+    fn sync_bar(&self) {
+        let view = self.view.get();
+        let members = view == "members";
+        let subnets = view == "subnets";
+        self.bar.set_visible(members || subnets);
+        self.group_menu.set_visible(members);
+        self.sort_menu.set_visible(members);
+        self.filter_menu.set_visible(members);
+        self.filter_tag
+            .set_visible(members && self.filter_menu.selected() != 0);
+        let table = if members {
+            Table::Members
+        } else {
+            Table::Subnets
+        };
+        let menu = self
+            .columns_menus
+            .borrow()
+            .iter()
+            .find(|(known, _)| *known == table)
+            .map(|(_, menu)| menu.clone());
+        if let Some(menu) = menu {
+            self.columns_button.set_menu_model(Some(&menu));
+        }
+        self.sync_count();
+    }
+
+    /// What the count says for the table that is shown.
+    fn sync_count(&self) {
+        let place = usize::from(self.view.get() == "subnets");
+        let counts = self.counts.borrow();
+        match &counts[place] {
+            Some(text) => {
+                self.count.set_label(text);
+                self.count.set_visible(true);
+            }
+            None => self.count.set_visible(false),
+        }
+    }
+
+    fn set_count(&self, table: Table, text: Option<String>) {
+        let place = match table {
+            Table::Members => 0,
+            Table::Subnets => 1,
+        };
+        self.counts.borrow_mut()[place] = text;
+        self.sync_count();
+    }
+
+    /// The details at the side: the button closes them, and so does Esc (the pane is an inspector, N21).
+    fn connect_detail(self: &Rc<Self>) {
+        let page = Rc::downgrade(self);
+        self.detail.close_button().connect_clicked({
+            let page = page.clone();
+            move |_| {
+                if let Some(page) = page.upgrade() {
+                    page.close_detail();
+                }
+            }
+        });
+        // The pane can also be closed by the view itself (a click beside it when it stands over the table).
+        self.split.connect_show_sidebar_notify({
+            let page = page.clone();
+            move |split| {
+                if !split.shows_sidebar() {
+                    if let Some(page) = page.upgrade() {
+                        page.closed_detail();
+                    }
+                }
+            }
+        });
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk::gdk::Key::Escape {
+                if let Some(page) = page.upgrade() {
+                    if page.split.shows_sidebar() {
+                        page.close_detail();
+                        return glib::Propagation::Stop;
+                    }
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        self.root.add_controller(keys);
+    }
+
+    /// What the answers say about this member or subnet, if they do.
+    fn detail_of(&self, key: &str) -> Option<crate::mesh::DetailShown> {
+        let state = self.state.borrow();
+        state
+            .shown
+            .as_ref()?
+            .details
+            .iter()
+            .find(|detail| detail.key == key)
+            .cloned()
+    }
+
+    /// Opens the details of a member or a subnet at the side.
+    fn open_detail(self: &Rc<Self>, key: &str) {
+        let Some(detail) = self.detail_of(key) else {
+            return;
+        };
+        self.detail.show(&detail);
+        *self.selected.borrow_mut() = Some(key.to_owned());
+        self.split.set_show_sidebar(true);
+        self.mark_selected();
+        // Over the table the pane takes the focus; beside it the focus stays on the row, and Tab goes on from it.
+        if self.split.is_collapsed() {
+            let button = self.detail.close_button().clone();
+            glib::idle_add_local_once(move || {
+                let _ = button.grab_focus();
+            });
+        }
+    }
+
+    fn close_detail(&self) {
+        if self.split.shows_sidebar() {
+            self.split.set_show_sidebar(false);
+        } else {
+            self.closed_detail();
+        }
+    }
+
+    /// The pane is closed: the row it was about is not marked any more and has the focus back (K6).
+    fn closed_detail(&self) {
+        let key = self.selected.borrow_mut().take();
+        self.detail.clear();
+        self.mark_selected();
+        if let Some(row) = key.and_then(|key| self.selectable.borrow().get(&key).cloned()) {
+            glib::idle_add_local_once(move || {
+                let _ = row.grab_focus();
+            });
+        }
+    }
+
+    /// The pane follows the answers: what is open is drawn again with what they say now, and closed when what it
+    /// was about is gone.
+    fn sync_detail(self: &Rc<Self>) {
+        let Some(key) = self.selected.borrow().clone() else {
+            return;
+        };
+        match self.detail_of(&key) {
+            Some(detail) => self.detail.show(&detail),
+            None => self.close_detail(),
+        }
+    }
+
+    /// Opens what `--mesh-select` asked for, as soon as the answers have it.
+    fn select_pending(self: &Rc<Self>) {
+        let Some(wanted) = self.pending_select.borrow().clone() else {
+            return;
+        };
+        let key = {
+            let state = self.state.borrow();
+            state.shown.as_ref().and_then(|shown| {
+                shown
+                    .details
+                    .iter()
+                    .find(|detail| detail.title == wanted || detail.key == wanted)
+                    .map(|detail| detail.key.clone())
+            })
+        };
+        if let Some(key) = key {
+            self.pending_select.borrow_mut().take();
+            self.open_detail(&key);
+        }
+    }
+
+    /// Marks the row whose details are open.
+    fn mark_selected(&self) {
+        let selected = self.selected.borrow().clone();
+        for (key, row) in self.selectable.borrow().iter() {
+            let on = selected.as_deref() == Some(key.as_str());
+            if on {
+                row.add_css_class("mesh-selected");
+            } else {
+                row.remove_css_class("mesh-selected");
+            }
+            row.update_state(&[gtk::accessible::State::Selected(Some(on))]);
+        }
+    }
+
+    /// Draws the table of subnets again.
+    fn draw_subnets(self: &Rc<Self>) {
+        clear(&self.subnets);
+        self.rows
+            .borrow_mut()
+            .retain(|name, _| !name.starts_with("mesh-subnet-"));
+        self.selectable
+            .borrow_mut()
+            .retain(|key, _| !key.starts_with("subnet:"));
+        *self.subnet_head.borrow_mut() = None;
+        while let Some(row) = self.sticky_head.first_child() {
+            self.sticky_head.remove(&row);
+        }
+        self.sticky_head.set_visible(false);
+        self.sticky_head_shown.set(false);
+        let state = self.state.borrow();
+        let words = Words(self.language);
+        let Some(subnets) = state
+            .shown
+            .as_ref()
+            .and_then(|shown| shown.subnets.as_ref())
+        else {
+            self.set_count(Table::Subnets, None);
+            self.queue_sticky();
+            return;
+        };
+        if let Some(text) = &subnets.failure {
+            self.subnets.append(&self.failure_state(&words, text));
+            self.set_count(Table::Subnets, None);
+            self.queue_sticky();
+            return;
+        }
+        if subnets.loading {
+            self.subnets
+                .append(&skeleton_list(words.get("mesh.state.joining").as_str()));
+            self.set_count(Table::Subnets, None);
+            self.queue_sticky();
+            return;
+        }
+        let note = |text: &str| {
+            let label = quiet(text);
+            label.set_widget_name("mesh-subnets-refused");
+            label.set_wrap(true);
+            label.set_ellipsize(gtk::pango::EllipsizeMode::None);
+            label
+        };
+        if let Some(empty) = &subnets.empty {
+            let label = gtk::Label::new(Some(empty));
+            label.set_widget_name("mesh-empty");
+            label.add_css_class("mesh-quiet");
+            label.set_wrap(true);
+            label.set_margin_top(24);
+            label.set_margin_bottom(24);
+            self.subnets.append(&label);
+            if let Some(refused) = &subnets.refused {
+                self.subnets.append(&note(refused));
+            }
+            self.set_count(
+                Table::Subnets,
+                Some(words.fmt("mesh.count.subnets", &["0"])),
+            );
+            self.queue_sticky();
+            return;
+        }
+        self.set_count(
+            Table::Subnets,
+            Some(words.fmt("mesh.count.subnets", &[&subnets.rows.len().to_string()])),
+        );
+        let columns = self.subnet_columns.borrow().clone();
+        let sizes = Sizes::new();
+        *self.subnet_sizes.borrow_mut() = sizes.clone();
+        let head = self.subnets_head(&words, &columns, &sizes);
+        self.subnets.append(&head);
+        *self.subnet_head.borrow_mut() = Some(head);
+
+        let list = gtk::ListBox::new();
+        list.set_selection_mode(gtk::SelectionMode::None);
+        list.add_css_class("boxed-list");
+        list.set_widget_name("mesh-subnet-list");
+        list.update_property(&[gtk::accessible::Property::Label(
+            words.get("mesh.view.subnets").as_str(),
+        )]);
+        let mut actions: Vec<Option<Action>> = Vec::new();
+        let sorting = self.subnet_sorting.get();
+        let rows = subnets.sorted(
+            sorting.map(|sorting| sorting.id),
+            sorting.is_some_and(|sorting| sorting.descending),
+        );
+        for subnet in rows {
+            let key = format!("s:{}", subnet.id);
+            let expandable = !subnet.children.is_empty();
+            // What the search found is shown: the row is open when one of its children matched.
+            let open = expandable
+                && state
+                    .open
+                    .get(&key)
+                    .copied()
+                    .unwrap_or_else(|| subnet.children.iter().any(|child| child.matched));
+            let toggle = expandable.then(|| self.folder(Action::Toggle(key, open)));
+            let row = subnet_row(
+                &words,
+                subnet,
+                expandable,
+                open,
+                !actions.is_empty(),
+                &columns,
+                &sizes,
+                toggle,
+            );
+            self.remember(&row);
+            row.set_activatable(true);
+            list.append(&row);
+            actions.push(Some(Action::Select(subnet_key(&subnet.id))));
+            if !open {
+                continue;
+            }
+            let everything = state.all.contains(&format!("s:{}", subnet.id));
+            let count = if everything {
+                subnet.children.len()
+            } else {
+                subnet.visible
+            };
+            for child in subnet.children.iter().take(count) {
+                let row = child_row(child);
+                row.set_activatable(false);
+                list.append(&row);
+                actions.push(None);
+            }
+            if !everything {
+                if let Some(remaining) = &subnet.remaining {
+                    let row = more_row(remaining);
+                    row.set_activatable(true);
+                    list.append(&row);
+                    actions.push(Some(Action::More(format!("s:{}", subnet.id))));
+                }
+            }
+        }
+        self.connect(&list, actions);
+        self.subnets.append(&list);
+        if let Some(refused) = &subnets.refused {
+            self.subnets.append(&note(refused));
+        }
+        drop(state);
+        if let Some(name) = self.focus_after.borrow_mut().take() {
+            if let Some(row) = self.rows.borrow().get(&name).cloned() {
+                glib::idle_add_local_once(move || {
+                    let _ = row.grab_focus();
+                });
+            }
+        }
+        self.mark_selected();
+        self.queue_sticky();
+    }
+
+    /// The names of the columns of the subnets, in the widths of the rows below; the same as the members' head.
+    fn subnets_head(self: &Rc<Self>, words: &Words, columns: &Columns, sizes: &Sizes) -> gtk::Box {
+        let head = line();
+        head.set_margin_start(ROW_MARGIN + ROW_PADDING);
+        head.set_margin_end(ROW_MARGIN + ROW_PADDING);
+        head.set_widget_name("mesh-subnet-columns");
+        head.append(&spacer(ARROW));
+        head.append(&spacer(DOT));
+        let subnet = self.head_cell(
+            words,
+            Table::Subnets,
+            words.get("mesh.column.subnet").as_str(),
+            Some("subnet"),
+            None,
+            false,
+        );
+        subnet.set_hexpand(true);
+        head.append(&subnet);
+        for entry in columns.shown() {
+            let column = entry.column;
+            let name = self.head_cell(
+                words,
+                Table::Subnets,
+                words.get(column.title_id()).as_str(),
+                column.sort(Table::Subnets),
+                Some(sizes.of(column)),
+                column.right(),
+            );
+            head.append(&name);
+        }
+        head
+    }
+
+    /// What a segment says when the core did not answer its question: the sentence and the way to ask again (F5).
+    fn failure_state(&self, words: &Words, text: &str) -> gtk::Box {
+        let label = gtk::Label::new(Some(text));
+        label.set_widget_name("mesh-error");
+        label.add_css_class("mesh-quiet");
+        label.set_wrap(true);
+        label.set_halign(gtk::Align::Center);
+        let retry = gtk::Button::with_label(words.get("mesh.retry").as_str());
+        retry.set_widget_name("mesh-retry");
+        retry.add_css_class("suggested-action");
+        retry.set_halign(gtk::Align::Center);
+        retry.connect_clicked({
+            let asked = Rc::clone(&self.asked);
+            move |_| asked(Asked::Retry)
+        });
+        let state = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        state.set_margin_top(24);
+        state.set_margin_bottom(24);
+        state.append(&label);
+        state.append(&retry);
+        state
+    }
+
+    /// The name of a column of one of the two tables of paths was pressed: sort by it, or turn the order round when
+    /// the table already is. The segment is drawn again once the signal has been handled: the button goes away with
+    /// it, and the focus goes back to the button of the same column.
+    fn sort_paths(self: &Rc<Self>, table: PathTable, id: &'static str) {
+        let cell = match table {
+            PathTable::Links => &self.link_sorting,
+            PathTable::Custom => &self.custom_sorting,
+        };
+        let descending = cell
+            .get()
+            .is_some_and(|(by, descending)| by == id && !descending);
+        cell.set(Some((id, descending)));
+        let page = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            let Some(page) = page.upgrade() else {
+                return;
+            };
+            page.draw_paths();
+            if let Some(button) = find_named(
+                &page.paths,
+                &format!("mesh-paths-head-{}-{id}", table.key()),
+            ) {
+                let _ = button.grab_focus();
+            }
+        });
+    }
+
+    /// Draws the paths segment again.
+    fn draw_paths(self: &Rc<Self>) {
+        clear(&self.paths);
+        let state = self.state.borrow();
+        let words = Words(self.language);
+        let Some(paths) = state.shown.as_ref().and_then(|shown| shown.paths.as_ref()) else {
+            return;
+        };
+        if let Some(text) = &paths.failure {
+            self.paths.append(&self.failure_state(&words, text));
+        } else if paths.loading {
+            self.paths
+                .append(&skeleton_list(words.get("mesh.state.joining").as_str()));
+        } else {
+            let page: Weak<Inner> = Rc::downgrade(self);
+            let sorting = mesh_paths_page::Sorting {
+                links: self.link_sorting.get(),
+                custom: self.custom_sorting.get(),
+                press: Rc::new(move |table: PathTable, id: &'static str| {
+                    if let Some(page) = page.upgrade() {
+                        page.sort_paths(table, id);
+                    }
+                }),
+            };
+            self.paths
+                .append(&mesh_paths_page::build(&words, paths, &sorting));
+        }
     }
 }
 
@@ -1833,6 +2650,7 @@ fn range_row(range: &crate::mesh::RangeShown, columns: &Columns, sizes: &Sizes) 
 }
 
 /// One member: the arrow when it unfolds, the dot of its state, its name with its role and marks, and its columns.
+#[allow(clippy::too_many_arguments)]
 fn member_row(
     words: &Words,
     member: &RowShown,
@@ -1841,12 +2659,12 @@ fn member_row(
     separated: bool,
     columns: &Columns,
     sizes: &Sizes,
+    toggle: Option<Rc<dyn Fn()>>,
 ) -> gtk::ListBoxRow {
     let row = line();
-    if expandable {
-        row.append(&arrow(open));
-    } else {
-        row.append(&spacer(ARROW));
+    match toggle {
+        Some(press) if expandable => row.append(&toggle_button(words, &member.name, open, press)),
+        _ => row.append(&spacer(ARROW)),
     }
     row.append(&dot(member.state));
     let name = gtk::Label::new(Some(member.name.as_str()));
@@ -1928,6 +2746,8 @@ fn member_row(
                 row.append(&latency);
                 also.push(number);
             }
+            // The columns of the subnets are not the members'.
+            Column::Type | Column::Advertiser | Column::Region => {}
         }
     }
 
@@ -1961,6 +2781,128 @@ fn member_row(
     frame
 }
 
+/// One subnet: the arrow when it unfolds, the dot of its state, its address (with the name the panel gave it and
+/// what is wrong with it) and its columns: the type as a tag, the advertiser, the region and the latency.
+#[allow(clippy::too_many_arguments)]
+fn subnet_row(
+    words: &Words,
+    subnet: &SubnetShown,
+    expandable: bool,
+    open: bool,
+    separated: bool,
+    columns: &Columns,
+    sizes: &Sizes,
+    toggle: Option<Rc<dyn Fn()>>,
+) -> gtk::ListBoxRow {
+    let row = line();
+    match toggle {
+        Some(press) if expandable => {
+            row.append(&toggle_button(words, &subnet.display, open, press))
+        }
+        _ => row.append(&spacer(ARROW)),
+    }
+    row.append(&dot(subnet.state));
+    // An address is something to compare and copy: the monospace face, in the weight of every text (N11).
+    let name = gtk::Label::new(Some(subnet.display.as_str()));
+    name.set_xalign(0.0);
+    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    name.add_css_class("monospace");
+    name.add_css_class("numeric");
+    name.set_tooltip_text(Some(subnet.display.as_str()));
+    let label = quiet(subnet.label.as_deref().unwrap_or_default());
+    label.set_visible(subnet.label.is_some());
+    let mark_text = subnet.marks.join(" · ");
+    let marks = gtk::Label::new(Some(mark_text.as_str()));
+    marks.set_xalign(0.0);
+    marks.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    paint(&marks, Tone::Warning);
+    marks.set_visible(!mark_text.is_empty());
+    let who = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    who.set_hexpand(true);
+    who.append(&name);
+    who.append(&label);
+    who.append(&marks);
+    row.append(&who);
+    let mut also = vec![label, marks];
+    for entry in columns.shown() {
+        let chars = entry.column.chars(entry.width);
+        match entry.column {
+            Column::Type => {
+                // The type is a tag; a subnet of a LAN has none and says so with the quiet dash.
+                match &subnet.kind {
+                    Some(kind) => {
+                        let width = cell("", chars, false, false);
+                        let (tag, _) = role_tag(kind);
+                        tag.set_halign(gtk::Align::Start);
+                        let both = gtk::Overlay::new();
+                        both.set_child(Some(&width));
+                        both.add_overlay(&tag);
+                        both.set_measure_overlay(&tag, true);
+                        sizes.of(entry.column).add_widget(&both);
+                        row.append(&both);
+                    }
+                    None => {
+                        let none = data_cell(crate::mesh::UNKNOWN, chars, false, false);
+                        sizes.of(entry.column).add_widget(&none);
+                        row.append(&none);
+                        also.push(none);
+                    }
+                }
+            }
+            Column::Advertiser => {
+                let advertiser = data_cell(&subnet.advertiser, chars, false, false);
+                sizes.of(entry.column).add_widget(&advertiser);
+                row.append(&advertiser);
+                also.push(advertiser);
+            }
+            Column::Region => {
+                let region = data_cell(&subnet.region, chars, false, false);
+                sizes.of(entry.column).add_widget(&region);
+                row.append(&region);
+                also.push(region);
+            }
+            Column::Latency => {
+                let (latency, number) = latency_cell(
+                    sizes.of(entry.column),
+                    &subnet.latency,
+                    subnet.latency_tone,
+                    chars,
+                );
+                row.append(&latency);
+                also.push(number);
+            }
+            // The columns of the members are not the subnets'.
+            Column::Address | Column::Connection | Column::Transport => {}
+        }
+    }
+    let also: Vec<&gtk::Label> = also.iter().collect();
+    let frame = frame_with(&row, &name, &also, separated, ROW_HEIGHT);
+    frame.set_widget_name(&format!("mesh-subnet-{}", subnet.id));
+    let mut description = vec![
+        subnet.advertiser.clone(),
+        subnet.region.clone(),
+        subnet.latency.clone(),
+    ];
+    if let Some(kind) = &subnet.kind {
+        description.insert(0, kind.clone());
+    }
+    if !mark_text.is_empty() {
+        description.push(mark_text);
+    }
+    if expandable {
+        description.push(words.get(if open {
+            "mesh.expanded"
+        } else {
+            "mesh.collapsed"
+        }));
+    }
+    frame.update_property(&[
+        gtk::accessible::Property::Label(subnet.display.as_str()),
+        gtk::accessible::Property::Description(description.join(", ").as_str()),
+    ]);
+    frame
+}
+
 /// What a member unfolds into: a virtual machine, a subnet or a named device, with its domain or address. What
 /// the search found has the soft highlight of the brand behind its name, and is not set in another weight (H10).
 fn child_row(child: &crate::mesh::ChildShown) -> gtk::ListBoxRow {
@@ -1968,7 +2910,7 @@ fn child_row(child: &crate::mesh::ChildShown) -> gtk::ListBoxRow {
     row.append(&spacer(ARROW));
     let icon = gtk::Image::from_icon_name(match child.kind.as_str() {
         "vm" => "computer-symbolic",
-        "device" => "network-server-symbolic",
+        "device" | "member" => "network-server-symbolic",
         _ => "network-wired-symbolic",
     });
     icon.set_pixel_size(DOT);
@@ -2006,4 +2948,19 @@ fn more_row(text: &str) -> gtk::ListBoxRow {
     let row = frame(&row, &label, true, CHILD_HEIGHT);
     row.update_property(&[gtk::accessible::Property::Label(text)]);
     row
+}
+
+/// The first widget of this name under `root`, if there is one.
+fn find_named(root: &impl IsA<gtk::Widget>, name: &str) -> Option<gtk::Widget> {
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if widget.widget_name() == name {
+            return Some(widget);
+        }
+        if let Some(found) = find_named(&widget, name) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
 }

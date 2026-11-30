@@ -44,6 +44,8 @@ xcrun simctl bootstatus "${device}" -b
 xcrun simctl status_bar "${device}" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100
 xcrun simctl install "${device}" "${app}"
+# The app's data folder: where the app writes the layouts (the container is made on install and kept for the run).
+data="$(xcrun simctl get_app_container "${device}" "${bundle}" data)"
 
 # Puts the simulator into the light or dark appearance and waits until it says that it is there: now and then
 # the simulator does not take the change, and every picture after it would be of the other appearance.
@@ -79,7 +81,15 @@ shoot() {
         file="${out}/mesh-${mesh}-${variant}-${appearance}.png"
     fi
     look "${appearance}"
-    xcrun simctl launch "${device}" "${bundle}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
+    # The app writes the page's layout under the picture's name (UIGeometryDump.swift), for ui_geometry.py. The
+    # region sheet is a form sent with a button: the check measures the sheet alone.
+    local name form=NO
+    name="$(basename "${file}" .png)"
+    if [ "${mesh}" = region ]; then
+        form=YES
+    fi
+    rm -f "${data:-/nonexistent}/Documents/${name}.layout.json"
+    xcrun simctl launch "${device}" "${bundle}" -AnixOpsGeometry "${name}" -AnixOpsGeometryForm "${form}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
         -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}" > /dev/null
     # The app is up; give the page time to lay out, load its demo data and finish its first transitions. A fixed
     # wait alone sometimes caught the white launch screen or a passing system banner, so the picture is taken again
@@ -109,6 +119,13 @@ shoot() {
         previous="${current}"
         sleep 4
     done
+    # The layout the app wrote while the picture settled; a picture without one fails the geometry check.
+    local layout="${data}/Documents/${name}.layout.json"
+    if [ -f "${layout}" ]; then
+        cp "${layout}" "${out}/${name}.layout.json"
+    else
+        echo "::warning::${name}: the app wrote no layout"
+    fi
     xcrun simctl terminate "${device}" "${bundle}" > /dev/null 2>&1 || true
     sleep 1
 }

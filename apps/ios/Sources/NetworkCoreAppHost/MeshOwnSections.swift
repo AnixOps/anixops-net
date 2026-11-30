@@ -35,8 +35,8 @@ struct MeshOwnSections: View {
     private func identity(_ own: MeshObject) -> some View {
         Section("身份") {
             if let name = own.string("name") {
-                LabeledContent("名称") {
-                    Text(name).foregroundStyle(brand.text2)
+                GeoLabeledContent("名称") {
+                    Text(name).foregroundStyle(brand.text2).geometryValue()
                 }
                 .listRowBackground(brand.surface)
                 .accessibilityIdentifier("row-name")
@@ -55,9 +55,10 @@ struct MeshOwnSections: View {
     private func region(_ own: MeshObject) -> some View {
         if let code = own.string("region") {
             Section("地区") {
-                LabeledContent("当前地区") {
+                GeoLabeledContent("当前地区") {
                     Text(model.regionLine(own, code: code))
                         .foregroundStyle(brand.text2)
+                        .geometryValue()
                 }
                 .listRowBackground(brand.surface)
                 .accessibilityIdentifier("row-region")
@@ -206,7 +207,7 @@ struct MeshOwnSections: View {
         if !listen.isEmpty || forwarding != nil || backbone != nil {
             Section("运行") {
                 if !listen.isEmpty {
-                    LabeledContent("监听端口") {
+                    GeoLabeledContent("监听端口") {
                         Text(listen)
                             .monospaced()
                             .foregroundStyle(brand.text2)
@@ -214,13 +215,13 @@ struct MeshOwnSections: View {
                     .listRowBackground(brand.surface)
                 }
                 if let forwarding {
-                    LabeledContent("系统 IP 转发") {
+                    GeoLabeledContent("系统 IP 转发") {
                         Text(forwarding).foregroundStyle(brand.text2)
                     }
                     .listRowBackground(brand.surface)
                 }
                 if let backbone {
-                    LabeledContent("骨干") {
+                    GeoLabeledContent("骨干") {
                         Text(backboneText(backbone))
                             .foregroundStyle(brand.text2)
                     }
