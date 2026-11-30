@@ -673,9 +673,11 @@ class Checker:
             for row in self.tree.rows_of(section):
                 # A row's kind: its children's roles and, for a text, how many lines it takes (a row with a wrapped
                 # sentence is not the same kind as one whose sentence fits a line).
-                # The row's own name is part of the kind: the dump names a grouped-form row by its control and text
-                # lines (`form-row-popup-1`), as the system gives each its own height.
-                kinds[(row.name, tuple((c.role, c.lines if c.role == "text" else 1) for c in self.tree.children[row.id]))].append(row)
+                # On macOS the dump names a grouped-form row by its control and text lines (`form-row-popup-1`), as the
+                # system gives each control its own row height; only that name is part of the kind. Any other row name
+                # (on any platform) is not, so rows a page names one by one are still compared with each other.
+                control = row.name if self.page.platform == "macos" and row.name.startswith("form-row-") else ""
+                kinds[(control, tuple((c.role, c.lines if c.role == "text" else 1) for c in self.tree.children[row.id]))].append(row)
             for rows in kinds.values():
                 if len(rows) < 2:
                     continue
@@ -1003,9 +1005,11 @@ def self_test() -> int:
     expect("G6 rows of one kind differ, with the same lines", rules(heights=[88, 120, 88], lines=[2, 2, 2]), {"G6"})
     expect("G6 a row with another line count is another kind", rules(heights=[88, 120, 88], lines=[1, 2, 1]), set())
     expect("G6 rows named for another control are another kind",
-           rules(heights=[88, 120, 88], row_names=["form-row-switch-1", "form-row-popup-1", "form-row-switch-1"]), set())
+           rules(platform="macos", heights=[88, 120, 88], row_names=["form-row-switch-1", "form-row-popup-1", "form-row-switch-1"]), set())
+    expect("G6 other row names are not kinds",
+           rules(heights=[88, 120, 88], row_names=["row-a", "row-b", "row-c"]), {"G6"})
     expect("G6 rows of one name still differ",
-           rules(heights=[88, 120, 88], row_names=["form-row-popup-1"] * 3), {"G6"})
+           rules(platform="macos", heights=[88, 120, 88], row_names=["form-row-popup-1"] * 3), {"G6"})
     # G7
     expect("G7 section padded at the top", rules(top_pad=20), {"G7"})
     expect("G7 mixed row heights, section flush", rules(heights=[88, 120, 88], lines=[1, 2, 1]), set())
