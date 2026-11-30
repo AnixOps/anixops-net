@@ -50,8 +50,6 @@ extension MacSection {
             return String(localized: "请求")
         case .exit:
             return String(localized: "出口")
-        case .settings:
-            return String(localized: "设置")
         }
     }
 }
@@ -63,6 +61,7 @@ struct MacCommandPalette: View {
     var tunnel: TunnelController
     @ObservedObject var state: MacAppState
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.brand) private var brand
     @AppStorage("palette.recent") private var recentStore = ""
     @State private var query = ""
@@ -244,7 +243,7 @@ struct MacCommandPalette: View {
         let mode = tunnel.appMode
         let pageWord = String(localized: "页面")
         for (index, section) in MacSection.sections(for: mode).enumerated() {
-            let shortcut = section == .settings ? AppShortcut.settings.display : AppShortcut.page(index)?.display
+            let shortcut = AppShortcut.page(index)?.display
             list.append(Entry(
                 item: .init(
                     id: "page.\(section.rawValue)", kind: .page, title: section.name(in: mode), detail: pageWord,
@@ -331,6 +330,13 @@ struct MacCommandPalette: View {
         }
         list.append(Entry(
             item: .init(
+                id: "cmd.settings", kind: .command, title: String(localized: "设置…"),
+                shortcut: AppShortcut.settings.display
+            ),
+            run: { openSettings() }
+        ))
+        list.append(Entry(
+            item: .init(
                 id: "cmd.dashboard", kind: .command, title: String(localized: "打开仪表盘"),
                 shortcut: AppShortcut.dashboard.display
             ),
@@ -377,7 +383,7 @@ struct MacShortcutList: View {
     private func lines(_ group: AppShortcut.Group) -> [Line] {
         if group == .pages {
             return MacSection.sections(for: mode).enumerated().compactMap { index, section in
-                guard section != .settings, let shortcut = AppShortcut.page(index) else {
+                guard let shortcut = AppShortcut.page(index) else {
                     return nil
                 }
                 return Line(id: shortcut.id, title: section.name(in: mode), keys: shortcut.display)

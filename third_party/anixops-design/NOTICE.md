@@ -1,7 +1,7 @@
 # AnixOps Design 1.2.0 (vendored)
 
 The files in this directory are copied unmodified from
-https://github.com/AnixOps/anixops-design at `c345b8ee0f35d1ffd09ddd529688756d40dbe8c1` by `.github/scripts/sync_design.py`.
+https://github.com/AnixOps/anixops-design at `8e742c0220d9e5a015da3e5ab199e7adb1ae588d` by `.github/scripts/sync_design.py`.
 Do not edit them here: change the design repository, then sync again.
 CI (`sync_design.py --check`) verifies them against `manifest.json`.
 

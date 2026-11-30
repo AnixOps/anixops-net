@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The pages the settings screen pushes. The first screen keeps the everyday items; everything else sits one level
 /// down so a long list never has to be scrolled to find the common switches (docs/ui-ux.md, settings). Shared by the
-/// iOS settings and the macOS settings page.
+/// iOS settings (the macOS Settings window has these as tabs).
 enum SettingsSubpage: String, Hashable {
     case advanced
     case privacy
@@ -41,7 +41,7 @@ struct PrivacySettingsSection: View {
     #endif
 
     var body: some View {
-        Section {
+        SettingsSection(header: "隐私") {
             Label("不收集流量和浏览记录", systemImage: "hand.raised")
             Label("节点密码和密钥只保存在本机钥匙串", systemImage: "key")
             Toggle("崩溃报告", isOn: $crashReports)
@@ -52,8 +52,6 @@ struct PrivacySettingsSection: View {
                 .onChange(of: panelReport) { _, enabled in
                     tunnel.setPanelReport(enabled: enabled)
                 }
-        } header: {
-            Text("隐私")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 Text("崩溃时记录脱敏后的信息（不含网址、账号和节点地址），只保存在本机，复制诊断信息时附上。关闭会删除已保存的报告。")
