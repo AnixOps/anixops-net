@@ -8,7 +8,9 @@ import SwiftUI
 @main
 struct NetworkCoreMacApp: App {
     @State private var tunnel = TunnelController()
-    @StateObject private var state = MacAppState()
+    // Held, not observed: an `@StateObject` would re-evaluate the scene body on every change of the state (its
+    // `metrics` is set while the first windows are shown). Views that show the state observe it themselves.
+    @State private var state = MacAppState()
     @State private var updater = AppUpdater()
 
     init() {
@@ -52,14 +54,26 @@ struct NetworkCoreMacApp: App {
         MenuBarExtra {
             MenuBarContent(tunnel: tunnel, state: state)
         } label: {
-            Image(systemName: tunnel.connection == .connected ? "network.badge.shield.half.filled" : "network")
-                .accessibilityLabel("AnixOps Net")
-                // The menu bar item is there even when no window is (a launch at login that restores none): the
-                // app's own work starts from here too. Started once, whichever comes first.
-                .task {
-                    state.startApp(tunnel, updater: updater)
-                }
+            MenuBarLabel(tunnel: tunnel, state: state, updater: updater)
         }
+    }
+}
+
+/// The menu bar item's icon. Its own view, so `tunnel.connection` is read here and not by the scene's body, which
+/// would then be evaluated again on each change of the connection.
+private struct MenuBarLabel: View {
+    var tunnel: TunnelController
+    var state: MacAppState
+    var updater: AppUpdater
+
+    var body: some View {
+        Image(systemName: tunnel.connection == .connected ? "network.badge.shield.half.filled" : "network")
+            .accessibilityLabel("AnixOps Net")
+            // The menu bar item is there even when no window is (a launch at login that restores none): the
+            // app's own work starts from here too. Started once, whichever comes first.
+            .task {
+                state.startApp(tunnel, updater: updater)
+            }
     }
 }
 
