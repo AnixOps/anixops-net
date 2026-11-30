@@ -3610,6 +3610,26 @@ extension TunnelController {
                 "chunks": [Any](),
                 "http": [found.exchange],
             ]]
+        case "rule_hits", "clear_rule_hits":
+            // Fixed counts, so the rules page settles: without an answer the "规则命中" section shows its spinner
+            // for good, and the page never stops changing.
+            let cleared = cmd == "clear_rule_hits"
+            func hit(_ rule: String, _ target: String, _ hits: Int) -> [String: Any] {
+                var item: [String: Any] = ["rule": rule, "target": target, "hits": cleared ? 0 : hits]
+                if !cleared, hits > 0 {
+                    item["last_hit_at_ms"] = Int(demoClock.timeIntervalSince1970 * 1000) - 4_000
+                }
+                return item
+            }
+            answer = [
+                "generation": 1,
+                "rules": [
+                    hit("DOMAIN-SUFFIX,example.com", "Proxy", 128),
+                    hit("GEOIP,CN", "DIRECT", 64),
+                    hit("DOMAIN-KEYWORD,ads", "REJECT", 0),
+                ],
+                "final": hit("FINAL", "Proxy", 36),
+            ]
         default:
             return nil
         }
