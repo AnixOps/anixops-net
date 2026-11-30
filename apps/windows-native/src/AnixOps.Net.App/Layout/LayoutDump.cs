@@ -45,6 +45,11 @@ internal sealed class LayoutDump
     private readonly double offsetY;
     private readonly List<Node> nodes = [];
 
+    // The sheets that lie over the page (UiGeometry.Occludes): what is under one of them is not whole on the picture, an
+    // opaque sheet hides it and its own colours are not the colours the checker expects at the edge of a card under
+    // it. The nodes that touch a sheet are left out, the sheet's own are kept; the sheet is not a section of the page.
+    private readonly List<Box> occluders = [];
+
     private LayoutDump(string language, double scale, double offsetX, double offsetY)
     {
         this.language = language;
@@ -91,6 +96,7 @@ internal sealed class LayoutDump
         }
         else
         {
+            dump.FindOccluders(root);
             dump.Walk(root, null, clip, false, false);
         }
         foreach (var popup in popups)
@@ -105,7 +111,31 @@ internal sealed class LayoutDump
         dump.Save(Path.ChangeExtension(picture, null) + ".layout.json", name, theme, width, height, form);
     }
 
-    private void Walk(DependencyObject current, string? parent, Box clip, bool chrome, bool inBadge)
+    private void FindOccluders(DependencyObject current)
+    {
+        if (current is UIElement { Visibility: Visibility.Visible } && current is FrameworkElement { ActualWidth: > 0, ActualHeight: > 0 } element)
+        {
+            if (UiGeometry.GetOccludes(element))
+            {
+                occluders.Add(Bounds(element));
+                return;
+            }
+        }
+        else if (current is UIElement)
+        {
+            return;
+        }
+        var count = VisualTreeHelper.GetChildrenCount(current);
+        for (var index = 0; index < count; index++)
+        {
+            FindOccluders(VisualTreeHelper.GetChild(current, index));
+        }
+    }
+
+    private bool Covered(Box frame) =>
+        occluders.Any(o => frame.X0 < o.X1 && frame.X1 > o.X0 && frame.Y0 < o.Y1 && frame.Y1 > o.Y0);
+
+    private void Walk(DependencyObject current, string? parent, Box clip, bool chrome, bool inBadge, bool covering = false)
     {
         if (current is UIElement shown && (shown.Visibility != Visibility.Visible || shown.Opacity < 0.01))
         {
@@ -136,7 +166,8 @@ internal sealed class LayoutDump
         if (element is not null && role != "")
         {
             var whole = frame.X0 >= clip.X0 - Cut && frame.Y0 >= clip.Y0 - Cut && frame.X1 <= clip.X1 + Cut && frame.Y1 <= clip.Y1 + Cut;
-            if (whole || role == "page-content")
+            var covered = !covering && role != "page-content" && Covered(frame);
+            if ((whole && !covered) || role == "page-content")
             {
                 var kept = role == "page-content" ? frame.Intersect(clip) : frame;
                 if (kept.Width > 0 && kept.Height > 0)
@@ -172,7 +203,7 @@ internal sealed class LayoutDump
         var children = VisualTreeHelper.GetChildrenCount(current);
         for (var index = 0; index < children; index++)
         {
-            Walk(VisualTreeHelper.GetChild(current, index), here, clip, chrome, inBadge || role == "badge");
+            Walk(VisualTreeHelper.GetChild(current, index), here, clip, chrome, inBadge || role == "badge", covering || (current is DependencyObject sheet && UiGeometry.GetOccludes(sheet)));
         }
     }
 

@@ -71,7 +71,7 @@ shoot() {
     if [ -n "${subpage}" ]; then
         file="${out}/${section}-${subpage}-${appearance}.png"
     fi
-    # A sixth argument is a demo variant of the 组网 page (`rejected`: the region change request was refused).
+    # A sixth argument is a demo variant of the 组网 page (`rejected`: the region change request was refused; `unmanaged`: a member's address is not managed).
     if [ -n "${variant}" ]; then
         file="${out}/${section}-${subpage}-${variant}-${appearance}.png"
     fi
@@ -168,6 +168,7 @@ shoot terms light
 shoot mesh light proxy "" overview
 shoot mesh dark proxy "" overview
 shoot mesh light proxy "" members
+shoot mesh light proxy "" members unmanaged
 shoot mesh light proxy "" subnets
 shoot mesh dark proxy "" subnets
 shoot mesh light proxy "" paths
@@ -180,6 +181,7 @@ shoot mesh light proxy "" own rejected
 shoot mesh dark proxy "" own
 shoot mesh dark proxy "" own rejected
 shoot mesh dark proxy "" members
+shoot mesh dark proxy "" members unmanaged
 # Debug mode (requests · rewrite · exit · settings, opening on the requests table) and the first-launch mode choice.
 shoot activity light debug
 shoot activity dark debug

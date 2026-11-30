@@ -680,6 +680,8 @@ enum MeshText {
         case "mesh.notice.link_down":
             let name = region(0)
             return String(localized: "至\(name)的跨区链路中断：\(name)的成员与子网暂不可达。")
+        case "mesh.notice.address_unmanaged":
+            return String(localized: "\(number(0) ?? 0) 台成员的地址未受管，地址可能变化。")
         case "mesh.notice.host_group_unreachable":
             if values.count > 1, values[1] is String {
                 return String(localized: "宿主组 \(text(0)) 不可达：网关 \(text(1)) 不可达。")
@@ -720,14 +722,26 @@ enum MeshDemo {
     }
 
     /// The snapshot, or with `-AnixOpsMeshVariant pending` / `rejected` the one with a region change request made, or
-    /// refused with the administrator's reason (screenshots of the region row and the request panel).
+    /// refused with the administrator's reason (screenshots of the region row and the request panel); with `unmanaged`
+    /// the gateway `ams-gw` has an address the network does not manage (the mark and the 地址未受管 notice).
     static var status: String {
         guard let variant = UserDefaults.standard.string(forKey: "AnixOpsMeshVariant"),
-              ["pending", "rejected"].contains(variant),
+              ["pending", "rejected", "unmanaged"].contains(variant),
               var object = try? JSONSerialization.jsonObject(with: Data(base.utf8)) as? [String: Any],
               var own = object["self"] as? [String: Any]
         else {
             return base
+        }
+        if variant == "unmanaged" {
+            var members = object["members"] as? [[String: Any]] ?? []
+            for index in members.indices where members[index]["name"] as? String == "ams-gw" {
+                members[index]["addressManaged"] = false
+            }
+            object["members"] = members
+            guard let data = try? JSONSerialization.data(withJSONObject: object), let text = String(data: data, encoding: .utf8) else {
+                return base
+            }
+            return text
         }
         own.removeValue(forKey: "regionSuggestion")
         var request: [String: Any] = ["id": "req-1", "region": "ap", "state": variant]

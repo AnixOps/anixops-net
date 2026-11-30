@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
+using AnixOps.Net.App.Controls;
 using AnixOps.Net.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -54,6 +55,8 @@ public sealed partial class NodeDialog : ContentDialog
         life = new DialogLife(this);
         CloseButtonText = strings["action.close"];
         DefaultButton = ContentDialogButton.None;
+        // A dialog is not under the window's root: it takes the interface language itself (font fallback of ideographs).
+        Language = UiLanguage.Tag(strings.Language);
         Label(NameBox, "node.name");
         Label(ServerBox, "node.server");
         Label(PortBox, "node.port");

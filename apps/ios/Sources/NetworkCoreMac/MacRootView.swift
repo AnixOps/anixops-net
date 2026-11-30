@@ -62,7 +62,6 @@ struct MacRootView: View {
                 }
             }
         }
-        .tint(brand.primary)
         .environment(\.brand, brand)
         // Every way of starting HTTPS decryption asks here first (`TunnelController.requireDecryptionConsent()`).
         .decryptionConsentAlert(tunnel)
@@ -82,7 +81,6 @@ struct MacRootView: View {
             ImportView(tunnel: tunnel)
                 .brandSheet()
                 .environment(\.brand, brand)
-                .tint(brand.primary)
         }
     }
 

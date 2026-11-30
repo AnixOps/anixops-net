@@ -40,7 +40,6 @@ struct ExitSettingsView: View {
             ImportView(tunnel: tunnel)
                 .brandSheet()
                 .environment(\.brand, brand)
-                .tint(brand.primary)
         }
     }
 
