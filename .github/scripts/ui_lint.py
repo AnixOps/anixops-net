@@ -48,8 +48,9 @@ G1, G2, G9, G10), read from the source on every platform:
                       `*Defaults.*Colors(` of a control, XAML `SystemAccentColor*`, `ToggleSwitch*` and `AccentButton*`
                       resources outside Theme/BrandTokens.xaml, GTK `accent_*` colours and `.accent` outside
                       brand-light.css / brand-dark.css. The brand accent is set once per platform (ACCENT_THEME below);
-                      on Apple that is the AccentColor colour set, plus on iOS the BrandAccent modifier in the app
-                      root (ACCENT_ROOTS, one `.tint(`); the Mac follows the system accent.
+                      on Apple that is the AccentColor colour set, plus on iOS one UIKit `tintColor =` on the window in
+                      the app root (ACCENT_ROOTS; switches stay the system green, so `.tint(` is flagged even there,
+                      and `tintColor =` in any other Swift file); the Mac follows the system accent.
   U11 text-styles     a point size or font family written in the code: Swift `.system(size:` and `Font.custom(`,
                       Compose `N.sp`, `fontSize =`, `FontFamily(` and `FontFamily.Monospace` and the like, XAML and C# literal `FontSize` and
                       `FontFamily`, GTK CSS `font-size` and `font-family` (G10). Text takes the platform's text styles
@@ -909,15 +910,20 @@ ACCENT_THEME = (
     "apps/linux-native/data/brand-dark.css",
 )
 
-# The Apple app roots: each holds exactly one `.tint(`, in its BrandAccent modifier, applied to every scene's root view.
-# Only iOS: it has no system accent colour, so the scene root sets the brand one. The Mac follows the accent the
+# The Apple app roots: each holds exactly one `tintColor =`, the brand colour on the UIKit window (BrandWindowTint).
+# Only iOS: it has no system accent colour, so the scene root sets the brand one; a SwiftUI `.tint(` would recolour
+# the switches, a window tintColor does not (a UISwitch's on-colour ignores it). The Mac follows the accent the
 # user picks in System Settings; the AccentColor asset is the brand colour shown under the default (multicolour).
 ACCENT_ROOTS = (
     "apps/ios/Sources/NetworkCoreAppHost/NetworkCoreAppMain.swift",
 )
 ACCENT_SWIFT = r("U10", r"(?<!\.regular)\.tint\(|\.accentColor\(",
-                 "accent colour set on a view; the brand accent is set once, in the BrandAccent modifier of the app "
-                 "root of the iOS app (NetworkCoreAppMain.swift; the Mac takes the system accent and the AccentColor asset), and every view takes it (G2)")
+                 "accent colour set on a view; a tint reaches every switch inside it. The brand accent is the window "
+                 "tintColor set once in the iOS app root (NetworkCoreAppMain.swift; the Mac takes the system accent and "
+                 "the AccentColor asset), and every view takes it (G2)")
+ACCENT_TINTCOLOR = r("U10", r"\btintColor\s*=(?!=)",
+                     "UIKit tintColor =; the brand accent is set once, on the window in the iOS app root "
+                     "(NetworkCoreAppMain.swift), and every view takes it (G2)")
 ACCENT_KOTLIN = (
     r("U10", r"\bMaterialTheme\(|\b(?:light|dark)ColorScheme\(|\bdynamic(?:Light|Dark)ColorScheme\(|\bcolorScheme\.copy\(",
       "accent colour set outside the app theme; AnixTheme in ui/theme/Theme.kt is the one place that builds the colour scheme (G2)"),
@@ -938,14 +944,14 @@ ACCENT_CSHARP = r("U10", r"\bResources\[\s*\"(?:SystemAccentColor|AccentFill|Acc
 def check_accent(path: str, text: str) -> list[str]:
     """U10 for an accent colour set below the app theme, on every platform. The theme definitions in ACCENT_THEME
     are the one place each platform sets it and are not read. The iOS app root in ACCENT_ROOTS may hold one
-    `.tint(` / `.accentColor(` (the BrandAccent modifier of the scene root); a second one there, or any in
-    another file, is flagged."""
+    UIKit `tintColor =` (the window tint); a second one there, or any in another file, is flagged. `.tint(` and
+    `.accentColor(` are flagged everywhere, the root included."""
     if path in ACCENT_THEME:
         return []
     suffix = Path(path).suffix
     lines = text.splitlines()
     found: list[tuple[int, str]] = []
-    rules: tuple[Rule, ...] = {".swift": (ACCENT_SWIFT,), ".kt": ACCENT_KOTLIN, ".rs": (ACCENT_RUST,),
+    rules: tuple[Rule, ...] = {".swift": (ACCENT_SWIFT, ACCENT_TINTCOLOR), ".kt": ACCENT_KOTLIN, ".rs": (ACCENT_RUST,),
                                ".cs": (ACCENT_CSHARP,), ".css": (ACCENT_CSS,)}.get(suffix, ())
     if suffix == ".xaml":
         cleaned = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
@@ -972,7 +978,9 @@ def check_accent(path: str, text: str) -> list[str]:
                     found.append((number, f"{rule.rule} system-controls {rule.message}"))
                     break
     if path in ACCENT_ROOTS:
-        found = sorted(found)[1:]
+        own = sorted(n for n, m in found if "UIKit tintColor" in m)
+        if own:
+            found = [f for f in found if f[0] != own[0]]
     return [f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}" for number, message in sorted(found)]
 
 
@@ -1413,11 +1421,14 @@ def self_test() -> int:
         ("Page.xaml.cs", 'Application.Current.Resources["AccentButtonBackground"] = b;', "U10"),
         ("Page.xaml.cs", 'ConfirmButton.Style = (Style)Application.Current.Resources["AccentButtonStyle"];', None),
         # GTK: libadwaita's accent colours are defined in the two theme stylesheets.
-        (ACCENT_ROOTS[0], "content.tint(brand.primary)", None),
+        (ACCENT_ROOTS[0], "window?.tintColor = UIColor(brand)", None),
+        (ACCENT_ROOTS[0], "window?.tintColor = a\nwindow?.tintColor = b", "U10"),
+        (ACCENT_ROOTS[0], "content.tint(brand.primary)", "U10"),
+        ("apps/ios/Sources/NetworkCoreApp/Other.swift", "window?.tintColor = UIColor(brand)", "U10"),
+        ("a.swift", "if view.tintColor == .red { }", None),
         # The Mac follows the system accent: its app root may not tint.
         ("apps/ios/Sources/NetworkCoreMac/NetworkCoreMacApp.swift", "content.tint(brand.primary)", "U10"),
-        (ACCENT_ROOTS[0], "content.tint(a)\ncontent.tint(b)", "U10"),
-        (ACCENT_ROOTS[0], "content.tint(a)\nview.accentColor(b)", "U10"),
+        (ACCENT_ROOTS[0], "window?.tintColor = a\nview.accentColor(b)", "U10"),
         ("apps/ios/Sources/NetworkCoreAppHost/Other.swift", "content.tint(brand.primary)", "U10"),
         ("a.css", "@define-color accent_color #ff0000;", "U10"),
         ("a.css", "@define-color accent_bg_color @brand_primary_fill;", "U10"),

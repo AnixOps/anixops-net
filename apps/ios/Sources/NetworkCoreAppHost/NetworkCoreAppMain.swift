@@ -1,6 +1,7 @@
 import NetworkCoreBridge
 import NetworkExtension
 import SwiftUI
+import UIKit
 
 // SwiftUI entry point for the containing app. The app target compiles NetworkCoreApp sources directly,
 // so this file refers to AppCoordinator without importing the NetworkCoreApp module.
@@ -19,7 +20,7 @@ struct NetworkCoreAppMain: App {
     var body: some Scene {
         WindowGroup {
             RootView(tunnel: tunnel)
-                .modifier(BrandAccent())
+                .background(BrandWindowTint())
                 .preferredColorScheme(appearance.colorScheme)
                 .task {
                     #if DEBUG
@@ -65,14 +66,23 @@ struct NetworkCoreAppMain: App {
     }
 }
 
-/// The brand accent, set once for the whole scene (tab bar, links, list icons, controls). The AccentColor asset is
-/// the build-time accent but SwiftUI views do not read it, so the scene root applies it here; no other view tints
-/// (`ui_lint.py` U10). It is read from the scheme the scene resolved, so it sits inside `.preferredColorScheme`.
-private struct BrandAccent: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
+/// The brand accent, set once for the whole scene: the UIKit window's `tintColor` (tab bar selection, links, list
+/// icons and the other accent elements inherit it). It is not a SwiftUI `.tint(`, which would recolour the switches
+/// too; a UISwitch's on-colour ignores `tintColor`, so switches stay the system green. The AccentColor asset alone
+/// is not picked up by SwiftUI. Dynamic, so it follows the system and the in-app appearance override
+/// (`ui_lint.py` U10: this is the one `tintColor =` in the app).
+private struct BrandWindowTint: UIViewRepresentable {
+    func makeUIView(context: Context) -> TintProbe { TintProbe() }
+    func updateUIView(_ uiView: TintProbe, context: Context) {}
 
-    func body(content: Content) -> some View {
-        content.tint(scheme == .dark ? BrandPalette.dark.primary : BrandPalette.light.primary)
+    final class TintProbe: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            isUserInteractionEnabled = false
+            window?.tintColor = UIColor { traits in
+                UIColor(traits.userInterfaceStyle == .dark ? BrandPalette.dark.primary : BrandPalette.light.primary)
+            }
+        }
     }
 }
 
