@@ -869,11 +869,13 @@ jobs:
         shell: bash
         run: .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-ui-tests.xcresult"
 
+      # Uploaded on success too: the accessibility audit attaches every issue it records and the window tree, and
+      # records outside its scope (issue #377) are only readable here when the tests pass. Kept 3 days.
       - name: Upload the macOS UI test results
-        if: ${{ failure() }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mac-ui-tests-${{ github.sha }}
+          name: mac-ui-tests-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/mac-ui-tests.xcresult
             ${{ runner.temp }}/mac-ui-tests-attachments
