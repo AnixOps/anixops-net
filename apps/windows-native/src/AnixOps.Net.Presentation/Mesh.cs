@@ -358,7 +358,19 @@ public sealed record MeshMembers(string GroupBy, IReadOnlyList<MeshGroup> Groups
 }
 
 /// <summary>Everything the page asked the core for in one round.</summary>
-public sealed record MeshAnswers(MeshStatus Status, MeshEntry Entry, MeshMembers Members, IReadOnlyList<MeshNotice> Notices);
+/// <param name="Status">The core's status snapshot.</param>
+/// <param name="Entry">The entry.</param>
+/// <param name="Members">The list of members.</param>
+/// <param name="Notices">The banners.</param>
+/// <param name="Subnets">The list of subnets, or null when it was not asked for.</param>
+/// <param name="Paths">The paths, or null when they were not asked for.</param>
+public sealed record MeshAnswers(
+    MeshStatus Status,
+    MeshEntry Entry,
+    MeshMembers Members,
+    IReadOnlyList<MeshNotice> Notices,
+    MeshSubnets? Subnets = null,
+    MeshPaths? Paths = null);
 
 // What is drawn, every sentence ready.
 
@@ -382,6 +394,7 @@ public sealed record MeshChildShown(string Kind, string Name, string? Detail, bo
 /// <param name="Children">What it unfolds into.</param>
 /// <param name="Visible">How many children show before "N more".</param>
 /// <param name="Remaining">"N more", or null when all show.</param>
+/// <param name="Self">Whether it is this device: its latency is not measured, and the cell says so in words, with no dot.</param>
 public sealed record MeshRowShown(
     string Id,
     string Name,
@@ -397,7 +410,8 @@ public sealed record MeshRowShown(
     bool Open,
     IReadOnlyList<MeshChildShown> Children,
     int Visible,
-    string? Remaining);
+    string? Remaining,
+    bool Self = false);
 
 /// <summary>A summary range under another region's line.</summary>
 public sealed record MeshRangeShown(string Text, MeshTag? Kind, MeshTone State, string Latency, MeshTone LatencyTone);
@@ -422,7 +436,8 @@ public sealed record MeshGroupShown(string Key, string? Title, string? Count, st
 /// <summary>The list of members as drawn.</summary>
 /// <param name="Groups">The groups.</param>
 /// <param name="Empty">Why there is nothing to list, or null.</param>
-public sealed record MeshMembersShown(IReadOnlyList<MeshGroupShown> Groups, string? Empty);
+/// <param name="Loading">The network is still being joined and nothing is listed yet: the list is loading, not empty (F5).</param>
+public sealed record MeshMembersShown(IReadOnlyList<MeshGroupShown> Groups, string? Empty, bool Loading = false);
 
 /// <summary>A banner.</summary>
 /// <param name="Key">Identifies it across rounds.</param>
@@ -475,6 +490,8 @@ public enum MeshPageKind
 /// <param name="Notices">The banners, in order.</param>
 /// <param name="Refusal">Why the last press of the join switch did not work, or null.</param>
 /// <param name="Members">The list.</param>
+/// <param name="Subnets">The subnets view, when the answers have it.</param>
+/// <param name="Paths">The paths view, when the answers have it.</param>
 public sealed record MeshShown(
     MeshPageKind Kind,
     string Message,
@@ -482,8 +499,13 @@ public sealed record MeshShown(
     MeshHeaderShown? Header,
     IReadOnlyList<MeshNoticeShown> Notices,
     string? Refusal,
-    MeshMembersShown? Members)
+    MeshMembersShown? Members,
+    MeshSubnetsShown? Subnets = null,
+    MeshPathsShown? Paths = null)
 {
+    /// <summary>How many children of a row show before "N more" (docs/mesh-ui.md, N30, N31).</summary>
+    public const int FoldedChildren = 5;
+
     /// <summary>What stands where a number is not known.</summary>
     public const string Unknown = Overview.Unknown;
 
@@ -532,7 +554,9 @@ public sealed record MeshShown(
             HeaderFor(strings, network, status.Self, answers.Entry, answers.Members.OwnDomain),
             notices,
             refusal is null ? null : MeshText.Failure(strings, refusal),
-            MembersFor(strings, answers.Members, query));
+            MembersFor(strings, answers.Members, query, network.State == "joining"),
+            answers.Subnets is { } subnets ? MeshSubnetsShown.From(strings, subnets, query) : null,
+            answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) : null);
     }
 
     private static MeshShown Plain(MeshPageKind kind, string message, string? demo) =>
@@ -572,15 +596,17 @@ public sealed record MeshShown(
             state is "joined" or "joining" or "partial");
     }
 
-    private static MeshMembersShown MembersFor(Strings strings, MeshMembers members, MeshQuery query)
+    private static MeshMembersShown MembersFor(Strings strings, MeshMembers members, MeshQuery query, bool joining)
     {
         var groups = new List<MeshGroupShown>();
         foreach (var group in members.Groups)
         {
             groups.Add(Group(strings, members.GroupBy, group));
         }
-        var empty = groups.Count == 0 ? strings[query.Narrowed ? "mesh.members.no_match" : "mesh.members.empty"] : null;
-        return new MeshMembersShown(groups, empty);
+        // While the network is being joined and nothing is listed yet, the list is loading and not empty.
+        var loading = joining && groups.Count == 0 && !query.Narrowed;
+        var empty = groups.Count == 0 && !loading ? strings[query.Narrowed ? "mesh.members.no_match" : "mesh.members.empty"] : null;
+        return new MeshMembersShown(groups, empty, loading);
     }
 
     private static MeshGroupShown Group(Strings strings, string groupBy, MeshGroup group)
@@ -685,12 +711,13 @@ public sealed record MeshShown(
             row.Address ?? Unknown,
             MeshText.Connection(strings, row.Connection, row.Hops),
             row.Transport?.ToUpperInvariant() ?? Unknown,
-            row.Self ? Unknown : MeshText.Latency(strings, row.LatencyMs),
+            row.Self ? strings["mesh.connection.self"] : MeshText.Latency(strings, row.LatencyMs),
             row.Self ? MeshTone.Neutral : MeshText.ToneOf(row.Tone),
             row.Open,
             children,
             visible,
-            visible < children.Count ? strings.Format("mesh.more", children.Count - visible) : null);
+            visible < children.Count ? strings.Format("mesh.more", children.Count - visible) : null,
+            row.Self);
     }
 }
 
@@ -906,13 +933,13 @@ public static class MeshText
 
 /// <summary>
 /// The made-up network of the demo mode (<c>--demo-mesh</c>): the snapshot of the Apple clients' demo, built in, and the
-/// variants in which the region change request is waiting or was refused. It replaces the core's answer to
+/// variants in which the region change request is waiting or was refused, and one with links and custom paths. It replaces the core's answer to
 /// <c>mesh_status</c> only; the shared <c>view.mesh_*</c> questions are still answered by the service.
 /// </summary>
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining"];
 
     private static readonly Lazy<string> Base = new(Load);
 
@@ -925,6 +952,36 @@ public static class MeshDemo
             return Parse(Base.Value);
         }
         var root = JsonNode.Parse(Base.Value)!.AsObject();
+        if (variant == "joining")
+        {
+            // A network that is being joined and has no members yet (the page's loading state): before the first member
+            // list the device has no address, no region and no members, so the page shows the dash and skeleton rows.
+            var network = root["network"]!.AsObject();
+            network["state"] = "joining";
+            network["joining"] = JsonNode.Parse("""{"stage": "assigning_address"}""");
+            foreach (var key in new[] { "self", "members", "regions", "subnets", "links" })
+            {
+                root.Remove(key);
+            }
+            return Parse(root.ToJsonString());
+        }
+        if (variant == "paths")
+        {
+            // Two cross-region links, one of them down, and two custom paths: the paths view has something to show.
+            root["links"] = JsonNode.Parse("""
+                [
+                  {"from": "eu", "to": "ap", "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok"},
+                  {"from": "eu", "to": "cn", "borders": ["m-1"], "latencyMs": null, "state": "down"}
+                ]
+                """);
+            root["paths"] = JsonNode.Parse("""
+                [
+                  {"id": "p-1", "target": {"subnet": "192.168.20.0/24"}, "via": ["m-3"], "state": "active"},
+                  {"id": "p-2", "target": {"peer": "m-5"}, "via": ["m-1", "m-3"], "state": "active"}
+                ]
+                """);
+            return Parse(root.ToJsonString());
+        }
         var self = root["self"]!.AsObject();
         self.Remove("regionSuggestion");
         var request = new JsonObject { ["id"] = "req-1", ["region"] = "ap", ["state"] = variant };
