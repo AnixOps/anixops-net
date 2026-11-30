@@ -273,7 +273,10 @@ fn role_of(widget: &gtk::Widget) -> Option<&'static str> {
     if widget.is::<gtk::ListView>() && widget.ancestor(gtk::ListBoxRow::static_type()).is_none() {
         return Some("section");
     }
-    if widget.is::<gtk::ListBoxRow>() || widget.css_name() == "row" {
+    // The item a combo row shows is a list item (also named "row") inside the row: part of that row, not another.
+    if widget.is::<gtk::ListBoxRow>()
+        || (widget.css_name() == "row" && widget.ancestor(gtk::ListBoxRow::static_type()).is_none())
+    {
         return Some("row");
     }
     None
