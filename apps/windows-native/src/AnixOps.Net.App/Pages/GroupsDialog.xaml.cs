@@ -57,6 +57,7 @@ public sealed class GroupLine : INotifyPropertyChanged
 /// </summary>
 public sealed partial class GroupsDialog : ContentDialog
 {
+    private readonly DialogLife life;
     private readonly Strings strings;
     private readonly Action<GroupChoice> chosen;
     private readonly ObservableCollection<GroupLine> lines = [];
@@ -74,6 +75,7 @@ public sealed partial class GroupsDialog : ContentDialog
         this.strings = strings;
         this.chosen = chosen;
         InitializeComponent();
+        life = new DialogLife(this);
         Title = strings["proxies.groups"];
         CloseButtonText = strings["action.close"];
         DefaultButton = ContentDialogButton.None;
@@ -204,5 +206,5 @@ public sealed partial class GroupsDialog : ContentDialog
     private void OnBack(object sender, RoutedEventArgs e) => Leave(refocus: true);
 
     /// <summary>Closes the dialog whatever it shows: what it lists belongs to a core that is gone.</summary>
-    public void Close() => Hide();
+    public void Close() => life.Hide();
 }
