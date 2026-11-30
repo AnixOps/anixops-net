@@ -222,9 +222,9 @@
 
     <!-- The network's name and state with the join switch, the banners, the views (members, subnets, paths,
          this device) and the lists of the first three, with the details of the chosen member or subnet at their
-         right. The view of this device is not built yet. What stands here is decided in
-         AnixOps.Net.Presentation.Mesh; this draws it. The rows are made by the page, since which of them unfold is
-         the user's choice. -->
+         right; the 更多 menu over them all (network settings, add a network, and after a separator remove it). What
+         stands here is decided in AnixOps.Net.Presentation (Mesh*.cs); this draws it. The rows are made by the page,
+         since which of them unfold is the user's choice. -->
     <Grid Margin="32,24,32,0" RowSpacing="12" ui:UiGeometry.Role="page-content">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" MaxWidth="1100" />
@@ -234,14 +234,50 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- The title. The tools of the lists (search, filter, count, group, sort, columns) are one row over the table. -->
-        <Grid x:Name="Toolbar" Grid.Row="0">
+        <!-- The title, and at its right the 更多 menu (on every view). The tools of the lists (search, filter, count, group,
+             sort, columns) are one row over the table. The destructive item comes last, after a separator. -->
+        <Grid x:Name="Toolbar" Grid.Row="0" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <TextBlock
                 x:Name="Heading"
                 VerticalAlignment="Center"
                 AutomationProperties.AutomationId="Page.Title"
                 AutomationProperties.HeadingLevel="Level1"
                 Style="{StaticResource TitleTextBlockStyle}" />
+            <DropDownButton
+                x:Name="MoreButton"
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="Mesh.More"
+                Visibility="Collapsed">
+                <DropDownButton.Flyout>
+                    <MenuFlyout x:Name="MoreMenu" Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutItem x:Name="MoreSettings" AutomationProperties.AutomationId="Mesh.More.Settings" Click="OnOpenSettings">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE713;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="MoreAdd" AutomationProperties.AutomationId="Mesh.More.Add" Click="OnAddNetwork">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE710;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator x:Name="MoreSeparator" />
+                        <MenuFlyoutItem
+                            x:Name="MoreRemove"
+                            AutomationProperties.AutomationId="Mesh.More.Remove"
+                            Foreground="{ThemeResource BrandDangerBrush}"
+                            Click="OnRemoveNetwork">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE74D;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
         </Grid>
 
         <Grid x:Name="Body" Grid.Row="1" ColumnSpacing="16" SizeChanged="OnBodySizeChanged">
@@ -277,6 +313,15 @@
                         AutomationProperties.AutomationId="Mesh.MessageDetail"
                         Style="{StaticResource MeshNote}"
                         TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+                    <!-- No network: the one main action of the page. -->
+                    <Button
+                        x:Name="AddButton"
+                        Margin="0,8,0,0"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.AutomationId="Mesh.Add"
+                        Click="OnAddNetwork"
+                        Style="{StaticResource AccentButtonStyle}"
                         Visibility="Collapsed" />
 
                     <!-- The network: name and state, the join switch, and what identifies this device. -->
@@ -495,7 +540,7 @@
                         AutomationProperties.AutomationId="Mesh.Notices"
                         Spacing="{StaticResource BrandSpacingXs}" />
 
-                    <!-- Members · Subnets · Paths · This device. Only the first is built so far. -->
+                    <!-- Members · Subnets · Paths · This device. -->
                     <SelectorBar
                         x:Name="Views"
                         AutomationProperties.AutomationId="Mesh.Views"
@@ -506,13 +551,6 @@
                         <SelectorBarItem x:Name="PathsView" AutomationProperties.AutomationId="Mesh.View.Paths" />
                         <SelectorBarItem x:Name="OwnView" AutomationProperties.AutomationId="Mesh.View.Own" />
                     </SelectorBar>
-
-                    <InfoBar
-                        x:Name="ViewPlaceholder"
-                        AutomationProperties.AutomationId="Mesh.Unfinished"
-                        IsClosable="False"
-                        IsOpen="False"
-                        Severity="Informational" />
 
                     <!-- The bar over the tables, in one row (N20): the search, the filter with the tag of the one that is on, how many
                          members there are, then the grouping, the sort order and the columns' menu. Never a second row: where the
@@ -642,12 +680,34 @@
                             Visibility="Collapsed" />
                     </StackPanel>
 
-                    <!-- The paths: default routing, cross-region links and custom paths, read only. The sections are made by the page. -->
+                    <!-- Said once a path was removed, with the way back (T0): made by the page. -->
+                    <InfoBar
+                        x:Name="UndoBar"
+                        AutomationProperties.AutomationId="Mesh.Paths.Undone"
+                        IsClosable="True"
+                        IsOpen="False"
+                        Severity="Informational"
+                        Closed="OnUndoClosed">
+                        <InfoBar.ActionButton>
+                            <Button x:Name="UndoButton" AutomationProperties.AutomationId="Mesh.Paths.Undo" Click="OnUndoRemoval" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
+
+                    <!-- The paths: default routing, cross-region links and custom paths (added, edited and removed here). The sections
+                         are made by the page. -->
                     <StackPanel
                         x:Name="PathsPanel"
                         AutomationProperties.AutomationId="Mesh.Paths"
                         Spacing="{StaticResource BrandSpacingMd}"
                         Visibility="Collapsed" />
+
+                    <!-- This device: identity, region, roles, advertised subnets, how it runs. The sections are made by the page. -->
+                    <StackPanel
+                        x:Name="OwnPanel"
+                        AutomationProperties.AutomationId="Mesh.Own"
+                        Spacing="{StaticResource BrandSpacingMd}"
+                        Visibility="Collapsed" />
+
                 </StackPanel>
             </ScrollViewer>
 

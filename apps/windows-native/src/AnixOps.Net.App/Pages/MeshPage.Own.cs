@@ -1,0 +1,540 @@
+using System.Text.Json;
+using AnixOps.Net.Ipc;
+using AnixOps.Net.Presentation;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+
+namespace AnixOps.Net.App.Pages;
+
+/// <summary>
+/// The part of the mesh page that changes the network: the page of this device (identity, region, roles, advertised subnets,
+/// how it runs), the 更多 menu (network settings, add a network, remove it), the custom paths and the dialogs of them. What is
+/// sent is made in <see cref="MeshControl"/>; in demo mode nothing is sent and the page says so (<c>demo_change</c>).
+/// </summary>
+public sealed partial class MeshPage
+{
+    // How long a removed path can be brought back (T0: removing a path is undone, not asked about).
+    private static readonly TimeSpan UndoFor = TimeSpan.FromSeconds(8);
+
+    // The height of the rows of this device's page that hold a switch or a button, so that every row of a card is as high.
+    private const double OwnRowHeight = 32;
+
+    private readonly DispatcherTimer undoTimer = new() { Interval = UndoFor };
+    private MeshPathSlot? removedPath;
+
+    // The control whose change is out: the others wait for it.
+    private string? ownBusy;
+
+    // The page of this device as last drawn, and the dialog that is open (one at a time).
+    private MeshOwnShown? ownShown;
+    private ContentDialog? openDialog;
+    private DialogLife? dialogLife;
+
+    private static bool LinkFailure(Exception error) =>
+        error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException;
+
+    // The 更多 menu is on the page of a network and, with the one item that is not destructive, on the empty page.
+    private void DrawMore(MeshPageKind kind)
+    {
+        var network = kind == MeshPageKind.Network;
+        var none = kind == MeshPageKind.NoNetwork;
+        var any = network ? Visibility.Visible : Visibility.Collapsed;
+        MoreButton.Visibility = network || none ? Visibility.Visible : Visibility.Collapsed;
+        MoreSettings.Visibility = any;
+        MoreSeparator.Visibility = any;
+        MoreRemove.Visibility = any;
+        AddButton.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // Sending.
+
+    /// <summary>Sends a command that changes the mesh and answers the reason it was refused, or null. Nothing is sent in demo mode.</summary>
+    private async Task<string?> SendAsync(string command, JsonElement args)
+    {
+        if (demo)
+        {
+            return "demo_change";
+        }
+        if (core is null || !Connected)
+        {
+            return "other";
+        }
+        try
+        {
+            var problem = MeshStatus.RefusalCode(await core.AskAsync(command, args, patience: PressPatience));
+            if (problem is null)
+            {
+                await RefreshAsync();
+            }
+            return problem;
+        }
+        catch (Exception error) when (LinkFailure(error))
+        {
+            return "other";
+        }
+    }
+
+    // A change of this device's page: the control that made it is busy meanwhile, a refusal is said over the page, and the
+    // page is drawn again either way (a switch goes back to what the core says).
+    private async Task ChangeAsync(string key, Func<MeshNetwork, JsonElement> build)
+    {
+        if (ownBusy is not null || answers?.Status.Network is not { } network)
+        {
+            return;
+        }
+        var from = era;
+        ownBusy = key;
+        refusal = null;
+        Draw(force: true);
+        var problem = await SendAsync("runtime_control", build(network));
+        ownBusy = null;
+        if (from == era)
+        {
+            refusal = problem;
+        }
+        if (active)
+        {
+            Draw(force: true);
+        }
+    }
+
+    // Dialogs.
+
+    private async Task ShowDialogAsync(ContentDialog opened)
+    {
+        if (openDialog is not null || !active || XamlRoot is null)
+        {
+            return;
+        }
+        opened.XamlRoot = XamlRoot;
+        opened.RequestedTheme = ActualTheme;
+        openDialog = opened;
+        dialogLife = new DialogLife(opened);
+        try
+        {
+            await opened.ShowAsync();
+        }
+        finally
+        {
+            openDialog = null;
+            dialogLife = null;
+        }
+    }
+
+    private async void OnOpenSettings(object sender, RoutedEventArgs e)
+    {
+        if (strings is null || answers is null || MeshSettings.Read(answers.Status.Raw) is not { } settings)
+        {
+            return;
+        }
+        var network = answers.Status.Network;
+        await ShowDialogAsync(new MeshSettingsDialog(
+            strings,
+            settings,
+            (enabled, suffix) => SendAsync("runtime_control", MeshControl.SetDns(enabled, suffix)),
+            policy => network is null ? Task.FromResult<string?>("other") : SendAsync("runtime_control", MeshControl.SetPolicy(network.Id, policy))));
+    }
+
+    private async void OnAddNetwork(object sender, RoutedEventArgs e)
+    {
+        if (strings is null)
+        {
+            return;
+        }
+        var taken = await TakenAsync();
+        await ShowDialogAsync(new MeshNetworkDialog(strings, taken, JoinAsync));
+    }
+
+    // The names a new network cannot have: the saved ones.
+    private async Task<IReadOnlyCollection<string>> TakenAsync()
+    {
+        var names = new List<string>();
+        if (answers?.Status.Network is { } network)
+        {
+            names.Add(network.Name);
+        }
+        if (core is null || demo || !Connected)
+        {
+            return names;
+        }
+        try
+        {
+            names.AddRange(MeshControl.SavedNames(await core.AskAsync(MeshControl.NetworksCommand, patience: AskPatience)));
+        }
+        catch (Exception error) when (LinkFailure(error))
+        {
+            // The core says it again when the network is saved.
+        }
+        return names;
+    }
+
+    private Task<string?> JoinAsync(MeshNetworkForm form)
+    {
+        if (demo)
+        {
+            return Task.FromResult<string?>("demo_change");
+        }
+        return form.Config() is { } config
+            ? SendAsync(MeshControl.SaveCommand, MeshControl.Save(config))
+            : Task.FromResult<string?>("invalid_argument");
+    }
+
+    private async void OnRemoveNetwork(object sender, RoutedEventArgs e)
+    {
+        if (strings is null || answers?.Status.Network is not { } network)
+        {
+            return;
+        }
+        await ShowDialogAsync(new MeshRemoveDialog(strings, network.Name, () => SendAsync(MeshControl.RemoveCommand, MeshControl.Remove(network.Name))));
+    }
+
+    private async Task RequestRegionAsync()
+    {
+        if (strings is null || answers?.Region is not { } region || answers.Status.Network is not { } network)
+        {
+            return;
+        }
+        await ShowDialogAsync(new MeshRegionDialog(
+            strings,
+            region.Targets,
+            ownShown?.Region?.Preselected,
+            (code, reason) => SendAsync("runtime_control", MeshControl.RequestRegion(network.Id, code, reason))));
+    }
+
+    // The page of this device.
+
+    private void DrawOwn(MeshOwnShown? own)
+    {
+        ownShown = own;
+        OwnPanel.Children.Clear();
+        if (own is null)
+        {
+            var none = new TextBlock { Text = strings!["mesh.own.none"], Style = Look("MeshNote"), TextWrapping = TextWrapping.Wrap };
+            AutomationProperties.SetAutomationId(none, "Mesh.Own.None");
+            OwnPanel.Children.Add(none);
+            return;
+        }
+        if (own.Identity.Count > 0)
+        {
+            OwnPanel.Children.Add(Section(strings!["mesh.own.identity"], FactsCard("Identity", own.Identity)));
+        }
+        if (own.Region is { } region)
+        {
+            OwnPanel.Children.Add(Section(strings!["mesh.region"], RegionCard(region)));
+        }
+        if (own.Roles is { } roles)
+        {
+            OwnPanel.Children.Add(Section(strings!["mesh.own.roles"], RolesCard(roles)));
+        }
+        if (own.Advertising is { } advertising)
+        {
+            OwnPanel.Children.Add(Section(strings!["mesh.own.advertised"], AdvertisedCard(advertising, own.AdvertisingEmpty)));
+        }
+        if (own.Running.Count > 0)
+        {
+            OwnPanel.Children.Add(Section(strings!["mesh.own.running"], FactsCard("Running", own.Running)));
+        }
+    }
+
+    // Key and value lines, drawn as the details pane draws them (the same address font, the same copy button).
+    private Border FactsCard(string section, IReadOnlyList<MeshOwnLine> lines)
+    {
+        var rows = new List<FrameworkElement>();
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var line = lines[index];
+            rows.Add(BuildFact(section, index, new MeshFact(line.Key, line.Label, line.Value, line.Copy, null, line.Mono), "Mesh.Own."));
+        }
+        return Card(rows);
+    }
+
+    // A row of this device's page that holds a switch or a button.
+    private Grid OwnLine()
+    {
+        var line = new Grid { ColumnSpacing = 16, Padding = (Thickness)Resources["MeshFactPadding"] };
+        UiGeometry.SetRole(line, "row");
+        line.RowDefinitions.Add(new RowDefinition { MinHeight = OwnRowHeight });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        return line;
+    }
+
+    private bool CanChange => ownBusy is null && Connected;
+
+    private Button OwnButton(string text, string id, Action press)
+    {
+        var button = new Button { Content = text, IsEnabled = CanChange, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAutomationId(button, id);
+        button.Click += (_, _) => press();
+        focusable[id] = button;
+        return button;
+    }
+
+    private Border RegionCard(MeshRegionShown region)
+    {
+        var lines = new List<FrameworkElement>();
+        var line = OwnLine();
+        // The region's name and its basis; the sentence is cut with an ellipsis only when the row is too narrow, and says all in its tip.
+        var name = new Grid { ColumnSpacing = 16, VerticalAlignment = VerticalAlignment.Center };
+        name.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        name.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        name.Children.Add(new TextBlock { Text = strings!["mesh.region.current"], Style = Look("MeshCellSecondary") });
+        var value = new TextBlock { Text = region.Current, Style = Look("MeshCell") };
+        AutomationProperties.SetAutomationId(value, "Mesh.Own.Region");
+        ToolTipService.SetToolTip(value, region.Current);
+        name.Children.Add(At(value, 1));
+        line.Children.Add(name);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        if (region.CanWithdraw)
+        {
+            buttons.Children.Add(OwnButton(strings["mesh.region.withdraw"], "Mesh.Own.Region.Withdraw", () => _ = ChangeAsync("region", network => MeshControl.WithdrawRegionRequest(network.Id))));
+        }
+        if (region.CanRequest)
+        {
+            buttons.Children.Add(OwnButton(strings["mesh.region.request"], "Mesh.Own.Region.Request", () => _ = RequestRegionAsync()));
+        }
+        line.Children.Add(At(buttons, 1));
+        lines.Add(line);
+
+        if (region.Status is { } status)
+        {
+            var row = OwnLine();
+            row.ColumnDefinitions.Clear();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnSpacing = 8;
+            // The dot stands at the first line of the sentence.
+            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(status.Tone)), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 0, 0) };
+            row.Children.Add(dot);
+            var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            var sentence = new TextBlock { Text = status.Text, Style = Look("MeshCell"), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None };
+            AutomationProperties.SetAutomationId(sentence, "Mesh.Own.Region.Status");
+            text.Children.Add(sentence);
+            if (status.Reason is { } reason)
+            {
+                var why = new TextBlock { Text = reason, Style = Look("MeshNote"), TextWrapping = TextWrapping.Wrap };
+                AutomationProperties.SetAutomationId(why, "Mesh.Own.Region.Reason");
+                text.Children.Add(why);
+            }
+            row.Children.Add(At(text, 1));
+            lines.Add(row);
+        }
+        return Card(lines);
+    }
+
+    private Border RolesCard(MeshRolesShown roles)
+    {
+        var lines = new List<FrameworkElement>();
+        if (roles.Relay is { } relay)
+        {
+            lines.Add(RoleLine(strings!["mesh.role.relay"], "Mesh.Own.Relay", relay, wanted => ChangeAsync("relay", network => MeshControl.SetRelay(network.Id, wanted))));
+        }
+        if (roles.HostMode is { } host)
+        {
+            lines.Add(RoleLine(strings!["mesh.role.host_mode"], "Mesh.Own.HostMode", host, wanted => ChangeAsync("host", network => MeshControl.SetHostMode(network.Id, wanted))));
+        }
+        return Card(lines);
+    }
+
+    // A role: its name and a switch that takes effect at once. A refusal draws the page again, which puts the switch back.
+    private Grid RoleLine(string label, string id, bool on, Func<bool, Task> change)
+    {
+        var line = OwnLine();
+        line.Children.Add(new TextBlock { Text = label, Style = Look("MeshCell"), TextTrimming = TextTrimming.None, TextWrapping = TextWrapping.Wrap });
+        var toggle = new ToggleSwitch
+        {
+            IsOn = on,
+            OnContent = strings!["mesh.switch.on"],
+            OffContent = strings["mesh.switch.off"],
+            MinWidth = 0,
+            IsEnabled = CanChange,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetAutomationId(toggle, id);
+        AutomationProperties.SetName(toggle, label);
+        toggle.Toggled += async (_, _) =>
+        {
+            if (toggle.IsOn != on)
+            {
+                await change(toggle.IsOn);
+            }
+        };
+        focusable[id] = toggle;
+        line.Children.Add(At(toggle, 1));
+        return line;
+    }
+
+    private Border AdvertisedCard(IReadOnlyList<MeshAdvertisedShown> rows, string? empty)
+    {
+        var lines = new List<FrameworkElement>();
+        if (empty is not null)
+        {
+            var line = OwnLine();
+            var note = new TextBlock { Text = empty, Style = Look("MeshCellSecondary") };
+            AutomationProperties.SetAutomationId(note, "Mesh.Own.AdvertisedNone");
+            line.Children.Add(note);
+            return Card(new List<FrameworkElement> { line });
+        }
+        for (var index = 0; index < rows.Count; index++)
+        {
+            var row = rows[index];
+            var line = OwnLine();
+            AutomationProperties.SetAutomationId(line, "Mesh.Own.Subnet." + index);
+            var text = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+            var cidr = Monospaced(new TextBlock { Text = row.Cidr, Style = Look("MeshCell") });
+            AutomationProperties.SetAutomationId(cidr, "Mesh.Own.Subnet." + index + ".Cidr");
+            text.Children.Add(cidr);
+            if (row.Hint is { } hint)
+            {
+                text.Children.Add(new TextBlock { Text = hint, Style = Look("MeshNote"), TextTrimming = TextTrimming.CharacterEllipsis });
+            }
+            line.Children.Add(text);
+            if (row.Action is { } action)
+            {
+                var range = row.Cidr;
+                var advertise = action == "advertise";
+                line.Children.Add(At(
+                    OwnButton(
+                        strings![advertise ? "mesh.advertise.start" : "mesh.advertise.stop"],
+                        "Mesh.Own.Subnet." + index + (advertise ? ".Advertise" : ".Withdraw"),
+                        () => _ = ChangeAsync("subnet", network => advertise ? MeshControl.Advertise(network.Id, range) : MeshControl.Withdraw(network.Id, range))),
+                    1));
+            }
+            lines.Add(line);
+        }
+        return Card(lines);
+    }
+
+    // The custom paths.
+
+    private Button AddPathButton()
+    {
+        var button = new Button { Content = strings!["mesh.path.add"] };
+        AutomationProperties.SetAutomationId(button, "Mesh.Paths.Add");
+        button.Click += (_, _) => _ = EditPathAsync(null);
+        focusable["Mesh.Paths.Add"] = button;
+        return button;
+    }
+
+    // The edit and remove buttons of a custom path's row.
+    private StackPanel PathTools(MeshCustomShown path)
+    {
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        tools.Children.Add(PathTool("", strings!["mesh.path.edit"], "Mesh.Paths.Edit." + path.Id, () => _ = EditPathAsync(path.Id)));
+        tools.Children.Add(PathTool("", strings["mesh.path.remove"], "Mesh.Paths.Remove." + path.Id, () => _ = RemovePathAsync(path)));
+        return tools;
+    }
+
+    private Button PathTool(string glyph, string name, string id, Action press)
+    {
+        var icon = new FontIcon { FontSize = TypeSize("Body"), Glyph = glyph };
+        var button = new Button { Style = Look("MeshIconButton"), Content = icon };
+        AutomationProperties.SetAutomationId(button, id);
+        AutomationProperties.SetName(button, name);
+        ToolTipService.SetToolTip(button, name);
+        button.Click += (_, _) => press();
+        focusable[id] = button;
+        return button;
+    }
+
+    private async Task EditPathAsync(string? id)
+    {
+        if (strings is null || answers?.Status.Network is not { } network)
+        {
+            return;
+        }
+        var raw = answers.Status.Raw;
+        MeshPathSlot? editing = null;
+        if (id is not null)
+        {
+            editing = MeshPathEditing.Current(raw).FirstOrDefault(slot => slot.Id == id);
+            if (editing is null)
+            {
+                return;
+            }
+        }
+        var members = MeshPathEditing.Members(raw);
+        var subnets = (answers.Subnets?.Rows ?? new List<MeshSubnetRow>()).Where(row => row.State != "refused").ToList();
+        var replaced = editing?.Id;
+        await ShowDialogAsync(new MeshPathDialog(strings, members, subnets, editing, draft => SetPathsAsync(network, replaced, draft)));
+    }
+
+    // Sends the whole list of paths after taking one out and putting one in (the core takes the list, not a change).
+    private async Task<string?> SetPathsAsync(MeshNetwork network, string? remove, MeshPathDraft? add)
+    {
+        if (demo)
+        {
+            return "demo_change";
+        }
+        if (answers is null || MeshPathEditing.Routing(answers.Status.Raw, remove, add) is not { } list)
+        {
+            // A member on the path has no virtual address.
+            return "path_address";
+        }
+        return await SendAsync("runtime_control", MeshControl.SetPaths(network.Id, list));
+    }
+
+    // Removing a path is not asked about: it is done, and said with the way back (T0).
+    private async Task RemovePathAsync(MeshCustomShown path)
+    {
+        if (strings is null || answers?.Status.Network is not { } network)
+        {
+            return;
+        }
+        var slot = MeshPathEditing.Current(answers.Status.Raw).FirstOrDefault(item => item.Id == path.Id);
+        if (slot is null)
+        {
+            return;
+        }
+        refusal = null;
+        var problem = await SetPathsAsync(network, slot.Id, null);
+        if (problem is not null)
+        {
+            refusal = problem;
+            if (active)
+            {
+                Draw(force: true);
+            }
+            return;
+        }
+        removedPath = slot;
+        UndoBar.Message = strings.Format("mesh.path.removed", path.Target);
+        UndoBar.IsOpen = true;
+        undoTimer.Stop();
+        undoTimer.Start();
+        if (active)
+        {
+            Draw(force: true);
+        }
+    }
+
+    private async void OnUndoRemoval(object sender, RoutedEventArgs e)
+    {
+        if (removedPath is not { } slot || answers?.Status.Network is not { } network)
+        {
+            return;
+        }
+        ClearUndo();
+        var problem = await SetPathsAsync(network, null, slot.Draft);
+        refusal = problem;
+        if (active)
+        {
+            Draw(force: true);
+        }
+    }
+
+    // The bar was closed by the person: the way back is gone.
+    private void OnUndoClosed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        removedPath = null;
+        undoTimer.Stop();
+    }
+
+    private void ClearUndo()
+    {
+        removedPath = null;
+        undoTimer.Stop();
+        UndoBar.IsOpen = false;
+    }
+}

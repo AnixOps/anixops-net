@@ -79,7 +79,7 @@ public sealed partial class MeshPage : Page
 
     // The columns of the two tables of the paths view after the first: state, borders, latency, loss; waypoints, state.
     private static readonly double[] LinkWidths = [150, 130, 104, 64];
-    private static readonly double[] CustomWidths = [200, 170];
+    private static readonly double[] CustomWidths = [200, 170, 60];
 
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private Strings? strings;
@@ -175,6 +175,7 @@ public sealed partial class MeshPage : Page
     {
         InitializeComponent();
         timer.Tick += OnTick;
+        undoTimer.Tick += (_, _) => ClearUndo();
         busyTimer.Tick += (_, _) =>
         {
             if (active)
@@ -244,7 +245,15 @@ public sealed partial class MeshPage : Page
         SubnetsView.Text = words["mesh.view.subnets"];
         PathsView.Text = words["mesh.view.paths"];
         OwnView.Text = words["mesh.view.own"];
-        ViewPlaceholder.Message = words["page.unfinished"];
+
+        MoreButton.Content = words["mesh.menu"];
+        AutomationProperties.SetName(MoreButton, words["mesh.menu"]);
+        MoreSettings.Text = words["mesh.action.network_settings"];
+        MoreAdd.Text = words["mesh.network.add"];
+        MoreRemove.Text = words["mesh.network.remove"];
+        AddButton.Content = words["mesh.network.add"];
+        UndoButton.Content = words["mesh.path.undo"];
+        UiLanguage.Apply(MoreMenu, words.Language);
 
         AutomationProperties.SetName(CloseDetailButton, words["mesh.detail.close"]);
         ToolTipService.SetToolTip(CloseDetailButton, words["mesh.detail.close"]);
@@ -273,6 +282,8 @@ public sealed partial class MeshPage : Page
         timer.Stop();
         busyTimer.Stop();
         copiedTimer.Stop();
+        undoTimer.Stop();
+        dialogLife?.Hide();
         if (core is not null)
         {
             core.Changed -= OnCoreChanged;
@@ -372,9 +383,10 @@ public sealed partial class MeshPage : Page
             var notices = MeshNotice.Read(await core.AskAsync(MeshNotice.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
             var subnets = MeshSubnets.Read(await core.AskAsync(MeshSubnets.Command, MeshSubnets.Args(status.Raw, asking.Search), patience: AskPatience));
             var paths = MeshPaths.Read(await core.AskAsync(MeshPaths.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
+            var region = MeshRegion.Read(await core.AskAsync(MeshRegion.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
             if (mine == asked && from == era && Connected)
             {
-                answers = new MeshAnswers(status, entry, members, notices, subnets, paths);
+                answers = new MeshAnswers(status, entry, members, notices, subnets, paths, region);
                 unavailable = false;
             }
         }
@@ -453,6 +465,11 @@ public sealed partial class MeshPage : Page
     {
         var chosen = sender.SelectedItem;
         var next = chosen == SubnetsView ? 1 : chosen == PathsView ? 2 : chosen == OwnView ? 3 : 0;
+        if (next != 2)
+        {
+            // The way back of a removed path is for the paths view only.
+            ClearUndo();
+        }
         if (next != view)
         {
             // A member's details are no subnet's.
@@ -689,7 +706,7 @@ public sealed partial class MeshPage : Page
         {
             busyTimer.Stop();
         }
-        var print = $"{view}|{version}|{joinBusy}|{Connected}|{selected}|{layoutKey}|{sorting}|{subnetSorting}|{copied}|{skeleton}|{JsonSerializer.Serialize(shown)}|{JsonSerializer.Serialize(detail)}";
+        var print = $"{view}|{version}|{joinBusy}|{Connected}|{selected}|{layoutKey}|{sorting}|{subnetSorting}|{copied}|{skeleton}|{ownBusy}|{JsonSerializer.Serialize(shown)}|{JsonSerializer.Serialize(detail)}";
         if (!force && print == lastDrawn)
         {
             return;
@@ -705,7 +722,16 @@ public sealed partial class MeshPage : Page
         if (shown.Header is { } header)
         {
             DrawHeader(header);
+            if (view == 3)
+            {
+                // The page of this device has the domain, the address and the region in its own parts.
+                foreach (var part in new FrameworkElement[] { DomainRow, DomainSep, AddressRow, AddressSep, RegionRow, RegionSep })
+                {
+                    part.Visibility = Visibility.Collapsed;
+                }
+            }
         }
+        DrawMore(shown.Kind);
         RefusalBar.Message = shown.Refusal ?? "";
         RefusalBar.IsOpen = shown.Refusal is not null;
 
@@ -719,6 +745,7 @@ public sealed partial class MeshPage : Page
         var members = network && view == 0;
         var subnets = network && view == 1;
         var paths = network && view == 2;
+        var own = network && view == 3;
         ApplyColumns();
         // The bar over the tables is the search, and for the member list the filter with its tag, the count, the grouping,
         // the sort order and the columns' menu.
@@ -735,7 +762,8 @@ public sealed partial class MeshPage : Page
             AutomationProperties.SetHelpText(FilterTag, FilterTagText.Text);
         }
         ApplyLayout();
-        ViewPlaceholder.IsOpen = network && view == 3;
+        OwnPanel.Visibility = own ? Visibility.Visible : Visibility.Collapsed;
+        UndoBar.Visibility = paths ? Visibility.Visible : Visibility.Collapsed;
         MembersPanel.Visibility = members || waiting ? Visibility.Visible : Visibility.Collapsed;
         SubnetsPanel.Visibility = subnets ? Visibility.Visible : Visibility.Collapsed;
         PathsPanel.Visibility = paths ? Visibility.Visible : Visibility.Collapsed;
@@ -757,6 +785,10 @@ public sealed partial class MeshPage : Page
         if (paths && shown.Paths is { } sections)
         {
             DrawPaths(sections);
+        }
+        if (own)
+        {
+            DrawOwn(shown.Own);
         }
         DrawDetail(detail);
         ApplyPane();
@@ -995,6 +1027,13 @@ public sealed partial class MeshPage : Page
                 var text = new TextBlock { Text = detail, IsTextSelectionEnabled = true, Style = Look("MeshNote") };
                 bar.Content = new Expander { Header = strings!["mesh.detail"], Content = text };
             }
+            if (notice.Action == "network_settings" && notice.ActionText is { } actionText)
+            {
+                var action = new Button { Content = actionText };
+                AutomationProperties.SetAutomationId(action, "Mesh.Notice." + index + ".Settings");
+                action.Click += OnOpenSettings;
+                bar.ActionButton = action;
+            }
             NoticeStack.Children.Add(bar);
         }
     }
@@ -1134,12 +1173,12 @@ public sealed partial class MeshPage : Page
     }
 
     // One line of a card: a label and its value at the right, or one text. Every line is as high as a button.
-    private Grid BuildFact(string section, int index, MeshFact fact)
+    private Grid BuildFact(string section, int index, MeshFact fact, string prefix = "Mesh.Detail.")
     {
         var line = new Grid { ColumnSpacing = 16, Padding = (Thickness)Resources["MeshFactPadding"] };
         UiGeometry.SetRole(line, "row");
         line.RowDefinitions.Add(new RowDefinition { MinHeight = (double)Resources["MeshIconSize"] });
-        var id = "Mesh.Detail." + section + "." + fact.Key + (fact.Key is "hop" or "subnet" or "vm" or "device" or "mark" or "overlap" or "advertiser" ? "." + index : "");
+        var id = prefix + section + "." + fact.Key + (fact.Key is "hop" or "subnet" or "vm" or "device" or "mark" or "overlap" or "advertiser" ? "." + index : "");
         if (fact.Value is null)
         {
             var single = new TextBlock { Text = fact.Label, Style = Look("MeshCell") };
@@ -1211,11 +1250,11 @@ public sealed partial class MeshPage : Page
         {
             var icon = new FontIcon { FontSize = TypeSize("Body"), Glyph = "\uE8C8" };
             var button = new Button { Style = Look("MeshIconButton"), Content = icon };
-            AutomationProperties.SetAutomationId(button, "Mesh.Detail.Copy." + fact.Key);
-            var copyKey = "detail." + fact.Key;
+            AutomationProperties.SetAutomationId(button, prefix + "Copy." + fact.Key);
+            var copyKey = prefix + fact.Key;
             ShowCopy(button, icon, copyKey, copy);
             button.Click += (_, _) => Copied(copyKey, content);
-            focusable["Mesh.Detail.Copy." + fact.Key] = button;
+            focusable[prefix + "Copy." + fact.Key] = button;
             value.Children.Add(At(button, buttonColumn));
         }
         Grid.SetColumn(value, 1);
@@ -1503,16 +1542,30 @@ public sealed partial class MeshPage : Page
         PathsPanel.Children.Clear();
         PathsPanel.Children.Add(Section(strings!["mesh.paths.default"], PolicyCard(paths)));
         PathsPanel.Children.Add(Section(strings["mesh.paths.links"], LinksCard(paths)));
-        PathsPanel.Children.Add(Section(strings["mesh.paths.custom"], CustomCard(paths)));
+        PathsPanel.Children.Add(Section(strings["mesh.paths.custom"], CustomCard(paths), AddPathButton()));
     }
 
     // A heading above a card.
-    private FrameworkElement Section(string title, FrameworkElement card)
+    private FrameworkElement Section(string title, FrameworkElement card, Button? action = null)
     {
         var stack = new StackPanel { Spacing = 4 };
         var heading = new TextBlock { Text = title, Style = Look("MeshStrong") };
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
-        stack.Children.Add(heading);
+        if (action is null)
+        {
+            stack.Children.Add(heading);
+        }
+        else
+        {
+            // The part's one action stands at the right of its heading.
+            var head = new Grid { ColumnSpacing = 8 };
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            head.Children.Add(heading);
+            action.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(At(action, 1));
+            stack.Children.Add(head);
+        }
         stack.Children.Add(card);
         return stack;
     }
@@ -1655,6 +1708,7 @@ public sealed partial class MeshPage : Page
                 state.Children.Add(new TextBlock { Text = problem, Style = Look("MeshNote") });
             }
             line.Children.Add(At(state, 2));
+            line.Children.Add(At(PathTools(path), 3));
             lines.Add(line);
         }
         return Card(lines);
