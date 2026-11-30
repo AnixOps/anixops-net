@@ -169,6 +169,7 @@ struct ImportView: View {
                     Text("或手动输入")
                         .font(.footnote)
                         .foregroundStyle(brand.text2)
+                        .uiGeometry(role: .text, name: "caption", style: .footnote)
                     ZStack(alignment: .topLeading) {
                         if text.isEmpty {
                             Text("节点链接 · 订阅内容 · WireGuard 配置")
@@ -176,6 +177,7 @@ struct ImportView: View {
                                 .foregroundStyle(brand.text2)
                                 .padding(.horizontal, 13)
                                 .padding(.vertical, 16)
+                                .uiGeometry(role: .text, name: "placeholder", style: .footnote)
                                 .accessibilityHidden(true)
                         }
                         if Self.shownForScreenshot {
@@ -196,6 +198,7 @@ struct ImportView: View {
                     .frame(height: 140)
                     .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous).strokeBorder(brand.border))
+                    .uiGeometry(role: .section, name: "editor")
                 }
 
                 if let error = error {
@@ -207,6 +210,7 @@ struct ImportView: View {
                 Text("支持订阅链接、常见格式的订阅内容，Trojan、VMess、VLESS、Shadowsocks、Hysteria2、TUIC 链接，以及单个 Peer 的 WireGuard 配置。")
                     .font(.caption)
                     .foregroundStyle(brand.text2)
+                    .uiGeometry(role: .text, name: "hint", style: .caption)
 
                 Button(action: recognize) {
                     Text("识别")

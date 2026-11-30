@@ -88,6 +88,7 @@ struct MeshRegionRows: View {
                                 Text("申请变更").uiGeometry(role: .text, name: "action", style: .subheadline)
                             }
                             .disabled(model.busy)
+                            .geometryButton()
                             .accessibilityIdentifier("mesh-region-request")
                         }
                         // One action that makes sense for the state, on every platform: a pending request can be
@@ -101,6 +102,7 @@ struct MeshRegionRows: View {
                                 Text("撤回申请").uiGeometry(role: .text, name: "action", style: .subheadline)
                             }
                             .disabled(model.busy)
+                            .geometryButton()
                             .accessibilityIdentifier("mesh-region-withdraw")
                         }
                     }

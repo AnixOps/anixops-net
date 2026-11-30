@@ -71,6 +71,9 @@ G1, G2, G9, G10), read from the source on every platform:
                       a page; the sidebar selects by tag, detail lives in the inspector.
   U16 mac-swipe       `.swipeActions` that the macOS compiler sees in apps/ios/Sources/NetworkCoreAppHost (X9): it belongs
                       inside `#if os(iOS)` with a `.contextMenu` for the Mac. Checked by `check_mac_swipe`.
+  U17 mac-form-inset  `.contentMargins(`, `.padding(` or `.safeAreaPadding(` applied directly to a `Form` or `GroupedForm` in
+                      apps/ios/Sources/NetworkCoreMac: the system lays a grouped form out and insets it from its column, so
+                      the inset is not overridden by hand (alignment.md G3). Checked by `check_mac_form_inset`.
 
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
@@ -1114,6 +1117,65 @@ def check_mac_push(texts: dict[str, str]) -> list[str]:
                          f"and show the detail in the inspector (X4)\n    {lines[number - 1].strip()[:160]}")
     return found
 
+FORM_START = re.compile(r"(?<![\w.])(?:Grouped)?Form\b\s*(?=[({])")
+FORM_OVERRIDE = {"contentMargins", "padding", "safeAreaPadding"}
+
+
+def _balanced(text: str, start: int) -> int:
+    """The index after the bracket group that opens at `start` (`(`, `{` or `[`), or -1 when it never closes."""
+    pairs = {"(": ")", "{": "}", "[": "]"}
+    stack = []
+    for index in range(start, len(text)):
+        char = text[index]
+        if char in pairs:
+            stack.append(pairs[char])
+        elif stack and char == stack[-1]:
+            stack.pop()
+            if not stack:
+                return index + 1
+    return -1
+
+
+def check_mac_form_inset(texts: dict[str, str]) -> list[str]:
+    """U17: no `.contentMargins(`, `.padding(` or `.safeAreaPadding(` in the modifier chain right after a `Form { }` or
+    `GroupedForm(...) { }` in the macOS sources. The chain is the run of `.name(...)` / `.name { }` modifiers after the
+    form's closing brace."""
+    found = []
+    for path, text in texts.items():
+        if not path.startswith(MAC_SOURCES):
+            continue
+        lines = text.splitlines()
+        code = mask_swift(text)
+        for m in FORM_START.finditer(code):
+            pos = m.end()
+            if code[pos] == "(":
+                pos = _balanced(code, pos)
+                if pos < 0:
+                    continue
+                while code[pos:pos + 1].isspace():
+                    pos += 1
+            if code[pos:pos + 1] != "{":
+                continue
+            pos = _balanced(code, pos)
+            while pos > 0:
+                chain = re.compile(r"\s*\.(\w+)").match(code, pos)
+                if not chain:
+                    break
+                number = line_of(text, chain.start(1))
+                if chain.group(1) in FORM_OVERRIDE:
+                    found.append(f"{path}:{number}: U17 mac-form-inset: `.{chain.group(1)}` on a grouped form; the system "
+                                 f"insets the form from its column, do not override it (G3)\n    {lines[number - 1].strip()[:160]}")
+                pos = chain.end()
+                while code[pos:pos + 1].isspace():
+                    pos += 1
+                if code[pos:pos + 1] in ("(", "{"):
+                    pos = _balanced(code, pos)
+                    # a trailing closure after the arguments
+                    tail = re.compile(r"\s*\{").match(code, pos) if pos > 0 else None
+                    if tail:
+                        pos = _balanced(code, tail.end() - 1)
+    return found
+
 
 SWIPE = re.compile(r"\.swipeActions\b")
 APP_HOST = "apps/ios/Sources/NetworkCoreAppHost/"
@@ -1182,6 +1244,7 @@ def check_structure(root: Path, files: list[str]) -> list[str]:
     findings.extend(check_mac_push(texts))
     findings.extend(check_mac_width(texts))
     findings.extend(check_mac_swipe(texts))
+    findings.extend(check_mac_form_inset(texts))
     return findings
 
 
@@ -1587,6 +1650,14 @@ def self_test() -> int:
         (check_mac_swipe, {host_file: "Row()\n#if os(macOS)\n.contextMenu { }\n#else\n.swipeActions { }\n#endif"}, False),
         (check_mac_swipe, {host_file: "Row()\n#if os(macOS)\n.swipeActions { }\n#endif"}, True),
         (check_mac_swipe, {app_file: "Row()\n.swipeActions { }"}, False),
+        (check_mac_form_inset, {app_file: "Form { A() }\n.formStyle(.grouped)\n.padding(20)"}, True),
+        (check_mac_form_inset, {app_file: "GroupedForm(maxWidth: .infinity) { A() }\n.contentMargins(.horizontal, 8)"}, True),
+        (check_mac_form_inset, {app_file: "GroupedForm { A() }\n.frame(maxWidth: .infinity)\n.safeAreaPadding(8)"}, True),
+        (check_mac_form_inset, {app_file: "Form { A().padding(8) }\n.formStyle(.grouped)"}, False),
+        (check_mac_form_inset, {app_file: "Form { A() }\n.formStyle(.grouped)\n.navigationTitle(\"a\")\nB().padding(8)"}, False),
+        (check_mac_form_inset, {app_file: "VStack { Form { A() }.formStyle(.grouped) }\n.padding(8)"}, False),
+        (check_mac_form_inset, {app_file: "Form { A() }\n.onChange(of: x) { y() }\n.padding(.top)"}, True),
+        (check_mac_form_inset, {host_file: "Form { A() }\n.padding(8)"}, False),
     ]
     for check, texts, expect in mac_cases:
         got = check(texts)
