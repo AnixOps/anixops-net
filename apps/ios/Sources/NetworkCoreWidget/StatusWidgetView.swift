@@ -148,7 +148,7 @@ private extension View {
     func heroBackground() -> some View {
         foregroundStyle(Brand.line)
             .containerBackground(for: .widget) {
-                LinearGradient(colors: [Brand.slate, Brand.indigo], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [Brand.slate, Brand.slate2], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
     }
 }

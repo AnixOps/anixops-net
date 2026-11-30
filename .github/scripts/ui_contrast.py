@@ -32,6 +32,12 @@ System colours. A platform colour the app draws text in without a token (WinUI `
 `dim-label` class) is an input only with its documented value hard-coded in SYSTEM below, and a use of one the table
 does not declare fails. Apple system colours (`.secondary`, `.tertiary`) are not covered yet; see docs/ui-ux.md.
 
+Also read, beyond the token files: the Material colour-scheme mapping of the Android theme (every slot resolved to a
+token and every on-slot checked on its surfaces), the dark slate gradients that carry text (every one of 11 samples,
+interpolated both in gamma-encoded sRGB and in linear light), and the sources, to see where label-3 (`text3`) is drawn as
+readable text. Apple system colours (`.secondary`, `.tertiary`) are a pending decision, not an allowance; see
+docs/ui-ux.md.
+
 Standard library only.
 """
 
@@ -122,12 +128,21 @@ BRAND_PAIRS = [
 # appearance, as (r, g, b, alpha). A use of a name that is not declared here fails.
 # ---------------------------------------------------------------------------------------------------------------
 
-# WinUI 3 (Microsoft.UI.Xaml Common_themeresources_any.xaml, TextFillColor*Brush): Light / Default dictionaries.
-#   Primary   Light #E4000000  Default #FFFFFFFF
-#   Secondary Light #9E000000  Default #C5FFFFFF
-#   Tertiary  Light #72000000  Default #87FFFFFF
+# WinUI 3 (Microsoft.UI.Xaml Common_themeresources_any.xaml): Light / Default dictionaries.
+#   TextFillColorPrimary   Light #E4000000  Default #FFFFFFFF
+#   TextFillColorSecondary Light #9E000000  Default #C5FFFFFF
+#   TextFillColorTertiary  Light #72000000  Default #87FFFFFF
+#   SystemFillColorCritical  Light #C42B1C  Default #FF99A4
+#   SystemFillColorSuccess   Light #0F7B0F  Default #6CCB5F
+#   SystemFillColorCaution   Light #9D5D00  Default #FCE100
+#   SystemFillColorAttention Light #005FB8  Default #60CDFF
+# Any other TextFillColor* or System* brush the XAML or C# uses fails until it is declared here.
 # Backgrounds: the app's own BrandBg / BrandSurface (the XAML palette of the same theme).
 WINUI_TEXT = {
+    "SystemFillColorCriticalBrush": {"light": (0xC4, 0x2B, 0x1C, 1.0), "dark": (0xFF, 0x99, 0xA4, 1.0)},
+    "SystemFillColorSuccessBrush": {"light": (0x0F, 0x7B, 0x0F, 1.0), "dark": (0x6C, 0xCB, 0x5F, 1.0)},
+    "SystemFillColorCautionBrush": {"light": (0x9D, 0x5D, 0x00, 1.0), "dark": (0xFC, 0xE1, 0x00, 1.0)},
+    "SystemFillColorAttentionBrush": {"light": (0x00, 0x5F, 0xB8, 1.0), "dark": (0x60, 0xCD, 0xFF, 1.0)},
     "TextFillColorPrimaryBrush": {"light": (0, 0, 0, 0xE4 / 255), "dark": (255, 255, 255, 1.0)},
     "TextFillColorSecondaryBrush": {"light": (0, 0, 0, 0x9E / 255), "dark": (255, 255, 255, 0xC5 / 255)},
     "TextFillColorTertiaryBrush": {"light": (0, 0, 0, 0x72 / 255), "dark": (255, 255, 255, 0x87 / 255)},
@@ -144,8 +159,39 @@ ADWAITA_TEXT = {
     "dim-label": {"light": (0, 0, 0, 0.8 * 0.55), "dark": (255, 255, 255, 0.55)},
 }
 
+# The Android theme: Material's colour-scheme slots, each set to a palette token in Theme.kt. A slot is a background
+# (checked as a surface), a foreground (an `on` slot, text at 4.5:1 on the surfaces it is drawn on) or decorative.
+THEME_KT = "apps/android-native/app/src/main/java/io/anixops/net/ui/theme/Theme.kt"
+_SURFACES = ["surface", "surfaceVariant", "surfaceContainerLowest", "surfaceContainerLow", "surfaceContainer",
+             "surfaceContainerHigh", "surfaceContainerHighest"]
+SCHEME_BACKGROUNDS = {"primary", "secondary", "primaryContainer", "secondaryContainer", "background", "error",
+                      "errorContainer", *_SURFACES}
+SCHEME_DECORATIVE = {"outline", "outlineVariant"}
+SCHEME_PAIRS = (
+    [("onPrimary", "primary"), ("onPrimaryContainer", "primaryContainer"), ("onSecondary", "secondary"),
+     ("onSecondaryContainer", "secondaryContainer"), ("onBackground", "background"), ("onError", "error"),
+     ("onErrorContainer", "errorContainer")]
+    + [(fg, bg) for fg in ("onSurface", "onSurfaceVariant") for bg in _SURFACES]
+)
+
+# Dark gradients that carry text. Each stop is a slate token; every foreground is checked on 11 samples of the
+# gradient, interpolated in gamma-encoded sRGB (SwiftUI, Skia) and in linear light, at the text threshold. A gradient
+# in the sources that starts or ends on a slate colour must be declared here (heroStart / heroEnd are the slate pair).
+GRADIENTS = [("slate", "slate2", ["line", "lineMuted", "onSlateAccent", "sky", "amber"])]
+GRADIENT_STOPS = 11
+SLATE_STOPS = {"slate": "slate", "slate2": "slate2", "heroStart": "slate", "heroEnd": "slate2"}
+
+# label-3 drawn as text: allowed only for inactive text (the condition names a disabled, excluded or missing state)
+# and a missing-value placeholder; readable text uses label-2.
+INACTIVE_CONDITION = re.compile(r"\b(?:enabled|isEnabled)\b|\.excludes\(|==\s*nil\b")
+PLACEHOLDER_TEXT = re.compile(r'^\s*(?:\w+\s*=\s*)?Text\((?:verbatim:\s*)?"(?:—|)"\)')
+PLACEHOLDER_STYLES = {"MeshMissing"}  # Windows style keys; Linux uses the `.mesh-missing` class
+
 WINDOWS_SRC = "apps/windows-native/src"
 LINUX_SRC = "apps/linux-native/src"
+LINUX_DATA = "apps/linux-native/data/"
+APPLE_SRC = "apps/ios/Sources/"
+ANDROID_SRC = "apps/android-native/app/src/main/"
 GRAPHIC_ATTRIBUTES = ("Fill", "Stroke")
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -423,7 +469,7 @@ def check_system(files: dict[str, str]) -> tuple[list[str], int]:
     uses: dict[str, dict[str, list]] = {"windows": {}, "linux": {}}
     for path, text in sorted(files.items()):
         if path.startswith(WINDOWS_SRC) and path.endswith((".xaml", ".cs")) and not path.endswith("BrandTokens.xaml"):
-            for m in re.finditer(r"TextFillColor\w+Brush", text):
+            for m in re.finditer(r"(?<![\w.])(?:TextFillColor|System)\w*Brush\b", text):
                 before = text[max(0, m.start() - 120):m.start()]
                 setter = re.search(r'Property="(\w+)"\s+Value="\{ThemeResource\s+$', before)
                 attribute = re.search(r'(\w+)="\{ThemeResource\s+$', before)
@@ -470,30 +516,200 @@ def check_system(files: dict[str, str]) -> tuple[list[str], int]:
 WINDOWS_NS: dict[str, dict] = {"light": {}, "dark": {}}
 
 
-def run(sources: dict[str, str], accents: dict[str, str], system_files: dict[str, str]) -> tuple[list[str], int]:
+def check_scheme(theme_kt: str, palette: dict) -> tuple[list[str], int]:
+    """The Material colour scheme of the Android theme: every slot is set to a palette token, every slot is classified,
+    and every on-slot is checked at 4.5:1 on the surfaces it sits on, in both appearances. A fill token (a container
+    that is translucent) is drawn over both screen and card colours."""
+    block = re.search(r"base\.copy\((.*?)\n\s*\)", theme_kt, re.S)
+    if not block:
+        return ["Android scheme: Theme.kt has no `base.copy(` colour scheme"], 0
+    errors: list[str] = []
+    slots: dict[str, str] = {}
+    for line in block.group(1).splitlines():
+        m = re.match(r"\s*(\w+)\s*=\s*(.+?),?\s*$", line)
+        if not m:
+            continue
+        value = re.fullmatch(r"palette\.(\w+)", m.group(2))
+        if not value:
+            errors.append(f"Android scheme: slot {m.group(1)} = {m.group(2)} is not a palette token; the check cannot "
+                          "resolve it")
+            continue
+        slots[m.group(1)] = value.group(1)
+    foregrounds = {fg for fg, _ in SCHEME_PAIRS}
+    known = SCHEME_BACKGROUNDS | SCHEME_DECORATIVE | foregrounds
+    for slot in sorted(set(slots) - known):
+        errors.append(f"Android scheme: slot {slot} is not classified in ui_contrast.py (SCHEME_PAIRS); give it a role")
+    for slot in sorted(known - set(slots)):
+        errors.append(f"Android scheme: ui_contrast.py lists slot {slot}, which Theme.kt does not set")
+    count = 0
+    for theme in THEMES:
+        ns = palette[theme]
+        for fg, bg in SCHEME_PAIRS:
+            if fg not in slots or bg not in slots:
+                continue
+            if slots[fg] not in ns or slots[bg] not in ns:
+                errors.append(f"Android scheme: {fg} = {slots[fg]} or {bg} = {slots[bg]} is not a palette token")
+                continue
+            specs = ([f"{slots[bg]}@bg", f"{slots[bg]}@surface"] if ROLES.get(slots[bg]) == "fill" else [slots[bg]])
+            for spec in specs:
+                count += 1
+                try:
+                    background = resolve_background(spec, ns)
+                except (KeyError, ValueError) as error:
+                    errors.append(f"Android scheme {theme}: cannot resolve {bg} ({spec}): {error}")
+                    continue
+                got = ratio(composite(ns[slots[fg]], background), background)
+                if got < TEXT_MIN:
+                    errors.append(f"Android scheme {theme}: {fg} ({slots[fg]}) on {bg} ({spec}) is {got:.2f}:1, below "
+                                  f"{TEXT_MIN}:1")
+    return errors, count
+
+
+def _to_linear(v: float) -> float:
+    v /= 255
+    return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def _from_linear(v: float) -> float:
+    return 255 * (v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055)
+
+
+def gradient_samples(start, end) -> list[tuple]:
+    """GRADIENT_STOPS opaque colours along the gradient, in both interpolation spaces."""
+    out = []
+    for i in range(GRADIENT_STOPS):
+        t = i / (GRADIENT_STOPS - 1)
+        out.append(("gamma", t, tuple(start[k] + (end[k] - start[k]) * t for k in range(3))))
+        out.append(("linear", t, tuple(_from_linear(_to_linear(start[k]) + (_to_linear(end[k]) - _to_linear(start[k])) * t)
+                                       for k in range(3))))
+    return out
+
+
+def check_gradients(brand: dict, gradients: list, label: str) -> tuple[list[str], int]:
+    errors: list[str] = []
+    count = 0
+    for start, end, foregrounds in gradients:
+        if start not in brand or end not in brand:
+            errors.append(f"{label}: gradient {start} to {end} names a colour the brand file does not define")
+            continue
+        for mode, t, colour in gradient_samples(brand[start][:3], brand[end][:3]):
+            for fg in foregrounds:
+                count += 1
+                if fg not in brand:
+                    errors.append(f"{label}: gradient foreground {fg} is not a brand colour")
+                    continue
+                got = ratio(composite(brand[fg], colour), colour)
+                if got < TEXT_MIN:
+                    errors.append(f"{label}: {fg} on the {start} to {end} gradient at {t:.1f} ({mode} interpolation) is "
+                                  f"{got:.2f}:1, below {TEXT_MIN}:1")
+    return errors, count
+
+
+def check_gradient_uses(files: dict[str, str], gradients: list) -> list[str]:
+    """A gradient in the Apple or Android sources that starts or ends on a slate colour carries text on a dark card; it
+    must be one of the declared gradients."""
+    declared = {(a, b) for a, b, _ in gradients}
+    errors = []
+    patterns = (re.compile(r"LinearGradient\(colors:\s*\[([^\]]*)\]"),
+                re.compile(r"linearGradient\(\s*(?:colors\s*=\s*)?listOf\(([^)]*)\)"))
+    for path, text in sorted(files.items()):
+        if not (path.startswith(APPLE_SRC) and path.endswith(".swift")
+                or path.startswith(ANDROID_SRC) and path.endswith(".kt")):
+            continue
+        for pattern in patterns:
+            for m in pattern.finditer(text):
+                stops = [part.strip().split(".")[-1] for part in m.group(1).split(",") if part.strip()]
+                if not any(stop in SLATE_STOPS for stop in stops):
+                    continue
+                mapped = [SLATE_STOPS.get(stop, stop) for stop in stops]
+                if len(mapped) != 2 or (mapped[0], mapped[1]) not in declared:
+                    errors.append(f"{path}: gradient [{', '.join(stops)}] starts or ends on a slate colour but is not "
+                                  "declared in GRADIENTS of ui_contrast.py, so the text on it is not checked at every "
+                                  "point; use slate to slate2 or declare it")
+    return errors
+
+
+def _swift_head(lines: list[str], index: int) -> str:
+    """The first line of the view expression a modifier line belongs to."""
+    while index > 0 and lines[index].lstrip().startswith("."):
+        index -= 1
+    return lines[index]
+
+
+def check_text3_uses(files: dict[str, str]) -> list[str]:
+    """label-3 may be a shape, an icon or a stroke, inactive text (a disabled, excluded or missing state) and a
+    missing-value placeholder. Drawn as readable text it is 3.6:1 and below, so it fails here; use label-2."""
+    errors = []
+    for path, text in sorted(files.items()):
+        lines = text.split("\n")
+        if path.startswith(APPLE_SRC) and path.endswith(".swift"):
+            for i, line in enumerate(lines):
+                if not re.search(r"\bbrand\.text3\b", line) or not line.lstrip().startswith("."):
+                    continue
+                head = _swift_head(lines, i)
+                if not re.match(r"\s*(?:\w+\s*=\s*)?(?:Text|Label)\(", head):
+                    continue
+                if INACTIVE_CONDITION.search(line) or PLACEHOLDER_TEXT.match(head):
+                    continue
+                errors.append(f"{path}:{i + 1}: label-3 (text3) is the colour of readable text ({head.strip()[:60]}); "
+                              "use text2, or text3 only for a disabled, excluded or missing state")
+        elif path.startswith(ANDROID_SRC) and path.endswith(".kt"):
+            for i, line in enumerate(lines):
+                if re.search(r"\bcolor\s*=.*\btext3\b", line):
+                    errors.append(f"{path}:{i + 1}: label-3 (text3) is the colour of text; use text2")
+        elif path.startswith(WINDOWS_SRC) and path.endswith(".xaml") and not path.endswith("BrandTokens.xaml"):
+            for m in re.finditer(r"\{ThemeResource\s+BrandText3Brush\}", text):
+                before = text[max(0, m.start() - 120):m.start()]
+                setter = re.search(r'Property="(\w+)"\s+Value="$', before)
+                attribute = re.search(r'(\w+)="$', before)
+                prop = (setter or attribute).group(1) if (setter or attribute) else ""
+                key = re.findall(r'x:Key="(\w+)"', text[:m.start()])
+                if prop in GRAPHIC_ATTRIBUTES or (key and key[-1] in PLACEHOLDER_STYLES):
+                    continue
+                errors.append(f"{path}: label-3 (BrandText3Brush) is the colour of text ({prop or 'unknown property'}); "
+                              "use BrandText2Brush, or a placeholder style for a missing value")
+        elif path.startswith(LINUX_DATA) and path.endswith(".css") and "/brand-" not in path:
+            for i, line in enumerate(lines):
+                if "@brand_text_3" not in line:
+                    continue
+                selector = next((lines[j] for j in range(i, -1, -1) if re.match(r"\s*[.#\w][^{]*\{", lines[j])), "")
+                if not re.match(r"\s*\.mesh-missing\b", selector):
+                    errors.append(f"{path}:{i + 1}: label-3 (@brand_text_3) outside `.mesh-missing`; use "
+                                  "@brand_text_2")
+    return errors
+
+
+def run(sources: dict[str, str], accents: dict[str, str], files: dict[str, str]) -> tuple[list[str], int]:
     errors, count = check_tokens(sources)
+    brand = {}
     try:
         palette, _ = parse_xaml(sources[XAML])
         WINDOWS_NS.update({theme: palette[theme] for theme in THEMES})
+        android_palette, _ = parse_kotlin(sources[KOTLIN])
+        _, brand = parse_swift(sources[SWIFT])
     except (KeyError, ValueError):
-        pass  # reported by check_tokens
-    more, n = check_accents(accents, sources.get(SWIFT, ""))
-    errors, count = errors + more, count + n
-    more, n = check_system(system_files)
-    return errors + more, count + n
+        android_palette = None  # reported by check_tokens
+    results = [check_accents(accents, sources.get(SWIFT, "")), check_system(files)]
+    if android_palette is not None:
+        results.append(check_scheme(sources.get(THEME_KT, ""), android_palette))
+        results.append(check_gradients(brand, GRADIENTS, "Apple brand"))
+    for more, n in results:
+        errors, count = errors + more, count + n
+    return errors + check_gradient_uses(files, GRADIENTS) + check_text3_uses(files), count
 
 
 def load_repo(root: Path) -> tuple[dict, dict, dict]:
-    sources = {path: (root / path).read_text(encoding="utf-8") for path in [SWIFT, KOTLIN, XAML, *GTK.values()]}
+    sources = {path: (root / path).read_text(encoding="utf-8") for path in [SWIFT, KOTLIN, XAML, THEME_KT, *GTK.values()]}
     accents = {str(p.relative_to(root)): p.read_text(encoding="utf-8")
                for p in sorted((root / "apps/ios").rglob("AccentColor.colorset/Contents.json"))}
-    system = {}
-    for base, suffixes in ((WINDOWS_SRC, (".xaml", ".cs")), (LINUX_SRC, (".rs",))):
+    files = {}
+    for base, suffixes in ((WINDOWS_SRC, (".xaml", ".cs")), (LINUX_SRC, (".rs",)), (LINUX_DATA, (".css",)),
+                           (APPLE_SRC.rstrip("/"), (".swift",)), (ANDROID_SRC.rstrip("/"), (".kt",))):
         for p in sorted((root / base).rglob("*")):
             rel = p.relative_to(root)
-            if p.suffix in suffixes and p.is_file() and not {"bin", "obj"} & set(rel.parts):
-                system[str(rel)] = p.read_text(encoding="utf-8", errors="replace")
-    return sources, accents, system
+            if p.suffix in suffixes and p.is_file() and not {"bin", "obj", "build"} & set(rel.parts):
+                files[str(rel)] = p.read_text(encoding="utf-8", errors="replace")
+    return sources, accents, files
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -614,6 +830,24 @@ def fixture_accents(light: str = "4753E8", dark: str = "98A2FA") -> dict[str, st
             json.dumps(doc)}
 
 
+SCHEME_FIXTURE = {
+    "primary": "primaryFill", "onPrimary": "onPrimary", "primaryContainer": "soft", "onPrimaryContainer": "primary",
+    "secondary": "primaryFill", "onSecondary": "onPrimary", "secondaryContainer": "soft",
+    "onSecondaryContainer": "primary", "background": "bg", "onBackground": "text", "surface": "bg", "onSurface": "text",
+    "surfaceVariant": "surface", "onSurfaceVariant": "text2", "surfaceContainerLowest": "surface",
+    "surfaceContainerLow": "surface", "surfaceContainer": "surface", "surfaceContainerHigh": "surface",
+    "surfaceContainerHighest": "surface", "outline": "borderStrong", "outlineVariant": "border",
+    "error": "dangerFill", "onError": "onPrimary", "errorContainer": "dangerSoft", "onErrorContainer": "danger",
+}
+
+
+def render_theme(mapping: dict) -> str:
+    body = "".join(f"        {slot} = palette.{token},\n" for slot, token in mapping.items())
+    return ("private fun colorScheme(palette: BrandPalette, dark: Boolean): ColorScheme {\n"
+            "    val base = if (dark) darkColorScheme() else lightColorScheme()\n"
+            "    return base.copy(\n" + body + "    )\n}\n")
+
+
 def self_test() -> int:
     failed = 0
     total = 0
@@ -728,6 +962,89 @@ def self_test() -> int:
     expect("a brand class on Linux passes", errors == [])
     errors, _ = check_system({})
     expect("no system uses is fine", errors == [])
+
+
+    # Windows system brushes beyond the text ones.
+    errors, _ = check_system({page: '<TextBlock Foreground="{ThemeResource SystemFillColorCriticalBrush}" />'})
+    expect("WinUI critical text passes", errors == [])
+    errors, _ = check_system({page: '<Ellipse Fill="{ThemeResource SystemFillColorCautionBrush}" />'})
+    expect("WinUI caution fill passes", errors == [])
+    errors, _ = check_system({page: '<Ellipse Fill="{ThemeResource SystemFillColorNeutralBrush}" />'})
+    expect("an undeclared System brush fails", any("not declared" in e for e in errors))
+    errors, _ = check_system({page: '<Border Background="{ThemeResource SystemControlForegroundBaseHighBrush}" />'})
+    expect("another System brush fails until declared", any("not declared" in e for e in errors))
+
+    # Android colour scheme.
+    android_palette, _ = parse_kotlin(good[KOTLIN])
+    theme = render_theme(SCHEME_FIXTURE)
+    errors, count = check_scheme(theme, android_palette)
+    expect("the scheme fixture passes", errors == [] and count > 20)
+    errors, _ = check_scheme(theme.replace("        secondary = palette.primaryFill,\n",
+                                           "        secondary = palette.primary,\n"), android_palette)
+    expect("white text on the light accent as the secondary slot fails", any("onSecondary" in e for e in errors))
+    errors, _ = check_scheme(theme.replace("background = palette.bg,", "background = Color.Red,"), android_palette)
+    expect("a slot that is not a palette token fails", any("cannot resolve" in e for e in errors))
+    errors, _ = check_scheme(theme.replace("    )\n}", "        tertiary = palette.primary,\n    )\n}"), android_palette)
+    expect("an unclassified slot fails", any("tertiary" in e and "not classified" in e for e in errors))
+    errors, _ = check_scheme(theme.replace("        outline = palette.borderStrong,\n", ""), android_palette)
+    expect("a slot Theme.kt no longer sets fails", any("outline" in e and "does not set" in e for e in errors))
+    errors, _ = check_scheme(theme.replace("onSurfaceVariant = palette.text2", "onSurfaceVariant = palette.text3"),
+                             android_palette)
+    expect("a weak on-surface text fails", any("onSurfaceVariant" in e for e in errors))
+
+    # Gradients.
+    expect("a gradient has 11 samples in each space", len(gradient_samples((0, 0, 0), (255, 255, 255))) == 22)
+    errors, _ = check_gradients(FIXTURE_BRAND, GRADIENTS, "t")
+    expect("slate to slate2 passes at every sample", errors == [])
+    errors, _ = check_gradients(FIXTURE_BRAND, [("slate", "indigo", ["lineMuted"])], "t")
+    expect("muted text fails on the slate to indigo gradient", any("gradient at" in e for e in errors))
+    swift = APPLE_SRC + "A/W.swift"
+    kotlin = ANDROID_SRC + "java/H.kt"
+    expect("slate to indigo in a source fails",
+           len(check_gradient_uses({swift: "LinearGradient(colors: [Brand.slate, Brand.indigo], startPoint: .a)"},
+                                   GRADIENTS)) == 1)
+    expect("slate to slate2 in a source passes",
+           check_gradient_uses({swift: "LinearGradient(colors: [Brand.slate, Brand.slate2], startPoint: .a)"},
+                               GRADIENTS) == [])
+    expect("hero start to end passes",
+           check_gradient_uses({swift: "LinearGradient(colors: [heroStart, heroEnd], startPoint: .a)",
+                                kotlin: "Brush.linearGradient(listOf(palette.heroStart, palette.heroEnd))"},
+                               GRADIENTS) == [])
+    expect("a gradient with no slate stop is not text-bearing",
+           check_gradient_uses({swift: "LinearGradient(colors: [Brand.sky, Brand.indigo], startPoint: .a)"},
+                               GRADIENTS) == [])
+    expect("a hero gradient to a token fails",
+           len(check_gradient_uses({kotlin: "Brush.linearGradient(listOf(palette.heroStart, palette.primary))"},
+                                   GRADIENTS)) == 1)
+
+    # label-3 as readable text.
+    text3 = 'Text("x")\n    .font(.caption)\n    .foregroundStyle(brand.text3)\n'
+    expect("text3 on a Text fails", len(check_text3_uses({swift: text3})) == 1)
+    expect("text3 on a Text in a disabled branch passes",
+           check_text3_uses({swift: 'Text(verbatim: a)\n    .foregroundStyle(rule.enabled ? brand.text : brand.text3)\n'})
+           == [])
+    expect("text3 on an excluded entry passes",
+           check_text3_uses({swift: 'Text(verbatim: a)\n    .foregroundStyle(x.excludes(a) ? brand.text3 : brand.text)\n'})
+           == [])
+    expect("text3 on the missing-value dash passes",
+           check_text3_uses({swift: 'Text(verbatim: "—")\n    .foregroundStyle(brand.text3)\n'}) == [])
+    expect("text3 on an icon passes",
+           check_text3_uses({swift: 'Image(systemName: "circle")\n    .foregroundStyle(brand.text3)\n'}) == [])
+    expect("text3 as a shape fill passes", check_text3_uses({swift: "Capsule()\n    .fill(brand.text3)\n"}) == [])
+    expect("text3 as a Compose text colour fails",
+           len(check_text3_uses({kotlin: "Text(\n    text = x,\n    color = palette.text3,\n)\n"})) == 1)
+    expect("text3 as a Compose icon tint passes",
+           check_text3_uses({kotlin: "Icon(\n    tint = palette.text3,\n)\n"}) == [])
+    other = '<Style x:Key="Other" TargetType="TextBlock">\n  <Setter Property="Foreground" Value="{ThemeResource BrandText3Brush}" />\n</Style>'
+    expect("text3 as WinUI text fails", len(check_text3_uses({page: other}) ) == 1)
+    expect("text3 in the missing-value style passes",
+           check_text3_uses({page: other.replace("Other", "MeshMissing")}) == [])
+    expect("text3 as a WinUI fill passes",
+           check_text3_uses({page: '<Ellipse Fill="{ThemeResource BrandText3Brush}" />'}) == [])
+    css = LINUX_DATA + "mesh.css"
+    expect("text3 in a GTK class fails", len(check_text3_uses({css: ".mesh-quiet {\n  color: @brand_text_3;\n}\n"})) == 1)
+    expect("text3 in .mesh-missing passes",
+           check_text3_uses({css: ".mesh-missing {\n  color: @brand_text_3;\n}\n"}) == [])
 
     print(f"ui_contrast self-test: {total - failed}/{total} passed")
     return 1 if failed else 0

@@ -228,7 +228,7 @@ struct RouteDecisionSection: View {
             VStack(alignment: .leading, spacing: 3) {
                 if trace.omitted > 0 {
                     Text("… 另有 \(trace.omitted) 条")
-                        .foregroundStyle(brand.text3)
+                        .foregroundStyle(brand.text2)
                 }
                 ForEach(trace.checked) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -246,7 +246,7 @@ struct RouteDecisionSection: View {
                 }
                 if trace.skippedByIndex > 0 {
                     Text("域名索引略过 \(trace.skippedByIndex) 条")
-                        .foregroundStyle(brand.text3)
+                        .foregroundStyle(brand.text2)
                 }
             }
             .font(.caption)

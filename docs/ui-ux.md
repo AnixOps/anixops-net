@@ -325,8 +325,8 @@ CI 的 “UI contrast” 步骤（和 “UI lint” 同在路径分类 job 里�
 | 平台 | 读取的文件 |
 |---|---|
 | iOS、iPadOS、macOS、小组件 | `BrandTokens.swift`；三个 `AccentColor.colorset`（Mac 的是白字下的填充，其余是底色上的强调色） |
-| Android | `BrandTokens.kt` |
-| Windows | `BrandTokens.xaml`；源码里用到的 WinUI `TextFillColor*Brush` |
+| Android | `BrandTokens.kt`；`ui/theme/Theme.kt` 里 Material 配色槽到令牌的映射（每个槽必须指向 `palette.<令牌>`，每个 on 槽在它所在的各个表面上都按 4.5:1 检查；解析不了的槽、没归类的槽都失败） |
+| Windows | `BrandTokens.xaml`；源码里用到的 WinUI `TextFillColor*Brush` 和 `System*Brush`（`{ThemeResource System…}`） |
 | Linux | `brand-light.css`、`brand-dark.css`；源码里用到的 libadwaita 的 `dim-label` |
 
 每个平台按自己文件里的值算，哪个平台的生成文件落后就只那个平台失败。
@@ -334,7 +334,7 @@ CI 的 “UI contrast” 步骤（和 “UI lint” 同在路径分类 job 里�
 | 角色 | 最低对比度 | 适用 |
 |---|---|---|
 | 文字（text） | 4.5:1 | `text`、`text2`、`primary`、`info`、`success`、`warning`、`amberText`、`danger`、`onPrimary`，以及板岩色上的 `Brand.line`、`lineMuted`、`onSlateAccent`、`sky`、`amber` |
-| 不可用文字（inactive） | 3:1 | `text3`（label-3）：禁用、占位、缺失值的文字，WCAG 1.4.3 对不可用控件免除要求，仍保底 3:1；有信息要读的文字用 `text2` |
+| 不可用文字（inactive） | 3:1 | `text3`（label-3）：禁用、排除、缺失值的文字，WCAG 1.4.3 对不可用控件免除要求，仍保底 3:1；有信息要读的文字用 `text2`，由下面的「label-3 的用法」按源码检查 |
 | 图形（graphic） | 3:1 | 图表色 `chart1–4`、`Brand.lineFaint`、`indigo`、`purple`，以及色块上的 `onTile` 图形（WCAG 1.4.11） |
 
 背景取令牌允许的那些：`bg`、`surface`，以及半透明填充叠在它们上面的结果（`raised`、`soft`、`successSoft`、`warningSoft`、`dangerSoft`，写作 `soft@bg`）；
@@ -345,10 +345,25 @@ CI 的 “UI contrast” 步骤（和 “UI lint” 同在路径分类 job 里�
 文件里有而表里没有的令牌、表里有而文件里没有的令牌、低于角色下限的配对都会失败。所以新增令牌时必须同时说明它是什么、在什么底上用。
 不是文字也不表示状态的令牌（边框、阴影、相机底、二维码纸）标 `decorative`，这个决定写在脚本里，随 PR 评审。
 
-**系统颜色。** 应用在没有令牌的地方用平台颜色画文字时，只有把文档给出的亮、暗值写进脚本的 `WINUI_TEXT` / `ADWAITA_TEXT`（带出处注释）才算数；
-用了没声明的系统颜色就失败。当前：WinUI 的 `TextFillColorPrimary / Secondary / Tertiary`（Tertiary 只能用于 `Fill`、`Stroke` 这类图形）；
+**label-3 的用法。** `text3` 在浅色底上只有约 3.6:1，不能当可读文字的颜色。脚本读源码检查：Apple 的 `Text` / `Label` 上的 `brand.text3`，
+只有同一行的条件写明禁用、排除或缺失状态（`enabled`、`isEnabled`、`.excludes(`、`== nil`）或文字是缺失值的破折号 `—` 时才通过；
+图标、形状、描边上的 `text3` 不受限制。Android 的 `color = …text3`、Windows 里不在 `Fill` / `Stroke` 或 `MeshMissing` 样式里的 `BrandText3Brush`、
+GTK 里 `.mesh-missing` 以外的 `@brand_text_3` 都失败，改用 `text2`。这是按写法判断：返回 `Color` 的辅助函数（如 `liveEnded`、`dotColor`、状态色函数）里的
+`text3` 不跟踪，它们现在都是形状和图标的颜色；以后用在文字上要先改成 `text2`。
+
+**渐变。** 板岩色渐变上的文字不只看两端：`GRADIENTS` 里的每一条渐变取 11 个采样点，分别按 gamma 编码的 sRGB（SwiftUI、Skia 的做法）和线性光插值，
+每个前景色在每个采样点上都要达到 4.5:1。源码里起点或终点是板岩色（`Brand.slate`、`Brand.slate2`、`heroStart`、`heroEnd`）的 `LinearGradient` /
+`linearGradient`，必须是 `GRADIENTS` 里声明的那一条，否则失败。小组件背景因此从 slate 到 indigo 改为 slate 到 slate2（和应用内的英雄卡一致）：
+`lineMuted` 在 indigo 一端只有约 1.7:1。
+
+**系统颜色。** 应用在没有令牌的地方用平台颜色画文字或图形时，只有把文档给出的亮、暗值写进脚本的 `WINUI_TEXT` / `ADWAITA_TEXT`（带出处注释）才算数；
+用了没声明的系统颜色就失败。当前：WinUI 的 `TextFillColorPrimary / Secondary / Tertiary`（Tertiary 只能用于 `Fill`、`Stroke` 这类图形）、
+`SystemFillColorCritical / Success / Caution / Attention`（文字 4.5:1，`Fill`、`Stroke` 3:1，背景取 `BrandBg`、`BrandSurface`），其他 `System*Brush` 先声明再用；
 libadwaita 的 `dim-label`（0.55 不透明度，浅色底上不到 4.5:1，所以界面一律用 `mesh-quiet`，即 `text2`）。
-Apple 的系统语义色（`.secondary`、`.tertiary`）还没有纳入：它们的值随平台和选中态变化，要换成令牌需要先确认选中行、侧栏里的显示，见 PR 说明。
+
+**待决定：Apple 的系统语义色。** `.secondary`、`.tertiary`（约 85 处）还没有纳入检查，这是待决定的事项，不是允许：
+它们的值在白底上不到 4.5:1（iOS 的 secondaryLabel 约 3.4:1），而 Mac 表格和侧栏的选中行依赖它们随选中态自动反色，直接换成令牌会让选中行的文字变暗。
+决定之前这部分没有对比度保证；决定后要么逐处换成 `text2` / `text3` 并把这些系统色加进脚本（带文档值），要么由设计规范给出选中态的做法。
 
 改规则或表时一起改 `ui_contrast.py --self-test`。
 
