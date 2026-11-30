@@ -219,6 +219,7 @@ struct RuleTestSection: View {
             Toggle(isOn: $udp) {
                 Text(verbatim: "UDP")
             }
+            .switchRowInset()
             .listRowBackground(brand.surface)
             TextField("域名解析到的 IP（可选）", text: $address)
                 .plainTextEntry(url: true)

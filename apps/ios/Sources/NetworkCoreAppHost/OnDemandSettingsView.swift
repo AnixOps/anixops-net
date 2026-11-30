@@ -16,6 +16,7 @@ struct OnDemandSections: View {
     var body: some View {
         Section {
             Toggle("自动重连", isOn: $settings.enabled)
+                .switchRowInset()
             if settings.enabled {
                 NavigationLink {
                     OnDemandWiFiRulesPage(settings: $settings)

@@ -207,8 +207,11 @@ struct NotificationSettingsSection: View {
                 EmptyView()
             }
             Toggle("插件脚本的通知", isOn: binding(\.scripts))
+                .switchRowInset()
             Toggle("连接意外断开", isOn: binding(\.connection))
+                .switchRowInset()
             Toggle("订阅自动更新失败", isOn: binding(\.subscriptions))
+                .switchRowInset()
         } header: {
             Text("通知")
         } footer: {

@@ -138,21 +138,62 @@ extension View {
 
 /// `LabeledContent` with its key marked for the geometry check: the key is a `text` with its baselines (G6, G8), as
 /// the value should be (`.geometryValue()`). Same look as `LabeledContent("title") { value }`.
+///
+/// `centered` (iOS) draws the row as one line with the key and the value centred on the row's middle. A
+/// `LabeledContent` aligns the key and the value on their first baselines, so a value taller than the key's text (a
+/// tag with its own padding) pushes the key off the row's middle; a centred row keeps it there.
 struct GeoLabeledContent<Value: View>: View {
     let title: LocalizedStringKey
     let value: Value
+    let centered: Bool
 
-    init(_ title: LocalizedStringKey, @ViewBuilder value: () -> Value) {
+    init(_ title: LocalizedStringKey, centered: Bool = false, @ViewBuilder value: () -> Value) {
         self.title = title
+        self.centered = centered
         self.value = value()
     }
 
     var body: some View {
+        #if os(iOS)
+        if centered {
+            HStack(alignment: .center, spacing: 8) {
+                key
+                Spacer(minLength: 8)
+                value
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            labeled
+        }
+        #else
+        labeled
+        #endif
+    }
+
+    private var key: some View {
+        Text(title).uiGeometry(role: .text, name: "key", style: .body)
+    }
+
+    private var labeled: some View {
         LabeledContent {
             value
         } label: {
-            Text(title).uiGeometry(role: .text, name: "key", style: .body)
+            key
         }
+    }
+}
+
+extension View {
+    /// A native switch in a list row on iOS ends 2 pt short of the row's content edge (14 pt from the card's edge
+    /// where the text starts 16 pt in, and where the separators and a segmented control end), so it sticks out past
+    /// the separators. The trailing padding brings its edge to the content edge. No change on the Mac.
+    @ViewBuilder
+    func switchRowInset() -> some View {
+        #if os(iOS)
+        padding(.trailing, 2)
+        #else
+        self
+        #endif
     }
 }
 

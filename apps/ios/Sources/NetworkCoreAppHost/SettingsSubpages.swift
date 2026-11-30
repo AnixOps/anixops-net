@@ -42,16 +42,23 @@ struct PrivacySettingsSection: View {
 
     var body: some View {
         Section {
-            Label("不收集流量和浏览记录", systemImage: "hand.raised")
-            Label("节点密码和密钥只保存在本机钥匙串", systemImage: "key")
-            Toggle("崩溃报告", isOn: $crashReports)
-                .onChange(of: crashReports) { _, enabled in
-                    ClientHealthMonitor.shared.crashReports.isEnabled = enabled
-                }
-            Toggle("向订阅服务商报告连接质量", isOn: $panelReport)
-                .onChange(of: panelReport) { _, enabled in
-                    tunnel.setPanelReport(enabled: enabled)
-                }
+            // Every row has an icon, so the separators of the group all start at the text.
+            GeoLabel(title: "不收集流量和浏览记录", systemImage: "hand.raised")
+            GeoLabel(title: "节点密码和密钥只保存在本机钥匙串", systemImage: "key")
+            Toggle(isOn: $crashReports) {
+                GeoLabel(title: "崩溃报告", systemImage: "ladybug")
+            }
+            .switchRowInset()
+            .onChange(of: crashReports) { _, enabled in
+                ClientHealthMonitor.shared.crashReports.isEnabled = enabled
+            }
+            Toggle(isOn: $panelReport) {
+                GeoLabel(title: "向订阅服务商报告连接质量", systemImage: "chart.bar")
+            }
+            .switchRowInset()
+            .onChange(of: panelReport) { _, enabled in
+                tunnel.setPanelReport(enabled: enabled)
+            }
         } header: {
             Text("隐私")
         } footer: {

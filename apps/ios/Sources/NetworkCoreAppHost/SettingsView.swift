@@ -25,12 +25,18 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     .listRowBackground(brand.surface)
+                } header: {
+                    Text("外观")
+                }
+
+                // Its own group: the footer is about the Live Activity, not the appearance, and a segmented control
+                // is not a row of the same kind as a switch row.
+                Section {
                     Toggle(isOn: $liveActivity) {
                         Text("锁定屏幕和灵动岛显示连接").uiGeometry(role: .text, name: "key", style: .body)
                     }
-                        .listRowBackground(brand.surface)
-                } header: {
-                    Text("外观")
+                    .switchRowInset()
+                    .listRowBackground(brand.surface)
                 } footer: {
                     Text("连接后显示节点和已连接时长，可以直接断开。")
                 }

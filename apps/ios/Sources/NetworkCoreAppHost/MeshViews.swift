@@ -429,8 +429,20 @@ struct MeshPage: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.top, 8)
+            .padding(.bottom, segmentBottomGap)
         }
+    }
+
+    /// The space between the segmented control and the first card under it: on the phone more than the 8 pt that
+    /// the control is from the bar's top, so the control does not read as part of the card (a dark control and a
+    /// dark card are one colour, 7 pt apart).
+    private var segmentBottomGap: CGFloat {
+        #if os(iOS)
+        12
+        #else
+        8
+        #endif
     }
 
     /// 更多: 添加网络, then 移除网络 after a divider (docs/mesh-ui.md, 入口与导航).
@@ -474,19 +486,23 @@ struct MeshPage: View {
                         Text(network.string("name") ?? network.string("id") ?? "")
                             .font(.headline)
                             .foregroundStyle(brand.text)
+                            .uiGeometry(role: .text, name: "name", style: .headline)
                         HStack(spacing: 6) {
                             MeshStateDot(state: state)
                             Text(statusLine(network))
                                 .font(.footnote)
                                 .foregroundStyle(brand.text2)
+                                .uiGeometry(role: .text, name: "status", style: .footnote)
                         }
                     }
                     Spacer(minLength: 8)
                     MeshJoinToggle(tunnel: tunnel, model: model)
+                        .switchRowInset()
                 }
                 .listRowBackground(brand.surface)
                 if let security = MeshText.security(network.string("security")) {
-                    GeoLabeledContent("加密模式") {
+                    // Centred: the tag has padding of its own, and a first-baseline row would move the key off the middle.
+                    GeoLabeledContent("加密模式", centered: true) {
                         MeshSecurityTag(security: network.string("security"))
                             .accessibilityLabel(security)
                     }
@@ -506,10 +522,12 @@ struct MeshPage: View {
                                 .geometryValue()
                         }
                         .listRowBackground(brand.surface)
+                        #if !os(iOS)
                         // The Mac has it in 本机, under 身份.
                         if !showsOwn {
                             MeshRegionRows(tunnel: tunnel, model: model, request: openRegionRequest)
                         }
+                        #endif
                     }
                 }
                 if let refusal = model.refusal {
@@ -518,6 +536,16 @@ struct MeshPage: View {
                     }
                 }
             }
+            #if os(iOS)
+            // The region request is a card of its own, a sentence with its action, not a key-value row of the card
+            // above: it is another kind of row, and a group holds rows of one kind (alignment G6, G7).
+            let regionRows = MeshRegionRows(tunnel: tunnel, model: model, request: openRegionRequest)
+            if !showsOwn, model.own?.string("region") != nil, regionRows.hasRows {
+                Section {
+                    regionRows
+                }
+            }
+            #endif
         } else {
             emptySection
         }
@@ -1016,12 +1044,28 @@ struct MeshCopyRow: View {
                     }
                 }
             } else {
+                #if os(iOS)
+                // The key over the value, the copy button trailing and centred on the two: a long domain name does
+                // not fit beside its key, so the rows of one kind (the domain, the address) are all two lines
+                // instead of the long one wrapping alone (alignment G6, G9).
+                HStack(alignment: .center, spacing: copySpacing) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title)
+                            .uiGeometry(role: .text, name: "key", style: .body)
+                        valueText
+                    }
+                    Spacer(minLength: copySpacing)
+                    copyButton
+                }
+                .accessibilityElement(children: .contain)
+                #else
                 GeoLabeledContent(title) {
                     HStack(alignment: .center, spacing: copySpacing) {
                         valueText
                         copyButton
                     }
                 }
+                #endif
             }
         }
         .listRowBackground(brand.surface)

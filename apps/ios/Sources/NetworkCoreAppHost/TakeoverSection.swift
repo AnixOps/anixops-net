@@ -8,39 +8,41 @@ struct TakeoverSection: View {
     @State private var editingExceptions = false
 
     var body: some View {
-        Section {
-            Picker(
-                "接管方式",
-                selection: Binding(
-                    get: { tunnel.takeover },
-                    set: { next in
-                        Task {
-                            await tunnel.setTakeover(next)
+        Group {
+            Section {
+                Picker(
+                    "接管方式",
+                    selection: Binding(
+                        get: { tunnel.takeover },
+                        set: { next in
+                            Task {
+                                await tunnel.setTakeover(next)
+                            }
                         }
+                    )
+                ) {
+                    ForEach(TrafficTakeover.choices(macOS: TunnelController.isMac)) { choice in
+                        Text(Self.title(choice)).tag(choice)
                     }
-                )
-            ) {
-                ForEach(TrafficTakeover.choices(macOS: TunnelController.isMac)) { choice in
-                    Text(Self.title(choice)).tag(choice)
                 }
+                .pickerStyle(.segmented)
+                #if !os(iOS)
+                exceptions
+                #endif
+            } header: {
+                Text("接管方式")
+            } footer: {
+                Text(Self.explanation(tunnel.takeover))
             }
-            .pickerStyle(.segmented)
+            #if os(iOS)
+            // On the phone the exceptions are a group of their own: a segmented control and a row with a label and a
+            // value are not rows of one kind, and a group holds rows of one kind (alignment G6, G7).
             if tunnel.takeover.usesSystemProxy {
-                Button {
-                    editingExceptions = true
-                } label: {
-                    LabeledContent("跳过代理的地址") {
-                        Text(tunnel.proxyExceptions.isDefault
-                            ? String(localized: "默认")
-                            : String(localized: "\(tunnel.proxyExceptions.entries.count) 项"))
-                    }
+                Section {
+                    exceptions
                 }
-                .buttonStyle(.borderless)
             }
-        } header: {
-            Text("接管方式")
-        } footer: {
-            Text(Self.explanation(tunnel.takeover))
+            #endif
         }
         .sheet(isPresented: $editingExceptions) {
             ProxyExceptionsEditor(exceptions: tunnel.proxyExceptions) { exceptions in
@@ -49,6 +51,23 @@ struct TakeoverSection: View {
                 }
             }
             .brandSheet()
+        }
+    }
+
+    /// 跳过代理的地址, with how many there are; only where the system proxy is on.
+    @ViewBuilder
+    private var exceptions: some View {
+        if tunnel.takeover.usesSystemProxy {
+            Button {
+                editingExceptions = true
+            } label: {
+                LabeledContent("跳过代理的地址") {
+                    Text(tunnel.proxyExceptions.isDefault
+                        ? String(localized: "默认")
+                        : String(localized: "\(tunnel.proxyExceptions.entries.count) 项"))
+                }
+            }
+            .buttonStyle(.borderless)
         }
     }
 
