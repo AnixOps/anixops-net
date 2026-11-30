@@ -1420,7 +1420,8 @@ impl Inner {
             banner.update_property(&[gtk::accessible::Property::Label(text.as_str())]);
             // Only the notices the docs give an action to have a button: 「网络设置」 opens the settings.
             if let Some(action) = notice.action {
-                let button = gtk::Button::with_label(Words(self.language).get(action.label_id()).as_str());
+                let button =
+                    gtk::Button::with_label(Words(self.language).get(action.label_id()).as_str());
                 button.set_valign(gtk::Align::Center);
                 button.set_margin_end(12);
                 let page = Rc::downgrade(self);

@@ -51,7 +51,13 @@ pub fn build(words: &Words, own: &OwnShown, act: &Act) -> gtk::Box {
         page.append(&section(
             &title,
             "mesh-own-identity",
-            &facts(words, "mesh-own-identity-card", &title, &own.identity, &keys),
+            &facts(
+                words,
+                "mesh-own-identity-card",
+                &title,
+                &own.identity,
+                &keys,
+            ),
             None,
         ));
     }
