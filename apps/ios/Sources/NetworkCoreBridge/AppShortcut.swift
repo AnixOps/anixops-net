@@ -73,6 +73,12 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
     public static let requestDetails = AppShortcut(
         id: "requests.details", title: "显示或隐藏详情", key: "i", modifiers: [.command, .option], group: .requests
     )
+    public static let requestSources = AppShortcut(
+        id: "requests.sources", title: "显示或隐藏来源", key: "l", modifiers: [.command, .option], group: .requests
+    )
+    public static let requestColumns = AppShortcut(
+        id: "requests.columns", title: "恢复默认列", key: "r", modifiers: [.command, .option], group: .requests
+    )
 
     public static let testLatency = AppShortcut(
         id: "proxies.test", title: "测试延迟", key: "t", modifiers: [.command, .shift], group: .app
@@ -115,6 +121,6 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
     /// caller, which knows the pages' names.
     public static let all: [AppShortcut] = [
         palette, shortcuts, settings, importNodes, toggle, dashboard, testLatency, updateSubscription, editRules,
-        lookUpExitIP, importPlugin, addMapping, pauseRequests, requestDetails,
+        lookUpExitIP, importPlugin, addMapping, pauseRequests, requestDetails, requestSources, requestColumns,
     ]
 }

@@ -493,6 +493,10 @@ struct MacCommands: Commands {
         requests?.paused == true ? "继续刷新" : "暂停刷新"
     }
 
+    private var sourcesTitle: LocalizedStringKey {
+        requests?.showsSources == true ? "隐藏来源" : "显示来源"
+    }
+
     private var detailsTitle: LocalizedStringKey {
         requests?.showsDetails == true ? "隐藏详情" : "显示详情"
     }
@@ -518,6 +522,16 @@ struct MacCommands: Commands {
             }
             .keyboardShortcut(AppShortcut.requestDetails.keyboardShortcut)
             .disabled(requests?.toggleDetails == nil)
+            Button(sourcesTitle) {
+                requests?.toggleSources?()
+            }
+            .keyboardShortcut(AppShortcut.requestSources.keyboardShortcut)
+            .disabled(requests?.toggleSources == nil)
+            Button("恢复默认列") {
+                requests?.resetColumns?()
+            }
+            .keyboardShortcut(AppShortcut.requestColumns.keyboardShortcut)
+            .disabled(requests?.resetColumns == nil)
             Divider()
             Button("测试延迟") {
                 page?.testLatency?()

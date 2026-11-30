@@ -130,8 +130,9 @@ public struct ThroughputHistory: Equatable, Sendable {
 
 // MARK: - Latency path (L8)
 
-/// Device → gateway → DNS → node → target. Only the node hop can be measured today (the nodes' last measured
-/// delay); the gateway and DNS hops are drawn dashed as not measurable until the platform provides a value.
+/// Device → gateway → DNS → node → target. The gateway and DNS hops come from the engine's `path_latency` probe, the
+/// node hop from the nodes' last measured delay. The last segment, node to target, cannot be measured and the view
+/// draws it dashed. A hop the engine could not measure says why.
 public struct LatencyPath: Equatable, Sendable {
     public enum HopKind: String, CaseIterable, Sendable {
         case gateway
@@ -140,7 +141,7 @@ public struct LatencyPath: Equatable, Sendable {
     }
 
     public enum Measurement: Equatable, Sendable {
-        /// The platform cannot measure the hop.
+        /// The platform cannot measure the hop, or the probe has no answer for it.
         case unavailable
         /// Measurable, but no delay has been read yet.
         case pending
@@ -150,6 +151,22 @@ public struct LatencyPath: Equatable, Sendable {
     public struct Hop: Equatable, Identifiable, Sendable {
         public let kind: HopKind
         public let measurement: Measurement
+        /// Why a probe gave no delay, when the engine said.
+        public let failure: PathLatency.Failure?
+        /// What was probed: the router, or every DNS server with its answer.
+        public let probes: [PathLatency.Probe]
+
+        public init(
+            kind: HopKind,
+            measurement: Measurement,
+            failure: PathLatency.Failure? = nil,
+            probes: [PathLatency.Probe] = []
+        ) {
+            self.kind = kind
+            self.measurement = measurement
+            self.failure = failure
+            self.probes = probes
+        }
 
         public var id: String {
             kind.rawValue
@@ -168,20 +185,41 @@ public struct LatencyPath: Equatable, Sendable {
     }
 
     public let hops: [Hop]
+    /// When the engine took the gateway and DNS probe; nil without one.
+    public let measuredAt: Date?
 
-    /// Phase 1 measures the node hop only; the model takes the other two as they become available.
-    public init(node: UInt32?, gateway: UInt32? = nil, dns: UInt32? = nil) {
+    /// `probe` is the latest `path_latency` answer; without one the gateway and DNS hops are not measurable.
+    public init(node: UInt32?, probe: PathLatency? = nil) {
         func measurement(_ value: UInt32?, measurable: Bool) -> Measurement {
             if let value {
                 return .milliseconds(value)
             }
             return measurable ? .pending : .unavailable
         }
-        hops = [
-            Hop(kind: .gateway, measurement: measurement(gateway, measurable: false)),
-            Hop(kind: .dns, measurement: measurement(dns, measurable: false)),
-            Hop(kind: .node, measurement: measurement(node, measurable: true)),
-        ]
+        let gateway: Hop
+        let dns: Hop
+        if let probe {
+            if let router = probe.gateway {
+                gateway = Hop(
+                    kind: .gateway,
+                    measurement: router.milliseconds.map(Measurement.milliseconds) ?? .unavailable,
+                    failure: router.failure,
+                    probes: [router]
+                )
+            } else {
+                gateway = Hop(kind: .gateway, measurement: .unavailable)
+            }
+            if let fastest = probe.fastestDNS {
+                dns = Hop(kind: .dns, measurement: .milliseconds(fastest.milliseconds ?? 0), probes: probe.dns)
+            } else {
+                dns = Hop(kind: .dns, measurement: .unavailable, failure: probe.dns.first?.failure, probes: probe.dns)
+            }
+        } else {
+            gateway = Hop(kind: .gateway, measurement: .unavailable)
+            dns = Hop(kind: .dns, measurement: .unavailable)
+        }
+        hops = [gateway, dns, Hop(kind: .node, measurement: measurement(node, measurable: true))]
+        measuredAt = probe?.measuredAt
     }
 
     /// The sum of the measured hops; nil when none is measured.
@@ -241,6 +279,9 @@ public struct RouteBreakdown: Equatable {
     /// Rejected connections: any still listed as active and those that ended in the last minute.
     public var rejected = 0
     public var topSites: [Site] = []
+    /// The busiest applications, in the same shape as the sites (the name in `host`); empty where the engine
+    /// reports no process. The card lists these instead of the sites when there are any (L10).
+    public var topApps: [Site] = []
 
     public init() {}
 
@@ -261,6 +302,7 @@ public struct RouteBreakdown: Equatable {
     ) -> RouteBreakdown {
         var result = RouteBreakdown()
         var sites: [String: (connections: Int, bytes: UInt64)] = [:]
+        var apps: [String: (connections: Int, bytes: UInt64)] = [:]
         for connection in list.active {
             switch connection.route {
             case .proxy:
@@ -275,6 +317,12 @@ public struct RouteBreakdown: Equatable {
             site.connections += 1
             site.bytes &+= connection.upload &+ connection.download
             sites[connection.hostName] = site
+            if let app = connection.app {
+                var entry = apps[app.name, default: (0, 0)]
+                entry.connections += 1
+                entry.bytes &+= connection.upload &+ connection.download
+                apps[app.name] = entry
+            }
         }
         let since = now.addingTimeInterval(-rejectedWindow)
         result.rejected += list.closed.filter { $0.route == .reject && ($0.endedAt ?? .distantPast) >= since }.count
@@ -288,6 +336,16 @@ public struct RouteBreakdown: Equatable {
                     return $0.bytes > $1.bytes
                 }
                 return $0.host < $1.host
+            }
+            .prefix(max(0, siteLimit))
+            .map { $0 }
+        result.topApps = apps
+            .map { Site(host: $0.key, connections: $0.value.connections, bytes: $0.value.bytes) }
+            .sorted {
+                if $0.connections != $1.connections {
+                    return $0.connections > $1.connections
+                }
+                return $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.host < $1.host
             }
             .prefix(max(0, siteLimit))
             .map { $0 }
@@ -486,6 +544,10 @@ public struct RequestToken: Hashable, Identifiable, Sendable {
         case route
         case rule
         case status
+        /// The application the process belongs to (the engine reports it on desktop only).
+        case app
+        /// A device on the shared network.
+        case device
     }
 
     public let kind: Kind
@@ -512,6 +574,10 @@ public struct RequestToken: Hashable, Identifiable, Sendable {
             return connection.rule == value
         case .status:
             return Self.statusKey(connection.status) == value
+        case .app:
+            return connection.app?.name == value
+        case .device:
+            return connection.lanDevice == value
         }
     }
 
@@ -680,6 +746,9 @@ public struct RouteDecision: Equatable {
     public let groups: [String]
     public let outbound: String
     public let reason: Reason?
+    /// The engine's own account of the decision, when `route_trace` was on as the connection opened: the rules tried
+    /// without a match, the group choices with their reasons.
+    public let trace: ConnectionDetails.RouteTrace?
 
     public init(
         for connection: RuntimeControl.Connection,
@@ -688,7 +757,10 @@ public struct RouteDecision: Equatable {
     ) {
         rule = connection.rule
         isFinal = connection.rule == "FINAL"
-        if !isFinal, let index = hits?.rules.firstIndex(where: { $0.rule == connection.rule }) {
+        trace = connection.routeTrace
+        if !isFinal, let index = connection.routeTrace?.matched?.index {
+            position = index + 1
+        } else if !isFinal, let index = hits?.rules.firstIndex(where: { $0.rule == connection.rule }) {
             position = index + 1
         } else {
             position = nil
@@ -739,5 +811,70 @@ public enum RuleSuggestion {
             return "IP-CIDR,\(host)/32,\(policy),no-resolve"
         }
         return "DOMAIN,\(host),\(policy)"
+    }
+
+    /// One line per connection, in order, a rule written once however many connections share it.
+    public static func lines(for connections: [RuntimeControl.Connection]) -> String {
+        var seen = Set<String>()
+        return connections.map(line(for:)).filter { seen.insert($0).inserted }.joined(separator: "\n")
+    }
+}
+
+/// The applications of the connections, busiest first. Connections without a process do not count; the engine reports
+/// none on the macOS and iOS tunnels.
+public struct AppTraffic: Equatable, Identifiable, Sendable {
+    public let app: AppIdentity
+    public let bytes: UInt64
+    public let connections: Int
+
+    public init(app: AppIdentity, bytes: UInt64, connections: Int) {
+        self.app = app
+        self.bytes = bytes
+        self.connections = connections
+    }
+
+    public var id: String {
+        app.name
+    }
+
+    public static func summarize(_ connections: [RuntimeControl.Connection]) -> [AppTraffic] {
+        var table: [String: (app: AppIdentity, bytes: UInt64, count: Int)] = [:]
+        for connection in connections {
+            guard let app = connection.app else {
+                continue
+            }
+            let entry = table[app.name] ?? (app, 0, 0)
+            table[app.name] = (entry.app, entry.bytes &+ connection.upload &+ connection.download, entry.count + 1)
+        }
+        return table.values
+            .map { AppTraffic(app: $0.app, bytes: $0.bytes, connections: $0.count) }
+            .sorted { $0.bytes == $1.bytes ? $0.app.name < $1.app.name : $0.bytes > $1.bytes }
+    }
+}
+
+/// The devices of the shared network that have connections, with the count of each.
+public struct DeviceTraffic: Equatable, Identifiable, Sendable {
+    public let name: String
+    public let connections: Int
+
+    public init(name: String, connections: Int) {
+        self.name = name
+        self.connections = connections
+    }
+
+    public var id: String {
+        name
+    }
+
+    public static func summarize(_ connections: [RuntimeControl.Connection]) -> [DeviceTraffic] {
+        var counts: [String: Int] = [:]
+        for connection in connections {
+            if let name = connection.lanDevice {
+                counts[name, default: 0] += 1
+            }
+        }
+        return counts
+            .map { DeviceTraffic(name: $0.key, connections: $0.value) }
+            .sorted { $0.connections == $1.connections ? $0.name < $1.name : $0.connections > $1.connections }
     }
 }

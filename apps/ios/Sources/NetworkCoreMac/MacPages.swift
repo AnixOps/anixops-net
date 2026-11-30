@@ -549,7 +549,7 @@ struct MacHomePage: View {
     }
 
     private static func bytes(_ value: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: value, countStyle: .binary)
+        TrafficFormat.bytes(UInt64(max(0, value)))
     }
 }
 

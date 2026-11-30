@@ -685,7 +685,13 @@ final class TunnelController {
     /// Automatic update: downloads the groups whose interval has passed. Failures only mark the group, so a
     /// background run never leaves a message on screen. `trigger` is `.automatic` while the app runs and
     /// `.background` in the system's background refresh (`refreshInBackground()`).
-    func refreshDueSubscriptions(at date: Date = Date(), trigger: SubscriptionUpdateTrigger = .automatic) async {
+    func refreshDueSubscriptions(at date: Date = LiveClock.now, trigger: SubscriptionUpdateTrigger = .automatic) async {
+        #if DEBUG
+        // The demo's subscription is not real: no download, so no failure stamped with the real time.
+        if Self.isDemo {
+            return
+        }
+        #endif
         // A group already downloading (the user pulled to refresh, or a background run that is still going) is not
         // started twice, which would count as a failure.
         let due = subscriptions.due(at: date).filter { !updatingGroups.contains($0.id) }
@@ -1396,7 +1402,7 @@ final class TunnelController {
         guard let groupID, var group = subscriptions.group(id: groupID) else {
             return
         }
-        group.lastFailureAt = Date()
+        group.lastFailureAt = LiveClock.now
         var groups = subscriptions
         groups.upsert(group)
         store(groups)
@@ -1503,7 +1509,7 @@ final class TunnelController {
         #if os(iOS)
         let begin: Date
         switch SubscriptionRefresh.backgroundPlan(
-            groupsRead: subscriptionsRead, nextUpdate: subscriptions.nextUpdate, now: Date()
+            groupsRead: subscriptionsRead, nextUpdate: subscriptions.nextUpdate, now: LiveClock.now
         ) {
         case .cancel:
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.backgroundRefreshID)
@@ -3491,14 +3497,15 @@ struct AppNotice: Equatable {
 /// made-up subscription instead of reading the VPN configuration and the Keychain. Nothing is saved and no
 /// tunnel starts, so it runs unsigned on a CI machine.
 extension TunnelController {
-    static var isDemo: Bool {
+    nonisolated static var isDemo: Bool {
         UserDefaults.standard.bool(forKey: "AnixOpsDemo")
     }
 
     /// The time of day the demo's requests end at, today: CI compares screenshots pixel by pixel, so what a
     /// picture shows must not depend on when it was taken (.github/scripts/mac-screenshot-compare.sh).
-    static var demoClock: Date {
-        Calendar.current.startOfDay(for: Date()).addingTimeInterval(12 * 3600 + 36 * 60)
+    nonisolated static var demoClock: Date {
+        // A fixed day and a fixed local time of day, whatever the time zone of the machine: the picture shows 12:36.
+        Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 12, minute: 36)) ?? Date()
     }
 
     /// When the demo subscription expires: a fixed day, for the same reason.
@@ -3517,7 +3524,7 @@ extension TunnelController {
                 report: report,
                 subscriptionURL: "https://example.com/subscription",
                 keeping: nil,
-                at: Date().addingTimeInterval(-2 * 3600)
+                at: Self.demoClock.addingTimeInterval(-2 * 3600)
             )
             // The pages of 代理 › 策略组 and 规则 show a subscription that has rules (`-AnixOpsSubpage`); the other
             // pictures keep the plain node list. The rules are not followed (`followsRules` stays off).
@@ -3792,6 +3799,33 @@ extension TunnelController {
             }
             if row.outbound == "REJECT" {
                 entry["error"] = "rejected"
+            }
+            // The details a desktop engine reports once they are on (kernel connection-details.md).
+            let apps = ["Browser", "Player", "Editor"]
+            let app = apps[index % apps.count]
+            entry["process_path"] = "/Applications/\(app).app/Contents/MacOS/\(app)"
+            entry["pid"] = 4_100 + index % apps.count * 37
+            entry["source"] = index == 4 ? ["kind": "lan", "address": "192.168.1.23", "device": "living-room-tv"] : ["kind": "local"]
+            if index != 6 {
+                entry["remote_ip"] = "203.0.113.\(index + 10)"
+                entry["remote_geo"] = index.isMultiple(of: 2) ? ["country": "HK", "asn": 64_500] : ["country": "JP"]
+            }
+            if index == 0 {
+                entry["route_trace"] = [
+                    "mode": "rule",
+                    "checked": [
+                        ["index": 0, "rule": "DOMAIN-SUFFIX,ads.example", "result": "no_match"],
+                        ["index": 1, "rule": "RULE-SET,ads", "result": "no_match"],
+                        ["index": 2, "rule": "IP-CIDR,10.0.0.0/8,no-resolve", "result": "skipped_no_address"],
+                    ],
+                    "checked_total": 22,
+                    "skipped_by_index": 140,
+                    "matched": ["index": 3, "rule": row.rule],
+                    "groups": [
+                        ["group": "节点选择", "kind": "select", "picked": row.outbound, "reason": "selected"],
+                    ],
+                    "outbound": row.outbound,
+                ] as [String: Any]
             }
             return entry
         }

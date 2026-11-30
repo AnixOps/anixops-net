@@ -1,5 +1,8 @@
 import NetworkCoreBridge
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 // The inspector of one connection, as the Mac shows it beside the list and the phone on a pushed page
 // (AnixOps Design `guidelines/live-data.md` L22-L25). The pieces are the same on both; each page puts them in its own
@@ -82,6 +85,52 @@ struct InspectorChips: View {
     }
 }
 
+/// Who made the connection (L22): the application with its icon and process number, or the device on the shared
+/// network. Nothing when the engine reports neither, as on the macOS and iOS tunnels; there is no "unknown" line.
+struct InspectorIdentity: View {
+    let connection: RuntimeControl.Connection
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        if let app = connection.app {
+            HStack(spacing: 6) {
+                #if os(macOS)
+                Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
+                    .resizable()
+                    .frame(width: 16, height: 16)
+                    .accessibilityHidden(true)
+                #endif
+                Text(verbatim: app.name)
+                    .foregroundStyle(brand.text)
+                if let pid = connection.pid {
+                    Text(verbatim: "PID \(pid)")
+                        .monospacedDigit()
+                        .foregroundStyle(brand.text2)
+                }
+                Spacer(minLength: 0)
+            }
+            .font(.subheadline)
+            .lineLimit(1)
+            .help(connection.processPath ?? "")
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("inspector.identity")
+        } else if let device = connection.lanDevice {
+            HStack(spacing: 6) {
+                Image(systemName: "laptopcomputer.and.iphone")
+                    .foregroundStyle(brand.text2)
+                    .accessibilityIdentifier("icon-device")
+                Text(verbatim: device)
+                    .foregroundStyle(brand.text)
+                Spacer(minLength: 0)
+            }
+            .font(.subheadline)
+            .lineLimit(1)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("inspector.identity")
+        }
+    }
+}
+
 /// 路由判定: the rule that matched, with its place and rule set, then the policy groups down to the node and why that
 /// node was chosen. The engine does not report the rules that did not match, so there are no lines for them. It
 /// explains the decision and cannot change it.
@@ -95,6 +144,9 @@ struct RouteDecisionSection: View {
     var body: some View {
         let decision = RouteDecision(for: connection, hits: hits, groups: groups)
         VStack(alignment: .leading, spacing: 8) {
+            if let trace = decision.trace {
+                checkedLines(trace)
+            }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: LiveText.rule(decision.rule))
                     .font(.headline)
@@ -109,20 +161,24 @@ struct RouteDecisionSection: View {
                     .font(.footnote)
                     .foregroundStyle(brand.text2)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "arrow.turn.down.right")
-                    .font(.caption)
-                    .foregroundStyle(brand.text2)
-                    .accessibilityIdentifier("icon-route-step")
-                Text(verbatim: path(decision))
-                    .font(.subheadline)
-                    .foregroundStyle(brand.text)
-                    .textSelection(.enabled)
-            }
-            if let reason = reasonText(decision) {
-                Text(verbatim: reason)
-                    .font(.footnote)
-                    .foregroundStyle(brand.text2)
+            if let trace = decision.trace, !trace.groups.isEmpty {
+                groupSteps(trace)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "arrow.turn.down.right")
+                        .font(.caption)
+                        .foregroundStyle(brand.text2)
+                        .accessibilityIdentifier("icon-route-step")
+                    Text(verbatim: path(decision))
+                        .font(.subheadline)
+                        .foregroundStyle(brand.text)
+                        .textSelection(.enabled)
+                }
+                if let reason = reasonText(decision) {
+                    Text(verbatim: reason)
+                        .font(.footnote)
+                        .foregroundStyle(brand.text2)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -134,6 +190,76 @@ struct RouteDecisionSection: View {
             }
             hits = RuntimeControl.decode(RuntimeControl.RuleHits.self, from: await tunnel.control(.ruleHits))
             groups = RuntimeControl.decode(RuntimeControl.Groups.self, from: await tunnel.control(.groups))?.groups ?? []
+        }
+    }
+
+    /// The rules tried before the match, as quiet lines with a cross, and how many more the engine did not keep or
+    /// passed over by index. Nothing when the engine tried none (modes, the first rule).
+    @ViewBuilder
+    private func checkedLines(_ trace: ConnectionDetails.RouteTrace) -> some View {
+        if trace.omitted > 0 || !trace.checked.isEmpty || trace.skippedByIndex > 0 {
+            VStack(alignment: .leading, spacing: 3) {
+                if trace.omitted > 0 {
+                    Text("… 另有 \(trace.omitted) 条")
+                        .foregroundStyle(brand.text3)
+                }
+                ForEach(trace.checked) { item in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "xmark")
+                            .font(.caption2)
+                            .accessibilityIdentifier("icon-rule-unmatched")
+                        Text(verbatim: LiveText.rule(item.rule))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if item.result == .skippedNoAddress {
+                            Text("无地址，已跳过")
+                        }
+                    }
+                    .foregroundStyle(brand.text2)
+                }
+                if trace.skippedByIndex > 0 {
+                    Text("域名索引略过 \(trace.skippedByIndex) 条")
+                        .foregroundStyle(brand.text3)
+                }
+            }
+            .font(.caption)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("section-route-checked")
+        }
+    }
+
+    /// The policy groups down to the outbound, each with the member it picked and why.
+    @ViewBuilder
+    private func groupSteps(_ trace: ConnectionDetails.RouteTrace) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(trace.groups) { step in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "arrow.turn.down.right")
+                        .font(.caption)
+                        .foregroundStyle(brand.text2)
+                        .accessibilityIdentifier("icon-route-step")
+                    Text(verbatim: "\(LiveText.policy(step.group)) › \(LiveText.policy(step.picked))")
+                        .font(.subheadline)
+                        .foregroundStyle(brand.text)
+                        .textSelection(.enabled)
+                    if let reason = step.reason {
+                        Text(verbatim: LiveText.groupReason(reason))
+                            .font(.footnote)
+                            .foregroundStyle(brand.text2)
+                    }
+                }
+            }
+            if let outbound = trace.outbound, trace.groups.last?.picked != outbound {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "arrow.turn.down.right")
+                        .font(.caption)
+                        .foregroundStyle(brand.text2)
+                        .accessibilityIdentifier("icon-route-step")
+                    Text(verbatim: LiveText.policy(outbound))
+                        .font(.subheadline)
+                        .foregroundStyle(brand.text)
+                }
+            }
         }
     }
 
@@ -183,8 +309,8 @@ struct InspectorThroughput: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            InspectorThroughputRow(arrow: "▲", title: "上传", bytes: connection.upload, isUpload: true)
-            InspectorThroughputRow(arrow: "▼", title: "下载", bytes: connection.download, isUpload: false)
+            InspectorThroughputRow(arrow: "▲", title: "上传", text: TrafficFormat.traffic(connection.upload, of: connection), isUpload: true)
+            InspectorThroughputRow(arrow: "▼", title: "下载", text: TrafficFormat.traffic(connection.download, of: connection), isUpload: false)
             InspectorFact(title: "时长", value: LiveText.duration(connection.duration(now: LiveClock.now)))
         }
     }
@@ -193,7 +319,7 @@ struct InspectorThroughput: View {
 private struct InspectorThroughputRow: View {
     let arrow: String
     let title: LocalizedStringKey
-    let bytes: UInt64
+    let text: String
     let isUpload: Bool
     @Environment(\.brand) private var brand
 
@@ -204,7 +330,7 @@ private struct InspectorThroughputRow: View {
             Text(title)
                 .foregroundStyle(brand.text2)
             Spacer(minLength: 8)
-            Text(verbatim: TrafficFormat.bytes(bytes))
+            Text(verbatim: text)
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(brand.text)
         }
@@ -220,6 +346,19 @@ struct InspectorAddresses: View {
     var body: some View {
         VStack(spacing: 8) {
             InspectorFact(title: "目标", value: connection.destination)
+            // Known to the engine only when it resolved the target itself; left out otherwise (L25).
+            if let ip = connection.details.remoteIP, !connection.destination.hasPrefix(ip) {
+                InspectorFact(title: "远端地址", value: ip)
+            }
+            if let region = connection.details.remoteGeo?.label {
+                InspectorFact(title: "地区", value: region)
+            }
+            if let source = connection.details.source, !source.isLocal, let address = source.address {
+                InspectorFact(
+                    title: "来源设备",
+                    value: source.device.map { "\($0) · \(address)" } ?? address
+                )
+            }
             if let host = connection.host, !host.isEmpty, !connection.destination.hasPrefix(host) {
                 InspectorFact(title: "主机名", value: host)
             }

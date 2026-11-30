@@ -72,7 +72,6 @@ extension BrandPalette {
 
 /// The "now" the live pages measure elapsed time against. The demo's screenshots are compared pixel by pixel, so
 /// in a demo build it is the demo's fixed clock (`TunnelController.demoClock`); everywhere else it is the wall clock.
-@MainActor
 enum LiveClock {
     static var now: Date {
         #if DEBUG
@@ -152,6 +151,10 @@ enum LiveText {
             return String(localized: "规则")
         case .status:
             return String(localized: "状态")
+        case .app:
+            return String(localized: "应用")
+        case .device:
+            return String(localized: "设备")
         }
     }
 
@@ -189,7 +192,7 @@ enum LiveText {
             }
         case .policy:
             return policy(token.value)
-        case .site, .rule:
+        case .site, .rule, .app, .device:
             return token.value
         }
     }
@@ -209,6 +212,56 @@ enum LiveText {
         default:
             return name
         }
+    }
+
+    /// Why a policy group picked its member, in words.
+    static func groupReason(_ reason: ConnectionDetails.RouteTrace.Reason) -> String {
+        switch reason {
+        case .selected:
+            return String(localized: "已选定")
+        case .fastest:
+            return String(localized: "按延迟选出")
+        case .firstHealthy:
+            return String(localized: "首个可用")
+        case .balanced:
+            return String(localized: "按连接均衡分配")
+        case .subnet:
+            return String(localized: "按当前网络选择")
+        case .unavailable:
+            return String(localized: "无可用成员，使用兜底")
+        }
+    }
+
+    /// Why a probe has no delay, in words.
+    static func failure(_ failure: PathLatency.Failure) -> String {
+        switch failure {
+        case .timeout:
+            return String(localized: "超时")
+        case .unreachable:
+            return String(localized: "无法到达")
+        case .notPermitted:
+            return String(localized: "系统不允许无特权探测")
+        case .unsupported:
+            return String(localized: "此平台不支持")
+        }
+    }
+
+    /// The tooltip of a probed hop: the address probed and its delay or the reason it has none; the DNS hop lists every
+    /// server. Empty for a hop nothing was probed for.
+    static func hopHelp(_ hop: LatencyPath.Hop) -> String {
+        var lines: [String] = []
+        for probe in hop.probes {
+            let result: String
+            if let milliseconds = probe.milliseconds {
+                result = "\(milliseconds) ms"
+            } else if let failure = probe.failure {
+                result = Self.failure(failure)
+            } else {
+                continue
+            }
+            lines.append(probe.address.isEmpty ? result : String(localized: "\(probe.address)：\(result)"))
+        }
+        return lines.joined(separator: "\n")
     }
 
     static func hop(_ kind: LatencyPath.HopKind) -> String {
@@ -499,7 +552,10 @@ struct LatencyPathView: View {
     let path: LatencyPath
     /// Opens the node (L3).
     var openNode: (() -> Void)?
+    /// Opens the DNS settings (L3); the gateway opens a popover of its own and the target, unmeasured, has no link.
+    var openDNS: (() -> Void)?
     @Environment(\.brand) private var brand
+    @State private var showsGateway = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -548,14 +604,78 @@ struct LatencyPathView: View {
             share: isSlowest ? path.slowest?.share : nil,
             identifier: "activity.latency.hop.\(hop.kind.rawValue)"
         )
-        if hop.kind == .node, let openNode {
-            Button(action: openNode) {
+        .help(LiveText.hopHelp(hop))
+        switch hop.kind {
+        case .node:
+            if let openNode {
+                Button(action: openNode) {
+                    content
+                }
+                .buttonStyle(.plain)
+            } else {
+                content
+            }
+        case .dns:
+            if let openDNS {
+                Button(action: openDNS) {
+                    content
+                }
+                .buttonStyle(.plain)
+            } else {
+                content
+            }
+        case .gateway:
+            Button {
+                showsGateway = true
+            } label: {
                 content
             }
             .buttonStyle(.plain)
-        } else {
-            content
+            .popover(isPresented: $showsGateway) {
+                gatewayDetails(hop)
+            }
         }
+    }
+
+    /// The gateway's address, its delay or the reason it has none, and when it was measured.
+    private func gatewayDetails(_ hop: LatencyPath.Hop) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: LiveText.hop(.gateway))
+                .font(.headline)
+                .foregroundStyle(brand.text)
+            if let probe = hop.probes.first {
+                if !probe.address.isEmpty {
+                    detailRow("地址", Text(verbatim: probe.address))
+                }
+                if let milliseconds = probe.milliseconds {
+                    detailRow("延迟", Text(verbatim: "\(milliseconds) ms"))
+                } else if let failure = probe.failure {
+                    detailRow("无法测量", Text(verbatim: LiveText.failure(failure)))
+                }
+            } else {
+                Text("网络没有提供网关地址")
+                    .font(.subheadline)
+                    .foregroundStyle(brand.text2)
+            }
+            if let measuredAt = path.measuredAt {
+                detailRow("测量时间", Text(measuredAt, format: LiveText.clock))
+            }
+        }
+        .padding(16)
+        .frame(minWidth: 220, alignment: .leading)
+        .accessibilityIdentifier("activity.latency.gatewayDetails")
+    }
+
+    private func detailRow(_ title: LocalizedStringKey, _ value: Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title)
+                .foregroundStyle(brand.text2)
+            Spacer(minLength: 8)
+            value
+                .monospacedDigit()
+                .foregroundStyle(brand.text)
+        }
+        .font(.subheadline)
     }
 
     private func valueText(_ hop: LatencyPath.Hop) -> Text {
@@ -638,10 +758,11 @@ struct ConnectionsSummary: View {
             .disabled(open == nil)
             bar
             legend
-            if !breakdown.topSites.isEmpty {
+            let sources = breakdown.topApps.isEmpty ? breakdown.topSites : breakdown.topApps
+            if !sources.isEmpty {
                 VStack(spacing: 0) {
-                    ForEach(Array(breakdown.topSites.enumerated()), id: \.element.id) { index, site in
-                        siteRow(site)
+                    ForEach(Array(sources.enumerated()), id: \.element.id) { index, site in
+                        siteRow(site, isApp: !breakdown.topApps.isEmpty)
                             .overlay(alignment: .top) {
                                 if index > 0 {
                                     Rectangle().fill(brand.border).frame(height: 1)
@@ -711,10 +832,10 @@ struct ConnectionsSummary: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func siteRow(_ site: RouteBreakdown.Site) -> some View {
+    private func siteRow(_ site: RouteBreakdown.Site, isApp: Bool) -> some View {
         Button {
             var query = RequestQuery()
-            query.add(RequestToken(.site, site.host))
+            query.add(RequestToken(isApp ? .app : .site, site.host))
             open?(query)
         } label: {
             HStack(spacing: 10) {
@@ -737,7 +858,7 @@ struct ConnectionsSummary: View {
         .buttonStyle(.plain)
         .disabled(open == nil)
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("row-site-\(site.host)")
+        .accessibilityIdentifier(isApp ? "row-app-\(site.host)" : "row-site-\(site.host)")
     }
 }
 

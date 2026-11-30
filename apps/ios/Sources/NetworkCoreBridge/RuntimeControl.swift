@@ -43,6 +43,12 @@ public enum RuntimeControl {
     case runScript(tag: String)
     /// Dial health of the nodes that keep it (`OutboundHealth`).
     case outboundHealth
+    /// Turns on the details a connection carries (`ConnectionDetails`): the process, and the rules the decision tried.
+    /// Both are off in a new engine and only touch connections opened afterwards. An engine without the command
+    /// answers `unsupported`.
+    case setConnectionDetails(process: Bool, routeTrace: Bool)
+    /// One probe of the gateway and the DNS servers (`PathLatency`); the engine caches the answer for two seconds.
+    case pathLatency(timeoutMs: Int?)
     /// Lets a node that stopped after repeated rejections dial again (`{"resumed": bool}`).
     case resumeOutbound(node: String)
     /// The engine's metrics in the Prometheus text format (`{"content_type", "text"}`). `anonymous` replaces
@@ -186,6 +192,14 @@ public enum RuntimeControl {
             object = request
         case let .runScript(tag):
             object = ["cmd": "run_script", "tag": tag]
+        case let .setConnectionDetails(process, routeTrace):
+            object = ["cmd": "set_connection_details", "process": process, "route_trace": routeTrace]
+        case let .pathLatency(timeoutMs):
+            var request: [String: Any] = ["cmd": "path_latency"]
+            if let timeoutMs {
+                request["timeout_ms"] = timeoutMs
+            }
+            object = request
         case .outboundHealth:
             object = ["cmd": "outbound_health"]
         case let .resumeOutbound(node):
@@ -447,6 +461,9 @@ public enum RuntimeControl {
         public let redirect: Redirect?
         /// Capture was on as the connection opened, so `captureConnection` may have its bytes.
         public let captured: Bool
+        /// The details the engine adds once `setConnectionDetails` is on; each is absent when the engine or the
+        /// platform does not know it.
+        public let details: ConnectionDetails
 
         public struct Redirect: Decodable, Equatable {
             public let destination: String
@@ -486,6 +503,7 @@ public enum RuntimeControl {
             error = try container.decodeIfPresent(String.self, forKey: .error)
             redirect = try container.decodeIfPresent(Redirect.self, forKey: .redirect)
             captured = try container.decodeIfPresent(Bool.self, forKey: .captured) ?? false
+            details = try ConnectionDetails(from: decoder)
         }
 
         private static func date(_ millis: UInt64) -> Date {
@@ -513,7 +531,7 @@ public enum RuntimeControl {
             guard !words.isEmpty else {
                 return true
             }
-            let fields = [target, destination, rule, outbound, network] + chain + [redirect?.destination].compactMap { $0 }
+            let fields = [target, destination, rule, outbound, network] + chain + [redirect?.destination, app?.name, lanDevice].compactMap { $0 }
             return words.allSatisfy { word in
                 fields.contains { $0.localizedCaseInsensitiveContains(word) }
             }

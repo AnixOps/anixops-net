@@ -123,7 +123,7 @@ struct SubscriptionGroupSummary: View {
                     Spacer(minLength: 0)
                     if let expire = info.expire {
                         Text("到期 \(expire, format: .dateTime.year().month().day())")
-                            .foregroundStyle(expire < Date() ? brand.danger : brand.text2)
+                            .foregroundStyle(expire < LiveClock.now ? brand.danger : brand.text2)
                     }
                 }
                 .font(.caption)
@@ -165,7 +165,7 @@ struct SubscriptionGroupSummary: View {
     }
 
     static func bytes(_ value: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: value, countStyle: .binary)
+        TrafficFormat.bytes(UInt64(max(0, value)))
     }
 }
 
@@ -219,7 +219,7 @@ private struct UsageBar: View {
 /// How long ago something was updated, in its largest unit only ("2 小时", "3 days"). A live `.relative` date ticks
 /// minutes and seconds, which reads as noise in a list and made screenshots differ by when they were taken.
 enum AgeText {
-    static func coarse(since date: Date, now: Date = Date()) -> String {
+    static func coarse(since date: Date, now: Date = LiveClock.now) -> String {
         let formatter = DateComponentsFormatter()
         formatter.unitsStyle = .full
         formatter.maximumUnitCount = 1
