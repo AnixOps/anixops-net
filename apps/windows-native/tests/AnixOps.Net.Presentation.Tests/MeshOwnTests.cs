@@ -1,0 +1,530 @@
+using System.Text.Json;
+using Xunit;
+
+namespace AnixOps.Net.Presentation.Tests;
+
+/// <summary>
+/// The page of this device and the forms that change the network, without a window: what is worked out from the demo
+/// snapshot (region and its request, roles, advertised subnets, how it runs), the commands that are made, and what the forms
+/// accept, in Chinese, Traditional Chinese and English.
+/// </summary>
+public sealed class MeshOwnTests
+{
+    private static readonly Strings English = Strings.For(Strings.English);
+    private static readonly Strings Chinese = Strings.For(Strings.Chinese);
+    private static readonly Strings Traditional = Strings.For(Strings.TraditionalChinese);
+    private static readonly Strings[] Languages = [Chinese, Traditional, English];
+
+    private static MeshRegion Region(MeshRegionChange? request = null, MeshRegionSuggestion? suggestion = null, bool canRequest = true, bool canWithdraw = false) =>
+        new("eu", request, suggestion, [new MeshRegionTarget("ap", 80), new MeshRegionTarget("na", null)], canRequest, canWithdraw);
+
+    private static MeshOwnShown Own(Strings strings, string? variant = null, MeshRegion? region = null)
+    {
+        var status = MeshDemo.Status(strings, variant);
+        return MeshOwnShown.From(strings, MeshOwn.Read(status), region, null)!;
+    }
+
+    private static JsonElement Parse(string text)
+    {
+        using var document = JsonDocument.Parse(text);
+        return document.RootElement.Clone();
+    }
+
+    [Fact]
+    public void ThePageHasNothingToShowWithoutTheDevice()
+    {
+        Assert.Null(MeshOwn.Read(Parse("""{"network": {"id": "x"}}""")));
+        Assert.Null(MeshOwnShown.From(English, null, null, null));
+    }
+
+    [Fact]
+    public void TheIdentityIsNameDomainAndAddressInThatOrder()
+    {
+        foreach (var strings in Languages)
+        {
+            var own = Own(strings);
+            Assert.Equal(new[] { "name", "domain", "address" }, own.Identity.Select(line => line.Key).ToArray());
+            Assert.Equal(strings["mesh.name"], own.Identity[0].Label);
+            Assert.Equal("par-phone", own.Identity[0].Value);
+            // The domain and the address are in the address font and can be copied; the name is neither.
+            Assert.False(own.Identity[0].Mono);
+            Assert.Null(own.Identity[0].Copy);
+            Assert.True(own.Identity[1].Mono);
+            Assert.Equal(strings["mesh.domain.copy"], own.Identity[1].Copy);
+            Assert.True(own.Identity[2].Mono);
+            Assert.Equal("10.144.144.5/24", own.Identity[2].Value);
+            Assert.Equal(strings["mesh.address.copy"], own.Identity[2].Copy);
+        }
+    }
+
+    [Fact]
+    public void TheDomainOfTheMemberListFillsInWhenTheSnapshotHasNone()
+    {
+        var own = new MeshOwn("a", null, "10.0.0.2/24", "eu", null, null, null, null, null, null, [], null, null);
+        var shown = MeshOwnShown.From(English, own, null, "a.eu.mesh.internal")!;
+        Assert.Equal("a.eu.mesh.internal", shown.Identity.Single(line => line.Key == "domain").Value);
+        Assert.DoesNotContain(MeshOwnShown.From(English, own, null, null)!.Identity, line => line.Key == "domain");
+    }
+
+    [Fact]
+    public void TheRegionRowSaysWhyTheDeviceIsThere()
+    {
+        foreach (var strings in Languages)
+        {
+            var region = Own(strings).Region!;
+            Assert.Equal(MeshText.RegionLine(strings, "eu", "auto", "fra-border"), region.Current);
+            Assert.Contains("fra-border", region.Current);
+        }
+    }
+
+    [Fact]
+    public void ASuggestionIsOfferedAndPreselected()
+    {
+        foreach (var strings in Languages)
+        {
+            var region = Own(strings, null, Region(suggestion: new MeshRegionSuggestion("ap"))).Region!;
+            Assert.NotNull(region.Status);
+            Assert.Equal(MeshTone.Info, region.Status!.Tone);
+            Assert.Equal(strings.Format("mesh.notice.region_suggestion", MeshText.Region(strings, "ap")), region.Status.Text);
+            Assert.Null(region.Status.Reason);
+            Assert.True(region.CanRequest);
+            Assert.False(region.CanWithdraw);
+            Assert.Equal("ap", region.Preselected);
+        }
+    }
+
+    [Fact]
+    public void APendingRequestCannotBeAskedAgainButCanBeWithdrawn()
+    {
+        foreach (var strings in Languages)
+        {
+            var pending = new MeshRegionChange("ap", "pending", null);
+            var region = Own(strings, "pending", Region(pending, canRequest: true, canWithdraw: true)).Region!;
+            Assert.Equal(MeshTone.Info, region.Status!.Tone);
+            Assert.Equal(strings.Format("mesh.region.pending_request", MeshText.Region(strings, "ap")), region.Status.Text);
+            Assert.False(region.CanRequest);
+            Assert.True(region.CanWithdraw);
+            Assert.Equal("ap", region.Preselected);
+        }
+    }
+
+    [Fact]
+    public void ARefusedRequestSaysWhyOnALineOfItsOwn()
+    {
+        foreach (var strings in Languages)
+        {
+            var rejected = new MeshRegionChange("ap", "rejected", strings["mesh.demo.reject_reason"]);
+            var region = Own(strings, "rejected", Region(rejected, canRequest: true, canWithdraw: true)).Region!;
+            Assert.Equal(MeshTone.Warning, region.Status!.Tone);
+            Assert.Equal(strings["mesh.notice.region_rejected"], region.Status.Text);
+            Assert.Equal(strings.Format("mesh.region.reason", strings["mesh.demo.reject_reason"]), region.Status.Reason);
+            // A refused request can be made again, or withdrawn.
+            Assert.True(region.CanRequest);
+            Assert.True(region.CanWithdraw);
+        }
+        var noReason = Own(English, "rejected", Region(new MeshRegionChange("ap", "rejected", null))).Region!;
+        Assert.Null(noReason.Status!.Reason);
+    }
+
+    [Fact]
+    public void TheRegionAnswerIsRead()
+    {
+        var answer = Parse("""
+            {"code": "eu", "request": {"region": "ap", "state": "rejected", "rejectReason": "full"},
+             "suggestion": {"region": "na"}, "targets": [{"code": "ap", "latencyMs": 80}, {"code": "na"}, {"code": ""}],
+             "canRequest": true, "canWithdraw": false}
+            """);
+        var region = MeshRegion.Read(answer);
+        Assert.Equal("eu", region.Code);
+        Assert.Equal(new MeshRegionChange("ap", "rejected", "full"), region.Request);
+        Assert.Equal("na", region.Suggestion!.Region);
+        Assert.Equal(2, region.Targets.Count);
+        Assert.Equal(80, region.Targets[0].LatencyMs);
+        Assert.Null(region.Targets[1].LatencyMs);
+        Assert.True(region.CanRequest);
+        Assert.False(region.CanWithdraw);
+
+        var empty = MeshRegion.Read(Parse("{}"));
+        Assert.Null(empty.Request);
+        Assert.Empty(empty.Targets);
+        Assert.False(empty.CanRequest);
+    }
+
+    [Fact]
+    public void TheRolesAreWhatTheSnapshotSays()
+    {
+        var roles = Own(English).Roles!;
+        Assert.True(roles.Relay);
+        Assert.False(roles.HostMode);
+        var none = MeshOwnShown.From(English, MeshOwn.Read(Parse("""{"self": {"name": "a"}}""")), null, null)!;
+        Assert.Null(none.Roles);
+    }
+
+    [Fact]
+    public void AdvertisedRangesComeBeforeTheSuggestionsAndAPublicRangeHasNoButton()
+    {
+        foreach (var strings in Languages)
+        {
+            var own = Own(strings);
+            Assert.Equal(new[] { "192.168.50.0/24", "10.8.0.0/24", "203.0.113.0/24" }, own.Advertising!.Select(row => row.Cidr).ToArray());
+            Assert.Equal("withdraw", own.Advertising![0].Action);
+            Assert.Null(own.Advertising[0].Hint);
+            Assert.Equal("advertise", own.Advertising[1].Action);
+            Assert.Equal(strings.Format("mesh.advertise.suggested", "en0"), own.Advertising[1].Hint);
+            Assert.Null(own.Advertising[2].Action);
+            Assert.Equal(strings["mesh.advertise.public"], own.Advertising[2].Hint);
+            Assert.Null(own.AdvertisingEmpty);
+        }
+    }
+
+    [Fact]
+    public void ASuggestedRangeThatIsAlreadyAdvertisedIsListedOnce()
+    {
+        var own = MeshOwn.Read(Parse("""
+            {"self": {"name": "a", "advertised": [{"cidr": "10.8.0.0/24"}],
+              "suggestedSubnets": [{"cidr": "10.8.0.0/24", "interface": "en0"}, {"cidr": "172.16.0.0/16"}]}}
+            """));
+        var shown = MeshOwnShown.From(English, own, null, null)!;
+        Assert.Equal(new[] { "10.8.0.0/24", "172.16.0.0/16" }, shown.Advertising!.Select(row => row.Cidr).ToArray());
+        Assert.Equal("withdraw", shown.Advertising![0].Action);
+        Assert.Equal(English["mesh.advertise.suggested_plain"], shown.Advertising[1].Hint);
+    }
+
+    [Fact]
+    public void NoAdvertisingFieldsMeansNoPartAndEmptyListsSayNone()
+    {
+        Assert.Null(MeshOwnShown.From(English, MeshOwn.Read(Parse("""{"self": {"name": "a"}}""")), null, null)!.Advertising);
+        foreach (var strings in Languages)
+        {
+            var empty = MeshOwnShown.From(strings, MeshOwn.Read(Parse("""{"self": {"name": "a", "advertised": []}}""")), null, null)!;
+            Assert.Empty(empty.Advertising!);
+            Assert.Equal(strings["mesh.advertise.none"], empty.AdvertisingEmpty);
+        }
+    }
+
+    [Fact]
+    public void HowTheDeviceRunsIsTheListeningPortsTheForwardingAndTheBackbone()
+    {
+        foreach (var strings in Languages)
+        {
+            var running = Own(strings).Running;
+            Assert.Equal(new[] { "listen", "forwarding" }, running.Select(line => line.Key).ToArray());
+            Assert.Equal("TCP 11010 · UDP 11010", running[0].Value);
+            Assert.True(running[0].Mono);
+            Assert.Equal(strings["mesh.forwarding.on"], running[1].Value);
+            Assert.False(running[1].Mono);
+        }
+        var border = MeshOwn.Read(Parse("""{"self": {"name": "a", "ipForwarding": "not_needed", "backbone": {"state": "partial", "linksUp": 1, "linksTotal": 2}}}"""));
+        var lines = MeshOwnShown.From(English, border, null, null)!.Running;
+        Assert.Equal(new[] { "forwarding", "backbone" }, lines.Select(line => line.Key).ToArray());
+        Assert.Equal("1/2 links up · Partly down", lines[1].Value);
+    }
+
+    [Fact]
+    public void TheBackboneIsTheStateAloneWithoutCounts()
+    {
+        Assert.Equal("Normal", MeshText.Backbone(English, new MeshBackbone("ok", null, null)));
+        Assert.Equal("已连通 2/2 · 正常", MeshText.Backbone(Chinese, new MeshBackbone("ok", 2, 2)));
+        Assert.Equal(English["mesh.backbone.unavailable"], MeshText.Backbone(English, new MeshBackbone("strange", null, null)));
+        Assert.Null(MeshText.IpForwarding(English, "strange"));
+        Assert.Null(MeshText.IpForwarding(English, null));
+    }
+
+    // The commands.
+
+    [Fact]
+    public void ARegionRequestCarriesTheReasonOnlyWhenThereIsOne()
+    {
+        var with = MeshControl.RequestRegion("office", "ap", "closer to the office").GetProperty("request");
+        Assert.Equal("mesh_request_region", with.GetProperty("cmd").GetString());
+        Assert.Equal("office", with.GetProperty("network").GetString());
+        Assert.Equal("ap", with.GetProperty("region").GetString());
+        Assert.Equal("closer to the office", with.GetProperty("reason").GetString());
+        Assert.False(MeshControl.RequestRegion("office", "ap", null).GetProperty("request").TryGetProperty("reason", out _));
+        Assert.Equal("mesh_withdraw_region_request", MeshControl.WithdrawRegionRequest("office").GetProperty("request").GetProperty("cmd").GetString());
+    }
+
+    [Fact]
+    public void TheReasonIsTrimmedAndAtMostFiveHundredCharacters()
+    {
+        Assert.Null(MeshControl.Reason("   "));
+        Assert.Equal("a b", MeshControl.Reason("  a b \n"));
+        Assert.Equal(500, MeshControl.Reason(new string('x', 800))!.Length);
+        // A pair of surrogates is not cut in two.
+        var cut = MeshControl.Reason(new string('x', 499) + "\U0001F600")!;
+        Assert.Equal(499, cut.Length);
+    }
+
+    [Fact]
+    public void TheRolesAndSubnetsAreSwitchedByTheirOwnCommands()
+    {
+        var relay = MeshControl.SetRelay("office", true).GetProperty("request");
+        Assert.Equal("mesh_set_relay", relay.GetProperty("cmd").GetString());
+        Assert.True(relay.GetProperty("enabled").GetBoolean());
+        Assert.Equal("mesh_set_host_mode", MeshControl.SetHostMode("office", false).GetProperty("request").GetProperty("cmd").GetString());
+        var advertise = MeshControl.Advertise("office", "10.8.0.0/24").GetProperty("request");
+        Assert.Equal("mesh_advertise", advertise.GetProperty("cmd").GetString());
+        Assert.Equal("10.8.0.0/24", advertise.GetProperty("cidr").GetString());
+        Assert.Equal("mesh_withdraw", MeshControl.Withdraw("office", "10.8.0.0/24").GetProperty("request").GetProperty("cmd").GetString());
+    }
+
+    [Fact]
+    public void TheDomainCommandNamesNoNetworkAndThePolicyDoes()
+    {
+        var dns = MeshControl.SetDns(true, "lab.internal").GetProperty("request");
+        Assert.Equal("mesh_set_dns", dns.GetProperty("cmd").GetString());
+        Assert.False(dns.TryGetProperty("network", out _));
+        Assert.Equal("lab.internal", dns.GetProperty("suffix").GetString());
+        var policy = MeshControl.SetPolicy("office", "hops").GetProperty("request");
+        Assert.Equal("office", policy.GetProperty("network").GetString());
+        Assert.Equal("hops", policy.GetProperty("policy").GetString());
+    }
+
+    [Fact]
+    public void SavingAndRemovingANetworkAreTheCoresOwnCommands()
+    {
+        var form = new MeshNetworkForm("lab", "s3cret", "203.0.113.10", "", false);
+        var save = MeshControl.Save(form.Config()!.Value);
+        Assert.Equal("lab", save.GetProperty("config").GetProperty("network").GetProperty("name").GetString());
+        Assert.Equal("office", MeshControl.Remove("office").GetProperty("network").GetString());
+        Assert.Equal(new[] { "a", "b" }, MeshControl.SavedNames(Parse("""[{"name": "a"}, {"id": "x"}, {"name": "b"}]""")).ToArray());
+        Assert.Empty(MeshControl.SavedNames(Parse("{}")));
+    }
+
+    // The form of 添加网络.
+
+    [Fact]
+    public void TheFormIsCheckedInTheOrderOfItsFields()
+    {
+        Assert.Equal(MeshFormProblem.Name, new MeshNetworkForm("  ", "s", "a.example", "", false).Problem);
+        Assert.Equal(MeshFormProblem.Name, new MeshNetworkForm("a/b", "s", "a.example", "", false).Problem);
+        Assert.Equal(MeshFormProblem.Name, new MeshNetworkForm(new string('n', 65), "s", "a.example", "", false).Problem);
+        Assert.Equal(MeshFormProblem.Secret, new MeshNetworkForm("lab", "", "a.example", "", false).Problem);
+        Assert.Equal(MeshFormProblem.Peers, new MeshNetworkForm("lab", "s", " \n ", "", false).Problem);
+        var bad = new MeshNetworkForm("lab", "s", "a.example\nbad host:1\nb.example", "", false);
+        Assert.Equal(MeshFormProblem.Peer, bad.Problem);
+        Assert.Equal("bad host:1", bad.ProblemLine);
+        Assert.Equal(MeshFormProblem.Address, new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/31", false).Problem);
+        Assert.Null(new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", false).Problem);
+        Assert.NotNull(new MeshNetworkForm("lab", "s", "a.example", "", false).Config());
+    }
+
+    [Fact]
+    public void EveryProblemOfTheFormHasASentenceInEveryLanguage()
+    {
+        foreach (var strings in Languages)
+        {
+            foreach (var problem in Enum.GetValues<MeshFormProblem>())
+            {
+                Assert.False(string.IsNullOrWhiteSpace(MeshNetworkForm.Text(strings, problem, "x:1")));
+            }
+            Assert.Contains("x:1", MeshNetworkForm.Text(strings, MeshFormProblem.Peer, "x:1"));
+        }
+    }
+
+    [Theory]
+    [InlineData("203.0.113.10", "203.0.113.10", 11010, "tcp")]
+    [InlineData("udp://node.example:443", "node.example", 443, "udp")]
+    [InlineData("TCP://node-1.example", "node-1.example", 11010, "tcp")]
+    [InlineData("[2001:db8::1]:11011", "2001:db8::1", 11011, "tcp")]
+    [InlineData("[2001:db8::1]", "2001:db8::1", 11010, "tcp")]
+    public void APeerLineIsRead(string line, string server, int port, string transport) =>
+        Assert.Equal(new MeshPeer(server, port, transport), MeshNetworkForm.ReadPeer(line));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(":11010")]
+    [InlineData("a:b:c")]
+    [InlineData("a.example:0")]
+    [InlineData("a.example:65536")]
+    [InlineData("a_b.example")]
+    [InlineData("[2001:db8::1")]
+    [InlineData("[10.0.0.1]")]
+    [InlineData("2001:db8::1")]
+    public void ALineThatIsNoPeerIsRefused(string line) => Assert.Null(MeshNetworkForm.ReadPeer(line));
+
+    [Theory]
+    [InlineData("10.144.144.5/24", true)]
+    [InlineData("10.0.0.2/8", true)]
+    [InlineData("10.0.0.2/30", true)]
+    [InlineData("10.0.0.2/7", false)]
+    [InlineData("10.0.0.2/31", false)]
+    [InlineData("10.0.0.2", false)]
+    [InlineData("10.0.2/24", false)]
+    [InlineData("fd00::1/64", false)]
+    public void TheVirtualAddressIsAnIpv4AddressWithAPrefixOfEightToThirty(string text, bool valid) =>
+        Assert.Equal(valid, MeshNetworkForm.ValidAddress(text));
+
+    [Fact]
+    public void TheConfigurationIsTheKernelsStructureWithTheSecret()
+    {
+        var config = new MeshNetworkForm(" lab ", "s3cret", "203.0.113.10\nudp://b.example:443", "10.0.0.2/24", false).Config()!.Value;
+        Assert.Equal(1, config.GetProperty("config_version").GetInt32());
+        var network = config.GetProperty("network");
+        Assert.Equal("lab", network.GetProperty("name").GetString());
+        Assert.Equal("s3cret", network.GetProperty("secret").GetString());
+        Assert.Equal("managed", network.GetProperty("kind").GetString());
+        Assert.True(network.GetProperty("secure_mode").GetBoolean());
+        Assert.Equal("access", config.GetProperty("node").GetProperty("role").GetString());
+        Assert.Equal("10.0.0.2/24", config.GetProperty("node").GetProperty("address").GetString());
+        var peers = config.GetProperty("peers");
+        Assert.Equal(2, peers.GetArrayLength());
+        Assert.Equal(11010, peers[0].GetProperty("port").GetInt32());
+        Assert.Equal("udp", peers[1].GetProperty("transport").GetString());
+
+        var standard = new MeshNetworkForm("lab", "s", "a.example", "", true).Config()!.Value;
+        Assert.Equal("legacy", standard.GetProperty("network").GetProperty("kind").GetString());
+        Assert.False(standard.GetProperty("network").GetProperty("secure_mode").GetBoolean());
+        Assert.False(standard.GetProperty("node").TryGetProperty("address", out _));
+        Assert.Null(new MeshNetworkForm("", "s", "a.example", "", false).Config());
+    }
+
+    // The network settings.
+
+    [Fact]
+    public void TheSettingsAreReadFromTheSnapshotAndWhatItLacksIsNull()
+    {
+        var settings = MeshSettings.Read(MeshDemo.Status(English, null))!;
+        Assert.Equal("office", settings.Network);
+        Assert.True(settings.DnsEnabled);
+        Assert.Equal("mesh.internal", settings.Suffix);
+        Assert.Equal("latency", settings.Policy);
+
+        var bare = MeshSettings.Read(Parse("""{"network": {"id": "x", "name": "X"}}"""))!;
+        Assert.Null(bare.DnsEnabled);
+        Assert.Null(bare.Suffix);
+        Assert.Null(bare.Policy);
+        Assert.Null(MeshSettings.Read(Parse("{}")));
+    }
+
+    [Theory]
+    [InlineData("mesh.internal", true)]
+    [InlineData("lab.eu.internal", true)]
+    [InlineData("Lab.INTERNAL", true)]
+    [InlineData("internal", false)]
+    [InlineData("mesh.local", false)]
+    [InlineData("a..internal", false)]
+    [InlineData(".internal", false)]
+    [InlineData("a b.internal", false)]
+    [InlineData("é.internal", false)]
+    public void ASuffixHasTwoLabelsAndEndsInInternal(string suffix, bool valid) =>
+        Assert.Equal(valid, MeshSettings.ValidSuffix(suffix));
+
+    [Fact]
+    public void ASuffixIsAtMostOneHundredSeventyTwoBytes()
+    {
+        Assert.False(MeshSettings.ValidSuffix(new string('a', 170) + ".internal"));
+        Assert.True(MeshSettings.ValidSuffix(new string('a', 160) + ".internal"));
+    }
+
+    // The custom paths.
+
+    private static JsonElement PathsSnapshot() => MeshDemo.Status(English, "paths");
+
+    [Fact]
+    public void TheCustomPathsAreReadWithTheirWaypoints()
+    {
+        var slots = MeshPathEditing.Current(PathsSnapshot());
+        Assert.Equal(2, slots.Count);
+        Assert.Equal("p-1", slots[0].Id);
+        Assert.False(slots[0].Draft.IsMember);
+        Assert.Equal("192.168.20.0/24", slots[0].Draft.Target);
+        Assert.Equal(new[] { "m-3" }, slots[0].Draft.Via.ToArray());
+        Assert.True(slots[1].Draft.IsMember);
+        Assert.Equal("m-5", slots[1].Draft.Target);
+        Assert.Equal(new[] { "m-1", "m-3" }, slots[1].Draft.Via.ToArray());
+        Assert.Equal(new[] { "m-1", "m-2", "m-3", "m-5" }, MeshPathEditing.Members(PathsSnapshot()).Select(member => member.Id).Order().ToArray());
+    }
+
+    [Fact]
+    public void TheListSentNamesMembersByTheirAddressWithoutThePrefix()
+    {
+        var status = PathsSnapshot();
+        var without = MeshPathEditing.Routing(status, remove: "p-1")!;
+        Assert.Single(without);
+        Assert.Equal("10.144.144.6", without[0].GetProperty("to_peer").GetString());
+        Assert.Equal(new[] { "10.144.144.1", "10.144.144.3" }, without[0].GetProperty("via").EnumerateArray().Select(item => item.GetString()).ToArray());
+
+        var added = MeshPathEditing.Routing(status, add: new MeshPathDraft(false, "172.16.0.0/16", ["m-2"]))!;
+        Assert.Equal(3, added.Count);
+        Assert.Equal("172.16.0.0/16", added[2].GetProperty("to_subnet").GetString());
+    }
+
+    [Fact]
+    public void APathToTheSameTargetReplacesTheOldOne()
+    {
+        var replaced = MeshPathEditing.Routing(PathsSnapshot(), remove: "p-1", add: new MeshPathDraft(false, "192.168.20.0/24", ["m-1", "m-2"]))!;
+        Assert.Equal(2, replaced.Count);
+        var again = MeshPathEditing.Routing(PathsSnapshot(), add: new MeshPathDraft(false, "192.168.20.0/24", ["m-2"]))!;
+        Assert.Equal(2, again.Count);
+        Assert.Equal(new[] { "10.144.144.2" }, again[1].GetProperty("via").EnumerateArray().Select(item => item.GetString()).ToArray());
+    }
+
+    [Fact]
+    public void AListWithAMemberThatHasNoAddressIsNotSent()
+    {
+        Assert.Null(MeshPathEditing.Routing(PathsSnapshot(), add: new MeshPathDraft(true, "m-5", ["m-404"])));
+        Assert.Null(MeshPathEditing.Routing(PathsSnapshot(), add: new MeshPathDraft(true, "m-5", [])));
+        Assert.Null(MeshPathEditing.Routing(PathsSnapshot(), add: new MeshPathDraft(true, "m-5", ["m-1", "m-2", "m-3", "m-1", "m-2", "m-3", "m-1"])));
+    }
+
+    [Theory]
+    [InlineData("192.168.20.0/24", true)]
+    [InlineData("fd00::/8", true)]
+    [InlineData("192.168.20.0/33", false)]
+    [InlineData("fd00::/129", false)]
+    [InlineData("1/24", false)]
+    [InlineData("192.168.20.0", false)]
+    [InlineData("nonsense/24", false)]
+    public void ASubnetIsAnAddressWithAPrefix(string text, bool valid) => Assert.Equal(valid, MeshPathEditing.Subnet(text));
+
+    [Fact]
+    public void ADraftIsCheckedInTheOrderTargetKindWaypoints()
+    {
+        Assert.Equal("mesh.path.problem_target", MeshPathEditing.Problem(new MeshPathDraft(true, " ", ["m-1"])));
+        Assert.Equal("mesh.path.problem_subnet", MeshPathEditing.Problem(new MeshPathDraft(false, "10.0.0", ["m-1"])));
+        Assert.Equal("mesh.path.problem_waypoints", MeshPathEditing.Problem(new MeshPathDraft(true, "m-5", [])));
+        Assert.Equal("mesh.path.problem_waypoints", MeshPathEditing.Problem(new MeshPathDraft(true, "m-5", ["a", "b", "c", "d", "e", "f", "g"])));
+        Assert.Null(MeshPathEditing.Problem(new MeshPathDraft(true, "m-5", ["m-1"])));
+        foreach (var strings in Languages)
+        {
+            foreach (var id in new[] { "mesh.path.problem_target", "mesh.path.problem_subnet", "mesh.path.problem_waypoints", "mesh.failure.path_address" })
+            {
+                Assert.False(string.IsNullOrWhiteSpace(strings[id]));
+            }
+        }
+    }
+
+    [Fact]
+    public void ThePreviewStartsWithThisDeviceAndEndsWithTheTarget()
+    {
+        var members = MeshPathEditing.Members(PathsSnapshot());
+        var preview = MeshPathEditing.Preview(English, new MeshPathDraft(true, "m-5", ["m-1", "m-3"]), members);
+        Assert.Equal(string.Join(MeshPathsShown.Arrow, English["mesh.connection.self"], "fra-border", "lon-host", "pve-home"), preview);
+        var subnet = MeshPathEditing.Preview(Chinese, new MeshPathDraft(false, "10.0.0.0/8", ["m-1"]), members);
+        Assert.EndsWith(MeshPathsShown.Arrow + "10.0.0.0/8", subnet);
+        Assert.Equal(English["mesh.connection.self"], MeshPathEditing.Preview(English, new MeshPathDraft(true, "", []), members));
+    }
+
+    [Fact]
+    public void EverySentenceOfTheNewPartsExistsInEveryLanguage()
+    {
+        var ids = new[]
+        {
+            "mesh.menu", "mesh.action.network_settings", "mesh.network.add", "mesh.network.remove", "mesh.network.remove_body",
+            "mesh.own.identity", "mesh.own.roles", "mesh.own.advertised", "mesh.own.running", "mesh.own.none",
+            "mesh.region.request", "mesh.region.withdraw", "mesh.region.submit", "mesh.region.warning", "mesh.region.no_targets",
+            "mesh.role.relay", "mesh.role.host_mode", "mesh.advertise.start", "mesh.advertise.stop",
+            "mesh.path.add", "mesh.path.edit", "mesh.path.remove", "mesh.path.undo", "mesh.settings.dns_enabled", "mesh.settings.suffix",
+            "mesh.failure.demo_change", "mesh.entry.attention",
+        };
+        foreach (var strings in Languages)
+        {
+            foreach (var id in ids)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(strings[id]), id);
+            }
+        }
+        Assert.Equal("有提示", Chinese["mesh.entry.attention"]);
+    }
+}
