@@ -2,6 +2,9 @@
 # Runs the unsigned simulator build of the iPhone app with demo data in a simulator made for this run and saves
 # one picture per tab.
 # Usage: ios-screenshots.sh <path to NetworkCoreApp.app> <output directory> [language, default zh-Hans]
+# Environment: IOS_SHOT_PART = all (default) | 1 | 2. CI shoots the two halves on two machines at once, because one
+# machine needs about 16 minutes for all 18 pictures. Part 1 is the proxy and debug pages, part 2 the 组网 pages and
+# the dark pictures. Each part has its own simulator and writes its own `.complete`; ci.yml merges the two halves.
 #
 # The pictures are compared pixel by pixel (screenshot-compare.sh), so nothing in them may depend on when or
 # where they were taken: the status bar is overridden (9:41, full battery), the demo data has a fixed clock, and
@@ -11,6 +14,14 @@ set -euo pipefail
 app="$1"
 out="$2"
 language="${3:-zh-Hans}"
+part="${IOS_SHOT_PART:-all}"
+case "${part}" in
+    all | 1 | 2) ;;
+    *)
+        echo "IOS_SHOT_PART must be all, 1 or 2, not ${part}" >&2
+        exit 2
+        ;;
+esac
 mkdir -p "${out}"
 rm -f "${out}/.complete"
 terms="$(grep -o '基准版本 [0-9.]*' "$(dirname "$0")/../../TERMS.md" | awk '{print $2}')"
@@ -130,29 +141,34 @@ shoot() {
     sleep 1
 }
 
-# Every light picture first, then the dark ones: the appearance changes once, and never back.
-shoot home light
-shoot proxies light
-shoot rules light
-shoot extensions light
-shoot settings light
-# The sub-pages one level below the settings (docs/ui-ux.md).
-shoot settings light proxy advanced
-shoot settings light proxy privacy
-# 组网, pushed from the overview: members · subnets · paths (docs/mesh-ui.md).
-shoot home light proxy "" members
-shoot home light proxy "" subnets
-shoot home light proxy "" paths
-# The region change request sheet (kernel 0.4), and the members with the refused request on the 地区 row.
-shoot home light proxy "" region
-shoot home light proxy "" members rejected
-shoot home light proxy "" members unmanaged
-# Debug mode: requests · rewrite · exit · settings.
-shoot requests light debug
-shoot exit light debug
-shoot home dark
-shoot home dark proxy "" members
-shoot requests dark debug
+# Every light picture first, then the dark ones: the appearance changes once, and never back. Within a part the
+# same order holds; part 2 holds all the dark pictures, so part 1 never needs the dark appearance.
+if [ "${part}" = all ] || [ "${part}" = 1 ]; then
+    shoot home light
+    shoot proxies light
+    shoot rules light
+    shoot extensions light
+    shoot settings light
+    # The sub-pages one level below the settings (docs/ui-ux.md).
+    shoot settings light proxy advanced
+    shoot settings light proxy privacy
+    # Debug mode: requests · rewrite · exit · settings.
+    shoot requests light debug
+    shoot exit light debug
+fi
+if [ "${part}" = all ] || [ "${part}" = 2 ]; then
+    # 组网, pushed from the overview: members · subnets · paths (docs/mesh-ui.md).
+    shoot home light proxy "" members
+    shoot home light proxy "" subnets
+    shoot home light proxy "" paths
+    # The region change request sheet (kernel 0.4), and the members with the refused request on the 地区 row.
+    shoot home light proxy "" region
+    shoot home light proxy "" members rejected
+    shoot home light proxy "" members unmanaged
+    shoot home dark
+    shoot home dark proxy "" members
+    shoot requests dark debug
+fi
 
 # The last action, and only when every shot above was taken (the ERR trap and set -e stop the script before here
 # otherwise, and a cancelled job never gets here): a directory without the marker is never used as a baseline.
