@@ -140,6 +140,25 @@ private struct MacMeshEmpty: View {
     }
 }
 
+/// A key-value row of the inspector: the key and the value in one regular weight at one size, on one baseline
+/// (G8); the value trailing and wrapping to the right edge, the key never cut. Section headings are not rows and
+/// keep their own style.
+struct MacInspectorKeyValueStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            configuration.label
+                .font(.body)
+                .fontWeight(.regular)
+                .fixedSize()
+            Spacer(minLength: 8)
+            configuration.content
+                .font(.body)
+                .fontWeight(.regular)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+}
+
 /// The inspector's column and the page of the nothing-selected case.
 struct MacMeshInspector<Content: View>: View {
     let content: Content
@@ -156,6 +175,8 @@ struct MacMeshInspector<Content: View>: View {
                 .accessibilityIdentifier("mesh-inspector")
         }
         .environment(\.inspectorEmbedded, true)
+        // Narrow enough that the tables keep every column at the smallest window; a long value (an internal domain)
+        // takes the whole row width under its label instead (`MeshCopyRow`).
         .inspectorColumnWidth(min: 240, ideal: 240, max: 360)
     }
 }
@@ -357,6 +378,7 @@ struct MacMeshMembers: View {
             MacMeshInspector {
                 if let selection {
                     MeshMemberDetail(id: selection, tunnel: tunnel, model: model)
+                        .labeledContentStyle(MacInspectorKeyValueStyle())
                         .id(selection)
                 }
             }
