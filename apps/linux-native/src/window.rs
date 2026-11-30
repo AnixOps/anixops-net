@@ -18,7 +18,7 @@ use client_session::system_proxy::Desktop;
 use client_window::{CoreLink, LinkOptions, LinkState, WindowEnd};
 use gtk::{gdk, gio, glib};
 use relm4::{ComponentParts, ComponentSender, RelmApp, SimpleComponent};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::checkup;
 use crate::connection_list;
@@ -27,6 +27,7 @@ use crate::groups::{self, Choice, Group};
 use crate::launch::{Appearance, Launch};
 use crate::layout_dump::{self, Meta};
 use crate::mesh::{self, Answers as MeshAnswers, Link as MeshLink, Query as MeshQuery};
+use crate::mesh_own::{Outcome, Region as MeshRegion, Request as MeshRequest};
 use crate::mesh_page::{Asked as MeshAsked, MeshPage};
 use crate::node::{self, Details, Draft};
 use crate::node_dialog::Wish;
@@ -54,6 +55,8 @@ const SETTLE: Duration = Duration::from_millis(800);
 const SIZE_PATIENCE: Duration = Duration::from_secs(15);
 /// How often a screenshot looks again whether the window has a size.
 const SIZE_POLL: Duration = Duration::from_millis(100);
+/// The least a screenshot waits for the window to be painted, when the deadline for its size has gone by.
+const PAINT_PATIENCE: Duration = Duration::from_secs(5);
 /// How often the overview is asked for again, in seconds.
 const REFRESH_SECONDS: u32 = 1;
 /// How long the core gets to say how things are. It only reads its own state for this.
@@ -192,6 +195,11 @@ struct MeshState {
     joining: bool,
     /// A question about the mesh is out; the next one waits for its answer.
     asking: Arc<AtomicBool>,
+    /// Changes the page has sent that the core has not answered yet. A round answered meanwhile was asked before
+    /// the change took, and shows the network as it was: a switch the user just turned would turn back.
+    changing: u32,
+    /// A round was out when the last change ended: its answer is dropped and the network asked for again.
+    recheck: bool,
 }
 
 #[derive(Debug)]
@@ -246,6 +254,11 @@ enum Show {
     MeshAsk(MeshAsked),
     /// The daemon finished joining or leaving, or could not; with the code of why it would not.
     MeshJoined(u32, Option<String>),
+    /// The mesh page is sending a change to the core.
+    MeshChanging,
+    /// A change the mesh page sent was answered, taken (`true`) or refused: the network as it is after this is
+    /// asked for now.
+    MeshChanged(bool),
 }
 
 /// What came of asking the daemon about the mesh.
@@ -760,13 +773,20 @@ fn ask_mesh(
         return MeshReply::Status(Box::new(status), attention);
     }
     let ask = |command: &str, args: serde_json::Value| link.ask(command, args, ASK_PATIENCE);
-    let (Ok(entry), Ok(members), Ok(notices)) = (
+    let (Ok(entry), Ok(notices)) = (
         ask(mesh::Entry::COMMAND, mesh::Entry::args(&status.raw)),
-        ask(mesh::Members::COMMAND, query.args(&status.raw)),
         ask(mesh::Notice::COMMAND, mesh::Entry::args(&status.raw)),
     ) else {
         return MeshReply::Failed;
     };
+    // The members the core did not answer are an error with a retry (as the subnets and the paths are), not the list
+    // that was shown before.
+    let members = ask(mesh::Members::COMMAND, query.args(&status.raw))
+        .ok()
+        .map(|answer| mesh::Members::read(&answer));
+    let region = ask(MeshRegion::COMMAND, mesh::Entry::args(&status.raw))
+        .ok()
+        .map(|answer| MeshRegion::read(&answer));
     // The segments of the subnets and the paths are asked for in the same round; a core that does not answer them
     // fails those segments (an error with a retry) rather than the whole page.
     let subnets = ask(
@@ -779,18 +799,76 @@ fn ask_mesh(
         .ok()
         .map(|answer| mesh::Paths::read(&answer));
     let failed = mesh::Failed {
+        members: members.is_none(),
         subnets: subnets.is_none(),
         paths: paths.is_none(),
     };
     MeshReply::Round(Box::new(MeshAnswers {
         entry: mesh::Entry::read(&entry),
-        members: mesh::Members::read(&members),
+        members: members.unwrap_or_else(|| mesh::Members::read(&json!({}))),
         notices: mesh::Notice::read(&notices),
         subnets,
         paths,
+        region,
         failed,
         status,
     }))
+}
+
+/// What the mesh page sends to the core. A request that changes the network is not sent in demo mode (the page is
+/// told so, as the core's refusal); the others are asked on another thread, and the page is told what came of it on
+/// this one. A change that was taken makes the window ask for the network as it is now.
+fn mesh_sender(
+    link: Arc<CoreLink>,
+    demo: bool,
+    sender: ComponentSender<Shell>,
+) -> impl Fn(MeshRequest, Box<dyn FnOnce(Outcome)>) + 'static {
+    move |request, answered| {
+        if demo {
+            let outcome = if request.changes {
+                Outcome {
+                    code: Some("demo_change".to_owned()),
+                    answer: Value::Null,
+                }
+            } else {
+                Outcome {
+                    code: None,
+                    answer: json!([]),
+                }
+            };
+            answered(outcome);
+            return;
+        }
+        let changes = request.changes;
+        if changes {
+            sender.input(Show::MeshChanging);
+        }
+        let link = Arc::clone(&link);
+        let task = gio::spawn_blocking(move || {
+            match link.ask(request.command, request.args, PRESS_PATIENCE) {
+                Ok(answer) => Outcome {
+                    code: mesh::Status::refusal_code(&answer),
+                    answer,
+                },
+                Err(_) => Outcome {
+                    code: Some("other".to_owned()),
+                    answer: Value::Null,
+                },
+            }
+        });
+        let sender = sender.clone();
+        glib::spawn_future_local(async move {
+            let outcome = task.await.unwrap_or_else(|_| Outcome {
+                code: Some("other".to_owned()),
+                answer: Value::Null,
+            });
+            let taken = outcome.code.is_none();
+            answered(outcome);
+            if changes {
+                sender.input(Show::MeshChanged(taken));
+            }
+        });
+    }
 }
 
 /// Starts looking for the daemon. The window answers what the daemon asks of this user's session (the
@@ -936,6 +1014,8 @@ impl SimpleComponent for Shell {
                 refusal: None,
                 joining: false,
                 asking: Arc::new(AtomicBool::new(false)),
+                changing: 0,
+                recheck: false,
             },
             // A screenshot of the demo mesh page is taken once the page has what it shows.
             waiting: Arc::new(AtomicBool::new(
@@ -1014,10 +1094,14 @@ impl SimpleComponent for Shell {
             let sender = sender.clone();
             move |asked| sender.input(Show::Ask(asked))
         });
-        let mesh = MeshPage::new(model.language, {
-            let sender = sender.clone();
-            move |asked| sender.input(Show::MeshAsk(asked))
-        });
+        let mesh = MeshPage::new(
+            model.language,
+            {
+                let sender = sender.clone();
+                move |asked| sender.input(Show::MeshAsk(asked))
+            },
+            mesh_sender(Arc::clone(&model.link), launch.demo_mesh, sender.clone()),
+        );
         // The search field has the focus when the page opens (K6); a screenshot is drawn as it is.
         if launch.screenshot.is_none() {
             mesh.focus_on_open();
@@ -1028,6 +1112,9 @@ impl SimpleComponent for Shell {
         }
         if let Some(wanted) = &launch.mesh_select {
             mesh.select_on_show(wanted);
+        }
+        if let Some(dialog) = launch.mesh_dialog {
+            mesh.open_dialog_on_show(dialog);
         }
         let status = adw::StatusPage::new();
         status.set_widget_name("page");
@@ -1124,7 +1211,7 @@ impl SimpleComponent for Shell {
             let meta = Meta {
                 page: launch.page,
                 language: model.language.id(),
-                form: launch.node,
+                form: launch.node || launch.mesh_dialog.is_some(),
             };
             let waiting = Arc::clone(&model.waiting);
             glib::timeout_add_local_once(SETTLE, move || {
@@ -1187,6 +1274,13 @@ impl SimpleComponent for Shell {
             // An answer from a daemon that has gone since says nothing about now.
             Show::Mesh(era, ..) | Show::MeshJoined(era, _) if era != self.era => {}
             Show::Mesh(..) if !self.core_answers() => {}
+            // A round asked before a change of the user's ended says nothing about the network after it.
+            Show::Mesh(..) if self.mesh.changing > 0 || self.mesh.recheck => {
+                if self.mesh.changing == 0 {
+                    self.mesh.recheck = false;
+                    self.refresh_mesh(&sender);
+                }
+            }
             Show::Mesh(_, query, reply) => {
                 match reply {
                     MeshReply::Unavailable => {
@@ -1234,6 +1328,18 @@ impl SimpleComponent for Shell {
             }
             Show::MeshAsk(MeshAsked::Retry) => self.refresh_mesh(&sender),
             Show::MeshAsk(MeshAsked::Join(wanted)) => self.join_mesh(wanted, &sender),
+            Show::MeshChanging => self.mesh.changing += 1,
+            // Taken or refused, the network is asked for as it is now: a refused switch turns back to the truth.
+            Show::MeshChanged(taken) => {
+                self.mesh.changing = self.mesh.changing.saturating_sub(1);
+                if taken {
+                    self.mesh.refusal = None;
+                }
+                if self.mesh.asking.load(Ordering::SeqCst) {
+                    self.mesh.recheck = true;
+                }
+                self.refresh_mesh(&sender);
+            }
             Show::MeshJoined(_, code) => {
                 self.mesh.joining = false;
                 self.mesh.refusal = code;
@@ -1645,20 +1751,76 @@ fn shoot(
         });
         return;
     }
-    if let Err(problem) = draw(&window, &file, meta) {
-        eprintln!(
-            "anixops-net: no screenshot at {}: {problem}",
-            file.display()
-        );
-        FAILED.store(true, Ordering::SeqCst);
-    }
-    // Not `close`: with a dialog over the window, that closes the dialog and leaves the window
-    // open.
-    window.destroy();
+    draw_after_paint(window, file, meta, deadline);
 }
 
+/// Says why there is no picture and makes the run fail.
+fn shot_failed(file: &std::path::Path, problem: &str) {
+    eprintln!(
+        "anixops-net: no screenshot at {}: {problem}",
+        file.display()
+    );
+    FAILED.store(true, Ordering::SeqCst);
+}
+
+/// Draws the picture from the window's frame clock, right after GTK has laid out and painted the window: a window
+/// that is asked to paint again and is drawn into a file in the handler of that paint is always one that has its
+/// allocation, which a picture taken at a timer's whim may not have. If no paint comes before `deadline` the
+/// picture is not taken and the run fails with that reason.
+fn draw_after_paint(window: adw::ApplicationWindow, file: PathBuf, meta: Meta, deadline: Instant) {
+    let Some(clock) = window.frame_clock() else {
+        shot_failed(&file, "the window has no frame clock");
+        window.destroy();
+        return;
+    };
+    let finished = std::rc::Rc::new(std::cell::Cell::new(false));
+    let handler: std::rc::Rc<std::cell::RefCell<Option<glib::SignalHandlerId>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    let id = clock.connect_after_paint({
+        let (window, file) = (window.clone(), file.clone());
+        let (finished, handler) = (finished.clone(), handler.clone());
+        move |clock| {
+            if finished.replace(true) {
+                return;
+            }
+            if let Some(id) = handler.borrow_mut().take() {
+                clock.disconnect(id);
+            }
+            if let Err(problem) = draw(&window, &file, meta) {
+                shot_failed(&file, &problem);
+            }
+            // Not `close`: with a dialog over the window, that closes the dialog and leaves the window
+            // open.
+            window.destroy();
+        }
+    });
+    *handler.borrow_mut() = Some(id);
+    // Nothing is waited for in a loop: one timer for the deadline, and the paint that is asked for now.
+    let patience = deadline
+        .saturating_duration_since(Instant::now())
+        .max(PAINT_PATIENCE);
+    glib::timeout_add_local_once(patience, {
+        let (window, file) = (window.clone(), file.clone());
+        move || {
+            if finished.replace(true) {
+                return;
+            }
+            if let Some(id) = handler.borrow_mut().take() {
+                if let Some(clock) = window.frame_clock() {
+                    clock.disconnect(id);
+                }
+            }
+            shot_failed(&file, "the window was not painted before the deadline");
+            window.destroy();
+        }
+    });
+    window.queue_draw();
+}
+
+/// The window has a size and is on the screen: a window that is not mapped yet has nothing to draw, which a
+/// picture taken then reports as 「the window drew nothing」.
 fn has_size(window: &adw::ApplicationWindow) -> bool {
-    window.width() > 0 && window.height() > 0
+    window.width() > 0 && window.height() > 0 && window.is_mapped()
 }
 
 /// Draws the window as it is now into a PNG file, with the window's own renderer, and writes the layout of

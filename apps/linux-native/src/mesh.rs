@@ -10,6 +10,8 @@
 use client_strings::Language;
 use serde_json::{json, Map, Value};
 
+use crate::mesh_own::{own_shown, Forms, Own, OwnShown};
+
 /// What stands where a number is not known.
 pub const UNKNOWN: &str = crate::overview::UNKNOWN;
 
@@ -510,13 +512,16 @@ pub struct Answers {
     pub subnets: Option<Subnets>,
     /// The paths, or `None` when they were not asked for.
     pub paths: Option<Paths>,
-    /// Which of the two the core did not answer (`None` above then, but asked for).
+    /// The region of this device (`view.mesh_region`), or `None` when the core did not answer it.
+    pub region: Option<crate::mesh_own::Region>,
+    /// Which of the three the core did not answer (`None` above then, but asked for; the members are empty then).
     pub failed: Failed,
 }
 
 /// The questions of a round that came back with an error.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Failed {
+    pub members: bool,
     pub subnets: bool,
     pub paths: bool,
 }
@@ -618,6 +623,21 @@ pub struct MembersShown {
     /// The network is still being joined and has no members to list yet: the page draws skeleton rows in their
     /// place (docs/mesh-ui.md, "Status"), and no sentence for an empty list.
     pub loading: bool,
+    /// The core did not answer: what is said instead of the table, with a way to ask again. Nothing of an older
+    /// answer is kept.
+    pub failure: Option<String>,
+}
+
+impl MembersShown {
+    /// The view of a question that was not answered.
+    pub fn failed(text: String) -> Self {
+        Self {
+            groups: Vec::new(),
+            empty: None,
+            loading: false,
+            failure: Some(text),
+        }
+    }
 }
 
 /// A banner.
@@ -710,6 +730,10 @@ pub struct Shown {
     pub paths: Option<PathsShown>,
     /// What the detail pane shows for each member and each subnet that can be chosen.
     pub details: Vec<DetailShown>,
+    /// The page of this device, when the snapshot has the device.
+    pub own: Option<OwnShown>,
+    /// What the dialogs (network settings, a region request, a path, a new network) work from.
+    pub forms: Option<Forms>,
 }
 
 /// The notices that belong to the region row of the own-device segment (a later step), not to the banners.
@@ -786,10 +810,11 @@ pub fn shown(
         )),
         notices,
         refusal: refusal.map(|code| failure(&words, Some(code))),
-        members: Some(joining_members(
-            network,
-            members_shown(&words, &answers.members, query),
-        )),
+        members: Some(if answers.failed.members {
+            MembersShown::failed(words.get("mesh.error.members"))
+        } else {
+            joining_members(network, members_shown(&words, &answers.members, query))
+        }),
         subnets: match (&answers.subnets, answers.failed.subnets) {
             (Some(subnets), _) => {
                 let mut shown = subnets_shown(&words, subnets, query);
@@ -814,6 +839,20 @@ pub fn shown(
             (None, false) => None,
         },
         details: details(&words, answers),
+        own: own_shown(
+            &words,
+            Own::read(&status.raw).as_ref(),
+            answers.region.as_ref(),
+            answers.members.own_domain.as_deref(),
+        ),
+        forms: Forms::new(
+            status,
+            answers.region.as_ref(),
+            answers
+                .subnets
+                .as_ref()
+                .map(|subnets| subnets.rows.as_slice()),
+        ),
     }
 }
 
@@ -838,6 +877,8 @@ fn plain(kind: PageKind, message: String, demo: Option<String>) -> Shown {
         subnets: None,
         paths: None,
         details: Vec::new(),
+        own: None,
+        forms: None,
     }
 }
 
@@ -918,6 +959,7 @@ fn members_shown(words: &Words, members: &Members, query: &Query) -> MembersShow
         groups,
         empty,
         loading: false,
+        failure: None,
     }
 }
 
@@ -2649,12 +2691,12 @@ pub mod demo {
 // ---------------------------------------------------------------------------------------------------------------
 // Reading JSON by hand: a missing or null member reads as absent.
 
-fn member<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
+pub(crate) fn member<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
     value.get(name).filter(|found| !found.is_null())
 }
 
 /// A string member; an empty one reads as absent.
-fn text(value: &Value, name: &str) -> Option<String> {
+pub(crate) fn text(value: &Value, name: &str) -> Option<String> {
     member(value, name)
         .and_then(Value::as_str)
         .filter(|text| !text.is_empty())
@@ -2669,7 +2711,7 @@ fn border_name(border: &Value) -> Option<String> {
 }
 
 /// The strings of a list member; anything else in it is left out.
-fn texts(value: &Value, name: &str) -> Vec<String> {
+pub(crate) fn texts(value: &Value, name: &str) -> Vec<String> {
     list_ref(value, name)
         .iter()
         .filter_map(|item| item.as_str().map(str::to_owned))
@@ -2677,18 +2719,18 @@ fn texts(value: &Value, name: &str) -> Vec<String> {
 }
 
 /// A list member as it is, without copying it; absent reads as empty.
-fn list_ref<'a>(value: &'a Value, name: &str) -> &'a [Value] {
+pub(crate) fn list_ref<'a>(value: &'a Value, name: &str) -> &'a [Value] {
     member(value, name)
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or(&[])
 }
 
-fn int(value: &Value, name: &str) -> Option<i64> {
+pub(crate) fn int(value: &Value, name: &str) -> Option<i64> {
     member(value, name).and_then(Value::as_i64)
 }
 
-fn list(value: &Value, name: &str) -> Vec<Value> {
+pub(crate) fn list(value: &Value, name: &str) -> Vec<Value> {
     member(value, name)
         .and_then(Value::as_array)
         .cloned()
@@ -2745,6 +2787,7 @@ mod tests {
             notices: Vec::new(),
             subnets: None,
             paths: None,
+            region: None,
             failed: Failed::default(),
         }
     }
@@ -2964,6 +3007,7 @@ mod tests {
             notices: Vec::new(),
             subnets: None,
             paths: None,
+            region: None,
             failed: Failed::default(),
         };
         let page = network(Language::English, &answers, &Query::default());
@@ -3251,6 +3295,7 @@ mod tests {
             notices: Vec::new(),
             subnets: None,
             paths: None,
+            region: None,
             failed: Failed::default(),
         };
         let page = shown(
@@ -3328,6 +3373,7 @@ mod tests {
             notices: Vec::new(),
             subnets: None,
             paths: None,
+            region: None,
             failed: Failed::default(),
         };
         let page = shown(
@@ -3358,6 +3404,7 @@ mod tests {
             notices: Vec::new(),
             subnets: None,
             paths: None,
+            region: None,
             failed: Failed::default(),
         };
         let page = shown(
@@ -3408,8 +3455,32 @@ mod tests {
             "mesh.more",
             "mesh.count",
             "mesh.count.subnets",
+            "mesh.error.members",
             "mesh.error.subnets",
             "mesh.error.paths",
+            "mesh.own.identity",
+            "mesh.own.roles",
+            "mesh.own.advertised",
+            "mesh.own.running",
+            "mesh.own.none",
+            "mesh.region.request",
+            "mesh.region.withdraw",
+            "mesh.region.submit",
+            "mesh.role.relay",
+            "mesh.role.host_mode",
+            "mesh.network.add",
+            "mesh.network.remove",
+            "mesh.network.removed",
+            "mesh.path.add",
+            "mesh.path.edit",
+            "mesh.path.remove",
+            "mesh.settings.dns_enabled",
+            "mesh.settings.suffix",
+            "mesh.settings.suffix_invalid",
+            "form.discard_title",
+            "form.discard_body",
+            "action.discard",
+            "action.keep_editing",
             "mesh.retry",
             "mesh.self",
             "mesh.detail",
@@ -4159,5 +4230,126 @@ mod tests {
         assert!(copyable.stacked());
         let none = DetailFact::new("mark", "Address unmanaged", None);
         assert!(!none.stacked());
+    }
+
+    /// A round of answers for the demo network, with what the test needs changed.
+    fn demo_answers(variant: Option<&str>, region: Option<crate::mesh_own::Region>) -> Answers {
+        Answers {
+            status: Status::read(&demo::status(Language::English, variant)),
+            entry: Entry::read(&json!({})),
+            members: Members::read(&json!({})),
+            notices: Vec::new(),
+            subnets: None,
+            paths: None,
+            region,
+            failed: Failed::default(),
+        }
+    }
+
+    fn demo_page(language: Language, answers: &Answers) -> Shown {
+        shown(
+            language,
+            Link::Connected,
+            true,
+            Some(answers),
+            false,
+            &Query::default(),
+            None,
+        )
+    }
+
+    #[test]
+    fn members_the_core_did_not_answer_are_an_error_not_old_data() {
+        for language in Language::ALL {
+            let mut answers = demo_answers(None, None);
+            answers.failed.members = true;
+            let members = demo_page(language, &answers).members.unwrap();
+            let text = members.failure.expect("an error");
+            assert_eq!(text, Words(language).get("mesh.error.members"));
+            assert!(!text.is_empty() && !text.contains('{'));
+            // Neither rows nor the sentence of an empty list stand beside it, and it is not the loading state.
+            assert!(members.groups.is_empty() && members.empty.is_none() && !members.loading);
+        }
+        // An answered question has no error.
+        let answers = demo_answers(None, None);
+        assert_eq!(
+            demo_page(Language::English, &answers)
+                .members
+                .unwrap()
+                .failure,
+            None
+        );
+        // The error does not hide the rest of the page.
+        let mut failed = demo_answers(None, None);
+        failed.failed.members = true;
+        let page = demo_page(Language::English, &failed);
+        assert!(page.header.is_some() && page.own.is_some());
+    }
+
+    #[test]
+    fn the_page_of_this_device_is_built_from_the_snapshot_and_the_region() {
+        let region = crate::mesh_own::Region::read(&json!({
+            "code": "eu",
+            "request": {"region": "ap", "state": "pending"},
+            "targets": [{"code": "ap", "latencyMs": 80}],
+            "canRequest": true,
+            "canWithdraw": true,
+        }));
+        let answers = demo_answers(Some("pending"), Some(region));
+        let page = demo_page(Language::English, &answers);
+        let own = page.own.expect("the device");
+        assert_eq!(own.identity.len(), 3);
+        let region = own.region.expect("the region");
+        assert!(region.status.is_some() && region.can_withdraw && !region.can_request);
+        assert!(own.roles.is_some() && own.advertising.is_some() && !own.running.is_empty());
+        // The dialogs have the network, the targets and the settings.
+        let forms = page.forms.expect("the forms");
+        assert_eq!(forms.network_id, "office");
+        assert_eq!(forms.targets.len(), 1);
+        assert_eq!(
+            forms.settings.and_then(|settings| settings.dns_enabled),
+            Some(true)
+        );
+        // The notices of the region belong to the device's page, not to the banners.
+        assert!(page
+            .notices
+            .iter()
+            .all(|notice| !notice.text.contains("Awaiting")));
+    }
+
+    #[test]
+    fn a_page_without_a_network_or_a_device_has_no_page_of_this_device() {
+        let none = Answers {
+            status: Status::read(&json!({"available": true})),
+            entry: Entry::read(&json!({})),
+            members: Members::read(&json!({})),
+            notices: Vec::new(),
+            subnets: None,
+            paths: None,
+            region: None,
+            failed: Failed::default(),
+        };
+        let page = demo_page(Language::English, &none);
+        assert!(page.own.is_none() && page.forms.is_none());
+        // A network the snapshot gives no device for: the dialogs work, the page of the device is not drawn.
+        let mut status = demo::status(Language::English, None);
+        status.as_object_mut().unwrap().remove("self");
+        let mut answers = demo_answers(None, None);
+        answers.status = Status::read(&status);
+        let page = demo_page(Language::English, &answers);
+        assert!(page.own.is_none() && page.forms.is_some());
+    }
+
+    #[test]
+    fn a_region_the_core_did_not_answer_leaves_the_region_without_actions() {
+        let answers = demo_answers(None, None);
+        let own = demo_page(Language::English, &answers).own.unwrap();
+        let region = own.region.unwrap();
+        assert!(!region.can_request && !region.can_withdraw && region.status.is_none());
+        assert!(demo_page(Language::English, &answers)
+            .forms
+            .unwrap()
+            .targets
+            .is_empty());
     }
 }

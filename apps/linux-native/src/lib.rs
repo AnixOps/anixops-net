@@ -2,8 +2,8 @@
 //!
 //! What the window shows and how it is started lives here without GTK, so it is tested on every system:
 //! the pages ([`sections`]), the launch options ([`launch`]) and what the overview and proxies pages show
-//! ([`overview`], [`connections`], [`proxies`], [`subscriptions`], [`groups`], [`node`], [`checkup`], [`mesh`], [`mesh_table`]). The wording comes from the catalogue all native windows share (`client-strings`). The
-//! window itself ([`window`], [`overview_page`], [`proxies_page`], [`mesh_page`], [`mesh_detail`], [`mesh_paths_page`], [`layout_dump`]) needs GTK 4 and libadwaita and is only built with the `gui`
+//! ([`overview`], [`connections`], [`proxies`], [`subscriptions`], [`groups`], [`node`], [`checkup`], [`mesh`], [`mesh_own`], [`mesh_table`]). The wording comes from the catalogue all native windows share (`client-strings`). The
+//! window itself ([`window`], [`overview_page`], [`proxies_page`], [`mesh_page`], [`mesh_detail`], [`mesh_paths_page`], [`mesh_own_page`], [`mesh_dialogs`], [`layout_dump`]) needs GTK 4 and libadwaita and is only built with the `gui`
 //! feature, on Linux.
 
 pub mod checkup;
@@ -11,6 +11,7 @@ pub mod connections;
 pub mod groups;
 pub mod launch;
 pub mod mesh;
+pub mod mesh_own;
 pub mod mesh_table;
 pub mod node;
 pub mod overview;
@@ -28,6 +29,10 @@ pub mod layout_dump;
 pub mod list_keys;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod mesh_detail;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod mesh_dialogs;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod mesh_own_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod mesh_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]

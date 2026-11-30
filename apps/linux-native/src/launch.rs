@@ -1,7 +1,8 @@
 //! How the window is started. The options fix the surroundings for tests and screenshots; a user starts the
 //! window without any: `--language zh|zh-Hant|en`, `--theme light|dark`, `--page <id>`, `--size <w>x<h>`,
 //! `--screenshot <file.png>`, `--socket <path>`, `--show subscriptions|groups|node|connections`, `--demo-mesh` (a switch that takes no
-//! value) and `--mesh-variant pending|rejected|joining|paths`, `--mesh-view members|subnets|paths|own` and `--mesh-select <name>`. What is not understood is ignored.
+//! value) and `--mesh-variant pending|rejected|joining|paths`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>` and
+//! `--mesh-dialog settings|add|region|path-edit|remove`. What is not understood is ignored.
 
 use std::path::PathBuf;
 
@@ -52,6 +53,9 @@ pub struct Launch {
     pub mesh_view: Option<&'static str>,
     /// The member (by name) or the subnet whose details open at the side of the mesh page (`--mesh-select`).
     pub mesh_select: Option<String>,
+    /// The form of the mesh page that opens as soon as the page has what it needs: `settings`, `add`, `region`,
+    /// `path-edit` (the first custom path) or `remove` (`--mesh-dialog`). For the screenshots.
+    pub mesh_dialog: Option<&'static str>,
 }
 
 impl Default for Launch {
@@ -71,6 +75,7 @@ impl Default for Launch {
             mesh_variant: None,
             mesh_view: None,
             mesh_select: None,
+            mesh_dialog: None,
         }
     }
 }
@@ -108,6 +113,7 @@ impl Launch {
                     | "--mesh-variant"
                     | "--mesh-view"
                     | "--mesh-select"
+                    | "--mesh-dialog"
             ) {
                 continue;
             }
@@ -159,6 +165,14 @@ impl Launch {
                     }
                 }
                 "--mesh-select" if !value.is_empty() => launch.mesh_select = Some(value),
+                "--mesh-dialog" => {
+                    if let Some(dialog) = ["settings", "add", "region", "path-edit", "remove"]
+                        .into_iter()
+                        .find(|dialog| *dialog == value)
+                    {
+                        launch.mesh_dialog = Some(dialog);
+                    }
+                }
                 "--show" if value == "subscriptions" => launch.subscriptions = true,
                 "--show" if value == "groups" => launch.groups = true,
                 "--show" if value == "node" => launch.node = true,
@@ -232,6 +246,20 @@ mod tests {
         assert_eq!(Launch::parse(["--mesh-view", "elsewhere"]).mesh_view, None);
         assert_eq!(Launch::parse(["--mesh-select", ""]).mesh_select, None);
         assert_eq!(Launch::default().mesh_view, None);
+    }
+
+    #[test]
+    fn the_mesh_form_that_opens_is_an_option() {
+        assert_eq!(Launch::default().mesh_dialog, None);
+        assert_eq!(
+            Launch::parse(["--mesh-dialog", "path-edit"]).mesh_dialog,
+            Some("path-edit")
+        );
+        assert_eq!(
+            Launch::parse(["--mesh-dialog=settings"]).mesh_dialog,
+            Some("settings")
+        );
+        assert_eq!(Launch::parse(["--mesh-dialog", "other"]).mesh_dialog, None);
     }
 
     #[test]

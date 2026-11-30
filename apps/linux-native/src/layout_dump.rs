@@ -51,7 +51,13 @@ pub fn write(
         dpi,
         nodes: Vec::new(),
     };
-    dump.walk(root, None);
+    // A dialog is the picture's subject: the page under it is dimmed and partly hidden, so its frames and the pixels
+    // that are measured against them do not agree. Only the dialog is written (as the other platforms do), and
+    // the page is not.
+    match window.visible_dialog() {
+        Some(dialog) => dump.walk(dialog.upcast_ref(), None),
+        None => dump.walk(root, None),
+    }
     let theme = if adw::StyleManager::default().is_dark() {
         "dark"
     } else {
@@ -139,8 +145,17 @@ impl Dump<'_> {
         if role == "section" && widget.has_css_class("navigation-sidebar") {
             node["chrome"] = json!(true);
         }
+        if widget.is::<gtk::Text>() {
+            // What is typed in a row of a form: the text of the entry, as a text, without a baseline of its own
+            // (the checker reads the bottom of its glyphs).
+            let (font_px, monospace) = self.font(widget);
+            if let Some(font_px) = font_px {
+                node["fontPx"] = json!(font_px);
+            }
+            node["monospace"] = json!(monospace);
+        }
         if let Some(label) = widget.downcast_ref::<gtk::Label>() {
-            let (font_px, monospace) = self.font(label);
+            let (font_px, monospace) = self.font(label.upcast_ref());
             if let Some(font_px) = font_px {
                 node["fontPx"] = json!(font_px);
             }
@@ -171,7 +186,7 @@ impl Dump<'_> {
     }
 
     /// The size of the label's letters in picture pixels, and whether they are monospaced.
-    fn font(&self, label: &gtk::Label) -> (Option<f64>, bool) {
+    fn font(&self, label: &gtk::Widget) -> (Option<f64>, bool) {
         let by_class = label.has_css_class("monospace");
         let Some(description) = label.pango_context().font_description() else {
             return (None, by_class);
@@ -231,6 +246,11 @@ fn role_of(widget: &gtk::Widget) -> Option<&'static str> {
     if widget.is::<gtk::Button>() || widget.is::<gtk::MenuButton>() {
         return Some("button");
     }
+    // The text typed into a row of a form (the entry of an entry row); other entries are not written.
+    if let Some(text) = widget.downcast_ref::<gtk::Text>() {
+        let in_row = widget.ancestor(adw::EntryRow::static_type()).is_some();
+        return (in_row && !text.text().is_empty()).then_some("text");
+    }
     if let Some(label) = widget.downcast_ref::<gtk::Label>() {
         if label.text().is_empty() {
             return None;
@@ -249,10 +269,14 @@ fn role_of(widget: &gtk::Widget) -> Option<&'static str> {
     {
         return Some("section");
     }
-    if widget.is::<gtk::ListView>() {
+    // A list view inside a row is a part of the row (the shown choice of a combo row), not a card of its own.
+    if widget.is::<gtk::ListView>() && widget.ancestor(gtk::ListBoxRow::static_type()).is_none() {
         return Some("section");
     }
-    if widget.is::<gtk::ListBoxRow>() || widget.css_name() == "row" {
+    // The item a combo row shows is a list item (also named "row") inside the row: part of that row, not another.
+    if widget.is::<gtk::ListBoxRow>()
+        || (widget.css_name() == "row" && widget.ancestor(gtk::ListBoxRow::static_type()).is_none())
+    {
         return Some("row");
     }
     None
@@ -291,6 +315,9 @@ fn page_content(widget: &gtk::Widget) -> Option<gtk::Widget> {
 fn label_of(widget: &gtk::Widget) -> String {
     if let Some(label) = widget.downcast_ref::<gtk::Label>() {
         return label.text().to_string();
+    }
+    if let Some(text) = widget.downcast_ref::<gtk::Text>() {
+        return text.text().to_string();
     }
     if let Some(button) = widget.downcast_ref::<gtk::Button>() {
         if let Some(text) = button.label() {

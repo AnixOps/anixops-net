@@ -22,7 +22,8 @@ With a directory given too, the connected window, the proxies page and the list 
 into it.
 
 The mesh page is then checked in demo mode against a daemon of its own: its segments of the subnets and the
-paths, the names of the columns that sort, and the details of a member, opened and closed.
+paths, the names of the columns that sort, the details of a member, opened and closed, the segment of this
+device with its two switches, and the forms the page opens (network settings, 添加网络, 移除网络).
 
 Needs at-spi2-core, gir1.2-atspi-2.0 and python3-gi.
 """
@@ -1380,7 +1381,43 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             until("the button that closes them", lambda: showing(app, text("mesh.detail.close"), buttons))
             press(app, text("mesh.detail.close"), buttons)
             until("the details to be closed", lambda: showing(app, text("mesh.detail.member")) is None)
-            print("[mesh] subnets, paths, details open and closed")
+            stop(windows.pop())
+
+            # This device's segment: its parts under their headings, and the two roles as switches with a name.
+            app = start("--mesh-view", "own")
+            for heading in ("mesh.own.identity", "mesh.region", "mesh.own.roles", "mesh.own.advertised"):
+                until(f"the heading {text(heading)!r}", lambda: showing(app, text(heading)))
+            for role_name in ("mesh.role.relay", "mesh.role.host_mode"):
+                until(f"the switch {text(role_name)!r}", lambda: showing(app, text(role_name)))
+            stop(windows.pop())
+
+            # The forms: network settings (it only closes), 添加网络 (cancel and the button that joins) and 移除网络
+            # (its button stays off until the name is typed).
+            app = start("--mesh-dialog", "settings")
+            until("the network settings", lambda: showing(app, text("mesh.action.network_settings")))
+            until("the switch of the internal domains", lambda: showing(app, text("mesh.settings.dns_enabled")))
+            until("the button that closes the settings", lambda: showing(app, text("action.close"), buttons))
+            press(app, text("action.close"), buttons)
+            until("the settings to be closed", lambda: showing(app, text("mesh.settings.dns_enabled")) is None)
+            stop(windows.pop())
+
+            app = start("--mesh-dialog", "add")
+            until("the form that adds a network", lambda: showing(app, text("mesh.add.peers")))
+            until("its cancel button", lambda: showing(app, text("action.cancel"), buttons))
+            until("its button that joins", lambda: showing(app, text("mesh.join"), buttons))
+            # Nothing was typed: cancelling closes it at once, without the question about discarding.
+            press(app, text("action.cancel"), buttons)
+            until("the form to be closed", lambda: showing(app, text("mesh.add.peers")) is None)
+            stop(windows.pop())
+
+            app = start("--mesh-dialog", "remove")
+            removing = until("the button that removes", lambda: showing(app, text("mesh.network.remove"), buttons))
+            if removing.get_state_set().contains(Atspi.StateType.SENSITIVE):
+                fail("the button that removes the network is on before its name was typed")
+            until("the cancel button", lambda: showing(app, text("action.cancel"), buttons))
+            press(app, text("action.cancel"), buttons)
+            until("the question to be closed", lambda: showing(app, text("mesh.network.remove"), buttons) is None)
+            print("[mesh] subnets, paths, details, this device and its forms")
         finally:
             for window in windows:
                 stop(window)
