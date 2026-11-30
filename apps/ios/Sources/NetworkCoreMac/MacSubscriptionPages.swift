@@ -115,7 +115,6 @@ struct MacProxiesPage: View {
             .formSheetFrame()
             .brandSheet()
             .environment(\.brand, brand)
-            .tint(brand.primary)
         }
         .sheet(item: $checking) { item in
             NodeCheckupSheet(node: item.node) { throughput in
@@ -124,7 +123,6 @@ struct MacProxiesPage: View {
             .formSheetFrame()
             .brandSheet()
             .environment(\.brand, brand)
-            .tint(brand.primary)
         }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
             Button("好", role: .cancel) {}
