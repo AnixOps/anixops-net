@@ -94,3 +94,9 @@ button.mesh-row-button {
 .mesh-combo popover listview > row label {
   margin-top: 0;
 }
+
+/* A box of text inside a card: the card draws the background, the text view none of its own. */
+.mesh-text-box textview,
+.mesh-text-box textview text {
+  background: none;
+}

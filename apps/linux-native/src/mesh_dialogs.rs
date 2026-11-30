@@ -292,6 +292,9 @@ fn text_box(name: &str, label: &str, limit: Option<usize>) -> (gtk::ScrolledWind
     scroller.set_hscrollbar_policy(gtk::PolicyType::Never);
     scroller.set_min_content_height(88);
     scroller.add_css_class("card");
+    scroller.add_css_class("mesh-text-box");
+    // The card's rounded corners clip the text view, which otherwise paints its own square background over them.
+    scroller.set_overflow(gtk::Overflow::Hidden);
     scroller.set_child(Some(&view));
     (scroller, view)
 }
@@ -623,9 +626,11 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     let address = adw::EntryRow::new();
     address.set_widget_name("mesh-add-address");
     address.set_title(&markup(&words.get("mesh.address")));
+    // The note goes under the field, as the advertiser does under a path's target: above it, with no heading, it
+    // read as a dimmed heading of its own.
     let address_group = group(None);
-    address_group.set_description(Some(&markup(&words.get("mesh.add.address_auto"))));
     address_group.add(&address);
+    address_group.add(&note(&words.get("mesh.add.address_auto")));
 
     // Forward secrecy or the standard mode: two ways, one chosen.
     let security = group(Some(&words.get("mesh.security")));
