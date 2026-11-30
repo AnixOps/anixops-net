@@ -130,8 +130,10 @@ impl DetailPane {
             self.title.remove_css_class("monospace");
         }
         clear(&self.body);
+        // One column of names for the whole pane, so that the values of every card start at the same place.
+        let keys = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         for section in &detail.sections {
-            self.body.append(&self.section(section));
+            self.body.append(&self.section(section, &keys));
         }
         // Something else than what was shown: from its top. The same thing with other values keeps its place.
         if before.as_ref().map(|old| &old.key) != Some(&detail.key) {
@@ -150,7 +152,7 @@ impl DetailPane {
     }
 
     /// A heading over a card of rows.
-    fn section(&self, section: &DetailSection) -> gtk::Box {
+    fn section(&self, section: &DetailSection, keys: &gtk::SizeGroup) -> gtk::Box {
         let column = gtk::Box::new(gtk::Orientation::Vertical, HEADING_GAP);
         column.set_widget_name(&format!("mesh-detail-{}", section.key));
         if let Some(title) = &section.title {
@@ -169,9 +171,15 @@ impl DetailPane {
                 .as_deref()
                 .unwrap_or(self.title.label().as_str()),
         )]);
-        let keys = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+        // The names of places (hops, machines) are as long as the places are: a column of their own in the card.
+        let places = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         for (place, fact) in section.facts.iter().enumerate() {
-            card.append(&self.row(fact, place > 0, &keys));
+            let group = if matches!(fact.key, "hop" | "vm" | "advertiser" | "device") {
+                &places
+            } else {
+                keys
+            };
+            card.append(&self.row(fact, place > 0, group));
         }
         column.append(&card);
         column
@@ -246,13 +254,11 @@ impl DetailPane {
         } else {
             key.set_valign(gtk::Align::BaselineFill);
             text.set_valign(gtk::Align::BaselineFill);
+            // Every value stands in the column that follows the names, the quiet ones as the others.
             if names_a_place {
-                key.set_hexpand(true);
-                text.set_halign(gtk::Align::End);
                 text.add_css_class("mesh-quiet");
-            } else {
-                keys.add_widget(&key);
             }
+            keys.add_widget(&key);
             let line = line();
             line.append(&key);
             match fact.dot {
