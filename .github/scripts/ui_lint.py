@@ -66,14 +66,11 @@ G1, G2, G9, G10), read from the source on every platform:
 
   U14 mac-width       a numeric `.frame(maxWidth:)` in the macOS main window (macos-structure.md X2): content is never capped and
                       centred. Only an empty-state text block may be capped, at 520 or less, and says so with a trailing
-                      `// empty-state` comment. Checked by `check_mac_width`, which `run` does not call yet: the pages of
-                      other work in progress still cap their width (see docs/ui-ux.md); it is switched on in
-                      `check_structure` once they do not.
+                      `// empty-state` comment. Checked by `check_mac_width`.
   U15 mac-push        `NavigationLink` or `navigationDestination` in the macOS sources (X4): the main window never pushes
                       a page; the sidebar selects by tag, detail lives in the inspector.
   U16 mac-swipe       `.swipeActions` that the macOS compiler sees in apps/ios/Sources/NetworkCoreAppHost (X9): it belongs
-                      inside `#if os(iOS)` with a `.contextMenu` for the Mac. Checked by `check_mac_swipe`, which `run`
-                      does not call yet: MeshViews.swift still has one.
+                      inside `#if os(iOS)` with a `.contextMenu` for the Mac. Checked by `check_mac_swipe`.
 
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
@@ -1183,6 +1180,8 @@ def check_structure(root: Path, files: list[str]) -> list[str]:
         findings.extend(check_toggles(path, text, path in mac))
     findings.extend(check_mac_settings(texts))
     findings.extend(check_mac_push(texts))
+    findings.extend(check_mac_width(texts))
+    findings.extend(check_mac_swipe(texts))
     return findings
 
 

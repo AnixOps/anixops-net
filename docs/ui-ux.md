@@ -297,9 +297,9 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U11 文字样式 | Swift `.system(size:`、`Font.custom(`；Compose `N.sp`、`fontSize =`、`FontFamily(`；XAML 和 C# 字面量 `FontSize`、`FontFamily`；GTK CSS `font-size`、`font-family`（G10） | 平台文字样式和字阶令牌：`BrandFont.*`、`BrandType`、XAML `BrandType*Size`、等宽字体 `BrandMonoFontFamily`；令牌文件本身按路径排除 |
 | U12 图标尺寸 | XAML `FontIcon` / `SymbolIcon` 字面量的 `FontSize`、`Width`、`Height`（G9） | 取旁边文字所用字阶的 `BrandType*Size` 资源 |
 | U13 macOS 设置窗口 | macOS 应用里没有 `Settings {` 场景；`MacSettingsView.swift` 里有 `.pickerStyle(.segmented)` 、数字的 `.frame(maxWidth:)` 或 `.buttonStyle(.brandPrimary / .brandSecondary)`（macos-structure X2、X6；`.tint(` 归 U10） | 设置做成独立的 `Settings {}` 窗口；多选一用 `.pickerStyle(.menu)`；窗口定宽，内容撑满，不加宽度封顶 |
-| U14 macOS 内容宽度封顶 | macOS 主窗口 Swift 里数字的 `.frame(maxWidth:)`；只有行尾带 `// empty-state` 注释、宽度不超过 520 的空状态文字块可以（macos-structure X2）。检查函数 `check_mac_width` 已有自测，`MacActivityDashboardPage.swift`、`MacMeshOverview.swift`、`MacPages.swift` 还有封顶，所以尚未接入 `run` | 表格和表单撑满窗口；空状态文字块加 `// empty-state` |
+| U14 macOS 内容宽度封顶 | macOS 主窗口 Swift 里数字的 `.frame(maxWidth:)`；只有行尾带 `// empty-state` 注释、宽度不超过 520 的空状态文字块可以（macos-structure X2） | 表格和表单撑满窗口；空状态文字块加 `// empty-state` |
 | U15 macOS 推页 | `NetworkCoreMac` 里的 `NavigationLink`、`navigationDestination`（macos-structure X4） | 侧栏用 tag 选择，详情放右侧检查器，新建用表单 sheet |
-| U16 macOS 滑动操作 | `NetworkCoreAppHost` 里 macOS 编译器看得到的 `.swipeActions`（macos-structure X9）。检查函数 `check_mac_swipe` 已有自测，`MeshViews.swift` 还有一处，所以尚未接入 `run` | 放进 `#if os(iOS)`，Mac 用 `.contextMenu` |
+| U16 macOS 滑动操作 | `NetworkCoreAppHost` 里 macOS 编译器看得到的 `.swipeActions`（macos-structure X9） | 放进 `#if os(iOS)`，Mac 用 `.contextMenu` |
 
 U9 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
