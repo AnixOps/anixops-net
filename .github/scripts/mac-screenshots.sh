@@ -115,6 +115,12 @@ shoot() {
     # The app writes this file once its window is the key window of the active app (MacScreenshotReady).
     local ready="${out}/.ready.json"
     rm -f "${ready}"
+    # Start every launch from the same state. The runner keeps the app's saved window state between shots and runs
+    # (the app stays installed under the same bundle id), and a restored window or table layout from an earlier
+    # shot changes the next picture: a table that stored its first-draw column widths ends before its right edge in
+    # one run and fills it in the next (a trailing header divider). The demo does not read or write column layouts
+    # itself (macColumnsAreVolatile); this removes the saved window state.
+    rm -rf "${HOME}/Library/Saved Application State/com.example.networkcore.macos.savedState"
     # The text caret is always drawn: a blinking one is on or off at random in the picture.
     open -n "${app}" --args -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
         -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"

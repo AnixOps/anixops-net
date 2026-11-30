@@ -191,11 +191,12 @@ struct MacRequestsPage: View {
         }
         .focusedSceneValue(\.requestListCommands, commands)
         .onAppear {
-            if let saved = try? JSONDecoder().decode(TableColumnCustomization<RuntimeControl.Connection>.self, from: storedColumns) {
+            if !macColumnsAreVolatile, let saved = try? JSONDecoder().decode(TableColumnCustomization<RuntimeControl.Connection>.self, from: storedColumns) {
                 columns = saved
             }
         }
         .onChange(of: columns) { _, value in
+            if macColumnsAreVolatile { return }
             storedColumns = (try? JSONEncoder().encode(value)) ?? Data()
         }
         .onAppear(perform: takeSeed)

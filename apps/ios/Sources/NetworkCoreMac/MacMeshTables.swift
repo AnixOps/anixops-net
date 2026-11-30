@@ -46,10 +46,12 @@ enum MacMeshColumns {
     static func customization<Row: Identifiable>(_ stored: Binding<String>) -> Binding<TableColumnCustomization<Row>> {
         Binding(
             get: {
-                (try? JSONDecoder().decode(TableColumnCustomization<Row>.self, from: Data(stored.wrappedValue.utf8)))
+                if macColumnsAreVolatile { return TableColumnCustomization<Row>() }
+                return (try? JSONDecoder().decode(TableColumnCustomization<Row>.self, from: Data(stored.wrappedValue.utf8)))
                     ?? TableColumnCustomization<Row>()
             },
             set: { value in
+                if macColumnsAreVolatile { return }
                 stored.wrappedValue = (try? JSONEncoder().encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
             }
         )
