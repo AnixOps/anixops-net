@@ -13,7 +13,7 @@ The layout file lists the widgets that are on the picture, all in picture pixels
      "nodes": [{"id": "n3", "parent": "n1", "role": "row", "name": "...", "label": "...",
                 "frame": [x, y, w, h], "fontPx": 26.0, "baselinePx": 431.0, "monospace": false}]}
 
-`role` is one of page-content, section, row, text, icon, switch, checkbox, radio, button, badge, separator, other.
+`role` is one of page-content, section, row, text, icon, switch, checkbox, radio, button, badge, separator, chart, other.
 `lines` (default 1) is the number of lines a text takes; rows of one kind (G6) have the same children, with
 the same line counts. `fontPx` and `baselinePx` (the last line's baseline) are written for text where the platform knows them; a
 platform that also writes `firstBaselinePx` (Android) has G8 compare that, as a wrapped value lines up with its key
@@ -119,7 +119,7 @@ GUTTER_PT = {"linux": 12.0, "android": 16.0, "ios": 16.0, "windows": 24.0, "maco
 SYSTEM_INSET_PT = {("macos", "grouped-form"): 20.0}
 ROLES = {
     "page-content", "section", "row", "text", "icon", "switch", "checkbox", "radio", "button", "badge",
-    "separator", "other",
+    "separator", "chart", "other",
 }
 TOLERANCE_PT = 1.0
 EPS = 1e-6
@@ -640,6 +640,13 @@ class Checker:
             return []
         fill = background(self.page, box)
         mask = ink_mask(self.page, box, fill, LINE_DELTA)
+        # What is inside a `chart` is the chart's own gridlines and baselines, not a row separator: its pixels are not scanned.
+        blank = ImageDraw.Draw(mask)
+        for chart in (n for n in self.page.nodes if n.role == "chart" and self.tree.section.get(n.id) is section):
+            blank.rectangle((
+                math.floor(chart.x0) - box[0], math.floor(chart.y0) - box[1],
+                math.ceil(chart.x1) - box[0], math.ceil(chart.y1) - box[1],
+            ), fill=0)
         width, height = mask.size
         data = mask.tobytes()
         longest = []
@@ -862,7 +869,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
 
     Every option breaks one thing: margin (px between the picture's edge and the section), radius (corner, px),
     heights (row heights), row_names (each row's name), platform, system (the section's `system` field, and no page-content around it), ink_dy (offset of the text from a centred position, per row), top_pad, bottom_pad (section padding below the last row), gap_x
-    (start of each separator), separator_nodes (False: the separators are only in the pixels), font_right,
+    (start of each separator), chart ("over" or "away": a chart node over the separators or away from them), separator_nodes (False: the separators are only in the pixels), font_right,
     lines (the key's line count, per row), base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
     (in the first row), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
     highlighted) and dump_dy (the layout is this many px lower than the picture)."""
@@ -937,6 +944,11 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             if options.get("separator_nodes", True):
                 nodes.append({"id": f"sep{index}", "parent": "s", "role": "separator", "name": "line",
                               "label": "", "frame": [x0, boundary - 1, width - margin - 32 - x0, 2]})
+    if options.get("chart"):
+        # "over": a chart that holds every separator-like line (its gridlines); "away": a small chart that holds none.
+        frame = ([section[0] + 8, section_y + 8, section[2] - section[0] - 16, section_h - 16] if options["chart"] == "over"
+                 else [section[0] + 8, section_y + 8, 40, 20])
+        nodes.append({"id": "chart", "parent": "s", "role": "chart", "name": "chart", "label": "", "frame": frame})
     for node in nodes:
         node["frame"][1] += options.get("dump_dy", 0)
         for field_name in ("baselinePx", "firstBaselinePx"):
@@ -1013,6 +1025,9 @@ def self_test() -> int:
     expect("G5 separators start apart (nodes)", rules(sep_x=[80, 120]), {"G5"})
     expect("G5 separators start apart (pixels)", rules(sep_x=[80, 120], separator_nodes=False), {"G5"})
     expect("G5 separators 1 pt apart", rules(sep_x=[80, 82]), set())
+    # G5: lines inside a chart are the chart's, not separators; a real uneven separator outside it still fails
+    expect("G5 lines only inside a chart", rules(separator_nodes=False, sep_x=[80, 120], chart="over"), set())
+    expect("G5 uneven separator outside the chart", rules(separator_nodes=False, sep_x=[80, 120], chart="away"), {"G5"})
     # G6
     expect("G6 text low in the row", rules(ink_dy=[0, 0, 12]), {"G6"})
     expect("G6 text 1 pt off centre", rules(ink_dy=[0, 0, 1]), set())

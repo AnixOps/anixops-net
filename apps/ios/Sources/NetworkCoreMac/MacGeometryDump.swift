@@ -186,9 +186,9 @@ enum UIGeometryDump {
             for root in layers.isEmpty ? [content] : layers.compactMap({ $0.contentView }) {
                 collectSwitches(in: root, rect: pictureRect, whole: whole, into: &items)
                 collectTables(in: root, rect: pictureRectOf, whole: whole, probe: &probe, diag: &tableDiag, into: &items)
-                if settings || !layers.isEmpty {
-                    collectGroups(in: root, rect: pictureRect, whole: whole, probe: &probe, into: &items, tree: &groupTree)
-                }
+                // A `Form` without a table is a group container wherever it is: the settings window, a sheet, or a page
+                // of the main window (组网 概览, a `GroupedForm` that holds more than plain rows).
+                collectGroups(in: root, rect: pictureRect, whole: whole, probe: &probe, into: &items, tree: &groupTree)
             }
             for box in GeometryRegistry.shared.all {
                 probe["registered", default: 0] += 1
@@ -594,7 +594,7 @@ enum UIGeometryDump {
         }
     }
 
-    /// A `Form` without a table (the settings window's, the sheets'): its `HostingScrollView` holds a
+    /// A `Form` without a table (the settings window's, the sheets', a main-window page's): its `HostingScrollView` holds a
     /// `PlatformGroupContainer` that spans the whole content, which is not a section. The cards are its `_NSGraphicsView`
     /// children (one per grouped section, repeated with the same frame once per layer, so deduplicated by frame); each is
     /// a `section` (`form-section`). Its rows are the `_FocusRingView` frames inside it that are as wide as the card, plus

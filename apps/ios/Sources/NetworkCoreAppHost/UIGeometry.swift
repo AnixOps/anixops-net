@@ -12,6 +12,8 @@ enum UIGeometryRole: String {
     case `switch`
     case badge
     case separator
+    /// A drawn chart: its gridlines and baselines are the chart's own, not row separators, so the pixel scan skips it.
+    case chart
     case other
 
     /// Who may be inside whom: a node's parent is the smallest node of a higher rank that holds it.

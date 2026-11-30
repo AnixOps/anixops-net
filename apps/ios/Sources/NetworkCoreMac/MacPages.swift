@@ -785,11 +785,7 @@ struct MacCommandLineSection: View {
     }
 
     var body: some View {
-        Section("命令行") {
-            Text("在终端用 anixops 查看状态、连接、切换节点、测速和导入。运行下方命令后可用：")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .uiGeometry(role: .text, name: "hint", style: .caption)
+        Section {
             HStack(alignment: .top) {
                 Text(command)
                     .font(.system(.caption, design: .monospaced))
@@ -802,6 +798,12 @@ struct MacCommandLineSection: View {
                     copied = true
                 }
             }
+        } header: {
+            Text("命令行")
+        } footer: {
+            // The explanation is the section's footer, where a grouped form puts it, not a row of its own.
+            Text("在终端用 anixops 查看状态、连接、切换节点、测速和导入。运行下方命令后可用：")
+                .uiGeometry(role: .text, name: "hint", style: .caption)
         }
     }
 }
