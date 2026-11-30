@@ -956,10 +956,6 @@ public sealed partial class MeshPage : Page
                 Severity = InfoBarSeverity.Warning,
                 IsClosable = false,
                 IsOpen = true,
-                // A page notice is one sentence that should stay on one line at the list's width: the icon's 30 px are
-                // what the English sentence needs for it (a second line pushes the last card of the paths page to the
-                // window's edge). The warning colour and the text still say what it is.
-                IsIconVisible = false,
                 Message = notice.Text,
             };
             AutomationProperties.SetAutomationId(bar, "Mesh.Notice." + index);
