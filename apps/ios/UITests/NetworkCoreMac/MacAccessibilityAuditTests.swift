@@ -111,10 +111,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
 
     private func audit(_ app: XCUIApplication, state: String, failures: inout [String]) {
         var found = 0
-        var unfiltered = 0
-        // Toolbar menus the filter dropped; each is then proven to open (below).
-        var toolbarMenus = Set<String>()
-        let toolbarKeys = toolbarMenuKeys(app)
+        // Toolbar menus whose Action issue the filter dropped; each is then proven to open (below).
+        var menus: [(String, XCUIElement)] = []
         do {
             // Contrast is out (class comment); every other type is audited.
             try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast)) { [self] issue in
@@ -135,21 +133,21 @@ final class MacAccessibilityAuditTests: XCTestCase {
                 attachment.name = "audit-\(state)-\(issue.compactDescription)"
                 attachment.lifetime = .keepAlways
                 add(attachment)
+                // The job log carries every issue's identity too, so a failure can be read without the attachments.
+                let path = Self.lineage(of: element).map { "\($0.type)#\($0.identifier)" }.joined(separator: " > ")
+                print("AUDIT-ISSUE page=\(state) type=\(issue.auditType) \"\(issue.compactDescription)\" path=\(path)")
                 // No element: nothing identifies what the issue is about, so it is never filtered.
                 guard let element else {
-                    unfiltered += 1
                     return false
                 }
-                if isSystemElement(element, in: app) {
+                let lineage = Self.lineage(of: element)
+                if Self.isSystemElement(lineage) {
                     return true
                 }
-                // Only the Action type, and only on a toolbar menu button (`toolbarMenuKey`): a missing label, hit
-                // region or description on the same button is the app's own and fails.
-                if issue.auditType == .action, let key = toolbarMenuKey(of: element, among: toolbarKeys) {
-                    toolbarMenus.insert(key)
+                if Self.isToolbarMenuAction(issue, element, lineage) {
+                    menus.append((state, element))
                     return true
                 }
-                unfiltered += 1
                 return false
             }
         } catch {
@@ -162,83 +160,78 @@ final class MacAccessibilityAuditTests: XCTestCase {
             add(dump)
         }
         // A toolbar menu is dropped from the audit only when it works: clicking it opens a menu with items.
-        for key in toolbarMenus.sorted() {
-            if let problem = verifyToolbarMenuOpens(key, in: app) {
-                failures.append("\(state): toolbar menu \(key) \(problem)")
+        for (state, element) in menus {
+            if let problem = verifyMenuOpens(element, in: app) {
+                failures.append("\(state): toolbar menu \(element.identifier) \(element.title) \(problem)")
             }
         }
     }
 
     // MARK: - Identity filter (elements the app does not own)
 
-    /// 1. The window's traffic lights (`_XCUI:CloseWindow`, `_XCUI:MinimizeWindow`, `_XCUI:FullScreenWindow`,
-    ///    `_XCUI:ZoomWindow`) and everything inside them. They are drawn by AppKit's title bar (NSThemeFrame); SwiftUI
-    ///    cannot attach a label to them, and the full-screen button holds a nested Group (issue #377 item 8) that
-    ///    the audit reports as Parent/Child mismatch.
-    /// 2. The Touch Bar and everything inside it: a system surface of the Mac (issue #377 item 5, "Element has no
-    ///    description" on frame (80, 0, 685, 30)), whose items the app does not provide.
-    ///
-    /// The test is by the element's identifier, its type and its ancestry (a descendant of one of these elements);
-    /// never by the issue's description or the element's frame (the toolbar menus are further limited to the Action issue type).
-    private func isSystemElement(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
-        if Self.trafficLightIdentifiers.contains(element.identifier) {
-            return true
-        }
-        if element.elementType == .touchBar {
-            return true
-        }
-        for identifier in Self.trafficLightIdentifiers {
-            let light = app.windows.descendants(matching: .any).matching(identifier: identifier)
-            if light.descendants(matching: element.elementType).allElementsBoundByIndex.contains(element) {
-                return true
-            }
-        }
-        return app.touchBars.descendants(matching: element.elementType).allElementsBoundByIndex.contains(element)
+    /// One step of an element's ancestry: its type and identifier, read from the "Path to element" section of
+    /// `XCUIElement.debugDescription` (Application first, the element itself last). XCUIElement equality is not
+    /// reliable across queries, and the path is the one place the ancestors are reported.
+    private struct Step {
+        let type: String
+        let identifier: String
     }
 
-    // MARK: - Toolbar menus (verified, not blind)
-
-    /// 3. The Action issue (`.action`) of a MenuButton in the window's toolbar with an identifier or a title, and
-    ///    only that issue type: every other issue on the same button (label, hit region, description) is the
-    ///    app's own and still fails. SwiftUI's toolbar `Menu` becomes an
-    ///    AppKit menu toolbar item, whose accessibility element is a MenuButton that carries no press action, so the
-    ///    audit reports "Action is missing" (issue #377 items 2 and 3: `mesh-more` and
-    ///    `line.3.horizontal.decrease.circle`; the report persists with `.menuStyle(.borderlessButton)`; path
-    ///    Window(main) → Toolbar → Group → MenuButton). Dropping the record is allowed only for a control that
-    ///    works, so for every element this class drops on a page the test clicks it and requires a menu with at
-    ///    least one item (`verifyToolbarMenuOpens`), then dismisses it with Escape; a menu that does not open fails.
-    private func toolbarMenuKeys(_ app: XCUIApplication) -> [String] {
-        let toolbar = app.windows.firstMatch.toolbars.firstMatch
-        guard toolbar.exists else {
+    private static func lineage(of element: XCUIElement?) -> [Step] {
+        guard let description = element?.debugDescription,
+              let start = description.range(of: "Path to element:\n") else {
             return []
         }
-        return toolbar.descendants(matching: .menuButton).allElementsBoundByIndex.compactMap { button in
-            let key = button.identifier.isEmpty ? button.title : button.identifier
-            return key.isEmpty ? nil : key
+        var path = String(description[start.upperBound...])
+        if let end = path.range(of: "Query chain") {
+            path = String(path[..<end.lowerBound])
+        }
+        return path.split(separator: "\n").map { line in
+            let text = line.trimmingCharacters(in: CharacterSet(charactersIn: " →↳"))
+            // "Window (Main), 0x…, {{…}}, identifier: 'main', …": the type is the part before the first comma, without
+            // a parenthesised qualifier.
+            let type = (text.split(separator: ",").first.map(String.init) ?? text)
+                .components(separatedBy: " (").first ?? text
+            var identifier = ""
+            if let range = text.range(of: "identifier: '") {
+                identifier = String(text[range.upperBound...].prefix { $0 != "'" })
+            }
+            return Step(type: type, identifier: identifier)
         }
     }
 
-    private func toolbarMenuKey(of element: XCUIElement, among keys: [String]) -> String? {
-        guard element.elementType == .menuButton else {
-            return nil
-        }
-        let key = element.identifier.isEmpty ? element.title : element.identifier
-        return !key.isEmpty && keys.contains(key) ? key : nil
+    /// 1. The window's traffic lights (`_XCUI:CloseWindow`, `_XCUI:MinimizeWindow`, `_XCUI:FullScreenWindow`,
+    ///    `_XCUI:ZoomWindow`) and everything inside them. Evidence (run 46496815792): the path to the reported
+    ///    element is `Window > Button#_XCUI:FullScreenWindow > Group` (a nested 14 × 14 Group, issue #377 item 8),
+    ///    on the main window and on the Settings window (`Button#_XCUI:ZoomWindow > Group`); AppKit draws the title
+    ///    bar and the app has no hook to label or restructure it. That Group lies off the screen when the window is
+    ///    wider than the display, and XCTest's own failure screenshot of it ("Image creation failed") aborted the
+    ///    test: the cause was an issue that was not recognised as the traffic light's (the ancestry was compared
+    ///    with `XCUIElement` equality, which does not hold across queries), not the screenshot.
+    /// 2. The Touch Bar and everything inside it (issue #377 item 5): path `TouchBar`, a system surface whose items
+    ///    the app does not provide.
+    private static func isSystemElement(_ lineage: [Step]) -> Bool {
+        lineage.contains { trafficLightIdentifiers.contains($0.identifier) || $0.type == "TouchBar" }
     }
 
-    private func toolbarMenuButton(_ key: String, in app: XCUIApplication) -> XCUIElement {
-        let buttons = app.windows.firstMatch.toolbars.firstMatch.descendants(matching: .menuButton)
-        let byIdentifier = buttons.matching(identifier: key).firstMatch
-        return byIdentifier.exists ? byIdentifier : buttons.matching(NSPredicate(format: "title == %@", key)).firstMatch
+    /// 3. The Action issue (`.action`) of a MenuButton in the window's toolbar, and only that issue type: every
+    ///    other issue on the same button (label, hit region, description) is the app's own and fails. SwiftUI's
+    ///    toolbar `Menu` becomes an AppKit menu toolbar item whose accessibility element carries no press action
+    ///    (issue #377 items 2 and 3: `mesh-more` and `line.3.horizontal.decrease.circle`; the record persists with
+    ///    `.menuStyle(.borderlessButton)`; path `Window > Toolbar > Group > MenuButton`). The button is dropped from
+    ///    the audit only when it works: for every element this class drops, the test clicks it afterwards, requires
+    ///    a menu with at least one item, and dismisses it with Escape (`verifyMenuOpens`); a button that does not
+    ///    open fails.
+    private static func isToolbarMenuAction(_ issue: XCUIAccessibilityAuditIssue, _ element: XCUIElement, _ lineage: [Step]) -> Bool {
+        issue.auditType == .action && element.elementType == .menuButton && lineage.dropLast().contains { $0.type == "Toolbar" }
     }
 
     /// Returns nil when the menu opens with items, else what went wrong.
-    private func verifyToolbarMenuOpens(_ key: String, in app: XCUIApplication) -> String? {
-        let button = toolbarMenuButton(key, in: app)
-        guard button.exists else {
+    private func verifyMenuOpens(_ element: XCUIElement, in app: XCUIApplication) -> String? {
+        guard element.exists else {
             return "is gone before it could be opened"
         }
-        button.click()
+        element.click()
         let menu = app.menus.firstMatch
         var problem: String?
         if !menu.waitForExistence(timeout: 5) {

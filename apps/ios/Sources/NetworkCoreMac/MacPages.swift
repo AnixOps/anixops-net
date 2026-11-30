@@ -139,7 +139,7 @@ struct MacHomePage: View {
             GridRow {
                 column("状态", index: 0) { statusValue }
                 column("节点", index: 1) { nodeValue }
-                column("模式", index: 2) { modeValue }
+                column("模式", index: 2, combined: !modeIsPicker) { modeValue }
                 column("吞吐", index: 3) { throughputValue }
             }
             GridRow {
@@ -156,6 +156,7 @@ struct MacHomePage: View {
     private func column<Value: View>(
         _ title: LocalizedStringKey,
         index: Int,
+        combined: Bool = true,
         @ViewBuilder value: () -> Value
     ) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -175,8 +176,12 @@ struct MacHomePage: View {
                     .frame(width: 1)
             }
         }
-        .accessibilityElement(children: .combine)
+        // A control is not merged into its title: a merged element has no role ("Unknown role" in the audit).
+        .accessibilityElement(children: combined ? .combine : .contain)
     }
+
+    /// The mode column holds a segmented control, unless the profile runs direct.
+    private var modeIsPicker: Bool { !tunnel.runsDirectProfile }
 
     private var statusValue: some View {
         HStack(spacing: 8) {

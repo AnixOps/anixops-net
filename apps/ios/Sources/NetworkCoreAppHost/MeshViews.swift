@@ -103,7 +103,8 @@ struct MeshJoinToggle: View {
         .labelsHidden()
         .toggleStyle(.switch)
         .disabled(model.busy)
-        .accessibilityLabel("加入")
+        // No `accessibilityLabel`: the title above is the label, and overriding it left the switch without its press
+        // action in the accessibility audit (issue #377).
         .accessibilityIdentifier("mesh-join")
     }
 }
