@@ -8,7 +8,7 @@ struct TakeoverSection: View {
     @State private var editingExceptions = false
 
     var body: some View {
-        Section {
+        SettingsSection(header: "接管方式") {
             Picker(
                 "接管方式",
                 selection: Binding(
@@ -24,21 +24,36 @@ struct TakeoverSection: View {
                     Text(Self.title(choice)).tag(choice)
                 }
             }
+            // iOS: an instant choice of a few is a segmented control; macOS: a pop-up button (macos-structure.md X6).
+            #if os(macOS)
+            .pickerStyle(.menu)
+            #else
             .pickerStyle(.segmented)
+            #endif
             if tunnel.takeover.usesSystemProxy {
+                #if os(macOS)
+                // The Settings window has no navigation to push to: the list is edited in a sheet, as the Wi-Fi rules are.
+                LabeledContent("跳过代理的地址") {
+                    HStack {
+                        Text(exceptionsSummary)
+                            .foregroundStyle(.secondary)
+                        Button("编辑…") {
+                            editingExceptions = true
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+                #else
                 Button {
                     editingExceptions = true
                 } label: {
                     LabeledContent("跳过代理的地址") {
-                        Text(tunnel.proxyExceptions.isDefault
-                            ? String(localized: "默认")
-                            : String(localized: "\(tunnel.proxyExceptions.entries.count) 项"))
+                        Text(exceptionsSummary)
                     }
                 }
                 .buttonStyle(.borderless)
+                #endif
             }
-        } header: {
-            Text("接管方式")
         } footer: {
             Text(Self.explanation(tunnel.takeover))
         }
@@ -49,7 +64,16 @@ struct TakeoverSection: View {
                 }
             }
             .brandSheet()
+            #if os(macOS)
+            .formSheetFrame()
+            #endif
         }
+    }
+
+    private var exceptionsSummary: String {
+        tunnel.proxyExceptions.isDefault
+            ? String(localized: "默认")
+            : String(localized: "\(tunnel.proxyExceptions.entries.count) 项")
     }
 
     static func title(_ takeover: TrafficTakeover) -> String {

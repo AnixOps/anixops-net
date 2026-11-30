@@ -20,7 +20,7 @@ object Brand {
     val amber = Color(0xFFF59E0B)
     val line = Color(0xFFF5F5F7)
     val lineMuted = Color(0xFFA1A1A6)
-    val onSlateAccent = Color(0xFF8994F8)
+    val onSlateAccent = Color(0xFF98A2FA)
     val lineFaint = Color(0xFF8E8E93)
     val lineFill = Color(0x29787880)
     val lineFill2 = Color(0x3D787880)
@@ -110,8 +110,8 @@ data class BrandPalette(
             raised = Color(0x29787880),
             border = Color(0x7A545458),
             borderStrong = Color(0xCC545458),
-            soft = Color(0x2E818CF8),
-            primary = Color(0xFF8994F8),
+            soft = Color(0x38818CF8),
+            primary = Color(0xFF98A2FA),
             primaryFill = Color(0xFF5B63E6),
             onPrimary = Color(0xFFFFFFFF),
             text = Color(0xFFF5F5F7),
@@ -119,10 +119,10 @@ data class BrandPalette(
             text3 = Color(0xFF8E8E93),
             success = Color(0xFF30D158),
             successSoft = Color(0x2930D158),
-            info = Color(0xFF8994F8),
+            info = Color(0xFF98A2FA),
             warning = Color(0xFFFF9F0A),
             warningSoft = Color(0x29FF9F0A),
-            danger = Color(0xFFFF6D62),
+            danger = Color(0xFFFF776C),
             dangerFill = Color(0xFFE0242F),
             dangerSoft = Color(0x29FF453A),
             amberText = Color(0xFFFF9F0A),

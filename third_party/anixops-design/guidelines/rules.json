@@ -962,6 +962,78 @@
       "text": "Today's traffic is a 24-hour ribbon: one row of hour cells for proxied bytes, one for direct, opacity by volume."
     },
     {
+      "id": "macos-structure:X1",
+      "file": "guidelines/macos-structure.md",
+      "section": "1. Window frame",
+      "text": "The main window is a NavigationSplitView: sidebar, content and an optional inspector (.inspector)."
+    },
+    {
+      "id": "macos-structure:X10",
+      "file": "guidelines/macos-structure.md",
+      "section": "4. Interaction, size and density",
+      "text": "Window size: the main window opens at 1240×800 and its minimum is 900×560."
+    },
+    {
+      "id": "macos-structure:X11",
+      "file": "guidelines/macos-structure.md",
+      "section": "4. Interaction, size and density",
+      "text": "Density: body text is 13 pt (.body), table rows use the system medium row height of 28 pt (density N7), and rows of grouped forms are at most 28 pt."
+    },
+    {
+      "id": "macos-structure:X12",
+      "file": "guidelines/macos-structure.md",
+      "section": "4. Interaction, size and density",
+      "text": "Menus and shortcuts: every toolbar action has a command and a shortcut in the menu bar (keyboard.md K17 and K3), and the top-level sidebar items switch with ⌘1 … ⌘9 (keyboard.md section 3)."
+    },
+    {
+      "id": "macos-structure:X2",
+      "file": "guidelines/macos-structure.md",
+      "section": "1. Window frame",
+      "text": "The content area has no maximum width: it is never capped and centred with .frame(maxWidth: <constant>); tables and forms fill the window."
+    },
+    {
+      "id": "macos-structure:X3",
+      "file": "guidelines/macos-structure.md",
+      "section": "2. Content",
+      "text": "Two or more columns of like objects (nodes, policy groups, rules, rule sets, members, subnets, requests, events) are a SwiftUI Table with sortable columns, resizable column widths, multiple selection and ⌘A."
+    },
+    {
+      "id": "macos-structure:X4",
+      "file": "guidelines/macos-structure.md",
+      "section": "2. Content",
+      "text": "Detail and editing live in the right-hand inspector: selecting a table row shows its details there and edits happen in place."
+    },
+    {
+      "id": "macos-structure:X5",
+      "file": "guidelines/macos-structure.md",
+      "section": "3. Toolbar, settings, overview and status bar",
+      "text": "Page-level actions (test latency, update subscription, new, filter, inspector toggle) and search are in the window toolbar, with search as .searchable; the content area has no row of page-level buttons."
+    },
+    {
+      "id": "macos-structure:X6",
+      "file": "guidelines/macos-structure.md",
+      "section": "3. Toolbar, settings, overview and status bar",
+      "text": "Settings are a window of their own: a Settings {} scene opened with ⌘,."
+    },
+    {
+      "id": "macos-structure:X7",
+      "file": "guidelines/macos-structure.md",
+      "section": "3. Toolbar, settings, overview and status bar",
+      "text": "The overview is compact: no dark hero card and no gradient."
+    },
+    {
+      "id": "macos-structure:X8",
+      "file": "guidelines/macos-structure.md",
+      "section": "3. Toolbar, settings, overview and status bar",
+      "text": "A table page may have a status bar at the bottom showing the selection count and totals, such as \"已选 1 项\" and subscription usage."
+    },
+    {
+      "id": "macos-structure:X9",
+      "file": "guidelines/macos-structure.md",
+      "section": "4. Interaction, size and density",
+      "text": "Mac interaction is complete: table rows have a context menu that matches the toolbar and inspector actions, the Delete key deletes (.onDeleteCommand; deletion is still confirmed as in actions.md D1 and D2), and rows highlight on hover."
+    },
+    {
       "id": "motion:M1",
       "file": "guidelines/motion.md",
       "section": "1. Basics",
