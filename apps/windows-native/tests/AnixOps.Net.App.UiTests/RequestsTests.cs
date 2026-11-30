@@ -99,9 +99,11 @@ public sealed class RequestsTests
         foreach (var sample in measured.Filters)
         {
             Assert.Equal(RequestFilter.Apply(all, sample.Text).Count, sample.Matches);
+            Assert.NotEmpty(sample.Samples);
             Assert.True(
                 sample.Milliseconds <= FilterBudget,
-                $"filter '{sample.Text}' took {sample.Milliseconds:0.0} ms to show, over {FilterBudget:0} ms");
+                $"filter '{sample.Text}' median {sample.Milliseconds:0.0} ms to show, over {FilterBudget:0} ms; "
+                + $"samples: {string.Join(", ", sample.Samples.Select(value => value.ToString("0.0")))} ms");
         }
         Assert.Contains(measured.Filters, sample => sample.Matches == Rows);
         Assert.Contains(measured.Filters, sample => sample.Matches == 0);
