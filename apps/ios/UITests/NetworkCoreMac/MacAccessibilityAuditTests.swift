@@ -243,6 +243,20 @@ final class MacAccessibilityAuditTests: XCTestCase {
         guard element.exists else {
             return "is gone before it could be opened"
         }
+        // The window of a page with an inspector is wider than a small display (run 46504278526: x -108, width 1240 on
+        // a 1024 pt screen), so a toolbar button at its right edge is not hittable and the click would fail the test
+        // at once. The window is dragged left by its title bar until the button is on screen.
+        var drags = 0
+        while !element.isHittable, drags < 6 {
+            let window = app.windows.firstMatch
+            let start = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 600 - window.frame.minX, dy: 8))
+            let end = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 450 - window.frame.minX, dy: 8))
+            start.press(forDuration: 0.1, thenDragTo: end)
+            drags += 1
+        }
+        guard element.isHittable else {
+            return "is not on screen and could not be brought on screen"
+        }
         element.click()
         let menu = app.menus.firstMatch
         var problem: String?

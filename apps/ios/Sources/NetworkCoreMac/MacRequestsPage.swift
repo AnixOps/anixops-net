@@ -350,13 +350,12 @@ struct MacRequestsPage: View {
         let timeline = RequestTimeline(rows: shown, now: now)
         return Table(shown, selection: $selection, sortOrder: $sortOrder, columnCustomization: $columns) {
             TableColumn("") { connection in
-                TableCellContent {
+                TableCellContent(identifier: "requests.row.stripe") {
                     Rectangle()
                         .fill(brand.liveColor(connection.status))
                         .frame(width: 3)
                         .frame(maxHeight: .infinity)
                         .accessibilityLabel(Text(verbatim: LiveText.status(connection.status)))
-                        .accessibilityIdentifier("requests.row.stripe")
                 }
             }
             .width(8)
@@ -374,13 +373,12 @@ struct MacRequestsPage: View {
             .customizationID("time")
             .disabledCustomizationBehavior([.visibility, .resize])
             TableColumn("主机", value: \.hostName) { connection in
-                TableCellContent {
+                TableCellContent(identifier: "row-request-\(connection.id)") {
                     Text(verbatim: connection.hostName)
                         .foregroundStyle(brand.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(connection.target)
-                        .accessibilityIdentifier("row-request-\(connection.id)")
                 }
             }
             .width(hostWidth)
@@ -399,22 +397,19 @@ struct MacRequestsPage: View {
             .customizationID("rule")
             .disabledCustomizationBehavior(.resize)
             TableColumn("策略") { connection in
-                TableCellContent {
+                TableCellContent(identifier: "requests.cell.policy") {
                     RouteChip(route: connection.route, node: LiveText.node(of: connection))
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("requests.cell.policy")
                 }
             }
             .width(96)
             .customizationID("policy")
             .disabledCustomizationBehavior([.visibility, .resize])
             TableColumn("流量", value: \.totalBytes) { connection in
-                TableCellContent {
+                TableCellContent(identifier: "requests.cell.bytes") {
                     Text(verbatim: TrafficFormat.traffic(connection.totalBytes, of: connection))
                         .monospacedDigit()
                         .foregroundStyle(brand.text)
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .accessibilityIdentifier("requests.cell.bytes")
                 }
             }
             .width(72)

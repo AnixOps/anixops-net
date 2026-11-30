@@ -1063,9 +1063,8 @@ struct MacMeshLinks: View {
         Table(of: MacMeshLinkLine.self, selection: $selection, sortOrder: $sortOrder,
               columnCustomization: MacMeshColumns.customization($storedColumns)) {
             TableColumn("链路", value: \MacMeshLinkLine.pair) { line in
-                TableCellContent {
+                TableCellContent(identifier: "row-link-\(line.id)") {
                     MacMeshValueCell(value: line.pair)
-                        .accessibilityIdentifier("row-link-\(line.id)")
                 }
             }
             .width(min: 120, ideal: 160)
@@ -1173,7 +1172,7 @@ struct MacMeshCustomPaths: View {
         Table(of: MacMeshPathLine.self, selection: $selection, sortOrder: $sortOrder,
               columnCustomization: MacMeshColumns.customization($storedColumns)) {
             TableColumn("目标", value: \MacMeshPathLine.target) { line in
-                TableCellContent {
+                TableCellContent(identifier: "row-path-\(line.id)") {
                     HStack(alignment: .center, spacing: BrandSpacing.xs) {
                         MeshStateDot(state: line.dot)
                         // The middle goes when the column is narrow, like the route's, so the prefix length stays.
@@ -1181,7 +1180,6 @@ struct MacMeshCustomPaths: View {
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(Text(verbatim: line.target))
-                    .accessibilityIdentifier("row-path-\(line.id)")
                 }
             }
             .width(min: 140, ideal: 160)

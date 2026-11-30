@@ -6,16 +6,29 @@ import SwiftUI
 /// the control as its own element. Every column builder of every table wraps its content in this view.
 struct TableCellContent<Content: View>: View {
     var label: LocalizedStringKey?
+    /// The identifier of the cell as a whole (tests and the audit find the cell by it). It sits on the combined
+    /// element: an identifier on a child is lost in the combination.
+    var identifier: String?
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         if let label {
-            content()
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(label)
+            identified(
+                content()
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(label)
+            )
         } else {
-            content()
-                .accessibilityElement(children: .combine)
+            identified(content().accessibilityElement(children: .combine))
+        }
+    }
+
+    @ViewBuilder
+    private func identified<V: View>(_ view: V) -> some View {
+        if let identifier {
+            view.accessibilityIdentifier(identifier)
+        } else {
+            view
         }
     }
 }

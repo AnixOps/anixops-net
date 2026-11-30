@@ -1024,6 +1024,8 @@ private struct MacPolicyGroupsPage: View {
                     Text("直连").tag(ProxyMode.direct)
                 }
                 .pickerStyle(.menu)
+                // The menu button shows the chosen item, so its own title is the label the audit asks for.
+                .accessibilityLabel("代理模式")
                 Button {
                     testLatency()
                 } label: {
