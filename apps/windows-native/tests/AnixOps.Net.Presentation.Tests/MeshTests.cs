@@ -190,7 +190,7 @@ public sealed class MeshTests
         Assert.Equal(["Endpoint", "This device"], own.Tags.Select(tag => tag.Text));
         // This device is named by its tag alone: the connection and the latency do not apply to it.
         Assert.Equal(MeshShown.Unknown, own.Connection);
-        Assert.Equal(MeshShown.Unknown, own.Latency);
+        Assert.Equal("This device", own.Latency);
         Assert.True(own.Self);
         Assert.Equal(MeshShown.Unknown, own.Transport);
 

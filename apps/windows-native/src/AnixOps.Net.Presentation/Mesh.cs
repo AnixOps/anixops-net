@@ -722,10 +722,11 @@ public sealed record MeshShown(
             tags,
             contains,
             row.Address ?? Unknown,
-            // This device is named once, by the tag after its name: how it is reached and its latency do not apply to it.
+            // This device is not reached over a connection: the cell has no value. Its latency column says what it is, so that
+            // the row always has a text with letters of its own (a row of dashes alone has no cap height to centre by).
             row.Self ? Unknown : MeshText.Connection(strings, row.Connection, row.Hops),
             row.Transport?.ToUpperInvariant() ?? Unknown,
-            row.Self ? Unknown : MeshText.Latency(strings, row.LatencyMs),
+            row.Self ? strings["mesh.connection.self"] : MeshText.Latency(strings, row.LatencyMs),
             row.Self ? MeshTone.Neutral : MeshText.ToneOf(row.Tone),
             row.Open,
             children,
