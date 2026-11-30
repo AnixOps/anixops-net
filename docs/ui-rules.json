@@ -209,7 +209,7 @@
     {"id":"voice#en-sentence-case","source":"design","platforms":["all"],"status":"selfcheck","selfcheck":"英文标题和按钮使用句首大写？（voice#en-sentence-case）"},
     {"id":"voice#separate-languages","source":"design","platforms":["all"],"status":"selfcheck","selfcheck":"中英文各自撰写，不是机器翻译？（voice#separate-languages）"},
     {"id":"voice#languages-parity","source":"design","platforms":["ios","macos","android"],"status":"partial","checks":["apple_strings","apple:LocalizationCatalogueTests"],"selfcheck":"各语言的字符串表条目齐全，Windows 和 Linux 的字符串表同步更新？（voice#languages-parity）"},
-    {"id":"accessibility#contrast","source":"design","platforms":["all"],"status":"partial","checks":["design_tokens","sync_design","ui_contrast","ui_lint:U1","ui_lint:U2"],"selfcheck":"没有脱离令牌的前景与背景组合，渲染后的文字对比度达标？（accessibility#contrast）"},
+    {"id":"accessibility#contrast","source":"design","platforms":["all"],"status":"partial","checks":["design_tokens","sync_design","ui_contrast","apple:SystemColourContrastTests","ui_lint:U1","ui_lint:U2"],"selfcheck":"没有脱离令牌的前景与背景组合，渲染后的文字对比度达标？（accessibility#contrast）"},
     {"id":"accessibility#focus","source":"design","platforms":["all"],"status":"selfcheck","selfcheck":"每个可操作控件的焦点都清晰可见？（accessibility#focus）"},
     {"id":"accessibility#keyboard","source":"design","platforms":["all"],"status":"partial","checks":["linux:a11y","windows:UiTests"],"selfcheck":"所有功能都可只用键盘完成？（accessibility#keyboard）"},
     {"id":"accessibility#semantics","source":"design","platforms":["all"],"status":"selfcheck","selfcheck":"控件暴露了正确的角色、名称、状态和值？（accessibility#semantics）"},

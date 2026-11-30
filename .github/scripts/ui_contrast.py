@@ -30,7 +30,7 @@ carry a state (borders, shadow, the camera backdrop) are `decorative`; that deci
 
 System colours. A platform colour the app draws text in without a token (WinUI `TextFillColor*Brush`, the libadwaita
 `dim-label` class) is an input only with its documented value hard-coded in SYSTEM below, and a use of one the table
-does not declare fails. Apple system label colours (`.secondary`, `.tertiary`) are accepted by decision (docs/ui-ux.md) with a 4.5:1 requirement under Increase Contrast that is not checked here yet: Apple publishes no values for it.
+does not declare fails. Apple system label colours (`.secondary`, `.tertiary`) are accepted by decision (docs/ui-ux.md); their 4.5:1 under Increase Contrast is checked by SystemColourContrastTests in the UI test targets, with the values the OS resolves.
 
 Also read, beyond the token files: the Material colour-scheme mapping of the Android theme (every slot resolved to a
 token and every on-slot checked on its surfaces), the dark slate gradients that carry text (every one of 11 samples,

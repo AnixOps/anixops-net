@@ -364,9 +364,12 @@ libadwaita 的 `dim-label`（0.55 不透明度，浅色底上不到 4.5:1，所�
 
 **Apple 的系统语义色（已决定）。** Apple 端的次要、三级文字继续用系统颜色（`.secondary`、`.tertiary`、`secondaryLabel`、`tertiaryLabel`），不换成令牌；
 要求是在「增强对比度」打开时它们在所在的背景上不低于 4.5:1，默认对比度下这些系统颜色按此决定接受，不按 4.5:1 检查，上面的 `text3` 源码检查也不管它们。
-这一条目前还没有自动检查：Apple 不公布 `secondaryLabel`、`tertiaryLabel` 在增强对比度下的数值（HIG 的「系统颜色」只给了系统灰和色相的增强对比度值，
-并说明数值会随版本变化，不要写死），没有出处的数字不能写进脚本。在拿到有出处的数值之前，这一条靠截图和 XCUITest 在增强对比度下的运行审计把关，
-`ui_contrast.py` 以后补上配对时放在 `SYSTEM` 表里，用的背景是 `bg`、`surface` 和系统背景。
+Apple 不公布 `secondaryLabel`、`tertiaryLabel` 在增强对比度下的数值（HIG 说明数值随版本变化，不要写死），所以不写进脚本，而是让系统自己给值：
+两个 UI 测试 target 里的 `SystemColourContrastTests`（共用 `apps/ios/UITests/Shared/WCAGContrast.swift` 的计算，每对的比值都打印到测试日志）把这些颜色按增强对比度解析出来，
+再按 alpha 叠在它们所在的背景上，要求不低于 4.5:1。iOS（CI 的 “iOS UI tests (entry)”）：浅色、深色样式加 `UITraitCollection(accessibilityContrast: .high)`，
+背景取令牌 `bg`、`surface`（读生成的 `BrandTokens.swift`，作为资源放进测试包）和 `systemBackground`、`secondarySystemBackground`、`systemGroupedBackground`、`secondarySystemGroupedBackground`。
+macOS（CI 的 “macOS UI tests and accessibility audit”）：在 `accessibilityHighContrastAqua` / `accessibilityHighContrastDarkAqua` 外观里解析，转成 sRGB，
+背景取令牌 `bg`、`surface` 和 `windowBackgroundColor`、`controlBackgroundColor`、`underPageBackgroundColor`。有一对不达标，测试就失败，不降低要求，改用令牌或换背景。
 
 改规则或表时一起改 `ui_contrast.py --self-test`。
 
