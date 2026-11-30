@@ -58,6 +58,45 @@ final class MacEntryInvariantTests: XCTestCase {
         rules.terminate()
     }
 
+    /// The always-shown columns of the requests list (live-data.md L17): with the inspector open the policy and the
+    /// bytes still sit inside the table, so the list never scrolls sideways.
+    func testTheRequestsTableKeepsPolicyAndBytesInView() throws {
+        let app = try launch(mode: "proxy", page: "requests")
+        let window = app.windows.firstMatch
+        let table = window.descendants(matching: .any).matching(identifier: "requests.table").firstMatch
+        XCTAssertTrue(table.waitForExistence(timeout: 10), "no requests table")
+        XCTAssertTrue(
+            window.descendants(matching: .any).matching(identifier: "requests.inspector").firstMatch.waitForExistence(timeout: 10),
+            "the demo opens the inspector"
+        )
+        for identifier in ["requests.cell.policy", "requests.cell.bytes"] {
+            let cell = window.descendants(matching: .any).matching(identifier: identifier).firstMatch
+            XCTAssertTrue(cell.waitForExistence(timeout: 10), "no \(identifier)")
+            XCTAssertLessThanOrEqual(cell.frame.maxX, table.frame.maxX + 1, "\(identifier) is past the table's right edge")
+            XCTAssertGreaterThanOrEqual(cell.frame.minX, table.frame.minX, "\(identifier) is before the table's left edge")
+        }
+        // Rows are 28 pt high (macos-structure X11).
+        // A SwiftUI Table is an outline on macOS: its rows are outline rows (table rows on other builds). When neither
+        // type is exposed, the pitch between consecutive cells of one column is the row height.
+        var rows: [XCUIElement] = Array(table.descendants(matching: .outlineRow).allElementsBoundByIndex.prefix(3))
+        if rows.isEmpty { rows = Array(table.descendants(matching: .tableRow).allElementsBoundByIndex.prefix(3)) }
+        if rows.isEmpty {
+            let cells = window.descendants(matching: .any).matching(identifier: "requests.cell.bytes").allElementsBoundByIndex
+                .map { $0.frame }.sorted { $0.minY < $1.minY }
+            XCTAssertGreaterThanOrEqual(cells.count, 2, "fewer than two rows in the requests table")
+            for (upper, lower) in zip(cells, cells.dropFirst()).prefix(3) {
+                XCTAssertEqual(lower.minY - upper.minY, 28, accuracy: 1, "a requests row is not 28 pt high")
+            }
+        }
+        for row in rows {
+            XCTAssertEqual(row.frame.height, 28, accuracy: 0.5, "a requests row is not 28 pt high")
+        }
+        let sideways = table.scrollBars.allElementsBoundByIndex.filter { $0.frame.width > $0.frame.height }
+        XCTAssertEqual(sideways.count, 0, "the requests table scrolls sideways")
+        app.terminate()
+    }
+
+
     /// The accessibility audit over the tables of 组网 (docs/ui-ux.md, accessibility#testing): 成员 and 子网, each
     /// with a row selected (table and inspector on screen) and without (table only), one launch per state.
     func testMeshTablesPassTheAccessibilityAudit() throws {

@@ -301,7 +301,7 @@ private struct MacSubscriptionCard: View {
                     }
                     Divider()
                     fact("上次更新") {
-                        Text(group.library.updatedAt, format: .relative(presentation: .named))
+                        Text(verbatim: RelativeDateTimeFormatter().localizedString(for: group.library.updatedAt, relativeTo: LiveClock.now))
                     }
                 }
             } else {
@@ -383,7 +383,7 @@ private struct MacSubscriptionCard: View {
     }
 
     private static func bytes(_ value: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: value, countStyle: .binary)
+        TrafficFormat.bytes(UInt64(max(0, value)))
     }
 }
 

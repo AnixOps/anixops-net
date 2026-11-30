@@ -100,6 +100,11 @@ jobs:
       - name: Path classification maps every input to the jobs that read it
         run: bash .github/scripts/classify-changes.test.sh
 
+      # A screenshot baseline counts only with a valid `.complete` marker: a job the platform cancels midway must
+      # not leave one that later pull requests compare with (screenshot-complete.sh, screenshot-compare.sh).
+      - name: Screenshot baselines need a completeness marker
+        run: bash .github/scripts/screenshot-compare.test.sh
+
       # The Apple apps stop the tunnel when the embedded runtime's (ABI, schema, feature set) differs from
       # NetworkCoreRuntimeFFI.swift. build-ios-runtime-xcframework.sh checks the pinned kernel before every Apple
       # build; this pins the check itself.
@@ -881,9 +886,24 @@ jobs:
           BASE_SHA: ${{ steps.prs.outputs.base }}
         run: .github/scripts/screenshot-compare.sh "${RUNNER_TEMP}/mac-screenshots" "${RUNNER_TEMP}/mac-screenshot-compare" mac macOS
 
+      # The shooting script writes `.complete` as its last action, and only when every shot exists (a job the
+      # platform cancels midway leaves the shots it had taken without it). Only a complete set may be uploaded as
+      # the baseline later pull requests compare with (screenshot-compare.sh skips any other).
+      - name: Check the macOS screenshots are complete
+        id: mac-shots
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          if reason="$(bash .github/scripts/screenshot-complete.sh check "${RUNNER_TEMP}/mac-screenshots")"; then
+            echo "complete=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "complete=false" >> "${GITHUB_OUTPUT}"
+            echo "::warning::the macOS screenshots are incomplete (${reason}); they are not uploaded as a baseline"
+          fi
+
       # Main's pictures are the baseline later pull requests compare with, so they are kept longer.
       - name: Upload the macOS screenshots
-        if: always()
+        if: ${{ !cancelled() && steps.mac-shots.outputs.complete == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac-screenshots-${{ github.sha }}
@@ -891,6 +911,17 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') && 30 || 3 }}
+
+      # What a cancelled or failed job took, for diagnosis only: a different name that no comparison reads.
+      - name: Upload the partial macOS screenshots
+        if: ${{ always() && steps.mac-shots.outputs.complete != 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-screenshots-partial-${{ github.sha }}
+          path: ${{ runner.temp }}/mac-screenshots
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Upload the macOS screenshot comparison
         if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
@@ -969,8 +1000,24 @@ jobs:
           BASE_SHA: ${{ steps.prs.outputs.base }}
         run: .github/scripts/screenshot-compare.sh "${RUNNER_TEMP}/ios-screenshots" "${RUNNER_TEMP}/ios-screenshot-compare" ios iOS
 
+      # The shooting script writes `.complete` as its last action, and only when every shot exists (a job the
+      # platform cancels midway leaves the shots it had taken without it). Only a complete set may be uploaded as
+      # the baseline later pull requests compare with (screenshot-compare.sh skips any other).
+      - name: Check the iOS screenshots are complete
+        id: ios-shots
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          if reason="$(bash .github/scripts/screenshot-complete.sh check "${RUNNER_TEMP}/ios-screenshots")"; then
+            echo "complete=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "complete=false" >> "${GITHUB_OUTPUT}"
+            echo "::warning::the iOS screenshots are incomplete (${reason}); they are not uploaded as a baseline"
+          fi
+
+      # Main's pictures are the baseline later pull requests compare with, so they are kept longer.
       - name: Upload the iOS screenshots
-        if: always()
+        if: ${{ !cancelled() && steps.ios-shots.outputs.complete == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-screenshots-${{ github.sha }}
@@ -978,6 +1025,17 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') && 30 || 3 }}
+
+      # What a cancelled or failed job took, for diagnosis only: a different name that no comparison reads.
+      - name: Upload the partial iOS screenshots
+        if: ${{ always() && steps.ios-shots.outputs.complete != 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-screenshots-partial-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-screenshots
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Upload the iOS screenshot comparison
         if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}

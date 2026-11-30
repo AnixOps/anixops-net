@@ -107,7 +107,7 @@ struct NodeCheckupSheet: View {
         Section {
             metric("平均速度", Self.mbps(throughput.mbps))
             metric("峰值速度", Self.mbps(throughput.peakMbps))
-            metric("下载量", ByteCountFormatter.string(fromByteCount: Int64(clamping: throughput.bytes), countStyle: .file))
+            metric("下载量", TrafficFormat.bytes(UInt64(clamping: throughput.bytes)))
             metric("空闲延迟", Self.millis(throughput.idleMs))
             metric("负载下延迟", Self.millis(throughput.loadedMs))
             metric("延迟增加", Self.millis(throughput.bloatMs), warn: (throughput.bloatMs ?? 0) > 100)
