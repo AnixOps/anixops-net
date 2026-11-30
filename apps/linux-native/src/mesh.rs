@@ -2960,7 +2960,7 @@ mod tests {
         assert_eq!(gateway.contains.as_deref(), Some("1 subnets"));
         assert_eq!(gateway.latency, "130");
         assert_eq!(gateway.latency_tone, Tone::Warning);
-        assert_eq!(gateway.connection, "Relayed, 1 hops");
+        assert_eq!(gateway.connection, "Relayed (1 hops)");
         assert_eq!(gateway.transport, "TCP");
         assert_eq!(gateway.children.len(), 2);
         assert_eq!(gateway.visible, 2);
@@ -3311,7 +3311,7 @@ mod tests {
         assert_eq!(page.message, "No networks");
         assert_eq!(
             page.demo.as_deref(),
-            Some("Demo data: these members are not a real network.")
+            Some("Demo data, not a real network.")
         );
     }
 
@@ -3991,7 +3991,7 @@ mod tests {
         // The current path: the connection, how it was chosen, the latency with its dot.
         assert_eq!(
             fact(&detail, "connection").value.as_deref(),
-            Some("Relayed, 1 hops")
+            Some("Relayed (1 hops)")
         );
         assert_eq!(
             fact(&detail, "path_state").value.as_deref(),

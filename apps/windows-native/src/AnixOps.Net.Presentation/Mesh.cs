@@ -722,9 +722,10 @@ public sealed record MeshShown(
             tags,
             contains,
             row.Address ?? Unknown,
-            MeshText.Connection(strings, row.Connection, row.Hops),
+            // This device is named once, by the tag after its name: how it is reached and its latency do not apply to it.
+            row.Self ? Unknown : MeshText.Connection(strings, row.Connection, row.Hops),
             row.Transport?.ToUpperInvariant() ?? Unknown,
-            row.Self ? strings["mesh.connection.self"] : MeshText.Latency(strings, row.LatencyMs),
+            row.Self ? Unknown : MeshText.Latency(strings, row.LatencyMs),
             row.Self ? MeshTone.Neutral : MeshText.ToneOf(row.Tone),
             row.Open,
             children,

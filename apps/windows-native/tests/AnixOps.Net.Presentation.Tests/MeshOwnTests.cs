@@ -118,9 +118,9 @@ public sealed class MeshOwnTests
             Assert.Equal(MeshTone.Warning, region.Status!.Tone);
             Assert.Equal(strings["mesh.notice.region_rejected"], region.Status.Text);
             Assert.Equal(strings.Format("mesh.region.reason", strings["mesh.demo.reject_reason"]), region.Status.Reason);
-            // A refused request can be made again, or withdrawn.
+            // A refused request can only be made again: withdrawing shows for a pending request alone.
             Assert.True(region.CanRequest);
-            Assert.True(region.CanWithdraw);
+            Assert.False(region.CanWithdraw);
         }
         var noReason = Own(English, "rejected", Region(new MeshRegionChange("ap", "rejected", null))).Region!;
         Assert.Null(noReason.Status!.Reason);

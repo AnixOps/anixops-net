@@ -233,7 +233,7 @@ public sealed record MeshOwnShown(
                 MeshText.RegionLine(strings, code, own.RegionState, own.RegionBorder),
                 status,
                 region is { CanRequest: true } && request is not { State: "pending" },
-                region is { CanWithdraw: true },
+                region is { CanWithdraw: true } && request is { State: "pending" },
                 region?.Suggestion?.Region ?? request?.Region);
         }
 

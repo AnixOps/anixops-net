@@ -315,17 +315,19 @@ public sealed partial class MeshPage
         name.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         name.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         name.Children.Add(new TextBlock { Text = strings!["mesh.region.current"], Style = Look("MeshCellSecondary") });
-        var value = new TextBlock { Text = region.Current, Style = Look("MeshCell") };
+        // The value sits at the right of its cell, as the values of the identity card do (G8).
+        var value = new TextBlock { Text = region.Current, Style = Look("MeshCell"), HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetAutomationId(value, "Mesh.Own.Region");
         ToolTipService.SetToolTip(value, region.Current);
         name.Children.Add(At(value, 1));
         line.Children.Add(name);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        // One action at a time: asking for a change, or, while one is waiting, withdrawing it.
         if (region.CanWithdraw)
         {
             buttons.Children.Add(OwnButton(strings["mesh.region.withdraw"], "Mesh.Own.Region.Withdraw", () => _ = ChangeAsync("region", network => MeshControl.WithdrawRegionRequest(network.Id))));
         }
-        if (region.CanRequest)
+        else if (region.CanRequest)
         {
             buttons.Children.Add(OwnButton(strings["mesh.region.request"], "Mesh.Own.Region.Request", () => _ = RequestRegionAsync()));
         }
@@ -335,6 +337,8 @@ public sealed partial class MeshPage
         if (region.Status is { } status)
         {
             var row = OwnLine();
+            // Two lines of text take more room than one: the row's padding is that of a paragraph.
+            row.Padding = new Thickness(16, 8, 16, 8);
             row.ColumnDefinitions.Clear();
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -342,13 +346,13 @@ public sealed partial class MeshPage
             // The dot is centred on the text block beside it: on both lines when there is a reason, on the one line when there is not (G9).
             var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Look(DotName(status.Tone)), VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(dot);
-            var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            var sentence = new TextBlock { Text = status.Text, Style = Look("MeshCell"), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None };
+            var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+            var sentence = new TextBlock { Text = status.Text, Style = Look("MeshParagraph") };
             AutomationProperties.SetAutomationId(sentence, "Mesh.Own.Region.Status");
             text.Children.Add(sentence);
             if (status.Reason is { } reason)
             {
-                var why = new TextBlock { Text = reason, Style = Look("MeshNote"), TextWrapping = TextWrapping.Wrap };
+                var why = new TextBlock { Text = reason, Style = Look("MeshParagraphNote") };
                 AutomationProperties.SetAutomationId(why, "Mesh.Own.Region.Reason");
                 text.Children.Add(why);
             }
@@ -380,8 +384,8 @@ public sealed partial class MeshPage
         var toggle = new ToggleSwitch
         {
             IsOn = on,
-            OnContent = strings!["mesh.switch.on"],
-            OffContent = strings["mesh.switch.off"],
+            OnContent = string.Empty,
+            OffContent = string.Empty,
             MinWidth = 0,
             IsEnabled = CanChange,
             VerticalAlignment = VerticalAlignment.Center,
