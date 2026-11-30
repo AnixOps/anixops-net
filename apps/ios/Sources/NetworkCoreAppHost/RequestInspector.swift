@@ -108,6 +108,7 @@ struct InspectorChips: View {
         .padding(.vertical, 2)
         .background(brand.raised, in: RoundedRectangle(cornerRadius: BrandRadius.badge, style: .continuous))
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityIdentifier("badge-status")
     }
 }
@@ -195,6 +196,7 @@ struct RouteDecisionSection: View {
                     Image(systemName: "arrow.turn.down.right")
                         .font(.caption)
                         .foregroundStyle(brand.text2)
+                        .accessibilityHidden(true)
                         .accessibilityIdentifier("icon-route-step")
                     Text(verbatim: path(decision))
                         .font(.subheadline)
@@ -264,6 +266,7 @@ struct RouteDecisionSection: View {
                     Image(systemName: "arrow.turn.down.right")
                         .font(.caption)
                         .foregroundStyle(brand.text2)
+                        .accessibilityHidden(true)
                         .accessibilityIdentifier("icon-route-step")
                     Text(verbatim: "\(LiveText.policy(step.group)) › \(LiveText.policy(step.picked))")
                         .font(.subheadline)
@@ -281,6 +284,7 @@ struct RouteDecisionSection: View {
                     Image(systemName: "arrow.turn.down.right")
                         .font(.caption)
                         .foregroundStyle(brand.text2)
+                        .accessibilityHidden(true)
                         .accessibilityIdentifier("icon-route-step")
                     Text(verbatim: LiveText.policy(outbound))
                         .font(.subheadline)

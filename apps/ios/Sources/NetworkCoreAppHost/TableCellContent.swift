@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// The content of one table cell, as one accessibility element. A cell of a SwiftUI `Table` is hosted in a container
-/// of its own; without this the audit finds that container with no description (issue #377). Text, or text and an icon,
-/// is combined into one labelled element; a cell with a control (a switch, a button) is a labelled container that keeps
-/// the control as its own element. Every column builder of every table wraps its content in this view.
+/// The content of one table cell. A cell of a SwiftUI `Table` is hosted in a container of AppKit's and SwiftUI's own
+/// (`Outline > OutlineRow > Cell > Group`); the container is not the app's and `.accessibilityElement(children: .combine)`
+/// does not remove it (run 46504278526), while combining gave the content an element without a role ("Unknown role"),
+/// so a plain cell is passed through unchanged. A cell with a control (a switch, a button) is a labelled container that
+/// keeps the control as its own element. Every column builder of every table wraps its content in this view, so a
+/// column that gets a control is declared in one place.
 struct TableCellContent<Content: View>: View {
     var label: LocalizedStringKey?
-    /// The identifier of the cell as a whole (tests and the audit find the cell by it). It sits on the combined
-    /// element: an identifier on a child is lost in the combination.
+    /// The identifier of the cell's content (tests find the cell by it).
     var identifier: String?
     @ViewBuilder var content: () -> Content
 
@@ -19,7 +20,7 @@ struct TableCellContent<Content: View>: View {
                     .accessibilityLabel(label)
             )
         } else {
-            identified(content().accessibilityElement(children: .combine))
+            identified(content())
         }
     }
 

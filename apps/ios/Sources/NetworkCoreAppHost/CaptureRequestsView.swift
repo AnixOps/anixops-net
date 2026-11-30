@@ -911,6 +911,7 @@ struct CaptureRequestTable: View {
             .width(min: 56, ideal: 68, max: 96)
             .customizationID("duration")
         }
+        .accessibilityLabel("请求")
         #if os(macOS)
         // No stripes: the empty area below the rows stays plain like the other Mac tables.
         .tableStyle(.inset(alternatesRowBackgrounds: false))

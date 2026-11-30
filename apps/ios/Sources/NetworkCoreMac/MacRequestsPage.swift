@@ -399,6 +399,7 @@ struct MacRequestsPage: View {
             TableColumn("策略") { connection in
                 TableCellContent(identifier: "requests.cell.policy") {
                     RouteChip(route: connection.route, node: LiveText.node(of: connection))
+                        .accessibilityElement(children: .contain)
                 }
             }
             .width(96)
@@ -454,6 +455,7 @@ struct MacRequestsPage: View {
                     .foregroundStyle(brand.text2)
             }
         }
+        .accessibilityLabel("请求")
         .accessibilityIdentifier("requests.table")
     }
 

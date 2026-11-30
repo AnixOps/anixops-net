@@ -403,7 +403,8 @@ struct MacMappingsTable: View {
                     .toggleStyle(.switch)
                     .labelsHidden()
                     .controlSize(.small)
-                    .accessibilityLabel(Text(verbatim: row.entry.pattern))
+                    .accessibilityLabel("启用")
+                    .accessibilityHint(Text(verbatim: row.entry.pattern))
                     .frame(maxWidth: .infinity, alignment: .center)
                 }
             }
