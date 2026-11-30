@@ -2647,12 +2647,6 @@ pub mod demo {
                 );
             }
         }
-        // This device is a desktop full node here: a server that relays for the others, which a phone would not be.
-        if let Some(own) = root.get_mut("self").and_then(Value::as_object_mut) {
-            own.insert("name".into(), json!("par-pc"));
-            own.insert("role".into(), json!("server"));
-            own.insert("domain".into(), json!("par-pc.eu.mesh.internal"));
-        }
         let Some(variant) = variant.filter(|variant| VARIANTS.contains(variant)) else {
             return root;
         };
