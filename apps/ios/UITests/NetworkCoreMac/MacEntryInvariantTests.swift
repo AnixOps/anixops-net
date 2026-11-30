@@ -58,8 +58,18 @@ final class MacEntryInvariantTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(cell.frame.minX, table.frame.minX, "\(identifier) is before the table's left edge")
         }
         // Rows are 28 pt high (macos-structure X11).
-        let rows = table.tableRows.allElementsBoundByIndex.prefix(3)
-        XCTAssertFalse(rows.isEmpty, "no rows in the requests table")
+        // A SwiftUI Table is an outline on macOS: its rows are outline rows (table rows on other builds). When neither
+        // type is exposed, the pitch between consecutive cells of one column is the row height.
+        var rows: [XCUIElement] = Array(table.descendants(matching: .outlineRow).allElementsBoundByIndex.prefix(3))
+        if rows.isEmpty { rows = Array(table.descendants(matching: .tableRow).allElementsBoundByIndex.prefix(3)) }
+        if rows.isEmpty {
+            let cells = window.descendants(matching: .any).matching(identifier: "requests.cell.bytes").allElementsBoundByIndex
+                .map { $0.frame }.sorted { $0.minY < $1.minY }
+            XCTAssertGreaterThanOrEqual(cells.count, 2, "fewer than two rows in the requests table")
+            for (upper, lower) in zip(cells, cells.dropFirst()).prefix(3) {
+                XCTAssertEqual(lower.minY - upper.minY, 28, accuracy: 1, "a requests row is not 28 pt high")
+            }
+        }
         for row in rows {
             XCTAssertEqual(row.frame.height, 28, accuracy: 0.5, "a requests row is not 28 pt high")
         }
