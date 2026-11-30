@@ -736,12 +736,7 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
         740,
         Some(dirty),
     );
-    frame.fill(&[
-        &identity,
-        &peers_group,
-        &address_group,
-        &security,
-    ]);
+    frame.fill(&[&identity, &peers_group, &address_group, &security]);
     if let Some(button) = &frame.primary {
         button.connect_clicked({
             let frame = frame.clone();
