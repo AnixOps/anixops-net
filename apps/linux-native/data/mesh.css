@@ -12,6 +12,11 @@
   color: @brand_text_3;
 }
 
+/* Information: the brand info colour, the tone the other platforms give an informational status. */
+.mesh-info {
+  color: @brand_info;
+}
+
 /* The role of a member, a neutral tag after its name. The tag draws the frame, the text inside it is a plain label. */
 .mesh-tag {
   border: 1px solid @brand_border_strong;

@@ -105,7 +105,6 @@ struct MacDashboardWindow: View {
             }
         }
         .background(brand.bg)
-        .tint(brand.primary)
         .environment(\.brand, brand)
         .preferredColorScheme(appearance.colorScheme)
         .task {

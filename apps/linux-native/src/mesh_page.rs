@@ -333,14 +333,14 @@ pub struct MeshPage {
 
 /// Colours a widget for a status; the other tones leave it as it is.
 pub(crate) fn paint(widget: &impl IsA<gtk::Widget>, tone: Tone) {
-    for class in ["success", "warning", "error", "accent", "mesh-quiet"] {
+    for class in ["success", "warning", "error", "mesh-info", "mesh-quiet"] {
         widget.remove_css_class(class);
     }
     match tone {
         Tone::Good => widget.add_css_class("success"),
         Tone::Warning => widget.add_css_class("warning"),
         Tone::Danger => widget.add_css_class("error"),
-        Tone::Info => widget.add_css_class("accent"),
+        Tone::Info => widget.add_css_class("mesh-info"),
         Tone::Neutral | Tone::Accent => {}
     }
 }

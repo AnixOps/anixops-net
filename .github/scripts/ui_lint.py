@@ -42,7 +42,15 @@ G1, G2, G9, G10), read from the source on every platform:
   U10 system-controls a switch, checkbox, radio or slider that is not drawn by the system: a custom `ToggleStyle`,
                       `.tint(` on a `Toggle`, `SwitchDefaults.colors(`, a XAML ToggleSwitch / CheckBox / RadioButton /
                       Slider with its own Template, Foreground, Background or BorderBrush, a GTK CSS rule on switch /
-                      check / radio / scale with a colour, a background or a border (G2).
+                      check / radio / scale with a colour, a background or a border (G2). Also an accent colour set
+                      below the app theme, on any view of any platform: SwiftUI `.tint(` and `.accentColor(`,
+                      Compose `MaterialTheme(` / `colorScheme.copy(` / `lightColorScheme(` outside Theme.kt and the
+                      `*Defaults.*Colors(` of a control, XAML `SystemAccentColor*`, `ToggleSwitch*` and `AccentButton*`
+                      resources outside Theme/BrandTokens.xaml, GTK `accent_*` colours and `.accent` outside
+                      brand-light.css / brand-dark.css. The brand accent is set once per platform (ACCENT_THEME below);
+                      on Apple that is the AccentColor colour set, plus on iOS one UIKit `tintColor =` on the window in
+                      the app root (ACCENT_ROOTS; switches stay the system green, so `.tint(` is flagged even there,
+                      and `tintColor =` in any other Swift file); the Mac follows the system accent.
   U11 text-styles     a point size or font family written in the code: Swift `.system(size:` and `Font.custom(`,
                       Compose `N.sp`, `fontSize =`, `FontFamily(` and `FontFamily.Monospace` and the like, XAML and C# literal `FontSize` and
                       `FontFamily`, GTK CSS `font-size` and `font-family` (G10). Text takes the platform's text styles
@@ -53,8 +61,8 @@ G1, G2, G9, G10), read from the source on every platform:
   U13 mac-settings    the macOS Settings is not its own window (macos-structure.md X6, X2): no `Settings {` scene in
                       apps/ios/Sources/NetworkCoreMac, a `.pickerStyle(.segmented)` in MacSettingsView.swift (one of many
                       is a pop-up button), a `.frame(maxWidth: <number>)` there (the window is fixed in width, the
-                      content is never capped and centred), a `.buttonStyle(.brandPrimary / .brandSecondary)` there, or a `.tint(` there
-                      (G2: a button in the Settings window is a system button).
+                      content is never capped and centred), or a `.buttonStyle(.brandPrimary / .brandSecondary)` there (G2: a
+                      button in the Settings window is a system button). A `.tint(` there is U10.
 
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
@@ -68,9 +76,11 @@ Standard library only.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -749,14 +759,9 @@ def mac_swift_files(root: Path, files: list[str]) -> set[str] | None:
 
 
 def check_toggles(path: str, text: str, macos: bool) -> list[str]:
-    """U10 for a Toggle with .tint (every Swift file), U9 for a Toggle that macOS would draw as a checkbox."""
+    """U9 for a Toggle that macOS would draw as a checkbox. A tint on a Toggle is U10 through check_accent."""
     masked = mask_swift(text)
-    found = []
-    for m in TOGGLE.finditer(masked):
-        chain = modifier_chain(masked, call_end(masked, m.end() - 1))
-        if any(name == "tint" for name, _ in chain):
-            found.append(f"{path}:{line_of(text, m.start())}: U10 system-controls Toggle with .tint(); the switch "
-                         "takes the system accent unchanged (G2)")
+    found: list[str] = []
     if not macos:
         return found
     view = macos_view(masked)
@@ -892,6 +897,145 @@ def check_controls(path: str, text: str) -> list[str]:
     return [f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}" for number, message in sorted(found)]
 
 
+# The one place each platform sets its accent colour, by exact path. Everything else takes the accent from the
+# theme (G2); a tint on a container reaches every switch and button inside it.
+# Each entry is (path, BrandTokens token). The Mac accent is drawn mostly as a fill under white text (default button,
+# sidebar selection, switches), so it takes primaryFill; iOS uses it as a text and icon tint, so it takes primary.
+ACCENT_ASSETS = (
+    ("apps/ios/Sources/NetworkCoreApp/Resources/Assets.xcassets/AccentColor.colorset/Contents.json", "primary"),
+    ("apps/ios/Sources/NetworkCoreMac/Resources/Assets.xcassets/AccentColor.colorset/Contents.json", "primaryFill"),
+    ("apps/ios/Sources/NetworkCoreWidget/Assets.xcassets/AccentColor.colorset/Contents.json", "primary"),
+)
+ACCENT_THEME = (
+    "apps/android-native/app/src/main/java/io/anixops/net/ui/theme/Theme.kt",
+    "apps/windows-native/src/AnixOps.Net.App/Theme/BrandTokens.xaml",
+    "apps/linux-native/data/brand-light.css",
+    "apps/linux-native/data/brand-dark.css",
+)
+
+# The Apple app roots: each holds exactly one `tintColor =`, the brand colour on the UIKit window (BrandWindowTint).
+# Only iOS: it has no system accent colour, so the scene root sets the brand one; a SwiftUI `.tint(` would recolour
+# the switches, a window tintColor does not (a UISwitch's on-colour ignores it). The Mac follows the accent the
+# user picks in System Settings; the AccentColor asset is the brand colour shown under the default (multicolour).
+ACCENT_ROOTS = (
+    "apps/ios/Sources/NetworkCoreAppHost/NetworkCoreAppMain.swift",
+)
+ACCENT_SWIFT = r("U10", r"(?<!\.regular)\.tint\(|\.accentColor\(",
+                 "accent colour set on a view; a tint reaches every switch inside it. The brand accent is the window "
+                 "tintColor set once in the iOS app root (NetworkCoreAppMain.swift; the Mac takes the system accent and "
+                 "the AccentColor asset), and every view takes it (G2)")
+ACCENT_TINTCOLOR = r("U10", r"\btintColor\s*=(?!=)",
+                     "UIKit tintColor =; the brand accent is set once, on the window in the iOS app root "
+                     "(NetworkCoreAppMain.swift), and every view takes it (G2)")
+ACCENT_KOTLIN = (
+    r("U10", r"\bMaterialTheme\(|\b(?:light|dark)ColorScheme\(|\bdynamic(?:Light|Dark)ColorScheme\(|\bcolorScheme\.copy\(",
+      "accent colour set outside the app theme; AnixTheme in ui/theme/Theme.kt is the one place that builds the colour scheme (G2)"),
+    r("U10", r"\b(?:Button|IconButton|Checkbox|RadioButton|Slider|SegmentedButton|FloatingActionButton)Defaults\.\w*[cC]olors\(|"
+             r"\bButtonDefaults\.\w*ButtonColors\(",
+      "custom control colours; the Material control takes the theme unchanged (G2)"),
+)
+ACCENT_XAML_KEY = re.compile(r"(?:SystemAccentColor\w*|AccentFill\w*|AccentText\w*|ToggleSwitch\w*|AccentButton\w*)")
+ACCENT_CSS = r("U10", r"@define-color\s+accent\w*|(?<![-\w])accent(?:_bg|_fg)?_color\s*:|(?<![-\w])accent-color\s*:|"
+                      r"\.accent(?![-\w])",
+               "accent colour set outside the theme stylesheet; brand-light.css and brand-dark.css are the one place (G2)")
+ACCENT_RUST = r("U10", r"@define-color\s+accent\w*|\.accent(?![-\w])|\badd_css_class\(\s*\"accent\"\s*\)",
+                "accent colour set outside the theme stylesheet; brand-light.css and brand-dark.css are the one place (G2)")
+ACCENT_CSHARP = r("U10", r"\bResources\[\s*\"(?:SystemAccentColor|AccentFill|AccentText|ToggleSwitch|AccentButton)\w*\"\s*\]\s*=",
+                  "accent resource set in code; BrandTokens.xaml is the one theme dictionary (G2)")
+
+
+def check_accent(path: str, text: str) -> list[str]:
+    """U10 for an accent colour set below the app theme, on every platform. The theme definitions in ACCENT_THEME
+    are the one place each platform sets it and are not read. The iOS app root in ACCENT_ROOTS may hold one
+    UIKit `tintColor =` (the window tint); a second one there, or any in another file, is flagged. `.tint(` and
+    `.accentColor(` are flagged everywhere, the root included."""
+    if path in ACCENT_THEME:
+        return []
+    suffix = Path(path).suffix
+    lines = text.splitlines()
+    found: list[tuple[int, str]] = []
+    rules: tuple[Rule, ...] = {".swift": (ACCENT_SWIFT, ACCENT_TINTCOLOR), ".kt": ACCENT_KOTLIN, ".rs": (ACCENT_RUST,),
+                               ".cs": (ACCENT_CSHARP,), ".css": (ACCENT_CSS,)}.get(suffix, ())
+    if suffix == ".xaml":
+        cleaned = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+        for tag in XAML_TAG.finditer(cleaned):
+            for attr in XAML_ATTR.finditer(tag.group(2)):
+                value = attr.group(2) if attr.group(2) is not None else attr.group(3)
+                if attr.group(1) in ("x:Key", "Key") and ACCENT_XAML_KEY.fullmatch(value.strip()):
+                    line = cleaned.count("\n", 0, tag.start(2) + attr.start()) + 1
+                    found.append((line, f"U10 system-controls accent resource {value.strip()}; BrandTokens.xaml is the one "
+                                        "theme dictionary, a page or container takes the accent unchanged (G2)"))
+    elif suffix == ".css":
+        cleaned = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+        for number, raw in enumerate(cleaned.splitlines(), 1):
+            for rule in rules:
+                if rule.pattern.search(raw):
+                    found.append((number, f"{rule.rule} system-controls {rule.message}"))
+                    break
+    elif rules:
+        in_block = False
+        for number, raw in enumerate(lines, 1):
+            code, in_block = strip_comments(raw, suffix, in_block)
+            for rule in rules:
+                if rule.pattern.search(code):
+                    found.append((number, f"{rule.rule} system-controls {rule.message}"))
+                    break
+    if path in ACCENT_ROOTS:
+        own = sorted(n for n, m in found if "UIKit tintColor" in m)
+        if own:
+            found = [f for f in found if f[0] != own[0]]
+    return [f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}" for number, message in sorted(found)]
+
+
+def contrast_with_white(hex6: str) -> float:
+    """WCAG contrast ratio of white against the sRGB colour RRGGBB."""
+    def channel(i: int) -> float:
+        v = int(hex6[i:i + 2], 16) / 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    luminance = 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
+    return 1.05 / (luminance + 0.05)
+
+
+def accent_assets(root: Path, files: list[str]) -> list[str]:
+    """The Apple side of the one accent definition: each app target has the AccentColor colour set, in the light and
+    dark colour of its brand token (primary, or primaryFill on the Mac, where it is a fill under white text), and
+    project.yml names it as the accent of the target."""
+    found = []
+    tokens = (root / "apps/ios/Sources/NetworkCoreAppHost/BrandTokens.swift").read_text(encoding="utf-8")
+    for path, token in ACCENT_ASSETS:
+        primary = re.findall(rf"\b{token}:\s*Color\(hex:\s*0x([0-9A-Fa-f]{{6}})\)", tokens)
+        if path not in files:
+            found.append(f"{path}:1: U10 system-controls the AccentColor colour set is missing; every app target takes "
+                         "its accent from it (G2)")
+            continue
+        try:
+            entries = json.loads((root / path).read_text(encoding="utf-8"))["colors"]
+            got = {}
+            for entry in entries:
+                dark = any(a.get("value") == "dark" for a in entry.get("appearances", []))
+                c = entry["color"]["components"]
+                got["dark" if dark else "light"] = "".join(c[k][2:].upper() for k in ("red", "green", "blue"))
+        except (ValueError, KeyError, TypeError, IndexError):
+            found.append(f"{path}:1: U10 system-controls the AccentColor colour set cannot be read; give it a light and "
+                         "a dark entry with 0xNN components")
+            continue
+        if len(primary) >= 2 and got != {"light": primary[0].upper(), "dark": primary[1].upper()}:
+            found.append(f"{path}:1: U10 system-controls AccentColor is {got}, the brand {token} in BrandTokens.swift is "
+                         f"light {primary[0].upper()} dark {primary[1].upper()}; the two are one colour (G2)")
+        if token == "primaryFill":
+            for mode, value in got.items():
+                ratio = contrast_with_white(value)
+                if ratio < 4.5:
+                    found.append(f"{path}:1: U10 system-controls white text on the Mac accent fill ({mode} {value}) is "
+                                 f"{ratio:.2f}:1, below 4.5:1 (C-contrast)")
+    spec = (root / "apps/ios/project.yml").read_text(encoding="utf-8")
+    count = len(re.findall(r"^\s+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME:\s*AccentColor\s*$", spec, re.M))
+    if count < len(ACCENT_ASSETS):
+        found.append(f"apps/ios/project.yml:1: U10 system-controls ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: "
+                     f"AccentColor is set for {count} targets, expected {len(ACCENT_ASSETS)} (app, Mac app, widget) (G2)")
+    return found
+
+
 MAC_SOURCES = "apps/ios/Sources/NetworkCoreMac/"
 MAC_SETTINGS_VIEW = MAC_SOURCES + "MacSettingsView.swift"
 
@@ -914,8 +1058,6 @@ def check_mac_settings(texts: dict[str, str]) -> list[str]:
                                                    "pop-up button, `.pickerStyle(.menu)` (X6)"),
         (r"\.frame\(\s*maxWidth\s*:\s*\d", "a numeric `.frame(maxWidth:)` cap; the window has a fixed width and "
                                               "forms fill it (X2, X6)"),
-        (r"\.tint\(", "`.tint(` in the Settings window; it reaches every switch and button below it, which take the "
-                       "system accent unchanged (G2)"),
         (r"\.buttonStyle\(\s*\.brand(?:Primary|Secondary)\w*\s*\)", "a brand-styled button in the Settings window; "
                                                                       "buttons there are system buttons, `.bordered` (G2)"),
     ):
@@ -988,6 +1130,8 @@ def run(root: Path) -> int:
             text = (root / path).read_text(encoding="utf-8")
             findings.extend(check_file(path, text, scope))
             findings.extend(check_controls(path, text))
+            findings.extend(check_accent(path, text))
+    findings.extend(accent_assets(root, files))
     findings.extend(check_structure(root, files))
     findings.extend(check_copy(copy_entries(root, files)))
     for finding in findings:
@@ -1240,10 +1384,6 @@ def self_test() -> int:
         (view.format('#if !os(macOS)\nToggle("a", isOn: $a)\n#elseif DEBUG\nText("a")\n#endif'), True, None),
         (view.format('ControlWidgetToggle("a", isOn: on, action: x) { on in Text("a") }'), True, None),
         (view.format('Text("Toggle(\\"a\\")") // Toggle("a", isOn: $a)'), True, None),
-        (view.format('Form { Section { Toggle("a", isOn: $a)\n.tint(brand.primary) } }'), True, "U10"),
-        (view.format('Toggle("a", isOn: $a)\n.labelsHidden()\n.tint(brand.success)\n.toggleStyle(.switch)'), False, "U10"),
-        (view.format('Toggle(isOn: $a) { Text("a") }\n.tint(brand.primary)'), True, "U10"),
-        (view.format('Form { Section { Toggle("a", isOn: $a) }\n.tint(brand.primary) }'), True, None),
         (view.format('SettingsSection(header: "a") { Toggle("a", isOn: $a) } footer: { }'), True, None),
     ]
     for source, macos, expected in toggles:
@@ -1252,6 +1392,85 @@ def self_test() -> int:
         if rule != expected:
             failed += 1
             print(f"self-test: {source[27:110]!r} (macOS {macos}) gave {rule}, expected {expected}")
+    accents = [
+        # SwiftUI: a tint on any view, a container above all, reaches every switch and button inside it.
+        ("a.swift", 'TabView { }\n.tint(brand.primary)', "U10"),
+        ("a.swift", 'Form { Section { Toggle("a", isOn: $a) } }\n.tint(brand.primary)', "U10"),
+        ("a.swift", 'NavigationSplitView { } detail: { }\n    .tint(Color.accentColor)', "U10"),
+        ("a.swift", 'ContentView()\n.accentColor(brand.primary)', "U10"),
+        ("a.swift", 'Section { Toggle("a", isOn: $a).tint(brand.success) }', "U10"),
+        ("a.swift", 'RootView().brandSheet().tint(palette.primary)', "U10"),
+        ("a.swift", 'Button("a") { }.tint(.gray)', "U10"),
+        ("a.swift", 'glassEffect(Glass.regular.tint($0).interactive(), in: shape)', None),
+        ("a.swift", 'case .info: return .accentColor', None),
+        ("a.swift", '.foregroundStyle(.tint)', None),
+        ("a.swift", '// .tint(brand.primary) was the old accent', None),
+        ("a.swift", 'Text("tint(red)")', None),
+        # Compose: the colour scheme is built once, in Theme.kt.
+        ("Screen.kt", 'MaterialTheme(colorScheme = scheme.copy(primary = c)) { Page() }', "U10"),
+        ("Screen.kt", 'MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = c)) { Page() }', "U10"),
+        ("Screen.kt", 'val s = MaterialTheme.colorScheme.copy(primary = brand)', "U10"),
+        ("Screen.kt", 'val s = lightColorScheme(primary = brand)', "U10"),
+        ("Screen.kt", 'val s = dynamicDarkColorScheme(context)', "U10"),
+        ("Screen.kt", 'colors = ButtonDefaults.buttonColors(containerColor = c)', "U10"),
+        ("Screen.kt", 'colors = ButtonDefaults.outlinedButtonColors(contentColor = c)', "U10"),
+        ("Screen.kt", 'colors = IconButtonDefaults.iconButtonColors(contentColor = c)', "U10"),
+        ("Screen.kt", 'colors = CheckboxDefaults.colors(checkedColor = c)', "U10"),
+        ("Screen.kt", 'colors = SliderDefaults.colors(thumbColor = c)', "U10"),
+        ("Screen.kt", 'color = MaterialTheme.colorScheme.primary', None),
+        ("Screen.kt", 'shape = SegmentedButtonDefaults.itemShape(index, count)', None),
+        ("Screen.kt", 'Button(onClick = f) { Text(x) }', None),
+        ("apps/android-native/app/src/main/java/io/anixops/net/ui/theme/Theme.kt",
+         'MaterialTheme(colorScheme = colorScheme(palette, dark)) { }\nval s = base.copy(primary = palette.primaryFill)\n'
+         'val base = if (dark) darkColorScheme() else lightColorScheme()', None),
+        # XAML: SystemAccentColor*, ToggleSwitch*, AccentButton* resources belong to BrandTokens.xaml.
+        ("Page.xaml", '<Page.Resources><Color x:Key="SystemAccentColor">#FF0000</Color></Page.Resources>', "U10"),
+        ("Page.xaml", '<Grid.Resources><SolidColorBrush x:Key="SystemAccentColorLight2" Color="{ThemeResource X}" /></Grid.Resources>', "U10"),
+        ("Page.xaml", '<StackPanel.Resources><SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{ThemeResource X}" /></StackPanel.Resources>', "U10"),
+        ("Page.xaml", '<ResourceDictionary x:Key="Default"><SolidColorBrush x:Key="ToggleSwitchContainerBackground" /></ResourceDictionary>', "U10"),
+        ("Page.xaml", '<Page.Resources><SolidColorBrush x:Key="AccentButtonBackground" Color="{ThemeResource X}" /></Page.Resources>', "U10"),
+        ("Page.xaml", '<Page.Resources><SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{ThemeResource X}" /></Page.Resources>', "U10"),
+        ("Page.xaml", '<Button Style="{StaticResource AccentButtonStyle}" />', None),
+        ("Page.xaml", '<TextBlock Foreground="{ThemeResource SystemAccentColor}" />', None),
+        ("Page.xaml", '<!-- <Color x:Key="SystemAccentColor">#FF0000</Color> -->', None),
+        ("Page.xaml", '<SolidColorBrush x:Key="BrandCardBrush" Color="{ThemeResource X}" />', None),
+        ("apps/windows-native/src/AnixOps.Net.App/Theme/BrandTokens.xaml",
+         '<Color x:Key="SystemAccentColor">#FF4753E8</Color><SolidColorBrush x:Key="ToggleSwitchFillOn" Color="Red" />', None),
+        ("Page.xaml.cs", 'Application.Current.Resources["SystemAccentColor"] = c;', "U10"),
+        ("Page.xaml.cs", 'Application.Current.Resources["AccentButtonBackground"] = b;', "U10"),
+        ("Page.xaml.cs", 'ConfirmButton.Style = (Style)Application.Current.Resources["AccentButtonStyle"];', None),
+        # GTK: libadwaita's accent colours are defined in the two theme stylesheets.
+        (ACCENT_ROOTS[0], "window?.tintColor = UIColor(brand)", None),
+        (ACCENT_ROOTS[0], "window?.tintColor = a\nwindow?.tintColor = b", "U10"),
+        (ACCENT_ROOTS[0], "content.tint(brand.primary)", "U10"),
+        ("apps/ios/Sources/NetworkCoreApp/Other.swift", "window?.tintColor = UIColor(brand)", "U10"),
+        ("a.swift", "if view.tintColor == .red { }", None),
+        # The Mac follows the system accent: its app root may not tint.
+        ("apps/ios/Sources/NetworkCoreMac/NetworkCoreMacApp.swift", "content.tint(brand.primary)", "U10"),
+        (ACCENT_ROOTS[0], "window?.tintColor = a\nview.accentColor(b)", "U10"),
+        ("apps/ios/Sources/NetworkCoreAppHost/Other.swift", "content.tint(brand.primary)", "U10"),
+        ("a.css", "@define-color accent_color #ff0000;", "U10"),
+        ("a.css", "@define-color accent_bg_color @brand_primary_fill;", "U10"),
+        ("a.css", "window { accent-color: red; }", "U10"),
+        ("a.css", ".accent { color: @brand_primary; }", "U10"),
+        ("a.css", "button.accent:hover { background: @x; }", "U10"),
+        ("a.css", ".brand-accent-row { color: @x; }", None),
+        ("a.css", "/* @define-color accent_color #ff0000; */", None),
+        ("a.css", "button.suggested-action { min-width: 80px; }", None),
+        ("apps/linux-native/data/brand-light.css", "@define-color accent_color #4753E8;\n@define-color accent_bg_color #4F5BE8;", None),
+        ("apps/linux-native/data/brand-dark.css", "@define-color accent_color #8994F8;", None),
+        ("page.rs", 'provider.load_from_string("@define-color accent_bg_color #f00;");', "U10"),
+        ("page.rs", 'provider.load_from_string(".accent { color: red; }");', "U10"),
+        ("page.rs", 'label.add_css_class("accent");', "U10"),
+        ("page.rs", 'button.add_css_class("suggested-action");', None),
+        ("page.rs", 'label.add_css_class("brand-accent");', None),
+    ]
+    for path, source, expected in accents:
+        got = check_accent(path, source)
+        rule = got[0].split(": ", 2)[1].split(" ")[0] if got else None
+        if rule != expected:
+            failed += 1
+            print(f"self-test: {path} {source!r} gave {rule}, expected {expected}")
     view = MAC_SETTINGS_VIEW
     app = MAC_SOURCES + "NetworkCoreMacApp.swift"
     scene = "struct A: App { var body: some Scene { Settings { MacSettingsView() } } }"
@@ -1270,8 +1489,6 @@ def self_test() -> int:
         ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.brandSecondary)"}, True),
         ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.brandPrimaryCompact)"}, True),
         ({app: scene, view: "Button(\"a\") { }\n.buttonStyle(.bordered)"}, False),
-        ({app: scene, view: "TabView { }\n.frame(width: 620)\n.tint(brand.primary)"}, True),
-        ({app: scene, view: "TabView { }\n// .tint(brand.primary) is not allowed here"}, False),
         ({app: scene}, True),
     ]
     for texts, expect in settings_cases:
@@ -1287,8 +1504,46 @@ def self_test() -> int:
         if swift_condition(condition) != expected:
             failed += 1
             print(f"self-test: #if {condition} gave {not expected}, expected {expected}")
-    total = (len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
-             + len(toggles) + len(conditions) + len(settings_cases))
+    # AccentColor colour sets: app and widget take primary, the Mac takes primaryFill, and white on it needs 4.5:1.
+    def accent_json(light: str, dark: str) -> str:
+        def comp(h: str) -> dict:
+            return {"color-space": "srgb", "components": {"alpha": "1.000", "red": "0x" + h[0:2], "green": "0x" + h[2:4],
+                                                          "blue": "0x" + h[4:6]}}
+        return json.dumps({"colors": [
+            {"color": comp(light), "idiom": "universal"},
+            {"appearances": [{"appearance": "luminosity", "value": "dark"}], "color": comp(dark), "idiom": "universal"}]})
+    tokens_swift = ("static let light = Palette(primary: Color(hex: 0x4753E8), primaryFill: Color(hex: 0x4F5BE8))\n"
+                    "static let dark = Palette(primary: Color(hex: 0x98A2FA), primaryFill: Color(hex: 0x5B63E6))\n")
+    app_path, mac_path, widget_path = (path for path, _ in ACCENT_ASSETS)
+    good = {app_path: ("4753E8", "98A2FA"), mac_path: ("4F5BE8", "5B63E6"), widget_path: ("4753E8", "98A2FA")}
+    accent_cases = [
+        (good, "", "ok"),
+        ({**good, mac_path: ("4753E8", "98A2FA")}, "", "U10"),
+        ({**good, app_path: ("4F5BE8", "5B63E6")}, "", "U10"),
+        ({**good, mac_path: ("4F5BE8", "5B63E7")}, "", "U10"),
+        ({**good, mac_path: ("98A2FA", "98A2FA")}, "    98A2FA\n", "contrast"),
+    ]
+    for assets, extra, expect in accent_cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "apps/ios").mkdir(parents=True)
+            (base / "apps/ios/project.yml").write_text(
+                "".join("    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor\n" for _ in assets), encoding="utf-8")
+            brand = base / "apps/ios/Sources/NetworkCoreAppHost/BrandTokens.swift"
+            brand.parent.mkdir(parents=True)
+            brand.write_text(tokens_swift.replace("0x4F5BE8", "0x98A2FA") if expect == "contrast" else tokens_swift,
+                             encoding="utf-8")
+            for path, (light, dark) in assets.items():
+                (base / path).parent.mkdir(parents=True, exist_ok=True)
+                (base / path).write_text(accent_json(light, dark), encoding="utf-8")
+            got = accent_assets(base, list(assets))
+        ok = (not got) if expect == "ok" else (
+            any("C-contrast" in f for f in got) if expect == "contrast" else bool(got))
+        if not ok:
+            failed += 1
+            print(f"self-test: accent {expect} gave {got or 'no finding'}")
+    total = (len(accent_cases) + len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
+             + len(toggles) + len(accents) + len(conditions) + len(settings_cases))
     print(f"ui_lint self-test: {total - failed}/{total} passed")
     return 1 if failed else 0
 
