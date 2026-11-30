@@ -177,7 +177,7 @@ private struct MacSubscriptionPage: View {
     @Environment(\.brand) private var brand
     @State private var selection: Set<String> = []
     @State private var sortOrder: [KeyPathComparator<MacNodeRow>] = []
-    @AppStorage("mac.table.nodes.columns.v2") private var columns: Data?
+    @AppStorage("mac.table.nodes.columns.v3") private var columns: Data?
     @State private var query = ""
     @State private var showsInspector = true
     @State private var inspectorFits = true
@@ -340,7 +340,7 @@ private struct MacSubscriptionPage: View {
                 }
                 .help(Text(verbatim: row.name))
             }
-            .width(min: 120, ideal: 180)
+            .width(min: 100, ideal: 140)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \MacNodeRow.kind) { (row: MacNodeRow) in
@@ -348,7 +348,7 @@ private struct MacSubscriptionPage: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .width(min: 90, ideal: 110, max: 150)
+            .width(min: 80, ideal: 100, max: 140)
             .customizationID("kind")
             TableColumn("地址", value: \MacNodeRow.address) { (row: MacNodeRow) in
                 Text(verbatim: row.address)
@@ -356,12 +356,12 @@ private struct MacSubscriptionPage: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .width(min: 160)
+            .width(min: 120, ideal: 180)
             .customizationID("address")
             TableColumn("延迟 ms", value: \MacNodeRow.delay) { (row: MacNodeRow) in
                 MacDelayCell(latency: row.latency)
             }
-            .width(min: 72, ideal: 76, max: 80)
+            .width(min: 60, ideal: 64, max: 80)
             .customizationID("delay")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -844,7 +844,7 @@ private struct MacPolicyGroupsPage: View {
     @Environment(\.brand) private var brand
     @State private var selection: Set<String> = []
     @State private var sortOrder: [KeyPathComparator<MacPolicyRow>] = []
-    @AppStorage("mac.table.policyGroups.columns.v2") private var columns: Data?
+    @AppStorage("mac.table.policyGroups.columns.v3") private var columns: Data?
     @State private var showsInspector = true
     @State private var inspectorFits = true
     @State private var testing = false
@@ -929,7 +929,7 @@ private struct MacPolicyGroupsPage: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            .width(min: 120, ideal: 160)
+            .width(min: 100, ideal: 130)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \MacPolicyRow.kind) { (row: MacPolicyRow) in
@@ -937,7 +937,7 @@ private struct MacPolicyGroupsPage: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .width(min: 90, ideal: 110, max: 150)
+            .width(min: 80, ideal: 100, max: 140)
             .customizationID("kind")
             TableColumn("当前节点", value: \MacPolicyRow.currentName) { (row: MacPolicyRow) in
                 if row.group.isSelectable {
@@ -950,12 +950,12 @@ private struct MacPolicyGroupsPage: View {
                         .lineLimit(1)
                 }
             }
-            .width(min: 140, ideal: 220)
+            .width(min: 120, ideal: 160)
             .customizationID("current")
             TableColumn("延迟 ms", value: \MacPolicyRow.delay) { (row: MacPolicyRow) in
                 MacDelayCell(latency: row.latency)
             }
-            .width(min: 72, ideal: 76, max: 80)
+            .width(min: 60, ideal: 64, max: 80)
             .customizationID("delay")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -1150,7 +1150,7 @@ private struct MacMyRulesPage: View {
     var tunnel: TunnelController
     @State private var selection: Set<String> = []
     @State private var sortOrder: [KeyPathComparator<MacRuleRow>] = []
-    @AppStorage("mac.table.myRules.columns") private var columns: Data?
+    @AppStorage("mac.table.myRules.columns.v2") private var columns: Data?
     @State private var query = ""
     @State private var editing = false
 
@@ -1182,7 +1182,7 @@ private struct MacMyRulesPage: View {
                     .foregroundStyle(row.enabled ? .primary : .secondary)
                     .lineLimit(1)
             }
-            .width(min: 90, ideal: 140)
+            .width(min: 80, ideal: 110)
             .customizationID("kind")
             TableColumn("内容", value: \MacRuleRow.value) { (row: MacRuleRow) in
                 Text(verbatim: row.value)
@@ -1190,20 +1190,20 @@ private struct MacMyRulesPage: View {
                     .truncationMode(.middle)
                     .textSelection(.enabled)
             }
-            .width(min: 140, ideal: 320)
+            .width(min: 140, ideal: 200)
             .customizationID("value")
             TableColumn("策略", value: \MacRuleRow.policy) { (row: MacRuleRow) in
                 Text(verbatim: row.policy)
                     .lineLimit(1)
             }
-            .width(min: 80, ideal: 120)
+            .width(min: 70, ideal: 90)
             .customizationID("policy")
             TableColumn("来源", value: \MacRuleRow.source) { (row: MacRuleRow) in
                 Text(verbatim: row.source)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .width(min: 70, ideal: 100)
+            .width(min: 60, ideal: 80)
             .customizationID("source")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -1304,7 +1304,7 @@ private struct MacRuleSetsPage: View {
     var tunnel: TunnelController
     @State private var selection: Set<String> = []
     @State private var sortOrder: [KeyPathComparator<MacRuleSetRow>] = []
-    @AppStorage("mac.table.ruleSets.columns.v1") private var columns: Data?
+    @AppStorage("mac.table.ruleSets.columns.v2") private var columns: Data?
     @State private var showsInspector = true
     @State private var inspectorFits = true
     @State private var status: [String: RuntimeControl.RuleSets.Status] = [:]
@@ -1333,11 +1333,21 @@ private struct MacRuleSetsPage: View {
             } else if let error = loaded?.lastError {
                 note = .failed(error)
             }
+            var entries = loaded?.entries
+            var updatedAt = loaded?.updatedAt
+            #if DEBUG
+            // Screenshots: the demo engine reports nothing, so a loaded set gets fixed counts and ages off the demo clock.
+            if TunnelController.isDemo, loaded == nil, case .loaded = note {
+                let seed = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 9973 }
+                entries = 120 + seed % 4800
+                updatedAt = TunnelController.demoClock.addingTimeInterval(-Double(3600 * (2 + seed % 20)))
+            }
+            #endif
             return MacRuleSetRow(
                 name: name,
                 url: source?.url,
-                entries: loaded?.entries,
-                updatedAt: loaded?.updatedAt,
+                entries: entries,
+                updatedAt: updatedAt,
                 note: note,
                 skipped: loaded?.skippedCount ?? 0,
                 skippedSummary: loaded?.skippedSummary ?? ""
@@ -1461,7 +1471,7 @@ private struct MacRuleSetsPage: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            .width(min: 140, ideal: 180)
+            .width(min: 80, ideal: 110)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("来源", value: \MacRuleSetRow.host) { (row: MacRuleSetRow) in
@@ -1470,21 +1480,21 @@ private struct MacRuleSetsPage: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .width(min: 160, ideal: 240)
+            .width(min: 100, ideal: 140)
             .customizationID("source")
             TableColumn("条目", value: \MacRuleSetRow.entryCount) { (row: MacRuleSetRow) in
                 Text(verbatim: row.entries.map { "\($0)" } ?? "")
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 72, ideal: 80, max: 100)
+            .width(min: 50, ideal: 56, max: 80)
             .customizationID("entries")
             TableColumn("更新于", value: \MacRuleSetRow.updatedKey) { (row: MacRuleSetRow) in
                 updated(row)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .width(min: 100, ideal: 120)
+            .width(min: 72, ideal: 84)
             .customizationID("updated")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -1519,7 +1529,7 @@ private struct MacRuleSetsPage: View {
             Text("下载失败")
         case .loaded:
             if let date = row.updatedAt {
-                Text("\(AgeText.coarse(since: date))前")
+                Text("\(AgeText.coarse(since: date, now: LiveClock.now))前")
             } else {
                 Text(verbatim: "")
             }
@@ -1540,7 +1550,8 @@ private struct MacRuleSetsPage: View {
                     if let url = row.url {
                         LabeledContent("来源") {
                             Text(verbatim: url)
-                                .lineLimit(3)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                                 .textSelection(.enabled)
                         }
                     }
@@ -1549,7 +1560,19 @@ private struct MacRuleSetsPage: View {
                     }
                     if let date = row.updatedAt {
                         LabeledContent("更新于") {
-                            Text("\(AgeText.coarse(since: date))前")
+                            Text("\(AgeText.coarse(since: date, now: LiveClock.now))前")
+                        }
+                    }
+                    LabeledContent("状态") {
+                        switch row.note {
+                        case .loaded:
+                            Text("已加载")
+                        case .builtIn:
+                            Text("内置")
+                        case .missing:
+                            Text("缺失")
+                        case .failed:
+                            Text("下载失败")
                         }
                     }
                 } footer: {

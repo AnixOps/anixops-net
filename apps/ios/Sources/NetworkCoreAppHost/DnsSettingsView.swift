@@ -407,8 +407,18 @@ struct DnsSettingsView: View {
     // MARK: macOS lists
     // One row per entry in a bordered list with the system's + and − under it, as in System Settings.
 
+    /// Every list sizes to its rows (28 pt each, at least one) so none scrolls inside the form.
     private func listHeight(_ count: Int) -> CGFloat {
-        CGFloat(min(max(count, 2), 8)) * 28 + 4
+        CGFloat(max(count, 1)) * 28 + 4
+    }
+
+    /// The one-line secondary text an empty list shows, as System Settings does.
+    private func emptyPlaceholder(_ isEmpty: Bool, _ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .foregroundStyle(.secondary)
+            .opacity(isEmpty ? 1 : 0)
+            .accessibilityHidden(!isEmpty)
+            .allowsHitTesting(false)
     }
 
     /// + and − under a list; `add` is the + control.
@@ -466,6 +476,7 @@ struct DnsSettingsView: View {
                 .onDeleteCommand {
                     removeServers(serverSelection)
                 }
+                .overlay { emptyPlaceholder(dns.servers.isEmpty, "没有条目") }
                 .frame(height: listHeight(dns.servers.count))
                 .accessibilityLabel("服务器")
                 listControls(canRemove: !serverSelection.isEmpty, remove: { removeServers(serverSelection) }) {
@@ -504,7 +515,7 @@ struct DnsSettingsView: View {
                     ForEach(Array(dns.rules.enumerated()), id: \.offset) { index, rule in
                         HStack(spacing: 8) {
                             Text(verbatim: rule.summary)
-                                .font(.footnote.monospaced())
+                                .monospaced()
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                             Spacer(minLength: 8)
@@ -535,6 +546,7 @@ struct DnsSettingsView: View {
                 .onDeleteCommand {
                     removeRules(ruleSelection)
                 }
+                .overlay { emptyPlaceholder(dns.rules.isEmpty, "没有规则") }
                 .frame(height: listHeight(dns.rules.count))
                 .accessibilityLabel("按域名选择服务器")
                 listControls(canRemove: !ruleSelection.isEmpty, remove: { removeRules(ruleSelection) }) {
@@ -576,8 +588,9 @@ struct DnsSettingsView: View {
                             Text(verbatim: name)
                             Spacer(minLength: 8)
                             Text(verbatim: (dns.hosts[name] ?? []).joined(separator: ", "))
-                                .font(.footnote.monospaced())
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.trailing)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                         }
@@ -598,6 +611,7 @@ struct DnsSettingsView: View {
                 .onDeleteCommand {
                     removeHosts(hostSelection)
                 }
+                .overlay { emptyPlaceholder(dns.hosts.isEmpty, "没有条目") }
                 .frame(height: listHeight(dns.hosts.count))
                 .accessibilityLabel("Hosts")
                 listControls(canRemove: !hostSelection.isEmpty, remove: { removeHosts(hostSelection) }) {
