@@ -67,6 +67,12 @@ enum UIGeometryDump {
         var baseline: CGFloat?
         var firstBaseline: CGFloat?
         var lines = 1
+        /// `"grouped-form"` for a section the system lays out as a grouped form's card (its inset is the platform's).
+        var system: String?
+        /// A row that is a stretch of card no focus ring covers: kept only when something is inside it.
+        var gap = false
+        /// The views a row's control is looked for in (see `classifyRows`).
+        var scan: [NSView] = []
     }
 
     /// The window the picture is of: the Settings window, or the front one that is wide enough to be the main window.
@@ -172,10 +178,11 @@ enum UIGeometryDump {
 
         var items: [Item] = []
         var groupTree: [[String: Any]] = []
+        var tableDiag: [[String: Any]] = []
         if !covered, let content = top.contentView {
             for root in layers.isEmpty ? [content] : layers.compactMap({ $0.contentView }) {
                 collectSwitches(in: root, rect: pictureRect, whole: whole, into: &items)
-                collectTables(in: root, rect: pictureRectOf, whole: whole, probe: &probe, into: &items)
+                collectTables(in: root, rect: pictureRectOf, whole: whole, probe: &probe, diag: &tableDiag, into: &items)
                 if settings || !layers.isEmpty {
                     collectGroups(in: root, rect: pictureRect, whole: whole, probe: &probe, into: &items, tree: &groupTree)
                 }
@@ -221,6 +228,7 @@ enum UIGeometryDump {
                 items.append(item)
             }
         }
+        classifyRows(&items, rect: pictureRect)
         items.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
 
         var nodes: [[String: Any]] = []
@@ -236,6 +244,9 @@ enum UIGeometryDump {
                     Double(item.frame.width * scale), Double(item.frame.height * scale),
                 ],
             ]
+            if let system = item.system {
+                node["system"] = system
+            }
             if item.role == .text {
                 if let fontPx = item.fontPx {
                     node["fontPx"] = Double(fontPx)
@@ -263,6 +274,9 @@ enum UIGeometryDump {
         ]
         if !groupTree.isEmpty {
             document["groupTree"] = groupTree
+        }
+        if !tableDiag.isEmpty {
+            document["tableDiag"] = tableDiag
         }
         if covered {
             // The palette's panel covers the page: no node of the page behind it, and the gate is told why.
@@ -292,6 +306,89 @@ enum UIGeometryDump {
             }
         }
         return best
+    }
+
+    /// Names each derived grouped-form row by what is in it, since the system gives a row the height of its control
+    /// (a switch, a popup, a field, a wrapped paragraph): `form-row-<control>-<lines>`, the control being `switch`,
+    /// `popup`, `segmented`, `field`, `button` or `text` (none), and `lines` the number of text bands (the marked texts
+    /// in the row, merged where their vertical extents overlap, each counting its own line count). The checker compares
+    /// the heights of rows of one name only. A stretch of card with nothing in it (padding) is not a row and is dropped.
+    private static func classifyRows(_ items: inout [Item], rect: (NSView) -> CGRect) {
+        func control(of view: NSView) -> Int? {
+            let name = String(describing: type(of: view))
+            if name.contains("FocusRing") {
+                return nil
+            }
+            if view is NSSwitch {
+                return 0
+            }
+            if view is NSPopUpButton || name.lowercased().contains("popup") {
+                return 1
+            }
+            if view is NSSegmentedControl || name.contains("Segmented") {
+                return 2
+            }
+            if (view as? NSTextField)?.isEditable == true || (view as? NSTextView)?.isEditable == true
+                || name.contains("SecureTextField") {
+                return 3
+            }
+            if view is NSButton {
+                return 4
+            }
+            return nil
+        }
+        let names = ["switch", "popup", "segmented", "field", "button"]
+        var drop = Set<Int>()
+        for index in items.indices where items[index].role == .row && items[index].name == "form-row" {
+            let row = items[index]
+            let area = row.frame.insetBy(dx: -cut, dy: -cut)
+            var best: Int?
+            func walk(_ view: NSView, depth: Int) {
+                guard depth <= 14, !view.isHidden else {
+                    return
+                }
+                let frame = rect(view)
+                if frame.width > 0, frame.height > 0, area.contains(CGPoint(x: frame.midX, y: frame.midY)),
+                   let kind = control(of: view) {
+                    best = min(best ?? kind, kind)
+                }
+                for child in view.subviews {
+                    walk(child, depth: depth + 1)
+                }
+            }
+            for root in row.scan {
+                walk(root, depth: 0)
+            }
+            for other in items where other.role == .switch && area.contains(CGPoint(x: other.frame.midX, y: other.frame.midY)) {
+                best = 0
+            }
+            var bands: [(low: CGFloat, high: CGFloat, lines: Int)] = []
+            var others = 0
+            for other in items where other.role != .row && other.role != .section && other.role != .pageContent
+                && other.role != .separator && area.contains(CGPoint(x: other.frame.midX, y: other.frame.midY)) {
+                if other.role == .text {
+                    bands.append((other.frame.minY, other.frame.maxY, other.lines))
+                } else {
+                    others += 1
+                }
+            }
+            bands.sort { $0.low < $1.low }
+            var merged: [(low: CGFloat, high: CGFloat, lines: Int)] = []
+            for band in bands {
+                if let last = merged.last, band.low < last.high {
+                    merged[merged.count - 1] = (last.low, max(last.high, band.high), max(last.lines, band.lines))
+                } else {
+                    merged.append(band)
+                }
+            }
+            let lines = merged.reduce(0) { $0 + $1.lines }
+            if row.gap, best == nil, merged.isEmpty, others == 0 {
+                drop.insert(index)
+                continue
+            }
+            items[index].name = "form-row-\(best.map { names[$0] } ?? "text")-\(lines)"
+        }
+        items = items.enumerated().filter { !drop.contains($0.offset) }.map { $0.element }
     }
 
     private static func isHidden(_ view: NSView) -> Bool {
@@ -393,21 +490,43 @@ enum UIGeometryDump {
     /// window chrome, left out.
     private static func collectTables(
         in root: NSView, rect: (CGRect, NSView) -> CGRect, whole: (NSView, CGRect) -> Bool,
-        probe: inout [String: Int], into items: inout [Item]
+        probe: inout [String: Int], diag: inout [[String: Any]], into items: inout [Item]
     ) {
         var found: [NSTableView] = []
         findTables(in: root, into: &found)
         var raster: Raster?
         let outer = outermostSplit(in: root)
+        /// What became of each table and how it measured (class, the table's and its scroll view's frames on the
+        /// picture, row counts), so a rejected table shows in the log with the numbers it was rejected on.
+        func note(_ table: NSTableView, _ verdict: String) {
+            guard diag.count < 12 else {
+                return
+            }
+            func box(_ frame: CGRect) -> [Int] {
+                [Int(frame.minX), Int(frame.minY), Int(frame.width), Int(frame.height)]
+            }
+            var entry: [String: Any] = [
+                "class": String(String(describing: type(of: table)).prefix(100)), "verdict": verdict,
+                "table": box(rect(table.bounds, table)), "rows": table.numberOfRows,
+                "header": table.headerView != nil, "style": table.selectionHighlightStyle.rawValue,
+            ]
+            if let scroll = table.enclosingScrollView {
+                entry["scroll"] = box(rect(scroll.bounds, scroll))
+                entry["scrollFrameWidth"] = Int(scroll.frame.width)
+            }
+            diag.append(entry)
+        }
         for table in found {
             probe["tableSeen", default: 0] += 1
             guard !isHidden(table) else {
                 probe["tableSkipHidden", default: 0] += 1
+                note(table, "hidden")
                 continue
             }
             let place = placement(of: table, outer: outer)
             if place == .sidebar {
                 probe["tableSkipSidebar", default: 0] += 1
+                note(table, "sidebar")
                 continue
             }
             if place == .content {
@@ -417,22 +536,30 @@ enum UIGeometryDump {
             // sidebar; in a later item (the content) an inset list may carry it and is read.
             if place != .content, table.selectionHighlightStyle == .sourceList {
                 probe["tableSkipSourceList", default: 0] += 1
+                note(table, "sourceList")
                 continue
             }
-            guard (table.enclosingScrollView?.frame.width ?? table.frame.width) >= 280 else {
+            // As wide as it is drawn on the picture (the table's own bounds, and its scroll view's): a scroll view's
+            // `frame` is in its superview's coordinates and SwiftUI's wrappers around it are not the drawn area.
+            let drawnWidth = max(rect(table.bounds, table).width, table.enclosingScrollView.map { rect($0.bounds, $0).width } ?? 0)
+            guard drawnWidth >= 280 else {
                 probe["tableSkipNarrow", default: 0] += 1
+                note(table, "narrow")
                 continue
             }
             guard table.numberOfRows > 0 else {
                 probe["tableSkipEmpty", default: 0] += 1
+                note(table, "empty")
                 continue
             }
             probe["tables", default: 0] += 1
             let shown = table.rows(in: table.visibleRect)
             guard shown.length > 0 else {
                 probe["tableSkipNoRows", default: 0] += 1
+                note(table, "noRows")
                 continue
             }
+            note(table, "read")
             if table.headerView != nil {
                 // A table: every row that is whole on the picture is a `row`. A table is one list, not a card, so
                 // there is no `section`; its row heights and, once its cells are marked, its texts are measured.
@@ -513,7 +640,7 @@ enum UIGeometryDump {
             view.subviews.filter { !$0.isHidden && $0.alphaValue > 0.01 && $0.frame.height > 1 && $0.frame.width > 1 }
         }
         func describe(_ view: NSView, depth: Int) {
-            guard depth <= 4, tree.count < 40 else {
+            guard depth <= 5, tree.count < 70 else {
                 return
             }
             for child in view.subviews {
@@ -552,11 +679,15 @@ enum UIGeometryDump {
             var order: [String] = []
             var views: [String: [NSView]] = [:]
             var frames: [String: CGRect] = [:]
-            for child in visibleChildren(holder) where String(describing: type(of: child)).contains("GraphicsView") {
+            if tree.isEmpty {
+                // The first container's subtree, for the log (what a page with no card is made of).
+                describe(holder, depth: 0)
+            }
+            func add(_ child: NSView) {
                 let frame = rect(child)
                 guard frame.width >= 200, frame.height >= 20,
                       whole0.insetBy(dx: -cut, dy: -cut).contains(frame) else {
-                    continue
+                    return
                 }
                 let id = key(frame)
                 if views[id] == nil {
@@ -565,17 +696,42 @@ enum UIGeometryDump {
                 }
                 views[id, default: []].append(child)
             }
+            for child in visibleChildren(holder) where String(describing: type(of: child)).contains("GraphicsView") {
+                add(child)
+            }
+            if order.isEmpty {
+                // No `_NSGraphicsView` among the direct children (the import sheet): the cards are the backgrounds
+                // somewhere below, whichever class paints them: a graphics view or a layer with rounded corners that is
+                // narrower than the container by an inset on each side (not the container's own full-bleed
+                // background, and not a focus ring). The outermost such view of a branch is the card.
+                func search(_ view: NSView, depth: Int) {
+                    guard depth <= 6 else {
+                        return
+                    }
+                    for child in visibleChildren(view) {
+                        let name = String(describing: type(of: child))
+                        let frame = rect(child)
+                        let paints = name.contains("GraphicsView") || (child.layer?.cornerRadius ?? 0) >= 4
+                        if paints, !name.contains("FocusRing"), frame.width >= whole0.width * 0.6,
+                           frame.width <= whole0.width - 24 {
+                            add(child)
+                        } else {
+                            search(child, depth: depth + 1)
+                        }
+                    }
+                }
+                search(holder, depth: 0)
+            }
             for id in order {
                 guard let card = frames[id], let layers = views[id], let first = layers.first,
                       !isHidden(first), whole(first, card) else {
                     continue
                 }
-                if tree.isEmpty {
-                    describe(first, depth: 0)
-                }
                 probe["groups", default: 0] += 1
                 probe["groupCards", default: 0] += 1
-                items.append(Item(role: .section, name: "form-section", label: "", frame: card))
+                var section = Item(role: .section, name: "form-section", label: "", frame: card)
+                section.system = "grouped-form"
+                items.append(section)
                 var found: [NSView] = []
                 for layer in layers {
                     rings(in: layer, into: &found)
@@ -589,7 +745,9 @@ enum UIGeometryDump {
                         continue
                     }
                     bands.append((frame.minY, frame.maxY))
-                    items.append(Item(role: .row, name: "form-row", label: "", frame: frame))
+                    var item = Item(role: .row, name: "form-row", label: "", frame: frame)
+                    item.scan = [holder]
+                    items.append(item)
                     probe["groupRows", default: 0] += 1
                 }
                 // The stretches of the card no ring covers are rows of their own.
@@ -606,11 +764,13 @@ enum UIGeometryDump {
                     gaps.append((cursor, card.maxY))
                 }
                 for gap in gaps {
-                    items.append(Item(
+                    var item = Item(
                         role: .row, name: "form-row", label: "",
                         frame: CGRect(x: card.minX, y: gap.0, width: card.width, height: gap.1 - gap.0)
-                    ))
-                    probe["groupRows", default: 0] += 1
+                    )
+                    item.gap = true
+                    item.scan = [holder]
+                    items.append(item)
                 }
             }
         }
@@ -768,7 +928,11 @@ enum UIGeometryDump {
                     continue
                 }
                 let frame = rect(raster.rect(x0: cardLeft, y0: top, x1: cardRight + 1, y1: bottom), root)
-                items.append(Item(role: .row, name: "form-row", label: "", frame: frame))
+                var item = Item(role: .row, name: "form-row", label: "", frame: frame)
+                if let view = table.rowView(atRow: row.index, makeIfNecessary: false) {
+                    item.scan = [view]
+                }
+                items.append(item)
                 probe["formRows", default: 0] += 1
             }
         }

@@ -871,12 +871,17 @@ jobs:
           cp "${shots}"/*.layout.json "${out}/layouts/"
           # What the dump made of the marked views of each page (`probe`), so a page without nodes says why in this log.
           "${python}" -I -c 'import json,sys,pathlib; [print(p.name, json.loads(p.read_text(encoding="utf-8")).get("probe")) for p in sorted(pathlib.Path(sys.argv[1]).glob("*.layout.json"))]' "${shots}"
-          # The settings window's Form has no table; what its group containers hold (`groupTree`), for the log.
+          # The settings window's and the import sheet's Form have no table; what their group containers hold (`groupTree`),
+          # and the tables a page's dump saw with the verdict on each (`tableDiag`), for the log.
           "${python}" -I -c '
           import json, sys, pathlib
-          path = pathlib.Path(sys.argv[1]) / "settings-light.layout.json"
-          if path.is_file():
-              print("groupTree settings-light", [(v["class"], v["frame"], v["depth"]) for v in json.loads(path.read_text(encoding="utf-8")).get("groupTree", [])])
+          for name in ("settings-light", "import-light", "home-light", "proxies-light"):
+              path = pathlib.Path(sys.argv[1]) / f"{name}.layout.json"
+              if not path.is_file():
+                  continue
+              data = json.loads(path.read_text(encoding="utf-8"))
+              print("groupTree", name, [(v["class"], v["frame"], v["depth"]) for v in data.get("groupTree", [])])
+              print("tableDiag", name, data.get("tableDiag", []))
           ' "${shots}"
           # The gate fails a page without nodes (unless its layout says why) and prints the total of nodes of all pages.
           "${python}" .github/scripts/ui_geometry.py "${shots}" --out "${out}"

@@ -70,7 +70,11 @@ grouped form itself, the form's inset is the gutter:
   android  16 pt   layout.md, phone
   ios      16 pt   layout.md, phone
   windows  24 pt   layout.md, desktop
-  macos    24 pt   layout.md, desktop
+  macos    24 pt   layout.md, desktop (app-drawn main-window content)
+  macos    20 pt   the grouped `Form` (`.formStyle(.grouped)`) of the Settings window and the sheets, laid out by the
+                   system: its sections carry `"system": "grouped-form"` and must be exactly 20 pt from the left and
+                   from the right edge (within the 1 pt tolerance); 24 pt would be as wrong for them as 20 pt is for
+                   the main window's content
 
 Linux, Android and Windows have a layout dump. Android: apps/android-native/app/src/test/java/io/anixops/net/ui/LayoutDump.kt,
 from the Compose semantics tree; its cards are Compose surfaces drawn at the page's gutter, so layout.md's 16 pt
@@ -108,6 +112,9 @@ RESAMPLE_BOX = getattr(getattr(Image, "Resampling", Image), "BOX")
 
 # Side gutter in pt, see the docstring for the source of every value.
 GUTTER_PT = {"linux": 12.0, "android": 16.0, "ios": 16.0, "windows": 24.0, "macos": 24.0}
+# A section the system lays out itself (`"system": "grouped-form"` in the layout) sits at the platform's own inset,
+# on both sides: it is a platform value, not a deviation from the gutter above.
+SYSTEM_INSET_PT = {("macos", "grouped-form"): 20.0}
 ROLES = {
     "page-content", "section", "row", "text", "icon", "switch", "checkbox", "radio", "button", "badge",
     "separator", "other",
@@ -149,6 +156,7 @@ class Node:
     lines: int = 1
     monospace: bool = False
     chrome: bool = False
+    system: str = ""
 
     @property
     def x0(self) -> float:
@@ -236,7 +244,7 @@ def load_page(picture: Path, layout: Path) -> Page:
                 id=raw["id"], parent=raw.get("parent"), role=raw["role"], name=raw.get("name") or "",
                 label=raw.get("label") or "", frame=(x, y, w, h), font_px=raw.get("fontPx"),
                 baseline_px=raw.get("baselinePx"), first_baseline_px=raw.get("firstBaselinePx"), lines=int(raw.get("lines", 1)), monospace=bool(raw.get("monospace", False)),
-                chrome=bool(raw.get("chrome", False)),
+                chrome=bool(raw.get("chrome", False)), system=str(raw.get("system") or ""),
             ))
         empty = data.get("empty", "")
         if not isinstance(empty, str):
@@ -558,7 +566,14 @@ class Checker:
                 continue
             self.checked["G3"] += 1
             left, right = node.x0, width - node.x1
-            if min(left, right) < gutter - EPS:
+            inset = SYSTEM_INSET_PT.get((self.page.platform, node.system)) if node.system else None
+            if inset is not None:
+                # The system's own inset, exactly: both sides, within the tolerance.
+                want = inset * self.page.scale
+                if abs(left - want) > self.tol + EPS or abs(right - want) > self.tol + EPS:
+                    self.fail("G3", node, left if abs(left - want) >= abs(right - want) else right, want,
+                              f"left {left:.1f}px, right {right:.1f}px, the system's grouped form insets {want:.1f}px")
+            elif min(left, right) < gutter - EPS:
                 self.fail("G3", node, min(left, right), gutter, f"left {left:.1f}px, right {right:.1f}px")
 
     # G4: sections are rounded cards, not bands.
@@ -658,7 +673,9 @@ class Checker:
             for row in self.tree.rows_of(section):
                 # A row's kind: its children's roles and, for a text, how many lines it takes (a row with a wrapped
                 # sentence is not the same kind as one whose sentence fits a line).
-                kinds[tuple((c.role, c.lines if c.role == "text" else 1) for c in self.tree.children[row.id])].append(row)
+                # The row's own name is part of the kind: the dump names a grouped-form row by its control and text
+                # lines (`form-row-popup-1`), as the system gives each its own height.
+                kinds[(row.name, tuple((c.role, c.lines if c.role == "text" else 1) for c in self.tree.children[row.id]))].append(row)
             for rows in kinds.values():
                 if len(rows) < 2:
                     continue
@@ -834,7 +851,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     """Draws a page with one section of three rows and writes its picture and layout (scale 2, 800 x 600 px).
 
     Every option breaks one thing: margin (px between the picture's edge and the section), radius (corner, px),
-    heights (row heights), ink_dy (offset of the text from a centred position, per row), top_pad, bottom_pad (section padding below the last row), gap_x
+    heights (row heights), row_names (each row's name), platform, system (the section's `system` field, and no page-content around it), ink_dy (offset of the text from a centred position, per row), top_pad, bottom_pad (section padding below the last row), gap_x
     (start of each separator), separator_nodes (False: the separators are only in the pixels), font_right,
     lines (the key's line count, per row), base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
     (in the first row), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
@@ -873,7 +890,8 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         rid = f"r{index}"
         if options.get("selected") == index:
             draw.rectangle((margin, y, width - margin - 1, y + h - 1), fill=(220, 220, 222))
-        nodes.append({"id": rid, "parent": "s", "role": "row", "name": "row", "label": f"Row {index}",
+        nodes.append({"id": rid, "parent": "s", "role": "row", "name": options.get("row_names", ["row"] * 3)[index],
+                      "label": f"Row {index}",
                       "frame": [margin, y, width - 2 * margin, h]})
         top = y + (h - text_h) // 2 + ink_dy[index]
         right_font = options.get("font_right", 28.0)
@@ -919,7 +937,13 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         nodes.pop(0)
         nodes[0]["parent"] = None
         nodes[0]["chrome"] = True
-    layout = {"schema": 1, "platform": "linux", "page": "fixture", "theme": "light", "language": "en",
+    if options.get("system"):
+        # A section the system lays out: the form itself, with no app-drawn page-content column around it.
+        if not options.get("chrome"):
+            nodes.pop(0)
+            nodes[0]["parent"] = None
+        nodes[0]["system"] = options["system"]
+    layout = {"schema": 1, "platform": options.get("platform", "linux"), "page": "fixture", "theme": "light", "language": "en",
               "scale": scale, "size": [width, height], "form": options.get("form", False), "nodes": nodes}
     if options.get("no_nodes"):
         layout["nodes"] = []
@@ -953,6 +977,12 @@ def self_test() -> int:
     # G3: 16 px is 8 pt, the gutter on Linux is 12 pt
     expect("G3 section at 8 pt", rules(margin=16), {"G3"})
     expect("G3 section at 12 pt", rules(margin=24), set())
+    # G3 on macOS: the system's grouped form insets 20 pt (40 px) on both sides, the app's own content 24 pt (48 px)
+    expect("G3 macOS system form at 20 pt", rules(platform="macos", system="grouped-form", margin=40), set())
+    expect("G3 macOS system form at 24 pt", rules(platform="macos", system="grouped-form", margin=48), {"G3"})
+    expect("G3 macOS system form at 16 pt", rules(platform="macos", system="grouped-form", margin=32), {"G3"})
+    expect("G3 macOS main content at 24 pt", rules(platform="macos", margin=48), set())
+    expect("G3 macOS main content at 20 pt", rules(platform="macos", margin=40), {"G3"})
     # G4
     expect("G4 square corners", rules(radius=0), {"G4"})
     expect("G4 full-width band", rules(margin=0), {"G3", "G4"})
@@ -972,6 +1002,10 @@ def self_test() -> int:
     expect("G6 rows of one kind differ", rules(heights=[88, 88, 100]), {"G6"})
     expect("G6 rows of one kind differ, with the same lines", rules(heights=[88, 120, 88], lines=[2, 2, 2]), {"G6"})
     expect("G6 a row with another line count is another kind", rules(heights=[88, 120, 88], lines=[1, 2, 1]), set())
+    expect("G6 rows named for another control are another kind",
+           rules(heights=[88, 120, 88], row_names=["form-row-switch-1", "form-row-popup-1", "form-row-switch-1"]), set())
+    expect("G6 rows of one name still differ",
+           rules(heights=[88, 120, 88], row_names=["form-row-popup-1"] * 3), {"G6"})
     # G7
     expect("G7 section padded at the top", rules(top_pad=20), {"G7"})
     expect("G7 mixed row heights, section flush", rules(heights=[88, 120, 88], lines=[1, 2, 1]), set())
