@@ -37,12 +37,12 @@ enum MacMeshColumns {
     static func openState(_ stored: Binding<String>) -> Binding<[String: Bool]> {
         Binding(
             get: {
-                TunnelController.isDemo
+                macTablesInDemo
                     ? [:]
                     : (try? JSONDecoder().decode([String: Bool].self, from: Data(stored.wrappedValue.utf8))) ?? [:]
             },
             set: { value in
-                guard !TunnelController.isDemo else {
+                guard !macTablesInDemo else {
                     return
                 }
                 stored.wrappedValue = (try? JSONEncoder().encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
@@ -54,13 +54,13 @@ enum MacMeshColumns {
         Binding(
             get: {
                 // The demo starts from the default columns and writes nothing back (see `macColumnCustomization`).
-                TunnelController.isDemo
+                macTablesInDemo
                     ? TableColumnCustomization<Row>()
                     : (try? JSONDecoder().decode(TableColumnCustomization<Row>.self, from: Data(stored.wrappedValue.utf8)))
                         ?? TableColumnCustomization<Row>()
             },
             set: { value in
-                guard !TunnelController.isDemo else {
+                guard !macTablesInDemo else {
                     return
                 }
                 stored.wrappedValue = (try? JSONEncoder().encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
