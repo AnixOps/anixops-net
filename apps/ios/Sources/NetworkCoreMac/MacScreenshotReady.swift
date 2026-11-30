@@ -8,7 +8,7 @@ import SwiftUI
 /// in the inactive state (a lighter or darker band; grey dots), and the toolbar's separator and the table header's
 /// line differ by a level as well. Whether `open` leaves the window key depends on what the machine was doing, so two
 /// runs gave different pictures of the same page. With `-AnixOpsReadyFile <path>` the app activates itself, makes the
-/// window key and writes the state to that file once it holds; `mac-screenshots.sh` waits for the file and fails
+/// window key, waits until the scroll views are at rest and writes the state to that file once it holds; `mac-screenshots.sh` waits for the file and fails
 /// when it does not come, instead of taking whatever frame is on the screen.
 @MainActor
 enum MacScreenshotReady {
@@ -28,12 +28,41 @@ enum MacScreenshotReady {
         }
     }
 
+    /// Every scroll view of the window with its vertical position and whether it is at the top. macOS 26 draws the
+    /// scroll-edge effect under the title bar only for content scrolled under it, so a list that is not at rest
+    /// gives a different band than one that is.
+    private static func scrollState(of window: NSWindow) -> (atRest: Bool, offsets: [CGFloat]) {
+        var atRest = true
+        var offsets: [CGFloat] = []
+        func visit(_ view: NSView) {
+            if let scroll = view as? NSScrollView, !scroll.isHiddenOrHasHiddenAncestor, scroll.documentView != nil {
+                let clip = scroll.contentView
+                if clip.isFlipped {
+                    let top = -scroll.contentInsets.top
+                    offsets.append(clip.bounds.origin.y)
+                    if abs(clip.bounds.origin.y - top) > 0.5 {
+                        atRest = false
+                    }
+                }
+            }
+            for sub in view.subviews {
+                visit(sub)
+            }
+        }
+        if let root = window.contentView?.superview ?? window.contentView {
+            visit(root)
+        }
+        return (atRest, offsets)
+    }
+
     static func run() async {
         guard let path else {
             return
         }
         try? FileManager.default.removeItem(atPath: path)
         var stableSince: Date?
+        var previousOffsets: [CGFloat]?
+        var last: [String: Any]?
         // Up to 30 s: the window and, for a Settings tab or a sheet, the second window are opened by other tasks.
         for _ in 0..<150 {
             try? await Task.sleep(for: .milliseconds(200))
@@ -49,6 +78,19 @@ enum MacScreenshotReady {
                 stableSince = nil
                 continue
             }
+            // The sidebar and the page are at rest: every scroll view at its top inset and none moving between polls.
+            let scroll = scrollState(of: window)
+            let moving = previousOffsets != nil && previousOffsets != scroll.offsets
+            previousOffsets = scroll.offsets
+            last = [
+                "appActive": true, "keyWindow": true, "scrollAtRest": false,
+                "scrollOffsets": scroll.offsets.map { Double($0) }, "width": Int(window.frame.width),
+                "height": Int(window.frame.height),
+            ]
+            guard scroll.atRest, !moving else {
+                stableSince = nil
+                continue
+            }
             // The state has to hold for a second (scroll-edge and title-bar effects finish) before it counts.
             let since = stableSince ?? Date()
             stableSince = since
@@ -58,6 +100,8 @@ enum MacScreenshotReady {
             let state: [String: Any] = [
                 "appActive": NSApp.isActive,
                 "keyWindow": isKey,
+                "scrollAtRest": true,
+                "scrollOffsets": scroll.offsets.map { Double($0) },
                 "mainWindow": window.isMainWindow,
                 "sheet": window.attachedSheet != nil,
                 "firstResponder": window.firstResponder.map { String(describing: type(of: $0)) } ?? "none",
@@ -68,6 +112,10 @@ enum MacScreenshotReady {
                 try? data.write(to: URL(fileURLWithPath: path))
             }
             return
+        }
+        // Never held: write what was seen last, so the script fails with the reason instead of waiting for nothing.
+        if let last, let data = try? JSONSerialization.data(withJSONObject: last, options: [.sortedKeys]) {
+            try? data.write(to: URL(fileURLWithPath: path))
         }
     }
 }

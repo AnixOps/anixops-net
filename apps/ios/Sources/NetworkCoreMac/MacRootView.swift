@@ -12,7 +12,20 @@ struct MacRootView: View {
     @AppStorage(TermsConsent.storageKey) private var acceptedTerms = ""
     @Environment(\.colorScheme) private var colorScheme
     /// The sidebar folders that are open: 代理, 组网, 规则, and in debug mode 出口 (which holds the first two there).
-    @State private var expanded: Set<MacSection> = []
+    @State private var expanded: Set<MacSection>
+
+    init(tunnel: TunnelController, state: MacAppState) {
+        self.tunnel = tunnel
+        self.state = state
+        // The folder of the opening page is open from the first frame. Opening it afterwards (an `onChange` after
+        // the first layout) inserts the rows with an animation and scrolls the list to reveal the selected child,
+        // and whether the title bar then shows its scroll-edge effect depends on when that settled.
+        var open: Set<MacSection> = []
+        if let section = state.section, [.mesh, .proxies, .rules, .extensions, .exit].contains(section) {
+            open.insert(section)
+        }
+        _expanded = State(initialValue: open)
+    }
 
     var body: some View {
         let brand = BrandPalette.resolve(appearance: appearance, scheme: colorScheme)
@@ -310,11 +323,16 @@ struct MacRootView: View {
             guard let section else {
                 return
             }
+            var open = expanded
             if section == .mesh || section == .proxies || section == .rules || section == .extensions {
                 let underExit = tunnel.appMode == .debug && (section == .proxies || section == .rules)
-                expanded.insert(underExit ? .exit : section)
+                open.insert(underExit ? .exit : section)
             } else if section == .exit {
-                expanded.insert(.exit)
+                open.insert(.exit)
+            }
+            // Already open (the initial value): no state change, so no animation or reveal.
+            if open != expanded {
+                expanded = open
             }
         }
         .safeAreaInset(edge: .bottom) {

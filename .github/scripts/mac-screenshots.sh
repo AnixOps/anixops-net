@@ -166,6 +166,11 @@ shoot() {
         exit 1
     fi
     cat "${ready}" >&2
+    if ! grep -q '"scrollAtRest":true' "${ready}"; then
+        echo "::error::the sidebar or the page of ${section} (${appearance}) never came to rest at the top of its scroll view (a scroll-edge effect under the title bar would differ between runs); not taking the picture" >&2
+        pkill -x "${name}" || true
+        exit 1
+    fi
     local rect=""
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
