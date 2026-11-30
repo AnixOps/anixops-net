@@ -91,6 +91,7 @@ public sealed partial class RequestsPage : Page
 
     private static readonly string[] MeasuredFilters = ["api", "api 404", "example.org", "no-such-request", "users json", ""];
     private const int ScrollSteps = 240;
+    private const int FilterRepetitions = 7;
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
     private async Task MeasureAsync(string file)
@@ -103,19 +104,23 @@ public sealed partial class RequestsPage : Page
             await FramesAsync(5);
             foreach (var text in MeasuredFilters)
             {
-                // Typing the same text again changes nothing, so start from something else.
-                if (FilterBox.Text == text)
+                // Each repetition goes from "something else" to the text, so the list really re-filters and
+                // re-renders every time; typing the same text again would change nothing.
+                var other = text.Length == 0 ? "example" : "";
+                await ApplyAsync(other);
+                // One untimed round for JIT and the first layout.
+                await ApplyAsync(text);
+                var samples = new List<double>(FilterRepetitions);
+                for (var round = 0; round < FilterRepetitions; round++)
                 {
-                    FilterBox.Text = "example";
-                    await UntilAsync(() => shownFilter == "example");
-                    await FramesAsync(2);
+                    await ApplyAsync(other);
+                    // A collection should not land inside a timed repetition.
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    samples.Add(await ApplyAsync(text));
                 }
-                var watch = Stopwatch.StartNew();
-                FilterBox.Text = text;
-                await UntilAsync(() => shownFilter == text);
-                await FramesAsync(2);
-                watch.Stop();
-                filters.Add(new FilterSample(text, shown.Count, watch.Elapsed.TotalMilliseconds));
+                filters.Add(new FilterSample(text, shown.Count, Median(samples), samples));
             }
             scroll = await SweepAsync();
         }
@@ -130,6 +135,24 @@ public sealed partial class RequestsPage : Page
         }
         File.WriteAllText(file, JsonSerializer.Serialize(new Measurement(all.Count, filters, scroll, error), Indented));
         Application.Current.Exit();
+    }
+
+    /// <summary>Sets the filter text and returns the milliseconds until two frames after the list showed it.</summary>
+    private async Task<double> ApplyAsync(string text)
+    {
+        var watch = Stopwatch.StartNew();
+        FilterBox.Text = text;
+        await UntilAsync(() => shownFilter == text);
+        await FramesAsync(2);
+        watch.Stop();
+        return watch.Elapsed.TotalMilliseconds;
+    }
+
+    private static double Median(List<double> values)
+    {
+        var sorted = values.Order().ToList();
+        var middle = sorted.Count / 2;
+        return sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
     }
 
     private async Task<ScrollSample> SweepAsync()
