@@ -85,6 +85,9 @@ pub fn rest_focus(dialog: &adw::Dialog) {
 struct Frame {
     dialog: adw::Dialog,
     page: adw::PreferencesPage,
+    /// For a dialog that is as high as its groups (a negative height): they stand in this box, which does not
+    /// scroll, in place of the page.
+    body: Option<gtk::Box>,
     errors: adw::PreferencesGroup,
     error: gtk::Label,
     primary: Option<gtk::Button>,
@@ -150,7 +153,19 @@ impl Frame {
 
         let view = adw::ToolbarView::new();
         view.add_top_bar(&header);
-        view.set_content(Some(&page));
+        let body = (height < 0).then(|| {
+            // The margins and the gap of an AdwPreferencesPage.
+            let body = gtk::Box::new(gtk::Orientation::Vertical, 32);
+            body.set_margin_top(24);
+            body.set_margin_bottom(24);
+            body.set_margin_start(12);
+            body.set_margin_end(12);
+            body
+        });
+        match &body {
+            Some(body) => view.set_content(Some(body)),
+            None => view.set_content(Some(&page)),
+        }
         if primary.is_some() {
             view.add_bottom_bar(&footer);
         }
@@ -180,6 +195,7 @@ impl Frame {
         Self {
             dialog,
             page,
+            body,
             errors,
             error,
             primary,
@@ -223,10 +239,20 @@ impl Frame {
 
     /// Makes the groups the dialog shows: the ones of the form, then the place of the errors.
     fn fill(&self, groups: &[&adw::PreferencesGroup]) {
-        for group in groups {
-            self.page.add(*group);
+        match &self.body {
+            Some(body) => {
+                for group in groups {
+                    body.append(*group);
+                }
+                body.append(&self.errors);
+            }
+            None => {
+                for group in groups {
+                    self.page.add(*group);
+                }
+                self.page.add(&self.errors);
+            }
         }
-        self.page.add(&self.errors);
     }
 }
 
