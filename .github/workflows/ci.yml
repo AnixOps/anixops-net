@@ -793,11 +793,14 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
-      # Restore only: ios-xcode-build saves this cache (same key) on main.
+      # Restore only: ios-xcode-build saves this cache on main. rust-cache names a cache `<key>-<job id>` unless
+      # `shared-key` is given, so `key: ios-runtime` here looked for "ios-runtime-apple-release-compile", found
+      # nothing and built the runtime cold (24 min, the longest Apple job). This shared-key is the name
+      # ios-xcode-build's cache already has ("v0-rust-ios-runtime-ios-xcode-build-…"); keep the two in step.
       - name: Restore Rust build cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ios-runtime
+          shared-key: ios-runtime-ios-xcode-build
           save-if: false
 
       - name: Build the embedded runtime XCFramework
