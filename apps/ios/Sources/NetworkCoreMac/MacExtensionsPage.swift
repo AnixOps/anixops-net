@@ -398,16 +398,18 @@ private struct MacDecryptionPage: View {
     /// The list of decrypted domains opens in a sheet; the row says how many there are.
     private var hostsSection: some View {
         Section {
-            LabeledContent {
-                HStack(spacing: 8) {
-                    Text(hostsSummary)
-                        .foregroundStyle(.secondary)
-                    Button("管理…") {
-                        managingHosts = true
-                    }
+            // Centred explicitly: a `LabeledContent` aligns its label and content on the first text baseline, which put
+            // the small bordered button 2 pt above the row's centre.
+            HStack(alignment: .center, spacing: 8) {
+                GeoLabel(title: "解密域名", systemImage: "globe")
+                Spacer(minLength: 8)
+                Text(hostsSummary)
+                    .foregroundStyle(.secondary)
+                    .geometryValue()
+                Button("管理…") {
+                    managingHosts = true
                 }
-            } label: {
-                Label("解密域名", systemImage: "globe")
+                .geometryButton()
             }
         } footer: {
             Text("仅解密此处、插件和映射中所列域名，其余 HTTPS 原样转发。")
@@ -446,9 +448,11 @@ private struct MacDecryptionPage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(certificate.state.title)
                         .font(.headline)
+                        .uiGeometry(role: .text, name: "key", style: .headline)
                     Text(certificate.state.detail)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .uiGeometry(role: .text, name: "note", style: .footnote)
                     if certificate.state == .notTrusted, let reason = certificate.failureReason {
                         Text("系统返回：\(reason)")
                             .font(.caption2)
@@ -464,11 +468,13 @@ private struct MacDecryptionPage: View {
                         }
                         plugins.refreshTrust()
                     }
+                    .geometryButton()
                 } else if certificate.state != .trusted {
                     Button("信任证书…") {
                         certificate.trust()
                         plugins.refreshTrust()
                     }
+                    .geometryButton()
                     .help("把根证书加入登录钥匙串并设为始终信任，系统会要求输入登录密码。")
                 }
             }
@@ -506,6 +512,7 @@ private struct MacDecryptionPage: View {
             Button("使用自定义根证书…") {
                 importingRoot = true
             }
+            .geometryButton()
             .help("替换为团队已有的 CA，各设备信任同一根证书。")
 
             if let error = certificate.error {

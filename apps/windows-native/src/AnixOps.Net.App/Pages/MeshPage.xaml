@@ -125,6 +125,17 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
+        <!-- The same two texts when they run to more than one line (a sentence and its reason under it). The tight line box
+             of the styles above measures a line from the top of its capitals to its baseline, which is right for one line
+             centred in a row and too short for two lines of text, whose ascenders and descenders then overlap. These keep
+             the system's full line height. -->
+        <Style x:Key="MeshParagraph" BasedOn="{StaticResource BodyTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="MeshParagraphNote" BasedOn="{StaticResource MeshParagraph}" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
         <Style x:Key="MeshStrong" BasedOn="{StaticResource BodyStrongTextBlockStyle}" TargetType="TextBlock">
             <Setter Property="TextLineBounds" Value="Tight" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -369,12 +380,25 @@
                                 </StackPanel>
                                 <!-- Joining is independent of connecting. In demo mode nothing is sent: a press is answered with
                                      the reason on the page (Mesh.Refusal) and the switch stays as it was. -->
-                                <ToggleSwitch
-                                    x:Name="JoinSwitch"
+                                <StackPanel
+                                    x:Name="JoinPanel"
                                     Grid.Column="2"
                                     VerticalAlignment="Center"
-                                    AutomationProperties.AutomationId="Mesh.Join"
-                                    Toggled="OnJoinToggled" />
+                                    Orientation="Horizontal"
+                                    Spacing="{StaticResource BrandSpacingXs}">
+                                    <TextBlock
+                                        x:Name="JoinLabel"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource OpticalBodyTextStyle}" />
+                                    <ToggleSwitch
+                                        x:Name="JoinSwitch"
+                                        MinWidth="0"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="Mesh.Join"
+                                        OffContent=""
+                                        OnContent=""
+                                        Toggled="OnJoinToggled" />
+                                </StackPanel>
                             </Grid>
 
                             <Border x:Name="SecuritySep" Style="{StaticResource MeshHairline}" />
@@ -579,6 +603,7 @@
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="Mesh.Search"
                             IsSpellCheckEnabled="False"
+                            SizeChanged="OnSearchSized"
                             TextChanged="OnSearchChanged" />
                         <DropDownButton
                             x:Name="FilterButton"
@@ -712,8 +737,7 @@
                     <!-- This device: identity, region, roles, advertised subnets, how it runs. The sections are made by the page. -->
                     <StackPanel
                         x:Name="OwnPanel"
-                        MaxWidth="692"
-                        HorizontalAlignment="Left"
+                        HorizontalAlignment="Stretch"
                         AutomationProperties.AutomationId="Mesh.Own"
                         Spacing="{StaticResource BrandSpacingMd}"
                         Visibility="Collapsed" />
@@ -786,7 +810,7 @@
                             x:Name="DetailBody"
                             AutomationProperties.AutomationId="Mesh.Detail"
                             Padding="0,4,0,32"
-                            Spacing="{StaticResource BrandSpacingSm}" />
+                            Spacing="{StaticResource BrandSpacingMd}" />
                     </ScrollViewer>
                 </Grid>
             </Border>

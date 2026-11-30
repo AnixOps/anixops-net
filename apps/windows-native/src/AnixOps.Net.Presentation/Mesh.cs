@@ -696,10 +696,6 @@ public sealed record MeshShown(
         {
             tags.Add(new MeshTag(role, MeshTone.Accent));
         }
-        if (row.Self)
-        {
-            tags.Add(new MeshTag(strings["mesh.self"], MeshTone.Neutral));
-        }
         foreach (var mark in row.Marks)
         {
             if (MeshText.Mark(strings, mark) is { } text)
@@ -722,9 +718,10 @@ public sealed record MeshShown(
             tags,
             contains,
             row.Address ?? Unknown,
+            // This device is named in the connection column; it has no latency to itself.
             MeshText.Connection(strings, row.Connection, row.Hops),
             row.Transport?.ToUpperInvariant() ?? Unknown,
-            row.Self ? strings["mesh.connection.self"] : MeshText.Latency(strings, row.LatencyMs),
+            row.Self ? Unknown : MeshText.Latency(strings, row.LatencyMs),
             row.Self ? MeshTone.Neutral : MeshText.ToneOf(row.Tone),
             row.Open,
             children,

@@ -177,13 +177,16 @@ struct MeshOwnSections: View {
             Text(cidr)
                 .monospaced()
                 .foregroundStyle(brand.text)
+                .uiGeometry(role: .text, name: "key", style: .body)
             if let hint {
                 Text(hint)
                     .foregroundStyle(brand.text2)
+                    .uiGeometry(role: .text, name: "note", style: .body)
             }
             Spacer(minLength: 8)
             action()
                 .modifier(MeshActionButtons())
+                .geometryButton()
         }
         .listRowBackground(brand.surface)
         .accessibilityElement(children: .contain)

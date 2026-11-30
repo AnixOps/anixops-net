@@ -13,7 +13,7 @@ The layout file lists the widgets that are on the picture, all in picture pixels
      "nodes": [{"id": "n3", "parent": "n1", "role": "row", "name": "...", "label": "...",
                 "frame": [x, y, w, h], "fontPx": 26.0, "baselinePx": 431.0, "monospace": false}]}
 
-`role` is one of page-content, section, row, text, icon, switch, checkbox, radio, button, badge, separator, other.
+`role` is one of page-content, section, row, text, icon, switch, checkbox, radio, button, badge, separator, chart, table, other.
 `lines` (default 1) is the number of lines a text takes; rows of one kind (G6) have the same children, with
 the same line counts. `fontPx` and `baselinePx` (the last line's baseline) are written for text where the platform knows them; a
 platform that also writes `firstBaselinePx` (Android) has G8 compare that, as a wrapped value lines up with its key
@@ -44,12 +44,18 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
 
 G2 and G10 are static checks in ui_lint.py.
 
+A text whose label has no letter or digit (a dash for a missing value, a separator dot) is a placeholder: its ink has
+no cap height. It is part of the text block like any text, but is measured as a capital letter on its baseline (from
+the baseline up by `CAP_HEIGHT` times its `fontPx`), not by its ink. A placeholder without `fontPx` and `baselinePx`
+is measured by its ink like other text.
+
 The text block of a row (G6, G7, G9): from the top of the first line's glyphs to the baseline of the last line.
 Top: the first pixel row inside the text frames whose coverage reaches half of the darkest pixel's (a cap, an
 ascender, an ideograph); coverage is the difference from the background of the row. Bottom: the baselinePx of the last line when every text of the row has
 one, otherwise the bottom of the dense ink (the pixel rows of the last line that hold less than a quarter of its
 densest row, descenders, are not counted). The block's centre is (top + bottom) / 2; G6 and G9 compare it with
 the vertical centre of the row and of the icon, switch or dot.
+A row that is only a button has the button's extent as its block in G7 (a section's first and last row count even when they hold no text).
 G7's insets come from element frames, not ink: leading is the smallest x of the children of the rows minus the
 section's x; trailing is the section's right edge minus the largest right edge of the children of the rows that
 have trailing content (a child whose centre is in the right half of its row).
@@ -70,7 +76,16 @@ grouped form itself, the form's inset is the gutter:
   android  16 pt   layout.md, phone
   ios      16 pt   layout.md, phone
   windows  24 pt   layout.md, desktop
-  macos    24 pt   layout.md, desktop
+  macos    24 pt   layout.md, desktop (app-drawn main-window content)
+  macos    20 pt   the grouped `Form` (`.formStyle(.grouped)`) of the Settings window and the sheets, laid out by the
+                   system: its sections carry `"system": "grouped-form"` and must be exactly 20 pt from the left and
+                   from the right edge (within the 1 pt tolerance); 24 pt would be as wrong for them as 20 pt is for
+                   the main window's content. A sheet is a window of its own lying over the window's picture: its
+                   sections carry `"container": [x, y, w, h]` (the sheet's frame), and the inset is measured from
+                   that frame instead of the picture's edges. A form in the main window lives in a column (the
+                   detail column or the inspector: `"containerKind": "detail"` / `"inspector"`, `container` the
+                   column's frame); the system picks its inset there, so only the symmetry is checked: the same
+                   inset on the left and the right of the column, within the tolerance
 
 Linux, Android and Windows have a layout dump. Android: apps/android-native/app/src/test/java/io/anixops/net/ui/LayoutDump.kt,
 from the Compose semantics tree; its cards are Compose surfaces drawn at the page's gutter, so layout.md's 16 pt
@@ -108,11 +123,19 @@ RESAMPLE_BOX = getattr(getattr(Image, "Resampling", Image), "BOX")
 
 # Side gutter in pt, see the docstring for the source of every value.
 GUTTER_PT = {"linux": 12.0, "android": 16.0, "ios": 16.0, "windows": 24.0, "macos": 24.0}
+# A section the system lays out itself (`"system": "grouped-form"` in the layout) sits at the platform's own inset,
+# on both sides: it is a platform value, not a deviation from the gutter above.
+SYSTEM_INSET_PT = {("macos", "grouped-form"): 20.0}
+# The Settings window and the sheets (`containerKind` `settings`, `sheet`) are held to that inset exactly. A form in a
+# column of the main window (`detail`, `inspector`) is laid out by the system inside the column, which the app chooses:
+# only the symmetry is checked there, never a value the system picks.
+COLUMN_KINDS = {"detail", "inspector"}
 ROLES = {
     "page-content", "section", "row", "text", "icon", "switch", "checkbox", "radio", "button", "badge",
-    "separator", "other",
+    "separator", "chart", "table", "other",
 }
 TOLERANCE_PT = 1.0
+CAP_HEIGHT = 0.7  # cap height of a font as a share of its size, for texts that have no capital to measure
 EPS = 1e-6
 # A pixel is ink when one of its channels differs from the background by this much (of 255); a line that
 # separates rows is much fainter than text, so it has its own threshold.
@@ -149,6 +172,11 @@ class Node:
     lines: int = 1
     monospace: bool = False
     chrome: bool = False
+    system: str = ""
+    # The frame of what a system section sits in (a sheet's content): its inset is measured from this, not the picture.
+    container: tuple[float, float, float, float] | None = None
+    # What the container is: `settings`, `sheet`, `detail` (the main window's content column) or `inspector`.
+    container_kind: str = ""
 
     @property
     def x0(self) -> float:
@@ -205,6 +233,7 @@ class Page:
     form: bool
     nodes: list[Node]
     image: Image.Image
+    empty: str = ""
     by_id: dict[str, Node] = field(default_factory=dict)
 
     @property
@@ -235,12 +264,22 @@ def load_page(picture: Path, layout: Path) -> Page:
                 id=raw["id"], parent=raw.get("parent"), role=raw["role"], name=raw.get("name") or "",
                 label=raw.get("label") or "", frame=(x, y, w, h), font_px=raw.get("fontPx"),
                 baseline_px=raw.get("baselinePx"), first_baseline_px=raw.get("firstBaselinePx"), lines=int(raw.get("lines", 1)), monospace=bool(raw.get("monospace", False)),
-                chrome=bool(raw.get("chrome", False)),
+                chrome=bool(raw.get("chrome", False)), system=str(raw.get("system") or ""),
+                container=tuple(float(v) for v in raw["container"]) if raw.get("container") else None,
+                container_kind=str(raw.get("containerKind") or ""),
             ))
+        empty = data.get("empty", "")
+        if not isinstance(empty, str):
+            raise LayoutError(f"{layout.name}: `empty` must be a string, the reason the page has no nodes")
+        if not nodes and not empty.strip():
+            raise LayoutError(f"{layout.name[: -len('.layout.json')]} has no marked nodes (the exporter wrote none and gave no `empty` reason)")
+        if nodes and empty:
+            raise LayoutError(f"{layout.name}: `empty` ({empty!r}) is set but the page has {len(nodes)} nodes")
         size = (int(data["size"][0]), int(data["size"][1]))
         page = Page(
             name=picture.stem, platform=platform, page=data.get("page", ""), theme=data.get("theme", ""),
             scale=scale, size=size, form=bool(data.get("form", False)), nodes=nodes, image=None,  # type: ignore
+            empty=empty,
         )
     except (KeyError, TypeError, ValueError, IndexError) as error:
         raise LayoutError(f"{layout.name}: missing or wrong field: {error!r}") from error
@@ -425,17 +464,34 @@ class Checker:
     def row_texts(self, row: Node) -> list[Node]:
         return self.tree.in_row(row, "text", outside_buttons=True)
 
+    @staticmethod
+    def placeholder(text: Node) -> bool:
+        """A text with no letter or digit in it (a dash for a value that is not there, a separator dot) whose font size
+        and baseline the platform wrote: its glyphs have no cap height, so its ink says nothing about where its line
+        sits."""
+        return (bool(text.label) and not any(c.isalnum() for c in text.label)
+                and text.font_px is not None and text.baseline_px is not None)
+
     def row_ink(self, row: Node) -> tuple[int, int, int, int] | None:
-        """The ink of the row's text; the frames of the row's texts are the only place it is looked for."""
+        """The ink of the row's text; the frames of the row's texts are the only place it is looked for. A placeholder
+        is measured as a capital letter on its baseline: from the baseline up by the cap height of its font size."""
         if row.id not in self._ink:
-            texts = self.row_texts(row)
-            clipped = [
-                Node(t.id, t.parent, t.role, t.name, t.label,
-                     (max(t.x0, row.x0), max(t.y0, row.y0), min(t.x1, row.x1) - max(t.x0, row.x0),
-                      min(t.y1, row.y1) - max(t.y0, row.y0)))
-                for t in texts
-            ]
-            self._ink[row.id] = ink_extent(self.page, clipped, row) if clipped else None
+            clipped = []
+            marks = []
+            for t in self.row_texts(row):
+                if self.placeholder(t):
+                    marks.append((t.baseline_px - CAP_HEIGHT * t.font_px, t.baseline_px))
+                    continue
+                clipped.append(Node(t.id, t.parent, t.role, t.name, t.label,
+                                    (max(t.x0, row.x0), max(t.y0, row.y0), min(t.x1, row.x1) - max(t.x0, row.x0),
+                                     min(t.y1, row.y1) - max(t.y0, row.y0))))
+            found = ink_extent(self.page, clipped, row) if clipped else None
+            if marks:
+                top = min(m[0] for m in marks)
+                bottom = max(m[1] for m in marks)
+                # The extent is (left, top, right, bottom); only the vertical part is used for the block.
+                found = (0, top, 0, bottom) if found is None else (found[0], min(found[1], top), found[2], max(found[3], bottom))
+            self._ink[row.id] = found
         return self._ink[row.id]
 
     def block(self, row: Node) -> tuple[float, float] | None:
@@ -448,21 +504,37 @@ class Checker:
         bottom = max(baselines) if baselines and all(b is not None for b in baselines) else ink[3]
         return float(ink[1]), float(bottom)
 
-    def edges(self, x: float, y0: float, y1: float, inside, outside) -> tuple[int, int] | None:
+    def content(self, row: Node) -> tuple[float, float] | None:
+        """What G7 measures a row by: its text block, or, for a row that is only a button (a full-width action such as
+        "use a custom certificate"), the button's own extent. The row's content is the button there, so a section whose
+        first or last row is such a row is measured at that row, not at the nearest row that has text."""
+        block = self.block(row)
+        if block is not None:
+            return block
+        if self.tree.in_row(row, "text"):
+            return None
+        buttons = self.tree.in_row(row, "button")
+        if not buttons:
+            return None
+        return min(b.y0 for b in buttons), max(b.y1 for b in buttons)
+
+    def edges(self, x: float, y0: float, y1: float, inside, outside, outside_below=None) -> tuple[int, int] | None:
         """Where, on the pixel column x, the colour `inside` starts near y0 and ends near y1 (pixel rows, the end
-        exclusive). A pixel is inside when it is closer to `inside` than to `outside`."""
+        exclusive). A pixel is inside when it is closer to `inside` than to `outside` (above), or to `outside_below`
+        when the edge at y1 has a different colour beyond it (the gap under a card is not the backdrop above it)."""
         width, height = self.page.image.size
         span = round(8 * self.page.scale)
         column = round(x)
         if not 0 <= column < width:
             return None
 
-        def inner(y: int) -> bool:
+        def inner(y: int, beyond) -> bool:
             pixel = self.page.image.getpixel((column, y))
-            return delta_e(pixel, inside) < delta_e(pixel, outside)
+            return delta_e(pixel, inside) < delta_e(pixel, beyond)
 
-        top = [y for y in range(max(0, round(y0) - span), min(height, round(y0) + span + 1)) if inner(y)]
-        bottom = [y for y in range(max(0, round(y1) - span), min(height, round(y1) + span)) if inner(y)]
+        below = outside if outside_below is None else outside_below
+        top = [y for y in range(max(0, round(y0) - span), min(height, round(y0) + span + 1)) if inner(y, outside)]
+        bottom = [y for y in range(max(0, round(y1) - span), min(height, round(y1) + span)) if inner(y, below)]
         if not top or not bottom:
             return None
         return top[0], bottom[-1] + 1
@@ -508,13 +580,37 @@ class Checker:
                 # No background of its own to look for.
                 continue
             self.checked["calibration"] += 1
-            self.check_edges(section, x, fill, above)
+            self.check_edges(section, x, fill, above, below)
 
-    def check_edges(self, node: Node, x: float, inside, outside) -> None:
-        found = self.edges(x, node.y0, node.y1, inside, outside)
+    def backdrop_flat(self, node: Node, y: float) -> bool:
+        """Whether the page behind `node` is one flat colour around the height y: the pixel columns just left and right
+        of the node, 8 pt above to 8 pt below y. A gradient there (the soft fade a toolbar draws over the content that
+        scrolls under it) hides the edge being looked for: the outside of the edge is as dark as the inside, so the
+        pixels cannot say where the edge is. The columns are outside the node, so a misplaced frame cannot make them
+        uneven."""
+        width, height = self.page.image.size
+        span = round(8 * self.page.scale)
+        gap = round(4 * self.page.scale)
+        for x in (round(node.x0) - gap, round(node.x1) + gap - 1):
+            if not 0 <= x < width:
+                continue
+            column = [
+                self.page.image.getpixel((x, row))
+                for row in range(max(0, round(y) - span), min(height, round(y) + span + 1))
+            ]
+            if column and any(delta_e(pixel, column[0]) >= SAME_COLOUR for pixel in column):
+                return False
+        return True
+
+    def check_edges(self, node: Node, x: float, inside, outside, outside_below=None) -> None:
+        found = self.edges(x, node.y0, node.y1, inside, outside, outside_below)
         if found is None:
             return
-        off = max(abs(found[0] - node.y0), abs(found[1] - node.y1))
+        # An edge that lies in a gradient of the backdrop cannot be located in the pixels: not judged (as a corner that
+        # is not on the picture is not).
+        top = abs(found[0] - node.y0) if self.backdrop_flat(node, node.y0) else 0.0
+        bottom = abs(found[1] - node.y1) if self.backdrop_flat(node, node.y1) else 0.0
+        off = max(top, bottom)
         if off > self.tol + EPS:
             self.fail("dump-calibration", node, off, self.tol,
                       f"layout dump misaligned: frame y {node.y0:.1f}px to {node.y1:.1f}px, pixels {found[0]}px to {found[1]}px")
@@ -549,7 +645,24 @@ class Checker:
                 continue
             self.checked["G3"] += 1
             left, right = node.x0, width - node.x1
-            if min(left, right) < gutter - EPS:
+            if node.system and node.container is not None:
+                # A sheet is a window of its own on the picture: the grouped form's inset is from the sheet's edges.
+                left, right = node.x0 - node.container[0], node.container[0] + node.container[2] - node.x1
+            inset = SYSTEM_INSET_PT.get((self.page.platform, node.system)) if node.system else None
+            if inset is not None and node.container_kind in COLUMN_KINDS:
+                # A column of the main window: the system lays the form out and the app only chooses the column, so the
+                # form is centred in it, the same inset on both sides.
+                if abs(left - right) > self.tol + EPS:
+                    self.fail("G3", node, abs(left - right), 0.0,
+                              f"left {left:.1f}px, right {right:.1f}px in the {node.container_kind} column, "
+                              f"the system's grouped form insets both sides alike")
+            elif inset is not None:
+                # The system's own inset, exactly: both sides, within the tolerance.
+                want = inset * self.page.scale
+                if abs(left - want) > self.tol + EPS or abs(right - want) > self.tol + EPS:
+                    self.fail("G3", node, left if abs(left - want) >= abs(right - want) else right, want,
+                              f"left {left:.1f}px, right {right:.1f}px, the system's grouped form insets {want:.1f}px")
+            elif min(left, right) < gutter - EPS:
                 self.fail("G3", node, min(left, right), gutter, f"left {left:.1f}px, right {right:.1f}px")
 
     # G4: sections are rounded cards, not bands.
@@ -571,6 +684,9 @@ class Checker:
             for cx, cy in ((left, top), (right - 2, top), (left, bottom - 2), (right - 2, bottom - 2)):
                 # A corner that is not on the picture (the section runs on under the edge) cannot be judged.
                 if cx < 0 or cy < 0 or cx + 2 > width or cy + 2 > height:
+                    continue
+                # Nor can a corner whose backdrop is a gradient: the pixels outside the radius are the card's colour there.
+                if not self.backdrop_flat(node, cy):
                     continue
                 pixels = [self.page.image.getpixel((cx + dx, cy + dy)) for dx in (0, 1) for dy in (0, 1)]
                 if all(delta_e(p, fill) < SAME_COLOUR for p in pixels):
@@ -608,6 +724,15 @@ class Checker:
             return []
         fill = background(self.page, box)
         mask = ink_mask(self.page, box, fill, LINE_DELTA)
+        # What is inside a `chart` is the chart's own gridlines and baselines, not a row separator: its pixels are not
+        # scanned. A `table` drawn inside the card is the same: its header rule and row rules are inset by the table's
+        # own cell padding, they are not the card's separators.
+        blank = ImageDraw.Draw(mask)
+        for chart in (n for n in self.page.nodes if n.role in ("chart", "table") and self.tree.section.get(n.id) is section):
+            blank.rectangle((
+                math.floor(chart.x0) - box[0], math.floor(chart.y0) - box[1],
+                math.ceil(chart.x1) - box[0], math.ceil(chart.y1) - box[1],
+            ), fill=0)
         width, height = mask.size
         data = mask.tobytes()
         longest = []
@@ -649,7 +774,11 @@ class Checker:
             for row in self.tree.rows_of(section):
                 # A row's kind: its children's roles and, for a text, how many lines it takes (a row with a wrapped
                 # sentence is not the same kind as one whose sentence fits a line).
-                kinds[tuple((c.role, c.lines if c.role == "text" else 1) for c in self.tree.children[row.id])].append(row)
+                # On macOS the dump names a grouped-form row by its control and text lines (`form-row-popup-1`), as the
+                # system gives each control its own row height; only that name is part of the kind. Any other row name
+                # (on any platform) is not, so rows a page names one by one are still compared with each other.
+                control = row.name if self.page.platform == "macos" and row.name.startswith("form-row-") else ""
+                kinds[(control, tuple((c.role, c.lines if c.role == "text" else 1) for c in self.tree.children[row.id]))].append(row)
             for rows in kinds.values():
                 if len(rows) < 2:
                     continue
@@ -664,7 +793,7 @@ class Checker:
     # G7: a section's padding matches its rows.
     def g7(self) -> None:
         for section in (n for n in self.page.nodes if n.role == "section" and not n.chrome):
-            rows = [(r, self.block(r)) for r in self.tree.rows_of(section)]
+            rows = [(r, self.content(r)) for r in self.tree.rows_of(section)]
             rows = [(r, b) for r, b in rows if b is not None]
             if not rows:
                 continue
@@ -774,6 +903,7 @@ def check_directory(directory: Path) -> tuple[list[Violation], list[str], dict]:
         problems.append(f"no screenshots in {directory}")
     violations: list[Violation] = []
     pages = []
+    total_nodes = 0
     for stem in sorted(set(pictures) & set(layouts)):
         try:
             page = load_page(pictures[stem], layouts[stem])
@@ -785,15 +915,18 @@ def check_directory(directory: Path) -> tuple[list[Violation], list[str], dict]:
         rows = sum(1 for n in page.nodes if n.role == "row")
         sections = sum(1 for n in page.nodes if n.role == "section" and not n.chrome)
         chrome = sum(1 for n in page.nodes if n.role == "section" and n.chrome)
+        total_nodes += len(page.nodes)
         pages.append({
             "page": stem, "platform": page.platform, "theme": page.theme, "scale": page.scale,
             "nodes": len(page.nodes), "rows": rows, "sections": sections, "chrome_sections": chrome,
             "checked": dict(sorted(checked.items())), "violations": len(found),
         })
-        print(f"{stem}: {len(page.nodes)} nodes, {rows} rows, {sections} sections ({chrome} chrome), "
+        reason = f" [empty: {page.empty}]" if page.empty else ""
+        print(f"{stem}{reason}: {len(page.nodes)} nodes, {rows} rows, {sections} sections ({chrome} chrome), "
               f"{sum(checked.values())} measurements, {len(found)} violations")
+    print(f"{len(pages)} pages, {total_nodes} nodes in total")
     report = {
-        "schema": 1, "tolerance_pt": TOLERANCE_PT, "pages": pages, "problems": problems,
+        "schema": 1, "tolerance_pt": TOLERANCE_PT, "total_nodes": total_nodes, "pages": pages, "problems": problems,
         "violations": [v.as_json() for v in violations],
         "summary": dict(sorted(Counter(v.rule for v in violations).items())),
     }
@@ -821,11 +954,12 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     """Draws a page with one section of three rows and writes its picture and layout (scale 2, 800 x 600 px).
 
     Every option breaks one thing: margin (px between the picture's edge and the section), radius (corner, px),
-    heights (row heights), ink_dy (offset of the text from a centred position, per row), top_pad, bottom_pad (section padding below the last row), gap_x
-    (start of each separator), separator_nodes (False: the separators are only in the pixels), font_right,
+    heights (row heights), row_names (each row's name), platform, system (the section's `system` field, and no page-content around it), ink_dy (offset of the text from a centred position, per row), top_pad, bottom_pad (section padding below the last row), gap_x
+    (start of each separator), chart ("over" or "away": a chart node over the separators or away from them), separator_nodes (False: the separators are only in the pixels), font_right,
     lines (the key's line count, per row), base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
     (in the first row), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
-    highlighted) and dump_dy (the layout is this many px lower than the picture)."""
+    highlighted), dump_dy (the layout is this many px lower than the picture), button_last (the last row is only a button) and button_x.
+    """
     scale = 2.0
     width, height = 800, 600
     margin = options.get("margin", 48)
@@ -860,22 +994,49 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         rid = f"r{index}"
         if options.get("selected") == index:
             draw.rectangle((margin, y, width - margin - 1, y + h - 1), fill=(220, 220, 222))
-        nodes.append({"id": rid, "parent": "s", "role": "row", "name": "row", "label": f"Row {index}",
+        nodes.append({"id": rid, "parent": "s", "role": "row", "name": options.get("row_names", ["row"] * 3)[index],
+                      "label": f"Row {index}",
                       "frame": [margin, y, width - 2 * margin, h]})
         top = y + (h - text_h) // 2 + ink_dy[index]
+        if options.get("button_last") and index == len(heights) - 1:
+            # A row that is only a button: no text, the button drawn and marked.
+            bx = options.get("button_x", ink_x)
+            draw.rectangle((bx, top, bx + 139, top + text_h - 1), fill=(200, 200, 205))
+            nodes.append({"id": f"{rid}button", "parent": rid, "role": "button", "name": "action", "label": "",
+                          "frame": [bx, top, 140, text_h]})
+            y += h
+            continue
         right_font = options.get("font_right", 28.0)
         right_base = options.get("base_right", 0)
+        dashes = options.get("dashes") and index == 0
         for side, (x, w, font, base) in {
             "key": (ink_x, 180, 28.0, 0), "value": (540, 180, right_font, right_base),
         }.items():
             at = top + (options.get("value_dy", 0) if side == "value" else 0)
-            draw.rectangle((x, at, x + w - 1, at + text_h - 1), fill=ink)
-            nodes.append({"id": f"{rid}{side}", "parent": rid, "role": "text", "name": side, "label": side,
-                          "frame": [x, at, w, text_h], "fontPx": font, "baselinePx": at + text_h + base})
+            if options.get("title_dash") and index == 0:
+                continue
+            if dashes:
+                # A dash: a bar that stands well above the baseline and is a few pixels high.
+                draw.rectangle((x, at + 10, x + 27, at + 13), fill=ink)
+            else:
+                draw.rectangle((x, at, x + w - 1, at + text_h - 1), fill=ink)
+            nodes.append({"id": f"{rid}{side}", "parent": rid, "role": "text", "name": side,
+                          "label": "\u2014" if dashes else side,
+                          "frame": [x, at, w, text_h], "fontPx": font,
+                          "baselinePx": at + text_h + base - (4 if dashes else 0)})
             if "first_baseline_right" in options:
                 nodes[-1]["firstBaselinePx"] = at + text_h + (options["first_baseline_right"] if side == "value" else 0)
             if side == "key" and "lines" in options:
                 nodes[-1]["lines"] = options["lines"][index]
+        if index == 0 and options.get("title_dash"):
+            # A title with a dash under it (a missing value on the second line): the block runs from the title's cap to the
+            # dash's baseline, and is centred in the row.
+            draw.rectangle((80, y + 16, 80 + 179, y + 35), fill=ink)
+            draw.rectangle((80, y + 60, 80 + 27, y + 63), fill=ink)
+            nodes.append({"id": f"{rid}title", "parent": rid, "role": "text", "name": "title", "label": "title",
+                          "frame": [80, y + 16, 180, 20], "fontPx": 28.0, "baselinePx": y + 36, "lines": 1})
+            nodes.append({"id": f"{rid}dash", "parent": rid, "role": "text", "name": "dash", "label": "\u2014",
+                          "frame": [80, y + 46, 180, 28], "fontPx": 28.0, "baselinePx": y + 72, "lines": 1})
         if index == 0 and "icon_dy" in options:
             cy = top + text_h / 2 + options["icon_dy"]
             draw.rectangle((300, cy - 20, 339, cy + 19), fill=(0, 100, 220))
@@ -896,6 +1057,11 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             if options.get("separator_nodes", True):
                 nodes.append({"id": f"sep{index}", "parent": "s", "role": "separator", "name": "line",
                               "label": "", "frame": [x0, boundary - 1, width - margin - 32 - x0, 2]})
+    if options.get("chart"):
+        # "over": a chart that holds every separator-like line (its gridlines); "away": a small chart that holds none.
+        frame = ([section[0] + 8, section_y + 8, section[2] - section[0] - 16, section_h - 16] if options["chart"] == "over"
+                 else [section[0] + 8, section_y + 8, 40, 20])
+        nodes.append({"id": "chart", "parent": "s", "role": options.get("chart_role", "chart"), "name": "chart", "label": "", "frame": frame})
     for node in nodes:
         node["frame"][1] += options.get("dump_dy", 0)
         for field_name in ("baselinePx", "firstBaselinePx"):
@@ -906,8 +1072,24 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
         nodes.pop(0)
         nodes[0]["parent"] = None
         nodes[0]["chrome"] = True
-    layout = {"schema": 1, "platform": "linux", "page": "fixture", "theme": "light", "language": "en",
+    if options.get("system"):
+        # A section the system lays out: the form itself, with no app-drawn page-content column around it.
+        if not options.get("chrome"):
+            nodes.pop(0)
+            nodes[0]["parent"] = None
+        nodes[0]["system"] = options["system"]
+        if options.get("container_inset") is not None:
+            # A sheet's content: it starts and ends this many px inside the picture.
+            inset = options["container_inset"]
+            nodes[0]["container"] = [inset, 0, width - inset - options.get("container_right_inset", inset), height]
+        if options.get("container_kind"):
+            nodes[0]["containerKind"] = options["container_kind"]
+    layout = {"schema": 1, "platform": options.get("platform", "linux"), "page": "fixture", "theme": "light", "language": "en",
               "scale": scale, "size": [width, height], "form": options.get("form", False), "nodes": nodes}
+    if options.get("no_nodes"):
+        layout["nodes"] = []
+    if options.get("empty"):
+        layout["empty"] = options["empty"]
     image.save(directory / f"{name}.png")
     (directory / f"{name}.layout.json").write_text(json.dumps(layout), encoding="utf-8")
 
@@ -936,6 +1118,25 @@ def self_test() -> int:
     # G3: 16 px is 8 pt, the gutter on Linux is 12 pt
     expect("G3 section at 8 pt", rules(margin=16), {"G3"})
     expect("G3 section at 12 pt", rules(margin=24), set())
+    # G3 on macOS: the system's grouped form insets 20 pt (40 px) on both sides, the app's own content 24 pt (48 px)
+    expect("G3 macOS system form at 20 pt", rules(platform="macos", system="grouped-form", margin=40), set())
+    expect("G3 macOS system form at 24 pt", rules(platform="macos", system="grouped-form", margin=48), {"G3"})
+    expect("G3 macOS system form at 16 pt", rules(platform="macos", system="grouped-form", margin=32), {"G3"})
+    # a system section inside a sheet's container is measured from the container
+    expect("G3 system form in a sheet container at 20 pt", rules(platform="macos", system="grouped-form", margin=100, container_inset=60), set())
+    expect("G3 system form in a sheet container at 24 pt", rules(platform="macos", system="grouped-form", margin=108, container_inset=60), {"G3"})
+    # a form in a column of the main window: centred in the column (any inset), asymmetric fails; the Settings window and
+    # a sheet keep exactly 20 pt
+    expect("G3 detail column form centred at 10 pt", rules(platform="macos", system="grouped-form", margin=70, container_inset=60, container_kind="detail"), set())
+    expect("G3 detail column form centred at 30 pt", rules(platform="macos", system="grouped-form", margin=90, container_inset=60, container_kind="detail"), set())
+    expect("G3 inspector column form centred", rules(platform="macos", system="grouped-form", margin=70, container_inset=60, container_kind="inspector"), set())
+    expect("G3 detail column form asymmetric", rules(platform="macos", system="grouped-form", margin=70, container_inset=60, container_right_inset=40, container_kind="detail"), {"G3"})
+    expect("G3 inspector column form asymmetric", rules(platform="macos", system="grouped-form", margin=70, container_inset=60, container_right_inset=40, container_kind="inspector"), {"G3"})
+    expect("G3 settings window form at 20 pt", rules(platform="macos", system="grouped-form", margin=100, container_inset=60, container_kind="settings"), set())
+    expect("G3 settings window form at 10 pt", rules(platform="macos", system="grouped-form", margin=70, container_inset=60, container_kind="settings"), {"G3"})
+    expect("G3 sheet form at 24 pt", rules(platform="macos", system="grouped-form", margin=108, container_inset=60, container_kind="sheet"), {"G3"})
+    expect("G3 macOS main content at 24 pt", rules(platform="macos", margin=48), set())
+    expect("G3 macOS main content at 20 pt", rules(platform="macos", margin=40), {"G3"})
     # G4
     expect("G4 square corners", rules(radius=0), {"G4"})
     expect("G4 full-width band", rules(margin=0), {"G3", "G4"})
@@ -949,18 +1150,34 @@ def self_test() -> int:
     expect("G5 separators start apart (nodes)", rules(sep_x=[80, 120]), {"G5"})
     expect("G5 separators start apart (pixels)", rules(sep_x=[80, 120], separator_nodes=False), {"G5"})
     expect("G5 separators 1 pt apart", rules(sep_x=[80, 82]), set())
+    # G5: lines inside a chart are the chart's, not separators; a real uneven separator outside it still fails
+    expect("G5 lines only inside a chart", rules(separator_nodes=False, sep_x=[80, 120], chart="over"), set())
+    expect("G5 uneven separator outside the chart", rules(separator_nodes=False, sep_x=[80, 120], chart="away"), {"G5"})
+    # A table inside the card is skipped the same way: its header and row rules are inset by its own cell padding
+    expect("G5 lines only inside a table", rules(separator_nodes=False, sep_x=[80, 120], chart="over", chart_role="table"), set())
+    expect("G5 uneven separator outside the table", rules(separator_nodes=False, sep_x=[80, 120], chart="away", chart_role="table"), {"G5"})
     # G6
     expect("G6 text low in the row", rules(ink_dy=[0, 0, 12]), {"G6"})
     expect("G6 text 1 pt off centre", rules(ink_dy=[0, 0, 1]), set())
     expect("G6 rows of one kind differ", rules(heights=[88, 88, 100]), {"G6"})
     expect("G6 rows of one kind differ, with the same lines", rules(heights=[88, 120, 88], lines=[2, 2, 2]), {"G6"})
     expect("G6 a row with another line count is another kind", rules(heights=[88, 120, 88], lines=[1, 2, 1]), set())
+    expect("G6 rows named for another control are another kind",
+           rules(platform="macos", heights=[88, 120, 88], row_names=["form-row-switch-1", "form-row-popup-1", "form-row-switch-1"]), set())
+    expect("G6 other row names are not kinds",
+           rules(heights=[88, 120, 88], row_names=["row-a", "row-b", "row-c"]), {"G6"})
+    expect("G6 rows of one name still differ",
+           rules(platform="macos", heights=[88, 120, 88], row_names=["form-row-popup-1"] * 3), {"G6"})
     # G7
     expect("G7 section padded at the top", rules(top_pad=20), {"G7"})
     expect("G7 mixed row heights, section flush", rules(heights=[88, 120, 88], lines=[1, 2, 1]), set())
     expect("G7 mixed row heights, padded at the bottom", rules(heights=[88, 120, 88], lines=[1, 2, 1], bottom_pad=20), {"G7"})
     expect("G7 mixed row heights, padded at the top", rules(heights=[88, 120, 88], lines=[1, 2, 1], top_pad=20), {"G7"})
     expect("G7 content pushed right", rules(ink_x=140), {"G7"})
+    # G7: a last row that is only a button is where the section ends
+    expect("G7 button-only last row, flush", rules(button_last=True), set())
+    expect("G7 button-only last row, padded at the bottom", rules(button_last=True, bottom_pad=20), {"G7"})
+    expect("G7 button-only last row, pushed outwards", rules(button_last=True, button_x=56), {"G7"})
     # G8
     expect("G8 value in another size", rules(font_right=36.0), {"G8"})
     expect("G8 value on another baseline", rules(base_right=8), {"G8"})
@@ -970,9 +1187,33 @@ def self_test() -> int:
     # G9
     expect("G9 icon centred", rules(icon_dy=0), set())
     expect("G9 icon low", rules(icon_dy=10), {"G9"})
+    # A placeholder (a dash) is measured as a capital on its baseline, not by its ink
+    expect("a dash-only row, centred", rules(dashes=True), set())
+    expect("a dash-only row, icon centred", rules(dashes=True, icon_dy=0), set())
+    expect("a dash-only row, low", rules(dashes=True, ink_dy=[12, 0, 0]), {"G6"})
+    expect("a dash-only row, icon low", rules(dashes=True, icon_dy=10), {"G9"})
+    expect("a two-line title with a dash under it", rules(title_dash=True), set())
     # G11
     expect("G11 one badge", rules(badges=1), set())
     expect("G11 two badges", rules(badges=2), {"G11"})
+
+    # A page without nodes passes nothing: it needs a declared reason, and a reason is only for a page without nodes.
+    def load_error(**options) -> str:
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            fixture(directory, **options)
+            try:
+                load_page(directory / "page.png", directory / "page.layout.json")
+            except LayoutError as error:
+                return str(error)
+            return ""
+
+    if "has no marked nodes" not in load_error(no_nodes=True):
+        failures.append("a page without nodes and without an `empty` reason must be a problem")
+    if load_error(no_nodes=True, empty="a panel covers the page"):
+        failures.append("a page without nodes but with an `empty` reason must load")
+    if "`empty`" not in load_error(empty="hides the page"):
+        failures.append("an `empty` reason on a page that has nodes must be a problem")
 
     # The directory: pairs are required, the report is written, the exit code follows.
     with tempfile.TemporaryDirectory() as folder:

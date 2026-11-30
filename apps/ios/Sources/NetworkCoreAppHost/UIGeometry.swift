@@ -12,16 +12,26 @@ enum UIGeometryRole: String {
     case `switch`
     case badge
     case separator
+    /// A drawn chart: its gridlines and baselines are the chart's own, not row separators, so the pixel scan skips it.
+    case chart
+    /// A table drawn inside a grouped card (the Mac's `Table`): its header rule and row rules run inset by the table's
+    /// own cell padding, not at the card's separators, so the pixel scan skips it as it skips a chart.
+    case table
+    /// A control with a label of its own (the Mac's bordered button): the texts and icons inside it belong to it, not
+    /// to the row.
+    case button
     case other
 
     /// Who may be inside whom: a node's parent is the smallest node of a higher rank that holds it.
     var rank: Int {
         switch self {
         case .pageContent:
-            return 3
+            return 4
         case .section:
-            return 2
+            return 3
         case .row:
+            return 2
+        case .button:
             return 1
         default:
             return 0
@@ -29,8 +39,15 @@ enum UIGeometryRole: String {
     }
 }
 
-#if DEBUG && canImport(UIKit)
+#if DEBUG && (canImport(UIKit) || canImport(AppKit))
+#if canImport(UIKit)
 import UIKit
+/// The platform's view class that the probes are made of.
+typealias GeometryPlatformView = UIView
+#else
+import AppKit
+typealias GeometryPlatformView = NSView
+#endif
 
 /// What one marked element tells the dump. The frame is not stored: the probe view that sits behind the element
 /// has the element's frame, and the dump asks it for the frame in window coordinates when it writes, so a scrolled
@@ -43,7 +60,7 @@ final class GeometryBox: @unchecked Sendable {
     /// The baselines in points from the top of the element, as the alignment guides of a text report them.
     var first: CGFloat?
     var last: CGFloat?
-    weak var view: UIView?
+    weak var view: GeometryPlatformView?
 
     func configure(role: UIGeometryRole, name: String, label: String, style: Font.TextStyle?) {
         self.role = role
@@ -67,6 +84,7 @@ final class GeometryRegistry: @unchecked Sendable {
     }
 }
 
+#if canImport(UIKit)
 final class GeometryProbeView: UIView {}
 
 /// A clear view behind the marked element, the same size, that the dump measures.
@@ -86,6 +104,29 @@ private struct GeometryProbe: UIViewRepresentable {
         box.view = view
     }
 }
+#else
+/// Never takes a click: the element in front of it does.
+final class GeometryProbeView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The Mac probe: a clear `NSView` behind the marked element, the same size, that `UIGeometryDump` (NetworkCoreMac)
+/// measures in window coordinates.
+private struct GeometryProbe: NSViewRepresentable {
+    let box: GeometryBox
+
+    func makeNSView(context: Context) -> GeometryProbeView {
+        let view = GeometryProbeView()
+        box.view = view
+        GeometryRegistry.shared.add(box)
+        return view
+    }
+
+    func updateNSView(_ view: GeometryProbeView, context: Context) {
+        box.view = view
+    }
+}
+#endif
 
 private struct GeometryModifier: ViewModifier {
     let role: UIGeometryRole
@@ -128,7 +169,7 @@ extension View {
 }
 #else
 extension View {
-    /// Release builds, and platforms without the dump: no change.
+    /// Release builds: no change.
     @inline(__always)
     func uiGeometry(role: UIGeometryRole, name: String = "", label: String = "", style: Font.TextStyle? = nil) -> some View {
         self
@@ -223,6 +264,33 @@ extension View {
     func wholePointHeight() -> some View {
         #if os(iOS)
         WholePointHeight { self }
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
+    /// A bordered button of the Mac, marked as a button: its label is the control's own text (the small control size
+    /// draws it smaller than the row's text), not a key or a value of the row. Not marked off the Mac, where the label
+    /// is a text of the row.
+    @ViewBuilder
+    func geometryButton(name: String = "action") -> some View {
+        #if os(macOS)
+        uiGeometry(role: .button, name: name)
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
+    /// `uiGeometry` on the Mac only: for an element a shared view marks on the Mac while the phone's dump has not
+    /// been taught to read it yet.
+    @ViewBuilder
+    func macGeometry(role: UIGeometryRole, name: String = "", label: String = "", style: Font.TextStyle? = nil) -> some View {
+        #if os(macOS)
+        uiGeometry(role: role, name: name, label: label, style: style)
         #else
         self
         #endif

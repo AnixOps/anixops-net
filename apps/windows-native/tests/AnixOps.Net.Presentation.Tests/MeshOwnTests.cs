@@ -45,7 +45,7 @@ public sealed class MeshOwnTests
             var own = Own(strings);
             Assert.Equal(new[] { "name", "domain", "address" }, own.Identity.Select(line => line.Key).ToArray());
             Assert.Equal(strings["mesh.name"], own.Identity[0].Label);
-            Assert.Equal("par-phone", own.Identity[0].Value);
+            Assert.Equal("par-pc", own.Identity[0].Value);
             // The domain and the address are in the address font and can be copied; the name is neither.
             Assert.False(own.Identity[0].Mono);
             Assert.Null(own.Identity[0].Copy);
@@ -118,9 +118,9 @@ public sealed class MeshOwnTests
             Assert.Equal(MeshTone.Warning, region.Status!.Tone);
             Assert.Equal(strings["mesh.notice.region_rejected"], region.Status.Text);
             Assert.Equal(strings.Format("mesh.region.reason", strings["mesh.demo.reject_reason"]), region.Status.Reason);
-            // A refused request can be made again, or withdrawn.
+            // A refused request can only be made again: withdrawing shows for a pending request alone.
             Assert.True(region.CanRequest);
-            Assert.True(region.CanWithdraw);
+            Assert.False(region.CanWithdraw);
         }
         var noReason = Own(English, "rejected", Region(new MeshRegionChange("ap", "rejected", null))).Region!;
         Assert.Null(noReason.Status!.Reason);

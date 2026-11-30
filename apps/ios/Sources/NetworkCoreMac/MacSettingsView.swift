@@ -128,7 +128,9 @@ private struct MacGeneralSettings: View {
             AppModeSection(tunnel: tunnel)
 
             Section("启动") {
-                Toggle("登录 Mac 后打开 AnixOps Net", isOn: $opensAtLogin)
+                Toggle(isOn: $opensAtLogin) {
+                    Text("登录 Mac 后打开 AnixOps Net").uiGeometry(role: .text, name: "key", style: .body)
+                }
                     .onChange(of: opensAtLogin) { _, enabled in
                         // Also fires when a failed change is reverted below; only act on a real change.
                         if enabled != (SMAppService.mainApp.status == .enabled) {
@@ -145,11 +147,13 @@ private struct MacGeneralSettings: View {
             MacUpdateSection()
 
             Section("关于") {
-                LabeledContent("版本", value: Self.version)
-                LabeledContent("用户协议") {
+                GeoLabeledContent("版本") {
+                    Text(Self.version).geometryValue()
+                }
+                GeoLabeledContent("用户协议") {
                     Link("查看", destination: TermsConsent.url)
                 }
-                LabeledContent("隐私政策") {
+                GeoLabeledContent("隐私政策") {
                     Link("查看", destination: PrivacyPolicy.url)
                 }
             }

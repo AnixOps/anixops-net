@@ -51,55 +51,27 @@ xcrun simctl bootstatus "${device}" -b
 # here and the tests launch it by bundle identifier.
 xcrun simctl install "${device}" "${app}"
 bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Info.plist")"
-# A fresh simulator keeps doing first-boot work after bootstatus returns (LaunchServices registration, dyld caches,
-# the accessibility services), and the first launch of an app pays for its install. XCTest's launch time limit covers
-# that cold first launch, so the cold launch is made here, outside the tests: launch the app, wait until its process
-# is really running, then terminate it and wait until it is gone. Bounded retries; if it never comes up, fail here
-# with a clear message instead of in the first test.
-app_running() {
-    xcrun simctl spawn "${device}" launchctl list 2> /dev/null | grep -q "UIKitApplication:${bundle}\\["
-}
-warm_up_launch() {
-    local waited
-    xcrun simctl launch "${device}" "${bundle}" -AnixOpsDemo YES -terms-accepted-version "${terms}" > /dev/null || return 1
-    waited=0
-    until app_running; do
-        waited=$((waited + 1))
-        if [ "${waited}" -gt 60 ]; then
-            return 1
-        fi
-        sleep 1
-    done
-    # Let the first frame and the launch-time services settle before the process is stopped.
-    sleep 5
-    xcrun simctl terminate "${device}" "${bundle}" || true
-    waited=0
-    while app_running; do
-        waited=$((waited + 1))
-        if [ "${waited}" -gt 30 ]; then
-            return 1
-        fi
-        sleep 1
-    done
-}
-warmed=0
-for attempt in 1 2 3; do
-    if warm_up_launch; then
-        warmed=1
-        break
-    fi
-    echo "::warning::warm-up launch ${attempt}/3 of ${bundle} did not come up on ${device}"
-    xcrun simctl terminate "${device}" "${bundle}" > /dev/null 2>&1 || true
-    sleep 10
-done
-if [ "${warmed}" -ne 1 ]; then
-    echo "::error::${bundle} never launched on a booted simulator after 3 warm-up attempts; the simulator or the app install is broken, not a test"
+# No simctl launch warm-up here any more: it launched the app outside XCTest and then slept blindly, so it never
+# exercised what the first test pays for on a cold VM (test-runner install, automation session, accessibility
+# connection; the first XCTest launch took up to 250 s and its first accessibility snapshot ~27 s even after it).
+# The warm-up is the real test NetworkCoreAppUITests/WarmUpTests, run first below in its own invocation.
+# xcodebuild hands TEST_RUNNER_-prefixed variables to the test process without the prefix.
+# Parallel testing stays off so no simulator clones are made: the warm-up must warm the one simulator the tests use.
+warm_up_result="${result%.xcresult}-warm-up.xcresult"
+if ! TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_BUNDLE="${bundle}" xcodebuild test-without-building \
+    -xctestrun "${xctestrun}" \
+    -destination "id=${device}" \
+    -parallel-testing-enabled NO \
+    -resultBundlePath "${warm_up_result}" \
+    -only-testing:NetworkCoreAppUITests/WarmUpTests; then
+    echo "::error::the app cannot launch under XCTest on a fresh simulator (WarmUpTests failed); see ${warm_up_result}"
     exit 1
 fi
 
-# xcodebuild hands TEST_RUNNER_-prefixed variables to the test process without the prefix.
 TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_BUNDLE="${bundle}" xcodebuild test-without-building \
     -xctestrun "${xctestrun}" \
     -destination "id=${device}" \
+    -parallel-testing-enabled NO \
     -resultBundlePath "${result}" \
+    -skip-testing:NetworkCoreAppUITests/WarmUpTests \
     ${only[@]+"${only[@]}"}
