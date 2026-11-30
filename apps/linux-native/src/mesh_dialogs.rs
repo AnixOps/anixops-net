@@ -431,7 +431,8 @@ pub fn settings(language: Language, settings: &Settings, submit: Submit) -> adw:
         &words.get("mesh.action.network_settings"),
         None,
         &words.get("action.close"),
-        400,
+        // The dialog is as high as its groups: no height is guessed, so nothing scrolls and nothing is left over.
+        -1,
         None,
     );
     let mut groups: Vec<adw::PreferencesGroup> = Vec::new();

@@ -258,11 +258,11 @@ fn region_card(
             text.set_tooltip_text(Some(reason.as_str()));
             text
         });
-        let stack = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        stack.set_hexpand(true);
-        stack.append(&sentence);
         let row = match &reason {
             Some(text) => {
+                let stack = gtk::Box::new(gtk::Orientation::Vertical, 2);
+                stack.set_hexpand(true);
+                stack.append(&sentence);
                 stack.append(text);
                 state.append(&stack);
                 frame_with(&state, &sentence, &[text], true, STACKED_HEIGHT)
