@@ -402,7 +402,7 @@ pub fn own_shown(
         }
     });
 
-    let roles = (own.relay.is_some() || own.host_mode.is_some()).then(|| RolesShown {
+    let roles = (own.relay.is_some() || own.host_mode.is_some()).then_some(RolesShown {
         relay: own.relay,
         host_mode: own.host_mode,
     });

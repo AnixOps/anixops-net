@@ -928,7 +928,7 @@ pub fn path(
         "mesh-path-kind-subnet",
         Some(&member_check),
     );
-    let is_member = editing.map_or(true, |slot| slot.draft.is_member);
+    let is_member = editing.is_none_or(|slot| slot.draft.is_member);
     if is_member {
         member_check.set_active(true);
     } else {

@@ -250,6 +250,9 @@ impl Sizes {
     }
 }
 
+/// The action of the page banner's button: the undo of what the banner says, where there is one.
+type BannerAction = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+
 struct Inner {
     language: Language,
     /// The page: a split view with the details at its side, in a bin that folds the pane over the page when the
@@ -297,7 +300,7 @@ struct Inner {
     /// What the page says of what it did (a network or a path was removed), with a button that undoes it where it
     /// can, and the number of the saying that is on, so that an old timeout does not hide a newer saying.
     banner: adw::Banner,
-    banner_action: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+    banner_action: BannerAction,
     banner_generation: Cell<u32>,
     /// The menu of the network, and the button that adds a network where there is none.
     more: gtk::MenuButton,
@@ -811,7 +814,7 @@ impl MeshPage {
         let banner = adw::Banner::new("");
         banner.set_widget_name("mesh-banner");
         banner.set_use_markup(false);
-        let banner_action: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let banner_action: BannerAction = Rc::new(RefCell::new(None));
         banner.connect_button_clicked({
             let banner_action = Rc::clone(&banner_action);
             move |_| {
