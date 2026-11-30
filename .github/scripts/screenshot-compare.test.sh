@@ -141,12 +141,12 @@ run none
 grep -q '::warning::no complete mac screenshots from main' "${work}/none.out" || fail "none: expected the no-baseline warning"
 [ ! -e "${work}/node.log" ] || fail "none: nothing may be compared"
 
-# This run's own pictures without a marker are not compared either.
+# This run's own pictures without a marker fail: an incomplete capture is never a pass.
 after="${work}/own-after"
 shots "${after}" a.png
 env PATH="${stubs}:${PATH}" FIXTURES="${fixtures}" NODE_LOG="${work}/node.log" GH_TOKEN=x REPO=o/r PR=1 BASE_SHA=c3 \
-  bash "${here}/screenshot-compare.sh" "${after}" "${work}/own-work" mac macOS > "${work}/own.out" 2>&1 || fail "own: the script failed"
-grep -q 'of this run are incomplete' "${work}/own.out" || fail "own: expected the incomplete warning"
+  bash "${here}/screenshot-compare.sh" "${after}" "${work}/own-work" mac macOS > "${work}/own.out" 2>&1 && fail "own: an incomplete run must fail"
+grep -q '::error::.*of this run are incomplete' "${work}/own.out" || fail "own: expected the incomplete error"
 
 if [[ "${failures}" -gt 0 ]]; then
   echo "${failures} failure(s)"
