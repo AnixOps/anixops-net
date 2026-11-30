@@ -375,6 +375,7 @@ struct ThroughputChart: View {
                 AxisValueLabel(format: window == .minute ? .dateTime.minute().second() : .dateTime.hour().minute())
             }
         }
+        #if !os(macOS)
         .overlay(alignment: .topLeading) {
             peakLabel(uploadPeak)
         }
@@ -382,6 +383,7 @@ struct ThroughputChart: View {
             peakLabel(downloadPeak)
                 .padding(.bottom, 22)
         }
+        #endif
         // The chart slides a second at a time; with Reduce Motion it redraws.
         .animation(reduceMotion ? nil : .linear(duration: 1), value: samples.last?.date)
         .frame(height: height)
@@ -403,12 +405,21 @@ struct ThroughputChart: View {
         return String(localized: "上传 \(up)，下载 \(down)")
     }
 
+    /// On the Mac the card is the system's grouped background, so the fills fade out instead of into a brand surface.
+    private var fadeColor: Color {
+        #if os(macOS)
+        return .clear
+        #else
+        return brand.surface
+        #endif
+    }
+
     private var uploadFill: LinearGradient {
-        LinearGradient(colors: [brand.liveUpload, brand.surface], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [brand.liveUpload, fadeColor], startPoint: .top, endPoint: .bottom)
     }
 
     private var downloadFill: LinearGradient {
-        LinearGradient(colors: [brand.liveDownload, brand.surface], startPoint: .bottom, endPoint: .top)
+        LinearGradient(colors: [brand.liveDownload, fadeColor], startPoint: .bottom, endPoint: .top)
     }
 
     private func up(_ sample: ThroughputSample) -> Double {
@@ -1194,9 +1205,14 @@ struct ActivityContextLine: View {
                         await model.lookUpExitAddress()
                     }
                 }
+                #if os(macOS)
+                .buttonStyle(.link)
+                .font(.headline)
+                #else
                 .buttonStyle(.plain)
                 .font(.headline)
                 .foregroundStyle(brand.primary)
+                #endif
             case .loading:
                 Text("查询中…")
                     .font(.headline)
@@ -1221,9 +1237,14 @@ struct ActivityContextLine: View {
                         await model.lookUpExitAddress()
                     }
                 }
+                #if os(macOS)
+                .buttonStyle(.link)
+                .font(.headline)
+                #else
                 .buttonStyle(.plain)
                 .font(.headline)
                 .foregroundStyle(brand.primary)
+                #endif
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
