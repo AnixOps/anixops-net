@@ -193,6 +193,11 @@ struct MeshState {
     joining: bool,
     /// A question about the mesh is out; the next one waits for its answer.
     asking: Arc<AtomicBool>,
+    /// Changes the page has sent that the core has not answered yet. A round answered meanwhile was asked before
+    /// the change took, and shows the network as it was: a switch the user just turned would turn back.
+    changing: u32,
+    /// A round was out when the last change ended: its answer is dropped and the network asked for again.
+    recheck: bool,
 }
 
 #[derive(Debug)]
@@ -247,8 +252,11 @@ enum Show {
     MeshAsk(MeshAsked),
     /// The daemon finished joining or leaving, or could not; with the code of why it would not.
     MeshJoined(u32, Option<String>),
-    /// A change the mesh page sent was taken: the network as it is after this is asked for now.
-    MeshChanged,
+    /// The mesh page is sending a change to the core.
+    MeshChanging,
+    /// A change the mesh page sent was answered, taken (`true`) or refused: the network as it is after this is
+    /// asked for now.
+    MeshChanged(bool),
 }
 
 /// What came of asking the daemon about the mesh.
@@ -830,6 +838,9 @@ fn mesh_sender(
             return;
         }
         let changes = request.changes;
+        if changes {
+            sender.input(Show::MeshChanging);
+        }
         let link = Arc::clone(&link);
         let task = gio::spawn_blocking(move || {
             match link.ask(request.command, request.args, PRESS_PATIENCE) {
@@ -849,10 +860,10 @@ fn mesh_sender(
                 code: Some("other".to_owned()),
                 answer: Value::Null,
             });
-            let taken = changes && outcome.code.is_none();
+            let taken = outcome.code.is_none();
             answered(outcome);
-            if taken {
-                sender.input(Show::MeshChanged);
+            if changes {
+                sender.input(Show::MeshChanged(taken));
             }
         });
     }
@@ -1001,6 +1012,8 @@ impl SimpleComponent for Shell {
                 refusal: None,
                 joining: false,
                 asking: Arc::new(AtomicBool::new(false)),
+                changing: 0,
+                recheck: false,
             },
             // A screenshot of the demo mesh page is taken once the page has what it shows.
             waiting: Arc::new(AtomicBool::new(
@@ -1259,6 +1272,13 @@ impl SimpleComponent for Shell {
             // An answer from a daemon that has gone since says nothing about now.
             Show::Mesh(era, ..) | Show::MeshJoined(era, _) if era != self.era => {}
             Show::Mesh(..) if !self.core_answers() => {}
+            // A round asked before a change of the user's ended says nothing about the network after it.
+            Show::Mesh(..) if self.mesh.changing > 0 || self.mesh.recheck => {
+                if self.mesh.changing == 0 {
+                    self.mesh.recheck = false;
+                    self.refresh_mesh(&sender);
+                }
+            }
             Show::Mesh(_, query, reply) => {
                 match reply {
                     MeshReply::Unavailable => {
@@ -1306,8 +1326,16 @@ impl SimpleComponent for Shell {
             }
             Show::MeshAsk(MeshAsked::Retry) => self.refresh_mesh(&sender),
             Show::MeshAsk(MeshAsked::Join(wanted)) => self.join_mesh(wanted, &sender),
-            Show::MeshChanged => {
-                self.mesh.refusal = None;
+            Show::MeshChanging => self.mesh.changing += 1,
+            // Taken or refused, the network is asked for as it is now: a refused switch turns back to the truth.
+            Show::MeshChanged(taken) => {
+                self.mesh.changing = self.mesh.changing.saturating_sub(1);
+                if taken {
+                    self.mesh.refusal = None;
+                }
+                if self.mesh.asking.load(Ordering::SeqCst) {
+                    self.mesh.recheck = true;
+                }
                 self.refresh_mesh(&sender);
             }
             Show::MeshJoined(_, code) => {
