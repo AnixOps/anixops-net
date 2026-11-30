@@ -1,19 +1,34 @@
 import NetworkCoreBridge
 import SwiftUI
 
-// 路径 of 组网 on the Mac (docs/mesh-ui.md, 桌面 Mac 的侧栏子页): a grouped form. 默认选路 is one row with a pop-up,
-// 跨区链路 a table of the pairs of regions (link, state with its dot, border members, latency, loss) with the
-// automatic detour as a row of the group, 自定义路径 one row per path (name, from → to, state) with 编辑 and 移除 in the row's menu
-// and 添加路径 under the list. The answers are the mesh page's own (`MeshView.paths`, `notices`); the rows only draw
-// them. Colour shows status (the dot, the notice's icon); every font is the system's text style, so the rows have
-// one height and the icons follow the text.
+// 路径 of 组网 on the Mac (docs/mesh-ui.md, 桌面 Mac 的侧栏子页): a grouped form. 默认选路 is one row with a segmented
+// choice, 跨区链路 a table of the pairs of regions (link, state with its dot, border members, latency, loss; ten
+// rows, then 显示全部) with the automatic detour as a row of the group, 自定义路径 a table of the paths the user
+// added (five rows, then 显示全部) with 添加路径 in the section's header. A selected path is edited in the window's
+// inspector; 编辑 and 移除 are in the row's context menu, and Delete removes the selected path. The answers are the
+// mesh page's own (`MeshView.paths`, `notices`); the rows only draw them. Colour shows status (the dot, the
+// notice's icon); every font is the system's text style, so the rows have one height and the icons follow the text.
 
 struct MacMeshPaths: View {
     var tunnel: TunnelController
     var model: MeshModel
-    /// Opens the editor: on a new path (nil) or on the path of that id.
-    let edit: (String?) -> Void
+    /// Opens the sheet of a new path.
+    let addPath: () -> Void
     @Environment(\.brand) private var brand
+    @State private var selection: String?
+    @State private var showsAllLinks = false
+    @State private var showsAllPaths = false
+    /// The target of the path removed last, for the line that offers 撤销.
+    @State private var removedName: String?
+    @State private var launched = false
+
+    /// The selected path as the editor holds it; nil once it is gone from the snapshot.
+    private var selected: MeshPaths.Draft? {
+        guard let selection else {
+            return nil
+        }
+        return MeshPaths.current(status: model.status).first { $0.id == selection }?.draft
+    }
 
     var body: some View {
         let answer = MeshObject(MeshView.paths(status: model.status))
@@ -24,6 +39,24 @@ struct MacMeshPaths: View {
             custom(answer)
         }
         .scrollContentBackground(.hidden)
+        .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selection = nil } })) {
+            MacMeshInspector {
+                if let selection, let draft = selected {
+                    MeshPathSheet(status: model.status, editing: draft, inline: true) { edited in
+                        await model.editPath(selection, with: edited, tunnel: tunnel)
+                    }
+                    // The editor starts over when another path, or the saved one, is shown.
+                    .id("\(selection)|\(draft.isMember)|\(draft.target)|\(draft.via.joined(separator: ","))")
+                }
+            }
+        }
+        .onAppear {
+            guard !launched, let name = MacMeshLaunch.select else {
+                return
+            }
+            launched = true
+            selection = answer.objects("custom").first { $0.string("targetLabel") == name }?.string("id")
+        }
     }
 
     // MARK: Refusal
@@ -57,7 +90,7 @@ struct MacMeshPaths: View {
                 Text("延迟最低").tag("latency")
                 Text("跳数最低").tag("hops")
             }
-            .pickerStyle(.menu)
+            .pickerStyle(.segmented)
             .disabled(model.busy)
             .listRowBackground(brand.surface)
             .accessibilityIdentifier("row-policy")
@@ -82,9 +115,12 @@ struct MacMeshPaths: View {
                         .accessibilityIdentifier("row-links-empty")
                 }
                 if !links.isEmpty {
-                    MacMeshLinks(links: links)
+                    MacMeshLinks(links: links, showsAll: showsAllLinks)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(brand.surface)
+                }
+                if links.count > MacMeshLinks.limit {
+                    showAll($showsAllLinks, count: links.count, identifier: "mesh-links-show-all")
                 }
                 ForEach(detours, id: \.id) { notice in
                     detourRow(notice)
@@ -114,20 +150,32 @@ struct MacMeshPaths: View {
     private func custom(_ answer: MeshObject) -> some View {
         if answer.raw["custom"] is [Any] {
             let paths = answer.objects("custom")
-            Section("自定义路径") {
+            Section {
                 if paths.isEmpty {
                     Text("暂无自定义路径")
                         .foregroundStyle(brand.text2)
                         .listRowBackground(brand.surface)
                         .accessibilityIdentifier("row-paths-empty")
                 }
-                ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
-                    pathRow(path)
-                        .listRowBackground(brand.surface)
+                if !paths.isEmpty {
+                    MacMeshCustomPaths(
+                        paths: paths,
+                        showsAll: showsAllPaths,
+                        busy: model.busy,
+                        selection: $selection
+                    ) { id in
+                        remove(id, in: paths)
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(brand.surface)
+                }
+                if paths.count > MacMeshCustomPaths.limit {
+                    showAll($showsAllPaths, count: paths.count, identifier: "mesh-paths-show-all")
                 }
                 if model.removedPaths != nil {
                     LabeledContent {
                         Button("撤销") {
+                            removedName = nil
                             Task {
                                 await model.undoPathRemoval(tunnel: tunnel)
                             }
@@ -135,78 +183,62 @@ struct MacMeshPaths: View {
                         .modifier(MeshActionButtons())
                         .disabled(model.busy)
                     } label: {
-                        Text("已移除路径。")
+                        removedLabel
                             .foregroundStyle(brand.text2)
                     }
                     .listRowBackground(brand.surface)
                     .accessibilityIdentifier("row-path-undo")
                 }
-                Button {
-                    edit(nil)
-                } label: {
-                    Label("添加路径", systemImage: "plus")
+            } header: {
+                // The section's action sits at the trailing end of its header (docs/ui-ux.md, 作用范围对应的位置).
+                HStack(alignment: .center) {
+                    Text("自定义路径")
+                    Spacer(minLength: 8)
+                    Button {
+                        addPath()
+                    } label: {
+                        Label("添加路径", systemImage: "plus")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(model.busy)
+                    .accessibilityIdentifier("mesh-path-add")
                 }
-                .buttonStyle(.borderless)
-                .disabled(model.busy)
-                .listRowBackground(brand.surface)
-                .accessibilityIdentifier("mesh-path-add")
             }
         }
     }
 
-    /// A custom path: the dot and the target on the left, `本机 → 途经点 → 目标` and the state on the right, and the
-    /// row's menu (编辑, 移除). The path's reason, when it fell back, follows the state.
-    private func pathRow(_ path: MeshObject) -> some View {
-        let id = path.string("id") ?? ""
-        let state = path.string("state")
-        let route = ([String(localized: "本机")] + path.strings("via") + [path.string("targetLabel") ?? ""])
-            .joined(separator: " → ")
-        let status = ([MeshCustomPathRow.stateText(path)] + MeshCustomPathRow.reasonParts(path)).joined(separator: " · ")
-        return LabeledContent {
-            HStack(alignment: .center, spacing: 12) {
-                Text(verbatim: route)
-                    .foregroundStyle(brand.text2)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(verbatim: status)
-                    .foregroundStyle(brand.text2)
-                    .lineLimit(1)
-                Menu {
-                    Button("编辑") {
-                        edit(id)
-                    }
-                    Button("移除", role: .destructive) {
-                        Task {
-                            await model.removePath(id, tunnel: tunnel)
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .disabled(model.busy)
-                .accessibilityLabel("更多")
-                .accessibilityIdentifier("mesh-path-menu-\(id)")
-            }
+    /// 已移除路径“目标”。 names the path, as the removal's confirmation (D8).
+    private var removedLabel: Text {
+        if let removedName {
+            return Text("已移除路径“\(removedName)”。")
+        }
+        return Text("已移除路径。")
+    }
+
+    /// The row under a folded table: 显示全部（N） and, once open, 收起.
+    private func showAll(_ shown: Binding<Bool>, count: Int, identifier: String) -> some View {
+        Button {
+            shown.wrappedValue.toggle()
         } label: {
-            HStack(alignment: .center, spacing: 8) {
-                MeshStateDot(state: dot(state))
-                Text(verbatim: path.string("targetLabel") ?? "")
+            if shown.wrappedValue {
+                Text("收起")
+            } else {
+                Text("显示全部（\(count)）")
             }
         }
-        .accessibilityIdentifier("row-path-\(id)")
+        .buttonStyle(.borderless)
+        .listRowBackground(brand.surface)
+        .accessibilityIdentifier(identifier)
     }
 
-    private func dot(_ state: String?) -> String {
-        switch state {
-        case "fallback", "first_hop_only":
-            return "partial"
-        case "pending":
-            return "joining"
-        default:
-            return "online"
+    /// Removes a path, which 撤销 takes back (D4); the row names it.
+    private func remove(_ id: String, in paths: [MeshObject]) {
+        removedName = paths.first { $0.string("id") == id }?.string("targetLabel")
+        if selection == id {
+            selection = nil
+        }
+        Task {
+            await model.removePath(id, tunnel: tunnel)
         }
     }
 }

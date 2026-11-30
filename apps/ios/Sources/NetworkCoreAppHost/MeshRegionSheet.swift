@@ -183,16 +183,22 @@ struct MeshRegionSheet: View {
         model.region.objects("targets")
     }
 
-    /// The chosen target while it is listed, else the preselected one, else the first.
+    /// The target the sheet opens on: the preselected one while it is listed, else the first.
+    private var initialTarget: String? {
+        let codes = targets.compactMap { $0.string("code") }
+        if let preselected, codes.contains(preselected) {
+            return preselected
+        }
+        return codes.first
+    }
+
+    /// The chosen target while it is listed, else the one the sheet opens on.
     private var current: String? {
         let codes = targets.compactMap { $0.string("code") }
         if let chosen, codes.contains(chosen) {
             return chosen
         }
-        if let preselected, codes.contains(preselected) {
-            return preselected
-        }
-        return codes.first
+        return initialTarget
     }
 
     @ViewBuilder
@@ -303,6 +309,8 @@ struct MeshRegionSheet: View {
             confirm: "提交申请",
             confirmIdentifier: "mesh-region-submit",
             confirmDisabled: sending || model.busy || current == nil,
+            dirty: !reason.isEmpty || (chosen != nil && chosen != initialTarget),
+            busy: sending,
             height: 420,
             onConfirm: submit,
             onAppear: { model.clearRefusal() }
@@ -510,6 +518,19 @@ struct MeshSummaryRangeRow: View {
     }
 }
 
+extension View {
+    /// The elevated palette of a sheet in dark mode (docs/ui-ux.md, 深色模式的层级) for the Mac's mesh sheets; the
+    /// iOS sheets are left as they are.
+    @ViewBuilder
+    func meshSheetPalette() -> some View {
+        #if os(macOS)
+        brandSheet()
+        #else
+        self
+        #endif
+    }
+}
+
 #if os(macOS)
 /// The frame of the Mac's mesh sheets: the title, a grouped form, and the buttons at the trailing edge as a Mac
 /// sheet has them: 取消 and the default action, in the system's own styles. The sheet has one fixed width and is as
@@ -519,11 +540,16 @@ struct MeshSheetFrame<Content: View>: View {
     let confirm: LocalizedStringKey
     var confirmIdentifier: String?
     var confirmDisabled = false
+    /// Something was edited: 取消 and Esc then ask 放弃更改？ before they close the sheet (actions.md C4).
+    var dirty = false
+    /// The command is on its way: a progress indicator sits beside the buttons until the answer comes (V3).
+    var busy = false
     var height: CGFloat
     let onConfirm: () -> Void
     var onAppear: () -> Void = {}
     private let content: Content
     @Environment(\.dismiss) private var dismiss
+    @State private var discarding = false
     /// The form's content height, measured with the form laid out at its ideal height; 0 before the measurement.
     @State private var formHeight: CGFloat = 0
 
@@ -532,6 +558,8 @@ struct MeshSheetFrame<Content: View>: View {
         confirm: LocalizedStringKey,
         confirmIdentifier: String? = nil,
         confirmDisabled: Bool = false,
+        dirty: Bool = false,
+        busy: Bool = false,
         height: CGFloat,
         onConfirm: @escaping () -> Void,
         onAppear: @escaping () -> Void = {},
@@ -541,6 +569,8 @@ struct MeshSheetFrame<Content: View>: View {
         self.confirm = confirm
         self.confirmIdentifier = confirmIdentifier
         self.confirmDisabled = confirmDisabled
+        self.dirty = dirty
+        self.busy = busy
         self.height = height
         self.onConfirm = onConfirm
         self.onAppear = onAppear
@@ -583,8 +613,18 @@ struct MeshSheetFrame<Content: View>: View {
             Divider()
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
+                if busy {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("正在提交")
+                        .accessibilityIdentifier("mesh-sheet-progress")
+                }
                 Button("取消", role: .cancel) {
-                    dismiss()
+                    if dirty {
+                        discarding = true
+                    } else {
+                        dismiss()
+                    }
                 }
                 .keyboardShortcut(.cancelAction)
                 .foregroundStyle(.primary)
@@ -600,6 +640,15 @@ struct MeshSheetFrame<Content: View>: View {
         }
         .frame(width: Self.width)
         .onAppear(perform: onAppear)
+        // Esc is the 取消 button's shortcut, so it asks as well; the sheet cannot be closed past the question.
+        .interactiveDismissDisabled(dirty)
+        .confirmationDialog("放弃更改？", isPresented: $discarding, titleVisibility: .visible) {
+            Button("放弃", role: .destructive) {
+                dismiss()
+            }
+            Button("继续编辑", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+        }
     }
 }
 

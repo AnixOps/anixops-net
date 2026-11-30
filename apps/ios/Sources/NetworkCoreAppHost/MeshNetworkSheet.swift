@@ -103,6 +103,8 @@ struct MeshNetworkSheet: View {
             confirm: "加入",
             confirmIdentifier: "mesh-add-join",
             confirmDisabled: saving,
+            dirty: draft != MeshNetworkDraft(),
+            busy: saving,
             height: 560,
             onConfirm: submit
         ) {
@@ -133,7 +135,7 @@ struct MeshNetworkSheet: View {
                     Text("前向保密").tag(MeshNetworkDraft.Security.forwardSecrecy)
                     Text("标准").tag(MeshNetworkDraft.Security.standard)
                 }
-                .pickerStyle(.menu)
+                .pickerStyle(.segmented)
                 .accessibilityIdentifier("row-add-security")
                 if draft.security == .standard {
                     Text("标准模式未启用前向保密。")

@@ -62,7 +62,7 @@ shoot() {
     # For the section `settings`, the fifth argument is a tab of the Settings window (`general`, `connection`,
     # `appearance`, `notifications`, `privacy`, `advanced`; none means `general`). It opens beside the main window
     # (`-AnixOpsSettingsTab`) and the picture is of that window. Otherwise a fifth argument opens a page of 组网 (`overview`, `members`,
-    # `subnets`, `paths`, `own`), and names the picture after it.
+    # `subnets`, `paths`, `own`, and the sheets `region`, `network`, `path-add`), and names the picture after it.
     local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}" variant="${6:-}"
     local file="${out}/${section}-${appearance}.png"
     if [ "${mode}" != proxy ]; then
@@ -75,7 +75,7 @@ shoot() {
     if [ -n "${variant}" ]; then
         file="${out}/${section}-${subpage}-${variant}-${appearance}.png"
     fi
-    local show_palette=NO show_import=NO
+    local show_palette=NO show_import=NO sheet=NO
     # The Settings window is not a section of the main window: the main window opens on the overview and the
     # window finder looks for the narrow Settings window instead.
     local section_arg="${section}" settings_tab=none window=main
@@ -91,11 +91,18 @@ shoot() {
         palette) show_palette=YES ;;
         import) show_import=YES ;;
     esac
-    # The row 成员 and 子网 select at launch, so the picture shows the inspector (docs/mesh-ui.md).
+    # The row 成员 and 子网 select at launch, so the picture shows the inspector (docs/mesh-ui.md); so does the
+    # path `lon-host` of 路径 (the `edit` variant, which opens its editor in the inspector).
     local select=""
+    case "${section}-${subpage}-${variant}" in
+        mesh-members-*) select="ams-gw" ;;
+        mesh-subnets-*) select="192.168.20.0/24" ;;
+        mesh-paths-edit) select="lon-host" ;;
+    esac
+    # The sheets of 组网 over the page (添加网络, 添加路径) are pictured with the window's rectangle, as the import
+    # sheet is: a sheet is a window of its own.
     case "${section}-${subpage}" in
-        mesh-members) select="ams-gw" ;;
-        mesh-subnets) select="192.168.20.0/24" ;;
+        mesh-network | mesh-path-add) sheet=YES ;;
     esac
     local accepted="${terms}"
     if [ "${section}" = terms ]; then
@@ -126,7 +133,7 @@ shoot() {
         sleep 1
     done
     local rect=""
-    if [ "${show_import}" = YES ] && [ -n "${id}" ]; then
+    if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
     fi
     if [ -n "${rect}" ]; then
@@ -173,10 +180,18 @@ shoot mesh light proxy "" subnets
 shoot mesh dark proxy "" subnets
 shoot mesh light proxy "" paths
 shoot mesh dark proxy "" paths
+# The paths page with a custom path selected: its editor in the inspector.
+shoot mesh light proxy "" paths edit
+shoot mesh dark proxy "" paths edit
 # 组网 with kernel 0.4: this device (本机), the region change request sheet, and the refused request.
 shoot mesh light proxy "" own
 shoot mesh light proxy "" region
 shoot mesh dark proxy "" region
+# The sheets of a new network and of a new path, over the page.
+shoot mesh light proxy "" network
+shoot mesh dark proxy "" network
+shoot mesh light proxy "" path-add
+shoot mesh dark proxy "" path-add
 shoot mesh light proxy "" own rejected
 shoot mesh dark proxy "" own
 shoot mesh dark proxy "" own rejected

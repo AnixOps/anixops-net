@@ -245,6 +245,16 @@ struct MeshPage: View {
             #endif
         }
 
+        /// The sheet CI screenshots open on the Mac (`-AnixOpsMesh network` or `path-add`, debug builds only).
+        static var launchSheet: String? {
+            #if DEBUG && os(macOS)
+            let value = UserDefaults.standard.string(forKey: "AnixOpsMesh")
+            return ["network", "path-add"].contains(value) ? value : nil
+            #else
+            nil
+            #endif
+        }
+
         /// Whether the launch argument is `region`: the request sheet is open at launch.
         static var launchRegion: Bool {
             #if DEBUG
@@ -270,11 +280,12 @@ struct MeshPage: View {
     var membersTable: ((_ answer: MeshObject) -> AnyView)?
     /// 子网 on the Mac (a table, `MacMeshSubnets`): the answer, and whether a search narrows it. nil on iOS.
     var subnetsTable: ((_ answer: MeshObject, _ filtered: Bool) -> AnyView)?
-    /// The Mac's tables remember their columns under a key; 更多 offers 恢复默认 for the page's table (N17). nil on iOS.
-    var tableColumnsKey: ((_ segment: Segment) -> String?)?
-    /// 路径 on the Mac (a grouped form, `MacMeshPaths`): given the action that opens the editor on a new path, or on
-    /// the path of that id. nil on iOS.
-    var pathsPage: ((_ editPath: @escaping (String?) -> Void) -> AnyView)?
+    /// The Mac's tables remember their columns under a key each; 更多 offers 恢复默认 for the page's tables (N17).
+    /// nil on iOS.
+    var tableColumnsKeys: ((_ segment: Segment) -> [String])?
+    /// 路径 on the Mac (a grouped form, `MacMeshPaths`): given the action that opens the sheet of a new path; a path
+    /// is edited in the inspector. nil on iOS.
+    var pathsPage: ((_ addPath: @escaping () -> Void) -> AnyView)?
     @Environment(\.brand) private var brand
     @State private var segment = Segment.launch ?? .members
     @State private var query = ""
@@ -285,13 +296,11 @@ struct MeshPage: View {
     @State private var groupOpen: [String: Bool] = [:]
     /// The member whose detail is shown.
     @State private var detail: String?
-    @State private var adding = false
+    @State private var adding = MeshPage.Segment.launchSheet == "network"
     /// The network whose removal waits for confirmation (T1), by name.
     @State private var removing: String?
     /// 添加路径 (a panel on phones).
-    @State private var addingPath = false
-    /// The Mac's 编辑 of a custom path, by id.
-    @State private var editingPath: MeshPathEdit?
+    @State private var addingPath = MeshPage.Segment.launchSheet == "path-add"
     /// The region request sheet (kernel 0.4), with the region it opens on; nil target is the first one.
     @State private var requestingRegion = MeshPage.Segment.launchRegion
     @State private var regionTarget: String?
@@ -344,21 +353,19 @@ struct MeshPage: View {
             }
         .sheet(isPresented: $requestingRegion) {
             MeshRegionSheet(tunnel: tunnel, model: model, preselected: regionTarget)
+                .meshSheetPalette()
         }
         .sheet(isPresented: $addingPath) {
             MeshPathSheet(status: model.status) { draft in
                 await model.addPath(draft, tunnel: tunnel)
             }
-        }
-        .sheet(item: $editingPath) { edit in
-            MeshPathSheet(status: model.status, editing: MeshPaths.current(status: model.status).first { $0.id == edit.id }?.draft) { draft in
-                await model.editPath(edit.id, with: draft, tunnel: tunnel)
-            }
+            .meshSheetPalette()
         }
         .sheet(isPresented: $adding) {
             MeshNetworkSheet(taken: Set(model.saved.map(\.name))) { network, secret in
                 await model.addNetwork(network, secret: secret, tunnel: tunnel)
             }
+            .meshSheetPalette()
         }
         .confirmationDialog(
             "移除网络“\(removing ?? "")”？",
@@ -400,12 +407,8 @@ struct MeshPage: View {
         } else if fixed == .subnets, model.network != nil, let subnetsTable {
             subnetsTable(MeshObject(MeshView.subnets(status: model.status, query: query)), !query.isEmpty)
         } else if fixed == .paths, model.network != nil, let pathsPage {
-            pathsPage { id in
-                if let id {
-                    editingPath = MeshPathEdit(id: id)
-                } else {
-                    addingPath = true
-                }
+            pathsPage {
+                addingPath = true
             }
         } else if fixed == nil {
             form.topControlBar(brand) {
@@ -470,9 +473,11 @@ struct MeshPage: View {
             } label: {
                 Label("添加网络", systemImage: "plus")
             }
-            if model.network != nil, let key = tableColumnsKey?(shownSegment) {
+            if model.network != nil, let keys = tableColumnsKeys?(shownSegment), !keys.isEmpty {
                 Button {
-                    UserDefaults.standard.removeObject(forKey: key)
+                    for key in keys {
+                        UserDefaults.standard.removeObject(forKey: key)
+                    }
                 } label: {
                     Label("恢复默认", systemImage: "arrow.counterclockwise")
                 }
@@ -1663,11 +1668,6 @@ struct MeshSubnetRow: View {
 }
 
 /// A pair of regions: the current path (直连 or via a third region), the border members, latency, loss and state.
-/// The custom path the Mac's editor is open on.
-struct MeshPathEdit: Identifiable {
-    let id: String
-}
-
 struct MeshLinkRow: View {
     let link: MeshObject
     @Environment(\.brand) private var brand

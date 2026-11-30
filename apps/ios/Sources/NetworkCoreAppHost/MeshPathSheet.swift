@@ -10,15 +10,18 @@ struct MeshPathSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// The path being edited (the Mac's 编辑); nil for a new one.
     let editing: MeshPaths.Draft?
+    /// The Mac's inspector edits the path in place: the same fields, without the sheet's frame and without closing.
+    let inline: Bool
     @State private var isMember: Bool
     @State private var target: String
     @State private var via: [String]
     @State private var error: String?
     @State private var saving = false
 
-    init(status: [String: Any]?, editing: MeshPaths.Draft? = nil, save: @escaping (MeshPaths.Draft) async -> Bool) {
+    init(status: [String: Any]?, editing: MeshPaths.Draft? = nil, inline: Bool = false, save: @escaping (MeshPaths.Draft) async -> Bool) {
         self.status = status
         self.editing = editing
+        self.inline = inline
         self.save = save
         _isMember = State(initialValue: editing?.isMember ?? true)
         _target = State(initialValue: editing?.target ?? "")
@@ -45,6 +48,12 @@ struct MeshPathSheet: View {
 
     private func name(_ id: String) -> String {
         members.first { $0.id == id }?.name ?? id
+    }
+
+    /// Whether the fields differ from the ones the editor opened with.
+    private var dirty: Bool {
+        let initial = editing ?? MeshPaths.Draft(isMember: true, target: "", via: [])
+        return isMember != initial.isMember || target != initial.target || via != initial.via
     }
 
     private var preview: String {
@@ -162,15 +171,54 @@ struct MeshPathSheet: View {
     /// The Mac's editor (docs/mesh-ui.md, 路径): the target kind and the target, the waypoints as rows that move
     /// and go with buttons, the path they give as a row, an error as a row; 取消 and the default action 保存 at
     /// the trailing edge.
+    @ViewBuilder
     private var macBody: some View {
-        MeshSheetFrame(
-            title: editing == nil ? "添加路径" : "编辑路径",
-            confirm: "保存",
-            confirmIdentifier: "mesh-path-save",
-            confirmDisabled: saving,
-            height: 540,
-            onConfirm: submit
-        ) {
+        if inline {
+            inlineBody
+        } else {
+            MeshSheetFrame(
+                title: editing == nil ? "添加路径" : "编辑路径",
+                confirm: "保存",
+                confirmIdentifier: "mesh-path-save",
+                confirmDisabled: saving,
+                dirty: dirty,
+                busy: saving,
+                height: 540,
+                onConfirm: submit
+            ) {
+                fields
+            }
+        }
+    }
+
+    /// The editor of the inspector: the fields, and 保存 at the trailing edge once something changed.
+    private var inlineBody: some View {
+        VStack(spacing: 0) {
+            Form {
+                fields
+            }
+            .groupedFormStyle()
+            .scrollContentBackground(.hidden)
+            Divider()
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                if saving {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("正在提交")
+                }
+                Button("保存", action: submit)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(saving || !dirty)
+                    .accessibilityIdentifier("mesh-path-save")
+            }
+            .padding(12)
+        }
+    }
+
+    /// The fields of the editor, in the sheet and in the inspector.
+    @ViewBuilder
+    private var fields: some View {
             Section {
                 Picker("目标类型", selection: $isMember) {
                     Text("成员").tag(true)
@@ -257,6 +305,7 @@ struct MeshPathSheet: View {
                     Image(systemName: "chevron.up")
                 }
                 .disabled(index == 0)
+                .help("上移")
                 .accessibilityLabel("上移")
                 Button {
                     via.swapAt(index, index + 1)
@@ -264,12 +313,14 @@ struct MeshPathSheet: View {
                     Image(systemName: "chevron.down")
                 }
                 .disabled(index == via.count - 1)
+                .help("下移")
                 .accessibilityLabel("下移")
                 Button {
                     via.remove(at: index)
                 } label: {
                     Image(systemName: "minus.circle")
                 }
+                .help("移除")
                 .accessibilityLabel("移除")
             }
             .buttonStyle(.borderless)
@@ -295,7 +346,9 @@ struct MeshPathSheet: View {
             let saved = await save(MeshPaths.Draft(isMember: isMember, target: target, via: via))
             saving = false
             if saved {
-                dismiss()
+                if !inline {
+                    dismiss()
+                }
             } else {
                 error = String(localized: "路径中的成员缺少虚拟地址。")
             }
