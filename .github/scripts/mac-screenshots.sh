@@ -130,6 +130,8 @@ shoot() {
     rm -f "${ready}"
     reset_state
     # The text caret is always drawn: a blinking one is on or off at random in the picture.
+    local launched
+    launched="$(date +%s)"
     open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
         -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
@@ -184,6 +186,9 @@ shoot() {
         pkill -x "${name}" || true
         exit 1
     fi
+    # One line per picture, so runs can be compared shot by shot: the appearance of the window and of the app, the
+    # window's size, and the seconds from the launch to the moment the app wrote the ready file.
+    echo "shot $(basename "${file}"): appearance=$(sed -n 's/.*"appearance":"\([a-z]*\)".*/\1/p' "${ready}")/$(sed -n 's/.*"appAppearance":"\([a-z]*\)".*/\1/p' "${ready}") size=$(sed -n 's/.*"width":\([0-9]*\).*/\1/p' "${ready}")x$(sed -n 's/.*"height":\([0-9]*\).*/\1/p' "${ready}") ready-after=$(( $(stat -f %m "${ready}") - launched ))s" >&2
     local rect=""
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
