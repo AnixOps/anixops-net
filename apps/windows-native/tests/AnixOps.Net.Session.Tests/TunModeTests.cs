@@ -34,12 +34,23 @@ public sealed class TunModeTests
     private static NetworkInterface? Adapter() =>
         NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(candidate => candidate.Name == AdapterName);
 
-    /// <summary>The address this machine sends from towards the internet, which tells the route it takes.</summary>
-    private static IPAddress SourceAddress()
+    /// <summary>
+    /// The address this machine sends from towards the internet, which tells the route it takes. It is null
+    /// only while there is no route at all (host or network unreachable), which happens for a moment while
+    /// the default route is being switched; every other failure still throws.
+    /// </summary>
+    private static IPAddress? SourceAddress()
     {
         using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        // Connecting a UDP socket sends nothing; it only picks the route. The address is a documentation one.
-        socket.Connect(new IPEndPoint(IPAddress.Parse("203.0.113.1"), 9));
+        try
+        {
+            // Connecting a UDP socket sends nothing; it only picks the route. The address is a documentation one.
+            socket.Connect(new IPEndPoint(IPAddress.Parse("203.0.113.1"), 9));
+        }
+        catch (SocketException error) when (error.SocketErrorCode is SocketError.HostUnreachable or SocketError.NetworkUnreachable)
+        {
+            return null;
+        }
         return ((IPEndPoint)socket.LocalEndPoint!).Address;
     }
 
@@ -83,6 +94,7 @@ public sealed class TunModeTests
 
         Assert.Null(Adapter());
         var before = SourceAddress();
+        Assert.NotNull(before);
         Assert.NotEqual(AdapterAddress, before);
 
         await using var link = new CoreLink("0.3.0", handler, pipeName, TimeSpan.FromMilliseconds(100));
@@ -104,7 +116,9 @@ public sealed class TunModeTests
             await Until.TrueAsync(
                 () => Adapter() is { OperationalStatus: OperationalStatus.Up },
                 () => $"the adapter is {Adapter()?.OperationalStatus.ToString() ?? "not there"}; {serviceState()}");
-            await Until.TrueAsync(() => SourceAddress().Equals(AdapterAddress), () => $"traffic still leaves from {SourceAddress()}");
+            await Until.TrueAsync(
+                () => SourceAddress() is { } address && address.Equals(AdapterAddress),
+                () => $"traffic still leaves from {SourceAddress()?.ToString() ?? "nowhere (no route)"}");
             // The user's proxy settings are not touched: the adapter carries everything already.
             Assert.Equal(own, proxy.Read());
 
@@ -122,7 +136,9 @@ public sealed class TunModeTests
 
         // Disconnected: no adapter, the old route, the user's proxy as it was, and the network still works.
         await Until.TrueAsync(() => Adapter() is null, () => "the adapter is still there after disconnecting");
-        await Until.TrueAsync(() => SourceAddress().Equals(before), () => $"traffic leaves from {SourceAddress()}, before it was {before}");
+        await Until.TrueAsync(
+            () => SourceAddress() is { } address && address.Equals(before),
+            () => $"traffic leaves from {SourceAddress()?.ToString() ?? "nowhere (no route)"}, before it was {before}");
         Assert.Equal(own, proxy.Read());
         await FetchAsync(problem => $"the network does not work after disconnecting: {problem}");
 
