@@ -511,7 +511,7 @@ private struct ConnectionRow: View {
                 }
                 Text(verbatim: connection.rule)
                     .font(.caption)
-                    .foregroundStyle(brand.text3)
+                    .foregroundStyle(brand.text2)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 4)

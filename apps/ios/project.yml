@@ -96,6 +96,7 @@ targets:
     platform: iOS
     sources:
       - path: UITests/NetworkCoreApp
+      - path: UITests/Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.networkcore.ios.uitests
@@ -316,6 +317,7 @@ targets:
     platform: macOS
     sources:
       - path: UITests/NetworkCoreMac
+      - path: UITests/Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.networkcore.macos.uitests

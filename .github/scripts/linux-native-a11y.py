@@ -186,6 +186,8 @@ def check(binary: str, wording: dict, language: str) -> None:
         # Backwards, so that the first step already leaves the page the window opened on.
         for index in reversed(range(len(PAGES))):
             _, title, summary = PAGES[index]
+            # Choosing a page can rebuild the sidebar: take the two lists again, after the wait, for every step.
+            pages, footer = until(f"the two lists of the sidebar, named {text('nav.label')!r}", lists)
             sidebar, at = (footer, 0) if index == len(PAGES) - 1 else (pages, index)
             if sidebar is pages and at >= MESH_AT:
                 # The mesh row sits in the list at MESH_AT but is hidden (the core has no mesh), so the tree does
@@ -197,7 +199,8 @@ def check(binary: str, wording: dict, language: str) -> None:
             if not selection.select_child(at):
                 fail(f"[{language}] choosing {text(title)!r} was refused")
             until(f"[{language}] the page {text(title)!r}", lambda: shown(text(summary)))
-            # Exactly one row of the two lists is the chosen one.
+            # Exactly one row of the two lists is the chosen one, read from the lists as they are now.
+            pages, footer = until(f"the two lists of the sidebar, named {text('nav.label')!r}", lists)
             chosen = [
                 item.get_name()
                 for part in (pages, footer)
@@ -382,7 +385,13 @@ def check_proxies(app, binary: str, endpoint: str, text, button, press, sentence
     target = next((name for name in names if name not in before), None)
     if target is None:
         fail(f"every listed node ({names}) is already in use ({before})")
-    selection = node_list().get_selection_iface()
+    # The list can be rebuilt after the daemon's answers: wait for the one that is on the screen now.
+    try:
+        members = until("the list of the nodes", node_list)
+    except SystemExit:
+        dump(app)
+        raise
+    selection = members.get_selection_iface()
     if selection is None:
         dump(app)
         fail("the node list cannot be operated through the accessibility interface")
@@ -948,7 +957,14 @@ def check_groups(app, binary: str, endpoint: str, text, press, shots: str | None
                     if node.get_state_set().contains(Atspi.StateType.SELECTED)]
 
         until("the member Auto to be the selected one", lambda: chosen() == ["Auto"])
-        selection = listing("Proxy").get_selection_iface()
+        # Choosing a member changes the selection state, and the list may be rebuilt: wait for the one that is
+        # on the screen now instead of assuming the node found a moment ago is still there.
+        try:
+            members = until("the list of the members of Proxy", lambda: listing("Proxy"))
+        except SystemExit:
+            dump(app)
+            raise
+        selection = members.get_selection_iface()
         if selection is None:
             dump(app)
             fail("the members of a group cannot be chosen through the accessibility interface")

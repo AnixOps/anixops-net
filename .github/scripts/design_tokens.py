@@ -8,6 +8,7 @@ apps/ios/Design/tokens.json maps AnixOps Net's token names onto AnixOps Design t
 vendored AnixOps Design tokens.json (see .github/scripts/sync_design.py). Outputs:
 
     apps/ios/Sources/NetworkCoreAppHost/BrandTokens.swift   (iOS, iPadOS, macOS, widget)
+    apps/ios/UITests/Shared/BrandBackgroundTokens.swift     (the screen and card colours, as plain numbers, for the UI tests)
     apps/android-native/app/src/main/java/io/anixops/net/ui/theme/BrandTokens.kt   (native Android)
     apps/windows-native/src/AnixOps.Net.App/Theme/BrandTokens.xaml                 (native Windows)
     apps/linux-native/data/brand-light.css, brand-dark.css                         (native Linux)
@@ -25,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "apps/ios/Design/tokens.json"
 SWIFT_OUT = ROOT / "apps/ios/Sources/NetworkCoreAppHost/BrandTokens.swift"
+SWIFT_TEST_OUT = ROOT / "apps/ios/UITests/Shared/BrandBackgroundTokens.swift"
 KOTLIN_OUT = ROOT / "apps/android-native/app/src/main/java/io/anixops/net/ui/theme/BrandTokens.kt"
 XAML_OUT = ROOT / "apps/windows-native/src/AnixOps.Net.App/Theme/BrandTokens.xaml"
 GTK_OUT = {theme: ROOT / f"apps/linux-native/data/brand-{theme}.css" for theme in ("light", "dark")}
@@ -164,6 +166,25 @@ def swift(tokens: dict, upstream: dict, version: str) -> str:
             fail(f"typography.{name}.weight = {style['weight']!r} is unknown")
         out.append(f"    static let {name} = Font.{style['ios']}.weight(.{style['weight']})")
     out += ["}", ""]
+    return "\n".join(out)
+
+
+def swift_test_backgrounds(tokens: dict, upstream: dict, version: str) -> str:
+    """The `bg` and `surface` colours of each theme as plain sRGB numbers: the UI test targets cannot compile
+    BrandTokens.swift (it needs the app's BrandPalette and Color(hex:)), and the colour tests need only these."""
+    out = [f"// {HEADER.format(version=version)}", "", "/// The app's screen (`bg`) and card (`surface`) colours per theme, opaque sRGB 0...255, for the colour tests.",
+           "enum BrandBackgroundTokens {", "    static let values: [String: [String: [Double]]] = ["]
+    for theme in THEMES:
+        colors = palette(tokens, upstream, theme)
+        parts = []
+        for key in ("bg", "surface"):
+            match = HEX.match(colors[key])
+            if not match:
+                fail(f"{theme}.{key} = {colors[key]!r} must be an opaque #RRGGBB for the UI tests")
+            hex_value = match.group(1)
+            parts.append(f'"{key}": [{", ".join(str(int(hex_value[i:i + 2], 16)) for i in (0, 2, 4))}]')
+        out.append(f'        "{theme}": [{", ".join(parts)}],')
+    out += ["    ]", "}", ""]
     return "\n".join(out)
 
 
@@ -415,6 +436,7 @@ def main() -> None:
     stale = []
     outputs = (
         (SWIFT_OUT, swift(tokens, upstream, version)),
+        (SWIFT_TEST_OUT, swift_test_backgrounds(tokens, upstream, version)),
         (KOTLIN_OUT, kotlin(tokens, upstream, version)),
         (XAML_OUT, xaml(tokens, upstream, version)),
         *((path, gtk(tokens, upstream, version, theme)) for theme, path in GTK_OUT.items()),

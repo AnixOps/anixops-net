@@ -392,7 +392,7 @@ struct MacHomePage: View {
                     TableCellContent {
                         if row.current.isEmpty {
                             Text(verbatim: "—")
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         } else {
                             Text(verbatim: row.current)
                                 .foregroundStyle(.secondary)
@@ -409,7 +409,7 @@ struct MacHomePage: View {
                                 Text(verbatim: "\(latency)")
                             } else {
                                 Text(verbatim: "—")
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                         .monospacedDigit()

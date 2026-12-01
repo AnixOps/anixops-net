@@ -4,7 +4,8 @@
 # Usage: mac-ui-tests.sh <path to AnixOps Net.app> <products directory> <result bundle path> [test ...]
 #   The products directory is the one `xcodebuild build-for-testing` filled (it holds the .xctestrun file); the tests
 #   run from it without building. Each [test] is an -only-testing filter, e.g.
-#   NetworkCoreMacUITests/MacEntryInvariantTests.
+#   NetworkCoreMacUITests/MacEntryInvariantTests. SystemColourContrastTests is always skipped here: it needs Increase
+#   Contrast turned on, and mac-contrast-tests.sh runs it on its own.
 set -euo pipefail
 
 app="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
@@ -42,6 +43,7 @@ TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_APP="${app}" xcodebuild
     -xctestrun "${xctestrun}" \
     -destination 'platform=macOS' \
     -resultBundlePath "${result}" \
+    -skip-testing:NetworkCoreMacUITests/SystemColourContrastTests \
     ${only[@]+"${only[@]}"} || status=$?
 
 # Pictures the tests attach (the accessibility audit attaches every page and every element it reports); they
