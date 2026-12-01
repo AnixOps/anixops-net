@@ -100,49 +100,17 @@ enum MacAccessibilityWalker {
         return lines
     }
 
-    /// The accessibility attributes that point at other elements without being a child list. The system's audit follows
-    /// these too, and an element that one of them names but whose parent does not list it as a child cannot be found by
-    /// walking down from the window.
-    private static let relationAttributes = [
-        "accessibilityTitleUIElement", "accessibilityServesAsTitleForUIElements", "accessibilityLinkedUIElements",
-        "accessibilityLabelUIElements", "accessibilitySelectedChildren", "accessibilityVisibleChildren",
-        "accessibilityChildrenInNavigationOrder", "accessibilityRows", "accessibilityVisibleRows",
-        "accessibilitySelectedRows", "accessibilityColumns", "accessibilityVisibleColumns",
-        "accessibilityColumnHeaderUIElements", "accessibilityRowHeaderUIElements", "accessibilityHeader",
-        "accessibilityContents", "accessibilityTabs", "accessibilitySharedFocusElements",
-    ]
-
     private static func walk() -> String {
         var lines: [String] = []
         var visited = 0
-        var seen = Set<ObjectIdentifier>()
 
         func visit(_ element: NSObject, path: [String], depth: Int) {
-            guard depth < 80, visited < 6000, seen.insert(ObjectIdentifier(element)).inserted else {
+            guard depth < 80, visited < 6000 else {
                 return
             }
             visited += 1
             let here = path + [short(element)]
             let children = (ask(element, "accessibilityChildren") as? [Any]) ?? []
-            // The elements this one names through the other relationship attributes (`AUDIT-REL`): each must have a
-            // parent whose children hold it; every one is walked too.
-            for name in relationAttributes {
-                let value = ask(element, name)
-                let referenced: [NSObject] = (value as? [Any])?.compactMap { $0 as? NSObject }
-                    ?? (value as? NSObject).map { [$0] } ?? []
-                for target in referenced {
-                    let parent = ask(target, "accessibilityParent") as? NSObject
-                    let siblings = parent.flatMap { ask($0, "accessibilityChildren") as? [Any] } ?? []
-                    if parent == nil || !siblings.contains(where: { ($0 as? NSObject) === target }) {
-                        lines.append(
-                            "AUDIT-REL attr=\(name) referrer=\(describe(element)) ref=\(describe(target)) "
-                                + "parent=\(parent.map(describe) ?? "nil") parentChildren=\(siblings.count) "
-                                + "path=\(here.joined(separator: " > "))"
-                        )
-                    }
-                    visit(target, path: here + ["rel:\(name)"], depth: depth + 1)
-                }
-            }
             for child in children {
                 guard let childObject = child as? NSObject else {
                     continue

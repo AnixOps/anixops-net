@@ -126,6 +126,39 @@ final class MacAccessibilityAuditTests: XCTestCase {
         var snippet = ""
     }
 
+    /// The walker CI starts outside the test runner (`.github/scripts/mac-ax-walk.swift`) is asked to walk the app: a
+    /// `request-<n>` file with the page and the pid, answered by `done-<n>` (waits up to 20 s; never fails the test).
+    private static var walkRequests = 0
+
+    private func askOutOfProcessWalker(state: String) {
+        let directory = "/tmp/anixops-ax"
+        guard FileManager.default.fileExists(atPath: directory) else {
+            print("AUDIT-OOP page=\(state) no walker directory (not started)")
+            return
+        }
+        guard let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.example.networkcore.macos")
+            .first(where: { !$0.isTerminated }) else {
+            print("AUDIT-OOP page=\(state) the app is not running")
+            return
+        }
+        Self.walkRequests += 1
+        let number = Self.walkRequests
+        try? FileManager.default.removeItem(atPath: "\(directory)/done-\(number)")
+        let request = "\(state)\n\(running.processIdentifier)\n"
+        guard FileManager.default.createFile(atPath: "\(directory)/request-\(number)", contents: Data(request.utf8)) else {
+            print("AUDIT-OOP page=\(state) could not write the request")
+            return
+        }
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline {
+            if FileManager.default.fileExists(atPath: "\(directory)/done-\(number)") {
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        print("AUDIT-OOP page=\(state) no answer from the walker in 20 s")
+    }
+
     private func audit(_ app: XCUIApplication, state: String, failures: inout [String]) {
         // The pointer rests over no control: one that sits on a control shows its tooltip, which is a window of its own
         // (HelpTag) and is then audited. It goes to the title bar, and the tooltip gets time to close.
@@ -133,6 +166,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 4)).hover()
         Thread.sleep(forTimeInterval: 1.5)
         print("AUDIT-WINDOW page=\(state) frame=\(window.frame)")
+        askOutOfProcessWalker(state: state)
         // What the Touch Bar holds on this page, to attribute the issues that name no element.
         print("AUDIT-TOUCHBAR page=\(state) count=\(app.touchBars.count)\n\(String(app.touchBars.firstMatch.debugDescription.prefix(3000)))")
         var found = 0
@@ -211,9 +245,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
         // What the app's own walk of its accessibility tree found (written every two seconds from launch).
         let walked = (try? String(contentsOfFile: Self.walkFile, encoding: .utf8)) ?? "(no walk file)"
         for line in walked.split(separator: "\n") {
-            if line.hasPrefix("AUDIT-FOCUS") || line.hasPrefix("AUDIT-REL") {
-                let prefix = line.hasPrefix("AUDIT-REL") ? "AUDIT-REL" : "AUDIT-FOCUS"
-                print("\(prefix) page=\(state)\(line.dropFirst(prefix.count))")
+            if line.hasPrefix("AUDIT-FOCUS") {
+                print("AUDIT-FOCUS page=\(state)\(line.dropFirst("AUDIT-FOCUS".count))")
             } else {
                 print("AUDIT-PARENT page=\(state) \(line)")
             }
