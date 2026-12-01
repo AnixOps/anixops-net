@@ -180,16 +180,24 @@ struct MacRootView: View {
                         break
                     }
                 case .proxies(let child):
-                    state.section = .proxies
+                    if state.section != .proxies {
+                        state.section = .proxies
+                    }
                     state.proxiesItem = child
                 case .mesh(let page):
-                    state.section = .mesh
+                    if state.section != .mesh {
+                        state.section = .mesh
+                    }
                     state.meshSection = page
                 case .rules(let child):
-                    state.section = .rules
+                    if state.section != .rules {
+                        state.section = .rules
+                    }
                     state.rulesItem = child
                 case .extensions(let child):
-                    state.section = .extensions
+                    if state.section != .extensions {
+                        state.section = .extensions
+                    }
                     state.extensionsItem = child
                 case nil:
                     break

@@ -73,28 +73,38 @@ struct MacSettingsView: View {
         // The same palette as the main window (`MacRootView`), so both follow the appearance chosen here.
         let brand = BrandPalette.resolve(appearance: appearance, scheme: colorScheme)
         TabView(selection: $tab) {
-            MacGeneralSettings(tunnel: tunnel)
-                .tabItem { Label(MacSettingsTab.general.title, systemImage: MacSettingsTab.general.systemImage) }
-                .tag(MacSettingsTab.general)
-            MacConnectionSettings(tunnel: tunnel)
-                .tabItem { Label(MacSettingsTab.connection.title, systemImage: MacSettingsTab.connection.systemImage) }
-                .tag(MacSettingsTab.connection)
-            MacAppearanceSettings()
-                .tabItem { Label(MacSettingsTab.appearance.title, systemImage: MacSettingsTab.appearance.systemImage) }
-                .tag(MacSettingsTab.appearance)
-            MacNotificationSettings(tunnel: tunnel)
-                .tabItem { Label(MacSettingsTab.notifications.title, systemImage: MacSettingsTab.notifications.systemImage) }
-                .tag(MacSettingsTab.notifications)
-            MacPrivacySettings(tunnel: tunnel)
-                .tabItem { Label(MacSettingsTab.privacy.title, systemImage: MacSettingsTab.privacy.systemImage) }
-                .tag(MacSettingsTab.privacy)
-            MacAdvancedSettings(tunnel: tunnel, state: state)
-                .tabItem { Label(MacSettingsTab.advanced.title, systemImage: MacSettingsTab.advanced.systemImage) }
-                .tag(MacSettingsTab.advanced)
+            MacSettingsTabItem(tab: .general) { MacGeneralSettings(tunnel: tunnel) }
+            MacSettingsTabItem(tab: .connection) { MacConnectionSettings(tunnel: tunnel) }
+            MacSettingsTabItem(tab: .appearance) { MacAppearanceSettings() }
+            MacSettingsTabItem(tab: .notifications) { MacNotificationSettings(tunnel: tunnel) }
+            MacSettingsTabItem(tab: .privacy) { MacPrivacySettings(tunnel: tunnel) }
+            MacSettingsTabItem(tab: .advanced) { MacAdvancedSettings(tunnel: tunnel, state: state) }
         }
         .frame(width: 620)
         // A failure of a setting is told where it was made; the main window shows it too, when it is open.
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .modifier(MacSettingsNoticeInset(tunnel: tunnel))
+        .environment(\.brand, brand)
+    }
+}
+
+/// One tab of the Settings window: its label and tag in one place, so the tab bar is six flat siblings of one type.
+private struct MacSettingsTabItem<Content: View>: View {
+    let tab: MacSettingsTab
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .tabItem { Label(tab.title, systemImage: tab.systemImage) }
+            .tag(tab)
+    }
+}
+
+/// The notice above the tabs.
+private struct MacSettingsNoticeInset: ViewModifier {
+    var tunnel: TunnelController
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
             if let message = tunnel.message {
                 MacNotice(text: message) {
                     tunnel.clearMessage()
@@ -103,7 +113,6 @@ struct MacSettingsView: View {
                 .padding(.vertical, 10)
             }
         }
-        .environment(\.brand, brand)
     }
 }
 
