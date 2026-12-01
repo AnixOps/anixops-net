@@ -549,13 +549,11 @@ struct MacHomePage: View {
             if let total = info?.total, total > 0 {
                 Text(verbatim: "\(Self.bytes(used)) / \(Self.bytes(total))")
                     .monospacedDigit()
-                // Decorative: the text beside it says the same, and a linear `ProgressView` gives the accessibility audit
-                // a "Parent/Child mismatch" with no element (docs/ui-ux.md, 无障碍审计门禁, rule 6).
                 ProgressView(value: min(1, max(0, Double(used) / Double(total))))
                     .progressViewStyle(.linear)
                     .controlSize(.small)
                     .frame(width: 120)
-                    .accessibilityHidden(true)
+                    .accessibilityLabel("已用流量")
             } else {
                 Text("已用 \(Self.bytes(used))")
                     .monospacedDigit()

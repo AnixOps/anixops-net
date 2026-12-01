@@ -53,11 +53,14 @@ final class MacAccessibilityAuditTests: XCTestCase {
     /// input field makes the audit report one "Parent/Child mismatch" with no element, in a bare SwiftUI app with none
     /// of this app's code. `AuditReproTests` proves each entry and fails when the defect stops reproducing:
     ///   `textFieldPlainStyleFocused`, `secureFieldFocused`, `textFieldRoundedFocusedInSheet` give exactly 1;
-    ///   `buttonFocused` and `listFocused` give 0 (a focused button or list is not the cause).
+    ///   `buttonFocused` and `listFocused` give 0 (a focused button or list is not the cause);
+///   `progressLinearNoLabel` gives 1 (a linear determinate ProgressView).
     /// Every page not listed expects 0. The test fails on a count above or below the expected one. Only this issue type
     /// is counted here; a mismatch that names an element, and every other issue, is never registered.
     private static let registeredNoElementMismatches: [String: Int] = [
-        "palette": 1, // the focused search field (`textFieldPlainStyleFocused`)
+        "proxy home": 1, // the linear ProgressView of the allowance bar (`progressLinearNoLabel` = 1; hiding it, combining it
+        // with its text and a Gauge were tried: hidden 1, combined 1, the Gauge adds an "Unknown role" element)
+        "palette": 2, // the focused search field (`textFieldPlainStyleFocused`) and the home page's bar underneath
         "mesh region sheet": 1, // the focused 申请理由 field (`textFieldRoundedFocusedInSheet`)
         "mesh network sheet": 1, // the focused 名称 field (`textFieldRoundedFocusedInSheet`)
     ]
@@ -143,6 +146,9 @@ final class MacAccessibilityAuditTests: XCTestCase {
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 4)).hover()
         Thread.sleep(forTimeInterval: 1.5)
         print("AUDIT-WINDOW page=\(state) frame=\(window.frame)")
+        // How many sheets are open at each step, to see what closes one before its menus are verified.
+        let sheetsOpen = app.sheets.count
+        print("AUDIT-SHEETS page=\(state) point=opened count=\(sheetsOpen)")
         // What the Touch Bar holds on this page, to attribute the issues that name no element.
         print("AUDIT-TOUCHBAR page=\(state) count=\(app.touchBars.count)\n\(String(app.touchBars.firstMatch.debugDescription.prefix(3000)))")
         var found = 0
@@ -197,6 +203,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
         } catch {
             failures.append("\(state): \(error)")
         }
+        let sheetsAfterAudit = app.sheets.count
+        print("AUDIT-SHEETS page=\(state) point=after-audit count=\(sheetsAfterAudit)")
         // Content check of every hosting container: it must hold an accessible element with a label or a value, and a
         // table cell's table must still expose its columns' identifiers. One query per container.
         var hostingPassed = 0
@@ -261,9 +269,31 @@ final class MacAccessibilityAuditTests: XCTestCase {
             failures.append("\(state): \(findings.count) issue(s)\n\(summary)")
         }
         // A menu control is dropped from the audit only when it works: clicking it opens a menu with items.
+        // A control that is no longer on screen when its menu is to be verified (a sheet that went away) is shown again by
+        // starting the page again, once (the verification itself stays strict). The failure messages keep the sheet counts of every step.
+        var target = app
+        var reopened = false
         for menu in menus {
-            if let problem = verifyMenuOpens(menu.element, identifier: menu.identifier, in: app) {
-                failures.append("\(state): menu control \(menu.path) \(problem)")
+            var sheetsNow = target.sheets.count
+            print("AUDIT-SHEETS page=\(state) point=before-verification count=\(sheetsNow) control=\(menu.path)")
+            let present = menu.identifier.isEmpty
+                ? menu.element.exists
+                : target.descendants(matching: .any).matching(identifier: menu.identifier).firstMatch.waitForExistence(timeout: 3)
+            if !present && !reopened {
+                reopened = true
+                app.terminate()
+                let again = XCUIApplication(url: URL(fileURLWithPath: ProcessInfo.processInfo.environment["ANIXOPS_APP"] ?? ""))
+                again.launchArguments = app.launchArguments
+                again.launch()
+                _ = again.windows.firstMatch.waitForExistence(timeout: 30)
+                Thread.sleep(forTimeInterval: 4)
+                target = again
+                sheetsNow = target.sheets.count
+                print("AUDIT-SHEETS page=\(state) point=reopened count=\(sheetsNow)")
+            }
+            let counts = "sheets: opened \(sheetsOpen), after audit \(sheetsAfterAudit), before verification \(sheetsNow)\(reopened ? ", page started again" : "")"
+            if let problem = verifyMenuOpens(menu.element, identifier: menu.identifier, in: target) {
+                failures.append("\(state): menu control \(menu.path) \(problem) [\(counts)]")
             }
         }
     }

@@ -297,17 +297,18 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 6. **没有元素的 “Parent/Child mismatch” 有三个已证实的触发条件**，都在不含产品代码的纯 SwiftUI 复现 App（`apps/ios/Sources/AuditRepro`，由 `AuditReproTests` 在 CI 里每次运行）里复现：
    - 隐藏标签的 switch（`Toggle` 加 `.labelsHidden()`，或标签视图为空）：AX 角色变成 checkbox，每个出 1 个。App 里改写 `Toggle("", isOn:)` 加 `.accessibilityLabel(原标签)`（U18），开关的原生版面因此比隐藏标签的写法每边宽约 5 pt（系统给标签留的间距，64 × 26 对 54 × 24），没有任何干净的写法保持旧尺寸；
    - 持有键盘焦点的文本输入框（`TextField`、`SecureField`；按钮和列表持有焦点不触发）：每个出 1 个；
-   - 线性确定进度条 `ProgressView(value:)`：每个出 1 个。首页订阅流量条旁边的文字已经说了同样的信息，所以这条进度条是装饰，用 `.accessibilityHidden(true)` 隐藏，外观不变（`Gauge` 不用：它给审计多出一个 “Unknown role” 的元素，而且比原来粗、是绿色）。
+   - 线性确定进度条 `ProgressView(value:)`：每个出 1 个（`progressLinearNoLabel`）。没有干净的写法：隐藏它（`.accessibilityHidden(true)`）仍是 1，与文字合并（`.accessibilityElement(children: .combine)`）仍是 1，换成 `Gauge` 的 `.linearCapacity` 不出 mismatch，但多一个 “Unknown role” 的元素，而且比原来粗、是绿色。首页的订阅流量条因此按下面的登记表登记，UI 不改。
    证据（CI 运行）：https://github.com/AnixOps/anixops-net/actions/runs/46661105895 、https://github.com/AnixOps/anixops-net/actions/runs/46670826953 。
 7. **登记表（2026-12-01 用户决定）**：只登记由最小复现证实的系统缺陷，只登记这一种问题（没有元素的 “Parent/Child mismatch”），个数必须精确。表在 `MacAccessibilityAuditTests.registeredNoElementMismatches`，其余页面一律要求 0；数多了或少了都判失败，信息里写明期望和实际。带元素的 mismatch、其他问题类型永远不登记。
 
    | 页面 | 个数 | 原因（复现变体） |
    |---|---|---|
-   | 命令面板（palette） | 1 | 焦点在搜索框（`textFieldPlainStyleFocused` = 1，`buttonFocused`、`listFocused` = 0） |
+   | 代理首页（proxy home） | 1 | 订阅流量的线性 `ProgressView`（`progressLinearNoLabel` = 1） |
+   | 命令面板（palette） | 2 | 焦点在搜索框（`textFieldPlainStyleFocused` = 1，`buttonFocused`、`listFocused` = 0），加上它下面首页的流量条（同首页） |
    | 组网地区表单（mesh region sheet） | 1 | 焦点在申请理由输入框（`textFieldRoundedFocusedInSheet` = 1，`secureFieldFocused` = 1） |
    | 组网添加网络表单（mesh network sheet） | 1 | 焦点在名称输入框（同上） |
 
-   `AuditReproTests` 断言登记的缺陷仍然复现：`textFieldPlainStyleFocused` 不再是恰好 1 就以 “系统缺陷已修复，请删除登记” 失败；阴性对照（基线、`toggleEmptyTitle`、`buttonFocused`、`progressLinearHidden`）必须保持 0，阳性对照（`toggleLabelsHiddenRef`、`progressLinearNoLabel`）必须保持 1。系统缺陷修复后，删掉登记行和对应的复现变体。
+   `AuditReproTests` 断言登记的缺陷仍然复现：`textFieldPlainStyleFocused` 不再是恰好 1 就以 “系统缺陷已修复，请删除登记” 失败；阴性对照（基线、`toggleEmptyTitle`、`buttonFocused`）必须保持 0，阳性对照（`toggleLabelsHiddenRef`、`progressLinearNoLabel`）必须保持 1。系统缺陷修复后，删掉登记行和对应的复现变体。
 
 新增页面或状态时同时加进 `MacAccessibilityAuditTests` 和 `mac-screenshots.sh`。
 

@@ -114,24 +114,6 @@ private struct ReproPage: View {
                     .controlSize(.small)
                     .frame(width: 120)
             }
-        } else if Repro.on("progressLinearHidden") {
-            VStack {
-                ProgressView(value: 0.4)
-                    .progressViewStyle(.linear)
-                    .controlSize(.small)
-                    .frame(width: 120)
-                    .accessibilityHidden(true)
-            }
-        } else if Repro.on("progressLinearCombined") {
-            HStack {
-                Text("40 / 100")
-                ProgressView(value: 0.4)
-                    .progressViewStyle(.linear)
-                    .controlSize(.small)
-                    .frame(width: 120)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Used")
         } else {
             Form {
                 Toggle("First setting", isOn: $first)
