@@ -371,7 +371,8 @@ private struct MacSubscriptionPage: View {
                     MacDelayCell(latency: row.latency)
                 }
             }
-            .width(min: 60, ideal: 64, max: 80)
+            // The last column takes what is left (no `max`), so no gap or trailing header divider follows it.
+            .width(min: 60, ideal: 64)
             .customizationID("delay")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
@@ -973,7 +974,8 @@ private struct MacPolicyGroupsPage: View {
                     MacDelayCell(latency: row.latency)
                 }
             }
-            .width(min: 60, ideal: 64, max: 80)
+            // The last column takes what is left (no `max`), so no gap or trailing header divider follows it.
+            .width(min: 60, ideal: 64)
             .customizationID("delay")
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
