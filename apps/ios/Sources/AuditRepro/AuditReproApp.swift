@@ -4,11 +4,16 @@ import SwiftUI
 /// A minimal macOS app for the accessibility audit's "Parent/Child mismatch" with no element (issue #377): plain
 /// SwiftUI, none of the product's code. `-ReproPage form|table|toolbar` picks the detail page. `-ReproFlags a,b,c` turns
 /// on features of the product's structure that the bare app does not have, one switch each (`Repro.flags`); the tests
-/// audit the bare app, every switch alone, and all of them together. `-ReproMenuBar YES` adds a bare `MenuBarExtra`.
+/// audit the bare app, every switch alone, and all of them together.
+///
+/// The scene-level switches (singleWindow, settings, window2, commands) are not conditions inside a scene builder: one
+/// `App` type exists for each, and `ReproMain` starts the one the switches name. With several of them on, the
+/// switches' combination is `FullApp` (all four); any other combination starts the first one named in this order:
+/// singleWindow, settings, window2, commands. The other switches are view modifiers that do nothing when off.
 enum Repro {
-    /// The switches: settings, window2, singleWindow, resizability, commands, menuExtraMenu, touchBarOff, statusInset,
-    /// searchable, subtitle, labeledContainer, toggleSwitch, colorScheme, minFrame, sheets, overlay, sidebarToolbar,
-    /// toolbarMenu, toolbarPicker, disclosure, cellContain.
+    /// The switches: settings, window2, singleWindow, commands, menuExtraMenu, touchBarOff, statusInset, searchable,
+    /// subtitle, labeledContainer, toggleSwitch, colorScheme, minFrame, sheets, overlay, sidebarToolbar, toolbarMenu,
+    /// toolbarPicker, disclosure, cellContain.
     static let flags = Set((UserDefaults.standard.string(forKey: "ReproFlags") ?? "").split(separator: ",").map(String.init))
 
     static func on(_ flag: String) -> Bool {
@@ -16,14 +21,22 @@ enum Repro {
     }
 }
 
-extension View {
-    /// Applies `transform` only when the switch is on.
-    @ViewBuilder
-    fileprivate func when<Content: View>(_ flag: String, _ transform: (Self) -> Content) -> some View {
-        if Repro.on(flag) {
-            transform(self)
+@main
+enum ReproMain {
+    static func main() {
+        let scenes = ["singleWindow", "settings", "window2", "commands"]
+        if scenes.allSatisfy({ Repro.on($0) }) {
+            FullApp.main()
+        } else if Repro.on("singleWindow") {
+            SingleWindowApp.main()
+        } else if Repro.on("settings") {
+            SettingsApp.main()
+        } else if Repro.on("window2") {
+            DashboardApp.main()
+        } else if Repro.on("commands") {
+            CommandsApp.main()
         } else {
-            self
+            BareApp.main()
         }
     }
 }
@@ -37,58 +50,127 @@ final class ReproDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-@main
-struct AuditReproApp: App {
+// MARK: - Apps
+
+struct BareApp: App {
     @NSApplicationDelegateAdaptor(ReproDelegate.self) private var delegate
 
     var body: some Scene {
-        mainScene
-        if Repro.on("window2") {
-            Window("Dashboard", id: "dashboard") {
-                Text("Dashboard")
-                    .frame(minWidth: 300, minHeight: 200)
-            }
-            .defaultSize(width: 760, height: 560)
+        WindowGroup {
+            ReproRoot()
         }
-        if Repro.on("settings") {
-            Settings {
-                Form {
-                    Toggle("Setting", isOn: .constant(true))
-                    LabeledContent("Name", value: "Value")
-                }
-                .formStyle(.grouped)
-                .frame(width: 420)
-            }
-            .windowResizability(.contentSize)
+        ReproMenuBar()
+    }
+}
+
+struct SingleWindowApp: App {
+    @NSApplicationDelegateAdaptor(ReproDelegate.self) private var delegate
+
+    var body: some Scene {
+        Window("Repro", id: "main") {
+            ReproRoot()
         }
-        MenuBarExtra(isInserted: .constant(UserDefaults.standard.bool(forKey: "ReproMenuBar") || Repro.on("menuExtraMenu"))) {
-            if Repro.on("menuExtraMenu") {
-                ReproMenuContent()
-            } else {
-                Button("Quit") {
-                    NSApplication.shared.terminate(nil)
-                }
+        .defaultSize(width: 1240, height: 800)
+        ReproMenuBar()
+    }
+}
+
+struct SettingsApp: App {
+    @NSApplicationDelegateAdaptor(ReproDelegate.self) private var delegate
+
+    var body: some Scene {
+        WindowGroup {
+            ReproRoot()
+        }
+        ReproSettings()
+        ReproMenuBar()
+    }
+}
+
+struct DashboardApp: App {
+    @NSApplicationDelegateAdaptor(ReproDelegate.self) private var delegate
+
+    var body: some Scene {
+        WindowGroup {
+            ReproRoot()
+        }
+        ReproDashboard()
+        ReproMenuBar()
+    }
+}
+
+struct CommandsApp: App {
+    @NSApplicationDelegateAdaptor(ReproDelegate.self) private var delegate
+
+    var body: some Scene {
+        WindowGroup {
+            ReproRoot()
+        }
+        .commands {
+            ReproCommands()
+        }
+        ReproMenuBar()
+    }
+}
+
+struct FullApp: App {
+    @NSApplicationDelegateAdaptor(ReproDelegate.self) private var delegate
+
+    var body: some Scene {
+        Window("Repro", id: "main") {
+            ReproRoot()
+        }
+        .defaultSize(width: 1240, height: 800)
+        .commands {
+            ReproCommands()
+        }
+        ReproDashboard()
+        ReproSettings()
+        ReproMenuBar()
+    }
+}
+
+// MARK: - Scenes
+
+private struct ReproSettings: Scene {
+    var body: some Scene {
+        Settings {
+            Form {
+                Toggle("Setting", isOn: .constant(true))
+                LabeledContent("Name", value: "Value")
             }
+            .formStyle(.grouped)
+            .frame(width: 420)
+        }
+        .windowResizability(.contentSize)
+    }
+}
+
+private struct ReproDashboard: Scene {
+    var body: some Scene {
+        Window("Dashboard", id: "dashboard") {
+            Text("Dashboard")
+                .frame(minWidth: 300, minHeight: 200)
+        }
+        .defaultSize(width: 760, height: 560)
+    }
+}
+
+/// The menu bar item is inserted only with the menuExtraMenu switch.
+private struct ReproMenuBar: Scene {
+    var body: some Scene {
+        MenuBarExtra(isInserted: .constant(Repro.on("menuExtraMenu"))) {
+            ReproMenuContent()
         } label: {
-            Image(systemName: "circle")
-                .when("menuExtraMenu") { $0.accessibilityLabel("Repro") }
+            ReproMenuLabel()
         }
     }
+}
 
-    @SceneBuilder
-    private var mainScene: some Scene {
-        if Repro.on("singleWindow") {
-            Window("Repro", id: "main") {
-                ReproRoot()
-            }
-            .defaultSize(width: 1240, height: 800)
-            .commands { ReproCommands() }
-        } else {
-            WindowGroup {
-                ReproRoot()
-            }
-            .commands { ReproCommands() }
-        }
+private struct ReproMenuLabel: View {
+    var body: some View {
+        Image(systemName: "circle")
+            .accessibilityLabel("Repro")
     }
 }
 
@@ -113,26 +195,201 @@ private struct ReproMenuContent: View {
 
 private struct ReproCommands: Commands {
     var body: some Commands {
-        if Repro.on("commands") {
-            CommandGroup(replacing: .newItem) {
-                Button("Import") {}
-                    .keyboardShortcut("i")
-            }
-            CommandGroup(before: .sidebar) {
-                Button("Show Sidebar Item") {}
-            }
-            CommandMenu("Go") {
-                Button("Overview") {}
-                    .keyboardShortcut("1")
-                Button("Requests") {}
-                    .keyboardShortcut("2")
-            }
-            CommandGroup(replacing: .help) {
-                Button("Help") {}
-            }
+        CommandGroup(replacing: .newItem) {
+            Button("Import") {}
+                .keyboardShortcut("i")
+        }
+        CommandGroup(before: .sidebar) {
+            Button("Show Sidebar Item") {}
+        }
+        CommandMenu("Go") {
+            Button("Overview") {}
+                .keyboardShortcut("1")
+            Button("Requests") {}
+                .keyboardShortcut("2")
+        }
+        CommandGroup(replacing: .help) {
+            Button("Help") {}
         }
     }
 }
+
+// MARK: - View switches
+
+/// Each switch is a modifier whose body does nothing when the switch is off.
+private struct ContainerModifier: ViewModifier {
+    let flag: String
+    let label: String
+
+    func body(content: Content) -> some View {
+        if Repro.on(flag) {
+            content
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(label)
+        } else {
+            content
+        }
+    }
+}
+
+private struct SubtitleModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if Repro.on("subtitle") {
+            content.navigationSubtitle("3 items")
+        } else {
+            content
+        }
+    }
+}
+
+private struct SearchModifier: ViewModifier {
+    @Binding var query: String
+
+    func body(content: Content) -> some View {
+        if Repro.on("searchable") {
+            content.searchable(text: $query, prompt: "Search")
+        } else {
+            content
+        }
+    }
+}
+
+private struct ToolbarMenuModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if Repro.on("toolbarMenu") {
+            content.toolbar {
+                ToolbarItem {
+                    Menu {
+                        Button("One") {}
+                        Button("Two") {}
+                    } label: {
+                        Label("More", systemImage: "ellipsis.circle")
+                    }
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct ToolbarPickerModifier: ViewModifier {
+    @Binding var mode: Int
+
+    func body(content: Content) -> some View {
+        if Repro.on("toolbarPicker") {
+            content.toolbar {
+                ToolbarItem {
+                    Picker("Mode", selection: $mode) {
+                        Text("Rule").tag(0)
+                        Text("Global").tag(1)
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct WindowModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if Repro.on("minFrame") {
+            content.frame(minWidth: 900, minHeight: 560)
+        } else {
+            content
+        }
+    }
+}
+
+private struct SwitchStyleModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if Repro.on("toggleSwitch") {
+            content.toggleStyle(.switch)
+        } else {
+            content
+        }
+    }
+}
+
+private struct SchemeModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if Repro.on("colorScheme") {
+            content.preferredColorScheme(.light)
+        } else {
+            content
+        }
+    }
+}
+
+private struct SheetsModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if Repro.on("sheets") {
+            content
+                .sheet(isPresented: .constant(false)) { Text("Sheet") }
+                .sheet(isPresented: .constant(false)) { Text("Other sheet") }
+        } else {
+            content
+        }
+    }
+}
+
+private struct OverlayModifier: ViewModifier {
+    let query: String
+
+    func body(content: Content) -> some View {
+        if Repro.on("overlay") {
+            content.overlay {
+                if query == "never shown" {
+                    Text("Overlay")
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct StatusInsetModifier: ViewModifier {
+    @Binding var connected: Bool
+
+    func body(content: Content) -> some View {
+        if Repro.on("statusInset") {
+            content.safeAreaInset(edge: .bottom) {
+                HStack {
+                    Image(systemName: "circle.fill")
+                    Text("Connected")
+                    Spacer()
+                    Toggle("Connection", isOn: $connected)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                .padding(10)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct SidebarToolbarModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if Repro.on("sidebarToolbar") {
+            content.toolbar {
+                ToolbarItem {
+                    Button {} label: {
+                        Label("Import", systemImage: "plus")
+                    }
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Content
 
 private enum ReproPage: String, CaseIterable, Identifiable {
     case form
@@ -146,6 +403,19 @@ private struct ReproRow: Identifiable {
     let id: Int
     let name: String
     let value: String
+}
+
+private struct ReproCell: View {
+    let text: String
+
+    var body: some View {
+        if Repro.on("cellContain") {
+            Text(text)
+                .accessibilityElement(children: .contain)
+        } else {
+            Text(text)
+        }
+    }
 }
 
 private struct ReproRoot: View {
@@ -168,54 +438,29 @@ private struct ReproRoot: View {
             NavigationStack {
                 detail
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .when("labeledContainer") {
-                        $0.accessibilityElement(children: .contain).accessibilityLabel("Content")
-                    }
-                    .when("subtitle") { $0.navigationSubtitle("3 items") }
-                    .when("searchable") { $0.searchable(text: $query, prompt: "Search") }
-                    .when("toolbarMenu") {
-                        $0.toolbar {
-                            ToolbarItem {
-                                Menu {
-                                    Button("One") {}
-                                    Button("Two") {}
-                                } label: {
-                                    Label("More", systemImage: "ellipsis.circle")
-                                }
-                            }
-                        }
-                    }
-                    .when("toolbarPicker") {
-                        $0.toolbar {
-                            ToolbarItem {
-                                Picker("Mode", selection: $mode) {
-                                    Text("Rule").tag(0)
-                                    Text("Global").tag(1)
-                                }
-                                .pickerStyle(.menu)
-                            }
-                        }
-                    }
+                    .modifier(ContainerModifier(flag: "labeledContainer", label: "Content"))
+                    .modifier(SubtitleModifier())
+                    .modifier(SearchModifier(query: $query))
+                    .modifier(ToolbarMenuModifier())
+                    .modifier(ToolbarPickerModifier(mode: $mode))
             }
         }
-        .when("minFrame") { $0.frame(minWidth: 900, minHeight: 560) }
-        .when("toggleSwitch") { $0.toggleStyle(.switch) }
-        .when("colorScheme") { $0.preferredColorScheme(.light) }
-        .when("sheets") {
-            $0.sheet(isPresented: .constant(false)) { Text("Sheet") }
-                .sheet(isPresented: .constant(false)) { Text("Other sheet") }
-        }
-        .when("overlay") {
-            $0.overlay {
-                if query == "never shown" {
-                    Text("Overlay")
-                }
-            }
-        }
+        .modifier(WindowModifier())
+        .modifier(SwitchStyleModifier())
+        .modifier(SchemeModifier())
+        .modifier(SheetsModifier())
+        .modifier(OverlayModifier(query: query))
     }
 
-    @ViewBuilder
     private var sidebar: some View {
+        sidebarList
+            .listStyle(.sidebar)
+            .modifier(StatusInsetModifier(connected: $first))
+            .modifier(SidebarToolbarModifier())
+            .modifier(ContainerModifier(flag: "labeledContainer", label: "Sidebar"))
+    }
+
+    private var sidebarList: some View {
         List(selection: $selection) {
             if Repro.on("disclosure") {
                 DisclosureGroup(isExpanded: $open) {
@@ -231,32 +476,6 @@ private struct ReproRoot: View {
                 }
             }
         }
-        .listStyle(.sidebar)
-        .when("statusInset") {
-            $0.safeAreaInset(edge: .bottom) {
-                HStack {
-                    Image(systemName: "circle.fill")
-                    Text("Connected")
-                    Spacer()
-                    Toggle("Connection", isOn: $first)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-                .padding(10)
-            }
-        }
-        .when("sidebarToolbar") {
-            $0.toolbar {
-                ToolbarItem {
-                    Button {} label: {
-                        Label("Import", systemImage: "plus")
-                    }
-                }
-            }
-        }
-        .when("labeledContainer") {
-            $0.accessibilityElement(children: .contain).accessibilityLabel("Sidebar")
-        }
     }
 
     @ViewBuilder
@@ -267,8 +486,8 @@ private struct ReproRoot: View {
                 .navigationTitle("Form")
         case .table:
             Table(rows) {
-                TableColumn("Name") { cell(Text($0.name)) }
-                TableColumn("Value") { cell(Text($0.value)) }
+                TableColumn("Name") { ReproCell(text: $0.name) }
+                TableColumn("Value") { ReproCell(text: $0.value) }
             }
             .inspector(isPresented: .constant(true)) {
                 Text("Inspector")
@@ -285,16 +504,6 @@ private struct ReproRoot: View {
                     }
                 }
                 .navigationTitle("Toolbar")
-        }
-    }
-
-    /// The product wraps every table cell in a labelled container (`TableCellContent`).
-    @ViewBuilder
-    private func cell(_ content: some View) -> some View {
-        if Repro.on("cellContain") {
-            content.accessibilityElement(children: .contain)
-        } else {
-            content
         }
     }
 
