@@ -293,6 +293,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 3. 每个页面只在最后失败一次，列出按（问题，元素路径）分组的完整清单；单条问题的处理不截图、不加附件、不再查询 App。
 4. **没有元素的问题不过滤**，一律判失败；日志里逐条打印它的描述，用来判断是哪个元素。
 5. 其余的问题都是 App 自己的：给容器加标签或 `.accessibilityElement(children: .contain)`，不加豁免。
+6. **每个页面的键盘焦点必须落在可交互控件上（侧栏或主内容），不得落在窗口或容器上**：页面上没有可获得焦点的控件时，焦点落在窗口或内容列的承载视图上，全键盘访问看不到焦点，审计也会报没有元素的“Parent/Child mismatch”。`MacRootView` 让侧栏列表持有焦点（`@FocusState`，启动和每次换页后）。测试读 DEBUG 构建写出的 `AUDIT-FOCUS firstResponder=<类名> role=<角色>`，第一响应者是窗口子类、角色是 `AXGroup` / `AXWindow` 或不存在就判该页失败（只测主窗口的页面，设置窗口和表单不在内）。
 
 新增页面或状态时同时加进 `MacAccessibilityAuditTests` 和 `mac-screenshots.sh`。
 

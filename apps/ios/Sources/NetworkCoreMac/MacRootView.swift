@@ -13,6 +13,10 @@ struct MacRootView: View {
     @Environment(\.colorScheme) private var colorScheme
     /// The sidebar folders that are open: 代理, 组网, 规则, and in debug mode 出口 (which holds the first two there).
     @State private var expanded: Set<MacSection>
+    /// The sidebar list holds the keyboard focus, so that on every page the focus is on a real control: without it a page
+    /// that has no focusable control of its own leaves the window or a content column's hosting view as first responder
+    /// (accessibility audit, issue #377, docs/ui-ux.md).
+    @FocusState private var sidebarFocused: Bool
 
     init(tunnel: TunnelController, state: MacAppState) {
         self.tunnel = tunnel
@@ -334,8 +338,15 @@ struct MacRootView: View {
         }
         .listStyle(.sidebar)
         .accessibilityLabel("页面")
+        .focused($sidebarFocused)
+        .onChange(of: sidebarSelection.wrappedValue) { _, _ in
+            // A page chosen by the sidebar, the palette, a link or a menu: the focus goes to the sidebar list.
+            sidebarFocused = true
+        }
         // Going to a folder by the palette, a menu or a link opens it, so the chosen page is in view.
         .onChange(of: state.section, initial: true) { _, section in
+            // The opening page too: the focus is on the sidebar from the first frame.
+            sidebarFocused = true
             guard let section else {
                 return
             }

@@ -62,7 +62,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
         for (mode, pages) in [("proxy", Self.proxyPages), ("debug", Self.debugPages)] {
             for page in pages {
                 let app = try launch(mode: mode, page: page)
-                audit(app, state: "\(mode) \(page)", failures: &failures)
+                audit(app, state: "\(mode) \(page)", failures: &failures, keyboardFocus: true)
                 app.terminate()
             }
         }
@@ -77,7 +77,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
             if page == "members" || page == "subnets" {
                 XCTAssertTrue(app.toolbars.searchFields.firstMatch.waitForExistence(timeout: 5), "mesh \(name): no search field in the window toolbar")
             }
-            audit(app, state: "mesh \(name)", failures: &failures)
+            audit(app, state: "mesh \(name)", failures: &failures, keyboardFocus: true)
             app.terminate()
         }
         finish(failures)
@@ -126,61 +126,15 @@ final class MacAccessibilityAuditTests: XCTestCase {
         var snippet = ""
     }
 
-    /// One `AUDIT-SNAP` line per element of the snapshot subtrees that matter: the menu bar, the Touch Bar, each window's
-    /// direct children, every toolbar with its descendants, and sheets and popovers.
-    private static func snapshotLines(_ root: XCUIElementSnapshot, page: String) -> [String] {
-        var lines: [String] = []
-        func line(_ node: XCUIElementSnapshot, _ depth: Int) -> String {
-            "AUDIT-SNAP page=\(page) depth=\(depth) type=\(node.elementType.rawValue) id='\(node.identifier)' "
-                + "label='\(node.label)' title='\(node.title)' valueType=\(node.value.map { "\(type(of: $0))" } ?? "nil") "
-                + "enabled=\(node.isEnabled) frame=\(node.frame)"
-        }
-        // Depth 0 is the application, 1 its windows, menu bar and Touch Bar, 2 a window's direct children; below that only
-        // the special subtrees are printed.
-        func walk(_ node: XCUIElementSnapshot, depth: Int, all: Bool) {
-            let type = node.elementType
-            let special = type == .toolbar || type == .menuBar || type == .touchBar
-                || type == .sheet || type == .popover || type == .dialog
-            let everything = all || special
-            if everything || depth <= 2 {
-                lines.append(line(node, depth))
-            }
-            for child in node.children {
-                walk(child, depth: depth + 1, all: everything)
-            }
-        }
-        walk(root, depth: 0, all: false)
-        return lines
-    }
-
-    private func audit(_ app: XCUIApplication, state: String, failures: inout [String]) {
+    /// `keyboardFocus`: also require the keyboard focus to be on an interactive control (the main window's pages; the Settings
+    /// window and the overlays are outside that rule).
+    private func audit(_ app: XCUIApplication, state: String, failures: inout [String], keyboardFocus: Bool = false) {
         // The pointer rests over no control: one that sits on a control shows its tooltip, which is a window of its own
         // (HelpTag) and is then audited. It goes to the title bar, and the tooltip gets time to close.
         let window = app.windows.firstMatch
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 4)).hover()
         Thread.sleep(forTimeInterval: 1.5)
         print("AUDIT-WINDOW page=\(state) frame=\(window.frame)")
-        // The tree as the system's AXUIElement API reports it, before the audit: every element whose parent is not the
-        // element it was reached from, and what the toolbars hold.
-        // The running copy by bundle identifier: `XCUIApplication` does not expose its process identifier.
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.example.networkcore.macos")
-            .first { !$0.isTerminated }
-        if let running {
-            for line in AXConsistencyWalker.run(pid: running.processIdentifier, page: state) {
-                print(line)
-            }
-        } else {
-            XCTFail("\(state): the app is not running, so its accessibility tree cannot be walked")
-        }
-        // XCTest's own snapshot of the same tree, flattened to one line per element, for the subtrees where the issues
-        // that name no element may come from.
-        do {
-            for line in Self.snapshotLines(try app.snapshot(), page: state) {
-                print(line)
-            }
-        } catch {
-            print("AUDIT-SNAP page=\(state) error=\(error)")
-        }
         // What the Touch Bar holds on this page, to attribute the issues that name no element.
         print("AUDIT-TOUCHBAR page=\(state) count=\(app.touchBars.count)\n\(String(app.touchBars.firstMatch.debugDescription.prefix(3000)))")
         var found = 0
@@ -200,11 +154,6 @@ final class MacAccessibilityAuditTests: XCTestCase {
                 found += 1
                 // No element: nothing identifies what the issue is about, so it is never filtered.
                 guard let element = issue.element else {
-                    print("AUDIT-NIL-ISSUE page=\(state) describing=\(String(describing: issue))")
-                    print("AUDIT-NIL-ISSUE page=\(state) debugDescription=\(issue.debugDescription)")
-                    for child in Mirror(reflecting: issue).children {
-                        print("AUDIT-NIL-ISSUE page=\(state) field \(child.label ?? "?")=\(String(describing: child.value))")
-                    }
                     let finding = Finding(description: issue.compactDescription, detail: issue.detailedDescription, path: "(no element)")
                     noElement.append(finding)
                     findings.append(finding)
@@ -263,6 +212,24 @@ final class MacAccessibilityAuditTests: XCTestCase {
         print("AUDIT-TOUCHBAR-ISSUES page=\(state) \(touchBarIssues)")
         // What the app's own walk of its accessibility tree found (written every two seconds from launch).
         let walked = (try? String(contentsOfFile: Self.walkFile, encoding: .utf8)) ?? "(no walk file)"
+        // Keyboard focus rule (docs/ui-ux.md, accessibility#testing): the first responder is an interactive control, never
+        // the window or a container's hosting view.
+        var focusLine: String?
+        for line in walked.split(separator: "\n") where line.hasPrefix("AUDIT-FOCUS firstResponder=") {
+            focusLine = String(line)
+        }
+        if !keyboardFocus {
+            // Not a page of the main window.
+        } else if let focusLine {
+            let fields = focusLine.dropFirst("AUDIT-FOCUS firstResponder=".count).split(separator: " ")
+            let responder = fields.first.map(String.init) ?? "nil"
+            let role = fields.first(where: { $0.hasPrefix("role=") }).map { String($0.dropFirst(5)) } ?? "-"
+            if responder == "nil" || responder.contains("Window") || role == "AXGroup" || role == "AXWindow" || role == "-" {
+                failures.append("\(state): the keyboard focus is on \(responder) (role \(role)), not on an interactive control")
+            }
+        } else {
+            failures.append("\(state): the app reported no first responder (\(walked.prefix(200)))")
+        }
         for line in walked.split(separator: "\n") {
             if line.hasPrefix("AUDIT-FOCUS") {
                 print("AUDIT-FOCUS page=\(state)\(line.dropFirst("AUDIT-FOCUS".count))")
