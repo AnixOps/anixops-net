@@ -186,6 +186,8 @@ def check(binary: str, wording: dict, language: str) -> None:
         # Backwards, so that the first step already leaves the page the window opened on.
         for index in reversed(range(len(PAGES))):
             _, title, summary = PAGES[index]
+            # Choosing a page can rebuild the sidebar: take the two lists again, after the wait, for every step.
+            pages, footer = until(f"the two lists of the sidebar, named {text('nav.label')!r}", lists)
             sidebar, at = (footer, 0) if index == len(PAGES) - 1 else (pages, index)
             if sidebar is pages and at >= MESH_AT:
                 # The mesh row sits in the list at MESH_AT but is hidden (the core has no mesh), so the tree does
@@ -197,7 +199,8 @@ def check(binary: str, wording: dict, language: str) -> None:
             if not selection.select_child(at):
                 fail(f"[{language}] choosing {text(title)!r} was refused")
             until(f"[{language}] the page {text(title)!r}", lambda: shown(text(summary)))
-            # Exactly one row of the two lists is the chosen one.
+            # Exactly one row of the two lists is the chosen one, read from the lists as they are now.
+            pages, footer = until(f"the two lists of the sidebar, named {text('nav.label')!r}", lists)
             chosen = [
                 item.get_name()
                 for part in (pages, footer)
