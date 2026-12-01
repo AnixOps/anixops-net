@@ -235,7 +235,7 @@ private struct ReproRoot: View {
         .when("statusInset") {
             $0.safeAreaInset(edge: .bottom) {
                 HStack {
-                    Circle().fill(.green).frame(width: 8, height: 8)
+                    Image(systemName: "circle.fill")
                     Text("Connected")
                     Spacer()
                     Toggle("Connection", isOn: $first)
