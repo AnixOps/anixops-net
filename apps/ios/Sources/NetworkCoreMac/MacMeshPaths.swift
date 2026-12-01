@@ -39,6 +39,7 @@ struct MacMeshPaths: View {
             custom(answer)
         }
         .scrollContentBackground(.hidden)
+        .meshPageMargins()
         .inspector(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selection = nil } })) {
             MacMeshInspector {
                 if let selection, let draft = selected {
@@ -139,7 +140,7 @@ struct MacMeshPaths: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
         } icon: {
-            Image(systemName: "arrow.triangle.branch")
+            Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(brand.warning)
         }
         .accessibilityIdentifier("row-detour-\(notice.id)")

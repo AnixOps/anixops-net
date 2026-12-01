@@ -212,7 +212,12 @@ struct GeoLabeledContent<Value: View>: View {
     }
 
     private var key: some View {
+        #if os(macOS)
+        // Regular weight on the Mac: a key in a grouped form must not read heavier than the overview's keys.
+        Text(title).fontWeight(.regular).uiGeometry(role: .text, name: "key", style: .body)
+        #else
         Text(title).uiGeometry(role: .text, name: "key", style: .body)
+        #endif
     }
 
     private var labeled: some View {
