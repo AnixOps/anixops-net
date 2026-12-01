@@ -7,13 +7,15 @@ import SwiftUI
 // shared host files (TunnelController, ImportView, brand views) directly, so it uses them without imports.
 @main
 struct NetworkCoreMacApp: App {
-    // The app has no Touch Bar content of its own; the delegate keeps the system from adding one (`MacAppDelegate`).
-    @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
     @State private var tunnel = TunnelController()
     // Held, not observed: an `@StateObject` would re-evaluate the scene body on every change of the state (its
     // `metrics` is set while the first windows are shown). Views that show the state observe it themselves.
     @State private var state = MacAppState()
     @State private var updater = AppUpdater()
+
+    // The app's own appearance choice goes to AppKit before any window exists, and the app declares no Touch Bar
+    // (`MacAppDelegate`).
+    @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
 
     init() {
         EngineCapabilities.install()
@@ -103,6 +105,10 @@ private struct MacMainWindowLook: ViewModifier {
         content
             .environment(updater)
             .preferredColorScheme(appearance.colorScheme)
+            // The choice reaches AppKit as well (`MacAppAppearance`), here and not in the scene's body.
+            .onChange(of: appearance) { _, new in
+                MacAppAppearance.apply(new)
+            }
             // SwiftUI's Toggle is a checkbox on macOS; every instant-effect setting in the window is a switch.
             .toggleStyle(.switch)
             // CI screenshots of the Settings window's tabs open it at launch (`-AnixOpsSettingsTab`).
@@ -169,6 +175,9 @@ private struct MacSettingsWindow: View {
         MacSettingsView(tunnel: tunnel, state: state)
             .environment(updater)
             .preferredColorScheme(appearance.colorScheme)
+            .onChange(of: appearance) { _, new in
+                MacAppAppearance.apply(new)
+            }
             .toggleStyle(.switch)
     }
 }
@@ -787,11 +796,47 @@ private struct MenuBarContent: View {
     }
 }
 
+/// The appearance picked in Settings, applied to the whole app at the AppKit level. `.preferredColorScheme` only
+/// reaches the window once SwiftUI has built it, so AppKit's materials (title bar, sidebar, toolbar) could draw
+/// their first pass in the system appearance and then again in the app's. `NSApplication.appearance` is inherited
+/// by every window, including ones opened later; `nil` follows the system.
+@MainActor
+enum MacAppAppearance {
+    /// The stored choice, read from the defaults directly (the `-appearance dark` launch argument of the screenshots
+    /// is in the same domain); `@AppStorage` is not read outside a scene's body.
+    static var stored: Appearance {
+        Appearance(rawValue: UserDefaults.standard.string(forKey: Appearance.storageKey) ?? "") ?? .system
+    }
 
-/// The app provides no Touch Bar: no item of its own, and no automatic "Customize Touch Bar…" menu item that would
-/// make the system build one for the window (the accessibility audit found an empty Touch Bar on every page).
+    static func apply(_ appearance: Appearance) {
+        let target: NSAppearance?
+        switch appearance.normalized {
+        case .system:
+            target = nil
+        case .light:
+            target = NSAppearance(named: .aqua)
+        case .dark, .oled:
+            target = NSAppearance(named: .darkAqua)
+        }
+        // Not assigned again when unchanged: setting it makes every window redraw.
+        if NSApplication.shared.appearance?.name != target?.name {
+            NSApplication.shared.appearance = target
+        }
+    }
+}
+
+/// Applies the stored appearance in `applicationWillFinishLaunching`: after AppKit has finished its own launch (the
+/// AccentColor asset applies from there; set from `App.init` the accent came out system blue in every picture) and
+/// before the first window is created, so the title bar, the sidebar and the toolbar do their first material pass in
+/// the app's appearance, not in the system's and then again in the app's.
+///
+/// It also keeps the app free of Touch Bar content: no item of its own, and no automatic "Customize Touch Bar…" menu item
+/// that would make the system build one for the window (the accessibility audit found an empty Touch Bar on every page).
 final class MacAppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApplication.shared.isAutomaticCustomizeTouchBarMenuItemEnabled = false
+        MainActor.assumeIsolated {
+            MacAppAppearance.apply(MacAppAppearance.stored)
+        }
     }
 }
