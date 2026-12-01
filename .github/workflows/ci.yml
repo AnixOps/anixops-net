@@ -873,37 +873,9 @@ jobs:
 
       # The entry checks of docs/ui-ux.md (入口不变量) on the Mac app: the sidebar's connection switch on every page
       # of both modes, and a failure on the page the user is on. A failure here fails the build.
-      #
-      # A walker built from .github/scripts/mac-ax-walk.swift runs beside the tests, outside the xctest runner, and
-      # walks the app through the system's AXUIElement API when a test asks (diagnostics of issue #377; it only uses
-      # the accessibility permission its own process has). Its AUDIT-OOP lines are printed at the end whatever the result.
       - name: Run the macOS UI tests
         shell: bash
-        run: |
-          set -uo pipefail
-          walker_log="${RUNNER_TEMP}/mac-ax-walk.log"
-          walker_pid=""
-          rm -rf /tmp/anixops-ax
-          mkdir -p /tmp/anixops-ax
-          if swiftc -O .github/scripts/mac-ax-walk.swift -o "${RUNNER_TEMP}/mac-ax-walk"; then
-            "${RUNNER_TEMP}/mac-ax-walk" > "${walker_log}" 2>&1 &
-            walker_pid=$!
-          else
-            echo "AUDIT-OOP the walker did not compile"
-            rm -rf /tmp/anixops-ax
-          fi
-          status=0
-          .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-ui-tests.xcresult" || status=$?
-          # The minimal repro app (AuditRepro, issue #377): evidence only, its result never decides the step.
-          .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-audit-repro.xcresult" AuditReproUITests/AuditReproTests \
-            2>&1 | grep -E 'AUDIT-REPRO|error:|Test Suite|Executed' || true
-          if [ -n "${walker_pid}" ]; then
-            kill "${walker_pid}" 2>/dev/null || true
-          fi
-          if [ -f "${walker_log}" ]; then
-            grep 'AUDIT-OOP' "${walker_log}" || echo "AUDIT-OOP the walker printed nothing"
-          fi
-          exit "${status}"
+        run: .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-ui-tests.xcresult"
 
       # The system label colours under Increase Contrast (docs/ui-ux.md, 颜色对比度): macOS has it as a system setting,
       # so it is turned on for this one invocation, after the tests above, and turned off again whatever the result.
