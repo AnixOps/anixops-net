@@ -59,13 +59,69 @@ func walk(pid: pid_t, page: String) {
     var visited = 0
     var violations = 0
     var seen: [AXUIElement] = []
+    // Elements already walked, found by CFHash and then CFEqual.
+    var walked: [CFHashCode: [AXUIElement]] = [:]
+    var relationCounts: [String: Int] = [:]
+    var relationViolations = 0
+    var attributeNames = Set<String>()
+    var parameterizedNames = Set<String>()
+    // Attributes that point up the tree by design, and the child list (walked separately).
+    let skipped: Set<String> = ["AXParent", "AXChildren", "AXWindow", "AXTopLevelUIElement"]
+
+    func markWalked(_ node: AXUIElement) -> Bool {
+        let key = CFHash(node)
+        if walked[key]?.contains(where: { CFEqual($0, node) }) == true {
+            return false
+        }
+        walked[key, default: []].append(node)
+        return true
+    }
+
+    func referenced(_ value: CFTypeRef) -> [AXUIElement] {
+        if CFGetTypeID(value) == AXUIElementGetTypeID() {
+            return [value as! AXUIElement]
+        }
+        if let array = value as? [CFTypeRef] {
+            return array.compactMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil }
+        }
+        return []
+    }
 
     func visit(_ node: AXUIElement, path: [String], depth: Int) {
-        guard depth < 60, visited < 8000 else {
+        guard depth < 60, visited < 12000, markWalked(node) else {
             return
         }
         visited += 1
         let here = path + [step(node)]
+        // Every attribute whose value is an element or a list of elements: each referenced element must have a parent
+        // whose children hold it, and is walked too.
+        var names: CFArray?
+        if AXUIElementCopyAttributeNames(node, &names) == .success, let list = names as? [String] {
+            attributeNames.formUnion(list)
+            for name in list where !skipped.contains(name) {
+                guard let value = attribute(node, name) else {
+                    continue
+                }
+                for target in referenced(value) {
+                    relationCounts[name, default: 0] += 1
+                    let parent = asElement(attribute(target, "AXParent"))
+                    let siblings = parent.map { elements($0, "AXChildren") } ?? []
+                    if parent == nil || !siblings.contains(where: { CFEqual($0, target) }) {
+                        relationViolations += 1
+                        if relationViolations <= 300 {
+                            print("AUDIT-OOP page=\(page) kind=rel attr=\(name) referrer={\(describe(node))} "
+                                + "ref={\(describe(target))} refParent={\(parent.map(describe) ?? "nil")} "
+                                + "path=\(here.joined(separator: " > "))")
+                        }
+                    }
+                    visit(target, path: here + ["rel:\(name)"], depth: depth + 1)
+                }
+            }
+        }
+        var parameterized: CFArray?
+        if AXUIElementCopyParameterizedAttributeNames(node, &parameterized) == .success, let list = parameterized as? [String] {
+            parameterizedNames.formUnion(list)
+        }
         for child in elements(node, "AXChildren") {
             let parent = asElement(attribute(child, "AXParent"))
             if parent == nil || !CFEqual(parent, node) {
@@ -102,6 +158,10 @@ func walk(pid: pid_t, page: String) {
         }
         visit(root, path: ["application"], depth: 1)
     }
+    let counts = relationCounts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
+    print("AUDIT-OOP page=\(page) relSummary attrs=\(counts) relViolations=\(relationViolations) "
+        + "parameterized=\(parameterizedNames.sorted().joined(separator: ","))")
+    print("AUDIT-OOP page=\(page) allAttributes=\(attributeNames.sorted().joined(separator: ","))")
     print("AUDIT-OOP page=\(page) summary roots=\(seen.count) visited=\(visited) violations=\(violations)")
 }
 
