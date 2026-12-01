@@ -52,6 +52,23 @@ bounded() {
     perl -e 'alarm shift; exec @ARGV or exit 127' "${secs}" "$@"
 }
 
+# Memory and CPU of the machine, in a few fast non-interactive commands (`top` did not finish under load). Printed at the
+# start, after the boot and on every failure, so a healthy VM and a slow one can be compared. Each command has a limit.
+machine_snapshot() {
+    echo "::group::machine (${1})"
+    uptime || true
+    bounded 10 sysctl hw.memsize hw.ncpu vm.swapusage 2>&1 || true
+    bounded 10 memory_pressure -Q 2>&1 | head -3 || true
+    bounded 10 vm_stat 2>&1 | head -14 || true
+    echo "--- by memory (pid rss[KB] %cpu state etime command)"
+    bounded 15 ps -axo pid,rss,%cpu,state,etime,comm -m 2>&1 | cut -c1-160 | head -25 || true
+    echo "--- by cpu"
+    bounded 15 ps -axo pid,rss,%cpu,state,etime,comm -r 2>&1 | cut -c1-160 | head -25 || true
+    echo "--- booted simulators"
+    echo "booted simulators: $(bounded 20 xcrun simctl list devices booted 2>&1 | grep -c "(Booted)" || true)"
+    echo "::endgroup::"
+}
+
 # What the simulator and the machine were doing, for the log of a failure. Every part has its own short limit.
 diagnostics() {
     echo "::group::diagnostics (${where})"
@@ -61,11 +78,7 @@ diagnostics() {
     bounded 20 xcrun simctl spawn "${device:-booted}" launchctl list 2>&1 | grep -i "UIKitApplication\|anixops" || echo "(none)"
     echo "--- last 80 lines of the simulator log (2 minutes)"
     bounded 60 xcrun simctl spawn "${device:-booted}" log show --last 2m --style compact 2>&1 | tail -80 || true
-    echo "--- load: uptime, the 15 busiest processes, memory, disk"
-    uptime || true
-    bounded 30 top -l 1 -o cpu -n 15 -stats pid,command,cpu,state,th,mem 2>&1 | sed -n 1,30p || true
-    vm_stat 2>&1 | head -12 || true
-    bounded 15 iostat -d -c 2 2>&1 | tail -4 || true
+    machine_snapshot "failure"
     echo "--- simulator-side processes"
     ps -axo pid,etime,pcpu,state,command 2>/dev/null | grep -i "simctl\|xctest\|NetworkCore\|CoreSimulator" | grep -v grep | cut -c1-200 | head -20 || true
     # A probe, not a retry of the shot: is the screenshot service stuck for good, or only slow? Its answer is only
@@ -129,6 +142,7 @@ tmo() {
 type=""
 where="setup"
 log "setup: looking for the iPhone device type"
+machine_snapshot "setup start"
 tmo 60 "simctl list devicetypes" xcrun simctl list devicetypes
 for name in "iPhone 17" "iPhone 16" "iPhone 15"; do
     if grep -q "^${name} (" <<< "${TMO_OUT}"; then
@@ -155,6 +169,7 @@ trap 'touch "${out}/.incomplete"' ERR
 log "setup: booting ${device} (${type})"
 TMO_STDOUT=/dev/stdout tmo 300 "simctl bootstatus -b (boot of the simulator)" xcrun simctl bootstatus "${device}" -b
 log "setup: booted; status bar and install"
+machine_snapshot "after boot"
 tmo 60 "simctl status_bar override" xcrun simctl status_bar "${device}" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100
 tmo 180 "simctl install of the app" xcrun simctl install "${device}" "${app}"
