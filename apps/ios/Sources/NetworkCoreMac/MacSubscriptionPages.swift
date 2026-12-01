@@ -141,13 +141,10 @@ private struct MacDelayCell: View {
     private var content: some View {
         switch latency {
         case .none:
-            // Nothing is drawn; the cell still says that the node was not tested. An empty `Text` leaves no element
-            // for the accessibility tree, so a clear view carries the label.
-            Color.clear
-                .frame(width: 1, height: 1)
-                .accessibilityElement(children: .ignore)
+            // An untested node shows a dash, as the overview's table of 策略组 does, and says 未测试 to VoiceOver.
+            Text(verbatim: "—")
+                .foregroundStyle(.secondary)
                 .accessibilityLabel("未测试")
-                .accessibilityAddTraits(.isStaticText)
         case .measuring:
             ProgressView()
                 .controlSize(.small)
