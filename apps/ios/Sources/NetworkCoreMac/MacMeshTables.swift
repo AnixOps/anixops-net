@@ -994,7 +994,9 @@ struct MacMeshSubnetDetail: View {
             }
         )
         return LabeledContent("走组网") {
-            Toggle("", isOn: isOn)
+            Toggle(isOn: isOn) {
+                EmptyView()
+            }
                 .accessibilityLabel("走组网")
                 .toggleStyle(.switch)
         }

@@ -292,7 +292,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
    - 系统生成的承载容器的“Element has no description”（2026-11-30 经用户决定放行并校验内容）：无标识、无标签的 `Group`，其上一级是 `Cell`（`OutlineRow > Cell > Group`，即每张表和列表的每个单元格）、`Window`（主窗口和设置窗口）、`SplitGroup` 或 `Sheet`（表单的内容视图，2026-11-30 同一规则下加入）；只限这一种问题。放行要同时通过内容校验：容器里至少有一个带标签或带值的后代，单元格所在的表还要暴露列标识；校验不过的照常失败，该元素上的其他问题类型也照常失败。每页的放行个数写在 `AUDIT-ISSUES` 摘要和 `AUDIT-HOSTING` 日志里。
 3. 每个页面只在最后失败一次，列出按（问题，元素路径）分组的完整清单；单条问题的处理不截图、不加附件、不再查询 App。
 4. **没有元素的问题不过滤**，一律判失败；日志里逐条打印它的描述，用来判断是哪个元素。
-   曾经每页都有的没有元素的 “Parent/Child mismatch”，根因是 `.labelsHidden()` 的 switch 样式 `Toggle`（纯 SwiftUI 复现：隐藏标签的 switch 出 1 个；显示标签、空标题加 `.accessibilityLabel`、checkbox 样式都是 0，与位置无关）。App 里一律写 `Toggle("", isOn:)` 加 `.accessibilityLabel(原标签)`，由 ui_lint 的 U18 拦截。
+   曾经每页都有的没有元素的 “Parent/Child mismatch”，根因是 `.labelsHidden()` 的 switch 样式 `Toggle`（纯 SwiftUI 复现：隐藏标签的 switch 出 1 个；显示标签、空标题加 `.accessibilityLabel`、checkbox 样式都是 0，与位置无关）。App 里一律写 `Toggle(isOn:) { EmptyView() }` 加 `.accessibilityLabel(原标签)`，由 ui_lint 的 U18 拦截。
 5. 其余的问题都是 App 自己的：给容器加标签或 `.accessibilityElement(children: .contain)`，不加豁免。
 
 新增页面或状态时同时加进 `MacAccessibilityAuditTests` 和 `mac-screenshots.sh`。
@@ -325,7 +325,7 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U15 macOS 推页 | `NetworkCoreMac` 里的 `NavigationLink`、`navigationDestination`（macos-structure X4） | 侧栏用 tag 选择，详情放右侧检查器，新建用表单 sheet |
 | U16 macOS 滑动操作 | `NetworkCoreAppHost` 里 macOS 编译器看得到的 `.swipeActions`（macos-structure X9） | 放进 `#if os(iOS)`，Mac 用 `.contextMenu` |
 | U17 macOS 表单内边距 | `NetworkCoreMac` 里直接加在 `Form` / `GroupedForm` 上的 `.contentMargins(`、`.padding(`、`.safeAreaPadding(`（alignment G3） | 分组表单的内边距由系统决定，不手工覆盖；要留白改外层容器 |
-| U18 macOS 隐藏标签的开关 | macOS 编译的 Swift 里，`Toggle` 的修饰链上出现 `.labelsHidden()`（`Picker`、`TextField` 不在此列） | 写 `Toggle("", isOn:)` 加 `.accessibilityLabel(原标签)`，保留 `.toggleStyle(.switch)`。原因：XCTest 的无障碍审计对每个“switch 样式且隐藏标签”的 `Toggle` 报一个没有元素的 “Parent/Child mismatch”（`AuditRepro` 复现，纯 SwiftUI：`.labelsHidden()` 的 switch 为 1，显示标签、空标题加 accessibilityLabel、checkbox 样式均为 0，与它在 Form、`safeAreaInset` 还是普通视图里无关） |
+| U18 macOS 隐藏标签的开关 | macOS 编译的 Swift 里，`Toggle` 的修饰链上出现 `.labelsHidden()`（`Picker`、`TextField` 不在此列） | 写 `Toggle(isOn:) { EmptyView() }` 加 `.accessibilityLabel(原标签)`，保留 `.toggleStyle(.switch)`（版面与隐藏标签的写法一致；`Toggle("", isOn:)` 的空标题会多占标签间距，开关位置偏约 4 pt）。原因：XCTest 的无障碍审计对每个“switch 样式且隐藏标签”的 `Toggle` 报一个没有元素的 “Parent/Child mismatch”（`AuditRepro` 复现，纯 SwiftUI：`.labelsHidden()` 的 switch 为 1，显示标签、空标题加 accessibilityLabel（位置偏移，不用）、checkbox 样式均为 0，与它在 Form、`safeAreaInset` 还是普通视图里无关） |
 
 U9 和 U18 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 

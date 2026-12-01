@@ -162,7 +162,7 @@ struct MappingsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Toggle("", isOn: Binding(
+            Toggle(isOn: Binding(
                 get: { entry.enabled },
                 set: { enabled in
                     var next = mappings
@@ -171,7 +171,9 @@ struct MappingsView: View {
                         commit(next)
                     }
                 }
-            ))
+            )) {
+                EmptyView()
+            }
             .accessibilityLabel("启用")
             .toggleStyle(.switch)
         }
@@ -651,10 +653,12 @@ struct DecryptHostsView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("编辑")
-            Toggle("", isOn: Binding(
+            Toggle(isOn: Binding(
                 get: { domain.enabled },
                 set: { commit(mappings.settingHost(domain.pattern, enabled: $0)) }
-            ))
+            )) {
+                EmptyView()
+            }
             .accessibilityLabel(Text(verbatim: domain.pattern))
             .toggleStyle(.switch)
         }
