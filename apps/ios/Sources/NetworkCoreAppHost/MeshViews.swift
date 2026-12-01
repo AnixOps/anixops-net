@@ -1075,9 +1075,8 @@ struct MeshCopyRow: View {
             if embedded {
                 // In the Mac inspector the row is one line when label and value fit together: the label and the
                 // value in one regular weight at one size, the value trailing. When they do not, the value goes under
-                // the label and the copy button trails, centred on the two lines (G9); the value wraps to a second
-                // line when it does not fit beside the button, and only a value too long for two lines is cut in the
-                // middle. (A `LabeledContent` would wrap the value under the label.)
+                // the label and the copy button trails, centred on the two lines (G9); the value wraps at its
+                // separators when it does not fit beside the button, and is never cut. (A `LabeledContent` would wrap the value under the label.)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: copySpacing) {
                         keyText
@@ -1103,7 +1102,6 @@ struct MeshCopyRow: View {
                             // Break opportunities after the dots and slashes: a domain name or an address wraps there
                             // instead of being cut in the middle, and never truncates.
                             styledValue(breaking: true)
-                                .lineLimit(4)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
@@ -1156,15 +1154,30 @@ struct MeshCopyRow: View {
 
     private var valueText: some View { styledValue(breaking: false) }
 
+    @ViewBuilder
     private func styledValue(breaking: Bool) -> some View {
-        Text(breaking ? Self.breakable(value) : value)
-            .meshValueMonospaced()
-            .foregroundStyle(brand.text2)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .help(value)
-            .textSelection(.enabled)
-            .uiGeometry(role: .text, name: "value", style: valueStyle)
+        if breaking {
+            // The wrapping tier: no line limit and no truncation (a `lineLimit(1)` set here would win over one set by
+            // the caller and cut the value in the middle again). The zero-width spaces are only for the line
+            // breaking, so the help, the accessibility label and the copy button carry the plain value, and the text
+            // is not selectable (a selection would copy the spaces).
+            Text(Self.breakable(value))
+                .meshValueMonospaced()
+                .foregroundStyle(brand.text2)
+                .lineLimit(nil)
+                .help(value)
+                .accessibilityLabel(value)
+                .uiGeometry(role: .text, name: "value", style: valueStyle)
+        } else {
+            Text(value)
+                .meshValueMonospaced()
+                .foregroundStyle(brand.text2)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(value)
+                .textSelection(.enabled)
+                .uiGeometry(role: .text, name: "value", style: valueStyle)
+        }
     }
 
     /// The text style the value is drawn in: the label's size on the Mac (`meshValueMonospaced`), the smaller one on iOS.
