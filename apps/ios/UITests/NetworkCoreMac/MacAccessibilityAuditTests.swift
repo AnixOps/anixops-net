@@ -126,6 +126,33 @@ final class MacAccessibilityAuditTests: XCTestCase {
         var snippet = ""
     }
 
+    /// One `AUDIT-SNAP` line per element of the snapshot subtrees that matter: the menu bar, the Touch Bar, each window's
+    /// direct children, every toolbar with its descendants, and sheets and popovers.
+    private static func snapshotLines(_ root: XCUIElementSnapshot, page: String) -> [String] {
+        var lines: [String] = []
+        func line(_ node: XCUIElementSnapshot, _ depth: Int) -> String {
+            "AUDIT-SNAP page=\(page) depth=\(depth) type=\(node.elementType.rawValue) id='\(node.identifier)' "
+                + "label='\(node.label)' title='\(node.title)' valueType=\(node.value.map { "\(type(of: $0))" } ?? "nil") "
+                + "enabled=\(node.isEnabled) frame=\(node.frame)"
+        }
+        // Depth 0 is the application, 1 its windows, menu bar and Touch Bar, 2 a window's direct children; below that only
+        // the special subtrees are printed.
+        func walk(_ node: XCUIElementSnapshot, depth: Int, all: Bool) {
+            let type = node.elementType
+            let special = type == .toolbar || type == .menuBar || type == .touchBar
+                || type == .sheet || type == .popover || type == .dialog
+            let everything = all || special
+            if everything || depth <= 2 {
+                lines.append(line(node, depth))
+            }
+            for child in node.children {
+                walk(child, depth: depth + 1, all: everything)
+            }
+        }
+        walk(root, depth: 0, all: false)
+        return lines
+    }
+
     private func audit(_ app: XCUIApplication, state: String, failures: inout [String]) {
         // The pointer rests over no control: one that sits on a control shows its tooltip, which is a window of its own
         // (HelpTag) and is then audited. It goes to the title bar, and the tooltip gets time to close.
@@ -144,6 +171,15 @@ final class MacAccessibilityAuditTests: XCTestCase {
             }
         } else {
             XCTFail("\(state): the app is not running, so its accessibility tree cannot be walked")
+        }
+        // XCTest's own snapshot of the same tree, flattened to one line per element, for the subtrees where the issues
+        // that name no element may come from.
+        do {
+            for line in Self.snapshotLines(try app.snapshot(), page: state) {
+                print(line)
+            }
+        } catch {
+            print("AUDIT-SNAP page=\(state) error=\(error)")
         }
         // What the Touch Bar holds on this page, to attribute the issues that name no element.
         print("AUDIT-TOUCHBAR page=\(state) count=\(app.touchBars.count)\n\(String(app.touchBars.firstMatch.debugDescription.prefix(3000)))")
@@ -164,6 +200,11 @@ final class MacAccessibilityAuditTests: XCTestCase {
                 found += 1
                 // No element: nothing identifies what the issue is about, so it is never filtered.
                 guard let element = issue.element else {
+                    print("AUDIT-NIL-ISSUE page=\(state) describing=\(String(describing: issue))")
+                    print("AUDIT-NIL-ISSUE page=\(state) debugDescription=\(issue.debugDescription)")
+                    for child in Mirror(reflecting: issue).children {
+                        print("AUDIT-NIL-ISSUE page=\(state) field \(child.label ?? "?")=\(String(describing: child.value))")
+                    }
                     let finding = Finding(description: issue.compactDescription, detail: issue.detailedDescription, path: "(no element)")
                     noElement.append(finding)
                     findings.append(finding)

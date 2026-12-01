@@ -13,6 +13,14 @@ enum AXConsistencyWalker {
         var lines: [String] = []
         var visited = 0
 
+        // The first read of the application itself: when the system refuses it (no accessibility permission), the error
+        // number is printed once and nothing else is walked.
+        var probe: CFTypeRef?
+        let probeError = AXUIElementCopyAttributeValue(application, "AXChildren" as CFString, &probe)
+        if probeError != .success {
+            return ["AUDIT-AXERROR page=\(page) code=\(probeError.rawValue)"]
+        }
+
         func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
             var value: CFTypeRef?
             return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
