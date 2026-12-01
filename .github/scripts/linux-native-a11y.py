@@ -382,7 +382,13 @@ def check_proxies(app, binary: str, endpoint: str, text, button, press, sentence
     target = next((name for name in names if name not in before), None)
     if target is None:
         fail(f"every listed node ({names}) is already in use ({before})")
-    selection = node_list().get_selection_iface()
+    # The list can be rebuilt after the daemon's answers: wait for the one that is on the screen now.
+    try:
+        members = until("the list of the nodes", node_list)
+    except SystemExit:
+        dump(app)
+        raise
+    selection = members.get_selection_iface()
     if selection is None:
         dump(app)
         fail("the node list cannot be operated through the accessibility interface")
@@ -948,7 +954,14 @@ def check_groups(app, binary: str, endpoint: str, text, press, shots: str | None
                     if node.get_state_set().contains(Atspi.StateType.SELECTED)]
 
         until("the member Auto to be the selected one", lambda: chosen() == ["Auto"])
-        selection = listing("Proxy").get_selection_iface()
+        # Choosing a member changes the selection state, and the list may be rebuilt: wait for the one that is
+        # on the screen now instead of assuming the node found a moment ago is still there.
+        try:
+            members = until("the list of the members of Proxy", lambda: listing("Proxy"))
+        except SystemExit:
+            dump(app)
+            raise
+        selection = members.get_selection_iface()
         if selection is None:
             dump(app)
             fail("the members of a group cannot be chosen through the accessibility interface")
