@@ -1085,7 +1085,7 @@ jobs:
       # The same for the iPhone app, in a simulator made for this run: demo data, a fixed status bar, one picture
       # per tab. A capture that fails fails the part (and so the merge job): never a silent skip. This part's
       # pictures only; the script writes this part's `.complete` as its last action.
-      # The script bounds every simulator command and ends itself after 24 minutes with an `::error::` that names the
+      # The script bounds every simulator command and ends itself after 18 minutes with an `::error::` that names the
       # wait. This step limit is the second net, three minutes below the job's 30: when the step is stopped the job
       # still keeps its log and runs the uploads below (a job stopped by its own limit keeps no log at all).
       - name: Take iOS screenshots with demo data

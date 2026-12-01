@@ -36,8 +36,11 @@ bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Info.pl
 # ci.yml. A limit that is hit prints `::error::` with the shot, the command and the seconds waited, dumps what the
 # simulator was doing, and stops the run. macOS has no GNU `timeout`; perl is part of the system, and `alarm` + `exec`
 # keeps the command's own stdout/stderr and exit code (a command stopped by the alarm exits 142 = 128 + SIGALRM).
-shot_budget=300 # seconds one picture may take, from its progress line to its terminate
-run_budget=1440 # seconds the whole script may take (24 min; the step limit in ci.yml is 27 min, the job limit 30)
+# These limits only catch a true hang (one command blocked for 30 minutes). A healthy VM runs at load 500-660 for the
+# first minutes and is slow but correct, so each limit is max(3 x the largest duration seen in passing runs, 120 s):
+# bootstatus 143 s -> 450, status_bar 69 s -> 210, install 26 s -> 180 (kept), every other simctl command 120.
+shot_budget=420 # seconds one picture may take, from its progress line to its terminate
+run_budget=1080 # seconds the whole script may take (18 min; the step limit in ci.yml is 27 min = 1620 s: 1080 + one command 120 + diagnostics <= 255 + cleanup 120 = 1575)
 run_start="${SECONDS}"
 shot_start="${SECONDS}"
 where="startup"
@@ -65,41 +68,6 @@ sample_cpu() {
     ps_out="$(bounded 30 ps -axww -o '%cpu=,comm=' -r 2> /dev/null | head -60 || true)"
     SIM_CPU="$(awk '/CoreSimulator|launchd_sim/ {sum += $1} END {printf "%d", sum}' <<< "${ps_out}")"
     BUSIEST="$(awk '{cpu = $1; $1 = ""; sub(/^ +/, ""); n = split($0, p, "/"); printf "%s%s=%s%%", (NR > 1 ? ", " : ""), p[n], cpu} NR >= 6 {exit}' <<< "${ps_out}")"
-}
-
-# The first boot of a fresh device does a lot of work (data migration and the daemons that start after it) on a VM with
-# 3 cores, for minutes after `bootstatus` says "booted". Commands issued in that time are slow (status_bar override
-# took 60-69 s, a screenshot 12-15 s, in runs that passed; in runs that failed the 60 s limits and the budgets were
-# used up before the first picture). So the first command waits for a deterministic condition: the 1-minute load below
-# ${quiet_load} and the simulator's own processes below ${quiet_sim_cpu}% of a core, in ${quiet_samples} samples in a row,
-# 15 s apart. Thresholds from the runs on c7aaa6c: a run that passed had load 500-660 while the first pictures were
-# taken (84 s for the first shot) and load 150-220 from the fifth picture on (20-34 s per shot; the same as the 22-34 s of
-# a run before the limits existed). So 250 is a machine that is slow but not saturated. The wait is not part of a
-# picture's budget; it is limited by ${quiet_max}s and, as part of the run, by the run budget.
-quiet_load=250
-quiet_sim_cpu=60
-quiet_samples=3
-quiet_max=420
-wait_until_quiet() {
-    local began="${SECONDS}" calm=0
-    where="wait for the simulator to settle"
-    while :; do
-        sample_cpu
-        if [ "${LOAD1}" -lt "${quiet_load}" ] && [ "${SIM_CPU}" -lt "${quiet_sim_cpu}" ]; then
-            calm=$((calm + 1))
-        else
-            calm=0
-        fi
-        log "settling: load1=${LOAD1} (< ${quiet_load}) sim_cpu=${SIM_CPU}% (< ${quiet_sim_cpu}%) calm=${calm}/${quiet_samples}; busiest: ${BUSIEST}"
-        if [ "${calm}" -ge "${quiet_samples}" ]; then
-            log "settled after $((SECONDS - began))s"
-            return 0
-        fi
-        if [ $((SECONDS - began)) -ge "${quiet_max}" ]; then
-            die "waited ${quiet_max}s after the boot for the simulator to settle (load1 < ${quiet_load} and sim_cpu < ${quiet_sim_cpu}% in ${quiet_samples} samples in a row); now load1=${LOAD1}, sim_cpu=${SIM_CPU}%; busiest: ${BUSIEST}"
-        fi
-        sleep 15
-    done
 }
 
 # Memory and CPU of the machine in a few fast non-interactive commands, for the start and for every failure.
@@ -196,7 +164,7 @@ type=""
 where="setup"
 log "setup: looking for the iPhone device type"
 machine_snapshot "setup start"
-tmo 60 "simctl list devicetypes" xcrun simctl list devicetypes
+tmo 120 "simctl list devicetypes" xcrun simctl list devicetypes
 for name in "iPhone 17" "iPhone 16" "iPhone 15"; do
     if grep -q "^${name} (" <<< "${TMO_OUT}"; then
         type="${name}"
@@ -220,27 +188,25 @@ trap cleanup EXIT
 trap 'touch "${out}/.incomplete"' ERR
 
 log "setup: booting ${device} (${type})"
-TMO_STDOUT=/dev/stdout tmo 300 "simctl bootstatus -b (boot of the simulator)" xcrun simctl bootstatus "${device}" -b
+TMO_STDOUT=/dev/stdout tmo 450 "simctl bootstatus -b (boot of the simulator)" xcrun simctl bootstatus "${device}" -b
 log "setup: booted; status bar and install"
-wait_until_quiet
-where="setup"
-tmo 60 "simctl status_bar override" xcrun simctl status_bar "${device}" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+tmo 210 "simctl status_bar override" xcrun simctl status_bar "${device}" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100
 tmo 180 "simctl install of the app" xcrun simctl install "${device}" "${app}"
 # The app's data folder: where the app writes the layouts (the container is made on install and kept for the run).
-tmo 60 "simctl get_app_container" xcrun simctl get_app_container "${device}" "${bundle}" data
+tmo 120 "simctl get_app_container" xcrun simctl get_app_container "${device}" "${bundle}" data
 data="${TMO_OUT}"
 log "setup: done"
 
 # True while the app's process is running on the simulator.
 app_running() {
-    tmo 30 "simctl spawn launchctl list (is the app running)" xcrun simctl spawn "${device}" launchctl list || true
+    tmo 120 "simctl spawn launchctl list (is the app running)" xcrun simctl spawn "${device}" launchctl list || true
     grep -q "UIKitApplication:${bundle}\\[" <<< "${TMO_OUT}"
 }
 
 # The simulator's appearance as it reads back now (empty when it cannot be read), in TMO_OUT.
 read_appearance() {
-    tmo 30 "simctl ui appearance (read)" xcrun simctl ui "${device}" appearance 2> /dev/null || TMO_OUT=""
+    tmo 120 "simctl ui appearance (read)" xcrun simctl ui "${device}" appearance 2> /dev/null || TMO_OUT=""
 }
 
 # The first launch after the appearance changed has shown a different picture on some runs (the system material
@@ -251,10 +217,10 @@ read_appearance() {
 warm_up_after_change() {
     local wanted="$1" started="${SECONDS}"
     log "appearance changed to ${wanted}: warm-up launch before the first picture"
-    TMO_STDOUT=/dev/null tmo 90 "warm-up launch (simctl launch)" xcrun simctl launch "${device}" "${bundle}" -AnixOpsDemo YES -AppleLanguages "(${language})" -terms-accepted-version "${terms}"
+    TMO_STDOUT=/dev/null tmo 120 "warm-up launch (simctl launch)" xcrun simctl launch "${device}" "${bundle}" -AnixOpsDemo YES -AppleLanguages "(${language})" -terms-accepted-version "${terms}"
     until app_running; do
-        if [ $((SECONDS - started)) -gt 60 ]; then
-            die "waited 60s for the warm-up launch after the change to ${wanted}: the app never came up"
+        if [ $((SECONDS - started)) -gt 120 ]; then
+            die "waited 120s for the warm-up launch after the change to ${wanted}: the app never came up"
         fi
         sleep 1
     done
@@ -267,7 +233,7 @@ warm_up_after_change() {
     if [ "${TMO_OUT}" != "${wanted}" ]; then
         die "the simulator left the ${wanted} appearance during the warm-up launch (reads '${TMO_OUT}')"
     fi
-    TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 60 "warm-up terminate" xcrun simctl terminate "${device}" "${bundle}" || true
+    TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 120 "warm-up terminate" xcrun simctl terminate "${device}" "${bundle}" || true
     sleep 1
 }
 
@@ -287,7 +253,7 @@ look() {
             ok=yes
             break
         fi
-        tmo 30 "simctl ui appearance ${wanted} (set)" xcrun simctl ui "${device}" appearance "${wanted}" || true
+        tmo 120 "simctl ui appearance ${wanted} (set)" xcrun simctl ui "${device}" appearance "${wanted}" || true
         sleep 1
     done
     if [ "${ok}" != yes ]; then
@@ -330,7 +296,7 @@ shoot() {
         form=YES
     fi
     rm -f "${data:-/nonexistent}/Documents/${name}.layout.json"
-    TMO_STDOUT=/dev/null tmo 90 "simctl launch of the app" xcrun simctl launch "${device}" "${bundle}" -AnixOpsGeometry "${name}" -AnixOpsGeometryForm "${form}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
+    TMO_STDOUT=/dev/null tmo 120 "simctl launch of the app" xcrun simctl launch "${device}" "${bundle}" -AnixOpsGeometry "${name}" -AnixOpsGeometryForm "${form}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
         -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}"
     # The app is up; give the page time to lay out, load its demo data and finish its first transitions. A fixed
     # wait alone sometimes caught the white launch screen or a passing system banner, so the picture is taken again
@@ -341,7 +307,7 @@ shoot() {
     sleep 6
     local previous="" current="" size=0 tries=0 same=0
     while :; do
-        TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 60 "simctl io screenshot (picture ${tries})" xcrun simctl io "${device}" screenshot --type=png "${file}"
+        TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 120 "simctl io screenshot (picture ${tries})" xcrun simctl io "${device}" screenshot --type=png "${file}"
         current="$(shasum "${file}" | cut -d' ' -f1)"
         size="$(stat -f%z "${file}")"
         if [ "${current}" = "${previous}" ] && [ "${size}" -gt 120000 ]; then
@@ -369,7 +335,7 @@ shoot() {
     else
         echo "::warning::${name}: the app wrote no layout"
     fi
-    TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 60 "simctl terminate of the app" xcrun simctl terminate "${device}" "${bundle}" || true
+    TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 120 "simctl terminate of the app" xcrun simctl terminate "${device}" "${bundle}" || true
     log "shot ${where}: done in $((SECONDS - shot_start))s"
     sleep 1
 }
