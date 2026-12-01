@@ -13,7 +13,7 @@ import SwiftUI
 enum Repro {
     /// The switches: settings, window2, singleWindow, commands, menuExtraMenu, touchBarOff, statusInset, searchable,
     /// subtitle, labeledContainer, toggleSwitch, colorScheme, minFrame, sheets, overlay, sidebarToolbar, toolbarMenu,
-    /// toolbarPicker, disclosure, cellContain.
+    /// toolbarPicker, disclosure, cellContain, statusInsetNoToggle, statusInsetToggleOnly, statusVStack, detailInset.
     static let flags = Set((UserDefaults.standard.string(forKey: "ReproFlags") ?? "").split(separator: ",").map(String.init))
 
     static func on(_ flag: String) -> Bool {
@@ -351,21 +351,63 @@ private struct OverlayModifier: ViewModifier {
     }
 }
 
+/// The sidebar's status row in four forms: statusInset (a `safeAreaInset` with a dot, text and a switch), statusInsetNoToggle
+/// (the inset without the switch), statusInsetToggleOnly (the inset with only the switch) and statusVStack (the same row
+/// below the list in a stack, no inset).
 private struct StatusInsetModifier: ViewModifier {
     @Binding var connected: Bool
 
+    private var row: some View {
+        HStack {
+            Image(systemName: "circle.fill")
+            Text("Connected")
+            Spacer()
+            Toggle("Connection", isOn: $connected)
+                .labelsHidden()
+                .toggleStyle(.switch)
+        }
+        .padding(10)
+    }
+
     func body(content: Content) -> some View {
         if Repro.on("statusInset") {
+            content.safeAreaInset(edge: .bottom) {
+                row
+            }
+        } else if Repro.on("statusInsetNoToggle") {
             content.safeAreaInset(edge: .bottom) {
                 HStack {
                     Image(systemName: "circle.fill")
                     Text("Connected")
                     Spacer()
-                    Toggle("Connection", isOn: $connected)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
                 }
                 .padding(10)
+            }
+        } else if Repro.on("statusInsetToggleOnly") {
+            content.safeAreaInset(edge: .bottom) {
+                Toggle("Connection", isOn: $connected)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .padding(10)
+            }
+        } else if Repro.on("statusVStack") {
+            VStack(spacing: 0) {
+                content
+                row
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// A line of text in an inset at the foot of the detail area, like the pages' status bars.
+private struct DetailInsetModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if Repro.on("detailInset") {
+            content.safeAreaInset(edge: .bottom, spacing: 0) {
+                Text("3 items")
+                    .padding(8)
             }
         } else {
             content
@@ -439,6 +481,7 @@ private struct ReproRoot: View {
                 detail
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .modifier(ContainerModifier(flag: "labeledContainer", label: "Content"))
+                    .modifier(DetailInsetModifier())
                     .modifier(SubtitleModifier())
                     .modifier(SearchModifier(query: $query))
                     .modifier(ToolbarMenuModifier())

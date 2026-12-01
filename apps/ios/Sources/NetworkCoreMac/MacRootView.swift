@@ -308,7 +308,33 @@ struct MacRootView: View {
         }
     }
 
+    /// The page list, then the connection status below it in a stack. The status was a `safeAreaInset` on the list; an
+    /// inset holding a switch gave the accessibility audit a "Parent/Child mismatch" with no element on every page
+    /// (reproduced in a bare SwiftUI app, issue #377), so the two are laid out one above the other instead.
     private var sidebar: some View {
+        VStack(spacing: 0) {
+            sidebarList
+            MacSidebarStatus(tunnel: tunnel, state: state)
+        }
+        // Import changes the whole client, so it sits with the sidebar on every page and never among a page's own
+        // toolbar buttons (AnixOps Design, actions S1).
+        .toolbar {
+            ToolbarItem {
+                Button {
+                    state.importing = true
+                } label: {
+                    Label("导入节点", systemImage: "plus")
+                }
+                .help("导入节点（⌘I）")
+            }
+        }
+        .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
+        // The column's root: the page list and the connection status in one labelled container.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("侧边栏")
+    }
+
+    private var sidebarList: some View {
         List(selection: sidebarSelection) {
             let sections = MacSection.sections(for: tunnel.appMode)
             // Debug mode has no 观察 group: its first page is the capture list, `.activity`.
@@ -351,25 +377,6 @@ struct MacRootView: View {
                 expanded = open
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            MacSidebarStatus(tunnel: tunnel, state: state)
-        }
-        // Import changes the whole client, so it sits with the sidebar on every page and never among a page's own
-        // toolbar buttons (AnixOps Design, actions S1).
-        .toolbar {
-            ToolbarItem {
-                Button {
-                    state.importing = true
-                } label: {
-                    Label("导入节点", systemImage: "plus")
-                }
-                .help("导入节点（⌘I）")
-            }
-        }
-        .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
-        // The column's root: the page list and the connection status in one labelled container.
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("侧边栏")
     }
 
     @ViewBuilder

@@ -9,16 +9,10 @@ final class AuditReproTests: XCTestCase {
         let product = try XCTUnwrap(ProcessInfo.processInfo.environment["ANIXOPS_APP"], "set TEST_RUNNER_ANIXOPS_APP")
         // The repro app is built beside the product's app.
         let path = URL(fileURLWithPath: product).deletingLastPathComponent().appendingPathComponent("AuditRepro.app").path
-        let flags = [
-            "settings", "window2", "singleWindow", "commands", "menuExtraMenu", "touchBarOff", "statusInset", "searchable",
-            "subtitle", "labeledContainer", "toggleSwitch", "colorScheme", "minFrame", "sheets", "overlay", "sidebarToolbar",
-            "toolbarMenu", "toolbarPicker", "disclosure", "cellContain",
-        ]
-        // The bare app first, then the pages with everything on, then each switch alone on the form page.
+        // The switches that decided the question are the status row's forms; the others were audited before and are
+        // not run again (they are all still in `Repro.flags`).
+        let flags = ["statusInset", "statusInsetNoToggle", "statusInsetToggleOnly", "statusVStack", "detailInset"]
         var variants: [(String, String, String)] = [("baseline", "form", ""), ("baseline", "table", "")]
-        for page in ["form", "table", "toolbar"] {
-            variants.append(("all", page, flags.joined(separator: ",")))
-        }
         for flag in flags {
             variants.append((flag, "form", flag))
         }
