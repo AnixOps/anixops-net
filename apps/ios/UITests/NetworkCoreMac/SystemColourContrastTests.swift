@@ -47,6 +47,26 @@ final class SystemColourContrastTests: XCTestCase {
                     backgrounds.append(("alternatingContentBackgroundColors[\(index)]", Self.srgb(colour)))
                 }
             }
+            // A translucent background is composited over what a table or a window really draws behind it (the control
+            // background, or the window background), and every result is checked; the label colour is then composited
+            // over that opaque colour. A translucent background with no opaque backdrop fails loudly.
+            let backdrops = backgrounds.filter { ($0.0 == "controlBackgroundColor" || $0.0 == "windowBackgroundColor") && $0.1.a >= 0.999 }
+            var effective: [(String, SRGB)] = []
+            for (name, raw) in backgrounds {
+                if raw.a >= 0.999 {
+                    effective.append((name, raw))
+                    continue
+                }
+                guard !backdrops.isEmpty else {
+                    failures.append("\(theme): \(name) is translucent (\(Self.describe(raw))) and has no opaque backdrop to be composited over")
+                    continue
+                }
+                for (backdropName, backdrop) in backdrops {
+                    let composited = WCAGContrast.composite(raw, over: backdrop)
+                    print("SystemColourContrast \(theme) \(name) raw \(Self.describe(raw)) over \(backdropName) \(Self.describe(backdrop)) = rgb(\(String(format: "%.1f, %.1f, %.1f", composited.r, composited.g, composited.b)))")
+                    effective.append(("\(name) over \(backdropName)", composited))
+                }
+            }
             for (foregroundName, colour) in foregrounds {
                 var foreground = SRGB(r: -1, g: -1, b: -1)
                 var named = SRGB(r: -1, g: -1, b: -1)
@@ -57,7 +77,7 @@ final class SystemColourContrastTests: XCTestCase {
                     named = Self.srgb(colour)
                 }
                 print("SystemColourContrast \(theme) \(foregroundName) with Increase Contrast on: \(Self.describe(foreground)), in the \(highContrastName.rawValue) appearance \(Self.describe(named))")
-                for (backgroundName, background) in backgrounds {
+                for (backgroundName, background) in effective {
                     let value = WCAGContrast.ratio(foreground, on: background)
                     let line = "\(theme) increase contrast: \(foregroundName) on \(backgroundName) = \(String(format: "%.2f", value)):1"
                     print("SystemColourContrast \(line)")
