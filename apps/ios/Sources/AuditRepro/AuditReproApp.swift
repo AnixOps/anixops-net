@@ -401,6 +401,66 @@ private struct StatusInsetModifier: ViewModifier {
     }
 }
 
+/// The switch-only inset (statusInsetToggleOnly) with the Toggle written in other ways, one switch each:
+/// toggleVisibleLabel (no labelsHidden), toggleEmptyTitleA11y (empty title and an accessibility label),
+/// toggleHiddenA11y (labelsHidden and an accessibility label), toggleClosureLabelHidden (label in a closure, hidden),
+/// toggleInForm (the hidden-label switch inside a Form) and toggleCheckbox (hidden label, default style).
+private struct ToggleVariantModifier: ViewModifier {
+    @Binding var connected: Bool
+
+    func body(content: Content) -> some View {
+        if Repro.on("toggleVisibleLabel") {
+            content.safeAreaInset(edge: .bottom) {
+                Toggle("Connection", isOn: $connected)
+                    .toggleStyle(.switch)
+                    .padding(10)
+            }
+        } else if Repro.on("toggleEmptyTitleA11y") {
+            content.safeAreaInset(edge: .bottom) {
+                Toggle("", isOn: $connected)
+                    .accessibilityLabel("Connection")
+                    .toggleStyle(.switch)
+                    .padding(10)
+            }
+        } else if Repro.on("toggleHiddenA11y") {
+            content.safeAreaInset(edge: .bottom) {
+                Toggle("Connection", isOn: $connected)
+                    .labelsHidden()
+                    .accessibilityLabel("Connection")
+                    .toggleStyle(.switch)
+                    .padding(10)
+            }
+        } else if Repro.on("toggleClosureLabelHidden") {
+            content.safeAreaInset(edge: .bottom) {
+                Toggle(isOn: $connected) {
+                    Text("Connection")
+                }
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .padding(10)
+            }
+        } else if Repro.on("toggleInForm") {
+            content.safeAreaInset(edge: .bottom) {
+                Form {
+                    Toggle("Connection", isOn: $connected)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                .formStyle(.grouped)
+                .frame(height: 80)
+            }
+        } else if Repro.on("toggleCheckbox") {
+            content.safeAreaInset(edge: .bottom) {
+                Toggle("Connection", isOn: $connected)
+                    .labelsHidden()
+                    .padding(10)
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// A line of text in an inset at the foot of the detail area, like the pages' status bars.
 private struct DetailInsetModifier: ViewModifier {
     func body(content: Content) -> some View {
@@ -499,6 +559,7 @@ private struct ReproRoot: View {
         sidebarList
             .listStyle(.sidebar)
             .modifier(StatusInsetModifier(connected: $first))
+            .modifier(ToggleVariantModifier(connected: $first))
             .modifier(SidebarToolbarModifier())
             .modifier(ContainerModifier(flag: "labeledContainer", label: "Sidebar"))
     }

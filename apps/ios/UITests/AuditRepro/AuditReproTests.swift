@@ -11,7 +11,10 @@ final class AuditReproTests: XCTestCase {
         let path = URL(fileURLWithPath: product).deletingLastPathComponent().appendingPathComponent("AuditRepro.app").path
         // The switches that decided the question are the status row's forms; the others were audited before and are
         // not run again (they are all still in `Repro.flags`).
-        let flags = ["statusInset", "statusInsetNoToggle", "statusInsetToggleOnly", "statusVStack", "detailInset"]
+        let flags = [
+            "statusInsetToggleOnly", "toggleVisibleLabel", "toggleEmptyTitleA11y", "toggleHiddenA11y",
+            "toggleClosureLabelHidden", "toggleInForm", "toggleCheckbox",
+        ]
         var variants: [(String, String, String)] = [("baseline", "form", ""), ("baseline", "table", "")]
         for flag in flags {
             variants.append((flag, "form", flag))
