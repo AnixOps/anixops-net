@@ -52,20 +52,73 @@ bounded() {
     perl -e 'alarm shift; exec @ARGV or exit 127' "${secs}" "$@"
 }
 
-# Memory and CPU of the machine, in a few fast non-interactive commands (`top` did not finish under load). Printed at the
-# start, after the boot and on every failure, so a healthy VM and a slow one can be compared. Each command has a limit.
+# One cheap look at the CPU: the 1-minute load, the summed %CPU of the simulator's own processes (the iOS runtime
+# and CoreSimulator, which includes launchd_sim) and the busiest processes by name (basename of the executable). It
+# is one `ps` call; the earlier version with several calls took minutes on a loaded VM and added to the load.
+# Sets LOAD1 (integer), SIM_CPU (integer, % of one core, ps' decayed average) and BUSIEST (text).
+LOAD1=0
+SIM_CPU=0
+BUSIEST=""
+sample_cpu() {
+    LOAD1="$(sysctl -n vm.loadavg 2> /dev/null | tr -d '{}' | awk '{printf "%d", $1}')"
+    local ps_out
+    ps_out="$(bounded 30 ps -axww -o '%cpu=,comm=' -r 2> /dev/null | head -60 || true)"
+    SIM_CPU="$(awk '/CoreSimulator|launchd_sim/ {sum += $1} END {printf "%d", sum}' <<< "${ps_out}")"
+    BUSIEST="$(awk '{cpu = $1; $1 = ""; sub(/^ +/, ""); n = split($0, p, "/"); printf "%s%s=%s%%", (NR > 1 ? ", " : ""), p[n], cpu} NR >= 6 {exit}' <<< "${ps_out}")"
+}
+
+# The first boot of a fresh device does a lot of work (data migration and the daemons that start after it) on a VM with
+# 3 cores, for minutes after `bootstatus` says "booted". Commands issued in that time are slow (status_bar override
+# took 60-69 s, a screenshot 12-15 s, in runs that passed; in runs that failed the 60 s limits and the budgets were
+# used up before the first picture). So the first command waits for a deterministic condition: the 1-minute load below
+# ${quiet_load} and the simulator's own processes below ${quiet_sim_cpu}% of a core, in ${quiet_samples} samples in a row,
+# 15 s apart. Thresholds from the runs on c7aaa6c: a run that passed had load 500-660 while the first pictures were
+# taken (84 s for the first shot) and load 150-220 from the fifth picture on (20-34 s per shot; the same as the 22-34 s of
+# a run before the limits existed). So 250 is a machine that is slow but not saturated. The wait is not part of a
+# picture's budget; it is limited by ${quiet_max}s and, as part of the run, by the run budget.
+quiet_load=250
+quiet_sim_cpu=60
+quiet_samples=3
+quiet_max=420
+wait_until_quiet() {
+    local began="${SECONDS}" calm=0
+    where="wait for the simulator to settle"
+    while :; do
+        sample_cpu
+        if [ "${LOAD1}" -lt "${quiet_load}" ] && [ "${SIM_CPU}" -lt "${quiet_sim_cpu}" ]; then
+            calm=$((calm + 1))
+        else
+            calm=0
+        fi
+        log "settling: load1=${LOAD1} (< ${quiet_load}) sim_cpu=${SIM_CPU}% (< ${quiet_sim_cpu}%) calm=${calm}/${quiet_samples}; busiest: ${BUSIEST}"
+        if [ "${calm}" -ge "${quiet_samples}" ]; then
+            log "settled after $((SECONDS - began))s"
+            return 0
+        fi
+        if [ $((SECONDS - began)) -ge "${quiet_max}" ]; then
+            die "waited ${quiet_max}s after the boot for the simulator to settle (load1 < ${quiet_load} and sim_cpu < ${quiet_sim_cpu}% in ${quiet_samples} samples in a row); now load1=${LOAD1}, sim_cpu=${SIM_CPU}%; busiest: ${BUSIEST}"
+        fi
+        sleep 15
+    done
+}
+
+# Memory and CPU of the machine in a few fast non-interactive commands, for the start and for every failure.
 machine_snapshot() {
     echo "::group::machine (${1})"
     uptime || true
     bounded 10 sysctl hw.memsize hw.ncpu vm.swapusage 2>&1 || true
     bounded 10 memory_pressure -Q 2>&1 | head -3 || true
-    bounded 10 vm_stat 2>&1 | head -14 || true
-    echo "--- by memory (pid rss[KB] %cpu state etime command)"
-    bounded 15 ps -axo pid,rss,%cpu,state,etime,comm -m 2>&1 | cut -c1-160 | head -25 || true
-    echo "--- by cpu"
-    bounded 15 ps -axo pid,rss,%cpu,state,etime,comm -r 2>&1 | cut -c1-160 | head -25 || true
-    echo "--- booted simulators"
-    echo "booted simulators: $(bounded 20 xcrun simctl list devices booted 2>&1 | grep -c "(Booted)" || true)"
+    sample_cpu
+    echo "load1=${LOAD1} sim_cpu=${SIM_CPU}% busiest: ${BUSIEST}"
+    echo "--- the 25 busiest processes (cpu% executable)"
+    bounded 30 ps -axww -o '%cpu=,rss=,comm=' -r 2>&1 | awk '{c = $1; r = $2; $1 = ""; $2 = ""; sub(/^ +/, ""); n = split($0, p, "/"); printf "%5s%% %7dKB %s\n", c, r, p[n]} NR >= 25 {exit}' || true
+    local booted rc=0
+    booted="$(bounded 30 xcrun simctl list devices booted 2>&1)" || rc=$?
+    if [ "${rc}" -ne 0 ]; then
+        echo "booted simulators: unknown (simctl list status ${rc})"
+    else
+        echo "booted simulators: $(grep -c '(Booted)' <<< "${booted}" || true)"
+    fi
     echo "::endgroup::"
 }
 
@@ -169,7 +222,8 @@ trap 'touch "${out}/.incomplete"' ERR
 log "setup: booting ${device} (${type})"
 TMO_STDOUT=/dev/stdout tmo 300 "simctl bootstatus -b (boot of the simulator)" xcrun simctl bootstatus "${device}" -b
 log "setup: booted; status bar and install"
-machine_snapshot "after boot"
+wait_until_quiet
+where="setup"
 tmo 60 "simctl status_bar override" xcrun simctl status_bar "${device}" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100
 tmo 180 "simctl install of the app" xcrun simctl install "${device}" "${app}"
