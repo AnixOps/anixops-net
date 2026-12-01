@@ -44,7 +44,7 @@ struct AuditReproApp: App {
     var body: some Scene {
         mainScene
         if Repro.on("window2") {
-            Window("仪表盘", id: "dashboard") {
+            Window("Dashboard", id: "dashboard") {
                 Text("Dashboard")
                     .frame(minWidth: 300, minHeight: 200)
             }
@@ -121,7 +121,7 @@ private struct ReproCommands: Commands {
             CommandGroup(before: .sidebar) {
                 Button("Show Sidebar Item") {}
             }
-            CommandMenu("前往") {
+            CommandMenu("Go") {
                 Button("Overview") {}
                     .keyboardShortcut("1")
                 Button("Requests") {}
@@ -169,7 +169,7 @@ private struct ReproRoot: View {
                 detail
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .when("labeledContainer") {
-                        $0.accessibilityElement(children: .contain).accessibilityLabel("内容")
+                        $0.accessibilityElement(children: .contain).accessibilityLabel("Content")
                     }
                     .when("subtitle") { $0.navigationSubtitle("3 items") }
                     .when("searchable") { $0.searchable(text: $query, prompt: "Search") }
@@ -255,7 +255,7 @@ private struct ReproRoot: View {
             }
         }
         .when("labeledContainer") {
-            $0.accessibilityElement(children: .contain).accessibilityLabel("侧栏")
+            $0.accessibilityElement(children: .contain).accessibilityLabel("Sidebar")
         }
     }
 
