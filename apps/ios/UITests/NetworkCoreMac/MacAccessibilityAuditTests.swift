@@ -48,6 +48,9 @@ final class MacAccessibilityAuditTests: XCTestCase {
         "_XCUI:CloseWindow", "_XCUI:MinimizeWindow", "_XCUI:FullScreenWindow", "_XCUI:ZoomWindow",
     ]
 
+    /// Where the app writes the parent/child mismatches it finds in its own accessibility tree (`MacAccessibilityWalker`).
+    private static let walkFile = "/tmp/anixops-axwalk.txt"
+
     override func setUp() {
         // An issue must not stop the test: every page is audited and dumped, the final XCTFail fails it.
         continueAfterFailure = true
@@ -204,6 +207,11 @@ final class MacAccessibilityAuditTests: XCTestCase {
             print("AUDIT-HOSTING page=\(state) \(count) × \(path)")
         }
         print("AUDIT-TOUCHBAR-ISSUES page=\(state) \(touchBarIssues)")
+        // What the app's own walk of its accessibility tree found (written every two seconds from launch).
+        let walked = (try? String(contentsOfFile: Self.walkFile, encoding: .utf8)) ?? "(no walk file)"
+        for line in walked.split(separator: "\n") {
+            print("AUDIT-PARENT page=\(state) \(line)")
+        }
         if !noElement.isEmpty {
             // Which element a record without one is about (the Touch Bar, an app-level element or something else): what
             // the issue itself says, and what the app has at its top level.
@@ -368,6 +376,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
             ProcessInfo.processInfo.environment["ANIXOPS_APP"],
             "set TEST_RUNNER_ANIXOPS_APP to the built app's path"
         )
+        try? FileManager.default.removeItem(atPath: Self.walkFile)
         let app = XCUIApplication(url: URL(fileURLWithPath: path))
         app.launchArguments = [
             "-AnixOpsDemo", "YES",
@@ -378,6 +387,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
             "-AppleLanguages", "(zh-Hans)",
             "-terms-accepted-version", accepted ?? terms,
             "-AnixOpsFitScreen", "YES",
+            "-AnixOpsAXWalkFile", Self.walkFile,
         ] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "\(mode) \(page): no window appeared")

@@ -141,9 +141,13 @@ private struct MacDelayCell: View {
     private var content: some View {
         switch latency {
         case .none:
-            // Nothing is drawn; the cell still says that the node was not tested.
-            Text(verbatim: "")
+            // Nothing is drawn; the cell still says that the node was not tested. An empty `Text` leaves no element
+            // for the accessibility tree, so a clear view carries the label.
+            Color.clear
+                .frame(width: 1, height: 1)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("未测试")
+                .accessibilityAddTraits(.isStaticText)
         case .measuring:
             ProgressView()
                 .controlSize(.small)

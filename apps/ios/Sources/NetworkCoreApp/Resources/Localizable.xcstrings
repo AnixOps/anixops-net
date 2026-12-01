@@ -1,18 +1,18 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
-    "命令列表": {
+    "可选命令": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commands"
+            "value": "Available Commands"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "命令列表"
+            "value": "可選命令"
           }
         }
       }

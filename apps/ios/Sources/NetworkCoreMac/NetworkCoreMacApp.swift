@@ -117,6 +117,8 @@ private struct MacMainWindowLook: ViewModifier {
             .screenshotReady()
             // The accessibility audit keeps the window inside a small CI display (`-AnixOpsFitScreen`).
             .fitsScreen()
+            // The audit logs the tree's parent/child mismatches (`-AnixOpsAXWalkFile`).
+            .accessibilityWalk()
     }
 }
 
