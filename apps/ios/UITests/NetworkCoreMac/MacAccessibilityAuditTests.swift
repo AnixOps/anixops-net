@@ -153,7 +153,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
         // Hosting containers the identity rule passed (`isHostingGroup`); each is then checked for content (below).
         var hosting: [(String, XCUIElement)] = []
         // Menu controls whose Action issue the filter dropped; each is then proven to open (below).
-        var menus: [(String, XCUIElement)] = []
+        var menus: [(path: String, element: XCUIElement, identifier: String)] = []
         var touchBarIssues: [String] = []
         // The handler stays cheap: one read of the element's description per issue, no attachment, no screenshot and no
         // further query of the app. Everything is judged from the issue and that path, and the page fails once, at the
@@ -187,7 +187,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
                     return true
                 }
                 if Self.isMenuControlAction(issue, lineage) {
-                    menus.append((path, element))
+                    menus.append((path, element, lineage.last?.identifier ?? ""))
                     return true
                 }
                 findings.append(Finding(description: issue.compactDescription, detail: issue.detailedDescription, path: path,
@@ -261,9 +261,9 @@ final class MacAccessibilityAuditTests: XCTestCase {
             failures.append("\(state): \(findings.count) issue(s)\n\(summary)")
         }
         // A menu control is dropped from the audit only when it works: clicking it opens a menu with items.
-        for (path, element) in menus {
-            if let problem = verifyMenuOpens(element, in: app) {
-                failures.append("\(state): menu control \(path) \(problem)")
+        for menu in menus {
+            if let problem = verifyMenuOpens(menu.element, identifier: menu.identifier, in: app) {
+                failures.append("\(state): menu control \(menu.path) \(problem)")
             }
         }
     }
@@ -359,10 +359,20 @@ final class MacAccessibilityAuditTests: XCTestCase {
         issue.auditType == .action && ["MenuButton", "PopUpButton"].contains(lineage.last?.type ?? "")
     }
 
-    /// Returns nil when the menu opens with items, else what went wrong.
-    private func verifyMenuOpens(_ element: XCUIElement, in app: XCUIApplication) -> String? {
+    /// Returns nil when the menu opens with items, else what went wrong. The control is found again by its identifier
+    /// when it has one: the element the audit reported is a handle from the audit's own snapshot, and it can stop
+    /// resolving once the audit is over although the control is still on screen. Escape closes only a menu that opened:
+    /// with none open it would close the sheet the control is in, and the next control would be gone.
+    private func verifyMenuOpens(_ reported: XCUIElement, identifier: String, in app: XCUIApplication) -> String? {
+        var element = reported
+        if !identifier.isEmpty {
+            let found = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+            if found.waitForExistence(timeout: 5) {
+                element = found
+            }
+        }
         guard element.exists else {
-            return "is gone before it could be opened"
+            return "is gone before it could be opened (identifier '\(identifier)', windows \(app.windows.count), sheets \(app.sheets.count))"
         }
         // The app runs with `-AnixOpsFitScreen YES` (`launch`), so the window is inside the display and a toolbar
         // button is hittable; one that is not fails here with its numbers instead of a click failing the whole test.
@@ -377,7 +387,9 @@ final class MacAccessibilityAuditTests: XCTestCase {
         } else if !menu.menuItems.firstMatch.waitForExistence(timeout: 5) {
             problem = "opened a menu with no items"
         }
-        app.typeKey(.escape, modifierFlags: [])
+        if menu.exists {
+            app.typeKey(.escape, modifierFlags: [])
+        }
         return problem
     }
 

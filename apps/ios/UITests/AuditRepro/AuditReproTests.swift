@@ -5,7 +5,7 @@ import XCTest
 /// (`Sources/AuditRepro`) shows which, and this test asserts it:
 ///   - the baseline and the negative controls give 0;
 ///   - the positive controls give exactly 1;
-///   - the gauge variants are printed only, to show whether a gauge is clean.
+///   - the combined text-and-bar variant is printed only.
 /// A positive control that stops giving 1 means the system defect is fixed: the registration in
 /// `MacAccessibilityAuditTests.registeredNoElementMismatches` has to go.
 final class AuditReproTests: XCTestCase {
@@ -18,8 +18,8 @@ final class AuditReproTests: XCTestCase {
         ("textFieldPlainStyleFocused", "form", 1), // a focused text input field: the registered defect
         ("buttonFocused", "form", 0), // a focused button is not the cause
         ("progressLinearNoLabel", "form", 1), // a linear ProgressView
-        ("gaugeLinearCapacity", "form", nil),
-        ("gaugeLinearCapacityLabelled", "form", nil),
+        ("progressLinearHidden", "form", 0), // the bar hidden from accessibility (the form the app uses)
+        ("progressLinearCombined", "form", nil),
     ]
 
     func testAuditReproVariants() throws {
