@@ -146,9 +146,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 4)).hover()
         Thread.sleep(forTimeInterval: 1.5)
         print("AUDIT-WINDOW page=\(state) frame=\(window.frame)")
-        // How many sheets are open at each step, to see what closes one before its menus are verified.
+        // How many sheets are open at each step: only the failure messages of the menu checks print them.
         let sheetsOpen = app.sheets.count
-        print("AUDIT-SHEETS page=\(state) point=opened count=\(sheetsOpen)")
         // What the Touch Bar holds on this page, to attribute the issues that name no element.
         print("AUDIT-TOUCHBAR page=\(state) count=\(app.touchBars.count)\n\(String(app.touchBars.firstMatch.debugDescription.prefix(3000)))")
         var found = 0
@@ -159,7 +158,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
         // Hosting containers the identity rule passed (`isHostingGroup`); each is then checked for content (below).
         var hosting: [(String, XCUIElement)] = []
         // Menu controls whose Action issue the filter dropped; each is then proven to open (below).
-        var menus: [(path: String, element: XCUIElement, identifier: String)] = []
+        var menus: [(path: String, element: XCUIElement, identifier: String, lineage: [Step])] = []
         var touchBarIssues: [String] = []
         // The handler stays cheap: one read of the element's description per issue, no attachment, no screenshot and no
         // further query of the app. Everything is judged from the issue and that path, and the page fails once, at the
@@ -193,7 +192,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
                     return true
                 }
                 if Self.isMenuControlAction(issue, lineage) {
-                    menus.append((path, element, lineage.last?.identifier ?? ""))
+                    menus.append((path, element, lineage.last?.identifier ?? "", lineage))
                     return true
                 }
                 findings.append(Finding(description: issue.compactDescription, detail: issue.detailedDescription, path: path,
@@ -204,7 +203,6 @@ final class MacAccessibilityAuditTests: XCTestCase {
             failures.append("\(state): \(error)")
         }
         let sheetsAfterAudit = app.sheets.count
-        print("AUDIT-SHEETS page=\(state) point=after-audit count=\(sheetsAfterAudit)")
         // Content check of every hosting container: it must hold an accessible element with a label or a value, and a
         // table cell's table must still expose its columns' identifiers. One query per container.
         var hostingPassed = 0
@@ -269,30 +267,28 @@ final class MacAccessibilityAuditTests: XCTestCase {
             failures.append("\(state): \(findings.count) issue(s)\n\(summary)")
         }
         // A menu control is dropped from the audit only when it works: clicking it opens a menu with items.
-        // A control that is no longer on screen when its menu is to be verified (a sheet that went away) is shown again by
-        // starting the page again, once (the verification itself stays strict). The failure messages keep the sheet counts of every step.
-        var target = app
-        var reopened = false
+        // Menus are verified in the frontmost interactive context only (docs/ui-ux.md, audit gate, rule 4). With a sheet
+        // open that is the sheet: a click on a control behind a modal sheet dismisses it. Otherwise it is the window the
+        // page belongs to (the Settings window on the settings pages, the main window on the others): a control of a
+        // window behind another is not hittable. The others are verified on their own pages.
+        let sheetsNow = app.sheets.count
+        let counts = "sheets: opened \(sheetsOpen), after audit \(sheetsAfterAudit), before verification \(sheetsNow)"
         for menu in menus {
-            var sheetsNow = target.sheets.count
-            print("AUDIT-SHEETS page=\(state) point=before-verification count=\(sheetsNow) control=\(menu.path)")
-            let present = menu.identifier.isEmpty
-                ? menu.element.exists
-                : target.descendants(matching: .any).matching(identifier: menu.identifier).firstMatch.waitForExistence(timeout: 3)
-            if !present && !reopened {
-                reopened = true
-                app.terminate()
-                let again = XCUIApplication(url: URL(fileURLWithPath: ProcessInfo.processInfo.environment["ANIXOPS_APP"] ?? ""))
-                again.launchArguments = app.launchArguments
-                again.launch()
-                _ = again.windows.firstMatch.waitForExistence(timeout: 30)
-                Thread.sleep(forTimeInterval: 4)
-                target = again
-                sheetsNow = target.sheets.count
-                print("AUDIT-SHEETS page=\(state) point=reopened count=\(sheetsNow)")
+            let inSheet = menu.lineage.contains { $0.type == "Sheet" }
+            let window = menu.lineage.first { $0.type == "Window" }
+            let inFront: Bool
+            if sheetsNow > 0 {
+                inFront = inSheet
+            } else if state.hasPrefix("settings") {
+                inFront = window?.identifier != "main"
+            } else {
+                inFront = window?.identifier == "main"
             }
-            let counts = "sheets: opened \(sheetsOpen), after audit \(sheetsAfterAudit), before verification \(sheetsNow)\(reopened ? ", page started again" : "")"
-            if let problem = verifyMenuOpens(menu.element, identifier: menu.identifier, in: target) {
+            guard inFront else {
+                print("AUDIT-MENU-BACKGROUND page=\(state) control=\(menu.path)")
+                continue
+            }
+            if let problem = verifyMenuOpens(menu.element, identifier: menu.identifier, in: app) {
                 failures.append("\(state): menu control \(menu.path) \(problem) [\(counts)]")
             }
         }
