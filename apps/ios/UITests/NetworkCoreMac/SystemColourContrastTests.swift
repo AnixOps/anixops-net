@@ -8,7 +8,11 @@ import XCTest
 /// contrast values while it is on. CI turns it on for the runner user for this class alone (mac-contrast-tests.sh,
 /// run after the other UI tests and always turned off again), and the test first asserts it is on. The colours are then
 /// resolved in the ordinary Aqua and Dark Aqua appearances, converted to sRGB and composited by their alpha over each
-/// background, as the window shows them. The values in the high contrast appearance names are printed too, for the log.
+/// background, as the window shows them.
+///
+/// The backgrounds are the ones the Mac app draws text on: the token `bg` and `surface`, `windowBackgroundColor`,
+/// `controlBackgroundColor` and the alternating content colours of tables. A system background the app starts using
+/// must be added here: ui_contrast.py fails when a source names one this file does not. The values in the high contrast appearance names are printed too, for the log.
 final class SystemColourContrastTests: XCTestCase {
     func testSystemLabelColoursReachFourPointFiveUnderIncreaseContrast() throws {
         XCTAssertTrue(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast,
@@ -37,8 +41,11 @@ final class SystemColourContrastTests: XCTestCase {
                 backgrounds += [
                     ("windowBackgroundColor", Self.srgb(.windowBackgroundColor)),
                     ("controlBackgroundColor", Self.srgb(.controlBackgroundColor)),
-                    ("underPageBackgroundColor", Self.srgb(.underPageBackgroundColor)),
                 ]
+                // The rows of a Table and of a List alternate between these.
+                for (index, colour) in NSColor.alternatingContentBackgroundColors.enumerated() {
+                    backgrounds.append(("alternatingContentBackgroundColors[\(index)]", Self.srgb(colour)))
+                }
             }
             for (foregroundName, colour) in foregrounds {
                 var foreground = SRGB(r: -1, g: -1, b: -1)

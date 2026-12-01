@@ -193,6 +193,19 @@ INACTIVE_CONDITION = re.compile(r"\b(?:enabled|isEnabled)\b|\.excludes\(|==\s*ni
 PLACEHOLDER_TEXT = re.compile(r'^\s*(?:\w+\s*=\s*)?Text\((?:verbatim:\s*)?"(?:—|)"\)')
 PLACEHOLDER_STYLES = {"MeshMissing"}  # Windows style keys; Linux uses the `.mesh-missing` class
 
+# The system backgrounds the Apple label-colour tests resolve (SystemColourContrastTests). A source file under
+# apps/ios/Sources that names one of these must find it in the test of its platform, so a background the app starts
+# using cannot escape the Increase Contrast check, and one that is not in the list is not silently assumed fine.
+MAC_COLOUR_TEST = "apps/ios/UITests/NetworkCoreMac/SystemColourContrastTests.swift"
+IOS_COLOUR_TEST = "apps/ios/UITests/NetworkCoreApp/SystemColourContrastTests.swift"
+SYSTEM_BACKGROUND_NAMES = {
+    MAC_COLOUR_TEST: ["windowBackgroundColor", "controlBackgroundColor", "underPageBackgroundColor",
+                      "textBackgroundColor", "alternatingContentBackgroundColors"],
+    IOS_COLOUR_TEST: ["systemBackground", "secondarySystemBackground", "tertiarySystemBackground",
+                      "systemGroupedBackground", "secondarySystemGroupedBackground",
+                      "tertiarySystemGroupedBackground"],
+}
+
 WINDOWS_SRC = "apps/windows-native/src"
 LINUX_SRC = "apps/linux-native/src"
 LINUX_DATA = "apps/linux-native/data/"
@@ -642,6 +655,23 @@ def check_gradient_uses(files: dict[str, str], gradients: list) -> list[str]:
     return errors
 
 
+def check_system_backgrounds(files: dict[str, str]) -> list[str]:
+    """A system background colour named in the Apple sources must be one SystemColourContrastTests resolves."""
+    errors = []
+    for test, names in SYSTEM_BACKGROUND_NAMES.items():
+        if test not in files:
+            errors.append(f"{test}: the label colour test is missing; the Apple system label colours are not checked")
+            continue
+        for path, text in sorted(files.items()):
+            if not (path.startswith(APPLE_SRC) and path.endswith(".swift")):
+                continue
+            for name in names:
+                if re.search(rf"\b{name}\b", text) and not re.search(rf"\b{name}\b", files[test]):
+                    errors.append(f"{path}: uses {name}, which {test} does not resolve; add it to the backgrounds "
+                                  "the secondary and tertiary label colours are checked on (docs/ui-ux.md)")
+    return errors
+
+
 def _swift_head(lines: list[str], index: int) -> str:
     """The first line of the view expression a modifier line belongs to."""
     while index > 0 and lines[index].lstrip().startswith("."):
@@ -708,7 +738,8 @@ def run(sources: dict[str, str], accents: dict[str, str], files: dict[str, str])
         results.append(check_gradients(brand, GRADIENTS, "Apple brand"))
     for more, n in results:
         errors, count = errors + more, count + n
-    return errors + check_gradient_uses(files, GRADIENTS) + check_text3_uses(files), count
+    return (errors + check_gradient_uses(files, GRADIENTS) + check_text3_uses(files)
+            + check_system_backgrounds(files)), count
 
 
 def load_repo(root: Path) -> tuple[dict, dict, dict]:
@@ -722,6 +753,8 @@ def load_repo(root: Path) -> tuple[dict, dict, dict]:
             rel = p.relative_to(root)
             if p.suffix in suffixes and p.is_file() and not {"bin", "obj", "build"} & set(rel.parts):
                 files[str(rel)] = p.read_text(encoding="utf-8", errors="replace")
+    for test in SYSTEM_BACKGROUND_NAMES:
+        files[test] = (root / test).read_text(encoding="utf-8")
     return sources, accents, files
 
 
@@ -1070,6 +1103,21 @@ def self_test() -> int:
     expect("text3 in a GTK class fails", len(check_text3_uses({css: ".mesh-quiet {\n  color: @brand_text_3;\n}\n"})) == 1)
     expect("text3 in .mesh-missing passes",
            check_text3_uses({css: ".mesh-missing {\n  color: @brand_text_3;\n}\n"}) == [])
+
+
+    # System backgrounds named in the Apple sources.
+    mac_test = "func test() { srgb(.windowBackgroundColor); NSColor.alternatingContentBackgroundColors }"
+    ios_test = "systemBackground secondarySystemGroupedBackground"
+    base = {MAC_COLOUR_TEST: mac_test, IOS_COLOUR_TEST: ios_test}
+    expect("tested system backgrounds pass",
+           check_system_backgrounds({**base, swift: "Color(nsColor: .windowBackgroundColor)"}) == [])
+    expect("an untested Mac system background fails",
+           len(check_system_backgrounds({**base, swift: "Color(nsColor: .underPageBackgroundColor)"})) == 1)
+    expect("an untested iOS system background fails",
+           len(check_system_backgrounds({**base, swift: "Color(.tertiarySystemBackground)"})) == 1)
+    expect("secondarySystemBackground is not systemBackground",
+           len(check_system_backgrounds({**base, swift: "Color(.secondarySystemBackground)"})) == 1)
+    expect("a missing colour test fails", len(check_system_backgrounds({swift: "x"})) == 2)
 
     print(f"ui_contrast self-test: {total - failed}/{total} passed")
     return 1 if failed else 0
