@@ -1433,8 +1433,9 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
 
             app = start("--mesh-dialog", "remove")
             removing = until("the button that removes", lambda: showing(app, text("mesh.network.remove"), buttons))
-            if removing.get_state_set().contains(Atspi.StateType.SENSITIVE):
-                fail("the button that removes the network is on before its name was typed")
+            # The question names the network; nothing has to be typed before the answer is available.
+            if not removing.get_state_set().contains(Atspi.StateType.SENSITIVE):
+                fail("the button that removes the network is off; the question asks for nothing to be typed")
             until("the cancel button", lambda: showing(app, text("action.cancel"), buttons))
             press(app, text("action.cancel"), buttons)
             until("the question to be closed", lambda: showing(app, text("mesh.network.remove"), buttons) is None)
