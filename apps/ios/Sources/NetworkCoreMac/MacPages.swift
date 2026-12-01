@@ -549,11 +549,16 @@ struct MacHomePage: View {
             if let total = info?.total, total > 0 {
                 Text(verbatim: "\(Self.bytes(used)) / \(Self.bytes(total))")
                     .monospacedDigit()
-                ProgressView(value: min(1, max(0, Double(used) / Double(total))))
-                    .progressViewStyle(.linear)
-                    .controlSize(.small)
-                    .frame(width: 120)
-                    .accessibilityLabel("已用流量")
+                // The used share of a quota is a capacity, not progress: a gauge. A linear `ProgressView` gives the
+                // accessibility audit a "Parent/Child mismatch" with no element (docs/ui-ux.md, 无障碍审计门禁, rule 7).
+                // The value is clamped to 0...total, the old bar's 0...1 fraction.
+                Gauge(value: Double(min(max(used, 0), total)), in: 0...Double(total)) {
+                    EmptyView()
+                }
+                .gaugeStyle(.linearCapacity)
+                .controlSize(.small)
+                .frame(width: 120)
+                .accessibilityLabel("已用流量")
             } else {
                 Text("已用 \(Self.bytes(used))")
                     .monospacedDigit()

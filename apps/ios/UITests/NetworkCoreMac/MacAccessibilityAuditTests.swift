@@ -49,6 +49,19 @@ final class MacAccessibilityAuditTests: XCTestCase {
         "_XCUI:CloseWindow", "_XCUI:MinimizeWindow", "_XCUI:FullScreenWindow", "_XCUI:ZoomWindow",
     ]
 
+    /// The one registered system defect, per page, in exact counts (docs/ui-ux.md, 无障碍审计门禁, rule 7): a focused text
+    /// input field makes the audit report one "Parent/Child mismatch" with no element, in a bare SwiftUI app with none
+    /// of this app's code. `AuditReproTests` proves each entry and fails when the defect stops reproducing:
+    ///   `textFieldPlainStyleFocused`, `secureFieldFocused`, `textFieldRoundedFocusedInSheet` give exactly 1;
+    ///   `buttonFocused` and `listFocused` give 0 (a focused button or list is not the cause).
+    /// Every page not listed expects 0. The test fails on a count above or below the expected one. Only this issue type
+    /// is counted here; a mismatch that names an element, and every other issue, is never registered.
+    private static let registeredNoElementMismatches: [String: Int] = [
+        "palette": 1, // the focused search field (`textFieldPlainStyleFocused`)
+        "mesh region sheet": 1, // the focused 申请理由 field (`textFieldRoundedFocusedInSheet`)
+        "mesh network sheet": 1, // the focused 名称 field (`textFieldRoundedFocusedInSheet`)
+    ]
+
     override func setUp() {
         // An issue must not stop the test: every page is audited and dumped, the final XCTFail fails it.
         continueAfterFailure = true
@@ -135,6 +148,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
         var found = 0
         var findings: [Finding] = []
         var noElement: [Finding] = []
+        // "Parent/Child mismatch" records with no element: counted against `registeredNoElementMismatches`.
+        var mismatches = 0
         // Hosting containers the identity rule passed (`isHostingGroup`); each is then checked for content (below).
         var hosting: [(String, XCUIElement)] = []
         // Menu controls whose Action issue the filter dropped; each is then proven to open (below).
@@ -151,7 +166,11 @@ final class MacAccessibilityAuditTests: XCTestCase {
                 guard let element = issue.element else {
                     let finding = Finding(description: issue.compactDescription, detail: issue.detailedDescription, path: "(no element)")
                     noElement.append(finding)
-                    findings.append(finding)
+                    if issue.compactDescription.contains("Parent/Child mismatch") {
+                        mismatches += 1
+                    } else {
+                        findings.append(finding)
+                    }
                     return true
                 }
                 let text = element.debugDescription
@@ -212,6 +231,11 @@ final class MacAccessibilityAuditTests: XCTestCase {
             for finding in noElement {
                 print("AUDIT-NO-ELEMENT page=\(state) compactDescription=\"\(finding.description)\" detailedDescription=\"\(finding.detail)\" element=nil")
             }
+        }
+        let expectedMismatches = Self.registeredNoElementMismatches[state] ?? 0
+        if mismatches != expectedMismatches {
+            failures.append("\(state): \(mismatches) \"Parent/Child mismatch\" issue(s) with no element, expected exactly \(expectedMismatches)"
+                + (mismatches < expectedMismatches ? " (fewer: if the system defect is fixed, remove the registration)" : ""))
         }
         if !findings.isEmpty {
             var counts: [String: Int] = [:]

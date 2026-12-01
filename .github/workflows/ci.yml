@@ -879,10 +879,16 @@ jobs:
           set -uo pipefail
           status=0
           .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-ui-tests.xcresult" || status=$?
-          # The minimal repro app (AuditRepro, issue #377): evidence only, its result never decides the step.
+          # The minimal repro app (AuditRepro, issue #377, docs/ui-ux.md rule 7): it asserts that the registered system
+          # defect still reproduces and that the negative controls stay clean, so its result counts.
+          repro_status=0
           .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-audit-repro.xcresult" AuditReproUITests/AuditReproTests \
-            2>&1 | grep -E 'AUDIT-REPRO|error:|Test Suite|Executed' || true
-          exit "${status}"
+            > "${RUNNER_TEMP}/mac-audit-repro.log" 2>&1 || repro_status=$?
+          grep -E 'AUDIT-REPRO|error:|Test Suite|Executed' "${RUNNER_TEMP}/mac-audit-repro.log" || true
+          if [ "${status}" -ne 0 ]; then
+            exit "${status}"
+          fi
+          exit "${repro_status}"
 
       # The system label colours under Increase Contrast (docs/ui-ux.md, 颜色对比度): macOS has it as a system setting,
       # so it is turned on for this one invocation, after the tests above, and turned off again whatever the result.
