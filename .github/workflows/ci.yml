@@ -1355,6 +1355,7 @@ jobs:
           path: |
             ${{ runner.temp }}/ios-ui-tests.xcresult
             ${{ runner.temp }}/ios-ui-tests-warm-up.xcresult
+            ${{ runner.temp }}/ios-ui-tests-diagnostics
           if-no-files-found: ignore
           retention-days: 3
 
