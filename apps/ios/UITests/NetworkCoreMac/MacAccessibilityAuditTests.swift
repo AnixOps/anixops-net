@@ -132,6 +132,11 @@ final class MacAccessibilityAuditTests: XCTestCase {
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 4)).hover()
         Thread.sleep(forTimeInterval: 1.5)
         print("AUDIT-WINDOW page=\(state) frame=\(window.frame)")
+        // The tree as the system's AXUIElement API reports it, before the audit: every element whose parent is not the
+        // element it was reached from, and what the toolbars hold.
+        for line in AXConsistencyWalker.run(pid: app.processIdentifier, page: state) {
+            print(line)
+        }
         // What the Touch Bar holds on this page, to attribute the issues that name no element.
         print("AUDIT-TOUCHBAR page=\(state) count=\(app.touchBars.count)\n\(String(app.touchBars.firstMatch.debugDescription.prefix(3000)))")
         var found = 0
