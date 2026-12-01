@@ -76,8 +76,8 @@ G1, G2, G9, G10), read from the source on every platform:
                       the inset is not overridden by hand (alignment.md G3). Checked by `check_mac_form_inset`.
   U18 mac-labels-hidden  `.labelsHidden()` in the modifier chain of a `Toggle` in the Swift files the macOS app compiles: the
                       accessibility audit reports a "Parent/Child mismatch" with no element for every switch drawn with its
-                      label hidden (reproduced in a bare SwiftUI app, issue #377). Write `Toggle(isOn:) { EmptyView() }` with
-                      `.accessibilityLabel(...)` instead (the same layout as a hidden label). Checked by `check_mac_labels_hidden`.
+                      label hidden (reproduced in a bare SwiftUI app, issue #377). Write `Toggle("", isOn:)` with
+                      `.accessibilityLabel(...)` instead. Checked by `check_mac_labels_hidden`.
 
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
@@ -1195,7 +1195,7 @@ def check_mac_labels_hidden(texts: dict[str, str], mac: set[str] | None = None) 
             if any(name == "labelsHidden" for name, _ in chain):
                 number = line_of(text, m.start())
                 found.append(f"{path}:{number}: U18 mac-labels-hidden Toggle with `.labelsHidden()`; the accessibility audit "
-                             "reports a Parent/Child mismatch with no element for it. Use `Toggle(isOn:) { EmptyView() }` with "
+                             "reports a Parent/Child mismatch with no element for it. Use `Toggle(\"\", isOn:)` with "
                              f"`.accessibilityLabel(...)`\n    {lines[number - 1].strip()[:160]}")
     return found
 
@@ -1685,7 +1685,7 @@ def self_test() -> int:
         (check_mac_labels_hidden, {app_file: "Toggle(\"a\", isOn: $a)\n.toggleStyle(.switch)\n.labelsHidden()"}, True),
         (check_mac_labels_hidden, {app_file: "Toggle(isOn: $a) { Text(\"a\") }\n.labelsHidden()\n.toggleStyle(.switch)"}, True),
         (check_mac_labels_hidden, {app_file: "LabeledContent(\"a\") {\nToggle(\"a\", isOn: $a).labelsHidden()\n}"}, True),
-        (check_mac_labels_hidden, {app_file: "Toggle(isOn: $a) { EmptyView() }\n.accessibilityLabel(\"a\")\n.toggleStyle(.switch)"}, False),
+        (check_mac_labels_hidden, {app_file: "Toggle(\"\", isOn: $a)\n.accessibilityLabel(\"a\")\n.toggleStyle(.switch)"}, False),
         (check_mac_labels_hidden, {app_file: "Picker(\"a\", selection: $a) { }\n.pickerStyle(.segmented)\n.labelsHidden()"}, False),
         (check_mac_labels_hidden, {app_file: "Toggle(\"a\", isOn: $a)\n.toggleStyle(.switch)\n// .labelsHidden() would hide it"}, False),
         (check_mac_labels_hidden, {app_file: "#if os(iOS)\nToggle(\"a\", isOn: $a).labelsHidden()\n#endif"}, False),

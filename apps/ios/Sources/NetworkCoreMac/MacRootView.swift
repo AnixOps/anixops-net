@@ -490,18 +490,16 @@ struct MacConnectSwitch: View {
     @Environment(\.brand) private var brand
 
     var body: some View {
-        // An empty label (`EmptyView`) and an accessibility label: a switch with `.labelsHidden()` gives the accessibility audit a
+        // An empty title and an accessibility label: a switch with `.labelsHidden()` gives the accessibility audit a
         // "Parent/Child mismatch" with no element (docs/ui-ux.md, U18).
-        Toggle(isOn: Binding(
+        Toggle("", isOn: Binding(
             get: { tunnel.isConnected },
             set: { on in
                 if on != tunnel.isConnected {
                     tunnel.toggle()
                 }
             }
-        )) {
-            EmptyView()
-        }
+        ))
         .toggleStyle(.switch)
         .accessibilityLabel(tunnel.toggleTitle)
         .controlSize(controlSize)

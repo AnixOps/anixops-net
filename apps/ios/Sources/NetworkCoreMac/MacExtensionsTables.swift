@@ -120,16 +120,14 @@ struct MacPluginsTable: View {
             .customizationID("scripts")
             TableColumn("启用") { (row: MacPluginRow) in
                 TableCellContent(label: "启用") {
-                    Toggle(isOn: Binding(
+                    Toggle("", isOn: Binding(
                         get: { row.plugin.isEnabled },
                         set: { enabled in
                             Task {
                                 await model.setEnabled(enabled, for: row.id, tunnel: tunnel)
                             }
                         }
-                    )) {
-                        EmptyView()
-                    }
+                    ))
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .accessibilityLabel(Text(verbatim: row.name))
@@ -406,7 +404,7 @@ struct MacMappingsTable: View {
             .customizationID("target")
             TableColumn("启用") { (row: MacMappingRow) in
                 TableCellContent(label: "启用") {
-                    Toggle(isOn: Binding(
+                    Toggle("", isOn: Binding(
                         get: { row.entry.enabled },
                         set: { enabled in
                             var next = mappings
@@ -417,9 +415,7 @@ struct MacMappingsTable: View {
                                 }
                             }
                         }
-                    )) {
-                        EmptyView()
-                    }
+                    ))
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .accessibilityLabel("启用")
