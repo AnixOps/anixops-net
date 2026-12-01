@@ -176,13 +176,15 @@ private struct MacMeshEmpty: View {
 struct MacInspectorKeyValueStyle: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
+            // The weight is part of the font, and the whole style is also set under it: a grouped form on the Mac
+            // draws the key of a row in a heavier weight unless the text itself says otherwise (M11).
             configuration.label
-                .font(.body)
+                .font(.body.weight(.regular))
                 .fontWeight(.regular)
                 .fixedSize()
             Spacer(minLength: 8)
             configuration.content
-                .font(.body)
+                .font(.body.weight(.regular))
                 .fontWeight(.regular)
                 .multilineTextAlignment(.trailing)
         }
@@ -198,15 +200,16 @@ struct MacMeshInspector<Content: View>: View {
     }
 
     var body: some View {
-        NavigationStack {
-            // The audit test finds the inspector's frame by this identifier: on the content (below the toolbar),
-            // not on the column, whose frame also covers the window toolbar's buttons.
-            content
-                .accessibilityIdentifier("mesh-inspector")
-        }
-        .environment(\.inspectorEmbedded, true)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("检查器")
+        // No navigation stack of its own (the requests inspector has none either): a stack inside the page takes the
+        // page's `.searchable` for itself, and the search field of 成员 and 子网 then never reaches the window toolbar.
+        // The audit test finds the inspector's frame by this identifier: on the content (below the toolbar), not on
+        // the column, whose frame also covers the window toolbar's buttons.
+        content
+            .accessibilityIdentifier("mesh-inspector")
+            .environment(\.inspectorEmbedded, true)
+            // The inspector's content in one labelled container, not an anonymous one.
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("检查器")
         // Narrow enough that the tables keep every column at the smallest window; a long value (an internal domain)
         // takes the whole row width under its label instead (`MeshCopyRow`).
         .inspectorColumnWidth(min: 240, ideal: 240, max: 360)
@@ -476,7 +479,7 @@ struct MacMeshMembers: View {
                     nameCell(line)
                 }
             }
-            .width(min: 88, ideal: 140)
+            .width(min: 156, ideal: 168)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("角色", value: \MacMeshMemberLine.role) { line in
@@ -484,28 +487,28 @@ struct MacMeshMembers: View {
                     MacMeshValueCell(value: line.role, applies: !line.isGroup)
                 }
             }
-            .width(min: 48, ideal: 48, max: 48)
+            .width(min: 40, ideal: 48, max: 48)
             .customizationID("role")
             TableColumn("虚拟地址", value: \MacMeshMemberLine.addressKey) { line in
                 TableCellContent {
                     MacMeshValueCell(value: line.address, applies: !line.isGroup, monospaced: true, truncation: .middle)
                 }
             }
-            .width(min: 104, ideal: 104, max: 104)
+            .width(min: 100, ideal: 104, max: 104)
             .customizationID("address")
             TableColumn("连接", value: \MacMeshMemberLine.connection) { line in
                 TableCellContent {
                     connectionCell(line)
                 }
             }
-            .width(min: 72, ideal: 72, max: 72)
+            .width(min: 60, ideal: 72, max: 72)
             .customizationID("connection")
             TableColumn("延迟 (ms)", value: \MacMeshMemberLine.latencyKey) { line in
                 TableCellContent {
                     MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed, blank: line.isGroup && !line.failed)
                 }
             }
-            .width(min: 64, ideal: 64, max: 64)
+            .width(min: 60, ideal: 64, max: 64)
             .customizationID("latency")
         } rows: {
             ForEach(lines) { line in
@@ -555,6 +558,19 @@ struct MacMeshMembers: View {
     /// says 本机 in the 连接 column). A region's name is bold, a range is set in monospaced type. The name and what
     /// follows are one text, so the gap before and after the separator is the same.
     private func nameCell(_ line: MacMeshMemberLine) -> some View {
+        // The marks are shown whole or not at all: when the name and its marks do not fit, the name is shown alone
+        // (a mark cut to an ellipsis says nothing); the marks are in the row's inspector.
+        ViewThatFits(in: .horizontal) {
+            nameLine(line, showsMarks: true)
+            nameLine(line, showsMarks: false)
+        }
+        .accessibilityElement(children: .contain)
+        // A label on the container: a cell whose child has none is an unlabelled Group to the audit.
+        .accessibilityLabel(Text(verbatim: line.name))
+        .accessibilityIdentifier(line.isGroup ? "row-region-\(line.id)" : (line.isRange ? "row-range-\(line.name)" : "row-member-\(line.name)"))
+    }
+
+    private func nameLine(_ line: MacMeshMemberLine, showsMarks: Bool) -> some View {
         HStack(alignment: .center, spacing: BrandSpacing.xs) {
             if let state = dotState(line) {
                 MeshStateDot(state: state)
@@ -565,6 +581,7 @@ struct MacMeshMembers: View {
                     + Text("\(count) 台").foregroundStyle(brand.text2))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .layoutPriority(1)
                     .help(line.name)
             } else {
                 Text(verbatim: line.name)
@@ -572,21 +589,22 @@ struct MacMeshMembers: View {
                     .monospaced(line.isRange)
                     .lineLimit(1)
                     .truncationMode(line.isRange ? .middle : .tail)
+                    .layoutPriority(1)
                     .help(line.name)
             }
-            ForEach(line.marks, id: \.self) { mark in
-                if let text = MeshText.mark(mark) {
-                    Text(text)
-                        .foregroundStyle(mark == "external_bridge" ? brand.text2 : brand.amberText)
-                        .lineLimit(1)
-                        .fixedSize()
+            // The name wins the width: the marks go whole when they do not fit.
+            if showsMarks {
+                ForEach(line.marks, id: \.self) { mark in
+                    if let text = MeshText.mark(mark) {
+                        Text(text)
+                            .foregroundStyle(mark == "external_bridge" ? brand.text2 : brand.amberText)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .help(text)
+                    }
                 }
             }
         }
-        .accessibilityElement(children: .contain)
-        // A label on the container: a cell whose child has none is an unlabelled Group to the audit.
-        .accessibilityLabel(Text(verbatim: line.name))
-        .accessibilityIdentifier(line.isGroup ? "row-region-\(line.id)" : (line.isRange ? "row-range-\(line.name)" : "row-member-\(line.name)"))
     }
 }
 
@@ -914,8 +932,12 @@ struct MacMeshSubnetDetail: View {
         if !hops.isEmpty || advertisers.count > 1 {
             Section("当前路径") {
                 if !hops.isEmpty {
-                    Text(verbatim: hops.joined(separator: " → "))
-                        .listRowBackground(brand.surface)
+                    // A key like the members inspector's 经过.
+                    LabeledContent("经过") {
+                        Text(verbatim: hops.joined(separator: " → "))
+                            .foregroundStyle(brand.text2)
+                    }
+                    .listRowBackground(brand.surface)
                 }
                 if advertisers.count > 1 {
                     ForEach(Array(advertisers.enumerated()), id: \.offset) { _, advertiser in
@@ -1071,7 +1093,7 @@ struct MacMeshLinks: View {
                     MacMeshValueCell(value: line.pair)
                 }
             }
-            .width(min: 100, ideal: 160)
+            .width(min: 112, ideal: 176)
             .customizationID("pair")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("状态", value: \MacMeshLinkLine.state) { line in
@@ -1082,21 +1104,21 @@ struct MacMeshLinks: View {
                     }
                 }
             }
-            .width(min: 80, ideal: 140, max: 140)
+            .width(min: 64, ideal: 80, max: 100)
             .customizationID("state")
             TableColumn("边界成员", value: \MacMeshLinkLine.borders) { line in
                 TableCellContent {
                     MacMeshValueCell(value: line.borders)
                 }
             }
-            .width(min: 90, ideal: 120, max: 120)
+            .width(min: 84, ideal: 120, max: 160)
             .customizationID("borders")
             TableColumn("延迟 (ms)", value: \MacMeshLinkLine.latencyKey) { line in
                 TableCellContent {
                     MacMeshLatencyCell(milliseconds: line.latency, failed: false)
                 }
             }
-            .width(min: 64, ideal: 64, max: 64)
+            .width(min: 84, ideal: 84, max: 84)
             .customizationID("latency")
             TableColumn("丢包", value: \MacMeshLinkLine.lossKey) { line in
                 TableCellContent {
@@ -1186,7 +1208,7 @@ struct MacMeshCustomPaths: View {
                     .accessibilityLabel(Text(verbatim: line.target))
                 }
             }
-            .width(min: 140, ideal: 160)
+            .width(min: 144, ideal: 144, max: 176)
             .customizationID("target")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("路径", value: \MacMeshPathLine.route) { line in
@@ -1194,14 +1216,14 @@ struct MacMeshCustomPaths: View {
                     MacMeshValueCell(value: line.route, truncation: .middle)
                 }
             }
-            .width(min: 160, ideal: 240, max: 240)
+            .width(min: 80, ideal: 320)
             .customizationID("route")
             TableColumn("状态", value: \MacMeshPathLine.status) { line in
                 TableCellContent {
                     MacMeshValueCell(value: line.status)
                 }
             }
-            .width(min: 96, ideal: 200, max: 200)
+            .width(min: 80, ideal: 120, max: 200)
             .customizationID("state")
         } rows: {
             ForEach(lines) { line in

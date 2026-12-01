@@ -69,6 +69,10 @@ final class MacAccessibilityAuditTests: XCTestCase {
         var failures: [String] = []
         for (name, page, extra) in Self.meshPages {
             let app = try launch(mode: "proxy", page: "mesh", extra: ["-AnixOpsMesh", page, "-AnixOpsSubpage", page] + extra)
+            // The search field is in the window toolbar on both lists (docs/mesh-ui.md).
+            if page == "members" || page == "subnets" {
+                XCTAssertTrue(app.toolbars.searchFields.firstMatch.waitForExistence(timeout: 5), "mesh \(name): no search field in the window toolbar")
+            }
             audit(app, state: "mesh \(name)", failures: &failures)
             app.terminate()
         }
