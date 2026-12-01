@@ -12,14 +12,15 @@ final class AuditReproTests: XCTestCase {
         // The switches that decided the question are the status row's forms; the others were audited before and are
         // not run again (they are all still in `Repro.flags`).
         // Controls first (a known positive and a known negative), then each way of writing a field or picker.
-        // Toggle layouts, each in the sidebar inset and in a row (frames are logged), then which focused control matters.
+        // Toggle layouts (with the accessibility representation), each in the sidebar inset and in a row, then the
+        // suspects of the proxy home page, each alone on the form page.
         let layouts = [
-            "toggleLabelsHiddenRef", "toggleEmptyTitle", "toggleZeroWidthText", "toggleClearZero", "toggleEmptyTitleFixed",
-            "toggleHiddenTextZero",
+            "toggleLabelsHiddenRef", "toggleEmptyTitle", "toggleLabelsHiddenRepresentation",
+            "toggleLabelsHiddenRepresentationEmpty",
         ]
         let flags = layouts + layouts.map { $0 + "InRow" } + [
-            "textFieldPlainStyleFocused", "buttonFocused", "listFocused", "secureFieldFocused",
-            "textFieldRoundedFocusedInSheet",
+            "progressLinearSmall", "progressLinearNoLabel", "menuPickerFixedSize", "segmentedFixedSize", "toolbarMenuLabel",
+            "safeAreaStatusBarText",
         ]
         var variants: [(String, String, String)] = [("baseline", "form", ""), ("baseline", "table", "")]
         for flag in flags {

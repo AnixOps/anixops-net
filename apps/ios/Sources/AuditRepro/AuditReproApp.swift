@@ -512,7 +512,7 @@ private struct SidebarToolbarModifier: ViewModifier {
 private struct LayoutToggle: View {
     static let variants = [
         "toggleLabelsHiddenRef", "toggleEmptyTitle", "toggleZeroWidthText", "toggleClearZero", "toggleEmptyTitleFixed",
-        "toggleHiddenTextZero",
+        "toggleHiddenTextZero", "toggleLabelsHiddenRepresentation", "toggleLabelsHiddenRepresentationEmpty",
     ]
 
     /// The variant named by the switches, in the sidebar (`<name>`) or in a row of the detail (`<name>InRow`).
@@ -557,6 +557,24 @@ private struct LayoutToggle: View {
                 .fixedSize()
                 .accessibilityLabel("Connection")
                 .toggleStyle(.switch)
+        case "toggleLabelsHiddenRepresentation":
+            // The reference picture; the accessibility tree is the clean form's.
+            Toggle("Connection", isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .accessibilityRepresentation {
+                    Toggle("Connection", isOn: $isOn)
+                        .toggleStyle(.switch)
+                }
+        case "toggleLabelsHiddenRepresentationEmpty":
+            Toggle("Connection", isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .accessibilityRepresentation {
+                    Toggle("", isOn: $isOn)
+                        .accessibilityLabel("Connection")
+                        .toggleStyle(.switch)
+                }
         default:
             Toggle(isOn: $isOn) {
                 Text("Connection").hidden().frame(width: 0)
@@ -576,6 +594,8 @@ private struct ControlVariantPage: View {
         "textFieldVerticalAxisLabelsHidden", "textFieldVerticalAxisInForm", "textFieldSingleLineInForm",
         "textFieldPlainStyle", "textFieldPlainStyleFocused", "secureFieldInForm", "pickerInForm",
         "buttonFocused", "listFocused", "secureFieldFocused", "textFieldRoundedFocusedInSheet",
+        "progressLinearSmall", "progressLinearNoLabel", "menuPickerFixedSize", "segmentedFixedSize", "toolbarMenuLabel",
+        "safeAreaStatusBarText",
     ] + LayoutToggle.variants.map { $0 + "InRow" }
 
     static var active: String? {
@@ -617,6 +637,57 @@ private struct ControlVariantPage: View {
     @ViewBuilder
     private var variantBody: some View {
         switch flag {
+        case "progressLinearSmall":
+            VStack {
+                ProgressView(value: 0.4)
+                    .progressViewStyle(.linear)
+                    .controlSize(.small)
+                    .frame(width: 120)
+                    .accessibilityLabel("Used")
+            }
+        case "progressLinearNoLabel":
+            VStack {
+                ProgressView(value: 0.4)
+                    .progressViewStyle(.linear)
+                    .controlSize(.small)
+                    .frame(width: 120)
+            }
+        case "menuPickerFixedSize":
+            VStack {
+                Picker("Node", selection: $choice) { options }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+            }
+        case "segmentedFixedSize":
+            VStack {
+                Picker("Mode", selection: $choice) { options }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+            }
+        case "toolbarMenuLabel":
+            VStack {
+                Text("Page")
+            }
+            .toolbar {
+                ToolbarItem {
+                    Menu {
+                        Button("Reset") {}
+                    } label: {
+                        Label("More", systemImage: "ellipsis.circle")
+                    }
+                }
+            }
+        case "safeAreaStatusBarText":
+            VStack {
+                Text("Page")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Text("3 items")
+                    .padding(8)
+            }
         case "buttonFocused":
             VStack {
                 Button("Go") {}

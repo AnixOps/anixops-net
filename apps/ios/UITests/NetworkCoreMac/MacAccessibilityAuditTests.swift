@@ -130,11 +130,6 @@ final class MacAccessibilityAuditTests: XCTestCase {
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 4)).hover()
         Thread.sleep(forTimeInterval: 1.5)
         print("AUDIT-WINDOW page=\(state) frame=\(window.frame)")
-        // What holds the keyboard focus on this page: the elements whose `hasKeyboardFocus` is true. Log only.
-        let holders = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true"))
-        for element in holders.allElementsBoundByIndex {
-            print("AUDIT-FOCUS page=\(state) type=\(element.elementType.rawValue) id='\(element.identifier)' label='\(element.label)'")
-        }
         // What the Touch Bar holds on this page, to attribute the issues that name no element.
         print("AUDIT-TOUCHBAR page=\(state) count=\(app.touchBars.count)\n\(String(app.touchBars.firstMatch.debugDescription.prefix(3000)))")
         var found = 0
