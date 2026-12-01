@@ -75,7 +75,7 @@ impl KeyValue {
         detail.set_xalign(0.0);
         detail.set_wrap(true);
         detail.add_css_class("caption");
-        detail.add_css_class("dim-label");
+        detail.add_css_class("mesh-quiet");
         detail.set_visible(false);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
         content.set_valign(gtk::Align::Fill);
@@ -135,7 +135,7 @@ impl OverviewPage {
         let text = |id: &str| client_strings::text(language, id);
 
         let headline = centred(&["title-1"]);
-        let detail = centred(&["dim-label"]);
+        let detail = centred(&["mesh-quiet"]);
         let error = centred(&["error"]);
         // So that the reason can be copied into a message asking for help.
         error.set_selectable(true);

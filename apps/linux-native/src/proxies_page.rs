@@ -97,7 +97,7 @@ fn build_row(item: &gtk::ListItem, language: Language, details: impl Fn(String) 
     protocol.set_xalign(0.0);
     protocol.set_ellipsize(gtk::pango::EllipsizeMode::End);
     protocol.add_css_class("caption");
-    protocol.add_css_class("dim-label");
+    protocol.add_css_class("mesh-quiet");
     let texts = gtk::Box::new(gtk::Orientation::Vertical, 2);
     texts.set_hexpand(true);
     texts.set_valign(gtk::Align::Center);
@@ -229,7 +229,7 @@ impl ProxiesPage {
         count.set_xalign(0.0);
         count.set_hexpand(true);
         count.add_css_class("caption");
-        count.add_css_class("dim-label");
+        count.add_css_class("mesh-quiet");
         // The subscriptions the nodes come from, in a dialog over the page.
         let manage = gtk::Button::with_label(text("proxies.subscriptions"));
         manage.set_widget_name("subscriptions");

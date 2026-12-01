@@ -106,7 +106,7 @@ impl ConnectionList {
         let count = gtk::Label::new(None);
         count.set_widget_name("count");
         count.set_xalign(0.0);
-        count.add_css_class("dim-label");
+        count.add_css_class("mesh-quiet");
         count.add_css_class("caption");
 
         let list = gtk::ListBox::new();

@@ -39,7 +39,7 @@ private fun colorScheme(palette: BrandPalette, dark: Boolean): ColorScheme {
         onPrimary = palette.onPrimary,
         primaryContainer = palette.soft,
         onPrimaryContainer = palette.primary,
-        secondary = palette.primary,
+        secondary = palette.primaryFill,
         onSecondary = palette.onPrimary,
         secondaryContainer = palette.soft,
         onSecondaryContainer = palette.primary,

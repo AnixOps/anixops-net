@@ -49,7 +49,7 @@ struct StatusWidgetView: View {
                 if let name = snapshot.nodeName {
                     Text(name)
                         .font(.caption)
-                        .foregroundStyle(Brand.lineMuted)
+                        .foregroundStyle(Brand.line)
                         .lineLimit(1)
                 }
             }
@@ -62,7 +62,7 @@ struct StatusWidgetView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("AnixOps Net")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Brand.lineMuted)
+                .foregroundStyle(Brand.line)
             Text(phase.title)
                 .font(.title3.weight(.semibold))
             if let name = snapshot.nodeName {
@@ -76,11 +76,11 @@ struct StatusWidgetView: View {
                         .font(.subheadline)
                         .lineLimit(1)
                 }
-                .foregroundStyle(Brand.lineMuted)
+                .foregroundStyle(Brand.line)
             } else {
                 Text("先在 App 里导入节点")
                     .font(.subheadline)
-                    .foregroundStyle(Brand.lineMuted)
+                    .foregroundStyle(Brand.line)
             }
         }
     }
@@ -144,11 +144,13 @@ struct StaticRouteLine: View {
 }
 
 private extension View {
-    /// The brand hero gradient as the widget background, with light text on top.
+    /// The brand hero gradient as the widget background, with light text on top. It ends at 1.25 of the widget, so the
+    /// corner is 80% of the way to indigo: `Brand.line` reaches 4.5:1 up to there and no text colour does on pure indigo
+    /// (ui_contrast.py, GRADIENTS).
     func heroBackground() -> some View {
         foregroundStyle(Brand.line)
             .containerBackground(for: .widget) {
-                LinearGradient(colors: [Brand.slate, Brand.indigo], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [Brand.slate, Brand.indigo], startPoint: .topLeading, endPoint: UnitPoint(x: 1.25, y: 1.25))
             }
     }
 }
