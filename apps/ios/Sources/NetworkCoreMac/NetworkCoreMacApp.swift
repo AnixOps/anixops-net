@@ -55,7 +55,7 @@ struct NetworkCoreMacApp: App {
         // The window takes the size of the selected tab: fixed width, the height of its content.
         .windowResizability(.contentSize)
 
-        MenuBarExtra {
+        MenuBarExtra(isInserted: .constant(!MacBisect.on("noMenuExtra"))) {
             MenuBarContent(tunnel: tunnel, state: state)
         } label: {
             MenuBarLabel(tunnel: tunnel, state: state, updater: updater)

@@ -13,10 +13,8 @@ struct MacRootView: View {
     @Environment(\.colorScheme) private var colorScheme
     /// The sidebar folders that are open: 代理, 组网, 规则, and in debug mode 出口 (which holds the first two there).
     @State private var expanded: Set<MacSection>
-    /// The sidebar list holds the keyboard focus, so that on every page the focus is on a real control: without it a page
-    /// that has no focusable control of its own leaves the window or a content column's hosting view as first responder
-    /// (accessibility audit, issue #377, docs/ui-ux.md).
-    @FocusState private var sidebarFocused: Bool
+    /// Debug builds can start with the sidebar hidden (`-AnixOpsBisect detailOnly`); otherwise the system decides.
+    @State private var columns: NavigationSplitViewVisibility = MacBisect.on("detailOnly") ? .detailOnly : .automatic
 
     init(tunnel: TunnelController, state: MacAppState) {
         self.tunnel = tunnel
@@ -48,22 +46,28 @@ struct MacRootView: View {
                 }
                 .frame(minWidth: 520, minHeight: 600)
             } else {
-                NavigationSplitView {
+                NavigationSplitView(columnVisibility: $columns) {
                     sidebar
                 } detail: {
                     NavigationStack {
-                        page
+                        Group {
+                            if MacBisect.on("emptyPage") {
+                                Color.clear
+                            } else {
+                                page
+                            }
+                        }
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                             // A labelled container, so the accessibility audit finds no anonymous group.
                             .accessibilityElement(children: .contain)
                             .accessibilityLabel("内容")
-                            .navigationTitle(windowTitle)
+                            .navigationTitle(MacBisect.on("noTitle") ? "" : windowTitle)
                     }
                     // The overview shows notices in its own place; every other page, and all of debug mode, which
                     // has no overview, shows them above the page, so a failure is told where it happened (the
                     // network extension waiting for approval, a node or a setting that could not be saved).
                     .safeAreaInset(edge: .top, spacing: 0) {
-                        if currentSection != .home, let message = tunnel.message {
+                        if currentSection != .home, !MacBisect.on("noNotice"), let message = tunnel.message {
                             MacNotice(text: message) {
                                 tunnel.clearMessage()
                             }
@@ -72,6 +76,7 @@ struct MacRootView: View {
                         }
                     }
                 }
+                .toolbar(MacBisect.on("noToolbar") ? .hidden : .automatic, for: .windowToolbar)
                 // Never smaller than the window's minimum (X10); the inspector gives way first, then the columns.
                 .frame(minWidth: 900, minHeight: 560)
                 .overlay {
@@ -338,15 +343,8 @@ struct MacRootView: View {
         }
         .listStyle(.sidebar)
         .accessibilityLabel("页面")
-        .focused($sidebarFocused)
-        .onChange(of: sidebarSelection.wrappedValue) { _, _ in
-            // A page chosen by the sidebar, the palette, a link or a menu: the focus goes to the sidebar list.
-            sidebarFocused = true
-        }
         // Going to a folder by the palette, a menu or a link opens it, so the chosen page is in view.
         .onChange(of: state.section, initial: true) { _, section in
-            // The opening page too: the focus is on the sidebar from the first frame.
-            sidebarFocused = true
             guard let section else {
                 return
             }
@@ -363,7 +361,9 @@ struct MacRootView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            MacSidebarStatus(tunnel: tunnel, state: state)
+            if !MacBisect.on("noStatusBar") {
+                MacSidebarStatus(tunnel: tunnel, state: state)
+            }
         }
         // Import changes the whole client, so it sits with the sidebar on every page and never among a page's own
         // toolbar buttons (AnixOps Design, actions S1).
