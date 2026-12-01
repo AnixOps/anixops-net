@@ -43,7 +43,7 @@ shot_start="${SECONDS}"
 where="startup"
 scratch="$(mktemp -d)"
 
-log() { echo "[$(date -u +%H:%M:%S)Z +$((SECONDS - run_start))s] $*"; }
+log() { echo "[$(date -u +%H:%M:%S)Z +$((SECONDS - run_start))s load $(sysctl -n vm.loadavg 2> /dev/null | tr -d '{}' | awk '{print $1}')] $*"; }
 
 # bounded <seconds> <command...>: the command's status, or 142 when the limit stopped it. Never exits.
 bounded() {
@@ -61,9 +61,21 @@ diagnostics() {
     bounded 20 xcrun simctl spawn "${device:-booted}" launchctl list 2>&1 | grep -i "UIKitApplication\|anixops" || echo "(none)"
     echo "--- last 80 lines of the simulator log (2 minutes)"
     bounded 60 xcrun simctl spawn "${device:-booted}" log show --last 2m --style compact 2>&1 | tail -80 || true
-    echo "--- load and processes"
+    echo "--- load: uptime, the 15 busiest processes, memory, disk"
     uptime || true
-    ps -axo pid,etime,pcpu,command 2>/dev/null | grep -i "simctl\|xctest\|Simulator\|NetworkCore" | grep -v grep | head -20 || true
+    bounded 30 top -l 1 -o cpu -n 15 -stats pid,command,cpu,state,th,mem 2>&1 | sed -n 1,30p || true
+    vm_stat 2>&1 | head -12 || true
+    bounded 15 iostat -d -c 2 2>&1 | tail -4 || true
+    echo "--- simulator-side processes"
+    ps -axo pid,etime,pcpu,state,command 2>/dev/null | grep -i "simctl\|xctest\|NetworkCore\|CoreSimulator" | grep -v grep | cut -c1-200 | head -20 || true
+    # A probe, not a retry of the shot: is the screenshot service stuck for good, or only slow? Its answer is only
+    # logged; the run still fails.
+    if [ -n "${device:-}" ]; then
+        echo "--- probe: one more screenshot, 45s limit"
+        local began="${SECONDS}"
+        bounded 45 xcrun simctl io "${device}" screenshot --type=png "${scratch}/probe.png" 2>&1 || echo "(probe: status $?)"
+        echo "probe took $((SECONDS - began))s"
+    fi
     echo "::endgroup::"
 }
 
@@ -78,7 +90,9 @@ die() {
 # tmo <seconds> <what is waited for> <command...>: runs the command with a limit. The limit, the picture's budget
 # and the run's budget end the run with `die`. The command's stdout is left in TMO_OUT (not printed); its exit
 # status is returned (so `|| true` still works). Call it from the main shell, never inside $(...): `die` must be
-# able to end the script.
+# able to end the script. A command that was run with stdout (and stderr) thrown away before the limits existed
+# keeps that: TMO_STDOUT=/dev/null and TMO_STDERR=/dev/null in front of the call, so its file descriptors are the
+# same as in the unbounded call. A command slower than 10 s says how long it took, to tell slow from stuck.
 TMO_OUT=""
 tmo() {
     local secs="$1" what="$2" rc=0
@@ -89,8 +103,21 @@ tmo() {
     if [ $((SECONDS - shot_start)) -gt "${shot_budget}" ]; then
         die "this picture used its whole budget of ${shot_budget}s before: ${what}"
     fi
-    bounded "${secs}" "$@" > "${scratch}/out" || rc=$?
-    TMO_OUT="$(cat "${scratch}/out")"
+    local began="${SECONDS}"
+    case "${TMO_STDOUT:-capture}:${TMO_STDERR:-keep}" in
+        capture:keep) bounded "${secs}" "$@" > "${scratch}/out" || rc=$? ;;
+        /dev/null:keep) bounded "${secs}" "$@" > /dev/null || rc=$? ;;
+        /dev/null:/dev/null) bounded "${secs}" "$@" > /dev/null 2>&1 || rc=$? ;;
+        /dev/stdout:keep) bounded "${secs}" "$@" || rc=$? ;;
+        *) die "tmo: unsupported TMO_STDOUT/TMO_STDERR (${TMO_STDOUT:-}/${TMO_STDERR:-}) for ${what}" ;;
+    esac
+    TMO_OUT=""
+    if [ "${TMO_STDOUT:-capture}" = capture ]; then
+        TMO_OUT="$(cat "${scratch}/out")"
+    fi
+    if [ $((SECONDS - began)) -ge 10 ]; then
+        log "slow: ${what} took $((SECONDS - began))s of ${secs}s (status ${rc})"
+    fi
     if [ "${rc}" -eq 142 ]; then
         die "waited ${secs}s for: ${what} ($*) and it did not finish"
     fi
@@ -126,7 +153,7 @@ trap cleanup EXIT
 trap 'touch "${out}/.incomplete"' ERR
 
 log "setup: booting ${device} (${type})"
-tmo 300 "simctl bootstatus -b (boot of the simulator)" xcrun simctl bootstatus "${device}" -b
+TMO_STDOUT=/dev/stdout tmo 300 "simctl bootstatus -b (boot of the simulator)" xcrun simctl bootstatus "${device}" -b
 log "setup: booted; status bar and install"
 tmo 60 "simctl status_bar override" xcrun simctl status_bar "${device}" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --operatorName "" --batteryState charged --batteryLevel 100
@@ -155,7 +182,7 @@ read_appearance() {
 warm_up_after_change() {
     local wanted="$1" started="${SECONDS}"
     log "appearance changed to ${wanted}: warm-up launch before the first picture"
-    tmo 90 "warm-up launch (simctl launch)" xcrun simctl launch "${device}" "${bundle}" -AnixOpsDemo YES -AppleLanguages "(${language})" -terms-accepted-version "${terms}"
+    TMO_STDOUT=/dev/null tmo 90 "warm-up launch (simctl launch)" xcrun simctl launch "${device}" "${bundle}" -AnixOpsDemo YES -AppleLanguages "(${language})" -terms-accepted-version "${terms}"
     until app_running; do
         if [ $((SECONDS - started)) -gt 60 ]; then
             die "waited 60s for the warm-up launch after the change to ${wanted}: the app never came up"
@@ -171,7 +198,7 @@ warm_up_after_change() {
     if [ "${TMO_OUT}" != "${wanted}" ]; then
         die "the simulator left the ${wanted} appearance during the warm-up launch (reads '${TMO_OUT}')"
     fi
-    tmo 60 "warm-up terminate" xcrun simctl terminate "${device}" "${bundle}" || true
+    TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 60 "warm-up terminate" xcrun simctl terminate "${device}" "${bundle}" || true
     sleep 1
 }
 
@@ -234,7 +261,7 @@ shoot() {
         form=YES
     fi
     rm -f "${data:-/nonexistent}/Documents/${name}.layout.json"
-    tmo 90 "simctl launch of the app" xcrun simctl launch "${device}" "${bundle}" -AnixOpsGeometry "${name}" -AnixOpsGeometryForm "${form}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
+    TMO_STDOUT=/dev/null tmo 90 "simctl launch of the app" xcrun simctl launch "${device}" "${bundle}" -AnixOpsGeometry "${name}" -AnixOpsGeometryForm "${form}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
         -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}"
     # The app is up; give the page time to lay out, load its demo data and finish its first transitions. A fixed
     # wait alone sometimes caught the white launch screen or a passing system banner, so the picture is taken again
@@ -245,7 +272,7 @@ shoot() {
     sleep 6
     local previous="" current="" size=0 tries=0 same=0
     while :; do
-        tmo 60 "simctl io screenshot (picture ${tries})" xcrun simctl io "${device}" screenshot --type=png "${file}"
+        TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 60 "simctl io screenshot (picture ${tries})" xcrun simctl io "${device}" screenshot --type=png "${file}"
         current="$(shasum "${file}" | cut -d' ' -f1)"
         size="$(stat -f%z "${file}")"
         if [ "${current}" = "${previous}" ] && [ "${size}" -gt 120000 ]; then
@@ -273,7 +300,7 @@ shoot() {
     else
         echo "::warning::${name}: the app wrote no layout"
     fi
-    tmo 60 "simctl terminate of the app" xcrun simctl terminate "${device}" "${bundle}" || true
+    TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 60 "simctl terminate of the app" xcrun simctl terminate "${device}" "${bundle}" || true
     log "shot ${where}: done in $((SECONDS - shot_start))s"
     sleep 1
 }
