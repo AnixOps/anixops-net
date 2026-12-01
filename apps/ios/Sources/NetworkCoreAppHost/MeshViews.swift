@@ -89,6 +89,7 @@ struct MeshJoinToggle: View {
     var body: some View {
         let state = model.network?.string("state")
         let joined = state == "joined" || state == "joining" || state == "partial"
+        #if os(macOS)
         // An empty title and an accessibility label, not `.labelsHidden()`: that gives the accessibility audit a
         // "Parent/Child mismatch" with no element (docs/ui-ux.md, U18).
         Toggle(
@@ -113,6 +114,24 @@ struct MeshJoinToggle: View {
                 await model.setJoined(!joined, tunnel: tunnel)
             }
         }
+        #else
+        Toggle(
+            "加入",
+            isOn: Binding(
+                get: { joined },
+                set: { value in
+                    Task {
+                        await model.setJoined(value, tunnel: tunnel)
+                    }
+                }
+            )
+        )
+        .labelsHidden()
+        .toggleStyle(.switch)
+        .disabled(model.busy)
+        .accessibilityLabel("加入")
+        .accessibilityIdentifier("mesh-join")
+        #endif
     }
 }
 

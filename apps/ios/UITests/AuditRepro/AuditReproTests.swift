@@ -12,12 +12,14 @@ final class AuditReproTests: XCTestCase {
         // The switches that decided the question are the status row's forms; the others were audited before and are
         // not run again (they are all still in `Repro.flags`).
         // Controls first (a known positive and a known negative), then each way of writing a field or picker.
-        let flags = [
-            "toggleHiddenA11y", "toggleVisibleLabel", "toggleEmptyViewLabelA11y",
-            "menuPickerLabelsHidden", "menuPickerVisibleLabel", "segmentedPickerLabelsHidden",
-            "textFieldVerticalAxis", "textFieldVerticalAxisLabelsHidden", "textFieldVerticalAxisInForm",
-            "textFieldSingleLineInForm", "textFieldPlainStyle", "textFieldPlainStyleFocused", "secureFieldInForm",
-            "pickerInForm",
+        // Toggle layouts, each in the sidebar inset and in a row (frames are logged), then which focused control matters.
+        let layouts = [
+            "toggleLabelsHiddenRef", "toggleEmptyTitle", "toggleZeroWidthText", "toggleClearZero", "toggleEmptyTitleFixed",
+            "toggleHiddenTextZero",
+        ]
+        let flags = layouts + layouts.map { $0 + "InRow" } + [
+            "textFieldPlainStyleFocused", "buttonFocused", "listFocused", "secureFieldFocused",
+            "textFieldRoundedFocusedInSheet",
         ]
         var variants: [(String, String, String)] = [("baseline", "form", ""), ("baseline", "table", "")]
         for flag in flags {
@@ -34,6 +36,15 @@ final class AuditReproTests: XCTestCase {
                 continue
             }
             Thread.sleep(forTimeInterval: 2)
+            // The switch's and the whole control's frames, for the layout variants.
+            if name.hasPrefix("toggle") {
+                for element in app.descendants(matching: .any).matching(identifier: "repro-toggle").allElementsBoundByIndex {
+                    print("AUDIT-REPRO-FRAME variant=\(variant) control type=\(element.elementType.rawValue) frame=\(element.frame)")
+                }
+                for element in app.switches.allElementsBoundByIndex {
+                    print("AUDIT-REPRO-FRAME variant=\(variant) switch id='\(element.identifier)' frame=\(element.frame)")
+                }
+            }
             var total = 0
             var mismatch = 0
             var noElement = 0

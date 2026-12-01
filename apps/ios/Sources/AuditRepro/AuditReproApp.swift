@@ -409,7 +409,12 @@ private struct ToggleVariantModifier: ViewModifier {
     @Binding var connected: Bool
 
     func body(content: Content) -> some View {
-        if Repro.on("toggleVisibleLabel") {
+        if let variant = LayoutToggle.active(row: false) {
+            content.safeAreaInset(edge: .bottom) {
+                LayoutToggle(variant: variant, isOn: $connected)
+                    .padding(10)
+            }
+        } else if Repro.on("toggleVisibleLabel") {
             content.safeAreaInset(edge: .bottom) {
                 Toggle("Connection", isOn: $connected)
                     .toggleStyle(.switch)
@@ -500,6 +505,68 @@ private struct SidebarToolbarModifier: ViewModifier {
     }
 }
 
+// MARK: - Toggle layout variants
+
+/// The switch written six ways, to find a form the accessibility audit passes whose layout equals the hidden-label form's.
+/// Each keeps `.toggleStyle(.switch)` and the accessibility label; the control is findable by `repro-toggle`.
+private struct LayoutToggle: View {
+    static let variants = [
+        "toggleLabelsHiddenRef", "toggleEmptyTitle", "toggleZeroWidthText", "toggleClearZero", "toggleEmptyTitleFixed",
+        "toggleHiddenTextZero",
+    ]
+
+    /// The variant named by the switches, in the sidebar (`<name>`) or in a row of the detail (`<name>InRow`).
+    static func active(row: Bool) -> String? {
+        variants.first { Repro.on($0 + (row ? "InRow" : "")) }
+    }
+
+    let variant: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        control
+            .accessibilityIdentifier("repro-toggle")
+    }
+
+    @ViewBuilder
+    private var control: some View {
+        switch variant {
+        case "toggleLabelsHiddenRef":
+            Toggle("Connection", isOn: $isOn)
+                .labelsHidden()
+                .accessibilityLabel("Connection")
+                .toggleStyle(.switch)
+        case "toggleEmptyTitle":
+            Toggle("", isOn: $isOn)
+                .accessibilityLabel("Connection")
+                .toggleStyle(.switch)
+        case "toggleZeroWidthText":
+            Toggle(isOn: $isOn) {
+                Text("").frame(width: 0)
+            }
+            .accessibilityLabel("Connection")
+            .toggleStyle(.switch)
+        case "toggleClearZero":
+            Toggle(isOn: $isOn) {
+                Color.clear.frame(width: 0, height: 0)
+            }
+            .accessibilityLabel("Connection")
+            .toggleStyle(.switch)
+        case "toggleEmptyTitleFixed":
+            Toggle("", isOn: $isOn)
+                .fixedSize()
+                .accessibilityLabel("Connection")
+                .toggleStyle(.switch)
+        default:
+            Toggle(isOn: $isOn) {
+                Text("Connection").hidden().frame(width: 0)
+            }
+            .accessibilityLabel("Connection")
+            .toggleStyle(.switch)
+        }
+    }
+}
+
 // MARK: - Control variants
 
 /// The detail page replaced by one control written one way (the switches below, each alone). Not used when none is on.
@@ -508,7 +575,8 @@ private struct ControlVariantPage: View {
         "menuPickerLabelsHidden", "menuPickerVisibleLabel", "segmentedPickerLabelsHidden", "textFieldVerticalAxis",
         "textFieldVerticalAxisLabelsHidden", "textFieldVerticalAxisInForm", "textFieldSingleLineInForm",
         "textFieldPlainStyle", "textFieldPlainStyleFocused", "secureFieldInForm", "pickerInForm",
-    ]
+        "buttonFocused", "listFocused", "secureFieldFocused", "textFieldRoundedFocusedInSheet",
+    ] + LayoutToggle.variants.map { $0 + "InRow" }
 
     static var active: String? {
         flags.first { Repro.on($0) }
@@ -518,6 +586,8 @@ private struct ControlVariantPage: View {
     @State private var choice = 0
     @State private var text = ""
     @State private var secret = ""
+    @State private var sheet = false
+    @State private var on = true
     @FocusState private var focused: Bool
 
     private var options: some View {
@@ -528,8 +598,67 @@ private struct ControlVariantPage: View {
         }
     }
 
+    @ViewBuilder
     var body: some View {
+        if flag.hasSuffix("InRow") {
+            // A table-like row: a name and the switch at the trailing edge.
+            HStack {
+                Text("Name")
+                Spacer()
+                LayoutToggle(variant: String(flag.dropLast("InRow".count)), isOn: $on)
+            }
+            .padding()
+            .frame(width: 360)
+        } else {
+            variantBody
+        }
+    }
+
+    @ViewBuilder
+    private var variantBody: some View {
         switch flag {
+        case "buttonFocused":
+            VStack {
+                Button("Go") {}
+                    .focused($focused)
+            }
+            .onAppear {
+                focused = true
+            }
+        case "listFocused":
+            List {
+                Text("One")
+                Text("Two")
+            }
+            .focused($focused)
+            .onAppear {
+                focused = true
+            }
+        case "secureFieldFocused":
+            VStack {
+                SecureField("Password", text: $secret)
+                    .focused($focused)
+            }
+            .onAppear {
+                focused = true
+            }
+        case "textFieldRoundedFocusedInSheet":
+            Text("Page")
+                .onAppear {
+                    sheet = true
+                }
+                .sheet(isPresented: $sheet) {
+                    Form {
+                        TextField("Reason", text: $text)
+                            .textFieldStyle(.roundedBorder)
+                            .focused($focused)
+                    }
+                    .padding()
+                    .frame(width: 360, height: 200)
+                    .onAppear {
+                        focused = true
+                    }
+                }
         case "menuPickerLabelsHidden":
             VStack {
                 Picker("Node", selection: $choice) { options }
