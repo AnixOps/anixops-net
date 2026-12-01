@@ -145,6 +145,7 @@ struct InspectorIdentity: View {
             .lineLimit(1)
             .help(connection.processPath ?? "")
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isStaticText)
             .accessibilityIdentifier("inspector.identity")
         } else if let device = connection.lanDevice {
             HStack(spacing: 6) {
@@ -158,6 +159,7 @@ struct InspectorIdentity: View {
             .font(.subheadline)
             .lineLimit(1)
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isStaticText)
             .accessibilityIdentifier("inspector.identity")
         }
     }

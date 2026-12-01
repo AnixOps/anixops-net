@@ -908,6 +908,9 @@ private struct JsonTree: View {
                     }
                 }
                 .padding(.vertical, 6)
+                // The tree's rows in one labelled container, not an anonymous one.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("JSON 树")
             }
             .focusable()
             .focused($focused)

@@ -7,6 +7,8 @@ import SwiftUI
 // shared host files (TunnelController, ImportView, brand views) directly, so it uses them without imports.
 @main
 struct NetworkCoreMacApp: App {
+    // The app has no Touch Bar content of its own; the delegate keeps the system from adding one (`MacAppDelegate`).
+    @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
     @State private var tunnel = TunnelController()
     // Held, not observed: an `@StateObject` would re-evaluate the scene body on every change of the state (its
     // `metrics` is set while the first windows are shown). Views that show the state observe it themselves.
@@ -782,5 +784,14 @@ private struct MenuBarContent: View {
     private func showWindow() {
         openWindow(id: MacAppState.mainWindowID)
         NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+
+/// The app provides no Touch Bar: no item of its own, and no automatic "Customize Touch Bar…" menu item that would
+/// make the system build one for the window (the accessibility audit found an empty Touch Bar on every page).
+final class MacAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApplication.shared.isAutomaticCustomizeTouchBarMenuItemEnabled = false
     }
 }

@@ -213,6 +213,11 @@ final class MacAccessibilityAuditTests: XCTestCase {
             for finding in findings {
                 counts["\(finding.description) | \(finding.path)", default: 0] += 1
             }
+            // Every failing issue, one line each: the issue, the path and the element's own attributes.
+            for finding in findings {
+                let attributes = finding.snippet.split(separator: "\n").first.map(String.init) ?? ""
+                print("AUDIT-FAIL page=\(state) \(finding.description) | \(finding.path) | \(attributes)")
+            }
             var shown = Set<String>()
             for finding in findings where !finding.snippet.isEmpty && shown.insert("\(finding.description) | \(finding.path)").inserted {
                 print("AUDIT-DETAIL page=\(state) \(finding.description) | \(finding.path)\n\(finding.snippet)")

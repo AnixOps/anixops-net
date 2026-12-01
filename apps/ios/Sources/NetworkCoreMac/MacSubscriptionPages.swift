@@ -1214,6 +1214,8 @@ private struct MacMyRulesPage: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .textSelection(.enabled)
+                        // A rule without a value (FINAL) draws no text; the cell still says so.
+                        .accessibilityLabel(row.value.isEmpty ? Text("无") : Text(verbatim: row.value))
                 }
             }
             .width(min: 140, ideal: 200)
