@@ -451,6 +451,7 @@ struct MeshPage: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .meshPageMargins()
     }
 
     @ViewBuilder
@@ -818,7 +819,7 @@ struct MeshPage: View {
     private var pathSections: some View {
         let answer = MeshObject(MeshView.paths(status: model.status))
         Section("默认选路") {
-            Picker("路径策略", selection: Binding(
+            Picker("选路策略", selection: Binding(
                 get: { answer.string("policy") == "hops" ? "hops" : "latency" },
                 set: { policy in
                     guard policy != answer.string("policy") else {
@@ -925,6 +926,19 @@ private struct MeshSubtitle: ViewModifier {
     }
 }
 
+extension View {
+    /// The Mac's mesh pages that are grouped forms (概览, 路径, 本机) take the same content margin as the tables of 成员 and
+    /// 子网 (the system's 20 pt), so every page of the sidebar group has one left content edge. iOS: no change.
+    @ViewBuilder
+    func meshPageMargins() -> some View {
+        #if os(macOS)
+        contentMargins(.horizontal, 20, for: .scrollContent)
+        #else
+        self
+        #endif
+    }
+}
+
 /// The search field, only where the page is a list.
 private struct MeshSearch: ViewModifier {
     let enabled: Bool
@@ -932,7 +946,13 @@ private struct MeshSearch: ViewModifier {
 
     func body(content: Content) -> some View {
         if enabled {
+            #if os(macOS)
+            // In the window toolbar, as the requests page does: with the inspector on the content, the default
+            // placement leaves the field out of the toolbar.
+            content.searchable(text: $text, placement: .toolbar, prompt: Text("搜索名称、域名、地址或子网"))
+            #else
             content.searchable(text: $text, prompt: Text("搜索名称、域名、地址或子网"))
+            #endif
         } else {
             content
         }
@@ -1080,8 +1100,10 @@ struct MeshCopyRow: View {
                     HStack(alignment: .center, spacing: copySpacing) {
                         VStack(alignment: .leading, spacing: BrandSpacing.xs) {
                             keyText
-                            valueText
-                                .lineLimit(2)
+                            // Break opportunities after the dots and slashes: a domain name or an address wraps there
+                            // instead of being cut in the middle, and never truncates.
+                            styledValue(breaking: true)
+                                .lineLimit(4)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
@@ -1132,8 +1154,10 @@ struct MeshCopyRow: View {
             .uiGeometry(role: .text, name: "key", style: .body)
     }
 
-    private var valueText: some View {
-        Text(value)
+    private var valueText: some View { styledValue(breaking: false) }
+
+    private func styledValue(breaking: Bool) -> some View {
+        Text(breaking ? Self.breakable(value) : value)
             .meshValueMonospaced()
             .foregroundStyle(brand.text2)
             .lineLimit(1)
@@ -1155,6 +1179,18 @@ struct MeshCopyRow: View {
     private var copyIcon: some View {
         Image(systemName: "doc.on.doc")
             .meshCopyIconSize()
+    }
+
+    /// The value with a zero-width space after each separator, so that a long name wraps at them.
+    private static func breakable(_ value: String) -> String {
+        var out = ""
+        for character in value {
+            out.append(character)
+            if ".-/:".contains(character) {
+                out.append("\u{200B}")
+            }
+        }
+        return out
     }
 
     private var copyButton: some View {
@@ -1791,7 +1827,7 @@ struct MeshLinkRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 MeshStateDot(state: link.string("state") == "down" ? "unreachable" : (link.string("state") == "detour" ? "partial" : "online"))
-                Text("\(MeshText.region(link.string("fromName"))) – \(MeshText.region(link.string("toName")))")
+                Text("\(MeshText.region(link.string("fromName")))至\(MeshText.region(link.string("toName")))")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(brand.text)
                 Spacer(minLength: 4)

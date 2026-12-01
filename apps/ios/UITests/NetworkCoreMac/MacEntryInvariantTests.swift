@@ -117,6 +117,9 @@ final class MacEntryInvariantTests: XCTestCase {
                 let extra = ["-AnixOpsMesh", subpage] + (selected ? ["-AnixOpsMeshSelect", row] : [])
                 let app = try launch(mode: "proxy", page: "mesh", extra: extra)
                 assertOne("list-\(subpage)", in: app, on: "mesh \(state)")
+                // The search field is in the window toolbar on both lists (docs/mesh-ui.md).
+                let searchField = app.toolbars.searchFields.firstMatch
+                XCTAssertTrue(searchField.waitForExistence(timeout: 5), "mesh \(state): no search field in the window toolbar")
                 var found = 0
                 // Scope (gate owner's rule 1): an issue fails the test only if its element lies inside the mesh list
                 // (`list-<subpage>`) or inside the inspector (`mesh-inspector`, on the inspector's content, below the
