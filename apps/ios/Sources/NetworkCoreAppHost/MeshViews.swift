@@ -89,6 +89,32 @@ struct MeshJoinToggle: View {
     var body: some View {
         let state = model.network?.string("state")
         let joined = state == "joined" || state == "joining" || state == "partial"
+        #if os(macOS)
+        // An empty title and an accessibility label, not `.labelsHidden()`: that gives the accessibility audit a
+        // "Parent/Child mismatch" with no element (docs/ui-ux.md, U18).
+        Toggle(
+            "",
+            isOn: Binding(
+                get: { joined },
+                set: { value in
+                    Task {
+                        await model.setJoined(value, tunnel: tunnel)
+                    }
+                }
+            )
+        )
+        .accessibilityLabel("加入")
+        .toggleStyle(.switch)
+        .disabled(model.busy)
+        .accessibilityIdentifier("mesh-join")
+        // An explicit default action that flips the value: the native switch in a list row reports no press action
+        // to the accessibility audit (issue #377).
+        .accessibilityAction {
+            Task {
+                await model.setJoined(!joined, tunnel: tunnel)
+            }
+        }
+        #else
         Toggle(
             "加入",
             isOn: Binding(
@@ -105,6 +131,7 @@ struct MeshJoinToggle: View {
         .disabled(model.busy)
         .accessibilityLabel("加入")
         .accessibilityIdentifier("mesh-join")
+        #endif
     }
 }
 
@@ -1780,8 +1807,8 @@ struct MeshSubnetRow: View {
         )
         #if os(macOS)
         GeoLabeledContent("走组网") {
-            Toggle("走组网", isOn: isOn)
-                .labelsHidden()
+            Toggle("", isOn: isOn)
+                .accessibilityLabel("走组网")
                 .toggleStyle(.switch)
         }
         .disabled(model.busy)

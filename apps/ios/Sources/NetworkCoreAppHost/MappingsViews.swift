@@ -162,6 +162,21 @@ struct MappingsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            #if os(macOS)
+            // An empty title and an accessibility label, not `.labelsHidden()` (docs/ui-ux.md, U18).
+            Toggle("", isOn: Binding(
+                get: { entry.enabled },
+                set: { enabled in
+                    var next = mappings
+                    if let index = next.entries.firstIndex(where: { $0.id == entry.id }) {
+                        next.entries[index].enabled = enabled
+                        commit(next)
+                    }
+                }
+            ))
+            .accessibilityLabel("启用")
+            .toggleStyle(.switch)
+            #else
             Toggle("启用", isOn: Binding(
                 get: { entry.enabled },
                 set: { enabled in
@@ -174,6 +189,7 @@ struct MappingsView: View {
             ))
             .labelsHidden()
             .toggleStyle(.switch)
+            #endif
         }
         .listRowBackground(brand.surface)
         #if os(iOS)
@@ -651,6 +667,15 @@ struct DecryptHostsView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("编辑")
+            #if os(macOS)
+            // An empty title and an accessibility label, not `.labelsHidden()` (docs/ui-ux.md, U18).
+            Toggle("", isOn: Binding(
+                get: { domain.enabled },
+                set: { commit(mappings.settingHost(domain.pattern, enabled: $0)) }
+            ))
+            .accessibilityLabel(Text(verbatim: domain.pattern))
+            .toggleStyle(.switch)
+            #else
             Toggle(isOn: Binding(
                 get: { domain.enabled },
                 set: { commit(mappings.settingHost(domain.pattern, enabled: $0)) }
@@ -659,6 +684,7 @@ struct DecryptHostsView: View {
             }
             .labelsHidden()
             .toggleStyle(.switch)
+            #endif
         }
         .contextMenu {
             Button {

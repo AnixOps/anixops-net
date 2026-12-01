@@ -130,8 +130,11 @@ struct ImportView: View {
             }
         }
         .animation(.easeInOut(duration: 0.22), value: stepIndex)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("第 \(stepIndex + 1) 步，共 3 步")
+        // A progress indicator to the audit, not a shape without a role.
+        .accessibilityRepresentation {
+            ProgressView(value: Double(stepIndex + 1), total: 3)
+                .accessibilityLabel("第 \(stepIndex + 1) 步，共 3 步")
+        }
     }
 
     private var input: some View {

@@ -13,7 +13,8 @@ struct NetworkCoreMacApp: App {
     @State private var state = MacAppState()
     @State private var updater = AppUpdater()
 
-    // The app's own appearance choice goes to AppKit before any window exists (`MacAppDelegate`).
+    // The app's own appearance choice goes to AppKit before any window exists, and the app declares no Touch Bar
+    // (`MacAppDelegate`).
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
 
     init() {
@@ -114,6 +115,8 @@ private struct MacMainWindowLook: ViewModifier {
             .modifier(MacSettingsLauncher())
             // CI screenshots wait until the window is key in an active app (`-AnixOpsReadyFile`).
             .screenshotReady()
+            // The accessibility audit keeps the window inside a small CI display (`-AnixOpsFitScreen`).
+            .fitsScreen()
     }
 }
 
@@ -826,8 +829,12 @@ enum MacAppAppearance {
 /// AccentColor asset applies from there; set from `App.init` the accent came out system blue in every picture) and
 /// before the first window is created, so the title bar, the sidebar and the toolbar do their first material pass in
 /// the app's appearance, not in the system's and then again in the app's.
+///
+/// It also keeps the app free of Touch Bar content: no item of its own, and no automatic "Customize Touch Bar…" menu item
+/// that would make the system build one for the window (the accessibility audit found an empty Touch Bar on every page).
 final class MacAppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApplication.shared.isAutomaticCustomizeTouchBarMenuItemEnabled = false
         MainActor.assumeIsolated {
             MacAppAppearance.apply(MacAppAppearance.stored)
         }

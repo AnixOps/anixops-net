@@ -80,50 +80,59 @@ struct MacPluginsTable: View {
     var body: some View {
         Table(rows, selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("名称", value: \MacPluginRow.name) { (row: MacPluginRow) in
-                Text(verbatim: row.name)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(Text(verbatim: row.name))
+                TableCellContent {
+                    Text(verbatim: row.name)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(Text(verbatim: row.name))
+                }
             }
             .width(min: 100, ideal: 140)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("来源", value: \MacPluginRow.source) { (row: MacPluginRow) in
-                Text(verbatim: row.source)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                TableCellContent {
+                    Text(verbatim: row.source)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
             .width(min: 90, ideal: 120, max: 200)
             .customizationID("source")
             TableColumn("主机", value: \MacPluginRow.hosts) { (row: MacPluginRow) in
-                Text(verbatim: "\(row.hosts)")
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                TableCellContent {
+                    Text(verbatim: "\(row.hosts)")
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             .width(min: 40, ideal: 48, max: 60)
             .customizationID("hosts")
             TableColumn("脚本", value: \MacPluginRow.scripts) { (row: MacPluginRow) in
-                Text(verbatim: "\(row.scripts)")
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                TableCellContent {
+                    Text(verbatim: "\(row.scripts)")
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             .width(min: 40, ideal: 48, max: 60)
             .customizationID("scripts")
             TableColumn("启用") { (row: MacPluginRow) in
-                Toggle("启用", isOn: Binding(
-                    get: { row.plugin.isEnabled },
-                    set: { enabled in
-                        Task {
-                            await model.setEnabled(enabled, for: row.id, tunnel: tunnel)
+                TableCellContent(label: "启用") {
+                    Toggle("", isOn: Binding(
+                        get: { row.plugin.isEnabled },
+                        set: { enabled in
+                            Task {
+                                await model.setEnabled(enabled, for: row.id, tunnel: tunnel)
+                            }
                         }
-                    }
-                ))
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.small)
-                .accessibilityLabel(Text(verbatim: row.name))
-                .frame(maxWidth: .infinity, alignment: .center)
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .accessibilityLabel(Text(verbatim: row.name))
+                    .frame(maxWidth: .infinity, alignment: .center)
+                }
             }
             .width(52)
             .customizationID("enabled")
@@ -364,47 +373,55 @@ struct MacMappingsTable: View {
     var body: some View {
         Table(rows, selection: $selection, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("匹配") { (row: MacMappingRow) in
-                Text(verbatim: row.entry.pattern)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(Text(verbatim: row.entry.pattern))
+                TableCellContent {
+                    Text(verbatim: row.entry.pattern)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(Text(verbatim: row.entry.pattern))
+                }
             }
             .width(min: 120, ideal: 170)
             .customizationID("pattern")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("类型") { (row: MacMappingRow) in
-                Text(verbatim: row.entry.kind == .local ? "Map Local" : "Map Remote")
-                    .lineLimit(1)
+                TableCellContent {
+                    Text(verbatim: row.entry.kind == .local ? "Map Local" : "Map Remote")
+                        .lineLimit(1)
+                }
             }
             .width(min: 80, ideal: 96, max: 140)
             .customizationID("kind")
             TableColumn("目标") { (row: MacMappingRow) in
-                Text(verbatim: MappingsView.result(row.entry))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(Text(verbatim: MappingsView.result(row.entry)))
+                TableCellContent {
+                    Text(verbatim: MappingsView.result(row.entry))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(Text(verbatim: MappingsView.result(row.entry)))
+                }
             }
             .width(min: 110, ideal: 150, max: 240)
             .customizationID("target")
             TableColumn("启用") { (row: MacMappingRow) in
-                Toggle("启用", isOn: Binding(
-                    get: { row.entry.enabled },
-                    set: { enabled in
-                        var next = mappings
-                        if let index = next.entries.firstIndex(where: { $0.id == row.id }) {
-                            next.entries[index].enabled = enabled
-                            Task {
-                                await tunnel.applyDebugMappings(next)
+                TableCellContent(label: "启用") {
+                    Toggle("", isOn: Binding(
+                        get: { row.entry.enabled },
+                        set: { enabled in
+                            var next = mappings
+                            if let index = next.entries.firstIndex(where: { $0.id == row.id }) {
+                                next.entries[index].enabled = enabled
+                                Task {
+                                    await tunnel.applyDebugMappings(next)
+                                }
                             }
                         }
-                    }
-                ))
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.small)
-                .accessibilityLabel(Text(verbatim: row.entry.pattern))
-                .frame(maxWidth: .infinity, alignment: .center)
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .accessibilityLabel("启用")
+                    .accessibilityHint(Text(verbatim: row.entry.pattern))
+                    .frame(maxWidth: .infinity, alignment: .center)
+                }
             }
             .width(52)
             .customizationID("enabled")

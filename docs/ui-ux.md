@@ -274,6 +274,44 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 | macOS | `apps/ios/UITests/NetworkCoreMac/MacEntryInvariantTests.swift`（XCUITest，CI 用演示数据运行）：两个模式的每一页检查侧栏底部有且只有一个连接开关（概览没有第二个开关），注入的失败提示在每一页都能看到（页面含代理 › 策略组和规则的三个子页）；`testSidebarListsTheObjects` 检查侧栏有订阅、策略组、我的规则、规则集、DNS 各一行 |
 | iOS | `apps/ios/UITests/NetworkCoreApp/EntryInvariantTests.swift`（XCUITest，CI 的 iOS 模拟器上用演示数据运行）：每个模式的每个标签检查连接开关（`connect-switch`）和失败提示（`app-notice`） |
 
+## macOS 无障碍审计门禁
+
+`MacAccessibilityAuditTests` 用截图用的演示数据启动（`-AnixOpsDemo YES`，参数同 `mac-screenshots.sh`），对下面每个页面跑 `XCUIApplication.performAccessibilityAudit`，有任何问题就失败（`#377`）：
+
+- 主窗口：代理模式的 11 页（概览、代理、策略组、我的规则、规则集、DNS、插件、映射、解密、活动、请求）和调试模式的 3 页；
+- 组网：概览、成员（无选中、选中行并打开检查器、地址未托管）、子网（同样两种）、路径（无选中、选中自定义路径打开编辑器）、本机（正常、被拒绝）、以及地区、添加网络、添加路径三张表单；
+- 设置窗口的 6 个标签（通用、连接、外观、通知、隐私、高级）和调试模式的设置；命令面板、导入表单、模式选择、首次启动的用户协议。
+
+规则：
+
+1. **审计类型**：除 `.contrast` 外的全部。对比度由 XCUI 按渲染像素测量，在 vibrancy 和选中态下不可靠，改由颜色令牌的静态对比度检查判定。
+2. **只按元素身份过滤，且只过滤 App 自己不拥有的元素**，判断用 `issue.element` 的 identifier、元素类型和祖先；不按问题类型、描述文字或 frame 过滤：
+   - 窗口的红绿灯按钮（`_XCUI:CloseWindow`、`_XCUI:MinimizeWindow`、`_XCUI:FullScreenWindow`、`_XCUI:ZoomWindow`）及其内部元素：标题栏由 AppKit 绘制，App 无法给它们加说明；
+   - Touch Bar 及其内部元素：系统界面，条目不是 App 提供的；
+   - 任何位置的 MenuButton（含工具栏菜单）和菜单式 Picker 的 PopUpButton（AppKit 的 NSPopUpButton）上的“Action is missing”（只过滤 `.action` 这一种问题；同一按钮上缺标签、点击区域或说明是 App 自己的问题，照常失败）：SwiftUI 工具栏的 `Menu` 是 AppKit 菜单工具栏项，其辅助功能元素没有按压动作，审计报“Action is missing”（`mesh-more`、`line.3.horizontal.decrease.circle`，改成 `.menuStyle(.borderlessButton)` 后仍然存在）。这一类（元素类型 menuButton 或 popUpButton；只限 `.action` 一种问题）**先证明可用再过滤**：测试对每个被过滤掉的这类元素点击一次，必须弹出带菜单项的菜单，再按 Esc 关闭；打不开就失败。只在最前面的可操作环境里验证：有 sheet 时只验证 sheet 里的控件（点击 modal sheet 后面的控件会把 sheet 关掉），没有 sheet 时只验证该页所属的窗口（设置页是设置窗口，其余是主窗口；后面窗口里的控件点不到，“not hittable”）；其余的控件在它们自己的页面验证，日志里逐个打印 `AUDIT-MENU-BACKGROUND`。
+   - 系统生成的承载容器的“Element has no description”（2026-11-30 经用户决定放行并校验内容）：无标识、无标签的 `Group`，其上一级是 `Cell`（`OutlineRow > Cell > Group`，即每张表和列表的每个单元格）、`Window`（主窗口和设置窗口）、`SplitGroup` 或 `Sheet`（表单的内容视图，2026-11-30 同一规则下加入）；只限这一种问题。放行要同时通过内容校验：容器里至少有一个带标签或带值的后代，单元格所在的表还要暴露列标识；校验不过的照常失败，该元素上的其他问题类型也照常失败。每页的放行个数写在 `AUDIT-ISSUES` 摘要和 `AUDIT-HOSTING` 日志里。
+3. 每个页面只在最后失败一次，列出按（问题，元素路径）分组的完整清单；单条问题的处理不截图、不加附件、不再查询 App。
+4. **没有元素的问题不过滤**，一律判失败；日志里逐条打印它的描述，用来判断是哪个元素。
+   曾经每页都有的没有元素的 “Parent/Child mismatch”，根因是 `.labelsHidden()` 的 switch 样式 `Toggle`（纯 SwiftUI 复现：隐藏标签的 switch 出 1 个；显示标签、空标题加 `.accessibilityLabel`、checkbox 样式都是 0，与位置无关）。App 里一律写 `Toggle("", isOn:)` 加 `.accessibilityLabel(原标签)`，由 ui_lint 的 U18 拦截。
+5. 其余的问题都是 App 自己的：给容器加标签或 `.accessibilityElement(children: .contain)`，不加豁免。
+6. **没有元素的 “Parent/Child mismatch” 有三个已证实的触发条件**，都在不含产品代码的纯 SwiftUI 复现 App（`apps/ios/Sources/AuditRepro`，由 `AuditReproTests` 在 CI 里每次运行）里复现：
+   - 隐藏标签的 switch（`Toggle` 加 `.labelsHidden()`，或标签视图为空）：AX 角色变成 checkbox，每个出 1 个。App 里改写 `Toggle("", isOn:)` 加 `.accessibilityLabel(原标签)`（U18），开关的原生版面因此比隐藏标签的写法每边宽约 5 pt（系统给标签留的间距，64 × 26 对 54 × 24），没有任何干净的写法保持旧尺寸；
+   - 持有键盘焦点的文本输入框（`TextField`、`SecureField`；按钮和列表持有焦点不触发）：每个出 1 个；
+   - 线性确定进度条 `ProgressView(value:)`：每个出 1 个（`progressLinearNoLabel`）。没有干净的写法：隐藏它（`.accessibilityHidden(true)`）仍是 1，与文字合并（`.accessibilityElement(children: .combine)`）仍是 1，换成 `Gauge` 的 `.linearCapacity` 不出 mismatch，但多一个 “Unknown role” 的元素，而且比原来粗、是绿色。首页的订阅流量条因此按下面的登记表登记，UI 不改。
+   证据（CI 运行）：https://github.com/AnixOps/anixops-net/actions/runs/46661105895 、https://github.com/AnixOps/anixops-net/actions/runs/46670826953 。
+7. **登记表（2026-12-01 用户决定）**：只登记由最小复现证实的系统缺陷，只登记这一种问题（没有元素的 “Parent/Child mismatch”），个数必须精确。表在 `MacAccessibilityAuditTests.registeredNoElementMismatches`，其余页面一律要求 0；数多了或少了都判失败，信息里写明期望和实际。带元素的 mismatch、其他问题类型永远不登记。
+
+   | 页面 | 个数 | 原因（复现变体） |
+   |---|---|---|
+   | 代理首页（proxy home） | 1 | 订阅流量的线性 `ProgressView`（`progressLinearNoLabel` = 1） |
+   | 命令面板（palette） | 2 | 焦点在搜索框（`textFieldPlainStyleFocused` = 1，`buttonFocused`、`listFocused` = 0），加上它下面首页的流量条（同首页） |
+   | 组网地区表单（mesh region sheet） | 1 | 焦点在申请理由输入框（`textFieldRoundedFocusedInSheet` = 1，`secureFieldFocused` = 1） |
+   | 组网添加网络表单（mesh network sheet） | 1 | 焦点在名称输入框（同上） |
+
+   `AuditReproTests` 断言登记的缺陷仍然复现：`textFieldPlainStyleFocused` 不再是恰好 1 就以 “系统缺陷已修复，请删除登记” 失败；阴性对照（基线、`toggleEmptyTitle`、`buttonFocused`）必须保持 0，阳性对照（`toggleLabelsHiddenRef`、`progressLinearNoLabel`）必须保持 1。系统缺陷修复后，删掉登记行和对应的复现变体。
+
+新增页面或状态时同时加进 `MacAccessibilityAuditTests` 和 `mac-screenshots.sh`。
+
 ## 自动检查
 
 UI/UX 问题不靠人截图指出。下面三层按顺序拦截，前两层是 CI 门槛，第三层每天自动跑。查出的现有问题直接修，不加豁免、不加白名单；规范确实不适用时先改 anixops-design 的规范，再改检查。
@@ -302,8 +340,9 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U15 macOS 推页 | `NetworkCoreMac` 里的 `NavigationLink`、`navigationDestination`（macos-structure X4） | 侧栏用 tag 选择，详情放右侧检查器，新建用表单 sheet |
 | U16 macOS 滑动操作 | `NetworkCoreAppHost` 里 macOS 编译器看得到的 `.swipeActions`（macos-structure X9） | 放进 `#if os(iOS)`，Mac 用 `.contextMenu` |
 | U17 macOS 表单内边距 | `NetworkCoreMac` 里直接加在 `Form` / `GroupedForm` 上的 `.contentMargins(`、`.padding(`、`.safeAreaPadding(`（alignment G3） | 分组表单的内边距由系统决定，不手工覆盖；要留白改外层容器 |
+| U18 macOS 隐藏标签的开关 | macOS 编译的 Swift 里，`Toggle` 的修饰链上出现 `.labelsHidden()`（`Picker`、`TextField` 不在此列） | 写 `Toggle("", isOn:)` 加 `.accessibilityLabel(原标签)`，保留 `.toggleStyle(.switch)`。原因：XCTest 的无障碍审计对每个“switch 样式且隐藏标签”的 `Toggle` 报一个没有元素的 “Parent/Child mismatch”（`AuditRepro` 复现，纯 SwiftUI：`.labelsHidden()` 的 switch 为 1，显示标签、空标题加 accessibilityLabel、checkbox 样式均为 0，与它在 Form、`safeAreaInset` 还是普通视图里无关） |
 
-U9 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
+U9 和 U18 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
 常用对照：
 
@@ -412,7 +451,8 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 | 平台 | 入口 | 查什么 |
 |---|---|---|
 | 桌面端（Windows、Linux 共用的界面） | `UI screenshots` 工作流的 “Draw and check the screenshots”：`screenshots/render.cjs` 每画一张就调 `screenshots/audit.cjs` | axe（WCAG 2.2 A/AA，serious、critical 为 0，含对比度）；文字被截断而没有省略号、文字出了窗口；对话框、菜单、弹出列表、提示、Toast 和下面的窗口分不开（截图上测：表面与外侧 ΔL* ≥ 4，或边缘 ΔL* ≥ 6）。结果和每个弹层的测量值在产物的 `after/audit.json` |
-| macOS、iOS | 接入中：XCUITest 的 `performAccessibilityAudit(for: .all)`，两种模式的每一页 × 浅色、深色 × 中文、英文 | 第一次运行列出的问题（元素说明、点击区域、动态字体、文字截断等；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算，因为毛玻璃和选中态下的像素取样不可靠）修完后，作为阻断检查接入 iOS、macOS 的 UI 测试 job；不设豁免，只排除系统自带的 Touch Bar |
+| macOS | 阻断：“macOS UI tests and accessibility audit” job 里的 `apps/ios/UITests/NetworkCoreMac/MacAccessibilityAuditTests.swift`，对每一页跑 `performAccessibilityAudit`（见下文「macOS 无障碍审计门禁」） | 除对比度外的全部审计类型，任何一条问题都判失败；不设允许清单 |
+| iOS | 接入中：XCUITest 的 `performAccessibilityAudit`，两种模式的每一页 | 修完第一次运行列出的问题（元素说明、点击区域、动态字体、文字截断等；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算，因为毛玻璃和选中态下的像素取样不可靠）后，作为阻断检查接入 iOS 的 UI 测试 job；不设豁免，只排除系统自带的部分 |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
 | Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |

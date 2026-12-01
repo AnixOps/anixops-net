@@ -207,6 +207,9 @@ struct MacMeshInspector<Content: View>: View {
         content
             .accessibilityIdentifier("mesh-inspector")
             .environment(\.inspectorEmbedded, true)
+            // The inspector's content in one labelled container, not an anonymous one.
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("检查器")
         // Narrow enough that the tables keep every column at the smallest window; a long value (an internal domain)
         // takes the whole row width under its label instead (`MeshCopyRow`).
         .inspectorColumnWidth(min: 240, ideal: 240, max: 360)
@@ -472,28 +475,38 @@ struct MacMeshMembers: View {
         Table(of: MacMeshMemberLine.self, selection: $selection, sortOrder: $sortOrder,
               columnCustomization: MacMeshColumns.customization($storedColumns)) {
             TableColumn("名称", value: \MacMeshMemberLine.name) { line in
-                nameCell(line)
+                TableCellContent {
+                    nameCell(line)
+                }
             }
             .width(min: 156, ideal: 168)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("角色", value: \MacMeshMemberLine.role) { line in
-                MacMeshValueCell(value: line.role, applies: !line.isGroup)
+                TableCellContent {
+                    MacMeshValueCell(value: line.role, applies: !line.isGroup)
+                }
             }
             .width(min: 40, ideal: 48, max: 48)
             .customizationID("role")
             TableColumn("虚拟地址", value: \MacMeshMemberLine.addressKey) { line in
-                MacMeshValueCell(value: line.address, applies: !line.isGroup, monospaced: true, truncation: .middle)
+                TableCellContent {
+                    MacMeshValueCell(value: line.address, applies: !line.isGroup, monospaced: true, truncation: .middle)
+                }
             }
             .width(min: 100, ideal: 104, max: 104)
             .customizationID("address")
             TableColumn("连接", value: \MacMeshMemberLine.connection) { line in
-                connectionCell(line)
+                TableCellContent {
+                    connectionCell(line)
+                }
             }
             .width(min: 60, ideal: 72, max: 72)
             .customizationID("connection")
             TableColumn("延迟 (ms)", value: \MacMeshMemberLine.latencyKey) { line in
-                MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed, blank: line.isGroup && !line.failed)
+                TableCellContent {
+                    MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed, blank: line.isGroup && !line.failed)
+                }
             }
             .width(min: 60, ideal: 64, max: 64)
             .customizationID("latency")
@@ -726,28 +739,38 @@ struct MacMeshSubnets: View {
         Table(of: MacMeshSubnetLine.self, selection: $selection, sortOrder: $sortOrder,
               columnCustomization: MacMeshColumns.customization($storedColumns)) {
             TableColumn("网段", value: \MacMeshSubnetLine.title) { line in
-                titleCell(line)
+                TableCellContent {
+                    titleCell(line)
+                }
             }
             .width(min: 152, ideal: 176)
             .customizationID("subnet")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \MacMeshSubnetLine.kind) { line in
-                kindCell(line)
+                TableCellContent {
+                    kindCell(line)
+                }
             }
             .width(min: 64, ideal: 64, max: 64)
             .customizationID("kind")
             TableColumn("通告者", value: \MacMeshSubnetLine.advertiser) { line in
-                MacMeshValueCell(value: line.advertiser)
+                TableCellContent {
+                    MacMeshValueCell(value: line.advertiser)
+                }
             }
             .width(min: 72, ideal: 72, max: 72)
             .customizationID("advertiser")
             TableColumn("地区", value: \MacMeshSubnetLine.region) { line in
-                MacMeshValueCell(value: line.region)
+                TableCellContent {
+                    MacMeshValueCell(value: line.region)
+                }
             }
             .width(min: 56, ideal: 56, max: 56)
             .customizationID("region")
             TableColumn("延迟 (ms)", value: \MacMeshSubnetLine.latencyKey) { line in
-                MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed)
+                TableCellContent {
+                    MacMeshLatencyCell(milliseconds: line.latency, failed: line.failed)
+                }
             }
             .width(min: 60, ideal: 60, max: 60)
             .customizationID("latency")
@@ -971,8 +994,8 @@ struct MacMeshSubnetDetail: View {
             }
         )
         return LabeledContent("走组网") {
-            Toggle("走组网", isOn: isOn)
-                .labelsHidden()
+            Toggle("", isOn: isOn)
+                .accessibilityLabel("走组网")
                 .toggleStyle(.switch)
         }
         .disabled(model.busy)
@@ -1066,34 +1089,43 @@ struct MacMeshLinks: View {
         Table(of: MacMeshLinkLine.self, selection: $selection, sortOrder: $sortOrder,
               columnCustomization: MacMeshColumns.customization($storedColumns)) {
             TableColumn("链路", value: \MacMeshLinkLine.pair) { line in
-                MacMeshValueCell(value: line.pair)
-                    .accessibilityIdentifier("row-link-\(line.id)")
+                TableCellContent(identifier: "row-link-\(line.id)") {
+                    MacMeshValueCell(value: line.pair)
+                }
             }
             .width(min: 112, ideal: 176)
             .customizationID("pair")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("状态", value: \MacMeshLinkLine.state) { line in
-                HStack(alignment: .center, spacing: BrandSpacing.xs) {
-                    MeshStateDot(state: line.dot)
-                    MacMeshValueCell(value: line.state)
+                TableCellContent {
+                    HStack(alignment: .center, spacing: BrandSpacing.xs) {
+                        MeshStateDot(state: line.dot)
+                        MacMeshValueCell(value: line.state)
+                    }
                 }
             }
             .width(min: 64, ideal: 80, max: 100)
             .customizationID("state")
             TableColumn("边界成员", value: \MacMeshLinkLine.borders) { line in
-                MacMeshValueCell(value: line.borders)
+                TableCellContent {
+                    MacMeshValueCell(value: line.borders)
+                }
             }
             .width(min: 84, ideal: 120, max: 160)
             .customizationID("borders")
             TableColumn("延迟 (ms)", value: \MacMeshLinkLine.latencyKey) { line in
-                MacMeshLatencyCell(milliseconds: line.latency, failed: false)
+                TableCellContent {
+                    MacMeshLatencyCell(milliseconds: line.latency, failed: false)
+                }
             }
             .width(min: 84, ideal: 84, max: 84)
             .customizationID("latency")
             TableColumn("丢包", value: \MacMeshLinkLine.lossKey) { line in
-                MacMeshValueCell(value: line.loss)
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                TableCellContent {
+                    MacMeshValueCell(value: line.loss)
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             .width(min: 56, ideal: 56, max: 56)
             .customizationID("loss")
@@ -1166,25 +1198,30 @@ struct MacMeshCustomPaths: View {
         Table(of: MacMeshPathLine.self, selection: $selection, sortOrder: $sortOrder,
               columnCustomization: MacMeshColumns.customization($storedColumns)) {
             TableColumn("目标", value: \MacMeshPathLine.target) { line in
-                HStack(alignment: .center, spacing: BrandSpacing.xs) {
-                    MeshStateDot(state: line.dot)
-                    // The middle goes when the column is narrow, like the route's, so the prefix length stays.
-                    MacMeshValueCell(value: line.target, truncation: .middle)
+                TableCellContent(identifier: "row-path-\(line.id)") {
+                    HStack(alignment: .center, spacing: BrandSpacing.xs) {
+                        MeshStateDot(state: line.dot)
+                        // The middle goes when the column is narrow, like the route's, so the prefix length stays.
+                        MacMeshValueCell(value: line.target, truncation: .middle)
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Text(verbatim: line.target))
                 }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(Text(verbatim: line.target))
-                .accessibilityIdentifier("row-path-\(line.id)")
             }
             .width(min: 144, ideal: 144, max: 176)
             .customizationID("target")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("路径", value: \MacMeshPathLine.route) { line in
-                MacMeshValueCell(value: line.route, truncation: .middle)
+                TableCellContent {
+                    MacMeshValueCell(value: line.route, truncation: .middle)
+                }
             }
             .width(min: 80, ideal: 320)
             .customizationID("route")
             TableColumn("状态", value: \MacMeshPathLine.status) { line in
-                MacMeshValueCell(value: line.status)
+                TableCellContent {
+                    MacMeshValueCell(value: line.status)
+                }
             }
             .width(min: 80, ideal: 120, max: 200)
             .customizationID("state")

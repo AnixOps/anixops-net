@@ -82,6 +82,9 @@ struct MacRootView: View {
             }
         }
         .environment(\.brand, brand)
+        // The window's root content, labelled, so the audit finds no anonymous container under the window.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("主窗口")
         // Every way of starting HTTPS decryption asks here first (`TunnelController.requireDecryptionConsent()`).
         .decryptionConsentAlert(tunnel)
         .onChange(of: tunnel.appMode, initial: true) { _, mode in
@@ -317,15 +320,20 @@ struct MacRootView: View {
             }
             // 观察 (live-data.md L1): the activity and the requests, in proxy mode, under their own heading.
             if grouped {
-                Section("观察") {
+                Section {
                     ForEach(sections.filter { MacSection.observed.contains($0) }) { section in
                         sidebarLabel(section)
                     }
+                } header: {
+                    // One labelled element for the heading, not an anonymous container around its text.
+                    Text("观察")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
         }
         .listStyle(.sidebar)
-        .accessibilityLabel("侧边栏")
+        .accessibilityLabel("页面")
         // Going to a folder by the palette, a menu or a link opens it, so the chosen page is in view.
         .onChange(of: state.section, initial: true) { _, section in
             guard let section else {
@@ -359,6 +367,9 @@ struct MacRootView: View {
             }
         }
         .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
+        // The column's root: the page list and the connection status in one labelled container.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("侧边栏")
     }
 
     @ViewBuilder
@@ -479,18 +490,18 @@ struct MacConnectSwitch: View {
     @Environment(\.brand) private var brand
 
     var body: some View {
-        Toggle(isOn: Binding(
+        // An empty title and an accessibility label: a switch with `.labelsHidden()` gives the accessibility audit a
+        // "Parent/Child mismatch" with no element (docs/ui-ux.md, U18).
+        Toggle("", isOn: Binding(
             get: { tunnel.isConnected },
             set: { on in
                 if on != tunnel.isConnected {
                     tunnel.toggle()
                 }
             }
-        )) {
-            Text(tunnel.toggleTitle)
-        }
+        ))
         .toggleStyle(.switch)
-        .labelsHidden()
+        .accessibilityLabel(tunnel.toggleTitle)
         .controlSize(controlSize)
         .disabled(tunnel.phase == .unconfigured || tunnel.phase == .disconnecting)
         .help("连接或断开（⇧⌘C）")

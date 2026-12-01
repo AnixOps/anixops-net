@@ -26,6 +26,8 @@ struct InspectorFact: View {
         }
         .font(.subheadline)
         .accessibilityElement(children: .combine)
+        // The value is selectable text, so the combined element is not plain text to the audit: one role for it.
+        .accessibilityAddTraits(.isStaticText)
     }
 }
 
@@ -108,6 +110,7 @@ struct InspectorChips: View {
         .padding(.vertical, 2)
         .background(brand.raised, in: RoundedRectangle(cornerRadius: BrandRadius.badge, style: .continuous))
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityIdentifier("badge-status")
     }
 }
@@ -142,6 +145,7 @@ struct InspectorIdentity: View {
             .lineLimit(1)
             .help(connection.processPath ?? "")
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isStaticText)
             .accessibilityIdentifier("inspector.identity")
         } else if let device = connection.lanDevice {
             HStack(spacing: 6) {
@@ -155,6 +159,7 @@ struct InspectorIdentity: View {
             .font(.subheadline)
             .lineLimit(1)
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isStaticText)
             .accessibilityIdentifier("inspector.identity")
         }
     }
@@ -197,6 +202,7 @@ struct RouteDecisionSection: View {
                     Image(systemName: "arrow.turn.down.right")
                         .font(.caption)
                         .foregroundStyle(brand.text2)
+                        .accessibilityHidden(true)
                         .accessibilityIdentifier("icon-route-step")
                     Text(verbatim: path(decision))
                         .font(.subheadline)
@@ -266,6 +272,7 @@ struct RouteDecisionSection: View {
                     Image(systemName: "arrow.turn.down.right")
                         .font(.caption)
                         .foregroundStyle(brand.text2)
+                        .accessibilityHidden(true)
                         .accessibilityIdentifier("icon-route-step")
                     Text(verbatim: "\(LiveText.policy(step.group)) › \(LiveText.policy(step.picked))")
                         .font(.subheadline)
@@ -283,6 +290,7 @@ struct RouteDecisionSection: View {
                     Image(systemName: "arrow.turn.down.right")
                         .font(.caption)
                         .foregroundStyle(brand.text2)
+                        .accessibilityHidden(true)
                         .accessibilityIdentifier("icon-route-step")
                     Text(verbatim: LiveText.policy(outbound))
                         .font(.subheadline)

@@ -136,6 +136,9 @@ struct MacCommandPalette: View {
                                 }
                             }
                             .padding(6)
+                            // The commands in one labelled container, not an anonymous one.
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel("可选命令")
                         }
                         .frame(maxHeight: 360)
                         .onChange(of: selectedID) { _, id in

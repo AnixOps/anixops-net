@@ -220,6 +220,7 @@ targets:
       - path: Sources/NetworkCoreAppHost/RequestInspector.swift
       - path: Sources/NetworkCoreAppHost/RouteLine.swift
       - path: Sources/NetworkCoreAppHost/TermsConsentView.swift
+      - path: Sources/NetworkCoreAppHost/TableCellContent.swift
       - path: Sources/NetworkCoreAppHost/UIGeometry.swift
       - path: Sources/NetworkCoreAppHost/RuleSetsView.swift
       - path: Sources/NetworkCoreAppHost/RuleTextEditor.swift
@@ -325,6 +326,30 @@ targets:
     # for NetworkCoreApp couldn't be read"). The app built earlier in CI is installed by the script and the tests
     # launch it by bundle identifier or path.
 
+  # Forensics for the accessibility audit's "Parent/Child mismatch" with no element (issue #377): a minimal SwiftUI app
+  # with none of the product's code, and a UI test that audits it. CI builds and runs both beside the product's tests.
+  AuditRepro:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/AuditRepro
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.networkcore.auditrepro
+        PRODUCT_NAME: AuditRepro
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+
+  AuditReproUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: UITests/AuditRepro
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.networkcore.auditrepro.uitests
+        GENERATE_INFOPLIST_FILE: YES
+
   NetworkCoreMacTunnel:
     type: system-extension
     platform: macOS
@@ -414,6 +439,8 @@ schemes:
         NetworkCoreMac: all
         NetworkCoreMacTunnel: all
         NetworkCoreCLI: all
+        AuditRepro: all
     test:
       targets:
         - NetworkCoreMacUITests
+        - AuditReproUITests

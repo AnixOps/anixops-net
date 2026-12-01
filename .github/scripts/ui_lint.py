@@ -74,6 +74,10 @@ G1, G2, G9, G10), read from the source on every platform:
   U17 mac-form-inset  `.contentMargins(`, `.padding(` or `.safeAreaPadding(` applied directly to a `Form` or `GroupedForm` in
                       apps/ios/Sources/NetworkCoreMac: the system lays a grouped form out and insets it from its column, so
                       the inset is not overridden by hand (alignment.md G3). Checked by `check_mac_form_inset`.
+  U18 mac-labels-hidden  `.labelsHidden()` in the modifier chain of a `Toggle` in the Swift files the macOS app compiles: the
+                      accessibility audit reports a "Parent/Child mismatch" with no element for every switch drawn with its
+                      label hidden (reproduced in a bare SwiftUI app, issue #377). Write `Toggle("", isOn:)` with
+                      `.accessibilityLabel(...)` instead. Checked by `check_mac_labels_hidden`.
 
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
@@ -1177,6 +1181,25 @@ def check_mac_form_inset(texts: dict[str, str]) -> list[str]:
     return found
 
 
+def check_mac_labels_hidden(texts: dict[str, str], mac: set[str] | None = None) -> list[str]:
+    """U18: no `.labelsHidden()` in the modifier chain of a `Toggle`, in the Swift files the macOS app compiles (`mac`; the
+    files under NetworkCoreMac when it is not given), as the macOS compiler sees them."""
+    found = []
+    for path, text in texts.items():
+        if path not in mac if mac is not None else not path.startswith(MAC_SOURCES):
+            continue
+        lines = text.splitlines()
+        view = macos_view(mask_swift(text))
+        for m in TOGGLE.finditer(view):
+            chain = modifier_chain(view, call_end(view, m.end() - 1))
+            if any(name == "labelsHidden" for name, _ in chain):
+                number = line_of(text, m.start())
+                found.append(f"{path}:{number}: U18 mac-labels-hidden Toggle with `.labelsHidden()`; the accessibility audit "
+                             "reports a Parent/Child mismatch with no element for it. Use `Toggle(\"\", isOn:)` with "
+                             f"`.accessibilityLabel(...)`\n    {lines[number - 1].strip()[:160]}")
+    return found
+
+
 SWIPE = re.compile(r"\.swipeActions\b")
 APP_HOST = "apps/ios/Sources/NetworkCoreAppHost/"
 
@@ -1245,6 +1268,7 @@ def check_structure(root: Path, files: list[str]) -> list[str]:
     findings.extend(check_mac_width(texts))
     findings.extend(check_mac_swipe(texts))
     findings.extend(check_mac_form_inset(texts))
+    findings.extend(check_mac_labels_hidden(texts, mac))
     return findings
 
 
@@ -1658,6 +1682,14 @@ def self_test() -> int:
         (check_mac_form_inset, {app_file: "VStack { Form { A() }.formStyle(.grouped) }\n.padding(8)"}, False),
         (check_mac_form_inset, {app_file: "Form { A() }\n.onChange(of: x) { y() }\n.padding(.top)"}, True),
         (check_mac_form_inset, {host_file: "Form { A() }\n.padding(8)"}, False),
+        (check_mac_labels_hidden, {app_file: "Toggle(\"a\", isOn: $a)\n.toggleStyle(.switch)\n.labelsHidden()"}, True),
+        (check_mac_labels_hidden, {app_file: "Toggle(isOn: $a) { Text(\"a\") }\n.labelsHidden()\n.toggleStyle(.switch)"}, True),
+        (check_mac_labels_hidden, {app_file: "LabeledContent(\"a\") {\nToggle(\"a\", isOn: $a).labelsHidden()\n}"}, True),
+        (check_mac_labels_hidden, {app_file: "Toggle(\"\", isOn: $a)\n.accessibilityLabel(\"a\")\n.toggleStyle(.switch)"}, False),
+        (check_mac_labels_hidden, {app_file: "Picker(\"a\", selection: $a) { }\n.pickerStyle(.segmented)\n.labelsHidden()"}, False),
+        (check_mac_labels_hidden, {app_file: "Toggle(\"a\", isOn: $a)\n.toggleStyle(.switch)\n// .labelsHidden() would hide it"}, False),
+        (check_mac_labels_hidden, {app_file: "#if os(iOS)\nToggle(\"a\", isOn: $a).labelsHidden()\n#endif"}, False),
+        (check_mac_labels_hidden, {host_file: "Toggle(\"a\", isOn: $a).labelsHidden()"}, False),
     ]
     for check, texts, expect in mac_cases:
         got = check(texts)

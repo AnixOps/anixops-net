@@ -38,12 +38,18 @@ rm -rf "${HOME}/Library/Saved Application State/${bundle}.savedState"
 
 # The test target has no target application (apps/ios/project.yml): the tests launch the app built for this
 # commit by its path. xcodebuild hands TEST_RUNNER_-prefixed variables to the test process without the prefix.
+# The forensic repro tests (AuditReproUITests, issue #377) run on their own, through a filter, not with the product's.
+skip=()
+if [ "${#only[@]}" -eq 0 ]; then
+    skip+=("-skip-testing:AuditReproUITests")
+fi
 status=0
 TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_APP="${app}" xcodebuild test-without-building \
     -xctestrun "${xctestrun}" \
     -destination 'platform=macOS' \
     -resultBundlePath "${result}" \
     -skip-testing:NetworkCoreMacUITests/SystemColourContrastTests \
+    ${skip[@]+"${skip[@]}"} \
     ${only[@]+"${only[@]}"} || status=$?
 
 # Pictures the tests attach (the accessibility audit attaches every page and every element it reports); they

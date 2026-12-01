@@ -337,6 +337,7 @@ struct RouteChip: View {
         .padding(.vertical, 2)
         .background(brand.raised, in: RoundedRectangle(cornerRadius: BrandRadius.badge, style: .continuous))
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityIdentifier("badge-route")
     }
 }
@@ -389,6 +390,7 @@ struct ThroughputChart: View {
         .frame(height: height)
         .uiGeometry(role: .chart, name: "throughput-chart")
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isImage)
         .accessibilityLabel(Text("吞吐曲线"))
         .accessibilityValue(Text(summary))
     }
@@ -727,6 +729,7 @@ struct LatencyPathView: View {
         }
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityIdentifier(identifier)
     }
 }

@@ -141,7 +141,10 @@ private struct MacDelayCell: View {
     private var content: some View {
         switch latency {
         case .none:
-            Text(verbatim: "")
+            // An untested node shows a dash, as the overview's table of 策略组 does, and says 未测试 to VoiceOver.
+            Text(verbatim: "—")
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("未测试")
         case .measuring:
             ProgressView()
                 .controlSize(.small)
@@ -326,40 +329,48 @@ private struct MacSubscriptionPage: View {
     private func table(_ group: SubscriptionGroup, routed: Bool) -> some View {
         Table(rows(group, routed: routed), selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("名称", value: \MacNodeRow.name) { (row: MacNodeRow) in
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark")
-                        .font(.footnote.weight(.semibold))
-                        .frame(width: 12)
-                        .opacity(row.isCurrent ? 1 : 0)
-                        .accessibilityLabel("当前节点")
-                        .accessibilityHidden(!row.isCurrent)
-                    Text(verbatim: row.name)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .layoutPriority(1)
+                TableCellContent {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark")
+                            .font(.footnote.weight(.semibold))
+                            .frame(width: 12)
+                            .opacity(row.isCurrent ? 1 : 0)
+                            .accessibilityLabel("当前节点")
+                            .accessibilityHidden(!row.isCurrent)
+                        Text(verbatim: row.name)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .layoutPriority(1)
+                    }
+                    .help(Text(verbatim: row.name))
                 }
-                .help(Text(verbatim: row.name))
             }
             .width(min: 100, ideal: 140)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \MacNodeRow.kind) { (row: MacNodeRow) in
-                Text(verbatim: row.kind)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                TableCellContent {
+                    Text(verbatim: row.kind)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             .width(min: 80, ideal: 100, max: 140)
             .customizationID("kind")
             TableColumn("地址", value: \MacNodeRow.address) { (row: MacNodeRow) in
-                Text(verbatim: row.address)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                TableCellContent {
+                    Text(verbatim: row.address)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
             .width(min: 120, ideal: 180)
             .customizationID("address")
             TableColumn("延迟 ms", value: \MacNodeRow.delay) { (row: MacNodeRow) in
-                MacDelayCell(latency: row.latency)
+                TableCellContent {
+                    MacDelayCell(latency: row.latency)
+                }
             }
             // The last column takes what is left (no `max`), so no gap or trailing header divider follows it.
             .width(min: 60, ideal: 64)
@@ -926,35 +937,43 @@ private struct MacPolicyGroupsPage: View {
     private func page(_ library: NodeLibrary, _ routing: NativeImportReport.Routing) -> some View {
         Table(rows(library, routing), selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("组", value: \MacPolicyRow.name) { (row: MacPolicyRow) in
-                Text(verbatim: row.name)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                TableCellContent {
+                    Text(verbatim: row.name)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
             .width(min: 100, ideal: 130)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("类型", value: \MacPolicyRow.kind) { (row: MacPolicyRow) in
-                Text(verbatim: row.kind)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                TableCellContent {
+                    Text(verbatim: row.kind)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             .width(min: 80, ideal: 100, max: 140)
             .customizationID("kind")
             TableColumn("当前节点", value: \MacPolicyRow.currentName) { (row: MacPolicyRow) in
-                if row.group.isSelectable {
-                    Text(verbatim: row.currentName)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                } else {
-                    Text("\(row.group.displayMembers.count) 个成员")
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                TableCellContent {
+                    if row.group.isSelectable {
+                        Text(verbatim: row.currentName)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    } else {
+                        Text("\(row.group.displayMembers.count) 个成员")
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
             .width(min: 120, ideal: 160)
             .customizationID("current")
             TableColumn("延迟 ms", value: \MacPolicyRow.delay) { (row: MacPolicyRow) in
-                MacDelayCell(latency: row.latency)
+                TableCellContent {
+                    MacDelayCell(latency: row.latency)
+                }
             }
             // The last column takes what is left (no `max`), so no gap or trailing header divider follows it.
             .width(min: 60, ideal: 64)
@@ -1010,6 +1029,8 @@ private struct MacPolicyGroupsPage: View {
                     Text("直连").tag(ProxyMode.direct)
                 }
                 .pickerStyle(.menu)
+                // The menu button shows the chosen item, so its own title is the label the audit asks for.
+                .accessibilityLabel("代理模式")
                 Button {
                     testLatency()
                 } label: {
@@ -1180,30 +1201,40 @@ private struct MacMyRulesPage: View {
     var body: some View {
         Table(rows, selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("类型", value: \MacRuleRow.kind) { (row: MacRuleRow) in
-                Text(verbatim: row.kind)
-                    .foregroundStyle(row.enabled ? .primary : .secondary)
-                    .lineLimit(1)
+                TableCellContent {
+                    Text(verbatim: row.kind)
+                        .foregroundStyle(row.enabled ? .primary : .secondary)
+                        .lineLimit(1)
+                }
             }
             .width(min: 80, ideal: 110)
             .customizationID("kind")
             TableColumn("内容", value: \MacRuleRow.value) { (row: MacRuleRow) in
-                Text(verbatim: row.value)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
+                TableCellContent {
+                    Text(verbatim: row.value)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                        // A rule without a value (FINAL) draws no text; the cell still says so.
+                        .accessibilityLabel(row.value.isEmpty ? Text("无") : Text(verbatim: row.value))
+                }
             }
             .width(min: 140, ideal: 200)
             .customizationID("value")
             TableColumn("策略", value: \MacRuleRow.policy) { (row: MacRuleRow) in
-                Text(verbatim: row.policy)
-                    .lineLimit(1)
+                TableCellContent {
+                    Text(verbatim: row.policy)
+                        .lineLimit(1)
+                }
             }
             .width(min: 70, ideal: 90)
             .customizationID("policy")
             TableColumn("来源", value: \MacRuleRow.source) { (row: MacRuleRow) in
-                Text(verbatim: row.source)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                TableCellContent {
+                    Text(verbatim: row.source)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             .width(min: 60, ideal: 80)
             .customizationID("source")
@@ -1469,32 +1500,40 @@ private struct MacRuleSetsPage: View {
     private func table(_ shown: [MacRuleSetRow]) -> some View {
         Table(shown, selection: $selection, sortOrder: $sortOrder, columnCustomization: macColumnCustomization($columns)) {
             TableColumn("名称", value: \MacRuleSetRow.name) { (row: MacRuleSetRow) in
-                Text(verbatim: row.name)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                TableCellContent {
+                    Text(verbatim: row.name)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
             .width(min: 80, ideal: 110)
             .customizationID("name")
             .disabledCustomizationBehavior(.visibility)
             TableColumn("来源", value: \MacRuleSetRow.host) { (row: MacRuleSetRow) in
-                Text(verbatim: row.host)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                TableCellContent {
+                    Text(verbatim: row.host)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
             .width(min: 100, ideal: 140)
             .customizationID("source")
             TableColumn("条目", value: \MacRuleSetRow.entryCount) { (row: MacRuleSetRow) in
-                Text(verbatim: row.entries.map { "\($0)" } ?? "")
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                TableCellContent {
+                    Text(verbatim: row.entries.map { "\($0)" } ?? "")
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             .width(min: 50, ideal: 56, max: 80)
             .customizationID("entries")
             TableColumn("更新于", value: \MacRuleSetRow.updatedKey) { (row: MacRuleSetRow) in
-                updated(row)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                TableCellContent {
+                    updated(row)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             .width(min: 72, ideal: 84)
             .customizationID("updated")
