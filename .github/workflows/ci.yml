@@ -875,7 +875,14 @@ jobs:
       # of both modes, and a failure on the page the user is on. A failure here fails the build.
       - name: Run the macOS UI tests
         shell: bash
-        run: .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-ui-tests.xcresult"
+        run: |
+          set -uo pipefail
+          status=0
+          .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-ui-tests.xcresult" || status=$?
+          # The minimal repro app (AuditRepro, issue #377): evidence only, its result never decides the step.
+          .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-audit-repro.xcresult" AuditReproUITests/AuditReproTests \
+            2>&1 | grep -E 'AUDIT-REPRO|error:|Test Suite|Executed' || true
+          exit "${status}"
 
       # The system label colours under Increase Contrast (docs/ui-ux.md, 颜色对比度): macOS has it as a system setting,
       # so it is turned on for this one invocation, after the tests above, and turned off again whatever the result.
