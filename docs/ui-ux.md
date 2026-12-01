@@ -393,8 +393,8 @@ Apple 不公布 `secondaryLabel`、`tertiaryLabel` 在增强对比度下的数�
 两个 UI 测试 target 里的 `SystemColourContrastTests`（共用 `apps/ios/UITests/Shared/WCAGContrast.swift` 的计算，每对的比值都打印到测试日志）把这些颜色按增强对比度解析出来，
 再按 alpha 叠在它们所在的背景上，要求不低于 4.5:1。iOS（CI 的 “iOS UI tests (entry)”）：浅色、深色样式加 `UITraitCollection(accessibilityContrast: .high)`，
 背景取令牌 `bg`、`surface`（`design_tokens.py` 生成的 `apps/ios/UITests/Shared/BrandBackgroundTokens.swift`，两个测试 target 都编译它）和 `systemBackground`、`secondarySystemBackground`、`systemGroupedBackground`、`secondarySystemGroupedBackground`。
-macOS（CI 的 “macOS UI tests and accessibility audit”）：在 `accessibilityHighContrastAqua` / `accessibilityHighContrastDarkAqua` 外观里解析，转成 sRGB，
-背景取令牌 `bg`、`surface` 和 `windowBackgroundColor`、`controlBackgroundColor`、`underPageBackgroundColor`。有一对不达标，测试就失败，不降低要求，改用令牌或换背景。Mac 测试里的背景是应用真正画文字的那些：令牌 `bg`、`surface`、`windowBackgroundColor`、`controlBackgroundColor`，以及表格行交替用的
+macOS（CI 里打开系统「增强对比度」后单独跑这个测试类，`mac-contrast-tests.sh`；普通 UI 测试跳过它）：在浅色、深色外观里解析，转成 sRGB，
+背景见下。有一对不达标，测试就失败，不降低要求，改用令牌或换背景。Mac 测试里的背景是应用真正画文字的那些：令牌 `bg`、`surface`、`windowBackgroundColor`、`controlBackgroundColor`，以及表格行交替用的
 `NSColor.alternatingContentBackgroundColors` 的每一种颜色；`underPageBackgroundColor` 应用里没有用到，所以不测。为了让这个排除不会过期，
 `ui_contrast.py` 读 `apps/ios/Sources`：源码里出现系统背景色（Mac：`windowBackgroundColor`、`controlBackgroundColor`、`underPageBackgroundColor`、`textBackgroundColor`、
 `alternatingContentBackgroundColors`；iOS：各级 `systemBackground` 和 `systemGroupedBackground`）而对应平台的 `SystemColourContrastTests.swift` 没有解析它，就失败，
