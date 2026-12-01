@@ -17,7 +17,7 @@ enum AXConsistencyWalker {
             var value: CFTypeRef?
             return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
         }
-        func element(_ value: CFTypeRef?) -> AXUIElement? {
+        func asElement(_ value: CFTypeRef?) -> AXUIElement? {
             guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else {
                 return nil
             }
@@ -57,8 +57,7 @@ enum AXConsistencyWalker {
             let here = path + [step(node)]
             let toolbar = inToolbar || text(node, "AXRole") == "AXToolbar"
             for child in elements(node, "AXChildren") {
-                visited += 0
-                let parent = element(attribute(child, "AXParent"))
+                let parent = asElement(attribute(child, "AXParent"))
                 if parent == nil || !CFEqual(parent, node) {
                     lines.append(
                         "AUDIT-AXPARENT page=\(page) child={\(describe(child))} "
@@ -77,7 +76,7 @@ enum AXConsistencyWalker {
         // as its parent, and each is walked.
         for name in ["AXChildren", "AXWindows"] {
             for root in elements(application, name) {
-                let parent = element(attribute(root, "AXParent"))
+                let parent = asElement(attribute(root, "AXParent"))
                 if parent == nil || !CFEqual(parent, application) {
                     lines.append(
                         "AUDIT-AXPARENT page=\(page) child={\(describe(root))} "
@@ -88,7 +87,7 @@ enum AXConsistencyWalker {
         }
         var roots = elements(application, "AXChildren") + elements(application, "AXWindows")
         for name in ["AXMenuBar", "AXExtrasMenuBar"] {
-            if let bar = element(attribute(application, name)) {
+            if let bar = asElement(attribute(application, name)) {
                 roots.append(bar)
             }
         }

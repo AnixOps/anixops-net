@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// The accessibility audit gate of the Mac app (docs/ui-ux.md, accessibility#testing): `performAccessibilityAudit`
@@ -134,8 +135,15 @@ final class MacAccessibilityAuditTests: XCTestCase {
         print("AUDIT-WINDOW page=\(state) frame=\(window.frame)")
         // The tree as the system's AXUIElement API reports it, before the audit: every element whose parent is not the
         // element it was reached from, and what the toolbars hold.
-        for line in AXConsistencyWalker.run(pid: app.processIdentifier, page: state) {
-            print(line)
+        // The running copy by bundle identifier: `XCUIApplication` does not expose its process identifier.
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.example.networkcore.macos")
+            .first { !$0.isTerminated }
+        if let running {
+            for line in AXConsistencyWalker.run(pid: running.processIdentifier, page: state) {
+                print(line)
+            }
+        } else {
+            XCTFail("\(state): the app is not running, so its accessibility tree cannot be walked")
         }
         // What the Touch Bar holds on this page, to attribute the issues that name no element.
         print("AUDIT-TOUCHBAR page=\(state) count=\(app.touchBars.count)\n\(String(app.touchBars.firstMatch.debugDescription.prefix(3000)))")
