@@ -16,6 +16,49 @@ enum MacScreenshotReady {
         UserDefaults.standard.string(forKey: "AnixOpsReadyFile")
     }
 
+    /// The size of the main window in every picture (points). The window opens at its default size clamped to what the
+    /// screen leaves it (1240 x 800 on the 1024 x 768 runner), and while the screen settles the clamp came out a few
+    /// points off (mesh-overview-dark was 1024 x 677). The size is set here and the picture waits for it.
+    static let windowSize = CGSize(width: 1024, height: 674)
+
+    /// `light` or `dark`: the appearance a window or the app is drawn in, from `effectiveAppearance`.
+    private static func name(of appearance: NSAppearance) -> String {
+        switch appearance.bestMatch(from: [.aqua, .darkAqua]) {
+        case .aqua?:
+            return "light"
+        case .darkAqua?:
+            return "dark"
+        default:
+            return "other"
+        }
+    }
+
+    /// The appearance the picture is requested in (`-appearance`, the app's stored choice); nil follows the system,
+    /// which no screenshot asks for.
+    private static var expectedAppearance: String? {
+        switch MacAppAppearance.stored.normalized {
+        case .system:
+            return nil
+        case .light:
+            return "light"
+        case .dark, .oled:
+            return "dark"
+        }
+    }
+
+    /// `NSColor.controlAccentColor` as `RRGGBB` (upper case sRGB), resolved in the window's own appearance. The
+    /// picture's accent elements draw it; `mac-screenshots.sh` compares it with the AccentColor asset.
+    private static func accentHex(in appearance: NSAppearance) -> String {
+        var hex = "none"
+        appearance.performAsCurrentDrawingAppearance {
+            if let color = NSColor.controlAccentColor.usingColorSpace(.sRGB) {
+                func byte(_ value: CGFloat) -> Int { Int((value * 255).rounded()) }
+                hex = String(format: "%02X%02X%02X", byte(color.redComponent), byte(color.greenComponent), byte(color.blueComponent))
+            }
+        }
+        return hex
+    }
+
     /// Set once, when the ready file is written with the page at rest. The geometry dump writes no layout before it is
     /// set and puts it in every layout (`readyToken`), so a layout that carries the token of the ready file is the
     /// page as it was at rest, and the script takes the picture only after such a layout exists.
@@ -88,7 +131,7 @@ enum MacScreenshotReady {
         }
         try? FileManager.default.removeItem(atPath: path)
         var stableSince: Date?
-        var previousOffsets: [CGFloat]?
+        var previousSignature: String?
         var last: [String: Any]?
         // Up to 30 s: the window and, for a Settings tab or a sheet, the second window are opened by other tasks.
         for _ in 0..<150 {
@@ -105,21 +148,50 @@ enum MacScreenshotReady {
                 stableSince = nil
                 continue
             }
-            // The sidebar and the page are at rest: every scroll view at its top inset and none moving between polls.
+            // The main window has the one size of every picture (the Settings window sizes itself to its tab).
+            let wantsSettings = MacSettingsTab.launch != nil
+            if !wantsSettings, window.frame.size != windowSize {
+                var frame = window.frame
+                frame.origin.y += frame.height - windowSize.height
+                frame.size = windowSize
+                window.setFrame(frame, display: true)
+                stableSince = nil
+                previousSignature = nil
+                last = [
+                    "appActive": true, "keyWindow": true, "scrollAtRest": false, "sizeOK": false,
+                    "appearance": name(of: window.effectiveAppearance),
+                    "appAppearance": name(of: NSApp.effectiveAppearance),
+                    "accent": accentHex(in: window.effectiveAppearance),
+                    "width": Int(window.frame.width), "height": Int(window.frame.height),
+                ]
+                continue
+            }
+            let sizeOK = wantsSettings || window.frame.size == windowSize
+            // The appearance of the window and of the app is the requested one: a window that has not taken it yet
+            // draws its title bar and sidebar material in the other one.
+            let windowAppearance = name(of: window.effectiveAppearance)
+            let appAppearance = name(of: NSApp.effectiveAppearance)
+            let appearanceOK = expectedAppearance.map { $0 == windowAppearance && $0 == appAppearance } ?? true
+            // The sidebar and the page are at rest: every scroll view at its top inset. Nothing moves between
+            // polls: neither the scroll offsets nor the appearance nor the window's frame.
             let scroll = scrollState(of: window)
-            let moving = previousOffsets != nil && previousOffsets != scroll.offsets
-            previousOffsets = scroll.offsets
+            let accent = accentHex(in: window.effectiveAppearance)
+            let signature = "\(windowAppearance)|\(appAppearance)|\(accent)|\(window.frame)|\(scroll.offsets)"
+            let moving = previousSignature != nil && previousSignature != signature
+            previousSignature = signature
             last = [
-                "appActive": true, "keyWindow": true, "scrollAtRest": false,
+                "appActive": true, "keyWindow": true, "scrollAtRest": false, "sizeOK": sizeOK,
+                "appearance": windowAppearance, "appAppearance": appAppearance,
+                "accent": accent,
                 "scrollOffsets": scroll.offsets.map { Double($0) }, "scrollViews": scroll.details,
                 "width": Int(window.frame.width),
                 "height": Int(window.frame.height),
             ]
-            guard scroll.atRest, !moving else {
+            guard scroll.atRest, sizeOK, appearanceOK, !moving else {
                 stableSince = nil
                 continue
             }
-            // The state has to hold for a second (scroll-edge and title-bar effects finish) before it counts.
+            // The state has to hold for a second (scroll-edge, appearance and title-bar effects finish) before it counts.
             let since = stableSince ?? Date()
             stableSince = since
             guard Date().timeIntervalSince(since) >= 1 else {
@@ -134,6 +206,10 @@ enum MacScreenshotReady {
                 "scrollOffsets": scroll.offsets.map { Double($0) },
                 "scrollViews": scroll.details,
                 "mainWindow": window.isMainWindow,
+                "sizeOK": sizeOK,
+                "appearance": windowAppearance,
+                "appAppearance": appAppearance,
+                "accent": accent,
                 "sheet": window.attachedSheet != nil,
                 "firstResponder": window.firstResponder.map { String(describing: type(of: $0)) } ?? "none",
                 "width": Int(window.frame.width),
