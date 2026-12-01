@@ -264,7 +264,11 @@ final class MacAccessibilityAuditTests: XCTestCase {
         // What the app's own walk of its accessibility tree found (written every two seconds from launch).
         let walked = (try? String(contentsOfFile: Self.walkFile, encoding: .utf8)) ?? "(no walk file)"
         for line in walked.split(separator: "\n") {
-            print("AUDIT-PARENT page=\(state) \(line)")
+            if line.hasPrefix("AUDIT-FOCUS") {
+                print("AUDIT-FOCUS page=\(state)\(line.dropFirst("AUDIT-FOCUS".count))")
+            } else {
+                print("AUDIT-PARENT page=\(state) \(line)")
+            }
         }
         if !noElement.isEmpty {
             // Which element a record without one is about (the Touch Bar, an app-level element or something else): what

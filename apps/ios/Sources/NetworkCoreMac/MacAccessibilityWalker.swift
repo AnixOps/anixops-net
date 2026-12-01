@@ -55,6 +55,51 @@ enum MacAccessibilityWalker {
         return identifier.isEmpty ? "\(type(of: object))/\(role)" : "\(type(of: object))/\(role)#\(identifier)"
     }
 
+    /// `AUDIT-FOCUS` lines: the key window's first responder, the focused accessibility elements, and for each element the
+    /// chain of `accessibilityParent` up to the window, with a check at every step that the parent's
+    /// `accessibilityChildren` holds the child (MISMATCH when it does not).
+    private static func focusLines() -> [String] {
+        var lines: [String] = []
+        let app = NSApplication.shared
+        let key = app.keyWindow
+        if let responder = key?.firstResponder {
+            let role = (responder as? NSObject).flatMap { ask($0, "accessibilityRole") as? String } ?? "-"
+            lines.append("AUDIT-FOCUS firstResponder=\(type(of: responder)) role=\(role)")
+        } else {
+            lines.append("AUDIT-FOCUS firstResponder=nil keyWindow=\(key == nil ? "nil" : "set")")
+        }
+
+        func chain(_ name: String, _ start: NSObject?) {
+            guard let start else {
+                lines.append("AUDIT-FOCUS \(name)=nil")
+                return
+            }
+            lines.append("AUDIT-FOCUS \(name)=\(describe(start))")
+            var current = start
+            for level in 0..<40 {
+                guard let parent = ask(current, "accessibilityParent") as? NSObject else {
+                    lines.append("AUDIT-FOCUS \(name) level=\(level) \(short(current)) parent=nil")
+                    return
+                }
+                let siblings = (ask(parent, "accessibilityChildren") as? [Any]) ?? []
+                let contained = siblings.contains { ($0 as? NSObject) === current }
+                lines.append(
+                    "AUDIT-FOCUS \(name) level=\(level) child=\(describe(current)) parent=\(describe(parent)) "
+                        + "parentChildren=\(siblings.count) \(contained ? "ok" : "MISMATCH")"
+                )
+                if parent is NSWindow || parent === app {
+                    return
+                }
+                current = parent
+            }
+        }
+        chain("appFocusedElement", ask(app, "accessibilityFocusedUIElement") as? NSObject)
+        chain("keyWindowFocusedElement", key.flatMap { ask($0, "accessibilityFocusedUIElement") as? NSObject })
+        chain("appFocusedWindow", ask(app, "accessibilityFocusedWindow") as? NSObject)
+        chain("appMainWindow", app.mainWindow)
+        return lines
+    }
+
     private static func walk() -> String {
         var lines: [String] = []
         var visited = 0
@@ -82,6 +127,7 @@ enum MacAccessibilityWalker {
         }
 
         visit(NSApplication.shared, path: [], depth: 0)
+        lines.append(contentsOf: focusLines())
         lines.append("visited=\(visited) windows=\(NSApplication.shared.windows.count)")
         return lines.joined(separator: "\n")
     }
