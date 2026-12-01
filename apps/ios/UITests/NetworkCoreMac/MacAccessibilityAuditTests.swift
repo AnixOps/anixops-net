@@ -109,84 +109,6 @@ final class MacAccessibilityAuditTests: XCTestCase {
         finish(failures)
     }
 
-    /// Diagnostic, removed in the next round: the audit's issues that name no element, over time. `rules:dns` (failing)
-    /// and `home` are each started once on the page (`AUDIT-TIME`), and `rules:dns` is also reached from the overview by
-    /// the sidebar (`AUDIT-TIME-NAV`). The audit runs at 0, 1, 2, 4, 8, 16 and 30 s after the page is up; the tree's
-    /// description at 0 and 30 s is compared, and the lines only the first has are printed (`AUDIT-TRANSIENT`). The
-    /// `-AnixOpsBisect` switches stay but are not run. It never fails the test. Named `testZ…` so it runs last.
-    func testZAuditBisectParentChild() throws {
-        try timeSeries(tag: "AUDIT-TIME", page: "proxy:rules:dns") { try self.launch(mode: "proxy", page: "rules:dns") }
-        try timeSeries(tag: "AUDIT-TIME", page: "proxy:home") { try self.launch(mode: "proxy", page: "home") }
-        try timeSeries(tag: "AUDIT-TIME-NAV", page: "proxy:rules:dns") {
-            let app = try self.launch(mode: "proxy", page: "home")
-            Thread.sleep(forTimeInterval: 3)
-            let dns = app.descendants(matching: .any)["sidebar-rules-dns"].firstMatch
-            if !dns.exists {
-                app.descendants(matching: .any)["sidebar-rules"].firstMatch.click()
-            }
-            if dns.waitForExistence(timeout: 10) {
-                dns.click()
-            } else {
-                print("AUDIT-TIME-NAV the sidebar row sidebar-rules-dns was not found")
-            }
-            return app
-        }
-    }
-
-    /// The tree's description with addresses and frames removed, one entry per line.
-    private static func normalised(_ description: String) -> [String] {
-        description.split(separator: "\n").map { line in
-            var text = String(line)
-            for pattern in ["0x[0-9a-fA-F]+", "\\{\\{[^}]*\\}, \\{[^}]*\\}\\}", "[0-9]+\\.[0-9]+"] {
-                text = text.replacingOccurrences(of: pattern, with: "#", options: .regularExpression)
-            }
-            return text.trimmingCharacters(in: .whitespaces)
-        }
-    }
-
-    private func timeSeries(tag: String, page: String, start: () throws -> XCUIApplication) throws {
-        let app = try start()
-        let began = Date()
-        var first: [String] = []
-        for target in [0.0, 1, 2, 4, 8, 16, 30] {
-            let wait = target - Date().timeIntervalSince(began)
-            if wait > 0 {
-                Thread.sleep(forTimeInterval: wait)
-            }
-            let elapsed = Date().timeIntervalSince(began)
-            if target == 0 {
-                first = Self.normalised(app.debugDescription)
-            }
-            if target == 30 {
-                let later = Set(Self.normalised(app.debugDescription))
-                let only = first.filter { !later.contains($0) }
-                print("AUDIT-TRANSIENT page=\(page) \(only.count) lines only at t=0 (of \(first.count))")
-                for line in only.prefix(200) {
-                    print("AUDIT-TRANSIENT page=\(page) \(line)")
-                }
-            }
-            var count = 0
-            var noElement = 0
-            var total = 0
-            do {
-                try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast)) { issue in
-                    total += 1
-                    if issue.element == nil {
-                        noElement += 1
-                        if issue.compactDescription.contains("Parent/Child mismatch") {
-                            count += 1
-                        }
-                    }
-                    return true
-                }
-            } catch {
-                print("\(tag) page=\(page) t=\(Int(target)) error=\(error)")
-            }
-            print("\(tag) page=\(page) t=\(Int(target)) elapsed=\(String(format: "%.1f", elapsed)) count=\(count) noElement=\(noElement) issues=\(total)")
-        }
-        app.terminate()
-    }
-
     // MARK: - Audit
 
     private func finish(_ failures: [String]) {
@@ -289,8 +211,9 @@ final class MacAccessibilityAuditTests: XCTestCase {
         // What the app's own walk of its accessibility tree found (written every two seconds from launch).
         let walked = (try? String(contentsOfFile: Self.walkFile, encoding: .utf8)) ?? "(no walk file)"
         for line in walked.split(separator: "\n") {
-            if line.hasPrefix("AUDIT-FOCUS") {
-                print("AUDIT-FOCUS page=\(state)\(line.dropFirst("AUDIT-FOCUS".count))")
+            if line.hasPrefix("AUDIT-FOCUS") || line.hasPrefix("AUDIT-REL") {
+                let prefix = line.hasPrefix("AUDIT-REL") ? "AUDIT-REL" : "AUDIT-FOCUS"
+                print("\(prefix) page=\(state)\(line.dropFirst(prefix.count))")
             } else {
                 print("AUDIT-PARENT page=\(state) \(line)")
             }

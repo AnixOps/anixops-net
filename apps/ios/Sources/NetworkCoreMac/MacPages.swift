@@ -32,7 +32,7 @@ struct MacHomePage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !MacBisect.on("noNotice"), let message = tunnel.message {
+            if let message = tunnel.message {
                 MacNotice(text: message) {
                     tunnel.clearMessage()
                 }
