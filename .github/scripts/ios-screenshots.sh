@@ -40,7 +40,7 @@ bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Info.pl
 # first minutes and is slow but correct, so each limit is max(3 x the largest duration seen in passing runs, 120 s):
 # bootstatus 143 s -> 450, status_bar 69 s -> 210, install 26 s -> 180 (kept), every other simctl command 120.
 shot_budget=420 # seconds one picture may take, from its progress line to its terminate
-run_budget=1080 # seconds the whole script may take (18 min; the step limit in ci.yml is 27 min = 1620 s: 1080 + one command 120 + diagnostics <= 255 + cleanup 120 = 1575)
+run_budget=1140 # seconds the whole script may take (19 min = 1.3 x the slowest passing script, 853 s; the step limit in ci.yml is 27 min = 1620 s: 1140 + one command 120 + diagnostics <= 145 + cleanup 120 = 1525)
 run_start="${SECONDS}"
 shot_start="${SECONDS}"
 where="startup"
@@ -65,7 +65,7 @@ BUSIEST=""
 sample_cpu() {
     LOAD1="$(sysctl -n vm.loadavg 2> /dev/null | tr -d '{}' | awk '{printf "%d", $1}')"
     local ps_out
-    ps_out="$(bounded 30 ps -axww -o '%cpu=,comm=' -r 2> /dev/null | head -60 || true)"
+    ps_out="$(bounded 20 ps -axww -o '%cpu=,comm=' -r 2> /dev/null | head -60 || true)"
     SIM_CPU="$(awk '/CoreSimulator|launchd_sim/ {sum += $1} END {printf "%d", sum}' <<< "${ps_out}")"
     BUSIEST="$(awk '{cpu = $1; $1 = ""; sub(/^ +/, ""); n = split($0, p, "/"); printf "%s%s=%s%%", (NR > 1 ? ", " : ""), p[n], cpu} NR >= 6 {exit}' <<< "${ps_out}")"
 }
@@ -74,14 +74,14 @@ sample_cpu() {
 machine_snapshot() {
     echo "::group::machine (${1})"
     uptime || true
-    bounded 10 sysctl hw.memsize hw.ncpu vm.swapusage 2>&1 || true
-    bounded 10 memory_pressure -Q 2>&1 | head -3 || true
+    bounded 5 sysctl hw.memsize hw.ncpu vm.swapusage 2>&1 || true
+    bounded 5 memory_pressure -Q 2>&1 | head -3 || true
     sample_cpu
     echo "load1=${LOAD1} sim_cpu=${SIM_CPU}% busiest: ${BUSIEST}"
     echo "--- the 25 busiest processes (cpu% executable)"
-    bounded 30 ps -axww -o '%cpu=,rss=,comm=' -r 2>&1 | awk '{c = $1; r = $2; $1 = ""; $2 = ""; sub(/^ +/, ""); n = split($0, p, "/"); printf "%5s%% %7dKB %s\n", c, r, p[n]} NR >= 25 {exit}' || true
+    bounded 20 ps -axww -o '%cpu=,rss=,comm=' -r 2>&1 | awk '{c = $1; r = $2; $1 = ""; $2 = ""; sub(/^ +/, ""); n = split($0, p, "/"); printf "%5s%% %7dKB %s\n", c, r, p[n]} NR >= 25 {exit}' || true
     local booted rc=0
-    booted="$(bounded 30 xcrun simctl list devices booted 2>&1)" || rc=$?
+    booted="$(bounded 20 xcrun simctl list devices booted 2>&1)" || rc=$?
     if [ "${rc}" -ne 0 ]; then
         echo "booted simulators: unknown (simctl list status ${rc})"
     else
@@ -93,21 +93,19 @@ machine_snapshot() {
 # What the simulator and the machine were doing, for the log of a failure. Every part has its own short limit.
 diagnostics() {
     echo "::group::diagnostics (${where})"
-    echo "--- booted simulators"
-    bounded 20 xcrun simctl list devices booted 2>&1 || echo "(simctl list: status $?)"
     echo "--- app process on the simulator"
-    bounded 20 xcrun simctl spawn "${device:-booted}" launchctl list 2>&1 | grep -i "UIKitApplication\|anixops" || echo "(none)"
+    bounded 15 xcrun simctl spawn "${device:-booted}" launchctl list 2>&1 | grep -i "UIKitApplication\|anixops" || echo "(none)"
     echo "--- last 80 lines of the simulator log (2 minutes)"
-    bounded 60 xcrun simctl spawn "${device:-booted}" log show --last 2m --style compact 2>&1 | tail -80 || true
+    bounded 30 xcrun simctl spawn "${device:-booted}" log show --last 2m --style compact 2>&1 | tail -80 || true
     machine_snapshot "failure"
     echo "--- simulator-side processes"
     ps -axo pid,etime,pcpu,state,command 2>/dev/null | grep -i "simctl\|xctest\|NetworkCore\|CoreSimulator" | grep -v grep | cut -c1-200 | head -20 || true
     # A probe, not a retry of the shot: is the screenshot service stuck for good, or only slow? Its answer is only
     # logged; the run still fails.
     if [ -n "${device:-}" ]; then
-        echo "--- probe: one more screenshot, 45s limit"
+        echo "--- probe: one more screenshot, 30s limit"
         local began="${SECONDS}"
-        bounded 45 xcrun simctl io "${device}" screenshot --type=png "${scratch}/probe.png" 2>&1 || echo "(probe: status $?)"
+        bounded 30 xcrun simctl io "${device}" screenshot --type=png "${scratch}/probe.png" 2>&1 || echo "(probe: status $?)"
         echo "probe took $((SECONDS - began))s"
     fi
     echo "::endgroup::"
