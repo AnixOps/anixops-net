@@ -672,6 +672,48 @@ def check_system_backgrounds(files: dict[str, str]) -> list[str]:
     return errors
 
 
+MAC_SRC = APPLE_SRC + "NetworkCoreMac/"
+TERTIARY_USE = re.compile(r"\.tertiary\b|\btertiaryLabel\w*|\.quaternary(?!SystemFill)\w*|\bquaternaryLabel\w*")
+TABLE_OPENER = re.compile(r"\bTableColumn\(|\bTable\(|\bList\(")
+
+
+def _enclosing_openers(lines: list[str], index: int) -> list[str]:
+    """The lines whose `{` is still open at the start of line `index` (innermost first)."""
+    openers, depth = [], 0
+    for j in range(index - 1, -1, -1):
+        for ch in reversed(lines[j]):
+            if ch == "}":
+                depth += 1
+            elif ch == "{":
+                if depth == 0:
+                    openers.append(lines[j])
+                else:
+                    depth -= 1
+    return openers
+
+
+def check_tertiary_uses(files: dict[str, str]) -> list[str]:
+    """Apple tertiary and quaternary label colours are not text colours here (docs/ui-ux.md): on iOS the light
+    tertiary label is 4.09-4.46:1 under Increase Contrast; on the Mac the dark tertiary label is 4.31:1 on the second
+    alternating row, so no Table or List row content uses it. Use secondary."""
+    errors = []
+    for path, text in sorted(files.items()):
+        if not (path.startswith(APPLE_SRC) and path.endswith(".swift")):
+            continue
+        mac = path.startswith(MAC_SRC)
+        lines = text.split("\n")
+        for i, line in enumerate(lines):
+            if line.lstrip().startswith("//") or not TERTIARY_USE.search(line):
+                continue
+            if not mac:
+                errors.append(f"{path}:{i + 1}: tertiary/quaternary label colour is below 4.5:1 under Increase Contrast "
+                              f"on light backgrounds ({line.strip()[:60]}); use secondary")
+            elif any(TABLE_OPENER.search(o) for o in _enclosing_openers(lines, i)) or TABLE_OPENER.search(line):
+                errors.append(f"{path}:{i + 1}: tertiary label colour in a Table or List row is 4.31:1 on the dark "
+                              f"alternating row under Increase Contrast ({line.strip()[:60]}); use secondary")
+    return errors
+
+
 def _swift_head(lines: list[str], index: int) -> str:
     """The first line of the view expression a modifier line belongs to."""
     while index > 0 and lines[index].lstrip().startswith("."):
@@ -739,7 +781,7 @@ def run(sources: dict[str, str], accents: dict[str, str], files: dict[str, str])
     for more, n in results:
         errors, count = errors + more, count + n
     return (errors + check_gradient_uses(files, GRADIENTS) + check_text3_uses(files)
-            + check_system_backgrounds(files)), count
+            + check_system_backgrounds(files) + check_tertiary_uses(files)), count
 
 
 def load_repo(root: Path) -> tuple[dict, dict, dict]:
@@ -1119,6 +1161,26 @@ def self_test() -> int:
            len(check_system_backgrounds({**base, swift: "Color(.secondarySystemBackground)"})) == 1)
     expect("a missing colour test fails", len(check_system_backgrounds({swift: "x"})) == 2)
 
+    mac_src = MAC_SRC + "P.swift"
+    ios_src = APPLE_SRC + "NetworkCoreApp/V.swift"
+    expect("tertiary in a Mac TableColumn fails", len(check_tertiary_uses({mac_src:
+           "Table(rows) {\n TableColumn(\"a\") { r in\n  Text(r.x)\n   .foregroundStyle(.tertiary)\n }\n}"})) == 1)
+    expect("tertiary in a Mac TableColumn closure with an if fails", len(check_tertiary_uses({mac_src:
+           "TableColumn(\"a\") { r in\n if r.x {\n  Text(r.x)\n   .foregroundStyle(.tertiary)\n }\n}"})) == 1)
+    expect("tertiary in a Mac List row fails", len(check_tertiary_uses({mac_src:
+           "List(rows) { r in\n Text(r.x).foregroundStyle(.tertiary)\n}"})) == 1)
+    expect("tertiary outside a Mac table passes", check_tertiary_uses({mac_src:
+           "Table(rows) {\n TableColumn(\"a\") { r in\n  Text(r.x)\n }\n}\nvar p: some View {\n Text(\"-\")\n  .foregroundStyle(.tertiary)\n}"}) == [])
+    expect("secondary in a Mac table passes", check_tertiary_uses({mac_src:
+           "TableColumn(\"a\") { r in\n Text(r.x).foregroundStyle(.secondary)\n}"}) == [])
+    expect("tertiaryLabelColor in a Mac table fails", len(check_tertiary_uses({mac_src:
+           "TableColumn(\"a\") { r in\n Text(r.x).foregroundColor(Color(nsColor: .tertiaryLabelColor))\n}"})) == 1)
+    for use in (".foregroundStyle(.tertiary)", "Color(.tertiaryLabel)", "UIColor.tertiaryLabel", ".foregroundStyle(.quaternary)",
+                "Color(.quaternaryLabel)"):
+        expect(f"iOS {use} fails", len(check_tertiary_uses({ios_src: f"Text(x).{use}"})) == 1)
+    expect("iOS tertiarySystemBackground and a comment pass", check_tertiary_uses({ios_src:
+           "Color(.tertiarySystemBackground)\n// .tertiary is not used\n.fill(.quaternarySystemFill)"}) == [])
+    expect("tertiary outside the Apple sources is not scanned", check_tertiary_uses({"x/V.swift": ".tertiary"}) == [])
     print(f"ui_contrast self-test: {total - failed}/{total} passed")
     return 1 if failed else 0
 

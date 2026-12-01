@@ -77,7 +77,7 @@ final class SystemColourContrastTests: XCTestCase {
                     named = Self.srgb(colour)
                 }
                 print("SystemColourContrast \(theme) \(foregroundName) with Increase Contrast on: \(Self.describe(foreground)), in the \(highContrastName.rawValue) appearance \(Self.describe(named))")
-                for (backgroundName, background) in effective {
+                for (backgroundName, background) in effective where Self.isAllowed(foregroundName, on: backgroundName) {
                     let value = WCAGContrast.ratio(foreground, on: background)
                     let line = "\(theme) increase contrast: \(foregroundName) on \(backgroundName) = \(String(format: "%.2f", value)):1"
                     print("SystemColourContrast \(line)")
@@ -88,6 +88,17 @@ final class SystemColourContrastTests: XCTestCase {
             }
         }
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
+    }
+
+    /// The allowed pairs (docs/ui-ux.md, Apple system label colours). `secondaryLabelColor` is used on every background.
+    /// `tertiaryLabelColor` is only used on the token backgrounds, the window and control backgrounds and the first
+    /// alternating row colour: on the dark second alternating row it is 4.31:1 under Increase Contrast (white at alpha
+    /// 0.498 on white at alpha 0.098 over 32,32,32, which is grey 53.9), so table rows use `.secondary`
+    /// (ui_contrast.py fails when a Mac Table column uses `.tertiary`).
+    private static func isAllowed(_ foreground: String, on background: String) -> Bool {
+        guard foreground == "tertiaryLabelColor" else { return true }
+        let tertiaryBackgrounds = ["token ", "windowBackgroundColor", "controlBackgroundColor", "alternatingContentBackgroundColors[0]"]
+        return tertiaryBackgrounds.contains { background.hasPrefix($0) }
     }
 
     /// The colour in sRGB, as the current drawing appearance resolves it.

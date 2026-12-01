@@ -1,7 +1,7 @@
 import UIKit
 import XCTest
 
-/// The system label colours the app keeps for secondary and tertiary text (`.secondary`, `.tertiary`) reach 4.5:1
+/// The system label colour the app keeps for secondary text (`.secondary`) reaches 4.5:1
 /// under Increase Contrast, on every background they are drawn on (docs/ui-ux.md, 颜色对比度). The colours come
 /// from the OS itself: resolved with the light or dark style and the high accessibility contrast, then composited by
 /// their alpha over each background, as the screen shows them.
@@ -35,7 +35,11 @@ final class SystemColourContrastTests: XCTestCase {
             for (name, colour) in system {
                 backgrounds.append((name, Self.resolve(colour, with: traits)))
             }
-            let foregrounds: [(String, UIColor)] = [("secondaryLabel", .secondaryLabel), ("tertiaryLabel", .tertiaryLabel)]
+            // Only secondaryLabel is checked, and it is the only label colour iOS text uses. tertiaryLabel is not used for
+            // text on iOS: in the light style under Increase Contrast it is 4.28:1 on the token bg, 4.46:1 on the token
+            // surface and systemBackground, 4.09:1 on secondarySystemBackground and systemGroupedBackground and 4.46:1 on
+            // secondarySystemGroupedBackground, below 4.5:1 (ui_contrast.py fails when an iOS source uses it).
+            let foregrounds: [(String, UIColor)] = [("secondaryLabel", .secondaryLabel)]
             for (foregroundName, colour) in foregrounds {
                 let normal = Self.resolve(colour, with: normalTraits)
                 let foreground = Self.resolve(colour, with: traits)

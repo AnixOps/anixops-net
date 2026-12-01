@@ -363,7 +363,7 @@ GTK 里 `.mesh-missing` 以外的 `@brand_text_3` 都失败，改用 `text2`。�
 `SystemFillColorCritical / Success / Caution`（文字 4.5:1，`Fill`、`Stroke` 3:1，背景取 `BrandBg`、`BrandSurface`），其他 `System*Brush`（例如 `SystemFillColorAttention`，现在没有用到）先从 microsoft-ui-xaml 的 `Common_themeresources_any.xaml` 取值声明再用；
 libadwaita 的 `dim-label`（0.55 不透明度，浅色底上不到 4.5:1，所以界面一律用 `mesh-quiet`，即 `text2`）。
 
-**Apple 的系统语义色（已决定）。** Apple 端的次要、三级文字继续用系统颜色（`.secondary`、`.tertiary`、`secondaryLabel`、`tertiaryLabel`），不换成令牌；
+**Apple 的系统语义色（已决定）。** Apple 端的次要文字继续用系统颜色（`.secondary`、`secondaryLabel`），不换成令牌；三级、四级标签色不用于文字（见下）；
 要求是在「增强对比度」打开时它们在所在的背景上不低于 4.5:1，默认对比度下这些系统颜色按此决定接受，不按 4.5:1 检查，上面的 `text3` 源码检查也不管它们。
 Apple 不公布 `secondaryLabel`、`tertiaryLabel` 在增强对比度下的数值（HIG 说明数值随版本变化，不要写死），所以不写进脚本，而是让系统自己给值：
 两个 UI 测试 target 里的 `SystemColourContrastTests`（共用 `apps/ios/UITests/Shared/WCAGContrast.swift` 的计算，每对的比值都打印到测试日志）把这些颜色按增强对比度解析出来，
@@ -375,6 +375,11 @@ macOS（CI 的 “macOS UI tests and accessibility audit”）：在 `accessibil
 `ui_contrast.py` 读 `apps/ios/Sources`：源码里出现系统背景色（Mac：`windowBackgroundColor`、`controlBackgroundColor`、`underPageBackgroundColor`、`textBackgroundColor`、
 `alternatingContentBackgroundColors`；iOS：各级 `systemBackground` 和 `systemGroupedBackground`）而对应平台的 `SystemColourContrastTests.swift` 没有解析它，就失败，
 所以新用一种系统背景时必须同时把它加进测试。
+
+**三级、四级标签色不用于文字。** 增强对比度下实测，三级标签色在这些背景上不到 4.5:1，所以只用次要（`.secondary`、`secondaryLabel`），不用 `.tertiary`、`tertiaryLabel`、`.quaternary*`：
+
+- iOS：浅色的 `tertiaryLabel` 在增强对比度下 4.09–4.46:1（令牌 `bg` 4.28、`surface` 4.46，`systemBackground` 4.46，`secondarySystemBackground` 和 `systemGroupedBackground` 4.09，`secondarySystemGroupedBackground` 4.46）。iOS 测试只断言 `secondaryLabel`，`apps/ios/Sources` 里 Mac 以外的源码不得出现这些颜色（`ui_contrast.py` 的 `check_tertiary_uses` 检查，没有豁免）。
+- macOS：表格行不用三级文字。深色交替行上 `tertiaryLabelColor` 是 4.31:1（白色 α 0.498 叠在「白色 α 0.098 叠在 32,32,32」得到的灰 53.9 上），次要文字通过。Mac 测试里的配对是明确的：`secondaryLabelColor` 用在所有背景上，`tertiaryLabelColor` 只用在令牌背景、`windowBackgroundColor`、`controlBackgroundColor` 和 `alternatingContentBackgroundColors[0]` 上（例如仪表盘里缺失值的破折号）。`ui_contrast.py` 在 Mac 源码的 `Table`、`TableColumn`、`List` 内容里发现 `.tertiary`、`tertiaryLabelColor` 就失败，缺失值的破折号在表格里也用 `.secondary`。
 
 改规则或表时一起改 `ui_contrast.py --self-test`。
 

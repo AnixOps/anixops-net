@@ -384,7 +384,7 @@ struct MacHomePage: View {
                 TableColumn("当前节点", value: \MacGroupRow.current) { (row: MacGroupRow) in
                     if row.current.isEmpty {
                         Text(verbatim: "—")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     } else {
                         Text(verbatim: row.current)
                             .foregroundStyle(.secondary)
@@ -399,7 +399,7 @@ struct MacHomePage: View {
                             Text(verbatim: "\(latency)")
                         } else {
                             Text(verbatim: "—")
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         }
                     }
                     .monospacedDigit()
