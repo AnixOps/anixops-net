@@ -7,6 +7,7 @@ name: Google Play bundle
 # it for review in Play Console (Publishing overview). The service account (PLAY_SERVICE_ACCOUNT_JSON) only has rights
 # on testing tracks (docs/manual-intervention.md, Google Play). The AAB's versionName is the release tag the workflow
 # runs on (or the version-name input off a tag), checked against the source version (.github/scripts/version.py).
+# Test-only Android release lines stop in the preflight, including when track is "none".
 
 on:
   workflow_dispatch:
@@ -36,14 +37,83 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  play-preflight:
+    name: Validate Google Play release source
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version-name: ${{ steps.version.outputs.name }}
+    steps:
+      - name: Checkout the requested source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: release-source
+          persist-credentials: false
+
+      - name: Checkout release policy from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          path: release-policy
+          persist-credentials: false
+
+      - name: Validate the version and Android distribution
+        id: version
+        shell: bash
+        working-directory: release-source
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION_NAME: ${{ inputs.version-name }}
+        run: |
+          set -euo pipefail
+          version_pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?$'
+          if [ "${REF_TYPE}" = "tag" ]; then
+            tag="${REF_NAME}"
+            if [ -n "${INPUT_VERSION_NAME}" ] && [ "v${INPUT_VERSION_NAME}" != "${tag}" ]; then
+              echo "::error::version-name differs from the tag; leave it empty on a tag."
+              exit 1
+            fi
+          elif [ "${REF_TYPE}" = "branch" ] && [ -n "${INPUT_VERSION_NAME}" ]; then
+            tag="v${INPUT_VERSION_NAME}"
+          else
+            echo "::error::Run this on a release tag, or give version-name (for example 1.0.0-rc.1)."
+            exit 1
+          fi
+          if [[ ! "${tag}" =~ ${version_pattern} ]]; then
+            echo "::error::Expected a release version such as v1.0.0, v1.0.0-beta.1 or v1.0.0-rc.1."
+            exit 1
+          fi
+          policy=.github/android-test-release-lines.txt
+          scripts=../release-policy/.github/scripts
+          python3 -I "${scripts}/version.py" check --tag "${tag}" --rev "${GITHUB_SHA}"
+          main_distribution="$(bash "${scripts}/android-release-distribution.sh" "${tag}" < "../release-policy/${policy}")"
+          source_distribution=release
+          if git cat-file -e "${GITHUB_SHA}:${policy}" 2> /dev/null; then
+            source_distribution="$(git show "${GITHUB_SHA}:${policy}" | bash "${scripts}/android-release-distribution.sh" "${tag}")"
+          fi
+          case "${main_distribution}:${source_distribution}" in
+            release:release) ;;
+            test:*|*:test)
+              echo "::error::Android ${tag#v} is test-only. Use the test APK artifact from Release."
+              exit 1
+              ;;
+            *) echo "::error::Unknown Android distribution policy."; exit 1 ;;
+          esac
+          echo "name=${tag#v}" >> "${GITHUB_OUTPUT}"
+
   # THIRD_PARTY_NOTICES.txt for the app, written outside the job that holds the Play keys.
   notices:
     name: Third-party notices
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: play-preflight
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
 
       - name: Write the notices
         uses: ./.github/actions/third-party-notices
@@ -62,13 +132,15 @@ jobs:
     name: Build and sign the Play bundle
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    needs: notices
+    needs: [play-preflight, notices]
     environment: google-play
     env:
       CARGO_INCREMENTAL: "0"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
 
       - name: Mesh release gate stays closed
         run: bash .github/scripts/mesh-release-gate.sh
@@ -90,37 +162,6 @@ jobs:
           done
           exit "${missing}"
 
-      # The AAB's versionName comes from the release tag, like release.yml's APK, never from the default in
-      # build.gradle.kts; the source version (.github/scripts/version.py) must match it.
-      - name: Version
-        id: version
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-          INPUT_VERSION_NAME: ${{ inputs.version-name }}
-        run: |
-          set -euo pipefail
-          # Same pattern as release.yml's release policy.
-          version_pattern='^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[1-9][0-9]*)?$'
-          if [ "${REF_TYPE}" = "tag" ]; then
-            tag="${REF_NAME}"
-            if [ -n "${INPUT_VERSION_NAME}" ] && [ "v${INPUT_VERSION_NAME}" != "${tag}" ]; then
-              echo "::error::version-name ${INPUT_VERSION_NAME} differs from the tag ${tag}; leave it empty on a tag."
-              exit 1
-            fi
-          elif [ -n "${INPUT_VERSION_NAME}" ]; then
-            tag="v${INPUT_VERSION_NAME}"
-          else
-            echo "::error::Run this on a release tag, or give version-name (for example 1.0.0-rc.1)."
-            exit 1
-          fi
-          if [[ ! "${tag}" =~ ${version_pattern} ]]; then
-            echo "::error::${tag} is not a release version (v1.0.0, v1.0.0-beta.1, v1.0.0-rc.1)."
-            exit 1
-          fi
-          python3 -I .github/scripts/version.py check --tag "${tag}"
-          echo "name=${tag#v}" >> "${GITHUB_OUTPUT}"
-
       - name: Download the third-party notices
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -132,7 +173,7 @@ jobs:
         uses: ./.github/actions/android-apk
         with:
           bundle: "true"
-          version-name: ${{ steps.version.outputs.name }}
+          version-name: ${{ needs.play-preflight.outputs.version-name }}
           notices-file: ${{ runner.temp }}/notices/THIRD_PARTY_NOTICES.txt
           upload-keystore-base64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
           upload-keystore-password: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
@@ -144,7 +185,7 @@ jobs:
         env:
           AAB: ${{ steps.build.outputs.aab }}
           AAB_KIND: ${{ steps.build.outputs.aab-kind }}
-          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_NAME: ${{ needs.play-preflight.outputs.version-name }}
         run: |
           set -euo pipefail
           if [ "${AAB_KIND}" != play-signed ] || [ ! -f "${AAB}" ]; then
@@ -160,7 +201,7 @@ jobs:
           done
           gradle_file=apps/android-native/app/build.gradle.kts
           code="$(sed -n 's/^ *versionCode = \([0-9]*\).*/\1/p' "${gradle_file}")"
-          # The versionName the build was given (the Version step), not build.gradle.kts's default.
+          # The build uses the versionName from the preflight.
           version="${VERSION_NAME}"
           if [ -z "${code}" ] || [ -z "${version}" ]; then
             echo "::error::Could not read versionCode ('${code}') or versionName ('${version}') from ${gradle_file}"
