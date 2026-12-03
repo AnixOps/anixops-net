@@ -7,7 +7,7 @@ name: Google Play bundle
 # it for review in Play Console (Publishing overview). The service account (PLAY_SERVICE_ACCOUNT_JSON) only has rights
 # on testing tracks (docs/manual-intervention.md, Google Play). The AAB's versionName is the release tag the workflow
 # runs on (or the version-name input off a tag), checked against the source version (.github/scripts/version.py).
-# Test-only Android release lines stop in the preflight, including when track is "none".
+# The maintainer can use the Play testing tracks. Production is never a valid input here.
 
 on:
   workflow_dispatch:
@@ -43,6 +43,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       version-name: ${{ steps.version.outputs.name }}
+      track: ${{ steps.version.outputs.track }}
     steps:
       - name: Checkout the requested source commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,8 +67,13 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_VERSION_NAME: ${{ inputs.version-name }}
+          INPUT_TRACK: ${{ inputs.track }}
         run: |
           set -euo pipefail
+          case "${INPUT_TRACK}" in
+            alpha|internal|none) ;;
+            *) echo '::error::Select a Play testing track or none.'; exit 1 ;;
+          esac
           version_pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?$'
           if [ "${REF_TYPE}" = "tag" ]; then
             tag="${REF_NAME}"
@@ -95,13 +101,13 @@ jobs:
           fi
           case "${main_distribution}:${source_distribution}" in
             release:release) ;;
-            test:*|*:test)
-              echo "::error::Android ${tag#v} is test-only. Use the test APK artifact from Release."
-              exit 1
+            release:test|test:release|test:test)
+              echo "::notice::Android ${tag#v} is test-only. Any Play upload is a draft on a testing track."
               ;;
             *) echo "::error::Unknown Android distribution policy."; exit 1 ;;
           esac
           echo "name=${tag#v}" >> "${GITHUB_OUTPUT}"
+          echo "track=${INPUT_TRACK}" >> "${GITHUB_OUTPUT}"
 
   # THIRD_PARTY_NOTICES.txt for the app, written outside the job that holds the Play keys.
   notices:
@@ -231,10 +237,10 @@ jobs:
           retention-days: 7
 
       - name: Upload a draft release to Google Play
-        if: ${{ inputs.track != 'none' }}
+        if: ${{ needs.play-preflight.outputs.track != 'none' }}
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          TRACK: ${{ inputs.track }}
+          TRACK: ${{ needs.play-preflight.outputs.track }}
           NOTES: ${{ inputs.notes }}
           AAB_FILE: ${{ steps.stage.outputs.file }}
           RELEASE_NAME: ${{ steps.stage.outputs.release_name }}
