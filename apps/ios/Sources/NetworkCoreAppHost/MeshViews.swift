@@ -1518,7 +1518,7 @@ struct MeshChildRow: View {
                 }
                 if let detail = child.string("domain") ?? child.string("address") {
                     Text(detail)
-                        .font(child.string("kind") == "external" ? .caption.monospaced() : .caption2.monospaced())
+                        .font(child.string("kind") == "external" ? .footnote.monospaced() : .caption2.monospaced())
                         .foregroundStyle(brand.text2)
                 }
             }
@@ -1542,8 +1542,6 @@ struct MeshChildRow: View {
             return "shippingbox"
         case "device":
             return "printer"
-        case "external":
-            return "point.3.connected.trianglepath.dotted"
         default:
             return "network"
         }
