@@ -3,6 +3,7 @@ name: Release
 # Packages the Windows (MSI + portable ZIP), Linux (tarball + .deb) and Android (APK) clients.
 # A tag push (or release-tag.yml, which dispatches this on the tag it creates) publishes a GitHub Release;
 # workflow_dispatch from main only builds and attests.
+# Tags on the 1.2 and 1.3 release lines publish desktop assets and keep Android artifacts for testing.
 # iOS ships through ios-testflight.yml. Kernel CLI releases stay in AnixOps/networkcore_anixops.
 
 on:
@@ -49,6 +50,8 @@ jobs:
       version: ${{ steps.policy.outputs.version }}
       is_tag_release: ${{ steps.policy.outputs.is_tag_release }}
       release_kind: ${{ steps.policy.outputs.release_kind }}
+      android_distribution: ${{ steps.policy.outputs.android_distribution }}
+      publish_android: ${{ steps.policy.outputs.publish_android }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,6 +81,7 @@ jobs:
             source_version="${source_version#version }"
             echo "version=v${source_version%%:*}" >> "${GITHUB_OUTPUT}"
             echo "is_tag_release=false" >> "${GITHUB_OUTPUT}"
+            echo "publish_android=false" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
           version_pattern='^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[1-9][0-9]*)?$'
@@ -105,6 +109,7 @@ jobs:
             fi
           fi
 
+          is_tag_release=false
           case "${RELEASE_EVENT}" in
             workflow_dispatch)
               if [ "${RELEASE_REF_TYPE}" = "tag" ]; then
@@ -114,10 +119,8 @@ jobs:
                   echo "::error::A release dispatched on a tag must use the tag name as its version."
                   exit 1
                 fi
-                echo "is_tag_release=true" >> "${GITHUB_OUTPUT}"
-              elif [ "${RELEASE_REF_TYPE}" = "branch" ] && [ "${RELEASE_REF_NAME}" = "main" ]; then
-                echo "is_tag_release=false" >> "${GITHUB_OUTPUT}"
-              else
+                is_tag_release=true
+              elif [ "${RELEASE_REF_TYPE}" != "branch" ] || [ "${RELEASE_REF_NAME}" != "main" ]; then
                 echo "::error::workflow_dispatch release validation must run from main or from a release tag."
                 exit 1
               fi
@@ -131,7 +134,7 @@ jobs:
                 echo "::error::Tag-triggered release version must match the tag name."
                 exit 1
               fi
-              echo "is_tag_release=true" >> "${GITHUB_OUTPUT}"
+              is_tag_release=true
               ;;
             *)
               echo "::error::Unsupported release event: ${RELEASE_EVENT}."
@@ -139,8 +142,20 @@ jobs:
               ;;
           esac
 
-          echo "version=${RELEASE_VERSION}" >> "${GITHUB_OUTPUT}"
-          echo "release_kind=${release_kind}" >> "${GITHUB_OUTPUT}"
+          android_distribution="$(bash .github/scripts/android-release-distribution.sh "${RELEASE_VERSION}" < .github/android-test-release-lines.txt)"
+          publish_android=false
+          case "${android_distribution}" in
+            release) publish_android="${is_tag_release}" ;;
+            test) ;;
+            *) echo "::error::Unknown Android distribution policy."; exit 1 ;;
+          esac
+          {
+            echo "version=${RELEASE_VERSION}"
+            echo "is_tag_release=${is_tag_release}"
+            echo "release_kind=${release_kind}"
+            echo "android_distribution=${android_distribution}"
+            echo "publish_android=${publish_android}"
+          } >> "${GITHUB_OUTPUT}"
           {
             echo "### Release Policy"
             echo
@@ -151,6 +166,8 @@ jobs:
             echo "| Ref type | ${RELEASE_REF_TYPE} |"
             echo "| Ref name | ${RELEASE_REF_NAME} |"
             echo "| Release kind | ${release_kind} |"
+            echo "| Android distribution | ${android_distribution} |"
+            echo "| Publish Android APK | ${publish_android} |"
           } >> "${GITHUB_STEP_SUMMARY}"
 
       # Every artifact takes its version from the source (Cargo.toml's workspace version and its checked copies,
@@ -166,7 +183,7 @@ jobs:
       # release without it, after the 90-minute build. It is public (Play Console → App signing), so it is a
       # repository variable, never a secret (a job output that contains a secret's value is dropped).
       - name: Android release certificate is pinned
-        if: ${{ steps.policy.outputs.is_tag_release == 'true' }}
+        if: ${{ steps.policy.outputs.publish_android == 'true' }}
         shell: bash
         env:
           EXPECTED_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
@@ -1248,11 +1265,11 @@ jobs:
   # Android APK (arm64), built by the same composite action as ci.yml, in two jobs so that the release signing key
   # never shares a job with Gradle, the Rust build or a third-party action:
   # - package-android builds the APK without any secret and hands it over unsigned, with its SHA-256;
-  # - sign-android enters the android-release environment (only on a tag release: required reviewer, v* tags only,
+  # - sign-android enters the android-release environment (only when publishing Android: required reviewer, v* tags only,
   #   the only place the ANDROID_KEYSTORE_* secrets live), checks the APK against that SHA-256 and signs it with
-  #   the plain-shell sign-apk action. A tag release fails instead of falling back to a throwaway key, and the
+  #   the plain-shell sign-apk action. An Android publication fails instead of falling back to a throwaway key, and the
   #   signing certificate must be the one pinned in the ANDROID_RELEASE_CERT_SHA256 variable.
-  # A run from main (build check only) does not enter the environment and signs with a throwaway key.
+  # A build check on main or a desktop-only tag verifies the APK with a throwaway key.
   # docs/manual-intervention.md, 安卓正式签名密钥.
   package-android:
     if: github.event_name != 'pull_request'
@@ -1329,9 +1346,8 @@ jobs:
     needs:
       - release-policy
       - package-android
-    # Only a tag release enters the environment: its deployment rule allows v* tags only, so a run from main would be
-    # rejected there, and it has nothing to sign for users anyway.
-    environment: ${{ needs.release-policy.outputs.is_tag_release == 'true' && 'android-release' || '' }}
+    # The environment admits only v* tags. Test signing uses a throwaway key even on desktop-only tag runs.
+    environment: ${{ needs.release-policy.outputs.publish_android == 'true' && 'android-release' || '' }}
     permissions:
       contents: read
       id-token: write
@@ -1345,10 +1361,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Fails closed: a tag release never falls back to a throwaway key (users could not install it over the
+      # Fails closed: a public APK never falls back to a throwaway key (users could not install it over the
       # previous version, and later releases could not be installed over it). Names only, never values.
       - name: The release signing key is configured
-        if: ${{ needs.release-policy.outputs.is_tag_release == 'true' }}
+        if: ${{ needs.release-policy.outputs.publish_android == 'true' }}
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -1391,15 +1407,15 @@ jobs:
         with:
           unsigned: ${{ runner.temp }}/android-unsigned/app-release-unsigned.apk
           name: anixops-net-android-arm64
-          keystore-base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
-          key-password: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          keystore-base64: ${{ needs.release-policy.outputs.publish_android == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          keystore-password: ${{ needs.release-policy.outputs.publish_android == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          key-alias: ${{ needs.release-policy.outputs.publish_android == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          key-password: ${{ needs.release-policy.outputs.publish_android == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
 
       # The pinned certificate (public: Play Console → App signing → App signing key certificate) catches a secret
       # replaced by another keystore, such as the Play upload key.
       - name: Signed with the release key
-        if: ${{ needs.release-policy.outputs.is_tag_release == 'true' }}
+        if: ${{ needs.release-policy.outputs.publish_android == 'true' }}
         shell: bash
         env:
           APK: ${{ steps.apk.outputs.apk }}
@@ -1409,20 +1425,34 @@ jobs:
           set -euo pipefail
           bash .github/scripts/android-signing-gate.sh "${KIND}" "${EXPECTED_CERT}" "${APK}"
 
+      - name: Signed with a test key
+        if: ${{ needs.release-policy.outputs.publish_android != 'true' }}
+        shell: bash
+        env:
+          KIND: ${{ steps.apk.outputs.kind }}
+        run: test "${KIND}" = debug
+
       - name: Stage the APK
         id: stage
         shell: bash
         env:
           VERSION: ${{ needs.release-policy.outputs.version }}
           APK: ${{ steps.apk.outputs.apk }}
+          ANDROID_DISTRIBUTION: ${{ needs.release-policy.outputs.android_distribution }}
         run: |
           set -euo pipefail
-          name="anixops-net-${VERSION}-android-arm64.apk"
+          if [ "${ANDROID_DISTRIBUTION}" = test ]; then
+            name="anixops-net-${VERSION}-android-arm64-debug.apk"
+            artifact_name="anixops-net-android-test-${VERSION}"
+          else
+            name="anixops-net-${VERSION}-android-arm64.apk"
+            artifact_name="anixops-net-android-${VERSION}"
+          fi
           mkdir -p dist/android
           cp "${APK}" "dist/android/${name}"
           (cd dist/android && sha256sum -- "${name}" > "${name}.sha256")
           echo "apk_name=${name}" >> "${GITHUB_OUTPUT}"
-          echo "artifact_name=anixops-net-android-${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "artifact_name=${artifact_name}" >> "${GITHUB_OUTPUT}"
 
       - name: Generate Android artifact attestation
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -1470,6 +1500,7 @@ jobs:
           path: dist/release
 
       - name: Download Android APK
+        if: ${{ needs.release-policy.outputs.publish_android == 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: anixops-net-android-${{ needs.release-policy.outputs.version }}
@@ -1489,6 +1520,7 @@ jobs:
           WINDOWS_ZIP: ${{ needs.package-windows.outputs.portable_artifact_name }}
           LINUX_TARBALL: ${{ needs.package-linux-gui.outputs.archive_name }}
           LINUX_DEB: ${{ needs.package-linux-gui.outputs.deb_name }}
+          PUBLISH_ANDROID: ${{ needs.release-policy.outputs.publish_android }}
           ANDROID_APK: anixops-net-${{ needs.release-policy.outputs.version }}-android-arm64.apk
           ANDROID_SIGNING: ${{ needs.sign-android.outputs.signing_kind }}
           KERNEL_REV_SOURCE: Cargo.toml
@@ -1496,19 +1528,9 @@ jobs:
           set -euo pipefail
           test "${LINUX_GUI_ATTESTATION_STATUS}" = "attested"
           test "${WINDOWS_ATTESTATION_STATUS}" = "attested"
-          # A published release only ships an APK signed with the release key (sign-android already failed
-          # otherwise); empty when GitHub dropped the output (see sign-android).
-          if [ "${ANDROID_SIGNING}" != "release" ]; then
-            echo "::error::Android APK is not signed with the release key (kind '${ANDROID_SIGNING}')."
-            exit 1
-          fi
           test "$(find dist/release -maxdepth 1 -type f | wc -l | tr -d ' ')" = "16"
           (
             cd dist/release
-            sha256sum -c ./*.sha256
-          )
-          (
-            cd dist/android
             sha256sum -c ./*.sha256
           )
           if gh release view "${VERSION}" >/dev/null 2>&1; then
@@ -1516,7 +1538,7 @@ jobs:
             exit 1
           fi
 
-          # Publish only what users download: five packages under one name scheme plus one
+          # Publish the four desktop packages, the Android package when enabled, and one
           # SHA256SUMS. Manifests and per-file .sha256 stay in the workflow artifacts; the
           # attestations are bound to the file digests, so renaming keeps them verifiable.
           publish_dir=dist/publish
@@ -1525,7 +1547,26 @@ jobs:
           cp "dist/release/${WINDOWS_ZIP}" "${publish_dir}/anixops-net-${VERSION}-windows-x64-portable.zip"
           cp "dist/release/${LINUX_DEB}" "${publish_dir}/anixops-net-${VERSION}-linux-amd64.deb"
           cp "dist/release/${LINUX_TARBALL}" "${publish_dir}/anixops-net-${VERSION}-linux-x64.tar.gz"
-          cp "dist/android/${ANDROID_APK}" "${publish_dir}/${ANDROID_APK}"
+          expected_assets=5
+          android_row=""
+          android_notice=""
+          case "${PUBLISH_ANDROID}" in
+            true)
+              if [ "${ANDROID_SIGNING}" != release ]; then
+                echo "::error::Android APK is not signed with the release key (kind '${ANDROID_SIGNING}')."
+                exit 1
+              fi
+              (cd dist/android && sha256sum -c -- "${ANDROID_APK}.sha256")
+              cp "dist/android/${ANDROID_APK}" "${publish_dir}/${ANDROID_APK}"
+              expected_assets=6
+              android_row="| 安卓 | \`${ANDROID_APK}\` | 安卓 8.0 及以上（arm64），下载后直接安装。 |"
+              ;;
+            false)
+              test "${ANDROID_SIGNING}" = debug
+              android_notice="本版 Android 构建仅用于测试。"
+              ;;
+            *) echo "::error::Missing Android distribution decision."; exit 1 ;;
+          esac
           (
             cd "${publish_dir}"
             sha256sum -- anixops-net-* > SHA256SUMS
@@ -1535,9 +1576,8 @@ jobs:
           while IFS= read -r file; do
             assets+=("${file}")
           done < <(find "${publish_dir}" -maxdepth 1 -type f | sort)
-          test "${#assets[@]}" = "6"
+          test "${#assets[@]}" = "${expected_assets}"
 
-          android_note="安卓 8.0 及以上（arm64），下载后直接安装。"
           kernel_rev="$(grep -m1 -oE 'rev = "[0-9a-f]{40}"' "${KERNEL_REV_SOURCE}" | cut -d'"' -f2)"
           # The notes (checked in release-policy) go first; their own top-level heading is dropped because the
           # release title already names the version.
@@ -1552,8 +1592,9 @@ jobs:
           | Windows 10/11 | \`anixops-net-${VERSION}-windows-x64-portable.zip\` | 便携版，按 README 以管理员权限启动核心，再打开界面 |
           | Debian / Ubuntu | \`anixops-net-${VERSION}-linux-amd64.deb\` | \`sudo apt install ./<文件名>\` |
           | 其他 Linux | \`anixops-net-${VERSION}-linux-x64.tar.gz\` | 解压后按 INSTALL.md 配置服务，再运行 \`bin/anixops-net\` |
-          | 安卓 | \`${ANDROID_APK}\` | ${android_note} |
+          ${android_row}
 
+          ${android_notice}
           这是开源版，只含公开协议。需要 ANX 协议的用户请在服务商面板里下载 ANX 版（iOS 只有 ANX 版，通过 TestFlight 分发）。
           所有平台的最新版下载链接汇总在 [下载页](https://anixops.github.io/anixops-net/)。
 

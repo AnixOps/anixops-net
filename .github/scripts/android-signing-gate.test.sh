@@ -91,6 +91,29 @@ expect fail release "${pinned}" "${other}"
 expect fail release "${pinned}" "${pinned}" "${other}"
 expect fail release "${pinned}"
 
+# The desktop release lines keep Android testing artifacts without entering release signing.
+expect_distribution() {
+  local version="$1" want="$2" got
+  got="$(bash "${here}/android-release-distribution.sh" "${version}" < "${here}/../android-test-release-lines.txt")"
+  if [ "${got}" != "${want}" ]; then
+    echo "::error::Android distribution for ${version}: expected ${want}, got ${got}"
+    failures=$((failures + 1))
+  fi
+}
+
+expect_distribution v1.2.0 test
+expect_distribution v1.2.1 test
+expect_distribution v1.2.0-rc.1 test
+expect_distribution v1.3.0 test
+expect_distribution v1.3.0-beta.1 test
+expect_distribution v1.1.0-rc.1 release
+expect_distribution v1.4.0 release
+expect_distribution v1.20.0 release
+if bash "${here}/android-release-distribution.sh" v1.2.0 <<< "1.2 " > /dev/null 2>&1; then
+  echo "::error::Malformed Android release policy did not stop the distribution check."
+  failures=$((failures + 1))
+fi
+
 if [ "${failures}" -ne 0 ]; then
   exit 1
 fi

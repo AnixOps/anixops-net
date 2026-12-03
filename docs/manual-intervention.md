@@ -903,9 +903,12 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 ### 安卓正式签名密钥
 
 正式签名密钥（Google Play 应用签名密钥，别名 `anixops`）以前是仓库级 secret，CI 的每次运行（含同仓库 PR 和任意分支的手动运行）
-都会拿到。现在 CI 一律用临时密钥；只有 `release.yml` 的 `sign-android` job 在 tag 发布时进入 Environment `android-release`
+都会拿到。现在 CI 一律用临时密钥。只有 `release.yml` 的 `sign-android` job 在 tag 启用 Android 发布时进入 Environment `android-release`
 使用它。这个 job 不跑 Gradle、Rust 和第三方 action，只下载构建 job 交出的未签名 APK、核对 SHA-256、签名、核对证书、出证明。
-以下只能由维护者在 GitHub 设置里完成，**完成前 tag 发布会在 `sign-android` 失败**（不会再发出临时签名的 APK）：
+1.2 和 1.3 版本线（含候选版）的 Android 构建仅用于测试。APK 继续构建、校验和临时签名，作为工作流产物保留。
+这两条版本线的桌面发布使用同一套 CI 闸门。发布范围随 tag 所取提交中的 `.github/android-test-release-lines.txt` 固定。
+
+Android 正式发布启用时需由维护者完成以下 GitHub 设置。正式 APK 的签名检查在设置完成前会失败。
 
 - [ ] Settings → Environments → New environment，名字 `android-release`（必须完全一致；拼错时 GitHub 会新建一个空 Environment，
   `sign-android` 的 “The release signing key is configured” 步骤会因此失败）。
@@ -921,10 +924,11 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 - [ ] Settings → Secrets and variables → Actions → Variables → New repository variable：`ANDROID_RELEASE_CERT_SHA256`，值为应用签名
   证书的 SHA-256（Play Console → 测试和发布 → 应用完整性 → 应用签名 → “应用签名密钥证书”的 SHA-256 证书指纹；或
   `keytool -list -v -keystore <keystore>.jks -alias anixops`）。带冒号、大小写均可。它是公开信息，用 variable 而不是 secret。
-  `release.yml` 的 release policy 和 `release-tag.yml` 在构建前检查它，`sign-android` 签名后比对，防止 secret 被误换成上传密钥等
+  启用 Android 发布时，`release.yml` 的 release policy 和 `release-tag.yml` 在构建前检查它，`sign-android` 签名后比对，防止 secret 被误换成上传密钥等
   其他 keystore。
-- [ ] 验证：从 main 手动运行一次 `Release`（只构建），`Sign Android APK` 不请求审批、产出 `*-debug` 签名；第一次 tag 发布时
-  `Sign Android APK` 请求审批，批准后 “Signed with the release key” 通过。
+- [ ] 从 main 手动运行一次 `Release`，确认 `Sign Android APK` 使用临时密钥。1.2 和 1.3 的测试产物使用 `*-debug.apk` 文件名，
+  其他版本线仍使用原有 APK 文件名。
+  首次启用 Android 正式发布时，确认 `Sign Android APK` 请求审批，批准后 “Signed with the release key” 通过。
 - [ ] 评估密钥暴露：2026-11-16 起这把密钥进过大量同仓库 PR（含代理会话分支）和 main 的 CI 运行，并与当时按标签引用的第三方 action
   在同一个 job。目前没有泄露证据。请检查这些运行的日志有无异常步骤或外发，并决定是否准备轮换预案：APK 签名方案 v3.1 的
   `apksigner rotate` 只对 Android 9 及以上生效（minSdk 26 的 8.x 设备仍只认旧证书），Play 侧需要在 Play Console 申请应用签名
