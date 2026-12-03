@@ -235,7 +235,9 @@ public enum MeshView {
         return optText((status as? [String: Any])?["self"], "region")
     }
 
-    static func children(_ member: [String: Any], devices: [Any]) -> [[String: Any]] {
+    static func children(
+        _ member: [String: Any], devices: [Any], externalRanges: Set<String>, externalRoutes: [[String: Any]]
+    ) -> [[String: Any]] {
         var children: [[String: Any]] = []
         for vm in list(member, "vms") {
             let object = vm as? [String: Any]
@@ -246,7 +248,7 @@ public enum MeshView {
                 "domain": orNull(object?["domain"]),
             ])
         }
-        let subnets = list(member, "subnets").compactMap { $0 as? String }
+        let subnets = list(member, "subnets").compactMap { $0 as? String }.filter { !externalRanges.contains($0) }
         for subnet in subnets {
             children.append(["kind": "subnet", "name": subnet])
         }
@@ -265,15 +267,15 @@ public enum MeshView {
                 }
             }
         }
-        return children
+        return children + externalRoutes
     }
 
     static func childMatches(_ child: [String: Any], query: String, address: Address?) -> Bool {
-        if let address, text(child, "kind") == "subnet",
-           Cidr(text(child, "name"))?.contains(address) == true {
+        let range = text(child, "kind") == "subnet" ? optText(child, "name") : optText(child, "cidr")
+        if let address, let range, Cidr(range)?.contains(address) == true {
             return true
         }
-        return ["name", "address", "domain"].contains { text(child, $0).lowercased().contains(query) }
+        return ["name", "address", "domain", "cidr"].contains { text(child, $0).lowercased().contains(query) }
     }
 
     static func memberMatches(_ member: [String: Any], query: String) -> Bool {
@@ -336,8 +338,11 @@ public enum MeshView {
         }.map(\.element)
     }
 
-    static func memberRow(_ member: [String: Any], devices: [Any], query: String, address: Address?) -> [String: Any]? {
-        let kids = children(member, devices: devices)
+    static func memberRow(
+        _ member: [String: Any], devices: [Any], query: String, address: Address?,
+        externalRanges: Set<String> = [], externalRoutes: [[String: Any]] = []
+    ) -> [String: Any]? {
+        let kids = children(member, devices: devices, externalRanges: externalRanges, externalRoutes: externalRoutes)
         let ownMatch = query.isEmpty || memberMatches(member, query: query)
         let matched = kids.map { !query.isEmpty && childMatches($0, query: query, address: address) }
         let childMatch = matched.contains(true)
@@ -349,12 +354,17 @@ public enum MeshView {
             visible = min(kids.count, foldedChildren)
         }
         let contains: Any
+        let vms = list(member, "vms")
         if kids.isEmpty {
             contains = NSNull()
-        } else if text(member, "role") == "host" {
-            contains = ["noun": "vms", "count": list(member, "vms").count] as [String: Any]
+        } else if text(member, "role") == "host", externalRoutes.isEmpty || !vms.isEmpty {
+            contains = ["noun": "vms", "count": vms.count] as [String: Any]
         } else {
-            contains = ["noun": "subnets", "count": list(member, "subnets").count] as [String: Any]
+            let count = externalRanges.isEmpty ? list(member, "subnets").count : kids.filter {
+                let kind = text($0, "kind")
+                return kind == "subnet" || kind == "external"
+            }.count
+            contains = ["noun": "subnets", "count": count] as [String: Any]
         }
         let rows: [[String: Any]] = zip(kids, matched).map { child, matched in
             var child = child
@@ -437,6 +447,27 @@ public enum MeshView {
             return bareAddress(cidr)
         }
         return cidr
+    }
+
+    /// All external ranges and the subset imported by active advertisers, keyed by their live member ids.
+    static func externalRoutes(_ status: Any?) -> (ranges: Set<String>, byMember: [String: [[String: Any]]]) {
+        var ranges: Set<String> = []
+        var byMember: [String: [[String: Any]]] = [:]
+        for subnet in list(status, "subnets") {
+            guard subnetKind(subnet) == "external", let cidr = optText(subnet, "cidr") else {
+                continue
+            }
+            ranges.insert(cidr)
+            guard text(subnet, "state") != "refused", let member = inUseMember(subnet) else {
+                continue
+            }
+            let display = subnetDisplay(subnet)
+            let label = optText(subnet, "name")
+            var row: [String: Any] = ["kind": "external", "cidr": cidr, "name": label ?? display]
+            if label != nil { row["address"] = display }
+            byMember[member, default: []].append(row)
+        }
+        return (ranges, byMember)
     }
 
     static func subnetRow(_ status: Any?, _ members: [[String: Any]], _ subnet: Any?) -> [String: Any] {
@@ -566,7 +597,8 @@ public enum MeshView {
         filter: String,
         sort: String,
         query rawQuery: String,
-        devices: [Any]
+        devices: [Any],
+        includesExternalRoutes: Bool = false
     ) -> [String: Any] {
         let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let address = Address(query)
@@ -583,6 +615,7 @@ public enum MeshView {
         let local = localRegion(status)
         let everyone = stableSorted(allMembers(status)) { ascending($0, $1, sort: sort) }
         let summaries = groupBy == "region" ? regionSummaries(status, everyone) : []
+        let external = includesExternalRoutes ? externalRoutes(status) : (ranges: [], byMember: [:])
 
         func key(_ member: [String: Any]) -> String? {
             switch groupBy {
@@ -624,7 +657,12 @@ public enum MeshView {
             let inGroup = everyone.filter { key($0) == groupKey }
             let rows = inGroup
                 .filter { passes($0, filter: filter) }
-                .compactMap { memberRow($0, devices: devices, query: query, address: address) }
+                .compactMap { member in
+                    memberRow(
+                        member, devices: devices, query: query, address: address,
+                        externalRanges: external.ranges, externalRoutes: external.byMember[text(member, "id")] ?? []
+                    )
+                }
             let summary: [String: Any]? = summaries.first(where: { $0.0 == groupKey })?.1
             // A region without listed members stays under a query that finds one of its ranges.
             let rangeFound = !query.isEmpty && (filter.isEmpty || filter == "all")

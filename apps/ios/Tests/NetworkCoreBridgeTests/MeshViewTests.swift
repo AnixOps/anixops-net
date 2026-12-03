@@ -141,4 +141,53 @@ final class MeshViewTests: XCTestCase {
         let got = try Self.normalised(MeshView.stripV04(status)) as AnyObject
         XCTAssertTrue(got.isEqual(try Self.normalised(expected) as AnyObject), "\(got)")
     }
+
+    func testExternalRoutesFollowTheActiveBridgeAndMatchMemberSearch() throws {
+        let status: [String: Any] = [
+            "members": [
+                ["id": "active", "name": "Active bridge", "subnets": ["192.168.35.0/24", "100.101.2.3/32"]],
+                ["id": "backup", "name": "Backup bridge", "subnets": ["100.101.2.3/32", "100.103.0.0/24"]],
+            ],
+            "subnets": [
+                [
+                    "kind": "external", "cidr": "100.101.2.3/32", "name": "Storage",
+                    "bridge": "backup", "advertisers": [["member": "backup", "inUse": false], ["member": "active", "inUse": true]],
+                ],
+                [
+                    "kind": "external", "cidr": "100.102.0.0/24",
+                    "advertisers": [["member": "active", "inUse": true]],
+                ],
+                [
+                    "kind": "external", "cidr": "100.103.0.0/24",
+                    "advertisers": [["member": "backup", "inUse": false]],
+                ],
+            ],
+        ]
+        func rows(query: String, includesExternalRoutes: Bool) throws -> [[String: Any]] {
+            let answer = MeshView.members(
+                status: status, groupBy: "none", filter: "all", sort: "name", query: query,
+                devices: [], includesExternalRoutes: includesExternalRoutes
+            )
+            let groups = try XCTUnwrap(answer["groups"] as? [[String: Any]])
+            let group = try XCTUnwrap(groups.first)
+            return try XCTUnwrap(group["rows"] as? [[String: Any]])
+        }
+        let all = try rows(query: "", includesExternalRoutes: true)
+        XCTAssertEqual(all.map { $0["id"] as? String }, ["active", "backup"])
+        let activeChildren = try XCTUnwrap(all.first?["children"] as? [[String: Any]])
+        XCTAssertEqual(activeChildren.compactMap { $0["kind"] as? String }, ["subnet", "external", "external"])
+        XCTAssertEqual(activeChildren.compactMap { $0["name"] as? String }, ["192.168.35.0/24", "Storage", "100.102.0.0/24"])
+        let storage = try XCTUnwrap(activeChildren.first { $0["name"] as? String == "Storage" })
+        XCTAssertEqual(storage["address"] as? String, "100.101.2.3")
+        XCTAssertTrue(try XCTUnwrap(all.last?["children"] as? [[String: Any]]).isEmpty)
+
+        for query in ["storage", "100.101.2.3", "100.102.0.4"] {
+            let matched = try rows(query: query, includesExternalRoutes: true)
+            XCTAssertEqual(matched.map { $0["id"] as? String }, ["active"])
+            XCTAssertEqual(matched.first?["open"] as? Bool, true)
+        }
+        let legacy = try rows(query: "", includesExternalRoutes: false)
+        let legacyChildren = try XCTUnwrap(legacy.first?["children"] as? [[String: Any]])
+        XCTAssertEqual(legacyChildren.compactMap { $0["kind"] as? String }, ["subnet", "subnet"])
+    }
 }
