@@ -24,6 +24,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The checked source is authoritative for both branch and tag dispatches.
+      - name: Validate the source version for public TestFlight
+        shell: bash
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "${REF_TYPE}" = "tag" ]; then
+            python3 -I .github/scripts/version.py check --hosted-testflight --tag "${REF_NAME}"
+          else
+            python3 -I .github/scripts/version.py check --hosted-testflight
+          fi
+
       - name: Require the internal TestFlight enable markers
         shell: bash
         run: |
@@ -45,21 +59,6 @@ jobs:
             exit 1
           fi
           echo "ios-upload-preflight=passed"
-
-      # CFBundleShortVersionString is MARKETING_VERSION from project.yml, a checked copy of the source version
-      # (.github/scripts/version.py); on a release tag it must also be the tag's version.
-      - name: Version matches the source
-        shell: bash
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          if [ "${REF_TYPE}" = "tag" ]; then
-            python3 -I .github/scripts/version.py check --tag "${REF_NAME}"
-          else
-            python3 -I .github/scripts/version.py check
-          fi
 
   # THIRD_PARTY_NOTICES.txt for the app (the kernel runtime's crates and the hand-kept notices), written outside the
   # job that holds the signing material.

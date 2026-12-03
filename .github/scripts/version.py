@@ -14,10 +14,11 @@ systems cannot read Cargo.toml, so they hold copies, which must equal it:
 The source holds the plain MAJOR.MINOR.PATCH; a prerelease tag adds its suffix (v1.0.0-rc.1 builds from 1.0.0).
 
 Usage:
-  version.py check [--tag vX.Y.Z[-alpha|beta|rc.N]] [--rev REV]
+  version.py check [--tag vX.Y.Z[-alpha|beta|rc.N]] [--rev REV] [--hosted-testflight]
       Every copy equals the source; with --tag the source also equals the tag without "v" and its prerelease
       suffix. --rev reads the files at that commit (git show REV:path) instead of the working tree, as
-      release-tag.yml does for the commit it is about to tag.
+      release-tag.yml does for the commit it is about to tag. --hosted-testflight enforces the public
+      iOS signing and upload boundary for the checked source version.
   version.py set X.Y.Z
       Writes X.Y.Z into the source and every copy (Cargo.lock: only the workspace members' entries). This is the
       whole version bump.
@@ -129,7 +130,7 @@ def copies(tree):
     return result
 
 
-def check(tree, tag=None):
+def check(tree, tag=None, *, hosted_testflight=False):
     errors = []
     version = source_version(tree)
     if not PLAIN.match(version):
@@ -148,6 +149,10 @@ def check(tree, tag=None):
                 f"tag {tag} is version {match.group(1)}, but the source is {version}: "
                 f"bump it first with .github/scripts/version.py set {match.group(1)}"
             )
+    if not errors and hosted_testflight:
+        major, minor, _ = map(int, version.split("."))
+        if major == 1 and minor in (2, 3):
+            errors.append(f"iOS {version}: signed archive, export and TestFlight run through anx-apple")
     return version, errors
 
 
@@ -185,14 +190,17 @@ def run(argv, root):
     if command != "check":
         raise SystemExit(__doc__)
     tag = rev = None
+    hosted_testflight = False
     while rest:
         if rest[0] == "--tag" and len(rest) > 1:
             tag, rest = rest[1], rest[2:]
         elif rest[0] == "--rev" and len(rest) > 1:
             rev, rest = rest[1], rest[2:]
+        elif rest[0] == "--hosted-testflight":
+            hosted_testflight, rest = True, rest[1:]
         else:
             raise SystemExit(__doc__)
-    version, errors = check(Tree(root, rev), tag)
+    version, errors = check(Tree(root, rev), tag, hosted_testflight=hosted_testflight)
     for error in errors:
         print(f"::error::{error}")
     if errors:
@@ -238,8 +246,8 @@ def self_test():
                 f.write(text)
         return root
 
-    def expect(label, root, tag, want_ok):
-        _version, errors = check(Tree(root), tag)
+    def expect(label, root, tag, want_ok, *, hosted_testflight=False):
+        _version, errors = check(Tree(root), tag, hosted_testflight=hosted_testflight)
         if (not errors) != want_ok:
             failures.append(f"{label}: expected {'pass' if want_ok else 'failure'}, got {errors or 'pass'}")
 
@@ -251,6 +259,12 @@ def self_test():
     expect("prerelease tag of another version", root, "v1.0.0-beta.1", False)
     expect("malformed tag", root, "1.0.0", False)
     expect("malformed suffix", root, "v0.3.0-preview.1", False)
+    for version, hosted_ok in (("1.1.9", True), ("1.2.0", False), ("1.3.4", False), ("1.20.0", True)):
+        candidate = fixture()
+        set_version(Tree(candidate), version)
+        expect(f"{version} ordinary validation", candidate, None, True)
+        expect(f"{version} hosted branch", candidate, None, hosted_ok, hosted_testflight=True)
+        expect(f"{version} hosted tag", candidate, f"v{version}-rc.1", hosted_ok, hosted_testflight=True)
 
     for path in FIXTURE:
         if path in ("apps/a/Cargo.toml", "crates/b/Cargo.toml"):
