@@ -691,7 +691,15 @@ struct MeshPage: View {
     // MARK: Members
 
     private var members: MeshObject {
-        MeshObject(MeshView.members(status: model.status, groupBy: groupBy, filter: filter, sort: sort, query: query, devices: []))
+        #if os(iOS)
+        let includesExternalRoutes = true
+        #else
+        let includesExternalRoutes = false
+        #endif
+        return MeshObject(MeshView.members(
+            status: model.status, groupBy: groupBy, filter: filter, sort: sort, query: query, devices: [],
+            includesExternalRoutes: includesExternalRoutes
+        ))
     }
 
     @ViewBuilder
@@ -822,21 +830,50 @@ struct MeshPage: View {
     private var subnetSection: some View {
         let answer = MeshObject(MeshView.subnets(status: model.status, query: query))
         let rows = answer.objects("rows")
-        Section {
-            if rows.isEmpty {
-                (query.isEmpty ? Text("暂无子网") : Text("无匹配的子网"))
-                    .font(.subheadline)
-                    .foregroundStyle(brand.text2)
-                    .listRowBackground(brand.surface)
+        #if os(iOS)
+        let external = rows.filter { $0.string("kind") == "external" }
+        let other = rows.filter { $0.string("kind") != "external" }
+        #else
+        let external: [MeshObject] = []
+        let other = rows
+        #endif
+        if external.isEmpty || !other.isEmpty {
+            Section {
+                if other.isEmpty {
+                    (query.isEmpty ? Text("暂无子网") : Text("无匹配的子网"))
+                        .font(.subheadline)
+                        .foregroundStyle(brand.text2)
+                        .listRowBackground(brand.surface)
+                }
+                subnetRows(other)
+            } footer: {
+                refusedSubnets(answer.int("refused") ?? 0)
             }
-            ForEach(Array(rows.enumerated()), id: \.element.id) { _, row in
-                MeshSubnetRow(row: row, tunnel: tunnel, model: model)
-                    .listRowBackground(brand.surface)
+        }
+        if !external.isEmpty {
+            Section {
+                subnetRows(external, showsKind: false)
+            } header: {
+                Text("外部网络")
+            } footer: {
+                if other.isEmpty {
+                    refusedSubnets(answer.int("refused") ?? 0)
+                }
             }
-        } footer: {
-            if let refused = answer.int("refused"), refused > 0 {
-                Text("已拒绝 \(refused) 项公网网段通告。")
-            }
+        }
+    }
+
+    private func subnetRows(_ rows: [MeshObject], showsKind: Bool = true) -> some View {
+        ForEach(rows, id: \.id) { row in
+            MeshSubnetRow(row: row, tunnel: tunnel, model: model, showsKind: showsKind)
+                .listRowBackground(brand.surface)
+        }
+    }
+
+    @ViewBuilder
+    private func refusedSubnets(_ count: Int) -> some View {
+        if count > 0 {
+            Text("已拒绝 \(count) 项公网网段通告。")
         }
     }
 
@@ -1335,7 +1372,7 @@ struct MeshMemberRow: View {
                     open = !isOpen
                 }
             } label: {
-                summary(children: children)
+                summary
             }
             .buttonStyle(.borderless)
             .accessibilityValue(children.isEmpty ? Text(verbatim: "") : (isOpen ? Text("已展开") : Text("已折叠")))
@@ -1380,7 +1417,7 @@ struct MeshMemberRow: View {
         }
     }
 
-    private func summary(children: [MeshObject]) -> some View {
+    private var summary: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 MeshStateDot(state: row.string("state"))
@@ -1469,12 +1506,19 @@ struct MeshChildRow: View {
                 .frame(width: 16)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(child.string("name") ?? "")
-                    .font(.footnote.weight(child.bool("match") ? .semibold : .regular))
-                    .foregroundStyle(brand.text)
+                HStack(spacing: 6) {
+                    Text(child.string("name") ?? "")
+                        .font(childNameFont)
+                        .foregroundStyle(brand.text)
+                    if child.string("kind") == "external" {
+                        Text("外部网络")
+                            .font(.caption)
+                            .foregroundStyle(brand.text2)
+                    }
+                }
                 if let detail = child.string("domain") ?? child.string("address") {
                     Text(detail)
-                        .font(.caption2.monospaced())
+                        .font(child.string("kind") == "external" ? .caption.monospaced() : .caption2.monospaced())
                         .foregroundStyle(brand.text2)
                 }
             }
@@ -1484,12 +1528,22 @@ struct MeshChildRow: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var childNameFont: Font {
+        let font = Font.footnote.weight(child.bool("match") ? .semibold : .regular)
+        if child.string("kind") == "external", child.string("address") == nil {
+            return font.monospaced()
+        }
+        return font
+    }
+
     private var symbol: String {
         switch child.string("kind") {
         case "vm":
             return "shippingbox"
         case "device":
             return "printer"
+        case "external":
+            return "point.3.connected.trianglepath.dotted"
         default:
             return "network"
         }
@@ -1697,6 +1751,7 @@ struct MeshSubnetRow: View {
     let row: MeshObject
     var tunnel: TunnelController
     var model: MeshModel
+    let showsKind: Bool
     @Environment(\.brand) private var brand
     @State private var showsVMs = false
 
@@ -1721,7 +1776,7 @@ struct MeshSubnetRow: View {
                     .font(.subheadline.weight(.semibold).monospaced())
                     .foregroundStyle(brand.text)
                     .lineLimit(1)
-                if let label = MeshText.subnetKind(kind) {
+                if showsKind, let label = MeshText.subnetKind(kind) {
                     MeshTag(text: label, foreground: brand.primary, background: brand.soft)
                 }
                 ForEach(row.strings("marks"), id: \.self) { mark in
