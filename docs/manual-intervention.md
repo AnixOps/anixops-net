@@ -897,6 +897,9 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
   `Cargo.lock` 里恰好也是 0.3.0 的第三方包不会被改），同时把 `build.gradle.kts` 的 versionCode 升到下一个值，写好
   `docs/release-notes/v1.0.0.md`。这个 PR 的 CI 通过后再用 `release-tag.yml` 打 tag。iOS / macOS 的「关于」页会显示新版本，
   截图对比会变，PR 描述里写明「界面变化：版本号」。
+- [ ] `release-tag.yml` 默认以 `dry_run=true` 核对候选提交、版本说明、Android versionCode 和 CI。
+  获得明确发布批准后，再用同一版本与提交、`dry_run=false` 和摘要中的 `approval=VERSION@SHA` 创建 tag 并启动发布。
+  `v1.2.0` 和 `v1.3.0` 正式版还要求同版本的 beta 或 RC 已在 GitHub 公开发布为预发布版，且其 tag 指向的提交在候选提交的历史中。
 - [ ] `play-bundle.yml` 在 tag 上运行时用 tag 作为 AAB 的 versionName；不在 tag 上运行时必须填 `version-name`。已经带着
   错误 versionName 上传过的 versionCode 不能复用。
 
