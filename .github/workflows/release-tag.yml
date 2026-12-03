@@ -86,12 +86,28 @@ jobs:
           # tag's version, as release.yml checks on the tag.
           python3 -I .github/scripts/version.py check --tag "${VERSION}" --rev "${target}"
 
-          # The pinned Android release certificate (release.yml, Android release certificate is pinned).
-          normalized_cert="$(printf '%s' "${ANDROID_RELEASE_CERT}" | tr -d ': ' | tr 'A-F' 'a-f')"
-          if [[ ! "${normalized_cert}" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::Repository variable ANDROID_RELEASE_CERT_SHA256 must hold the SHA-256 of the Android app signing certificate."
-            exit 1
+          # Read the distribution policy from the commit that release.yml will run on.
+          android_policy=.github/android-test-release-lines.txt
+          if git cat-file -e "${target}:${android_policy}" 2>/dev/null; then
+            android_distribution="$(git show "${target}:${android_policy}" | bash .github/scripts/android-release-distribution.sh "${VERSION}")"
+          else
+            android_distribution="$(bash .github/scripts/android-release-distribution.sh "${VERSION}" < "${android_policy}")"
+            if [ "${android_distribution}" = test ]; then
+              echo "::error::${target} predates the Android testing-only release workflow."
+              exit 1
+            fi
           fi
+          case "${android_distribution}" in
+            release)
+              normalized_cert="$(printf '%s' "${ANDROID_RELEASE_CERT}" | tr -d ': ' | tr 'A-F' 'a-f')"
+              if [[ ! "${normalized_cert}" =~ ^[0-9a-f]{64}$ ]]; then
+                echo "::error::Repository variable ANDROID_RELEASE_CERT_SHA256 must hold the SHA-256 of the Android app signing certificate."
+                exit 1
+              fi
+              ;;
+            test) ;;
+            *) echo "::error::Unknown Android distribution policy."; exit 1 ;;
+          esac
 
           notes="docs/release-notes/${VERSION}.md"
           if ! git cat-file -e "${target}:${notes}" 2>/dev/null || [ -z "$(git show "${target}:${notes}")" ]; then
@@ -161,6 +177,7 @@ jobs:
             echo "| --- | --- |"
             echo "| Version | ${VERSION} |"
             echo "| Commit | ${target} |"
+            echo "| Android distribution | ${android_distribution} |"
             echo "| CI | ${ci_url} |"
           } >> "${GITHUB_STEP_SUMMARY}"
 
