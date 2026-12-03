@@ -370,6 +370,10 @@ Play 版是开源版（用户 2026-11-15 决定），包名 `io.anixops.net.andr
 
 - [x] Environment `google-play`（需维护者审批）里配了 `PLAY_SERVICE_ACCOUNT_JSON`、`PLAY_UPLOAD_KEYSTORE_BASE64`、
   `PLAY_UPLOAD_KEYSTORE_PASSWORD`、`PLAY_UPLOAD_KEY_ALIAS`、`PLAY_UPLOAD_KEY_PASSWORD`。
+- 1.2 和 1.3 版本线（含候选版）的 Android 测试包从 `Release` 的 Actions 产物下载。`play-bundle.yml` 在访问
+  `google-play` 环境前校验触发时的提交、版本与轨道。维护者如需在 Play 验收，可选择封闭测试 `alpha` 或内部测试
+  `internal`，只生成草稿。`none` 只为验收签出 AAB。发布流程没有生产轨道入口。旧引用和旧运行的重试仍使用原工作流，
+  维护者审批前应核对运行提交和 Android 分发范围。
 - [ ] 手动运行 `play-bundle.yml`（Actions → Google Play bundle → Run workflow），选轨道（默认 `alpha` 封闭测试，`none`
   只打包不上传）并可填英文更新说明。审批后它用上传密钥签好 AAB，以**草稿**放进所选轨道并以“不送审”提交；送审由维护者在
   Play Console → 发布概览里点。AAB 也保留在 artifact `anixops-net-play-<versionCode>-<sha>` 里。`google-play` 只允许 `v*`

@@ -37,6 +37,8 @@ def main():
     if len(sys.argv) not in (5, 6):
         fail("usage: play-upload.py PACKAGE TRACK AAB RELEASE_NAME [NOTES_FILE]")
     package, track, aab, release_name = sys.argv[1:5]
+    if track not in ("alpha", "internal"):
+        fail("only the alpha and internal Google Play testing tracks are supported")
     notes = open(sys.argv[5], encoding="utf-8").read().strip() if len(sys.argv) == 6 else ""
 
     key = os.environ.get("PLAY_SERVICE_ACCOUNT_JSON", "")
