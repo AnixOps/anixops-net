@@ -214,30 +214,10 @@ jobs:
             exit 1
           fi
 
-          gradle_file=apps/android-native/app/build.gradle.kts
-          code_of() {
-            grep -m1 -oE '^[[:space:]]*versionCode = [0-9]+' | grep -oE '[0-9]+$' || true
-          }
-          current="$(code_of < "${gradle_file}")"
-          if [ -z "${current}" ]; then
-            echo "::error::No versionCode in ${gradle_file}."
-            exit 1
-          fi
-          # The newest v* tag that is not this version: that release's APK is what users upgrade from.
-          previous="$(git tag --list 'v*' --sort=-creatordate | grep -vxF "${VERSION}" | head -n 1 || true)"
-          previous_code=""
-          if [ -n "${previous}" ]; then
-            if git show "${previous}:${gradle_file}" > "${RUNNER_TEMP}/previous-build.gradle.kts" 2>/dev/null; then
-              previous_code="$(code_of < "${RUNNER_TEMP}/previous-build.gradle.kts")"
-            fi
-          fi
-          if [ -n "${previous_code}" ] && [ "${current}" -le "${previous_code}" ]; then
-            echo "::error::Android versionCode ${current} is not above ${previous_code} in ${previous}; raise it in ${gradle_file}."
-            exit 1
-          fi
+          android_summary="$(python3 -I .github/scripts/version.py android-code --tag "${VERSION}")"
           {
             echo "| Release notes | \`${notes}\` |"
-            echo "| Android versionCode | ${current} (previous release ${previous:-none}: ${previous_code:-no native Android app}) |"
+            echo "${android_summary}"
           } >> "${GITHUB_STEP_SUMMARY}"
 
   release-ci-gate:

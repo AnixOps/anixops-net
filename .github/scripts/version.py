@@ -22,6 +22,10 @@ Usage:
   version.py set X.Y.Z
       Writes X.Y.Z into the source and every copy (Cargo.lock: only the workspace members' entries). This is the
       whole version bump.
+  version.py android-code --tag TAG [--rev REV]
+      Check Android versionCode against the newest other release tag and print the release summary row.
+  version.py published-prerelease --tag TAG --rev REV
+      For v1.2.0 and v1.3.0, require a published beta or RC of the same version in the candidate's history.
   version.py --self-test
 """
 
@@ -33,8 +37,11 @@ import sys
 import tempfile
 
 SOURCE = "Cargo.toml"
+ANDROID_GRADLE = "apps/android-native/app/build.gradle.kts"
 TAG = re.compile(r"^v(\d+\.\d+\.\d+)(-(alpha|beta|rc)\.[1-9][0-9]*)?$")
 PLAIN = re.compile(r"^\d+\.\d+\.\d+$")
+ANDROID_CODE = re.compile(r"^[ \t]*versionCode = ([0-9]+)", re.M)
+STABLE_REQUIRES_PRERELEASE = {"v1.2.0", "v1.3.0"}
 
 
 class Tree:
@@ -66,7 +73,7 @@ COPIES = [
     ("apps/windows-native/Directory.Build.props", re.compile(r"(<Version>)([^<]*)(</Version>)"), "{}"),
     ("apps/windows-native/src/AnixOps.Net.App/app.manifest", re.compile(r'(<assemblyIdentity version=")([^"]*)(")'), "{}.0"),
     ("apps/ios/project.yml", re.compile(r'(^    MARKETING_VERSION: ")([^"]*)(")', re.M), "{}"),
-    ("apps/android-native/app/build.gradle.kts",
+    (ANDROID_GRADLE,
      re.compile(r'(^\s*versionName = findProperty\("anixops\.versionName"\) as String\? \?: ")([^"]*)(")', re.M), "{}"),
 ]
 SOURCE_PATTERN = re.compile(r'(\[workspace\.package\][^\[]*?^version = ")([^"]*)(")', re.M | re.S)
@@ -177,6 +184,54 @@ def set_version(tree, version):
     tree.write("Cargo.lock", LOCK_ENTRY.sub(lock_entry, tree.read("Cargo.lock")))
 
 
+def android_code(text):
+    match = ANDROID_CODE.search(text)
+    return match.group(1) if match else None
+
+
+def android_code_summary(tree, tag):
+    current = android_code(tree.read(ANDROID_GRADLE))
+    if current is None:
+        raise SystemExit(f"::error::No versionCode in {ANDROID_GRADLE}.")
+
+    tags = subprocess.run(
+        ["git", "-C", tree.root, "tag", "--list", "v*", "--sort=-creatordate"],
+        check=True, capture_output=True, text=True,
+    ).stdout.splitlines()
+    previous = next((name for name in tags if name != tag), None)
+    previous_code = None
+    if previous is not None:
+        try:
+            previous_code = android_code(Tree(tree.root, previous).read(ANDROID_GRADLE))
+        except subprocess.CalledProcessError:
+            # The newest earlier tag may predate the native Android app.
+            pass
+    if previous_code is not None and int(current) <= int(previous_code):
+        raise SystemExit(
+            f"::error::Android versionCode {current} is not above {previous_code} in {previous}; "
+            f"raise it in {ANDROID_GRADLE}."
+        )
+    return f"| Android versionCode | {current} (previous release {previous or 'none'}: {previous_code or 'no native Android app'}) |"
+
+
+def published_prerelease(tree, stable, releases):
+    prerelease = re.compile(rf"{re.escape(stable)}-(?:beta|rc)\.[1-9][0-9]*")
+    for release in releases:
+        tag = release.get("tag_name")
+        published = release.get("published_at")
+        if (release.get("draft") is not False or release.get("prerelease") is not True
+                or not isinstance(published, str) or not published
+                or not isinstance(tag, str) or not prerelease.fullmatch(tag)):
+            continue
+        ancestry = subprocess.run(
+            ["git", "-C", tree.root, "merge-base", "--is-ancestor", f"refs/tags/{tag}^{{commit}}", tree.rev],
+            capture_output=True,
+        )
+        if ancestry.returncode == 0:
+            return tag
+    return None
+
+
 def run(argv, root):
     if not argv:
         raise SystemExit(__doc__)
@@ -187,7 +242,7 @@ def run(argv, root):
         set_version(Tree(root), rest[0])
         print(f"version set to {rest[0]}")
         return 0
-    if command != "check":
+    if command not in ("check", "android-code", "published-prerelease"):
         raise SystemExit(__doc__)
     tag = rev = None
     hosted_testflight = False
@@ -196,11 +251,33 @@ def run(argv, root):
             tag, rest = rest[1], rest[2:]
         elif rest[0] == "--rev" and len(rest) > 1:
             rev, rest = rest[1], rest[2:]
-        elif rest[0] == "--hosted-testflight":
+        elif rest[0] == "--hosted-testflight" and command == "check":
             hosted_testflight, rest = True, rest[1:]
         else:
             raise SystemExit(__doc__)
-    version, errors = check(Tree(root, rev), tag, hosted_testflight=hosted_testflight)
+    tree = Tree(root, rev)
+    if command == "android-code":
+        if tag is None or not TAG.fullmatch(tag):
+            raise SystemExit("usage: version.py android-code --tag TAG [--rev REV]")
+        print(android_code_summary(tree, tag))
+        return 0
+    if command == "published-prerelease":
+        if tag is None or not TAG.fullmatch(tag) or rev is None:
+            raise SystemExit("usage: version.py published-prerelease --tag TAG --rev REV")
+        if tag not in STABLE_REQUIRES_PRERELEASE:
+            return 0
+        repository = os.environ["GITHUB_REPOSITORY"]
+        pages = json.loads(subprocess.run(
+            ["gh", "api", "--paginate", "--slurp", f"repos/{repository}/releases?per_page=100"],
+            check=True, capture_output=True, text=True,
+        ).stdout)
+        prerelease = published_prerelease(tree, tag, (release for page in pages for release in page))
+        if prerelease is None:
+            raise SystemExit(f"::error::{tag} requires a published {tag}-beta.N or {tag}-rc.N in the history of {rev}.")
+        print(prerelease)
+        return 0
+
+    version, errors = check(tree, tag, hosted_testflight=hosted_testflight)
     for error in errors:
         print(f"::error::{error}")
     if errors:
@@ -233,6 +310,86 @@ FIXTURE = {
     "apps/android-native/app/build.gradle.kts": '        versionCode = 3007\n'
         '        versionName = findProperty("anixops.versionName") as String? ?: "0.3.0"\n',
 }
+
+
+def test_release_history(failures):
+    with tempfile.TemporaryDirectory() as root:
+        def git(*args, day=1):
+            date = f"2026-01-{day:02}T12:00:00Z"
+            subprocess.run(
+                ["git", "-C", root, "-c", "user.name=Version fixture", "-c", "user.email=fixture@example.invalid",
+                 "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+                env={**os.environ, "GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date},
+                check=True, capture_output=True, text=True,
+            )
+
+        git("init", "--quiet")
+        git("commit", "--allow-empty", "-m", "Before native Android")
+        git("tag", "-a", "v1.0.3", "-m", "Fixture tag")
+        os.makedirs(os.path.join(root, os.path.dirname(ANDROID_GRADLE)))
+        tree = Tree(root)
+        tree.write(ANDROID_GRADLE, "    versionCode = 3009\n")
+        if "3009 (previous release v1.0.3: no native Android app)" not in android_code_summary(tree, "v1.0.4"):
+            failures.append("Android versionCode rejected a release after a tag without the native app")
+
+        git("add", ANDROID_GRADLE)
+        git("commit", "-m", "Previous Android code", day=2)
+        git("tag", "-a", "v1.0.4", "-m", "Fixture tag", day=2)
+        tree.write(ANDROID_GRADLE, "    versionCode = 3010\n")
+        git("add", ANDROID_GRADLE)
+        git("commit", "-m", "Candidate Android code", day=3)
+        git("tag", "-a", "v1.2.0-rc.1", "-m", "Fixture tag", day=3)
+        tree.write(ANDROID_GRADLE, "    versionCode = 3020\n")
+        if "3010 (previous release v1.0.4: 3009)" not in android_code_summary(Tree(root, "HEAD"), "v1.2.0-rc.1"):
+            failures.append("Android versionCode ignored the selected commit or included the candidate tag")
+
+        for code in (3010, 3009):
+            tree.write(ANDROID_GRADLE, f"    versionCode = {code}\n")
+            try:
+                android_code_summary(tree, "v1.2.0")
+                failures.append(f"Android versionCode accepted a stable build with non-increasing code {code}")
+            except SystemExit as error:
+                if f"versionCode {code} is not above 3010 in v1.2.0-rc.1" not in str(error):
+                    failures.append(f"Android versionCode rejected {code} for the wrong reason: {error}")
+
+        tree.write(ANDROID_GRADLE, "    versionCode = 3011\n")
+        if "3011 (previous release v1.2.0-rc.1: 3010)" not in android_code_summary(tree, "v1.2.0"):
+            failures.append("Android versionCode rejected an increasing stable build")
+
+        tree.write(ANDROID_GRADLE, "")
+        try:
+            android_code_summary(tree, "v1.2.0")
+            failures.append("Android versionCode accepted a candidate with no code")
+        except SystemExit as error:
+            if "No versionCode" not in str(error):
+                failures.append(f"Android versionCode rejected a missing code for the wrong reason: {error}")
+
+        git("tag", "v1.3.0-beta.1")
+        git("tag", "v1.2.0-alpha.1")
+        git("branch", "v1.2.0-rc.9")
+        git("commit", "--allow-empty", "-m", "Stable candidate", day=4)
+        git("commit", "--allow-empty", "-m", "After stable candidate", day=5)
+        git("tag", "v1.2.0-rc.2")
+        candidate = Tree(root, "HEAD^")
+
+        def release(tag, **changes):
+            return {"tag_name": tag, "prerelease": True, "draft": False, "published_at": "2026-01-03T12:00:00Z", **changes}
+
+        ineligible = [
+            release("v1.2.0-rc.1", draft=True),
+            release("v1.2.0-rc.1", prerelease=False),
+            release("v1.2.0-rc.1", published_at=None),
+            release("v1.2.0-alpha.1"),
+            release("v1.2.0-rc.2"),
+            release("v1.2.0-rc.9"),
+            release("v1.3.0-beta.1"),
+        ]
+        if published_prerelease(candidate, "v1.2.0", ineligible) is not None:
+            failures.append("stable tag accepted an unpublished or unrelated prerelease")
+        if published_prerelease(candidate, "v1.2.0", [*ineligible, release("v1.2.0-rc.1")]) != "v1.2.0-rc.1":
+            failures.append("1.2.0 stable tag rejected a published RC in the candidate's history")
+        if published_prerelease(candidate, "v1.3.0", [release("v1.3.0-beta.1")]) != "v1.3.0-beta.1":
+            failures.append("1.3.0 stable tag rejected a published beta in the candidate's history")
 
 
 def self_test():
@@ -301,6 +458,8 @@ def self_test():
         failures.append("set accepted a prerelease version")
     except SystemExit:
         pass
+
+    test_release_history(failures)
 
     for failure in failures:
         print(f"::error::self-test: {failure}")
