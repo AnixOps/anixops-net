@@ -380,7 +380,10 @@ fn passes(member: &Value, filter: &str) -> bool {
 fn has_unmanaged_address(member: &Value, managed_network: bool) -> bool {
     member.get("addressManaged").and_then(Value::as_bool) == Some(false)
         && (managed_network
-            || matches!(text(member, "role"), "border" | "gateway" | "host" | "server"))
+            || matches!(
+                text(member, "role"),
+                "border" | "gateway" | "host" | "server"
+            ))
 }
 
 fn marks(member: &Value, managed_network: bool) -> Vec<&'static str> {
