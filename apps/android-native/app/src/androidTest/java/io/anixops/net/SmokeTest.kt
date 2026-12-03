@@ -1,5 +1,6 @@
 package io.anixops.net
 
+import android.util.Log
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +26,7 @@ class SmokeTest {
     private fun waitFor(id: Int) = waitForText(text(id))
 
     private fun waitForText(value: String) {
+        Log.i(TAG, "Waiting for $value")
         compose.waitUntil(TIMEOUT_MILLIS) {
             compose.onAllNodes(hasText(value)).fetchSemanticsNodes().isNotEmpty()
         }
@@ -32,6 +34,18 @@ class SmokeTest {
 
     @Test
     fun theClientAnswersEveryPage() {
+        Log.i(TAG, "Smoke test body started")
+        try {
+            checkPages()
+        } catch (failure: Throwable) {
+            // ActivityScenario closes the activity after the test body. Keep this failure even if closing also throws.
+            Log.e(TAG, "Smoke test body failed before activity teardown", failure)
+            throw failure
+        }
+        Log.i(TAG, "All smoke assertions passed before activity teardown")
+    }
+
+    private fun checkPages() {
         // A fresh install starts with the user agreement.
         waitFor(R.string.terms_accept)
         compose.onNodeWithText(text(R.string.terms_accept)).performClick()
@@ -67,6 +81,7 @@ class SmokeTest {
     }
 
     private companion object {
+        const val TAG = "AnixOpsSmoke"
         const val TIMEOUT_MILLIS = 30_000L
     }
 }
