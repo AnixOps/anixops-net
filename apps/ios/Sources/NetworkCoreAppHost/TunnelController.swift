@@ -2842,6 +2842,49 @@ final class TunnelController {
         return answer
     }
 
+    /// Reads the mesh snapshot and capabilities together, from the VPN even when it runs only for mesh.
+    func meshStatusWithCapabilities() async -> TunnelMeshStatus? {
+        #if DEBUG
+        if Self.isDemo {
+            let capabilities = #"{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state"]}}"#
+            return TunnelMeshStatus(status: Data(MeshDemo.status.utf8), capabilities: Data(capabilities.utf8))
+        }
+        #endif
+        guard vpnConnection == .connected, let session = manager?.connection as? NETunnelProviderSession,
+              session.status == .connected, let connectedDate = session.connectedDate
+        else { return nil }
+        let connection = TunnelMeshStatus.Connection(session: session, connectedDate: connectedDate)
+        func send(_ message: TunnelAppMessage) async -> Data? {
+            await withCheckedContinuation { continuation in
+                do {
+                    try session.sendProviderMessage(message.encoded) { data in
+                        continuation.resume(returning: data)
+                    }
+                } catch {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+        func currentConnection() -> TunnelMeshStatus.Connection? {
+            guard !Task.isCancelled, vpnConnection == .connected, let current = manager?.connection,
+                  current.status == .connected, let currentDate = current.connectedDate
+            else { return nil }
+            return .init(session: current, connectedDate: currentDate)
+        }
+
+        let answer = await send(.meshStatusWithCapabilities)
+        let current = currentConnection()
+        if let paired = TunnelMeshStatus.decoded(from: answer, sentIn: connection, current: current) {
+            return paired
+        }
+        // An older extension answers the new message with runtime status. Its legacy mesh read can still populate
+        // the page, with no affirmative capabilities from that read or any earlier session.
+        guard answer != nil, current == connection else { return nil }
+        let status = await send(.control(RuntimeControl.meshStatus.request))
+        guard currentConnection() == connection else { return nil }
+        return status.map { TunnelMeshStatus(status: $0) }
+    }
+
     /// A request from AI tools (`AgentGate.engineRequest`, docs/mcp-desktop.md) sent to the running engine as it is:
     /// never to the capture viewer or the demo data, and without the side effects `tunnelControl` keeps for the
     /// window's own requests (the gate lets through none that change anything). Nil while not connected, or when the

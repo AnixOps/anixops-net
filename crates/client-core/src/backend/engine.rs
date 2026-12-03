@@ -462,7 +462,7 @@ impl MeshOnly {
 
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
     pub fn is_running(&self) -> bool {
-        self.tunnel.as_ref().is_some_and(TunEngine::is_running)
+        self.running_tunnel().is_some()
     }
 
     #[cfg(not(any(target_os = "android", target_os = "linux", windows)))]
@@ -470,10 +470,15 @@ impl MeshOnly {
         false
     }
 
+    #[cfg(any(target_os = "android", target_os = "linux", windows))]
+    pub(super) fn running_tunnel(&self) -> Option<&TunEngine> {
+        self.tunnel.as_ref().filter(|tunnel| tunnel.is_running())
+    }
+
     /// One control request while it runs.
     pub fn request(&self, request: &serde_json::Value) -> Result<serde_json::Value, String> {
         #[cfg(any(target_os = "android", target_os = "linux", windows))]
-        if let Some(tunnel) = self.tunnel.as_ref().filter(|tunnel| tunnel.is_running()) {
+        if let Some(tunnel) = self.running_tunnel() {
             let request = serde_json::to_vec(request).map_err(|error| error.to_string())?;
             let answer = tunnel.control_json(&request)?;
             return serde_json::from_slice(&answer).map_err(|error| error.to_string());
@@ -598,7 +603,12 @@ impl Engine {
 
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
     fn tunnel_running(&self) -> bool {
-        self.tunnel.as_ref().is_some_and(TunEngine::is_running)
+        self.running_tunnel().is_some()
+    }
+
+    #[cfg(any(target_os = "android", target_os = "linux", windows))]
+    pub(super) fn running_tunnel(&self) -> Option<&TunEngine> {
+        self.tunnel.as_ref().filter(|tunnel| tunnel.is_running())
     }
 
     #[cfg(not(any(target_os = "android", target_os = "linux", windows)))]
@@ -621,7 +631,7 @@ impl Engine {
     /// saved at the last stop stays on screen, while disconnected.
     fn control_bytes(&self, request: &[u8]) -> Result<Vec<u8>, String> {
         #[cfg(any(target_os = "android", target_os = "linux", windows))]
-        if let Some(tunnel) = self.tunnel.as_ref().filter(|tunnel| tunnel.is_running()) {
+        if let Some(tunnel) = self.running_tunnel() {
             return tunnel.control_json(request);
         }
         if !self.is_running() {

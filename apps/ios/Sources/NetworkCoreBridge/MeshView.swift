@@ -713,7 +713,7 @@ public enum MeshView {
     }
 
     /// The region panel. See `mesh::region`.
-    public static func region(status: Any?) -> [String: Any] {
+    public static func region(status: Any?, capabilities: TunnelMeshStatus.Capabilities? = nil) -> [String: Any] {
         let own = (status as? [String: Any])?["self"]
         let network = (status as? [String: Any])?["network"]
         let local = localRegion(status)
@@ -763,9 +763,8 @@ public enum MeshView {
                 }
                 return ["code": code, "name": regionName(status, code), "latencyMs": orNull(toward.flatMap { latency($0) })]
             }
-        let canRequest = ["joined", "partial"].contains(text(network, "state"))
-            && optText(own, "region") != nil
-            && !list(status, "regions").isEmpty
+        let activeRegion = ["joined", "partial"].contains(text(network, "state")) && optText(own, "region") != nil
+        let canRequest = activeRegion && capabilities?.canRequestRegion == true && !pending && !targets.isEmpty
         var backbone: Any = NSNull()
         if let object = (own as? [String: Any])?["backbone"] as? [String: Any] { backbone = object }
         return [
@@ -773,7 +772,7 @@ public enum MeshView {
             "name": orNull(local.map { regionName(status, $0) }),
             "basis": basis,
             "state": state,
-            "canWithdraw": !(request is NSNull),
+            "canWithdraw": activeRegion && pending && capabilities?.canWithdrawRegionRequest == true,
             "request": request,
             "suggestion": suggestion,
             "targets": targets,

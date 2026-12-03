@@ -1431,6 +1431,9 @@ fn handler(name: &str) -> Option<Handler> {
             }
             client.runtime_control(&request)
         },
+        "mesh_status_with_capabilities" => {
+            |client, _| json(client.backend().mesh_status_with_capabilities()?)
+        }
         "lan_share_auth" => |client, _| json(client.lan_share_auth()?),
         "regenerate_lan_share_auth" => |client, _| json(client.change_lan_share_auth(None)?),
         "set_lan_share_auth_required" => |client, args| {
