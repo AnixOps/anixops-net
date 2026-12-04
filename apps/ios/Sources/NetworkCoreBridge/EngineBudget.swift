@@ -60,7 +60,7 @@ public enum EngineBudget {
         }
         // Within the limit as text: measure the escaped strings, as the config encodes them.
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        encoder.outputFormatting = EmbeddedRuntimeConfig.jsonOutputFormatting
         let escaped = (try? encoder.encode(plugins).count) ?? bytes
         return escaped > maxConfigBytes
     }

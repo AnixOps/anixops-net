@@ -257,6 +257,7 @@ final class MeshGateTests: XCTestCase {
         XCTAssertEqual(
             count("EmbeddedRuntimeConfig.meshGateControlRefusal(", in: body(of: "handleAppMessage(", in: lines)), 1
         )
+        XCTAssertTrue(body(of: "withMeshKeys(", in: lines).contains("options: [.withoutEscapingSlashes]"))
         XCTAssertFalse(source.contains("try? config.encoded()"))
     }
 

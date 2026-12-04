@@ -54,6 +54,8 @@ final class EngineBudgetTests: XCTestCase {
         let half = String(repeating: "a", count: EngineBudget.maxConfigBytes / 2)
         XCTAssertFalse(EngineBudget.decryptionExceedsConfig([half, String(half.dropLast(8))]))
         XCTAssertTrue(EngineBudget.decryptionExceedsConfig([half, half, "a"]))
+        let slashes = String(repeating: "/", count: EngineBudget.maxConfigBytes / 2 + 1)
+        XCTAssertFalse(EngineBudget.decryptionExceedsConfig([slashes]))
         // Raw bytes within the limit, but each line break is two bytes in JSON.
         let lines = String(repeating: "\n", count: EngineBudget.maxConfigBytes / 2 + 1)
         XCTAssertLessThanOrEqual(EngineBudget.decryptionBytes([lines]), EngineBudget.maxConfigBytes)

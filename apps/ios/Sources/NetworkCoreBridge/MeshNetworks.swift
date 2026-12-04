@@ -50,7 +50,7 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
     /// `mesh_save_network`'s argument as JSON text. Nil as for `runtimeConfig`.
     public func runtimeConfigJSON(secret: String, privateKey: String? = nil, instanceID: String? = nil) -> String? {
         guard let object = runtimeConfig(secret: secret, privateKey: privateKey, instanceID: instanceID),
-              let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
         else {
             return nil
         }
