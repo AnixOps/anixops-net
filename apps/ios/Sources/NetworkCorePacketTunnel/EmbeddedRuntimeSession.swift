@@ -5,8 +5,8 @@ import NetworkExtension
 
 /// One embedded Rust runtime inside the packet tunnel process.
 ///
-/// Packets read from `packetFlow` go to the runtime; packets the runtime emits are written back on the
-/// runtime's own thread. `stop()` joins that thread, so no packet is written after it returns.
+/// The provider delivers input batches. The runtime emits packets on its own thread. `stop()` joins that
+/// thread, so no packet is written after it returns.
 final class EmbeddedRuntimeSession {
     /// Failure carrying only the C ABI code, never config content.
     struct Failure: Error {
@@ -74,7 +74,6 @@ final class EmbeddedRuntimeSession {
         }
         self.writer = writer
         running = true
-        readPackets()
     }
 
     func stop() {
@@ -131,31 +130,24 @@ final class EmbeddedRuntimeSession {
         return Data(bytes: pointer, count: buffer.len)
     }
 
-    private func runningHandle() -> OpaquePointer? {
+    /// The provider's input pump calls this only for its current attachment. Hold the runtime lock
+    /// through the entire batch so stopping and forwarding cannot overlap.
+    func inputPackets(_ packets: [Data]) {
         lock.lock()
         defer { lock.unlock() }
-        return running ? handle : nil
-    }
-
-    private func readPackets() {
-        packetFlow.readPackets { [weak self] packets, _ in
-            guard let self = self, let handle = self.runningHandle() else {
-                return
-            }
-            // One FFI call per chunk instead of one per packet. A full queue drops packets; TCP retransmits them.
-            var start = packets.startIndex
-            while start < packets.endIndex {
-                let end = min(start + Self.inputChunk, packets.endIndex)
-                var views: [NetworkCorePacket] = []
-                views.reserveCapacity(end - start)
-                Self.withPacketViews(packets[start..<end], into: &views) { views in
-                    views.withUnsafeBufferPointer { buffer in
-                        _ = networkcore_ios_runtime_input_packets(handle, buffer.baseAddress, buffer.count, nil)
-                    }
+        guard running, let handle else { return }
+        // One FFI call per chunk instead of one per packet. A full queue drops packets; TCP retransmits them.
+        var start = packets.startIndex
+        while start < packets.endIndex {
+            let end = min(start + Self.inputChunk, packets.endIndex)
+            var views: [NetworkCorePacket] = []
+            views.reserveCapacity(end - start)
+            Self.withPacketViews(packets[start..<end], into: &views) { views in
+                views.withUnsafeBufferPointer { buffer in
+                    _ = networkcore_ios_runtime_input_packets(handle, buffer.baseAddress, buffer.count, nil)
                 }
-                start = end
             }
-            self.readPackets()
+            start = end
         }
     }
 
