@@ -61,36 +61,64 @@ final class EntryInvariantTests: XCTestCase {
 
     @MainActor
     func testMeshPathsAreReadOnlyOnPhone() throws {
-        let app = try AppLaunch.make(mode: "proxy", page: "home")
-        app.launchArguments += ["-AnixOpsMesh", "paths", "-AnixOpsMeshVariant", "paths-read-only"]
-        app.launch()
+        let app = try launchMeshPathsDemo()
         defer { app.terminate() }
 
-        let policy = elements("mesh-path-policy", in: app).firstMatch
-        for _ in 0..<4 where !policy.isHittable {
-            app.swipeUp()
-        }
-        XCTAssertTrue(policy.waitForExistence(timeout: 10), "The Paths screen did not display the reported policy")
-        XCTAssertTrue(policy.isHittable, "The policy row is not visible to audit")
+        let policy = revealMeshRow("mesh-path-policy", in: app)
         let policyText = [policy.label, policy.value as? String ?? ""].joined(separator: " ")
         XCTAssertTrue(policyText.contains("跳数最低"), policyText)
         XCTAssertFalse(app.segmentedControls.buttons["延迟最低"].exists)
         XCTAssertFalse(app.segmentedControls.buttons["跳数最低"].exists)
-        try app.performAccessibilityAudit()
 
-        let path = elements("mesh-custom-path-p-1", in: app).firstMatch
-        for _ in 0..<4 where !path.isHittable {
-            app.swipeUp()
-        }
-        XCTAssertTrue(path.isHittable, "The reported custom path is not visible")
+        let path = revealMeshRow("mesh-custom-path-p-1", in: app)
         for label in ["lon-host", "fra-border", "已回落"] {
             XCTAssertTrue(path.label.contains(label), path.label)
         }
-        try app.performAccessibilityAudit()
         path.swipeLeft()
         for action in ["添加路径", "编辑路径", "移除", "撤销"] {
             XCTAssertFalse(app.buttons[action].exists, "Unexpected path write action: \(action)")
         }
+    }
+
+    @MainActor
+    func testPhoneMeshPolicyViewportPassesFullAccessibilityAudit() throws {
+        let app = try launchMeshPathsDemo()
+        defer { app.terminate() }
+        _ = revealMeshRow("mesh-path-policy", in: app)
+        try XCTContext.runActivity(named: "Full native audit: visible Mesh policy") { _ in
+            try app.performAccessibilityAudit()
+        }
+    }
+
+    @MainActor
+    func testPhoneMeshCustomPathViewportPassesFullAccessibilityAudit() throws {
+        let app = try launchMeshPathsDemo()
+        defer { app.terminate() }
+        // Follow the same scroll route as the behavior check, without running the policy audit first.
+        _ = revealMeshRow("mesh-path-policy", in: app)
+        _ = revealMeshRow("mesh-custom-path-p-1", in: app)
+        try XCTContext.runActivity(named: "Full native audit: visible custom path") { _ in
+            try app.performAccessibilityAudit()
+        }
+    }
+
+    @MainActor
+    private func launchMeshPathsDemo() throws -> XCUIApplication {
+        let app = try AppLaunch.make(mode: "proxy", page: "home")
+        app.launchArguments += ["-AnixOpsMesh", "paths", "-AnixOpsMeshVariant", "paths-read-only"]
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func revealMeshRow(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        let row = elements(identifier, in: app).firstMatch
+        for _ in 0..<4 where !row.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "Missing Mesh row: \(identifier)")
+        XCTAssertTrue(row.isHittable, "Mesh row not visible: \(identifier)")
+        return row
     }
 
     private func launch(mode: String, page: String, notice: String? = nil, language: String = "(zh-Hans)") throws -> XCUIApplication {
