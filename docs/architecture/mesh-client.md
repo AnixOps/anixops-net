@@ -304,7 +304,7 @@
 - `client-core`：`mesh::ENABLED` 由构建变量 `ANIXOPS_MESH_PREVIEW=1` 打开。关闭时 `mesh::supported()` 为假（入口不显示），
   `mesh_*` 控制命令被拒绝，保存或加入网络返回 `mesh.disabled`，配置不带组网出站；退出和移除网络不受限制。
 - Apple：`MeshSupport.enabled` 由编译条件 `MESH_PREVIEW` 打开；关闭时入口不显示，隧道配置不带已加入的网络，也不取密钥。
-- CI 只在测试步骤里打开（`ci.yml`）。`.github/scripts/mesh-release-gate.sh` 在 `release.yml`、`ios-testflight.yml`、
+- CI 只在测试步骤里打开（`ci.yml`）。`.github/scripts/mesh-release-gate.sh` 在 `release.yml`、
   `play-bundle.yml` 与 `ci.yml` 中运行：运行环境设了该变量，或发布构建读取的文件（其余 workflow、composite action、
   `.github/scripts`、`.cargo`、各 `build.rs`、Tauri 配置、Apple 工程与 Package、Android 构建脚本）在非注释行打开闸门时失败。
 - 发布门关闭时，客户端拒绝启动包含 `"type":"mesh"` 出站的配置（含用户手写或导入的配置），因为内核默认编入组网且没有运行时开关。

@@ -156,6 +156,7 @@ jobs:
           python3 -I .github/scripts/workflow_policy.py --self-test
           python3 -I .github/scripts/workflow_policy.py
           bash .github/scripts/android-signing-gate.test.sh
+          bash .github/scripts/android-release-policy.test.sh
 
       # 组网 stays closed in every release build (release.yml runs the same check before packaging).
       - name: Mesh release gate stays closed
