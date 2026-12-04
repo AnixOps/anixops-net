@@ -942,9 +942,17 @@ jobs:
       # The unsigned debug build opens with made-up data (`-AnixOpsDemo YES`), so the pictures need no account,
       # no certificate and no tunnel. A capture that fails or does not complete fails the job on every event: a
       # skipped capture would silently skip the comparison with main as well.
+      - name: Prepare screenshot image decoder
+        shell: bash
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/geometry-venv"
+          "${RUNNER_TEMP}/geometry-venv/bin/python" -m pip install --quiet --disable-pip-version-check "pillow==11.3.0"
+
       - name: Take macOS screenshots with demo data
         id: screenshots
         shell: bash
+        env:
+          SCREENSHOT_PYTHON: ${{ runner.temp }}/geometry-venv/bin/python
         run: .github/scripts/mac-screenshots.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" "${RUNNER_TEMP}/mac-screenshots"
 
       # The second layer of docs/ui-ux.md: the debug app wrote the page's layout beside every picture
@@ -957,8 +965,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m venv "${RUNNER_TEMP}/geometry-venv"
-          "${RUNNER_TEMP}/geometry-venv/bin/python" -m pip install --quiet --disable-pip-version-check "pillow==11.3.0"
           python="${RUNNER_TEMP}/geometry-venv/bin/python"
           "${python}" -I .github/scripts/ui_geometry.py --self-test
           shots="${RUNNER_TEMP}/mac-screenshots"
