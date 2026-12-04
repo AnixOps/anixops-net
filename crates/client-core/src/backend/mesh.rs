@@ -1683,8 +1683,14 @@ mod tests {
     fn enabling_mesh_does_not_enroll_a_fresh_or_unjoined_client() {
         let dir = test_dir("no-auto-enrollment");
         let envelope = super::super::engine::direct_envelope();
-        assert_eq!(with_joined(&dir, envelope.clone()), (envelope.clone(), None));
-        assert!(!path(&dir).exists(), "a fresh client must not save a network");
+        assert_eq!(
+            with_joined(&dir, envelope.clone()),
+            (envelope.clone(), None)
+        );
+        assert!(
+            !path(&dir).exists(),
+            "a fresh client must not save a network"
+        );
         assert!(!dir.join(INSTANCE_FILE).exists());
 
         let mut networks = saved_one();
