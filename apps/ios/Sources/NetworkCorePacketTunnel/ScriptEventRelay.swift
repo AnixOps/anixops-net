@@ -12,6 +12,7 @@ final class ScriptEventRelay: @unchecked Sendable {
     private let queue = DispatchQueue(label: "networkcore.packet-tunnel.script-events")
     private var timer: DispatchSourceTimer?
     private var control: (@Sendable (Data) -> Data?)?
+    private var generation = UUID()
     /// `NotificationSettings.scripts`: when off, what scripts post is read and dropped.
     private var postsNotifications = true
 
@@ -76,8 +77,10 @@ final class ScriptEventRelay: @unchecked Sendable {
                 return
             }
             _ = control(RuntimeControl.networkChanged.request)
+            let generation = self.generation
             queue.asyncAfter(deadline: .now() + .seconds(3)) { [weak self] in
-                self?.pollLocked()
+                guard let self, self.generation == generation else { return }
+                self.pollLocked()
             }
         }
     }
@@ -90,6 +93,7 @@ final class ScriptEventRelay: @unchecked Sendable {
     }
 
     private func stopLocked() {
+        generation = UUID()
         timer?.cancel()
         timer = nil
         control = nil

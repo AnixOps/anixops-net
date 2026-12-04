@@ -31,12 +31,12 @@ final class PhysicalNetworkMonitor {
         // LTE to NR and back changes no path: report the network again for CELLULAR-RADIO rules.
         radioObserver = NotificationCenter.default.addObserver(
             forName: .CTServiceRadioAccessTechnologyDidChange, object: nil, queue: nil
-        ) { [weak self] _ in
+        ) { [weak self, weak monitor] _ in
             guard let self else {
                 return
             }
             self.queue.async {
-                guard let path = self.monitor?.currentPath else {
+                guard let path = monitor?.currentPath else {
                     return
                 }
                 changed(Self.key(path), Self.facts(path, radio: self.radio()))

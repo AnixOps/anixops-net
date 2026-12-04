@@ -31,6 +31,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return try NodeSecretStore.password(for: reference)
     }
 
+    /// The lifecycle queue owns mutations. Other readers may take a synchronized reference.
     private let activeSession = Locked<EmbeddedRuntimeSession?>(nil)
     private var session: EmbeddedRuntimeSession? {
         get { activeSession.get() }
@@ -590,7 +591,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 if scheduled > 0 {
                     self.events.record("\(scheduled) scheduled scripts")
                 }
-                self.watchNetworkPath()
+                self.watchNetworkPath(session)
                 self.watchPhysicalNetwork(session)
                 self.setUpCaptureStorage(session)
                 if gateway, routesTraffic {
@@ -668,7 +669,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             self.attachIngress(to: session, incarnation: incarnation)
             self.startedAt = Date()
             self.enableConnectionDetails(session)
-            self.watchNetworkPath()
+            self.watchNetworkPath(session)
             self.watchPhysicalNetwork(session)
             self.watchMeshRoutes(session, incarnation: incarnation, remoteAddress: tunnelProtocol.serverAddress)
             completionHandler(nil)
@@ -770,7 +771,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         Self.log.notice("stopTunnel reason \(reason.rawValue, privacy: .public)")
         events.record("stopTunnel reason \(reason.rawValue)")
         settingsWriter.end()
-        packetIngress.detach()
         stableToken.set(nil)
         postStopNotification(reason)
         trafficStats.stop()
@@ -781,11 +781,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         physicalNetwork.stop()
         meshRoutesTimer?.cancel()
         meshRoutesTimer = nil
+        // The recorder and script relay have drained their queues. Drain input before the final capture.
+        packetIngress.detach()
         if let stoppingSession {
             saveCaptureOnStop(stoppingSession)
             stoppingSession.stop()
         }
         startedAt = nil
+        sleptAt = nil
         reloadBase = nil
         runningConfig = nil
         #if os(macOS)
@@ -801,24 +804,30 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func sleep(completionHandler: @escaping () -> Void) {
-        events.record("device sleep")
-        sleptAt = Date()
-        // Fewer timer wakes while the screen is off (iOS heat and battery).
-        trafficStats.setSleeping(true)
-        scriptEvents.setSleeping(true)
-        completionHandler()
+        DispatchQueue.main.async { [weak self] in
+            defer { completionHandler() }
+            guard let self, self.session != nil else { return }
+            self.events.record("device sleep")
+            self.sleptAt = Date()
+            // Fewer timer wakes while the screen is off (iOS heat and battery).
+            self.trafficStats.setSleeping(true)
+            self.scriptEvents.setSleeping(true)
+        }
     }
 
     /// Connections from before the sleep may point at a path that is gone (the NAT mapping expired, the device
     /// moved): pooled sessions are always dropped, open connections too after a long sleep.
     override func wake() {
-        let slept = sleptAt.map { Date().timeIntervalSince($0) } ?? 0
-        sleptAt = nil
-        events.record("device wake after \(Int(slept)) s")
-        trafficStats.setSleeping(false)
-        scriptEvents.setSleeping(false)
-        resetEngine(NetworkRecovery.afterWake(sleptFor: slept), reason: "wake")
-        scriptEvents.poll()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let session = self.session else { return }
+            let slept = self.sleptAt.map { Date().timeIntervalSince($0) } ?? 0
+            self.sleptAt = nil
+            self.events.record("device wake after \(Int(slept)) s")
+            self.trafficStats.setSleeping(false)
+            self.scriptEvents.setSleeping(false)
+            self.resetEngine(NetworkRecovery.afterWake(sleptFor: slept), reason: "wake", session: session)
+            self.scriptEvents.poll()
+        }
     }
 
     /// Resets the engine's connections whenever the network under the tunnel changes (another Wi-Fi, Wi-Fi to
@@ -827,19 +836,16 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         var recovery = NetworkRecovery()
         var reported: NetworkFacts??
         physicalNetwork.start { [weak self, weak session] key, facts in
-            guard let self, let session else {
-                return
+            DispatchQueue.main.async { [weak self, weak session] in
+                guard let self, let session, self.session === session else { return }
+                // Report the first path too, before resetting connections so they use the updated network.
+                if reported != .some(facts), facts != nil || reported != nil {
+                    reported = .some(facts)
+                    self.reportNetwork(facts, session: session)
+                }
+                guard let request = recovery.pathChanged(to: key) else { return }
+                self.resetEngine(request, reason: "network change", session: session)
             }
-            // The first path too, so `subnet` groups know the network the tunnel started on; before the reset, so
-            // the rebuilt connections pick by the new one.
-            if reported != .some(facts), facts != nil || reported != nil {
-                reported = .some(facts)
-                self.reportNetwork(facts, session: session)
-            }
-            guard let request = recovery.pathChanged(to: key) else {
-                return
-            }
-            self.resetEngine(request, reason: "network change", session: session)
         }
     }
 
@@ -861,10 +867,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
     }
 
-    private func resetEngine(_ request: RuntimeControl, reason: String, session: EmbeddedRuntimeSession? = nil) {
-        guard let session = session ?? self.session else {
-            return
-        }
+    private func resetEngine(_ request: RuntimeControl, reason: String, session: EmbeddedRuntimeSession) {
         let began = Date()
         let answer = RuntimeControl.decode(RuntimeControl.NetworkReset.self, from: session.control(request.request))
         let millis = Int(Date().timeIntervalSince(began) * 1000)
@@ -920,16 +923,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// Tells the engine when the network under the tunnel changes (Wi-Fi to cellular, another Wi-Fi), for the
     /// plugins' `network-changed` scripts. The first path seen is the one the tunnel started on.
-    private func watchNetworkPath() {
+    private func watchNetworkPath(_ session: EmbeddedRuntimeSession) {
         pathObservation?.invalidate()
-        pathObservation = observe(\.defaultPath, options: [.initial, .new]) { [weak self] provider, _ in
+        pathObservation = observe(\.defaultPath, options: [.initial, .new]) { [weak self, weak session] provider, _ in
             guard let path = provider.defaultPath, path.status == .satisfied else {
                 return
             }
-            DispatchQueue.main.async {
-                guard let self else {
-                    return
-                }
+            DispatchQueue.main.async { [weak self, weak session] in
+                guard let self, let session, self.session === session else { return }
                 defer { self.lastPath = path }
                 guard let last = self.lastPath, !path.isEqual(to: last) else {
                     return
@@ -968,24 +969,44 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// Only fixed reasons and codes are logged, never the profile or keys.
     private static let log = Logger(subsystem: "networkcore.packet-tunnel", category: "tunnel")
 
-    /// Answers the app's typed tunnel messages. Unknown messages get sanitized runtime status.
+    /// Traffic statistics have their own queue. Messages touching the running profile or runtime are ordered
+    /// with start, watcher updates, and stop on the lifecycle queue.
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
-        switch TunnelAppMessage.decode(messageData) {
-        case .runtimeStatus:
-            completionHandler?(session?.statusJSON())
-        case let .control(request):
-            // While the release gate is closed the engine (mesh compiled in) is asked for no mesh command but stopping.
-            if let refusal = EmbeddedRuntimeConfig.meshGateControlRefusal(request) {
-                completionHandler?(refusal)
-            } else {
-                completionHandler?(session?.control(withMeshKeys(request)))
-            }
-        case .meshStatusWithCapabilities:
-            completionHandler?(meshStatusWithCapabilities())
+        let message = TunnelAppMessage.decode(messageData)
+        // While the release gate is closed the engine is asked for no mesh command but stopping.
+        if case let .control(request) = message,
+           let refusal = EmbeddedRuntimeConfig.meshGateControlRefusal(request)
+        {
+            completionHandler?(refusal)
+            return
+        }
+        switch message {
         case .trafficStats:
             completionHandler?(trafficStats.snapshot())
         case .clearTrafficStats:
             completionHandler?(trafficStats.clear())
+        default:
+            DispatchQueue.main.async { [weak self] in
+                guard let self else {
+                    completionHandler?(nil)
+                    return
+                }
+                self.replyToLifecycleMessage(message, completionHandler: completionHandler)
+            }
+        }
+    }
+
+    private func replyToLifecycleMessage(_ message: TunnelAppMessage, completionHandler: ((Data?) -> Void)?) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        switch message {
+        case .runtimeStatus:
+            completionHandler?(session?.statusJSON())
+        case let .control(request):
+            completionHandler?(session?.control(withMeshKeys(request)))
+        case .meshStatusWithCapabilities:
+            completionHandler?(meshStatusWithCapabilities())
+        case .trafficStats, .clearTrafficStats:
+            return
         case .httpsDecryption:
             completionHandler?(session == nil ? nil : httpsDecryption.encoded())
         case .routing:
