@@ -3166,6 +3166,7 @@ final class TunnelController {
             try manager.connection.startVPNTunnel(options: Self.startOptions(for: manager))
         } catch {
             resumeCapture = false
+            message = String(localized: "无法启动隧道")
         }
     }
 
