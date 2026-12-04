@@ -46,6 +46,9 @@ expect() {
 }
 
 expect pass matching 1 1 1 6 1 1 6
+expect pass core-04 1 1 1 8 1 1 8
+expect fail core-04-old-client 1 1 1 8 1 1 7
+expect fail old-core-new-client 1 1 1 7 1 1 8
 expect fail feature-set-5-vs-6 1 1 1 6 1 1 5
 expect fail abi 2 2 1 6 1 1 6
 expect fail header-abi 1 2 1 6 1 1 6

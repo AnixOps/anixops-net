@@ -10,7 +10,8 @@
 public enum NetworkCoreRuntimeFFI {
     public static let abiVersion: UInt32 = 1
     public static let dtoSchemaVersion: UInt32 = 1
-    public static let featureSetVersion: UInt32 = 7
+    // Feature set 8 adds replacement within one native tunnel. Fresh connections still use runtime_init.
+    public static let featureSetVersion: UInt32 = 8
 
     public struct Handshake: Sendable, Equatable {
         public let abiVersion: UInt32
