@@ -144,7 +144,7 @@ shoot() {
     rm -f "${out}/${shot}.layout.json"
     # The app writes this file once its window is the key window of the active app (MacScreenshotReady).
     local ready="${out}/.ready.json"
-    rm -f "${ready}"
+    rm -f "${ready}" "${ready}.capture-state"
     reset_state
     # The text caret is always drawn: a blinking one is on or off at random in the picture.
     local launched
@@ -264,7 +264,8 @@ PY
     if { [ "${shot}" = mesh-overview-dark ] || [ "${shot}" = mesh-paths-dark ] || [ "${shot}" = mesh-paths-edit-dark ]; } && [ -n "${id}" ]; then
         # Opening the path inspector can leave the native dark toolbar in
         # transition after the layout is ready. Compare the settled full frame.
-        if ! "${SCREENSHOT_PYTHON:?SCREENSHOT_PYTHON must point to Python with Pillow}" "$(dirname "$0")/mac-settle-capture.py" "${file}" -x -o -l "${id}"; then
+        if ! MAC_SCREENSHOT_STATE="${ready}.capture-state" MAC_SCREENSHOT_READY_TOKEN="${token}" \
+            "${SCREENSHOT_PYTHON:?SCREENSHOT_PYTHON must point to Python with Pillow}" "$(dirname "$0")/mac-settle-capture.py" "${file}" -x -o -l "${id}"; then
             echo "::error::the capture of ${shot} did not settle; see capture-diagnostics for the last frames" >&2
             pkill -x "${name}" || true
             exit 1
