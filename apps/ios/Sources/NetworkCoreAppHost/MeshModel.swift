@@ -251,6 +251,7 @@ final class MeshModel {
         await send(.meshSetSubnetRoute(network: id, cidr: cidr, route: route), tunnel: tunnel)
     }
 
+    #if os(macOS)
     /// The network's default path policy: `latency` or `hops` (kernel 0.5).
     func setPolicy(_ policy: String, tunnel: TunnelController) async {
         guard let id = network?.string("id") else {
@@ -258,6 +259,7 @@ final class MeshModel {
         }
         await send(.meshSetPolicy(network: id, policy: policy), tunnel: tunnel)
     }
+    #endif
 
     /// Asks for a move to another region (kernel 0.4); the reason is trimmed and cut at 500 characters. True when the
     /// engine took it.
@@ -312,6 +314,7 @@ final class MeshModel {
         await send(.meshWithdraw(network: id, cidr: cidr), tunnel: tunnel)
     }
 
+    #if os(macOS)
     /// The custom paths before the last removal, for 撤销 (T0); nil when there is nothing to undo.
     private(set) var removedPaths: [MeshRoutingPath]?
 
@@ -357,6 +360,7 @@ final class MeshModel {
         await send(.meshSetPaths(network: id, paths: paths), tunnel: tunnel)
         return true
     }
+    #endif
 
     func clearRefusal() {
         refusal = nil
@@ -748,6 +752,15 @@ enum MeshDemo {
     /// refused with the administrator's reason (screenshots of the region row and the request panel); with `unmanaged`
     /// the gateway `ams-gw` has an address the network does not manage (the mark and the 地址未受管 notice).
     static var status: String {
+        #if os(iOS)
+        // A populated read-only path for the iOS UI test. Keep the ordinary screenshot snapshot unchanged.
+        if UserDefaults.standard.string(forKey: "AnixOpsMeshVariant") == "paths-read-only" {
+            let paths = #"[{"id":"p-1","target":{"peer":"m-3"},"via":["m-1"],"state":"fallback","unreachable":"m-1"}]"#
+            return base
+                .replacingOccurrences(of: #""routingPolicy":"latency""#, with: #""routingPolicy":"hops""#)
+                .replacingOccurrences(of: #""links":[]"#, with: #""links":[],"paths":"# + paths)
+        }
+        #endif
         guard let variant = UserDefaults.standard.string(forKey: "AnixOpsMeshVariant"),
               ["pending", "rejected", "unmanaged"].contains(variant),
               var object = try? JSONSerialization.jsonObject(with: Data(base.utf8)) as? [String: Any],

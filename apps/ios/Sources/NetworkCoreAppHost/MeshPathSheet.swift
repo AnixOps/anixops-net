@@ -1,8 +1,8 @@
+#if os(macOS)
 import NetworkCoreBridge
 import SwiftUI
 
-/// 添加路径 on phones (docs/mesh-ui.md, 路径): target kind, target, waypoints in order, and the path it gives.
-/// A path to a subnet names who advertises it. Kernel 0.5.
+/// The desktop's path editor. A path to a subnet names who advertises it. Kernel 0.5.
 struct MeshPathSheet: View {
     let status: [String: Any]?
     let save: (MeshPaths.Draft) async -> Bool
@@ -61,113 +61,10 @@ struct MeshPathSheet: View {
         return ([String(localized: "本机")] + via.map(name) + (end.isEmpty ? [] : [end])).joined(separator: " → ")
     }
 
-    @ViewBuilder
     var body: some View {
-        #if os(macOS)
         macBody
-        #else
-        phoneBody
-        #endif
     }
 
-    private var phoneBody: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("目标类型", selection: $isMember) {
-                        Text("成员").tag(true)
-                        Text("子网").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: isMember) {
-                        target = ""
-                    }
-                    Picker("目标", selection: $target) {
-                        Text("选择目标").tag("")
-                        if isMember {
-                            ForEach(members, id: \.id) { member in
-                                Text(verbatim: member.name).tag(member.id)
-                            }
-                        } else {
-                            ForEach(subnets, id: \.cidr) { subnet in
-                                Text(verbatim: subnet.cidr).tag(subnet.cidr)
-                            }
-                        }
-                    }
-                    .onChange(of: target) {
-                        via.removeAll { $0 == target }
-                    }
-                } footer: {
-                    if !isMember, let advertiser = subnets.first(where: { $0.cidr == target })?.advertiser {
-                        Text("由 \(advertiser) 通告")
-                    }
-                }
-                .listRowBackground(brand.surface)
-                Section {
-                    ForEach(Array(via.enumerated()), id: \.offset) { _, id in
-                        Text(verbatim: name(id))
-                    }
-                    .onMove { from, to in
-                        via.move(fromOffsets: from, toOffset: to)
-                    }
-                    .onDelete { offsets in
-                        via.remove(atOffsets: offsets)
-                    }
-                    Menu {
-                        ForEach(members.filter { $0.id != target }, id: \.id) { member in
-                            Button {
-                                via.append(member.id)
-                            } label: {
-                                Text(verbatim: member.name)
-                            }
-                        }
-                    } label: {
-                        Label("添加途经点", systemImage: "plus")
-                    }
-                    .disabled(via.count >= MeshPaths.maxWaypoints)
-                } header: {
-                    Text("途经点")
-                } footer: {
-                    Text(verbatim: preview)
-                }
-                .listRowBackground(brand.surface)
-                if let error {
-                    Section {
-                        Label(error, systemImage: "exclamationmark.circle.fill")
-                            .foregroundStyle(brand.danger)
-                    }
-                    .listRowBackground(brand.surface)
-                }
-            }
-            .groupedFormStyle()
-            .scrollContentBackground(.hidden)
-            .background(brand.bg.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button {
-                    submit()
-                } label: {
-                    Text("保存")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(BrandButtonStyle())
-                .disabled(saving)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(brand.bg)
-            }
-            .navigationTitle("添加路径")
-            .inlineNavigationTitle()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") {
-                        dismiss()
-                    }
-                }
-            }
-        }
-    }
-
-    #if os(macOS)
     /// The Mac's editor (docs/mesh-ui.md, 路径): the target kind and the target, the waypoints as rows that move
     /// and go with buttons, the path they give as a row, an error as a row; 取消 and the default action 保存 at
     /// the trailing edge.
@@ -336,7 +233,6 @@ private func waypointRow(index: Int, id: String) -> some View {
     }
     .accessibilityIdentifier("row-path-waypoint-\(index)")
     }
-    #endif
 
     private func submit() {
         if target.isEmpty {
@@ -362,3 +258,4 @@ private func waypointRow(index: Int, id: String) -> some View {
         }
     }
 }
+#endif

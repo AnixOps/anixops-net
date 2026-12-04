@@ -1488,6 +1488,15 @@ jobs:
           path: apps/android-native/app/src/test/screenshots
           retention-days: 3
 
+      - name: Upload the Android Mesh Paths unit test result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-mesh-paths-unit-${{ github.sha }}
+          path: apps/android-native/app/build/test-results/testDebugUnitTest/TEST-io.anixops.net.ui.MeshPathsReadOnlyTest.xml
+          if-no-files-found: warn
+          retention-days: 3
+
       - name: Upload the lint and test reports
         if: ${{ failure() && steps.screenshots.outcome != 'failure' && steps.geometry.outcome != 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2015,6 +2024,15 @@ jobs:
           script: >-
             gradle -p apps/android-native --no-daemon -Panixops.abis=x86_64 :app:connectedDebugAndroidTest ||
             { status=$?; timeout -k 2s 15s adb logcat -d -v threadtime 'AnixOpsSmoke:I' 'AndroidRuntime:E' '*:S' | tail -n 140 || true; exit "$status"; }
+
+      - name: Upload Android emulator test cases
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-native-emulator-cases-${{ github.sha }}
+          path: apps/android-native/app/build/outputs/androidTest-results/connected/**/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 3
 
       - name: Upload the smoke test report
         if: ${{ failure() }}
