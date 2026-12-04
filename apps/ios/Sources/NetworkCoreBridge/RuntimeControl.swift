@@ -304,7 +304,10 @@ public enum RuntimeControl {
             object = ["cmd": "mesh_leave", "network": network]
         case let .meshSaveNetwork(configJSON):
             let config = configJSON.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) }
-            object = ["cmd": "mesh_save_network", "config": config ?? NSNull()]
+            return (try? JSONSerialization.data(
+                withJSONObject: ["cmd": "mesh_save_network", "config": config ?? NSNull()],
+                options: [.sortedKeys, .withoutEscapingSlashes]
+            )) ?? Data()
         case let .meshRemoveNetwork(network):
             object = ["cmd": "mesh_remove_network", "network": network]
         case let .meshSetDns(enabled, suffix):

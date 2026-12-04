@@ -1135,7 +1135,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         node["instance_id"] = instanceID
         config["node"] = node
         object["config"] = config
-        return (try? JSONSerialization.data(withJSONObject: object)) ?? request
+        // The engine can borrow an unescaped key directly from its JSON input.
+        return (try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes])) ?? request
     }
 
     /// The joined mesh networks the profile names (`TunnelProfileKeys.meshNetworks`) as `routing.outbounds` entries,
