@@ -1676,6 +1676,26 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Opening the release gate only exposes the capability. A fresh client, or a saved network that the user
+    /// has not joined, must not acquire a mesh identity or put a mesh outbound into an ordinary proxy profile.
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn enabling_mesh_does_not_enroll_a_fresh_or_unjoined_client() {
+        let dir = test_dir("no-auto-enrollment");
+        let envelope = super::super::engine::direct_envelope();
+        assert_eq!(with_joined(&dir, envelope.clone()), (envelope.clone(), None));
+        assert!(!path(&dir).exists(), "a fresh client must not save a network");
+        assert!(!dir.join(INSTANCE_FILE).exists());
+
+        let mut networks = saved_one();
+        networks[0].joined = false;
+        store(&dir, &networks).unwrap();
+        assert_eq!(with_joined(&dir, envelope.clone()), (envelope, None));
+        assert_eq!(load(&dir).unwrap(), networks);
+        assert!(!dir.join(INSTANCE_FILE).exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn joined_networks_join_the_envelope() {
         if !ENABLED {
