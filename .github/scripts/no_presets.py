@@ -24,12 +24,40 @@ from pathlib import PurePosixPath
 
 # Public list URLs that back the GEOSITE,cn and GEOIP,CN categories. They are used only when a rule the user imported
 # or wrote names that category (decided 2026-11-15: not a preset), never on their own. No other list (user, 2026-11-15).
-ALLOWED_LIST_URL_FILES = {
-    "apps/ios/Sources/NetworkCoreBridge/RuleSetCatalog.swift",
-    "crates/desktop-dns/src/catalog.rs",
+CATALOGS = {
+    "apps/ios/Sources/NetworkCoreBridge/RuleSetCatalog.swift": "swift",
+    "crates/desktop-dns/src/catalog.rs": "rust",
 }
-
+ALLOWED_LISTS = {
+    "geosite-cn": "https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/china-list.txt",
+    "geoip-cn": "https://raw.githubusercontent.com/gaoyifan/china-operator-ip/ip-lists/china.txt",
+}
 LIST_URL = re.compile(r"raw\.githubusercontent\.com/[A-Za-z0-9_.-]+/")
+
+
+def catalog_url_positions(text: str, language: str) -> set[int]:
+    """Return approved URL positions only when the complete catalog has exactly the two approved entries."""
+    if language == "swift":
+        header = r"public\s+static\s+let\s+known\s*:\s*\[String:\s*EmbeddedRuntimeConfig\.RuleSet\]\s*=\s*\["
+        entry = r'"([^"\n]+)"\s*:\s*\.init\(url:\s*"([^"\n]+)"\s*\)'
+    else:
+        header = r"pub\s+const\s+KNOWN\s*:\s*\[\(&str,\s*&str\);\s*2\]\s*=\s*\["
+        entry = r'\(\s*"([^"\n]+)"\s*,\s*"([^"\n]+)"\s*,?\s*\)'
+    blocks = list(re.finditer(header + r"(?P<body>[^\]]*)\]\s*;?", text))
+    if len(blocks) != 1:
+        return set()
+    block = blocks[0]
+    body = block.group("body")
+    entries = list(re.finditer(entry, body))
+    remainder = re.sub(entry, "", body)
+    if re.sub(r"[\s,]", "", remainder) or len(entries) != len(ALLOWED_LISTS):
+        return set()
+    if {match.group(1): match.group(2) for match in entries} != ALLOWED_LISTS:
+        return set()
+    return {
+        block.start("body") + match.start(2) + match.group(2).index("raw.githubusercontent.com")
+        for match in entries
+    }
 
 # Names of presets that were removed. A match outside tests and docs means one came back.
 BANNED = [
@@ -67,6 +95,8 @@ def main() -> int:
         ["git", "ls-files", "-z"], check=True, capture_output=True
     ).stdout.decode().split("\0")
     problems: list[str] = []
+    for path in CATALOGS.keys() - set(files):
+        problems.append(f"{path}: required catalog is not tracked")
     for path in filter(None, files):
         if any(pattern.match(path) for pattern in PACKAGED_DIRS):
             if PurePosixPath(path).suffix.lower() in PACKAGED_BANNED_SUFFIXES:
@@ -76,10 +106,18 @@ def main() -> int:
         try:
             text = open(path, encoding="utf-8").read()
         except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
+            if path in CATALOGS:
+                problems.append(f"{path}: required catalog cannot be read")
             continue
-        for number, line in enumerate(text.splitlines(), 1):
-            if LIST_URL.search(line) and path not in ALLOWED_LIST_URL_FILES:
+        allowed_positions = catalog_url_positions(text, CATALOGS[path]) if path in CATALOGS else set()
+        if path in CATALOGS and not allowed_positions:
+            problems.append(f"{path}: catalog must contain exactly the two approved names and URLs")
+        for match in LIST_URL.finditer(text):
+            if match.start() not in allowed_positions:
+                number = text.count("\n", 0, match.start()) + 1
+                line = text.splitlines()[number - 1]
                 problems.append(f"{path}:{number}: rule list / plugin / script URL: {line.strip()[:160]}")
+        for number, line in enumerate(text.splitlines(), 1):
             for pattern, what in BANNED:
                 if pattern.search(line):
                     problems.append(f"{path}:{number}: {what}: {line.strip()[:160]}")
