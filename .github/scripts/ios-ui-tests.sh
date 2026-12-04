@@ -83,6 +83,42 @@ warm_up_result="${result%.xcresult}-warm-up.xcresult"
 diagnostics="${result%.xcresult}-diagnostics"
 mkdir -p "${diagnostics}"
 exec_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${app}/Info.plist")"
+warm_up_started=""
+
+# Record the build product and installed executable separately: XCTest may
+# replace the installed app during launch, after the successful simctl probe.
+capture_executable_metadata() {
+    local phase="$1" installed path
+    {
+        echo "phase=${phase}"
+        if [ "${phase}" = failure ]; then
+            bounded 10 sw_vers || true
+            bounded 10 xcodebuild -version || true
+            bounded 10 xcrun simctl list runtimes || true
+        fi
+        for path in "${app}" "${app}/${exec_name}"; do
+            stat -f '%N mode=%Sp owner=%Su group=%Sg size=%z' "${path}" || true
+        done
+        file "${app}/${exec_name}" || true
+        shasum -a 256 "${app}/${exec_name}" || true
+        bounded 5 codesign -dvvv "${app}" 2>&1 || true
+        if [ "${phase}" = failure ]; then
+            bounded 15 codesign --verify --deep --strict --verbose=2 "${app}" 2>&1 || true
+        fi
+        if installed="$(bounded 5 xcrun simctl get_app_container "${device}" "${bundle}" app)"; then
+            echo "installed_app=${installed}"
+            for path in "${installed}" "${installed}/${exec_name}"; do
+                stat -f '%N mode=%Sp owner=%Su group=%Sg size=%z' "${path}" || true
+            done
+            file "${installed}/${exec_name}" || true
+            shasum -a 256 "${installed}/${exec_name}" || true
+            bounded 5 codesign -dvvv "${installed}" 2>&1 || true
+            if [ "${phase}" = failure ]; then
+                bounded 15 codesign --verify --deep --strict --verbose=2 "${installed}" 2>&1 || true
+            fi
+        fi
+    } > "${diagnostics}/executable-${phase}.txt" 2>&1
+}
 
 # Samples the app's main thread at +20 s, +45 s and +70 s of each launch (the failing run timed out at about +36 s).
 sample_launches() {
@@ -108,6 +144,7 @@ sample_launches() {
 
 # The app's log and any crash report, after a failed run.
 capture_diagnostics() {
+    capture_executable_metadata failure || true
     bounded 30 xcrun simctl spawn "${device}" log show --last 15m --style compact \
         --predicate "processImagePath CONTAINS \"${exec_name}\" OR process == \"${exec_name}\"" \
         > "${diagnostics}/app-log.txt" 2>&1 || true
@@ -116,6 +153,19 @@ capture_diagnostics() {
         > "${diagnostics}/system-log.txt" 2>&1 || true
     cp "${HOME}/Library/Logs/DiagnosticReports/${exec_name}"* "${diagnostics}/" 2> /dev/null || true
     bounded 30 xcrun simctl list > "${diagnostics}/simctl-list.txt" 2>&1 || true
+    if [ -n "${warm_up_started}" ]; then
+        # Host-side launch services and debugger are outside the simulator's
+        # unified log. Start before the original XCTest, not after it fails.
+        bounded 60 /usr/bin/log show --start "${warm_up_started}" --style compact \
+            --predicate "process == \"xcodebuild\" OR process == \"xctest\" OR process == \"testmanagerd\" OR process == \"DTServiceHub\" OR process == \"debugserver\" OR process BEGINSWITH \"CoreSimulator\" OR (process == \"launchd\" AND eventMessage CONTAINS \"${bundle}\")" \
+            > "${diagnostics}/host-launch-log.txt" 2>&1 || true
+        if [ -d "${warm_up_result}" ]; then
+            bounded 30 xcrun xcresulttool get test-results tests --path "${warm_up_result}" --format json \
+                > "${diagnostics}/warm-up-tests.json" 2> "${diagnostics}/warm-up-tests-error.txt" || true
+            bounded 30 xcrun xcresulttool get object --legacy --path "${warm_up_result}" --format json \
+                > "${diagnostics}/warm-up-result.json" 2> "${diagnostics}/warm-up-result-error.txt" || true
+        fi
+    fi
 }
 
 # SpringBoard can still refuse launches after bootstatus. Allow bounded retries of those requests. A successful
@@ -185,6 +235,8 @@ if ! bounded 20 xcrun simctl terminate "${device}" "${bundle}"; then
     exit 1
 fi
 
+capture_executable_metadata before-xctest || true
+warm_up_started="$(date '+%Y-%m-%d %H:%M:%S')"
 sample_launches &
 sampler=$!
 trap 'kill "${sampler}" > /dev/null 2>&1 || true; cleanup' EXIT
