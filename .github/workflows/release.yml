@@ -15,9 +15,11 @@ on:
       - .github/workflows/release.yml
       - .github/actions/third-party-notices/**
       - .github/scripts/third_party_notices.py
+      - Cargo.toml
       - Cargo.lock
       - installer/linux/**
       - installer/windows-native/**
+      - .github/scripts/stable-core-pin.py
   workflow_dispatch:
     inputs:
       version:
@@ -178,6 +180,13 @@ jobs:
         env:
           VERSION: ${{ steps.policy.outputs.version }}
         run: python3 -I .github/scripts/version.py check --tag "${VERSION}"
+
+      - name: Release pins the published stable Core
+        if: ${{ steps.policy.outputs.is_tag_release == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.policy.outputs.version }}
+        run: python3 -I .github/scripts/stable-core-pin.py --tag "${VERSION}"
 
       # The pinned Android release certificate is checked before anything is built: sign-android refuses a tag
       # release without it, after the 90-minute build. It is public (Play Console → App signing), so it is a

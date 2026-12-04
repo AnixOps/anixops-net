@@ -127,6 +127,9 @@ jobs:
           python3 -I .github/scripts/version.py --self-test
           python3 -I .github/scripts/version.py check
 
+      - name: Stable Core release pin fixtures
+        run: python3 -I .github/scripts/stable-core-pin.py --self-test
+
       # Export compliance: the app and its tunnel ship their own encryption (TLS, AEAD ciphers, WireGuard in the
       # bundled runtime), so every target that declares ITSAppUsesNonExemptEncryption must declare true, and
       # docs/manual-intervention.md must not keep the old "HTTPS only, exempt" answer (出口合规).
