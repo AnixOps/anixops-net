@@ -95,6 +95,8 @@ pub struct Status {
 impl Status {
     /// The core's command that forwards a request to the mesh engine.
     pub const COMMAND: &'static str = "runtime_control";
+    /// Reads the status and capabilities together for the full mesh page.
+    pub const WITH_CAPABILITIES_COMMAND: &'static str = "mesh_status_with_capabilities";
     /// The core's command that joins or leaves a saved network.
     pub const JOIN_COMMAND: &'static str = "set_mesh_joined";
 

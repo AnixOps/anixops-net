@@ -2093,6 +2093,52 @@ impl Backend {
         self.engine.control(request)
     }
 
+    /// A mesh page's status and capability answers from a single running tunnel.
+    pub(crate) fn mesh_status_with_capabilities(
+        &self,
+    ) -> Result<mesh::StatusWithCapabilities, String> {
+        let request = serde_json::json!({ "cmd": "mesh_status" });
+        #[cfg(any(target_os = "android", target_os = "linux", windows))]
+        {
+            let tunnel = self.engine.running_tunnel().or_else(|| {
+                (!self.engine.is_running())
+                    .then(|| self.mesh_only.running_tunnel())
+                    .flatten()
+            });
+            if let Some(tunnel) = tunnel {
+                let request = engine::activity_request(&request)?;
+                let answer = tunnel.control_json(&request)?;
+                let mut status: serde_json::Value =
+                    serde_json::from_slice(&answer).map_err(|error| error.to_string())?;
+                mesh::gate_status(&mut status);
+                let capabilities = if mesh::V04_ENABLED
+                    && status.is_object()
+                    && status.get("ok").and_then(serde_json::Value::as_bool) != Some(false)
+                    && status.get("available").and_then(serde_json::Value::as_bool) != Some(false)
+                {
+                    tunnel
+                        .control_json(br#"{"cmd":"capabilities"}"#)
+                        .ok()
+                        .and_then(|reply| serde_json::from_slice(&reply).ok())
+                } else {
+                    None
+                };
+                if !tunnel.is_running() {
+                    return Err("the engine is not running".to_string());
+                }
+                return Ok(mesh::StatusWithCapabilities {
+                    status,
+                    capabilities,
+                });
+            }
+        }
+        let status = self.runtime_control(&request)?;
+        Ok(mesh::StatusWithCapabilities {
+            status,
+            capabilities: None,
+        })
+    }
+
     /// A window's `mesh_*` request while the proxy is off: to the engine for the mesh alone while it runs; else
     /// `mesh_status` is answered from the saved networks ([`mesh::offline_status`]) on a build whose engine runs
     /// mesh networks, so the 组网 entry shows and a network can be joined. `None` for any other request.

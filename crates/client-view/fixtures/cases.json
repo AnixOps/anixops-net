@@ -10299,6 +10299,15 @@
  {
   "command": "view.mesh_region",
   "args": {
+   "capabilities": {
+    "capabilities": {
+     "mesh": true,
+     "mesh_features": [
+      "mesh_region_requests",
+      "mesh_region_request_state"
+     ]
+    }
+   },
    "status": {
     "statusVersion": 1,
     "network": {
@@ -10594,7 +10603,7 @@
     "kind": null
    },
    "state": "auto",
-   "canWithdraw": true,
+   "canWithdraw": false,
    "request": {
     "id": "rq-1",
     "region": "ap",
@@ -10643,6 +10652,15 @@
  {
   "command": "view.mesh_region",
   "args": {
+   "capabilities": {
+    "capabilities": {
+     "mesh": true,
+     "mesh_features": [
+      "mesh_region_requests",
+      "mesh_region_request_state"
+     ]
+    }
+   },
    "status": {
     "statusVersion": 1,
     "network": {
@@ -10954,7 +10972,7 @@
      "latencyMs": null
     }
    ],
-   "canRequest": true,
+   "canRequest": false,
    "backbone": null
   }
  },

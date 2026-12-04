@@ -40,10 +40,32 @@ if [ -z "${type}" ]; then
     exit 1
 fi
 
+# Keep the timeout in the parent and stop the whole xcrun command group if it expires.
+bounded() {
+    python3 -I -c '
+import os
+import signal
+import subprocess
+import sys
+
+with subprocess.Popen(sys.argv[2:], start_new_session=True) as process:
+    try:
+        status = process.wait(timeout=int(sys.argv[1]))
+    except subprocess.TimeoutExpired as error:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        print(error, file=sys.stderr)
+        sys.exit(124)
+sys.exit(status if status >= 0 else 128 - status)
+' "$@"
+}
+
 device="$(xcrun simctl create anixops-ui-tests "${type}")"
 cleanup() {
-    xcrun simctl shutdown "${device}" > /dev/null 2>&1 || true
-    xcrun simctl delete "${device}" > /dev/null 2>&1 || true
+    bounded 30 xcrun simctl shutdown "${device}" > /dev/null 2>&1 || true
+    bounded 30 xcrun simctl delete "${device}" > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
 xcrun simctl bootstatus "${device}" -b
@@ -51,10 +73,7 @@ xcrun simctl bootstatus "${device}" -b
 # here and the tests launch it by bundle identifier.
 xcrun simctl install "${device}" "${app}"
 bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Info.plist")"
-# No simctl launch warm-up here any more: it launched the app outside XCTest and then slept blindly, so it never
-# exercised what the first test pays for on a cold VM (test-runner install, automation session, accessibility
-# connection; the first XCTest launch took up to 250 s and its first accessibility snapshot ~27 s even after it).
-# The warm-up is the real test NetworkCoreAppUITests/WarmUpTests, run first below in its own invocation.
+# The real XCTest warm-up below still covers test-runner installation, automation and accessibility.
 # xcodebuild hands TEST_RUNNER_-prefixed variables to the test process without the prefix.
 # Parallel testing stays off so no simulator clones are made: the warm-up must warm the one simulator the tests use.
 warm_up_result="${result%.xcresult}-warm-up.xcresult"
@@ -64,6 +83,42 @@ warm_up_result="${result%.xcresult}-warm-up.xcresult"
 diagnostics="${result%.xcresult}-diagnostics"
 mkdir -p "${diagnostics}"
 exec_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${app}/Info.plist")"
+warm_up_started=""
+
+# Record the build product and installed executable separately: XCTest may
+# replace the installed app during launch, after the successful simctl probe.
+capture_executable_metadata() {
+    local phase="$1" installed path
+    {
+        echo "phase=${phase}"
+        if [ "${phase}" = failure ]; then
+            bounded 10 sw_vers || true
+            bounded 10 xcodebuild -version || true
+            bounded 10 xcrun simctl list runtimes || true
+        fi
+        for path in "${app}" "${app}/${exec_name}"; do
+            stat -f '%N mode=%Sp owner=%Su group=%Sg size=%z' "${path}" || true
+        done
+        file "${app}/${exec_name}" || true
+        shasum -a 256 "${app}/${exec_name}" || true
+        bounded 5 codesign -dvvv "${app}" 2>&1 || true
+        if [ "${phase}" = failure ]; then
+            bounded 15 codesign --verify --deep --strict --verbose=2 "${app}" 2>&1 || true
+        fi
+        if installed="$(bounded 5 xcrun simctl get_app_container "${device}" "${bundle}" app)"; then
+            echo "installed_app=${installed}"
+            for path in "${installed}" "${installed}/${exec_name}"; do
+                stat -f '%N mode=%Sp owner=%Su group=%Sg size=%z' "${path}" || true
+            done
+            file "${installed}/${exec_name}" || true
+            shasum -a 256 "${installed}/${exec_name}" || true
+            bounded 5 codesign -dvvv "${installed}" 2>&1 || true
+            if [ "${phase}" = failure ]; then
+                bounded 15 codesign --verify --deep --strict --verbose=2 "${installed}" 2>&1 || true
+            fi
+        fi
+    } > "${diagnostics}/executable-${phase}.txt" 2>&1
+}
 
 # Samples the app's main thread at +20 s, +45 s and +70 s of each launch (the failing run timed out at about +36 s).
 sample_launches() {
@@ -89,46 +144,99 @@ sample_launches() {
 
 # The app's log and any crash report, after a failed run.
 capture_diagnostics() {
-    xcrun simctl spawn "${device}" log show --last 15m --style compact \
+    capture_executable_metadata failure || true
+    bounded 30 xcrun simctl spawn "${device}" log show --last 15m --style compact \
         --predicate "processImagePath CONTAINS \"${exec_name}\" OR process == \"${exec_name}\"" \
         > "${diagnostics}/app-log.txt" 2>&1 || true
-    xcrun simctl spawn "${device}" log show --last 15m --style compact \
+    bounded 30 xcrun simctl spawn "${device}" log show --last 15m --style compact \
         --predicate 'process == "backboardd" OR process == "SpringBoard" OR process == "testmanagerd" OR process == "runningboardd"' \
         > "${diagnostics}/system-log.txt" 2>&1 || true
     cp "${HOME}/Library/Logs/DiagnosticReports/${exec_name}"* "${diagnostics}/" 2> /dev/null || true
-    xcrun simctl list > "${diagnostics}/simctl-list.txt" 2>&1 || true
+    bounded 30 xcrun simctl list > "${diagnostics}/simctl-list.txt" 2>&1 || true
+    if [ -n "${warm_up_started}" ]; then
+        # Host-side launch services and debugger are outside the simulator's
+        # unified log. Start before the original XCTest, not after it fails.
+        bounded 60 /usr/bin/log show --start "${warm_up_started}" --style compact \
+            --predicate "process == \"xcodebuild\" OR process == \"xctest\" OR process == \"testmanagerd\" OR process == \"DTServiceHub\" OR process == \"debugserver\" OR process BEGINSWITH \"CoreSimulator\" OR (process == \"launchd\" AND eventMessage CONTAINS \"${bundle}\")" \
+            > "${diagnostics}/host-launch-log.txt" 2>&1 || true
+        if [ -d "${warm_up_result}" ]; then
+            bounded 30 xcrun xcresulttool get test-results tests --path "${warm_up_result}" --format json \
+                > "${diagnostics}/warm-up-tests.json" 2> "${diagnostics}/warm-up-tests-error.txt" || true
+            bounded 30 xcrun xcresulttool get object --legacy --path "${warm_up_result}" --format json \
+                > "${diagnostics}/warm-up-result.json" 2> "${diagnostics}/warm-up-result-error.txt" || true
+        fi
+    fi
 }
 
-# `simctl bootstatus -b` returns when the boot is done, but SpringBoard and RunningBoard can still be settling after a
-# long data migration (run 46500354433: 2 min 6 s of migration, then the first launch was refused with
-# FBSOpenApplicationServiceErrorDomain "RequestDenied" / RBSRequestErrorDomain 5 "Launch failed", and 87 s of the
-# warm-up's wall clock passed before the test even started; run 46496815792: the first accessibility snapshot timed
-# out). So the first launch is not left to the test: launch the installed app through simctl, check the real result,
-# retry within a fixed budget, terminate it, and fail loudly if it never launches. This is a readiness check, not a
-# sleep: it returns the moment the simulator accepts a launch.
+# SpringBoard can still refuse launches after bootstatus. Allow bounded retries of those requests. A successful
+# simctl reply only gives a PID: run 47217354032 still had to build its cold gradient shader in the first XCTest.
+# Keep the probe alive until the existing debug geometry dump contains the demo home page, with the same launch
+# locale as AppLaunch. A unique name for each attempt prevents a previous launch from satisfying the check.
+if ! data_container="$(bounded 20 xcrun simctl get_app_container "${device}" "${bundle}" data)" || [ ! -d "${data_container}" ]; then
+    capture_diagnostics
+    echo "::error::cannot find the simulator data container for ${bundle}"
+    exit 1
+fi
 launch_budget=240
-launch_deadline=$(( $(date +%s) + launch_budget ))
+launch_deadline=$((SECONDS + launch_budget))
 attempt=0
-ready=false
-while [ "$(date +%s)" -lt "${launch_deadline}" ]; do
-    attempt=$((attempt + 1))
-    # perl's alarm bounds one attempt: macOS has no timeout(1), and a launch into a settling SpringBoard can hang.
-    if launch_out="$(perl -e 'alarm 60; exec @ARGV' xcrun simctl launch --terminate-running-process "${device}" "${bundle}" \
-        -AnixOpsDemo YES -AnixOpsMode proxy -AnixOpsSection home -terms-accepted-version "${terms}" 2>&1)"; then
-        echo "launch readiness: ${bundle} launched on attempt ${attempt} (${launch_out})"
-        xcrun simctl terminate "${device}" "${bundle}" > /dev/null 2>&1 || true
-        ready=true
+launched=false
+while :; do
+    remaining=$((launch_deadline - SECONDS))
+    if (( remaining <= 0 )); then
         break
     fi
-    echo "launch readiness: attempt ${attempt} refused: ${launch_out}"
-    sleep 5
+    attempt=$((attempt + 1))
+    layout_name="ui-tests-warm-up-${device}-${attempt}"
+    if launch_out="$(bounded "$((remaining < 60 ? remaining : 60))" xcrun simctl launch --terminate-running-process "${device}" "${bundle}" \
+        -AnixOpsDemo YES -AnixOpsMode proxy -AnixOpsSection home -AppleLanguages '(zh-Hans)' \
+        -terms-accepted-version "${terms}" -AnixOpsGeometry "${layout_name}" 2>&1)"; then
+        echo "launch readiness: ${bundle} launched on attempt ${attempt} (${launch_out})"
+        launched=true
+        break
+    fi
+    echo "launch readiness: attempt ${attempt} failed: ${launch_out}"
+    remaining=$((launch_deadline - SECONDS))
+    if (( remaining > 0 )); then
+        sleep "$((remaining < 5 ? remaining : 5))"
+    fi
 done
-if [ "${ready}" != true ]; then
+if [ "${launched}" != true ]; then
     capture_diagnostics
-    echo "::error::the simulator refused to launch ${bundle} for ${launch_budget} s after boot (${attempt} attempts); last answer: ${launch_out:-none}"
+    echo "::error::the simulator could not launch ${bundle} within ${launch_budget} s after boot (${attempt} attempts); last answer: ${launch_out:-none}"
     exit 1
 fi
 
+layout="${data_container}/Documents/${layout_name}.layout.json"
+layout_budget=60
+layout_started="${SECONDS}"
+layout_ready=false
+while (( SECONDS - layout_started < layout_budget )); do
+    if [ -s "${layout}" ] && jq -e --arg page "${layout_name}" '
+        .schema == 1 and .platform == "ios" and .page == $page and
+        any(.nodes[]; .role == "page-content" and .name == "home" and
+            (.frame[2:4] | length == 2 and all(.[]; type == "number" and . > 0)))
+    ' "${layout}" > /dev/null; then
+        layout_ready=true
+        break
+    fi
+    sleep 1
+done
+if [ "${layout_ready}" != true ]; then
+    cp "${layout}" "${diagnostics}/launch-layout.json" 2> /dev/null || true
+    capture_diagnostics
+    echo "::error::${bundle} launched but did not lay out the demo home page within ${layout_budget} s"
+    exit 1
+fi
+echo "launch readiness: demo home layout ready after $((SECONDS - layout_started)) s"
+if ! bounded 20 xcrun simctl terminate "${device}" "${bundle}"; then
+    capture_diagnostics
+    echo "::error::could not terminate the layout probe before the XCTest warm-up"
+    exit 1
+fi
+
+capture_executable_metadata before-xctest || true
+warm_up_started="$(date '+%Y-%m-%d %H:%M:%S')"
 sample_launches &
 sampler=$!
 trap 'kill "${sampler}" > /dev/null 2>&1 || true; cleanup' EXIT
