@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import ExitStack
+from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -55,6 +56,7 @@ class StopContract(unittest.TestCase):
         queue = TimedQueue(events)
         # No real os.killpg or subprocess creation in these synthetic cases.
         signals = Mock()
+        log = StringIO()
         processes = []
         select_api = SimpleNamespace(
             kqueue=lambda: queue, kevent=lambda ident, **kw: (ident, kw),
@@ -71,6 +73,7 @@ class StopContract(unittest.TestCase):
 
         proc_api = SimpleNamespace(check_output=Mock(return_value=str(INSTALLED)), Popen=launch)
         with ExitStack() as stack:
+            stack.enter_context(patch.object(probe, "sys", SimpleNamespace(stderr=log)))
             stack.enter_context(patch.object(probe, "select", select_api))
             stack.enter_context(patch.object(probe, "time", SimpleNamespace(monotonic=lambda: queue.now)))
             stack.enter_context(patch.object(probe, "subprocess", proc_api))
@@ -85,10 +88,10 @@ class StopContract(unittest.TestCase):
             helper.wait.assert_called_once_with(timeout=1)
         self.assertEqual([c.args[0] for c in signals.call_args_list],
                          [h.pid for h in processes] if helper_running else [])
-        return queue
+        return queue, log.getvalue()
 
     def test_stalled_helper_does_not_hide_real_exit_in_second_window(self):
-        q = self.run_case([(12, PID, EXIT)], helper_running=True, fail=False)
+        q, _ = self.run_case([(12, PID, EXIT)], helper_running=True, fail=False)
         self.assertEqual(q.waits, [9, 11])
         self.assertEqual(q.now, 12)
 
@@ -101,9 +104,12 @@ class StopContract(unittest.TestCase):
         # Attempt 2's system log recorded a later exit after the outer watchdog.
         # This reproduces the time ordering only, not its CoreSimulator cause.
         late = (53, PID, EXIT)
-        q = self.run_case([late], helper_running=False, fail=True)
+        q, log = self.run_case([late], helper_running=False, fail=True)
         self.assertEqual(q.waits, [9, 11])
         self.assertEqual((q.now, q.events), (20, [late]))
+        self.assertIn("+0.000s: attempt 1: helper PID 1000 started; wait for app exit", log)
+        self.assertIn("+9.000s: attempt 2: helper PID 1001 started; wait for app exit", log)
+        self.assertIn("+20.000s: attempt 2: helper reaped", log)
 
 
 @unittest.skipUnless(sys.platform == "darwin", "real kqueue requires macOS")
@@ -124,7 +130,7 @@ class RealProcessWitness(unittest.TestCase):
                         self.assertEqual(args, ["xcrun", "simctl", "terminate", DEVICE, BUNDLE])
                         self.assertTrue(start_new_session)
                         child.stdin.close()
-                        done = Mock()
+                        done = Mock(pid="fixture")
                         done.poll.return_value = 0
                         return done
 
