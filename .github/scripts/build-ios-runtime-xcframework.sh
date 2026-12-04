@@ -79,6 +79,32 @@ else
   done
 fi
 
+# Verify the actual thin archives, including downstream prebuilt input. The Rust checkout
+# handshake alone cannot tell whether the binary belongs to feature set 8.
+(
+  probe="$(mktemp -d)"
+  trap 'rm -rf "${probe}"' EXIT
+  for target in "${targets[@]}"; do
+    case "${target}" in
+      aarch64-apple-ios) sdk=iphoneos; triple="arm64-apple-ios${IPHONEOS_DEPLOYMENT_TARGET}" ;;
+      aarch64-apple-ios-sim) sdk=iphonesimulator; triple="arm64-apple-ios${IPHONEOS_DEPLOYMENT_TARGET}-simulator" ;;
+      x86_64-apple-ios) sdk=iphonesimulator; triple="x86_64-apple-ios${IPHONEOS_DEPLOYMENT_TARGET}-simulator" ;;
+      aarch64-apple-darwin) sdk=macosx; triple="arm64-apple-macos${MACOSX_DEPLOYMENT_TARGET}" ;;
+      x86_64-apple-darwin) sdk=macosx; triple="x86_64-apple-macos${MACOSX_DEPLOYMENT_TARGET}" ;;
+      *) echo "::error::no runtime probe for ${target}"; exit 1 ;;
+    esac
+    xcrun --sdk "${sdk}" clang -std=c11 -Werror=implicit-function-declaration \
+      -isysroot "$(xcrun --sdk "${sdk}" --show-sdk-path)" -target "${triple}" \
+      -I"${kernel}/crates/engine-embedded/include" "${root}/.github/scripts/ios-runtime-feature8-probe.c" \
+      "${target_dir}/${target}/release/libengine_embedded.a" -Wl,-dead_strip \
+      -framework Foundation -framework CoreFoundation -framework Security -framework SystemConfiguration \
+      -framework Network -lc++ -lresolv -lz -o "${probe}/${target}"
+    if [[ "${sdk}" == macosx && "${triple%%-*}" == "$(uname -m)" ]]; then
+      "${probe}/${target}"
+    fi
+  done
+)
+
 # package <library file> <xcframework name> <crate dir>:<header>:<module>...
 package() {
   local lib="$1" name="$2"

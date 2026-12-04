@@ -161,6 +161,16 @@ final class IosPlatformBridgeMapperTests: XCTestCase {
         )
     }
 
+    func testFeatureSetEightRequiresAnExactHandshake() {
+        for version in [UInt32(7), 8, 9] {
+            let reported = NetworkCoreRuntimeFFI.Handshake(abiVersion: 1, dtoSchemaVersion: 1, featureSetVersion: version)
+            XCTAssertEqual(
+                NetworkCoreRuntimeFFI.embeddedRuntimeFact(reported: reported, initializationSucceeded: true),
+                version == 8 ? .available : .abiMismatch
+            )
+        }
+    }
+
     func testDiagnosticsContainNoPathsOrIdentifiers() {
         let status = IosPlatformBridgeMapper.map(
             makeSnapshot(
