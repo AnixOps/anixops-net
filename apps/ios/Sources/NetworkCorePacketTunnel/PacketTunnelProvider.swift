@@ -32,6 +32,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private var session: EmbeddedRuntimeSession?
+    /// Owns the extension's packet flow across runtime starts and stops. Delivery runs off the lifecycle queue.
+    private lazy var packetIngress = TunnelPacketIngress(
+        queue: DispatchQueue(label: "networkcore.packet-tunnel.ingress", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    ) { [flow = packetFlow] reply in
+        flow.readPackets { packets, _ in reply(packets) }
+    }
     /// What the macOS app handed over at start (`TunnelStartSecrets`); nil on iOS, where the Keychain is shared.
     private var startSecrets: TunnelStartSecrets?
     private var startedAt: Date?
@@ -566,7 +572,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             self.events.record("network settings applied")
             do {
                 try session.start()
-                self.session = session
+                self.attachIngress(to: session, incarnation: incarnation)
                 self.startedAt = Date()
                 self.enableConnectionDetails(session)
                 self.reloadBase = base
@@ -655,13 +661,21 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 completionHandler(PacketTunnelFailure(reason: "embedded runtime could not start"))
                 return
             }
-            self.session = session
+            self.attachIngress(to: session, incarnation: incarnation)
             self.startedAt = Date()
             self.enableConnectionDetails(session)
             self.watchNetworkPath()
             self.watchPhysicalNetwork(session)
             self.watchMeshRoutes(session, incarnation: incarnation, remoteAddress: tunnelProtocol.serverAddress)
             completionHandler(nil)
+        }
+    }
+
+    /// The runtime has already started. Authorize input only after that start succeeds.
+    private func attachIngress(to session: EmbeddedRuntimeSession, incarnation: TunnelSettingsWriter.Incarnation) {
+        self.session = session
+        packetIngress.attach(incarnation: incarnation) { [weak session] packets in
+            session?.inputPackets(packets)
         }
     }
 
@@ -751,6 +765,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         Self.log.notice("stopTunnel reason \(reason.rawValue, privacy: .public)")
         events.record("stopTunnel reason \(reason.rawValue)")
         settingsWriter.end()
+        packetIngress.detach()
         stableToken.set(nil)
         postStopNotification(reason)
         trafficStats.stop()
