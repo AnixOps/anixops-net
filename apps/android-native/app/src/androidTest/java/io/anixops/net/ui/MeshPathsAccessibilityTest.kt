@@ -1,9 +1,15 @@
 package io.anixops.net.ui
 
+import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.anixops.net.R
@@ -34,24 +40,7 @@ class MeshPathsAccessibilityTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val automation = instrumentation.uiAutomation
         val context = instrumentation.targetContext
-        val page = MeshPage(
-            status = JsonObject(emptyMap()),
-            head = MeshStatusHead(network = MeshNetwork(id = "lab", name = "lab", state = "joined")),
-            entry = MeshEntry(available = true, network = "lab", state = "joined"),
-            members = MeshMembers(),
-            subnets = MeshSubnets(),
-            paths = MeshPaths(
-                policy = "hops",
-                links = listOf(MeshLink(from = "a", fromName = "lab-west", to = "b", toName = "lab-east")),
-                custom = listOf(MeshCustomPath("p1", "member", "sample-peer", "sample-peer", state = "fallback")),
-            ),
-            notices = emptyList(),
-        )
-        compose.setContent {
-            AnixTheme {
-                MeshScreen(state = MeshState(page = page), actions = MeshActions(), onBack = {}, initialTab = MeshTab.Paths)
-            }
-        }
+        showReadOnlyPaths()
 
         fun assertPlatformLabel(label: String, actionable: Boolean) {
             // Navigation only. All visibility/action assertions below read the platform window.
@@ -89,6 +78,59 @@ class MeshPathsAccessibilityTest {
         assertPlatformLabel(context.getString(R.string.mesh_fallen_back), false)
         // Positive control: the neighboring network action must still be exposed as actionable.
         assertPlatformLabel(context.getString(R.string.mesh_add_network), true)
+    }
+
+    // Separate named cases: a finding in one viewport must not prevent the other viewports from being audited.
+    @Test
+    fun androidAccessibilityFrameworkAuditsPolicyViewport() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        auditVisibleViewport(context.getString(R.string.mesh_policy_hops))
+    }
+
+    @Test
+    fun androidAccessibilityFrameworkAuditsLinkViewport() {
+        auditVisibleViewport("lab-west – lab-east")
+    }
+
+    @Test
+    fun androidAccessibilityFrameworkAuditsCustomPathViewport() {
+        auditVisibleViewport("sample-peer")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun auditVisibleViewport(label: String) {
+        if (Build.VERSION.SDK_INT < 34) {
+            error("The native Compose accessibility audit requires an API 34+ instrumentation device")
+        }
+        showReadOnlyPaths()
+        val target = compose.onNodeWithText(label, useUnmergedTree = true)
+        target.performScrollTo()
+        compose.waitForIdle()
+        target.assertIsDisplayed()
+        // Enable the default root-view validator after positioning; don't filter or ignore any findings.
+        compose.enableAccessibilityChecks()
+        compose.onRoot().tryPerformAccessibilityChecks()
+    }
+
+    private fun showReadOnlyPaths() {
+        val page = MeshPage(
+            status = JsonObject(emptyMap()),
+            head = MeshStatusHead(network = MeshNetwork(id = "lab", name = "lab", state = "joined")),
+            entry = MeshEntry(available = true, network = "lab", state = "joined"),
+            members = MeshMembers(),
+            subnets = MeshSubnets(),
+            paths = MeshPaths(
+                policy = "hops",
+                links = listOf(MeshLink(from = "a", fromName = "lab-west", to = "b", toName = "lab-east")),
+                custom = listOf(MeshCustomPath("p1", "member", "sample-peer", "sample-peer", state = "fallback")),
+            ),
+            notices = emptyList(),
+        )
+        compose.setContent {
+            AnixTheme {
+                MeshScreen(state = MeshState(page = page), actions = MeshActions(), onBack = {}, initialTab = MeshTab.Paths)
+            }
+        }
     }
 
     private companion object {
