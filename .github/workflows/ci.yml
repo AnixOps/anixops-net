@@ -942,9 +942,17 @@ jobs:
       # The unsigned debug build opens with made-up data (`-AnixOpsDemo YES`), so the pictures need no account,
       # no certificate and no tunnel. A capture that fails or does not complete fails the job on every event: a
       # skipped capture would silently skip the comparison with main as well.
+      - name: Prepare screenshot image decoder
+        shell: bash
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/geometry-venv"
+          "${RUNNER_TEMP}/geometry-venv/bin/python" -m pip install --quiet --disable-pip-version-check "pillow==11.3.0"
+
       - name: Take macOS screenshots with demo data
         id: screenshots
         shell: bash
+        env:
+          SCREENSHOT_PYTHON: ${{ runner.temp }}/geometry-venv/bin/python
         run: .github/scripts/mac-screenshots.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" "${RUNNER_TEMP}/mac-screenshots"
 
       # The second layer of docs/ui-ux.md: the debug app wrote the page's layout beside every picture
@@ -957,8 +965,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m venv "${RUNNER_TEMP}/geometry-venv"
-          "${RUNNER_TEMP}/geometry-venv/bin/python" -m pip install --quiet --disable-pip-version-check "pillow==11.3.0"
           python="${RUNNER_TEMP}/geometry-venv/bin/python"
           "${python}" -I .github/scripts/ui_geometry.py --self-test
           shots="${RUNNER_TEMP}/mac-screenshots"
@@ -1997,7 +2003,10 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: gradle -p apps/android-native --no-daemon -Panixops.abis=x86_64 :app:connectedDebugAndroidTest
+          # The action runs each input line in its own shell and shuts down the emulator before the next step.
+          script: >-
+            gradle -p apps/android-native --no-daemon -Panixops.abis=x86_64 :app:connectedDebugAndroidTest ||
+            { status=$?; timeout -k 2s 15s adb logcat -d -v threadtime 'AnixOpsSmoke:I' 'AndroidRuntime:E' '*:S' | tail -n 140 || true; exit "$status"; }
 
       - name: Upload the smoke test report
         if: ${{ failure() }}

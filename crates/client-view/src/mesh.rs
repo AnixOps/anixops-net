@@ -375,16 +375,18 @@ fn passes(member: &Value, filter: &str) -> bool {
 
 /// The pills a row carries besides its role: `duplicate` (N34 rows sharing a host name in one region, or
 /// duplicate DNS records in one network, or a name another network answers too: `duplicateNetworks`),
-/// `unmanaged` (an infrastructure member whose address is not fixed), `external_bridge` (it imports
+/// `unmanaged` (the snapshot explicitly marks the address unmanaged), `external_bridge` (it imports
 /// addresses of an external network), `fallback` (its custom path fell back), `first_hop_only`.
-fn has_unmanaged_address(member: &Value) -> bool {
-    matches!(
-        text(member, "role"),
-        "border" | "gateway" | "host" | "server"
-    ) && member.get("addressManaged").and_then(Value::as_bool) == Some(false)
+fn has_unmanaged_address(member: &Value, managed_network: bool) -> bool {
+    member.get("addressManaged").and_then(Value::as_bool) == Some(false)
+        && (managed_network
+            || matches!(
+                text(member, "role"),
+                "border" | "gateway" | "host" | "server"
+            ))
 }
 
-fn marks(member: &Value) -> Vec<&'static str> {
+fn marks(member: &Value, managed_network: bool) -> Vec<&'static str> {
     let mut marks = Vec::new();
     if !list(member, "duplicateOf").is_empty()
         || !list(member, "duplicateNetworks").is_empty()
@@ -393,7 +395,7 @@ fn marks(member: &Value) -> Vec<&'static str> {
     {
         marks.push("duplicate");
     }
-    if has_unmanaged_address(member) {
+    if has_unmanaged_address(member, managed_network) {
         marks.push("unmanaged");
     }
     if member.get("bridgesExternal").and_then(Value::as_bool) == Some(true) {
@@ -433,6 +435,7 @@ fn member_row(
     devices: &[Value],
     query: &str,
     address: Option<IpAddr>,
+    managed_network: bool,
 ) -> Option<Value> {
     let kids = children(member, devices);
     let own_match = query.is_empty() || member_matches(member, query);
@@ -489,7 +492,7 @@ fn member_row(
         "children": children,
         "visibleChildren": visible,
         "open": child_match,
-        "marks": marks(member),
+        "marks": marks(member, managed_network),
     });
     // Only given when set, so rows without a duplicate keep their shape: `duplicateInRegion` for a member
     // sharing its name in this network's region, `duplicateNetworks` when another network answers the name.
@@ -828,6 +831,7 @@ pub fn members(
         _ => "none",
     };
     let local = local_region(status);
+    let managed_network = text(&status["network"], "kind") == "managed";
 
     let mut everyone = all_members(status);
     everyone.sort_by(|a, b| compare_members(a, b, sort));
@@ -885,7 +889,7 @@ pub fn members(
             let rows: Vec<Value> = in_group
                 .iter()
                 .filter(|member| passes(member, filter))
-                .filter_map(|member| member_row(member, devices, &query, address))
+                .filter_map(|member| member_row(member, devices, &query, address, managed_network))
                 .collect();
             let summary = summaries
                 .iter()
@@ -983,10 +987,14 @@ pub fn subnets(status: &Value, query: &str) -> Value {
 ///   `rejected`) or `null`. `suggestion` is `{ region, regionName, currentMedianMs, suggestedMedianMs }`,
 ///   `null` while a request is pending.
 /// - `targets` lists the other regions with the median latency of the link to them, when there is one.
-/// - `canRequest` is whether a change can be asked for now (the network is joined, the region is known);
-///   `canWithdraw` whether there is a request to withdraw. A window also checks the kernel's feature list.
+/// - `canRequest` and `canWithdraw` require the live engine's corresponding capabilities.
 /// - `backbone` is the kernel's `{ state, linksUp, linksTotal, failure }` of a border node, else `null`.
 pub fn region(status: &Value) -> Value {
+    region_with_capabilities(status, None)
+}
+
+/// Projects the region panel with the capability reply from the same running engine, when available.
+pub fn region_with_capabilities(status: &Value, capability_reply: Option<&Value>) -> Value {
     let own = status.get("self").unwrap_or(&Value::Null);
     let network = status.get("network").unwrap_or(&Value::Null);
     let local = local_region(status);
@@ -1051,15 +1059,33 @@ pub fn region(status: &Value) -> Value {
             })
         })
         .collect();
-    let can_request = matches!(text(network, "state"), "joined" | "partial")
-        && opt_text(own, "region").is_some()
-        && !list(status, "regions").is_empty();
+    let capabilities = capability_reply
+        .filter(|reply| {
+            matches!(
+                reply.get("ok"),
+                None | Some(Value::Null | Value::Bool(true))
+            )
+        })
+        .and_then(|reply| reply.get("capabilities"))
+        .filter(|caps| caps.get("mesh").and_then(Value::as_bool) == Some(true));
+    let features = capabilities
+        .and_then(|caps| caps.get("mesh_features"))
+        .and_then(Value::as_array)
+        .filter(|features| features.iter().all(Value::is_string));
+    let has_feature = |feature: &str| {
+        features
+            .is_some_and(|features| features.iter().any(|value| value.as_str() == Some(feature)))
+    };
+    let requests_supported = has_feature("mesh_region_requests");
+    let active_region =
+        matches!(text(network, "state"), "joined" | "partial") && opt_text(own, "region").is_some();
+    let can_request = active_region && requests_supported && !pending && !targets.is_empty();
     json!({
         "code": local,
         "name": local.map(|code| region_name(status, code)),
         "basis": basis,
         "state": state,
-        "canWithdraw": request.is_some(),
+        "canWithdraw": active_region && requests_supported && pending && has_feature("mesh_region_request_state"),
         "request": request,
         "suggestion": suggestion,
         "targets": targets,
@@ -1374,9 +1400,10 @@ pub fn notices(status: &Value) -> Value {
             );
         }
     }
+    let managed_network = text(network, "kind") == "managed";
     let unmanaged = members
         .iter()
-        .filter(|member| has_unmanaged_address(member))
+        .filter(|member| has_unmanaged_address(member, managed_network))
         .count();
     if unmanaged > 0 {
         push(
@@ -1440,6 +1467,40 @@ pub fn entry(status: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn region_actions_require_live_capabilities_and_an_active_region() {
+        let mut status = json!({
+            "network": {"state": "joined"},
+            "self": {"region": "eu"},
+            "regions": [{"code": "eu", "local": true}, {"code": "ap"}],
+        });
+        let mut capabilities = json!({
+            "capabilities": {"mesh": true, "mesh_features": ["mesh_region_requests"]},
+        });
+        assert_eq!(region(&status)["canRequest"], false);
+        let actions = |status: &Value, capabilities: &Value| {
+            region_with_capabilities(status, Some(capabilities))
+        };
+        assert_eq!(actions(&status, &capabilities)["canRequest"], true);
+        capabilities["ok"] = json!(false);
+        assert_eq!(actions(&status, &capabilities)["canRequest"], false);
+        capabilities["ok"] = json!(true);
+        capabilities["capabilities"]["mesh_features"] = json!(["mesh_region_requests", 1]);
+        assert_eq!(actions(&status, &capabilities)["canRequest"], false);
+
+        capabilities["capabilities"]["mesh_features"] =
+            json!(["mesh_region_requests", "mesh_region_request_state"]);
+        status["self"]["regionRequest"] = json!({"state": "pending", "region": "ap"});
+        assert_eq!(actions(&status, &capabilities)["canRequest"], false);
+        status["regions"] = json!([{"code": "eu", "local": true}]);
+        assert_eq!(actions(&status, &capabilities)["canWithdraw"], true);
+        status["network"]["state"] = json!("not_joined");
+        assert_eq!(actions(&status, &capabilities)["canWithdraw"], false);
+        status["network"]["state"] = json!("partial");
+        status["self"]["region"] = Value::Null;
+        assert_eq!(actions(&status, &capabilities)["canWithdraw"], false);
+    }
 
     #[test]
     fn a_refused_peer_is_named_while_the_network_keeps_running() {
@@ -1585,11 +1646,11 @@ mod tests {
     fn children_fold_after_five_unless_a_later_one_matches() {
         let subnets: Vec<String> = (1..=7).map(|n| format!("192.168.{n}.0/24")).collect();
         let gateway = json!({ "id": "g", "name": "gw", "role": "gateway", "state": "online", "subnets": subnets });
-        let row = member_row(&gateway, &[], "", None).unwrap();
+        let row = member_row(&gateway, &[], "", None, false).unwrap();
         assert_eq!(row["visibleChildren"], 5);
         assert_eq!(row["contains"], json!({ "noun": "subnets", "count": 7 }));
         let address = query_address("192.168.7.4");
-        let row = member_row(&gateway, &[], "192.168.7.4", address).unwrap();
+        let row = member_row(&gateway, &[], "192.168.7.4", address, false).unwrap();
         assert_eq!(row["visibleChildren"], 7);
         assert_eq!(row["open"], true);
         assert_eq!(row["children"][6]["match"], true);
@@ -1619,24 +1680,24 @@ mod tests {
             ],
         });
         let everyone = all_members(&status);
-        let own = member_row(&everyone[0], &[], "", None).unwrap();
+        let own = member_row(&everyone[0], &[], "", None, false).unwrap();
         assert_eq!(own["marks"], json!(["duplicate"]));
         // Network names where `networks[]` has them, else ids.
         assert_eq!(own["duplicateNetworks"], json!(["lab", "Home"]));
-        let nas = member_row(&everyone[1], &[], "", None).unwrap();
+        let nas = member_row(&everyone[1], &[], "", None, false).unwrap();
         assert_eq!(nas["marks"], json!(["duplicate"]));
         assert_eq!(nas["duplicateNetworks"], json!(["Home"]));
         assert!(nas.get("duplicateInRegion").is_none());
         // Core also reports duplicate records without a `duplicateOf` member list.
-        let tv = member_row(&everyone[2], &[], "", None).unwrap();
+        let tv = member_row(&everyone[2], &[], "", None, false).unwrap();
         assert_eq!(tv["marks"], json!(["duplicate"]));
         assert_eq!(tv["duplicateInNetwork"], true);
         assert!(tv.get("duplicateNetworks").is_none());
         // The same host name in another region is another entry (`nas.par`), not `nas.lon`.
-        let other_region = member_row(&everyone[3], &[], "", None).unwrap();
+        let other_region = member_row(&everyone[3], &[], "", None, false).unwrap();
         assert_eq!(other_region["marks"], json!([]));
         // Without a domain the member has no entry to match.
-        let no_domain = member_row(&everyone[4], &[], "", None).unwrap();
+        let no_domain = member_row(&everyone[4], &[], "", None, false).unwrap();
         assert_eq!(no_domain["marks"], json!([]));
     }
 
@@ -1710,7 +1771,7 @@ mod tests {
         });
         let everyone = all_members(&status);
         assert_eq!(
-            member_row(&everyone[0], &[], "", None).unwrap()["duplicateNetworks"],
+            member_row(&everyone[0], &[], "", None, false).unwrap()["duplicateNetworks"],
             json!(["lab"])
         );
     }
@@ -1724,11 +1785,11 @@ mod tests {
             ],
         });
         let everyone = all_members(&status);
-        let first = member_row(&everyone[0], &[], "", None).unwrap();
+        let first = member_row(&everyone[0], &[], "", None, false).unwrap();
         assert_eq!(first["marks"], json!(["duplicate"]));
         assert_eq!(first["duplicateInRegion"], true);
         assert!(first.get("duplicateNetworks").is_none());
-        let second = member_row(&everyone[1], &[], "", None).unwrap();
+        let second = member_row(&everyone[1], &[], "", None, false).unwrap();
         assert_eq!(second["marks"], json!([]));
         assert!(second.get("duplicateInRegion").is_none());
     }

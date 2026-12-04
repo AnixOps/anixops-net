@@ -10299,6 +10299,15 @@
  {
   "command": "view.mesh_region",
   "args": {
+   "capabilities": {
+    "capabilities": {
+     "mesh": true,
+     "mesh_features": [
+      "mesh_region_requests",
+      "mesh_region_request_state"
+     ]
+    }
+   },
    "status": {
     "statusVersion": 1,
     "network": {
@@ -10594,7 +10603,7 @@
     "kind": null
    },
    "state": "auto",
-   "canWithdraw": true,
+   "canWithdraw": false,
    "request": {
     "id": "rq-1",
     "region": "ap",
@@ -10643,6 +10652,15 @@
  {
   "command": "view.mesh_region",
   "args": {
+   "capabilities": {
+    "capabilities": {
+     "mesh": true,
+     "mesh_features": [
+      "mesh_region_requests",
+      "mesh_region_request_state"
+     ]
+    }
+   },
    "status": {
     "statusVersion": 1,
     "network": {
@@ -10954,7 +10972,7 @@
      "latencyMs": null
     }
    ],
-   "canRequest": true,
+   "canRequest": false,
    "backbone": null
   }
  },
@@ -12225,7 +12243,8 @@
    "status": {
     "network": {
      "id": "office",
-     "state": "joined"
+     "state": "joined",
+     "kind": "managed"
     },
     "self": {
      "id": "self",
@@ -12255,6 +12274,23 @@
       "role": "border",
       "state": "online",
       "addressManaged": false
+     },
+     {
+      "id": "observed-peer",
+      "state": "online",
+      "addressManaged": false
+     },
+     {
+      "id": "numeric-evidence",
+      "role": "server",
+      "state": "online",
+      "addressManaged": 0
+     },
+     {
+      "id": "string-evidence",
+      "role": "server",
+      "state": "online",
+      "addressManaged": "false"
      }
     ]
    }
@@ -12264,7 +12300,7 @@
     "id": "mesh.notice.address_unmanaged",
     "key": "address_unmanaged",
     "values": [
-     2
+     4
     ],
     "action": null,
     "notify": false
@@ -12277,12 +12313,13 @@
    "status": {
     "network": {
      "id": "office",
-     "state": "joined"
+     "state": "joined",
+     "kind": "managed"
     },
     "self": {
      "id": "self",
      "role": "gateway",
-     "addressManaged": false
+     "addressManaged": true
     },
     "members": [
      {
@@ -12306,6 +12343,11 @@
       "id": "remote",
       "role": "border",
       "state": "online",
+      "addressManaged": true
+     },
+     {
+      "id": "observed-peer",
+      "state": "online",
       "addressManaged": false
      }
     ]
@@ -12316,8 +12358,8 @@
    "network": "office",
    "state": "joined",
    "security": null,
-   "online": 4,
-   "total": 4,
+   "online": 5,
+   "total": 5,
    "attention": true
   }
  },
@@ -12358,7 +12400,8 @@
    "status": {
     "network": {
      "id": "legacy",
-     "state": "joined"
+     "state": "joined",
+     "kind": "legacy"
     },
     "members": [
      {
@@ -12389,6 +12432,101 @@
    "online": 3,
    "total": 3,
    "attention": false
+  }
+ },
+ {
+  "command": "view.mesh_members",
+  "args": {
+   "status": {
+    "network": {
+     "id": "office",
+     "state": "joined",
+     "kind": "managed"
+    },
+    "members": [
+     {
+      "id": "unknown-role",
+      "name": "alpha",
+      "state": "online",
+      "address": "10.150.128.10",
+      "addressManaged": false
+     },
+     {
+      "id": "access-device",
+      "name": "beta",
+      "role": "client",
+      "state": "online",
+      "address": "10.150.128.11",
+      "addressManaged": false
+     }
+    ]
+   },
+   "groupBy": "none",
+   "sort": "name"
+  },
+  "answer": {
+   "groupBy": "none",
+   "groups": [
+    {
+     "key": null,
+     "count": 2,
+     "matched": 2,
+     "open": true,
+     "worst": null,
+     "link": null,
+     "summary": null,
+     "rows": [
+      {
+       "id": "unknown-role",
+       "name": "alpha",
+       "self": false,
+       "role": null,
+       "region": null,
+       "state": "online",
+       "address": "10.150.128.10",
+       "domain": null,
+       "regionDomain": null,
+       "connection": "unreachable",
+       "hops": 0,
+       "transport": null,
+       "latencyMs": null,
+       "tone": "timeout",
+       "contains": null,
+       "children": [],
+       "visibleChildren": 0,
+       "open": false,
+       "marks": [
+        "unmanaged"
+       ]
+      },
+      {
+       "id": "access-device",
+       "name": "beta",
+       "self": false,
+       "role": "client",
+       "region": null,
+       "state": "online",
+       "address": "10.150.128.11",
+       "domain": null,
+       "regionDomain": null,
+       "connection": "unreachable",
+       "hops": 0,
+       "transport": null,
+       "latencyMs": null,
+       "tone": "timeout",
+       "contains": null,
+       "children": [],
+       "visibleChildren": 0,
+       "open": false,
+       "marks": [
+        "unmanaged"
+       ]
+      }
+     ]
+    }
+   ],
+   "total": 2,
+   "matched": 2
   }
  }
 ]

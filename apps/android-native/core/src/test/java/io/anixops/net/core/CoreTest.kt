@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,6 +51,29 @@ class CoreTest {
         val error = runCatching { core.connect() }.exceptionOrNull()
         assertTrue(error is CoreException)
         assertEquals("the current subscription has no nodes", error?.message)
+    }
+
+    @Test
+    fun aMalformedMeshPairCannotGrantCapabilitiesToLegacyStatus() = runTest {
+        val transport = CoreTransport { command, arguments ->
+            when (command) {
+                "mesh_status_with_capabilities" -> """{"ok":{"capabilities":{"capabilities":{"mesh":true,
+                    "mesh_features":["mesh_region_requests","mesh_region_request_state"]}}}}"""
+                "runtime_control" -> """{"ok":{"network":{"state":"joined"}}}"""
+                "view.mesh_entry" -> """{"ok":{"available":true}}"""
+                "view.mesh_members", "view.mesh_subnets", "view.mesh_paths" -> """{"ok":{}}"""
+                "view.mesh_notices" -> """{"ok":[]}"""
+                "view.mesh_region" -> {
+                    assertEquals(JsonNull, Envelope.json.parseToJsonElement(arguments).jsonObject["capabilities"])
+                    """{"ok":{"canRequest":true,"canWithdraw":true}}"""
+                }
+                else -> error("unexpected $command")
+            }
+        }
+        val page = checkNotNull(Core(transport, StandardTestDispatcher(testScheduler)).meshPage("none", "", "", ""))
+        val region = checkNotNull(page.region)
+        assertFalse(region.canRequest)
+        assertFalse(region.canWithdraw)
     }
 
     @Test

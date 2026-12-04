@@ -94,7 +94,11 @@ class Core(
      * is not running, or has no mesh module (it refuses `mesh_status` as `unsupported`): the entry is then hidden.
      */
     suspend fun meshPage(groupBy: String, filter: String, sort: String, query: String): MeshPage? {
-        val status = orNull { controlRequest(buildJsonObject { put("cmd", "mesh_status") }) } ?: return null
+        val paired = orNull { raw("mesh_status_with_capabilities") } as? JsonObject
+        val acceptedPair = paired?.takeIf { it["status"] is JsonObject && refusalOf(it) == null }
+        val status = acceptedPair?.get("status")
+            ?: orNull { controlRequest(buildJsonObject { put("cmd", "mesh_status") }) }
+            ?: return null
         if (refusalOf(status) != null) return null
         val withStatus = args("status" to status)
         val entry = call("view.mesh_entry", MeshEntry.serializer(), withStatus)
@@ -122,7 +126,14 @@ class Core(
         val paths = call("view.mesh_paths", MeshPaths.serializer(), withStatus)
         val notices = call("view.mesh_notices", ListSerializer(MeshNotice.serializer()), withStatus)
         // A core without the region panel leaves it out; the page then has no 地区 entry.
-        val region = orNull { call("view.mesh_region", MeshRegionPanel.serializer(), withStatus) }
+        val capabilities = acceptedPair?.get("capabilities") as? JsonObject
+        val region = orNull {
+            call(
+                "view.mesh_region",
+                MeshRegionPanel.serializer(),
+                args("status" to status, "capabilities" to (capabilities ?: JsonNull)),
+            )
+        }?.let { if (capabilities == null) it.copy(canRequest = false, canWithdraw = false) else it }
         val head = withContext(dispatcher) { decode(MeshStatusHead.serializer(), status, "mesh_status") }
         return MeshPage(status, head, entry, members, subnets, paths, notices, region)
     }

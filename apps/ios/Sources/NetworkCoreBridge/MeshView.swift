@@ -291,14 +291,15 @@ public enum MeshView {
         }
     }
 
-    static func hasUnmanagedAddress(_ member: Any?) -> Bool {
-        ["border", "gateway", "host", "server"].contains(text(member, "role")) && bool(member, "addressManaged") == false
+    static func hasUnmanagedAddress(_ member: Any?, managedNetwork: Bool) -> Bool {
+        bool(member, "addressManaged") == false &&
+            (managedNetwork || ["border", "gateway", "host", "server"].contains(text(member, "role")))
     }
 
-    static func marks(_ member: [String: Any]) -> [String] {
+    static func marks(_ member: [String: Any], managedNetwork: Bool) -> [String] {
         var marks: [String] = []
         if !list(member, "duplicateOf").isEmpty || !list(member, "duplicateNetworks").isEmpty { marks.append("duplicate") }
-        if hasUnmanagedAddress(member) { marks.append("unmanaged") }
+        if hasUnmanagedAddress(member, managedNetwork: managedNetwork) { marks.append("unmanaged") }
         if bool(member, "bridgesExternal") == true { marks.append("external_bridge") }
         switch text(member, "pathState") {
         case "fallback": marks.append("fallback")
@@ -340,7 +341,7 @@ public enum MeshView {
 
     static func memberRow(
         _ member: [String: Any], devices: [Any], query: String, address: Address?,
-        externalRanges: Set<String> = [], externalRoutes: [[String: Any]] = []
+        externalRanges: Set<String> = [], externalRoutes: [[String: Any]] = [], managedNetwork: Bool = false
     ) -> [String: Any]? {
         let kids = children(member, devices: devices, externalRanges: externalRanges, externalRoutes: externalRoutes)
         let ownMatch = query.isEmpty || memberMatches(member, query: query)
@@ -391,7 +392,7 @@ public enum MeshView {
             "children": rows,
             "visibleChildren": visible,
             "open": childMatch,
-            "marks": marks(member),
+            "marks": marks(member, managedNetwork: managedNetwork),
         ]
         // Only given when set, so rows without a duplicate keep their shape: `duplicateInRegion` for a member
         // sharing its name in this network's region, `duplicateNetworks` when another network answers the name.
@@ -616,6 +617,7 @@ public enum MeshView {
         let everyone = stableSorted(allMembers(status)) { ascending($0, $1, sort: sort) }
         let summaries = groupBy == "region" ? regionSummaries(status, everyone) : []
         let external = includesExternalRoutes ? externalRoutes(status) : (ranges: [], byMember: [:])
+        let managedNetwork = text((status as? [String: Any])?["network"], "kind") == "managed"
 
         func key(_ member: [String: Any]) -> String? {
             switch groupBy {
@@ -660,7 +662,8 @@ public enum MeshView {
                 .compactMap { member in
                     memberRow(
                         member, devices: devices, query: query, address: address,
-                        externalRanges: external.ranges, externalRoutes: external.byMember[text(member, "id")] ?? []
+                        externalRanges: external.ranges, externalRoutes: external.byMember[text(member, "id")] ?? [],
+                        managedNetwork: managedNetwork
                     )
                 }
             let summary: [String: Any]? = summaries.first(where: { $0.0 == groupKey })?.1
@@ -713,7 +716,7 @@ public enum MeshView {
     }
 
     /// The region panel. See `mesh::region`.
-    public static func region(status: Any?) -> [String: Any] {
+    public static func region(status: Any?, capabilities: TunnelMeshStatus.Capabilities? = nil) -> [String: Any] {
         let own = (status as? [String: Any])?["self"]
         let network = (status as? [String: Any])?["network"]
         let local = localRegion(status)
@@ -763,9 +766,8 @@ public enum MeshView {
                 }
                 return ["code": code, "name": regionName(status, code), "latencyMs": orNull(toward.flatMap { latency($0) })]
             }
-        let canRequest = ["joined", "partial"].contains(text(network, "state"))
-            && optText(own, "region") != nil
-            && !list(status, "regions").isEmpty
+        let activeRegion = ["joined", "partial"].contains(text(network, "state")) && optText(own, "region") != nil
+        let canRequest = activeRegion && capabilities?.canRequestRegion == true && !pending && !targets.isEmpty
         var backbone: Any = NSNull()
         if let object = (own as? [String: Any])?["backbone"] as? [String: Any] { backbone = object }
         return [
@@ -773,7 +775,7 @@ public enum MeshView {
             "name": orNull(local.map { regionName(status, $0) }),
             "basis": basis,
             "state": state,
-            "canWithdraw": !(request is NSNull),
+            "canWithdraw": activeRegion && pending && capabilities?.canWithdrawRegionRequest == true,
             "request": request,
             "suggestion": suggestion,
             "targets": targets,
@@ -961,7 +963,8 @@ public enum MeshView {
             let cidr = text(subnet, "cidr")
             push("mesh.notice.host_group_unreachable", "host_group:\(cidr)", [cidr, orNull(gateway?["name"])], nil, false)
         }
-        let unmanaged = members.filter { hasUnmanagedAddress($0) }.count
+        let managedNetwork = text(network, "kind") == "managed"
+        let unmanaged = members.filter { hasUnmanagedAddress($0, managedNetwork: managedNetwork) }.count
         if unmanaged > 0 {
             push("mesh.notice.address_unmanaged", "address_unmanaged", [unmanaged], nil, false)
         }

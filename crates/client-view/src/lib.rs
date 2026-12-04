@@ -188,7 +188,10 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
         ),
         "mesh_paths" => mesh::paths(args.get("status").unwrap_or(&Value::Null)),
         "mesh_notices" => mesh::notices(args.get("status").unwrap_or(&Value::Null)),
-        "mesh_region" => mesh::region(args.get("status").unwrap_or(&Value::Null)),
+        "mesh_region" => mesh::region_with_capabilities(
+            args.get("status").unwrap_or(&Value::Null),
+            args.get("capabilities"),
+        ),
         "mesh_latency_tone" => json!(mesh::latency_tone(
             args.get("latencyMs").and_then(Value::as_u64)
         )),

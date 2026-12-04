@@ -58,7 +58,7 @@ pub struct Region {
 }
 
 impl Region {
-    /// The shared question; the arguments are those of [`mesh::Entry::args`].
+    /// The shared question for a status and its live capability reply.
     pub const COMMAND: &'static str = "view.mesh_region";
 
     /// Reads the answer.

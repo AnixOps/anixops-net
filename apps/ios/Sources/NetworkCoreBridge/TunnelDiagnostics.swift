@@ -2,13 +2,14 @@ import Foundation
 
 /// Messages the app sends to the packet tunnel with `sendProviderMessage`.
 ///
-/// Any payload other than the diagnostics request, including the empty payload older apps send, asks for the
-/// runtime status JSON, so an older app keeps working against a newer extension.
+/// An unrecognized payload, including the empty payload older apps send, asks for the runtime status JSON.
 public enum TunnelAppMessage: Equatable {
     case runtimeStatus
     case diagnostics
     /// A runtime control request (`RuntimeControl`), answered with the runtime's JSON.
     case control(Data)
+    /// The mesh status and capabilities read from one running tunnel engine.
+    case meshStatusWithCapabilities
     /// The extension's `TrafficStats`, answered as JSON.
     case trafficStats
     /// Clears the extension's `TrafficStats`; answered with the empty stats.
@@ -36,6 +37,7 @@ public enum TunnelAppMessage: Equatable {
     private static let clearTrafficStatsPayload = Data("traffic-stats-clear".utf8)
     private static let httpsDecryptionPayload = Data("https-decryption".utf8)
     private static let routingPayload = Data("routing-state".utf8)
+    private static let meshStatusWithCapabilitiesPayload = Data("mesh-status-with-capabilities".utf8)
     private static let controlPrefix = Data("control:".utf8)
     private static let notificationsPrefix = Data("notifications:".utf8)
     private static let reloadLocalRulesPrefix = Data("local-rules:".utf8)
@@ -49,6 +51,8 @@ public enum TunnelAppMessage: Equatable {
             return Self.diagnosticsPayload
         case let .control(request):
             return Self.controlPrefix + request
+        case .meshStatusWithCapabilities:
+            return Self.meshStatusWithCapabilitiesPayload
         case .trafficStats:
             return Self.trafficStatsPayload
         case .clearTrafficStats:
@@ -82,6 +86,9 @@ public enum TunnelAppMessage: Equatable {
         if data == routingPayload {
             return .routing
         }
+        if data == meshStatusWithCapabilitiesPayload {
+            return .meshStatusWithCapabilities
+        }
         if data.starts(with: notificationsPrefix) {
             return .notificationSettings(Data(data.dropFirst(notificationsPrefix.count)))
         }
@@ -95,6 +102,58 @@ public enum TunnelAppMessage: Equatable {
             return .control(Data(data.dropFirst(controlPrefix.count)))
         }
         return .runtimeStatus
+    }
+}
+
+/// An app-extension reply. Both payloads are the original engine answers; a missing capabilities answer leaves
+/// the mesh status readable and region actions unavailable.
+public struct TunnelMeshStatus: Codable {
+    public let status: Data
+    public let capabilities: Data?
+
+    public init(status: Data, capabilities: Data? = nil) {
+        self.status = status
+        self.capabilities = capabilities
+    }
+
+    /// The connected VPN session in which the app sent the message. NetworkExtension can reuse the session object
+    /// when reconnecting, so the VPN's connected date also has to match.
+    public struct Connection: Equatable {
+        private let session: ObjectIdentifier
+        private let connectedDate: Date
+
+        public init(session: AnyObject, connectedDate: Date) {
+            self.session = ObjectIdentifier(session)
+            self.connectedDate = connectedDate
+        }
+    }
+
+    public static func decoded(from data: Data?, sentIn connection: Connection, current: Connection?) -> Self? {
+        guard connection == current else { return nil }
+        return RuntimeControl.decode(Self.self, from: data)
+    }
+
+    public struct Capabilities: Decodable {
+        private let mesh: Bool
+        private let meshFeatures: [String]
+
+        private enum CodingKeys: String, CodingKey {
+            case mesh
+            case meshFeatures = "mesh_features"
+        }
+
+        private struct Answer: Decodable {
+            let ok: Bool?
+            let capabilities: Capabilities
+        }
+
+        public static func decoded(from data: Data?) -> Self? {
+            guard let answer = RuntimeControl.decode(Answer.self, from: data), answer.ok != false else { return nil }
+            return answer.capabilities
+        }
+
+        var canRequestRegion: Bool { mesh && meshFeatures.contains("mesh_region_requests") }
+        var canWithdrawRegionRequest: Bool { canRequestRegion && meshFeatures.contains("mesh_region_request_state") }
     }
 }
 

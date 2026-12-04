@@ -67,6 +67,8 @@ public sealed record MeshStatus(bool Available, MeshNetwork? Network, MeshSelf? 
 {
     /// <summary>The core's command that forwards a request to the mesh engine.</summary>
     public const string Command = "runtime_control";
+    /// <summary>Reads status and capabilities together for the full mesh page.</summary>
+    public const string WithCapabilitiesCommand = "mesh_status_with_capabilities";
 
     /// <summary>The arguments of <see cref="Command"/> for the status snapshot.</summary>
     public static JsonElement Args() =>
@@ -960,7 +962,7 @@ public static class MeshText
 /// <summary>
 /// The made-up network of the demo mode (<c>--demo-mesh</c>): the snapshot of the Apple clients' demo, built in, and the
 /// variants in which the region change request is waiting or was refused, and one with links and custom paths. It replaces the core's answer to
-/// <c>mesh_status</c> only; the shared <c>view.mesh_*</c> questions are still answered by the service.
+/// <c>mesh_status</c> and its capabilities; the shared <c>view.mesh_*</c> questions are still answered by the service.
 /// </summary>
 public static class MeshDemo
 {
@@ -968,6 +970,10 @@ public static class MeshDemo
     public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining"];
 
     private static readonly Lazy<string> Base = new(Load);
+
+    /// <summary>Simulates both region actions for the demo. No commands are sent to the engine.</summary>
+    public static JsonElement Capabilities { get; } = Parse(
+        """{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state"]}}""");
 
     /// <summary>The snapshot, or for a variant the one whose region change request is pending or was refused with the
     /// administrator's reason (the same changes as the Apple clients make).</summary>
