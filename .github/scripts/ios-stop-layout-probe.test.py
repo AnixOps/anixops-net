@@ -1,7 +1,6 @@
 """Contract tests for the simulator layout-probe exit witness; no simulator needed."""
 
 import importlib.util
-import select
 import shutil
 import subprocess
 import sys
