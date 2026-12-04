@@ -67,7 +67,9 @@ jobs:
 
       # Public builds ship no preset scripts or preset routing rules (docs/no-presets.md).
       - name: No preset scripts or routing rules
-        run: python3 .github/scripts/no_presets.py
+        run: |
+          python3 .github/scripts/test_no_presets.py
+          python3 .github/scripts/no_presets.py
 
       # Neutral terminology (AnixOps-design guidelines/terminology.md): none of the replaced terms in any
       # tracked file. The script and word list are byte-identical copies of the AnixOps-design baseline.
