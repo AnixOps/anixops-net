@@ -91,18 +91,19 @@ pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Edi
         &links(words, paths, sorting),
         None,
     ));
-    let add = gtk::Button::with_label(words.get("mesh.path.add").as_str());
-    add.set_widget_name("mesh-paths-add");
-    add.add_css_class("mesh-row-button");
-    add.connect_clicked({
+    let add = paths.custom_supported.then(|| {
+        let button = gtk::Button::with_label(words.get("mesh.path.add").as_str());
+        button.set_widget_name("mesh-paths-add");
+        button.add_css_class("mesh-row-button");
         let add_path = Rc::clone(&editing.add);
-        move |_| add_path()
+        button.connect_clicked(move |_| add_path());
+        button
     });
     page.append(&section(
         &words.get("mesh.paths.custom"),
         "mesh-paths-custom",
         &custom(words, paths, sorting, editing),
-        Some(&add),
+        add.as_ref(),
     ));
     page
 }
