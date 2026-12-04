@@ -261,7 +261,15 @@ PY
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
     fi
-    if [ -n "${rect}" ]; then
+    if [ "${shot}" = mesh-overview-dark ] && [ -n "${id}" ]; then
+        # Wait for the native dark toolbar material to settle. The chosen frame
+        # still goes through the same full-window comparison as every other shot.
+        if ! "${SCREENSHOT_PYTHON:?SCREENSHOT_PYTHON must point to Python with Pillow}" "$(dirname "$0")/mac-settle-capture.py" "${file}" -x -o -l "${id}"; then
+            echo "::error::the capture of ${shot} did not settle; see capture-diagnostics for the last frames" >&2
+            pkill -x "${name}" || true
+            exit 1
+        fi
+    elif [ -n "${rect}" ]; then
         screencapture -x -R "${rect}" "${file}"
     elif [ -n "${id}" ]; then
         screencapture -x -o -l "${id}" "${file}" || screencapture -x "${file}"
