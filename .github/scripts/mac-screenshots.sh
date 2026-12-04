@@ -261,7 +261,7 @@ PY
     if { [ "${show_import}" = YES ] || [ "${sheet}" = YES ]; } && [ -n "${id}" ]; then
         rect="$(swift "${finder}" "${name}" bounds 2>/dev/null || true)"
     fi
-    if { [ "${shot}" = mesh-overview-dark ] || [ "${shot}" = mesh-paths-dark ]; } && [ -n "${id}" ]; then
+    if { [ "${shot}" = mesh-overview-dark ] || [ "${shot}" = mesh-paths-dark ] || [ "${shot}" = mesh-paths-edit-dark ]; } && [ -n "${id}" ]; then
         # Wait for the native dark toolbar material to settle. The chosen frame
         # still goes through the same full-window comparison as every other shot.
         if ! "${SCREENSHOT_PYTHON:?SCREENSHOT_PYTHON must point to Python with Pillow}" "$(dirname "$0")/mac-settle-capture.py" "${file}" -x -o -l "${id}"; then
