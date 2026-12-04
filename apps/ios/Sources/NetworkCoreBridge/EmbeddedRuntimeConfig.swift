@@ -554,9 +554,12 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         try JSONDecoder().decode(EmbeddedRuntimeConfig.self, from: data)
     }
 
+    // Keep slashes literal in mesh secrets and keys so the kernel can borrow them from the JSON buffer.
+    static let jsonOutputFormatting: JSONEncoder.OutputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+
     public func encoded() throws -> Data {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        encoder.outputFormatting = Self.jsonOutputFormatting
         return try encoder.encode(self)
     }
 

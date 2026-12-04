@@ -1,5 +1,8 @@
 import NetworkCoreBridge
 import SwiftUI
+#if DEBUG && os(iOS)
+import UIKit
+#endif
 
 // The mesh (组网) entry on the overview and the mesh page (docs/mesh-ui.md). The rules for grouping, folding,
 // searching and the notices are MeshView's (the Swift side of client-view's view.mesh_*); these views only draw
@@ -248,6 +251,44 @@ struct MeshLatency: View {
 
 // MARK: - Page
 
+#if DEBUG && os(iOS)
+/// Opens the demo sheet after UIKit finishes presenting the mesh navigation destination.
+private struct MeshRegionDemoAppearance: UIViewControllerRepresentable {
+    let onAppear: @MainActor () -> Void
+
+    func makeUIViewController(context: Context) -> Controller {
+        Controller(onAppear: onAppear)
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        if controller.onAppear != nil {
+            controller.onAppear = onAppear
+        }
+    }
+
+    final class Controller: UIViewController {
+        var onAppear: (@MainActor () -> Void)?
+
+        init(onAppear: @escaping @MainActor () -> Void) {
+            self.onAppear = onAppear
+            super.init(nibName: nil, bundle: nil)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) is unavailable")
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let onAppear else { return }
+            self.onAppear = nil
+            DispatchQueue.main.async { onAppear() }
+        }
+    }
+}
+#endif
+
 /// The mesh page: the status section, the notices, and the segments 成员 · 子网 · 路径.
 struct MeshPage: View {
     enum Segment: String, Hashable {
@@ -329,7 +370,11 @@ struct MeshPage: View {
     /// 添加路径 (a panel on phones).
     @State private var addingPath = MeshPage.Segment.launchSheet == "path-add"
     /// The region request sheet (kernel 0.4), with the region it opens on; nil target is the first one.
+    #if os(iOS)
+    @State private var requestingRegion = false
+    #else
     @State private var requestingRegion = MeshPage.Segment.launchRegion
+    #endif
     @State private var regionTarget: String?
 
     /// Whether the 本机 segment is offered: the Mac, the kernel 0.4 parts on, and a snapshot of this device.
@@ -378,6 +423,16 @@ struct MeshPage: View {
                     moreMenu
                 }
             }
+        #if DEBUG && os(iOS)
+        .background {
+            if TunnelController.isDemo && Segment.launchRegion {
+                MeshRegionDemoAppearance { openRegionRequest(nil) }
+                    .frame(width: 0, height: 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        #endif
         .sheet(isPresented: $requestingRegion) {
             MeshRegionSheet(tunnel: tunnel, model: model, preselected: regionTarget)
                 .meshSheetPalette()

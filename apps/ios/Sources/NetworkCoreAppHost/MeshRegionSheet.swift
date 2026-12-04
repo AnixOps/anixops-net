@@ -326,6 +326,9 @@ struct MeshRegionSheet: View {
                     .buttonStyle(BrandButtonStyle())
                     .disabled(sending || model.busy || current == nil)
                     .accessibilityIdentifier("mesh-region-submit")
+                    #if DEBUG && os(iOS)
+                    .uiGeometry(role: .button, name: "mesh-region-submit")
+                    #endif
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)

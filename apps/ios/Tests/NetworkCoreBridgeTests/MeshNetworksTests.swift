@@ -113,6 +113,23 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertNil(MeshNetwork(name: "x", config: "[]", joined: true).outboundEntry(secret: "s"))
     }
 
+    func testMeshSecretsKeepLiteralSlashesInEngineInput() throws {
+        let network = try XCTUnwrap(draft().network())
+        let secret = "secret/with/slashes"
+        let key = Data(repeating: 0xff, count: 32).base64EncodedString()
+        let config = try XCTUnwrap(network.runtimeConfigJSON(secret: secret, privateKey: key))
+        let control = RuntimeControl.meshSaveNetwork(configJSON: config).request
+        let outbound = try XCTUnwrap(network.outboundEntry(secret: secret, privateKey: key))
+        let profile = EmbeddedRuntimeConfig.meshOnly([network.outboundKey: outbound], profileID: "mesh-only")
+        let start = try EngineBudget.encoded(profile)
+
+        for json in [config, String(decoding: control, as: UTF8.self), String(decoding: start, as: UTF8.self)] {
+            XCTAssertTrue(json.contains(#""secret":"\#(secret)""#))
+            XCTAssertTrue(json.contains(#""private_key":"\#(key)""#))
+            XCTAssertFalse(json.contains(#"\/"#))
+        }
+    }
+
     func testRuntimeConfigAddsThePrivateKeyOnlyWhenGiven() throws {
         let network = try XCTUnwrap(draft(address: "10.144.144.5/24").network())
         let key = try MeshNetworkLibrary.newPrivateKey()

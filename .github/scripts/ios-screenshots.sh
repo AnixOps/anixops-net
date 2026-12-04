@@ -293,7 +293,8 @@ shoot() {
     if [ "${mesh}" = region ]; then
         form=YES
     fi
-    rm -f "${data:-/nonexistent}/Documents/${name}.layout.json"
+    local layout="${data}/Documents/${name}.layout.json"
+    rm -f "${layout}"
     TMO_STDOUT=/dev/null tmo 120 "simctl launch of the app" xcrun simctl launch "${device}" "${bundle}" -AnixOpsGeometry "${name}" -AnixOpsGeometryForm "${form}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
         -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}"
     # The app is up; give the page time to lay out, load its demo data and finish its first transitions. A fixed
@@ -303,12 +304,25 @@ shoot() {
     # system banner stays up (about 5 s): a fresh simulator posts "Ready for Apple Intelligence" at some point in
     # the run, and two pictures 2 s apart could both catch it.
     sleep 6
-    local previous="" current="" size=0 tries=0 same=0
+    local previous="" current="" size=0 tries=0 same=0 form_ready
     while :; do
+        form_ready=yes
+        # Count a region frame only after the topmost view has exported the sheet's submit control.
+        if [ "${form}" = YES ] && ! python3 -c '
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as layout:
+    nodes = json.load(layout)["nodes"]
+sys.exit(not any(node["role"] == "button" and node["name"] == "mesh-region-submit" for node in nodes))
+' "${layout}" 2>/dev/null; then
+            form_ready=no
+            previous=""
+        fi
         TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 120 "simctl io screenshot (picture ${tries})" xcrun simctl io "${device}" screenshot --type=png "${file}"
         current="$(shasum "${file}" | cut -d' ' -f1)"
         size="$(stat -f%z "${file}")"
-        if [ "${current}" = "${previous}" ] && [ "${size}" -gt 120000 ]; then
+        if [ "${form_ready}" = yes ] && [ "${current}" = "${previous}" ] && [ "${size}" -gt 120000 ]; then
             same=$((same + 1))
         else
             same=0
@@ -321,13 +335,17 @@ shoot() {
         if [ "${tries}" -ge 15 ]; then
             echo "shot ${file##*/}: appearance=${appearance} pictures=${tries} settled=no"
             # A picture that never held still is not a picture to compare: fail, on every event.
-            die "did not settle after ${tries} pictures (no two in a row were the same)"
+            if [ "${form_ready}" = no ]; then
+                die "region request sheet did not export its submit control after ${tries} pictures"
+            fi
+            die "did not settle after ${tries} pictures (no three eligible pictures in a row were the same)"
         fi
-        previous="${current}"
+        if [ "${form_ready}" = yes ]; then
+            previous="${current}"
+        fi
         sleep 4
     done
     # The layout the app wrote while the picture settled; a picture without one fails the geometry check.
-    local layout="${data}/Documents/${name}.layout.json"
     if [ -f "${layout}" ]; then
         cp "${layout}" "${out}/${name}.layout.json"
     else
