@@ -59,6 +59,36 @@ final class EntryInvariantTests: XCTestCase {
         app.terminate()
     }
 
+    func testMeshPathsAreReadOnlyOnPhone() throws {
+        let app = try AppLaunch.make(mode: "proxy", page: "home")
+        app.launchArguments += ["-AnixOpsMesh", "paths", "-AnixOpsMeshVariant", "paths-read-only"]
+        app.launch()
+        defer { app.terminate() }
+
+        let policy = elements("mesh-path-policy", in: app).firstMatch
+        for _ in 0..<4 where !policy.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(policy.waitForExistence(timeout: 10), "The Paths screen did not display the reported policy")
+        let policyText = [policy.label, policy.value as? String ?? ""].joined(separator: " ")
+        XCTAssertTrue(policyText.contains("跳数最低"), policyText)
+        XCTAssertFalse(app.segmentedControls.buttons["延迟最低"].exists)
+        XCTAssertFalse(app.segmentedControls.buttons["跳数最低"].exists)
+
+        let path = elements("mesh-custom-path-p-1", in: app).firstMatch
+        for _ in 0..<4 where !path.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(path.isHittable, "The reported custom path is not visible")
+        for label in ["lon-host", "fra-border", "已回落"] {
+            XCTAssertTrue(path.label.contains(label), path.label)
+        }
+        path.swipeLeft()
+        for action in ["添加路径", "编辑路径", "移除", "撤销"] {
+            XCTAssertFalse(app.buttons[action].exists, "Unexpected path write action: \(action)")
+        }
+    }
+
     private func launch(mode: String, page: String, notice: String? = nil, language: String = "(zh-Hans)") throws -> XCUIApplication {
         let app = try AppLaunch.make(mode: mode, page: page, notice: notice, language: language)
         app.launch()

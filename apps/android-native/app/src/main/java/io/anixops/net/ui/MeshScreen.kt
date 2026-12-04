@@ -78,14 +78,14 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
 // 组网 (mesh) on Android (docs/mesh-ui.md): the overview's section and the mesh page. The phone is an access endpoint
-// only: no relay, no advertising, no host mode. Grouping, folding, searching and the notices are the shared views'
+// only: no relay, no advertising, no host mode or path editing. Grouping, folding, searching and the notices are the shared views'
 // (view.mesh_*); these composables draw their answers.
 
 internal const val MESH_ENTRY_TAG = "mesh-entry"
 internal const val MESH_JOIN_TAG = "mesh-join"
 internal const val MESH_ADD_TAG = "mesh-add"
 internal const val MESH_REMOVE_TAG = "mesh-remove"
-internal const val MESH_ADD_PATH_TAG = "mesh-add-path"
+internal const val MESH_PATHS_SECTION_TAG = "mesh-paths-section"
 
 private val Dot = 8.dp
 
@@ -175,7 +175,6 @@ fun MeshScreen(
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
-    var addingPath by rememberSaveable { mutableStateOf(false) }
     // The region request screen (kernel 0.4): pushed from the 地区 row; [regionForm] opens it on the request form.
     var region by rememberSaveable { mutableStateOf(initialRegion) }
     var regionForm by rememberSaveable { mutableStateOf(initialRegion) }
@@ -191,15 +190,6 @@ fun MeshScreen(
                 region = false
                 regionForm = false
             },
-            modifier = modifier,
-        )
-        return
-    }
-    if (addingPath && page != null) {
-        MeshPathScreen(
-            page = page,
-            save = { draft -> actions.addPath(draft).also { saved -> if (saved) addingPath = false } },
-            onBack = { addingPath = false },
             modifier = modifier,
         )
         return
@@ -269,7 +259,7 @@ fun MeshScreen(
         when (tab) {
             MeshTab.Members -> Members(page, state, actions)
             MeshTab.Subnets -> Subnets(page, state, actions)
-            MeshTab.Paths -> Paths(page, state, actions) { addingPath = true }
+            MeshTab.Paths -> Paths(page)
         }
         // 添加网络, then 移除网络 after a divider (docs/mesh-ui.md, 入口与导航).
         Section(null) {
@@ -873,29 +863,17 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
 // Paths.
 
 @Composable
-private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPath: () -> Unit) {
+private fun Paths(page: MeshPage) {
     val paths = page.paths
-    // A label and a choice between two are a control, not a row of a card (alignment.md G5, G7).
-    FormGroup(stringResource(R.string.mesh_default_routing)) {
-        Text(stringResource(R.string.mesh_policy), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = BrandSpacing.md))
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            val options = listOf(
-                "latency" to stringResource(R.string.mesh_policy_latency),
-                "hops" to stringResource(R.string.mesh_policy_hops),
-            )
-            val selected = if (paths.policy == "hops") "hops" else "latency"
-            options.forEachIndexed { index, (value, label) ->
-                SegmentedButton(
-                    selected = value == selected,
-                    onClick = { if (value != selected) actions.setPolicy(value) },
-                    enabled = !state.busy,
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
-        }
+    val readOnlySection = Modifier.testTag(MESH_PATHS_SECTION_TAG)
+    Section(stringResource(R.string.mesh_default_routing), modifier = readOnlySection) {
+        InfoRow(
+            label = stringResource(R.string.mesh_policy),
+            value = stringResource(if (paths.policy == "hops") R.string.mesh_policy_hops else R.string.mesh_policy_latency),
+        )
     }
     paths.links?.let { links ->
-        Section(stringResource(R.string.mesh_links)) {
+        Section(stringResource(R.string.mesh_links), modifier = readOnlySection) {
             if (links.isEmpty()) Note(stringResource(R.string.mesh_no_links))
             links.forEachIndexed { index, link ->
                 if (index > 0) RowDivider()
@@ -904,33 +882,12 @@ private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPat
         }
     }
     paths.custom?.let { custom ->
-        Section(stringResource(R.string.mesh_custom_paths)) {
+        Section(stringResource(R.string.mesh_custom_paths), modifier = readOnlySection) {
             if (custom.isEmpty()) Note(stringResource(R.string.mesh_no_custom_paths))
             custom.forEachIndexed { index, path ->
                 if (index > 0) RowDivider()
-                CustomPathRow(path, !state.busy) { actions.removePath(path.id) }
+                CustomPathRow(path)
             }
-            if (state.removedPaths != null) {
-                RowDivider()
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = BrandSpacing.md, end = BrandSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.mesh_path_removed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = LocalBrandPalette.current.text2,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = actions.undoPathRemoval, enabled = !state.busy) {
-                        Text(stringResource(R.string.mesh_undo))
-                    }
-                }
-            }
-            RowDivider()
-            ActionRow(stringResource(R.string.mesh_add_path), LocalBrandPalette.current.primary, MESH_ADD_PATH_TAG, addPath)
         }
     }
 }
@@ -968,7 +925,7 @@ private fun LinkRow(link: MeshLink) {
 }
 
 @Composable
-private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, remove: () -> Unit) {
+private fun CustomPathRow(path: MeshCustomPath) {
     val palette = LocalBrandPalette.current
     val parts = mutableListOf<String>()
     if (path.via.isNotEmpty()) parts += stringResource(R.string.mesh_via, path.via.joinToString(" → "))
@@ -1004,10 +961,6 @@ private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, remove: () -> 
                 style = MaterialTheme.typography.labelMedium,
                 color = if (path.state == "active" || path.state == "pending") palette.text2 else palette.amberText,
             )
-            val removeLabel = stringResource(R.string.mesh_remove_path, path.targetLabel)
-            IconButton(onClick = remove, enabled = enabled, modifier = Modifier.semantics { contentDescription = removeLabel }) {
-                Icon(Icons.Filled.Close, contentDescription = null, tint = palette.text2)
-            }
         }
         Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = palette.text2)
     }

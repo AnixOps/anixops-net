@@ -367,8 +367,10 @@ struct MeshPage: View {
     @State private var adding = MeshPage.Segment.launchSheet == "network"
     /// The network whose removal waits for confirmation (T1), by name.
     @State private var removing: String?
-    /// 添加路径 (a panel on phones).
+    #if os(macOS)
+    /// The desktop add-path sheet.
     @State private var addingPath = MeshPage.Segment.launchSheet == "path-add"
+    #endif
     /// The region request sheet (kernel 0.4), with the region it opens on; nil target is the first one.
     #if os(iOS)
     @State private var requestingRegion = false
@@ -437,12 +439,14 @@ struct MeshPage: View {
             MeshRegionSheet(tunnel: tunnel, model: model, preselected: regionTarget)
                 .meshSheetPalette()
         }
+        #if os(macOS)
         .sheet(isPresented: $addingPath) {
             MeshPathSheet(status: model.status) { draft in
                 await model.addPath(draft, tunnel: tunnel)
             }
             .meshSheetPalette()
         }
+        #endif
         .sheet(isPresented: $adding) {
             MeshNetworkSheet(taken: Set(model.saved.map(\.name))) { network, secret in
                 await model.addNetwork(network, secret: secret, tunnel: tunnel)
@@ -493,9 +497,13 @@ struct MeshPage: View {
         } else if fixed == .subnets, model.network != nil, let subnetsTable {
             subnetsTable(MeshObject(MeshView.subnets(status: model.status, query: query)), !query.isEmpty)
         } else if fixed == .paths, model.network != nil, let pathsPage {
+            #if os(macOS)
             pathsPage {
                 addingPath = true
             }
+            #else
+            form
+            #endif
         } else if fixed == nil {
             form.topControlBar(brand) {
                 segmentPicker
@@ -938,6 +946,19 @@ struct MeshPage: View {
     private var pathSections: some View {
         let answer = MeshObject(MeshView.paths(status: model.status))
         Section("默认选路") {
+            #if os(iOS)
+            // Show a reported policy, not the shared view's fallback when one is absent.
+            let policy = MeshObject(model.status).object("network")?.string("routingPolicy")
+            let value: LocalizedStringKey = policy == "hops" ? "跳数最低" : policy == "latency" ? "延迟最低" : "暂无数据"
+            GeoLabeledContent("选路策略") {
+                Text(value)
+                    .foregroundStyle(brand.text2)
+                    .geometryValue()
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("mesh-path-policy")
+            .listRowBackground(brand.surface)
+            #else
             Picker("选路策略", selection: Binding(
                 get: { answer.string("policy") == "hops" ? "hops" : "latency" },
                 set: { policy in
@@ -955,6 +976,7 @@ struct MeshPage: View {
             .pickerStyle(.segmented)
             .disabled(model.busy)
             .listRowBackground(brand.surface)
+            #endif
         }
         if answer.raw["links"] is [Any] {
             Section("跨区链路") {
@@ -984,13 +1006,7 @@ struct MeshPage: View {
                     MeshCustomPathRow(path: path)
                         .listRowBackground(brand.surface)
                     #if os(iOS)
-                        .swipeActions {
-                            Button("移除", role: .destructive) {
-                                Task {
-                                    await model.removePath(path.string("id") ?? "", tunnel: tunnel)
-                                }
-                            }
-                        }
+                        .accessibilityIdentifier("mesh-custom-path-\(path.string("id") ?? "")")
                     #else
                         .contextMenu {
                             Button("移除", role: .destructive) {
@@ -1001,6 +1017,7 @@ struct MeshPage: View {
                         }
                     #endif
                 }
+                #if os(macOS)
                 if model.removedPaths != nil {
                     HStack {
                         Text("已移除路径。")
@@ -1023,6 +1040,7 @@ struct MeshPage: View {
                 }
                 .disabled(model.busy)
                 .listRowBackground(brand.surface)
+                #endif
             }
         }
     }
