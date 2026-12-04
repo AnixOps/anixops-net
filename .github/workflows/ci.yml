@@ -124,6 +124,9 @@ jobs:
       - name: iOS container lookup preserves its retry budget
         run: bash .github/scripts/ios-ui-container-readiness.test.sh
 
+      - name: iOS layout-probe exit supervisor contract
+        run: python3 -I .github/scripts/ios-stop-layout-probe.test.py StopContract
+
       # One version: Cargo.toml's workspace version is the source, and every copy the other build systems read
       # (Cargo.lock, .NET props and manifest, project.yml, build.gradle.kts)
       # equals it. release.yml and release-tag.yml also check it against the tag.
@@ -556,6 +559,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify macOS layout-probe exit events on a controlled process
+        run: python3 -I .github/scripts/ios-stop-layout-probe.test.py RealProcessWitness
 
       - name: Setup Rust
         shell: bash
