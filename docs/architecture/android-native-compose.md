@@ -148,7 +148,7 @@ CI 新 job `android-native`（GitHub 托管 runner，变更范围检测同现有
 - applicationId 保持 `io.anixops.net.android`，签名沿用 `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` /
   `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` 四个 secrets 和同一段 zipalign + apksigner。这样切换后从 Tauri 版直接
   覆盖升级，数据目录（`files/anixops-net`）不变，订阅、节点、插件、设置原样保留。
-- 正式签名密钥只放在需要审批、只允许 `v*` tag 的 Environment `android-release` 里，只有 `release.yml` 的 `sign-android`
+- 正式签名密钥只放在需要维护者审批、只允许获准公开发布 APK 的 tag 的 Environment `android-release` 里，只有 `release.yml` 的 `sign-android`
   job 在 tag 启用 Android 发布时进入它。构建 job 交出未签名 APK 和它的 SHA-256。签名 job 只运行固定到提交 SHA 的
   官方 action 和本仓库的脚本（`sign-apk`），核对签名证书与仓库变量 `ANDROID_RELEASE_CERT_SHA256` 一致。正式发布必须使用正式密钥。
 - 1.2 和 1.3 版本线含各自的候选版。Android 继续构建、校验和临时签名，`*-debug.apk` 存为 CI 测试产物。GitHub Release 只发布桌面包。

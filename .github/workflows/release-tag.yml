@@ -102,26 +102,28 @@ jobs:
           # tag's version, as release.yml checks on the tag.
           python3 -I .github/scripts/version.py check --tag "${VERSION}" --rev "${target}"
 
-          # Read the distribution policy from the commit that release.yml will run on.
+          # Use protected main and the commit whose workflow will publish the release.
           android_policy=.github/android-test-release-lines.txt
+          distribution_script=.github/scripts/android-release-distribution.sh
+          main_distribution="$(git show "refs/remotes/origin/main:${android_policy}" | bash "${distribution_script}" "${VERSION}")"
+          target_distribution=release
           if git cat-file -e "${target}:${android_policy}" 2>/dev/null; then
-            android_distribution="$(git show "${target}:${android_policy}" | bash .github/scripts/android-release-distribution.sh "${VERSION}")"
-          else
-            android_distribution="$(bash .github/scripts/android-release-distribution.sh "${VERSION}" < "${android_policy}")"
-            if [ "${android_distribution}" = test ]; then
-              echo "::error::${target} predates the Android testing-only release workflow."
-              exit 1
-            fi
+            target_distribution="$(git show "${target}:${android_policy}" | bash "${distribution_script}" "${VERSION}")"
           fi
-          case "${android_distribution}" in
-            release)
+          case "${main_distribution}:${target_distribution}" in
+            release:release)
+              android_distribution=release
               normalized_cert="$(printf '%s' "${ANDROID_RELEASE_CERT}" | tr -d ': ' | tr 'A-F' 'a-f')"
               if [[ ! "${normalized_cert}" =~ ^[0-9a-f]{64}$ ]]; then
                 echo "::error::Repository variable ANDROID_RELEASE_CERT_SHA256 must hold the SHA-256 of the Android app signing certificate."
                 exit 1
               fi
               ;;
-            test) ;;
+            test:release)
+              echo "::error::The workflow at ${target} does not declare ${VERSION} as Android test-only. Use a candidate with the test-only policy."
+              exit 1
+              ;;
+            release:test|test:test) android_distribution=test ;;
             *) echo "::error::Unknown Android distribution policy."; exit 1 ;;
           esac
 

@@ -21,11 +21,6 @@ PR 只跑快速检查，macOS / iOS 任务在 GitHub 合并队列里跑，通过
 
 客户端于 2026-10-26 从内核仓库迁入本仓库。迁移后需要维护者在本仓库完成：
 
-- [ ] 创建 GitHub Environment `ios-app-store-connect`（含 required reviewer），写入下方 `ios-upload-internal-workflow-secrets`
-  列出的 secrets，以及 `APPLE_WIDGET_PROVISIONING_PROFILE_BASE64`。
-- [ ] 在仓库或 environment Variables 中写入 `IOS_APP_BUNDLE_ID`、`IOS_TUNNEL_BUNDLE_ID`、`IOS_WIDGET_BUNDLE_ID`。
-- [ ] 手动运行一次 `iOS internal TestFlight`，确认能上传。迁移后 build number = 本仓库 workflow run number + 1000，
-  保证比内核仓库上传过的 build 大。
 - [x] Windows MSI / 便携 ZIP 与 Linux GUI tarball / .deb 的发布 workflow 已迁入本仓库 `release.yml`（`v*` tag 发布，手动触发只打包和证明）。推送发布 tag 需要维护者明确同意。
 
 ## 不向中国大陆提供客户端（2026-11-27）
@@ -41,40 +36,14 @@ PR 只跑快速检查，macOS / iOS 任务在 GitHub 合并队列里跑，通过
 - [ ] GitHub Releases 和 GitHub Pages 下载页（anixops.github.io/anixops-net）不能按国家拒绝请求，目前只靠页面和用户协议说明。
   如果要在这两处也拦截，需要把下载页迁到经 Cloudflare 代理的自有域名，并由维护者决定是否这样做。
 
-## iOS TestFlight/App Store Connect Upload Workflow
+## iOS 内部 TestFlight
 
-以下字段是后续 iOS release readiness 读取的机器状态。当前没有真实 Swift/Xcode source、signing、
-archive/export、App Store Connect API、protected environment 或 manual approval，因此 upload/release 保持阻断。
+签名归档、导出和上传只在私有仓库的 `anx-apple` 上执行。公有仓库继续运行无签名编译、模拟器和界面检查。
 
-```text
-ios-upload-workflow-status=enabled
-ios-upload-workflow-source-contract=docs/architecture/ios-testflight-app-store-connect-upload-workflow-source-contract.md
-ios-upload-workflow-archive-export=blocked
-ios-upload-workflow-app-store-connect-api=blocked
-ios-upload-workflow-protected-environment=blocked
-ios-upload-workflow-manual-approval=blocked
-ios-upload-workflow-testflight-upload=blocked
-ios-upload-workflow-app-store-upload=blocked
-ios-upload-workflow-app-review-submission=blocked
-ios-upload-workflow-release-assets=blocked
-ios-upload-workflow-macos-runner=blocked
-ios-upload-workflow-build-processing-check=blocked
-ios-upload-workflow-confirmed-at=2026-10-22
-ios-upload-workflow-confirmed-by=kalijerry
-ios-upload-scope=internal-testflight-only
-ios-upload-scope-decision=maintainer-2026-10-13
-ios-upload-external-testflight=blocked
-ios-upload-beta-app-review=blocked-not-required-for-internal
-ios-upload-bundle-id-storage=github-variables-only
-ios-upload-api-key-status=team-key-added-to-environment
-ios-export-compliance-answer=per-build-standard-algorithms-not-france-2026-11-23
-ios-upload-internal-confirmation-status=confirmed
-ios-upload-internal-confirmation-items=app-record,export-compliance,internal-testing-group,app-privacy-determination,privacy-policy-determination,environment-secrets-and-variables
-ios-upload-internal-workflow=.github/workflows/ios-testflight.yml
-ios-upload-internal-workflow-status=enabled-manual-dispatch-internal-testflight-only
-ios-upload-internal-workflow-variables=IOS_APP_BUNDLE_ID,IOS_TUNNEL_BUNDLE_ID
-ios-upload-internal-workflow-secrets=APP_STORE_CONNECT_API_KEY_ID,APP_STORE_CONNECT_ISSUER_ID,APP_STORE_CONNECT_API_PRIVATE_KEY,TEAM_ID,APPLE_CERTIFICATE_P12_BASE64,APPLE_CERTIFICATE_PASSWORD,APPLE_KEYCHAIN_PASSWORD,APPLE_PROVISIONING_PROFILE_BASE64,APPLE_PACKET_TUNNEL_PROVISIONING_PROFILE_BASE64
-```
+- [ ] 由机主配置私有环境 `apple-net-standard`、Apple 账号、签名证书、描述文件和 App Store Connect 授权，并批准要构建的精确客户端提交。参见 [私有归档说明](https://github.com/AnixOps/anx/blob/main/docs/standard-ios-archive.md)。
+- [ ] 由机主撤下公有仓库原有 `ios-app-store-connect` 环境的签名与上传凭据，并撤下公有仓库可读取的同用途仓库或组织密钥。历史工作流仍可能重跑。
+- [ ] 签名前确认 MacBook Air 保持唤醒且 `anx-apple` 在线。由机主启用内部 TestFlight 上传。仅授权已核实位于法国和中国大陆以外的内部测试者。
+- [ ] 每个构建分别回答出口合规问题，再加入内部测试组。维持 App Store 提审和公开分发关闭。
 
 
 ## Windows 去除第三方内核后真机验收（Phase 4A）
@@ -894,7 +863,7 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 各工作区成员、两份 `tauri.conf.json`、`apps/windows-gui/ui/package.json`、`apps/windows-native/Directory.Build.props`、
 `app.manifest`（四段式 `X.Y.Z.0`）、`apps/ios/project.yml` 的 `MARKETING_VERSION`、`build.gradle.kts` 的 versionName 默认值。
 `.github/scripts/version.py` 负责改写和检查：CI 每次检查所有副本等于来源；`release.yml`、`release-tag.yml`（读要打 tag 的那个
-提交里的文件）、`play-bundle.yml` 和 `ios-testflight.yml`（在 tag 上运行时）还检查来源等于 tag 去掉 `v` 和预发布后缀后的版本。
+提交里的文件）、`play-bundle.yml`（在 tag 上运行时）还检查来源等于 tag 去掉 `v` 和预发布后缀后的版本。
 源码只写 `X.Y.Z`，`-beta.N` / `-rc.N` 由 tag 带上。
 
 - [ ] 打 `v1.0.0`（或 `v1.0.0-rc.1`）之前，先在一个 PR 里运行 `python3 .github/scripts/version.py set 1.0.0`（只改上面这些字段，
@@ -913,7 +882,9 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 都会拿到。现在 CI 一律用临时密钥。只有 `release.yml` 的 `sign-android` job 在 tag 启用 Android 发布时进入 Environment `android-release`
 使用它。这个 job 不跑 Gradle、Rust 和第三方 action，只下载构建 job 交出的未签名 APK、核对 SHA-256、签名、核对证书、出证明。
 1.2 和 1.3 版本线（含候选版）的 Android 构建仅用于测试。APK 继续构建、校验和临时签名，作为工作流产物保留。
-这两条版本线的桌面发布使用同一套 CI 闸门。发布范围随 tag 所取提交中的 `.github/android-test-release-lines.txt` 固定。
+这两条版本线的桌面发布使用同一套 CI 闸门。发布工作流同时检查受保护的 main 和发布提交中的
+`.github/android-test-release-lines.txt`，任一将该版本线列为测试时，APK 仅作为测试产物保留。
+`release-tag.yml` 拒绝在只由 main 列为测试的版本线上为旧提交打 tag，因为发布会运行该提交中的工作流。
 
 Android 正式发布启用时需由维护者完成以下 GitHub 设置。正式 APK 的签名检查在设置完成前会失败。
 
@@ -921,8 +892,8 @@ Android 正式发布启用时需由维护者完成以下 GitHub 设置。正式 
   `sign-android` 的 “The release signing key is configured” 步骤会因此失败）。
 - [ ] 该 Environment → Deployment protection rules：勾选 Required reviewers，填维护者本人。
 - [ ] 该 Environment → Deployment branches and tags：选 “Selected branches and tags” → Add deployment branch or tag rule →
-  Ref type 选 **Tag**，Name pattern 填 `v*`。不要添加任何分支规则（从 main 手动运行 `release.yml` 只做构建验证，不进入这个
-  Environment，用临时密钥签名）。
+  Ref type 选 **Tag**，仅允许已批准公开发布 Android APK 的版本线或具体 tag。旧 tag 和旧运行的重试仍使用原工作流配置。
+  从 main 手动运行 `release.yml` 只做构建验证，并用临时密钥签名。
 - [ ] 该 Environment → Environment secrets → Add secret，逐个写入 `ANDROID_KEYSTORE_BASE64`（`base64 -w0 <keystore>.jks`）、
   `ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。GitHub 不能导出已有 secret 的值，需要用维护者
   保管的原始 keystore 和密码重新填写。
@@ -972,14 +943,8 @@ WireGuard、QUIC 类传输等加密实现，用来保护用户流量的机密性
   决定（维护者，2026-11-23）：ANSSI 申报完成前不在法国分发；中国大陆暂不分发。App Store Connect 已设为免费、173 个国家或地区
   （排除法国和中国大陆）。TestFlight 每个构建的加密问题按「使用标准算法、不在法国销售」回答。正式上架 App Store 暂缓：
   VPN 类 App 需要组织开发者账号（审核指南 5.4），当前是个人账号。要在法国分发时，先完成 ANSSI 申报再改销售范围。
-- [ ] 拿到合规码后，把它设为仓库 Variable `IOS_EXPORT_COMPLIANCE_CODE`（本仓库 `ios-testflight.yml` 与 anx 的 `release-ios.yml`
-  都会写入 `ITSEncryptionExportComplianceCode`）。没有合规码时，App Store Connect 会拒收声明了 `true` 却不带合规码的包，
-  所以两个 workflow 上传前去掉 `ITSAppUsesNonExemptEncryption`，每个 TestFlight 构建都会显示「缺少出口合规证明」，需要在该构建
-  页面回答一次后内部测试者才能安装：「代替或补充 Apple 系统加密使用标准算法」，「不在法国分发」（2026-11-23 起的答案；
-  App Store Connect 对这一组答案的提示是不需要上传文稿）。`project.yml` 里仍保持 `true`，CI 检查不变。
-  不要在 `project.yml` 里删除这个键或改成 false 来绕过：源码里的声明保持真实，只在上传用的副本里按有无合规码处理。
-- [ ] 完成后把第 44 行的标记改成实际答案与日期，例如 `ios-export-compliance-answer=standard-algorithms-non-exempt-YYYY-MM-DD`，
-  并按 `docs/architecture/ios-app-review-manual-confirmation-source-contract.md` 记录 `ios-app-review-export-compliance`。
+- [ ] 在私有 TestFlight 工作流中按批准的出口合规流程设置该构建。每个构建由机主在 App Store Connect 分别回答。
+  保留 `project.yml` 中的真实加密声明及其 CI 检查，并按 [人工确认合同](architecture/ios-app-review-manual-confirmation-source-contract.md) 记录结果。
 - [ ] ANX 版（anx 仓库 `release-ios.yml` 复用本仓库的 `project.yml`）含未公开的专有协议，属于「专有或非标准算法」，
   需要单独回答问卷（通常需要 CCATS 和法国申报），并在该 workflow 里显式写 ANX 版自己的 ITS 键和合规码，不能继承开源版的答案。
   2026-11-23 的 1.0.0 ANX 构建按「标准算法」回答：协议私有，但用到的原语都是公开标准（X25519、ML-KEM-768、HKDF-SHA256、

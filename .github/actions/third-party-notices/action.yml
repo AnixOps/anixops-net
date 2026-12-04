@@ -6,7 +6,7 @@ description: >-
   hand-kept notices in third_party/notices. Fails when a license cannot be determined or is not one the project
   accepts (about.toml, the same set as deny.toml), so no artifact ships without complete notices.
   Outputs <output-dir>/desktop, android and apple/THIRD_PARTY_NOTICES.txt. Used by ci.yml, release.yml,
-  play-bundle.yml and ios-testflight.yml.
+  and play-bundle.yml.
 
 inputs:
   output-dir:

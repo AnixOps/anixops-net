@@ -4,7 +4,7 @@ name: Release
 # A tag push (or release-tag.yml, which dispatches this on the tag it creates) publishes a GitHub Release;
 # workflow_dispatch from main only builds and attests.
 # Tags on the 1.2 and 1.3 release lines publish desktop assets and keep Android artifacts for testing.
-# iOS ships through ios-testflight.yml. Kernel CLI releases stay in AnixOps/networkcore_anixops.
+# iOS internal TestFlight uses the private Apple signing runner. Kernel CLI releases stay in AnixOps/networkcore_anixops.
 
 on:
   push:
@@ -142,11 +142,14 @@ jobs:
               ;;
           esac
 
-          android_distribution="$(bash .github/scripts/android-release-distribution.sh "${RELEASE_VERSION}" < .github/android-test-release-lines.txt)"
+          android_policy=.github/android-test-release-lines.txt
+          distribution_script=.github/scripts/android-release-distribution.sh
+          android_distribution="$(bash "${distribution_script}" "${RELEASE_VERSION}" < "${android_policy}")"
+          main_distribution="$(git show "refs/remotes/origin/main:${android_policy}" | bash "${distribution_script}" "${RELEASE_VERSION}")"
           publish_android=false
-          case "${android_distribution}" in
-            release) publish_android="${is_tag_release}" ;;
-            test) ;;
+          case "${main_distribution}:${android_distribution}" in
+            release:release) publish_android="${is_tag_release}" ;;
+            release:test|test:release|test:test) android_distribution=test ;;
             *) echo "::error::Unknown Android distribution policy."; exit 1 ;;
           esac
           {
@@ -1245,7 +1248,7 @@ jobs:
   # Android APK (arm64), built by the same composite action as ci.yml, in two jobs so that the release signing key
   # never shares a job with Gradle, the Rust build or a third-party action:
   # - package-android builds the APK without any secret and hands it over unsigned, with its SHA-256;
-  # - sign-android enters the android-release environment (only when publishing Android: required reviewer, v* tags only,
+  # - sign-android enters the android-release environment (only when publishing Android: required reviewer, approved release tags only,
   #   the only place the ANDROID_KEYSTORE_* secrets live), checks the APK against that SHA-256 and signs it with
   #   the plain-shell sign-apk action. An Android publication fails instead of falling back to a throwaway key, and the
   #   signing certificate must be the one pinned in the ANDROID_RELEASE_CERT_SHA256 variable.
