@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Verify the published stable Core release paired with a Net release tag."""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tomllib
+from copy import deepcopy
+from urllib.parse import urlsplit
+
+
+CORE_REPO = "AnixOps/AnixOps-core"
+CORE_URL = "https://github.com/AnixOps/networkcore_anixops"
+CORE_REPO_PATHS = {"/anixops/anixops-core", "/anixops/networkcore_anixops"}
+CORE_CRATES = {
+    "config-core", "control-domain", "engine-embedded",
+    "inbound-mixed", "node-import", "platform-windows",
+}
+CORE_VERSIONS = {"1.2": "0.4.0", "1.3": "0.5.0"}
+PAIRED_NET_TAG = re.compile(r"v(1\.[23])\.[0-9]+(?:-(?:alpha|beta|rc)\.[1-9][0-9]*)?")
+SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def required_core_version(net_tag):
+    match = PAIRED_NET_TAG.fullmatch(net_tag)
+    return CORE_VERSIONS[match[1]] if match else None
+
+
+def api(path):
+    result = subprocess.run(
+        ["gh", "api", f"repos/{CORE_REPO}/{path}"],
+        check=True, capture_output=True, text=True, timeout=30,
+    )
+    return json.loads(result.stdout)
+
+
+def published_core_commit(version, get):
+    tag = f"v{version}"
+    release = get(f"releases/tags/{tag}")
+    published = release.get("published_at")
+    if (release.get("tag_name") != tag or release.get("draft") is not False
+            or release.get("prerelease") is not False or not isinstance(published, str) or not published):
+        raise ValueError(f"Core {tag} must be a published stable release")
+
+    ref = get(f"git/ref/tags/{tag}")
+    if ref.get("ref") != f"refs/tags/{tag}":
+        raise ValueError(f"Core {tag} did not resolve to its canonical tag ref")
+    obj = ref["object"]
+    seen = set()
+    while True:
+        sha = obj["sha"]
+        if not SHA.fullmatch(sha) or sha in seen:
+            raise ValueError(f"Core {tag} has an invalid Git object SHA or tag chain")
+        if obj["type"] == "commit":
+            return sha
+        if obj["type"] != "tag":
+            raise ValueError(f"Core {tag} must resolve to a commit")
+        seen.add(sha)
+        annotated = get(f"git/tags/{sha}")
+        if annotated.get("sha") != sha:
+            raise ValueError(f"Core {tag} returned a different annotated tag object")
+        obj = annotated["object"]
+
+
+def uses_core_repository(source):
+    url = urlsplit(source.removeprefix("git+"))
+    path = url.path.lower().rstrip("/").removesuffix(".git")
+    return url.hostname == "github.com" and path in CORE_REPO_PATHS
+
+
+def check_cargo(manifest, lock, version, sha):
+    deps = manifest["workspace"]["dependencies"]
+    core_deps = {
+        name for name, dep in deps.items()
+        if isinstance(dep, dict) and uses_core_repository(dep.get("git", ""))
+    }
+    if core_deps != CORE_CRATES:
+        raise ValueError("Cargo.toml must declare the six Core workspace dependencies")
+    for name in sorted(CORE_CRATES):
+        dep = deps[name]
+        if (dep.get("git") != CORE_URL or dep.get("rev") != sha
+                or dep.get("package", name) != name or {"branch", "tag", "path"} & dep.keys()):
+            raise ValueError(f"Cargo.toml dependency {name} must pin {CORE_URL} at {sha}")
+
+    expected_source = f"git+{CORE_URL}?rev={sha}#{sha}"
+    direct_crates = set()
+    for pkg in lock["package"]:
+        source = pkg.get("source", "")
+        if not uses_core_repository(source):
+            continue
+        name = pkg["name"]
+        if source != expected_source:
+            raise ValueError(f"Cargo.lock package {name} must resolve Core at {sha}")
+        if name in CORE_CRATES:
+            if pkg["version"] != version or name in direct_crates:
+                raise ValueError(f"Cargo.lock must contain one Core {name} at version {version}")
+            direct_crates.add(name)
+    if direct_crates != CORE_CRATES:
+        missing = ", ".join(sorted(CORE_CRATES - direct_crates))
+        raise ValueError(f"Cargo.lock is missing direct Core packages: {missing}")
+
+
+def read_toml(rev, path):
+    result = subprocess.run(
+        ["git", "show", f"{rev}:{path}"],
+        check=True, capture_output=True, text=True, timeout=30,
+    )
+    return tomllib.loads(result.stdout)
+
+
+def self_test():
+    def reject(check, message):
+        try:
+            check()
+        except ValueError as error:
+            if message not in str(error):
+                raise AssertionError(f"expected {message!r}, got {error}") from error
+        else:
+            raise AssertionError(f"expected rejection containing {message!r}")
+
+    assert required_core_version("v1.2.0") == "0.4.0"
+    assert required_core_version("v1.3.19") == "0.5.0"
+    assert required_core_version("v1.2.0-beta.1") == "0.4.0"
+    assert required_core_version("v1.3.0-rc.1") == "0.5.0"
+    for tag in ("v1.0.4", "v1.2.0-rc.0", "v1.4.0"):
+        assert required_core_version(tag) is None
+
+    version = "0.4.0"
+    sha, tag_sha, stale = "a" * 40, "b" * 40, "c" * 40
+    release_path = "releases/tags/v0.4.0"
+    ref_path = "git/ref/tags/v0.4.0"
+    responses = {
+        release_path: {
+            "tag_name": "v0.4.0", "draft": False, "prerelease": False,
+            "published_at": "2026-01-01T00:00:00Z", "target_commitish": "main",
+        },
+        ref_path: {"ref": "refs/tags/v0.4.0", "object": {"type": "tag", "sha": tag_sha}},
+        f"git/tags/{tag_sha}": {"sha": tag_sha, "object": {"type": "commit", "sha": sha}},
+    }
+    assert published_core_commit(version, responses.__getitem__) == sha
+    responses[ref_path]["object"] = {"type": "commit", "sha": sha}
+    assert published_core_commit(version, responses.__getitem__) == sha
+    responses[ref_path]["object"]["type"] = "tree"
+    reject(lambda: published_core_commit(version, responses.__getitem__), "resolve to a commit")
+    responses[ref_path]["object"]["type"] = "commit"
+    candidate = deepcopy(responses)
+    candidate[ref_path]["ref"] = "refs/tags/v0.4.0-rc.1"
+    reject(lambda: published_core_commit(version, candidate.__getitem__), "canonical tag ref")
+    for key, invalid in (("draft", True), ("prerelease", True), ("published_at", None),
+                         ("tag_name", "v0.4.0-rc.1")):
+        candidate = deepcopy(responses)
+        candidate[release_path][key] = invalid
+        reject(lambda: published_core_commit(version, candidate.__getitem__), "published stable release")
+
+    manifest = {"workspace": {"dependencies": {
+        name: {"git": CORE_URL, "rev": sha} for name in sorted(CORE_CRATES)
+    }}}
+    lock = {"package": [
+        {"name": name, "version": version, "source": f"git+{CORE_URL}?rev={sha}#{sha}"}
+        for name in [*sorted(CORE_CRATES), "transitive-core"]
+    ]}
+    check_cargo(manifest, lock, version, sha)
+    reject(lambda: check_cargo(manifest, lock, version, stale), "Cargo.toml dependency")
+    candidate = deepcopy(manifest)
+    candidate["workspace"]["dependencies"]["config-core"]["rev"] = stale
+    reject(lambda: check_cargo(candidate, lock, version, sha), "Cargo.toml dependency config-core")
+    candidate = deepcopy(lock)
+    candidate["package"][-1]["source"] = f"git+{CORE_URL}?rev={sha}#{stale}"
+    reject(lambda: check_cargo(manifest, candidate, version, sha), "package transitive-core")
+    candidate["package"][-1]["source"] = f"git+{CORE_URL}.git?rev={sha}#{sha}"
+    reject(lambda: check_cargo(manifest, candidate, version, sha), "package transitive-core")
+    candidate["package"][-1]["source"] = f"git+https://github.com/{CORE_REPO}?rev={stale}#{stale}"
+    reject(lambda: check_cargo(manifest, candidate, version, sha), "package transitive-core")
+    candidate = deepcopy(lock)
+    candidate["package"][0]["version"] = "0.4.0-rc.1"
+    reject(lambda: check_cargo(manifest, candidate, version, sha), "Core config-core at version 0.4.0")
+    candidate = deepcopy(lock)
+    candidate["package"].pop(0)
+    reject(lambda: check_cargo(manifest, candidate, version, sha), "missing direct Core packages")
+    print("Stable Core pin fixtures passed")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tag", help="Net release tag")
+    parser.add_argument("--rev", default="HEAD", help="Net candidate commit")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return 0
+    if not args.tag:
+        parser.error("--tag is required")
+    version = required_core_version(args.tag)
+    if version is None:
+        return 0
+    try:
+        sha = published_core_commit(version, api)
+        check_cargo(read_toml(args.rev, "Cargo.toml"), read_toml(args.rev, "Cargo.lock"), version, sha)
+    except subprocess.CalledProcessError as error:
+        detail = error.stderr.strip() if error.stderr else str(error)
+        print(f"::error::{args.tag} requires published Core v{version}: {detail}", file=sys.stderr)
+        return 1
+    except (ValueError, KeyError, TypeError, OSError, subprocess.TimeoutExpired) as error:
+        print(f"::error::{args.tag} requires published Core v{version}: {error}", file=sys.stderr)
+        return 1
+    print(f"{args.tag} pins published Core v{version} at {sha}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

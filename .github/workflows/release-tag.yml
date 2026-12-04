@@ -101,6 +101,7 @@ jobs:
           # The tagged commit's own files (not main's working tree): its source version and every copy must be the
           # tag's version, as release.yml checks on the tag.
           python3 -I .github/scripts/version.py check --tag "${VERSION}" --rev "${target}"
+          python3 -I .github/scripts/stable-core-pin.py --tag "${VERSION}" --rev "${target}"
 
           # Read the distribution policy from the commit that release.yml will run on.
           android_policy=.github/android-test-release-lines.txt
@@ -234,6 +235,7 @@ jobs:
             echo "::error::${TARGET} is no longer on main."
             exit 1
           fi
+          python3 -I .github/scripts/stable-core-pin.py --tag "${VERSION}" --rev "${TARGET}"
           python3 -I .github/scripts/version.py android-code --tag "${VERSION}" --rev "${TARGET}"
           python3 -I .github/scripts/version.py published-prerelease --tag "${VERSION}" --rev "${TARGET}"
           git config user.name "github-actions[bot]"
