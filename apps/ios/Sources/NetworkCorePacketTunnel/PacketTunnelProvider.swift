@@ -31,7 +31,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return try NodeSecretStore.password(for: reference)
     }
 
-    private var session: EmbeddedRuntimeSession?
+    private let activeSession = Locked<EmbeddedRuntimeSession?>(nil)
+    private var session: EmbeddedRuntimeSession? {
+        get { activeSession.get() }
+        set { activeSession.set(newValue) }
+    }
     /// Owns the extension's packet flow across runtime starts and stops. Delivery runs off the lifecycle queue.
     private lazy var packetIngress = TunnelPacketIngress(
         queue: DispatchQueue(label: "networkcore.packet-tunnel.ingress", qos: .userInitiated, autoreleaseFrequency: .workItem)
@@ -762,6 +766,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private func stop(_ reason: NEProviderStopReason) {
+        let stoppingSession = activeSession.exchange(nil)
         Self.log.notice("stopTunnel reason \(reason.rawValue, privacy: .public)")
         events.record("stopTunnel reason \(reason.rawValue)")
         settingsWriter.end()
@@ -776,11 +781,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         physicalNetwork.stop()
         meshRoutesTimer?.cancel()
         meshRoutesTimer = nil
-        if let session {
-            saveCaptureOnStop(session)
+        if let stoppingSession {
+            saveCaptureOnStop(stoppingSession)
+            stoppingSession.stop()
         }
-        session?.stop()
-        session = nil
         startedAt = nil
         reloadBase = nil
         runningConfig = nil
@@ -964,8 +968,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// Only fixed reasons and codes are logged, never the profile or keys.
     private static let log = Logger(subsystem: "networkcore.packet-tunnel", category: "tunnel")
 
-    /// The diagnostics request returns `TunnelDiagnostics`; any other message returns the runtime's sanitized
-    /// status JSON.
+    /// Answers the app's typed tunnel messages. Unknown messages get sanitized runtime status.
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
         switch TunnelAppMessage.decode(messageData) {
         case .runtimeStatus:
@@ -977,6 +980,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             } else {
                 completionHandler?(session?.control(withMeshKeys(request)))
             }
+        case .meshStatusWithCapabilities:
+            completionHandler?(meshStatusWithCapabilities())
         case .trafficStats:
             completionHandler?(trafficStats.snapshot())
         case .clearTrafficStats:
@@ -1008,6 +1013,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             )
             completionHandler?(try? diagnostics.encoded())
         }
+    }
+
+    private func meshStatusWithCapabilities() -> Data? {
+        guard MeshSupport.enabled, let current = session,
+              let status = current.control(RuntimeControl.meshStatus.request)
+        else { return nil }
+        let capabilities = MeshSupport.v04Enabled ? current.control(MeshSupport.capabilitiesRequest) : nil
+        let reply = try? JSONEncoder().encode(TunnelMeshStatus(status: status, capabilities: capabilities))
+        return session === current ? reply : nil
     }
 
     /// The engine config of a start: the subscription and local rules (`withRouting` already applied by
@@ -1697,6 +1711,14 @@ final class Locked<Value>: @unchecked Sendable {
         lock.lock()
         value = next
         lock.unlock()
+    }
+
+    func exchange(_ next: Value) -> Value {
+        lock.lock()
+        defer { lock.unlock() }
+        let previous = value
+        value = next
+        return previous
     }
 }
 

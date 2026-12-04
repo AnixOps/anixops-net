@@ -28,8 +28,11 @@ public sealed record MeshRegion(
     bool CanRequest,
     bool CanWithdraw)
 {
-    /// <summary>The shared question; the arguments are those of <see cref="MeshEntry.Args"/>.</summary>
+    /// <summary>The shared question for a status and its live capability reply.</summary>
     public const string Command = "view.mesh_region";
+
+    public static JsonElement Args(JsonElement status, JsonElement? capabilities) =>
+        JsonSerializer.SerializeToElement(new { status, capabilities });
 
     /// <summary>Reads the answer.</summary>
     public static MeshRegion Read(JsonElement answer)

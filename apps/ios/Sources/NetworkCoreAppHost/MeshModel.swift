@@ -63,7 +63,9 @@ final class MeshModel {
     /// How often the snapshot is read while shown (R23: 2 s in the foreground).
     static let interval: Duration = .seconds(2)
 
-    private(set) var status: [String: Any]?
+    private var snapshot: (status: [String: Any], capabilities: TunnelMeshStatus.Capabilities?)?
+    @ObservationIgnored private var refreshGeneration = 0
+    var status: [String: Any]? { snapshot?.status }
     /// Why the last join, leave or route change did not take effect; nil once it did.
     private(set) var refusal: RuntimeControl.Refusal?
     private(set) var busy = false
@@ -130,7 +132,7 @@ final class MeshModel {
     /// The region panel's answer (`view.mesh_region`): region and basis, the change request, the suggestion, the
     /// targets, whether a request can be made or withdrawn, and the backbone. Empty while there is no snapshot.
     var region: MeshObject {
-        MeshObject(MeshView.region(status: status))
+        MeshObject(MeshView.region(status: status, capabilities: snapshot?.capabilities))
     }
 
     /// Reads the snapshot while the VPN runs, for the proxy or for the mesh alone.
@@ -141,19 +143,34 @@ final class MeshModel {
             try? await Task.sleep(for: Self.interval)
         }
         if tunnel.vpnConnection != .connected {
-            status = nil
+            refreshGeneration += 1
+            snapshot = nil
         }
     }
 
     func refresh(_ tunnel: TunnelController) async {
-        let data = await tunnel.control(.meshStatus)
-        guard let data, RuntimeControl.Refusal.from(data) == nil,
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        refreshGeneration += 1
+        let generation = refreshGeneration
+        let showsV04 = MeshSupport.showsV04
+        let answer: TunnelMeshStatus?
+        if showsV04 {
+            answer = await tunnel.meshStatusWithCapabilities()
+        } else {
+            let data = await tunnel.control(.meshStatus)
+            answer = data.map { TunnelMeshStatus(status: $0) }
+        }
+        guard !Task.isCancelled, generation == refreshGeneration else { return }
+        guard tunnel.vpnConnection == .connected, let answer,
+              RuntimeControl.Refusal.from(answer.status) == nil,
+              let object = try? JSONSerialization.jsonObject(with: answer.status) as? [String: Any]
         else {
-            status = nil
+            snapshot = nil
             return
         }
-        status = MeshSupport.showsV04 ? object : MeshView.stripV04(object)
+        snapshot = (
+            showsV04 ? object : MeshView.stripV04(object),
+            TunnelMeshStatus.Capabilities.decoded(from: answer.capabilities)
+        )
     }
 
     /// Joins or leaves the network the snapshot names. Joining and leaving do not touch the proxy (R23); the saved
@@ -245,17 +262,17 @@ final class MeshModel {
     /// Asks for a move to another region (kernel 0.4); the reason is trimmed and cut at 500 characters. True when the
     /// engine took it.
     func requestRegion(_ region: String, reason: String, tunnel: TunnelController) async -> Bool {
-        guard MeshSupport.v04Enabled, let id = network?.string("id") else {
+        guard MeshSupport.v04Enabled, self.region.bool("canRequest"), let id = network?.string("id") else {
             return false
         }
         await send(.meshRequestRegion(network: id, region: region, reason: MeshRegionRequest.reason(reason)), tunnel: tunnel)
         return refusal == nil
     }
 
-    /// Withdraws a pending or refused request (T0, no confirmation). An `unsupported` or `not_found` answer stays in
+    /// Withdraws a pending request (T0, no confirmation). An `unsupported` or `not_found` answer stays in
     /// `refusal` and is not retried.
     func withdrawRegionRequest(tunnel: TunnelController) async {
-        guard MeshSupport.v04Enabled, let id = network?.string("id") else {
+        guard MeshSupport.v04Enabled, region.bool("canWithdraw"), let id = network?.string("id") else {
             return
         }
         await send(.meshWithdrawRegionRequest(network: id), tunnel: tunnel)

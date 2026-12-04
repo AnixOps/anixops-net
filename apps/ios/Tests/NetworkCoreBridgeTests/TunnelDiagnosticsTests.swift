@@ -10,6 +10,29 @@ final class TunnelDiagnosticsTests: XCTestCase {
         XCTAssertEqual(TunnelAppMessage.decode(TunnelAppMessage.runtimeStatus.encoded), .runtimeStatus)
     }
 
+    func testMeshStatusPairRejectsRepliesFromEarlierConnections() throws {
+        let message = TunnelAppMessage.meshStatusWithCapabilities
+        XCTAssertEqual(TunnelAppMessage.decode(message.encoded), message)
+
+        let session = NSObject()
+        let replacement = NSObject()
+        let started = Date(timeIntervalSince1970: 1_700_000_000)
+        let connection = TunnelMeshStatus.Connection(session: session, connectedDate: started)
+        let later = TunnelMeshStatus.Connection(session: session, connectedDate: started.addingTimeInterval(1))
+        let replaced = TunnelMeshStatus.Connection(session: replacement, connectedDate: started)
+        let status = Data(#"{"network":{"state":"joined"}}"#.utf8)
+        let capabilities = Data(#"{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests"]}}"#.utf8)
+        let reply = try JSONEncoder().encode(TunnelMeshStatus(status: status, capabilities: capabilities))
+
+        XCTAssertNil(TunnelMeshStatus.decoded(from: reply, sentIn: connection, current: nil))
+        XCTAssertNil(TunnelMeshStatus.decoded(from: reply, sentIn: connection, current: later))
+        XCTAssertNil(TunnelMeshStatus.decoded(from: reply, sentIn: connection, current: replaced))
+        XCTAssertNil(TunnelMeshStatus.decoded(from: status, sentIn: connection, current: connection))
+        let accepted = try XCTUnwrap(TunnelMeshStatus.decoded(from: reply, sentIn: connection, current: connection))
+        XCTAssertEqual(accepted.status, status)
+        XCTAssertEqual(accepted.capabilities, capabilities)
+    }
+
     func testEventLogKeepsOnlyTheNewestEntries() {
         let log = TunnelDiagnosticLog(capacity: 3)
         for index in 1...5 {

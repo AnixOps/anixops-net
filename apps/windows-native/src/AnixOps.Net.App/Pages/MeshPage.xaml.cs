@@ -355,15 +355,17 @@ public sealed partial class MeshPage : Page
         try
         {
             JsonElement snapshot;
+            JsonElement? capabilities;
             if (demo)
             {
                 snapshot = MeshDemo.Status(strings, variant);
+                capabilities = MeshDemo.Capabilities;
             }
             else
             {
                 try
                 {
-                    snapshot = await core.AskAsync(MeshStatus.Command, MeshStatus.Args(), patience: AskPatience);
+                    (snapshot, capabilities) = await ReadMeshPageStatus(core);
                 }
                 catch (RefusedException)
                 {
@@ -391,7 +393,12 @@ public sealed partial class MeshPage : Page
             var notices = MeshNotice.Read(await core.AskAsync(MeshNotice.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
             var subnets = MeshSubnets.Read(await core.AskAsync(MeshSubnets.Command, MeshSubnets.Args(status.Raw, asking.Search), patience: AskPatience));
             var paths = MeshPaths.Read(await core.AskAsync(MeshPaths.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
-            var region = MeshRegion.Read(await core.AskAsync(MeshRegion.Command, MeshEntry.Args(status.Raw), patience: AskPatience));
+            var region = MeshRegion.Read(await core.AskAsync(MeshRegion.Command, MeshRegion.Args(status.Raw, capabilities), patience: AskPatience));
+            if (capabilities is null)
+            {
+                // An older service may still infer that actions are available from status alone.
+                region = region with { CanRequest = false, CanWithdraw = false };
+            }
             if (mine == asked && from == era && Connected)
             {
                 answers = new MeshAnswers(status, entry, members, notices, subnets, paths, region);
@@ -400,11 +407,34 @@ public sealed partial class MeshPage : Page
         }
         catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
         {
-            // The link says so itself when the core is gone; a slow answer is asked for again at the next tick.
+            // Keep read-only status until the next tick; a failed read grants no region action.
+            if (mine == asked && from == era && answers is { Region: { } previousRegion } previous)
+            {
+                answers = previous with { Region = previousRegion with { CanRequest = false, CanWithdraw = false } };
+            }
         }
         finally
         {
             unanswered--;
+        }
+    }
+
+    private static async Task<(JsonElement Status, JsonElement? Capabilities)> ReadMeshPageStatus(CoreLink core)
+    {
+        try
+        {
+            var pair = await core.AskAsync(MeshStatus.WithCapabilitiesCommand, patience: AskPatience);
+            if (pair.ValueKind != JsonValueKind.Object || !pair.TryGetProperty("status", out var status))
+            {
+                return (default, null);
+            }
+            var hasCapabilities = pair.TryGetProperty("capabilities", out var capabilityReply)
+                && capabilityReply.ValueKind == JsonValueKind.Object;
+            return (status, hasCapabilities ? capabilityReply : null);
+        }
+        catch (RefusedException error) when (error.Message == $"unknown command {MeshStatus.WithCapabilitiesCommand}")
+        {
+            return (await core.AskAsync(MeshStatus.Command, MeshStatus.Args(), patience: AskPatience), null);
         }
     }
 

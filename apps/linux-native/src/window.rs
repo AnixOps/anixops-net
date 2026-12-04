@@ -751,11 +751,38 @@ fn ask_mesh(
     query: &MeshQuery,
     whole: bool,
 ) -> MeshReply {
-    let snapshot = if demo {
-        mesh::demo::status(language, variant)
+    let paired = if whole && !demo {
+        match link.ask(
+            mesh::Status::WITH_CAPABILITIES_COMMAND,
+            json!({}),
+            ASK_PATIENCE,
+        ) {
+            Ok(answer) => Some(answer),
+            Err(problem)
+                if problem.strip_prefix("unknown command ")
+                    == Some(mesh::Status::WITH_CAPABILITIES_COMMAND) =>
+            {
+                None
+            }
+            Err(problem) if refused(&problem) => return MeshReply::Unavailable,
+            Err(_) => return MeshReply::Failed,
+        }
+    } else {
+        None
+    };
+    let (snapshot, capabilities) = if demo {
+        (
+            mesh::demo::status(language, variant),
+            json!({ "capabilities": {
+                "mesh": true,
+                "mesh_features": ["mesh_region_requests", "mesh_region_request_state"],
+            } }),
+        )
+    } else if let Some(paired) = paired {
+        (paired["status"].clone(), paired["capabilities"].clone())
     } else {
         match link.ask(mesh::Status::COMMAND, mesh::Status::args(), ASK_PATIENCE) {
-            Ok(answer) => answer,
+            Ok(answer) => (answer, Value::Null),
             // A core built without a mesh refuses the command; a slow or lost answer is asked for again.
             Err(problem) if refused(&problem) => return MeshReply::Unavailable,
             Err(_) => return MeshReply::Failed,
@@ -789,9 +816,20 @@ fn ask_mesh(
     let members = ask(mesh::Members::COMMAND, query.args(&status.raw))
         .ok()
         .map(|answer| mesh::Members::read(&answer));
-    let region = ask(MeshRegion::COMMAND, mesh::Entry::args(&status.raw))
-        .ok()
-        .map(|answer| MeshRegion::read(&answer));
+    let region = ask(
+        MeshRegion::COMMAND,
+        json!({ "status": &status.raw, "capabilities": &capabilities }),
+    )
+    .ok()
+    .map(|answer| {
+        let mut region = MeshRegion::read(&answer);
+        // An older daemon also supplies the region view and may infer actions from status alone.
+        if capabilities.is_null() {
+            region.can_request = false;
+            region.can_withdraw = false;
+        }
+        region
+    });
     // The segments of the subnets and the paths are asked for in the same round; a core that does not answer them
     // fails those segments (an error with a retry) rather than the whole page.
     let subnets = ask(
@@ -1295,8 +1333,18 @@ impl SimpleComponent for Shell {
                         self.mesh.answers = None;
                         self.mesh.attention = false;
                     }
-                    // Asked again at the next tick; what was shown stays until then.
-                    MeshReply::Failed => {}
+                    MeshReply::Failed => {
+                        // Keep read-only status until the next tick; a failed read grants no region action.
+                        if let Some(region) = self
+                            .mesh
+                            .answers
+                            .as_mut()
+                            .and_then(|answers| answers.region.as_mut())
+                        {
+                            region.can_request = false;
+                            region.can_withdraw = false;
+                        }
+                    }
                     MeshReply::Status(status, attention) => {
                         self.mesh.available = status.available;
                         self.mesh.unavailable = false;

@@ -34,7 +34,11 @@ final class MeshViewTests: XCTestCase {
         case "view.mesh_subnets": return MeshView.subnets(status: status, query: string("query"))
         case "view.mesh_paths": return MeshView.paths(status: status)
         case "view.mesh_notices": return MeshView.notices(status: status)
-        case "view.mesh_region": return MeshView.region(status: status)
+        case "view.mesh_region":
+            let capabilityData = args["capabilities"].flatMap {
+                try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed])
+            }
+            return MeshView.region(status: status, capabilities: TunnelMeshStatus.Capabilities.decoded(from: capabilityData))
         case "view.mesh_latency_tone": return MeshView.latencyTone(MeshView.unsigned(args["latencyMs"]))
         default: return nil
         }
@@ -57,6 +61,49 @@ final class MeshViewTests: XCTestCase {
             let expected = try Self.normalised(try XCTUnwrap(sample["answer"])) as AnyObject
             XCTAssertTrue(got.isEqual(expected), "\(command) \(args.keys.sorted()): got \(got), expected \(expected)")
         }
+    }
+
+    func testRegionActionsRequireExplicitCapabilitiesFromTheRunningEngine() {
+        var status: [String: Any] = [
+            "network": ["state": "joined"],
+            "self": ["region": "eu"],
+            "regions": [["code": "eu", "local": true], ["code": "ap", "local": false]],
+        ]
+        func region(_ answer: String?) -> [String: Any] {
+            let capabilities = TunnelMeshStatus.Capabilities.decoded(from: answer.map { Data($0.utf8) })
+            return MeshView.region(status: status, capabilities: capabilities)
+        }
+        let request = #"{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests"]}}"#
+        let both = #"{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state"]}}"#
+        for answer in [
+            nil,
+            #"{"capabilities":{"mesh":true,"mesh_features":["mesh_region_info","mesh_region_request_state"]}}"#,
+            #"{"capabilities":{"mesh":false,"mesh_features":["mesh_region_requests"]}}"#,
+            #"{"capabilities":{"mesh":1,"mesh_features":["mesh_region_requests"]}}"#,
+            #"{"ok":false,"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests"]}}"#,
+        ] {
+            XCTAssertEqual(region(answer)["canRequest"] as? Bool, false)
+        }
+        XCTAssertEqual(region(request)["canRequest"] as? Bool, true)
+        status["regions"] = [["code": "eu", "local": true]]
+        XCTAssertEqual(region(request)["canRequest"] as? Bool, false)
+        status["regions"] = [["code": "eu", "local": true], ["code": "ap", "local": false]]
+        status["self"] = ["region": "eu", "regionRequest": ["id": "rq-1", "state": "pending", "region": "ap"]]
+        XCTAssertEqual(region(nil)["canWithdraw"] as? Bool, false)
+        XCTAssertEqual(region(request)["canWithdraw"] as? Bool, false)
+        XCTAssertEqual(region(both)["canWithdraw"] as? Bool, true)
+        XCTAssertEqual(region(both)["canRequest"] as? Bool, false)
+        status["regions"] = [["code": "eu", "local": true]]
+        XCTAssertEqual(region(both)["canWithdraw"] as? Bool, true)
+        status["network"] = ["state": "not_joined"]
+        XCTAssertEqual(region(both)["canWithdraw"] as? Bool, false)
+        status["network"] = ["state": "partial"]
+        status["self"] = ["regionRequest": ["id": "rq-1", "state": "pending", "region": "ap"]]
+        XCTAssertEqual(region(both)["canWithdraw"] as? Bool, false)
+        status["regions"] = [["code": "eu", "local": true], ["code": "ap", "local": false]]
+        status["self"] = ["region": "eu", "regionRequest": ["id": "rq-1", "state": "rejected", "region": "ap"]]
+        XCTAssertEqual(region(both)["canWithdraw"] as? Bool, false)
+        XCTAssertEqual(region(both)["canRequest"] as? Bool, true)
     }
 
     func testAddressesFallInsideTheirNetworks() throws {

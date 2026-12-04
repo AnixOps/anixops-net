@@ -2003,7 +2003,10 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: gradle -p apps/android-native --no-daemon -Panixops.abis=x86_64 :app:connectedDebugAndroidTest
+          # The action runs each input line in its own shell and shuts down the emulator before the next step.
+          script: >-
+            gradle -p apps/android-native --no-daemon -Panixops.abis=x86_64 :app:connectedDebugAndroidTest ||
+            { status=$?; timeout -k 2s 15s adb logcat -d -v threadtime 'AnixOpsSmoke:I' 'AndroidRuntime:E' '*:S' | tail -n 140 || true; exit "$status"; }
 
       - name: Upload the smoke test report
         if: ${{ failure() }}

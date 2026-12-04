@@ -18,6 +18,13 @@ use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+/// The running tunnel's status and separate capability reply for a mesh page.
+#[derive(Serialize)]
+pub(crate) struct StatusWithCapabilities {
+    pub status: Value,
+    pub capabilities: Option<Value>,
+}
+
 /// The file under the client's data folder.
 #[cfg(not(windows))]
 pub const FILE: &str = "mesh-networks.json";
