@@ -4147,6 +4147,22 @@
         }
       }
     },
+    "无法启动隧道，请重新连接。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tunnel could not start. Try connecting again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法啟動隧道，請重新連線。"
+          }
+        }
+      }
+    },
     "无法把节点密钥保存到钥匙串": {
       "localizations": {
         "en": {
