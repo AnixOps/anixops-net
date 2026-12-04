@@ -168,17 +168,36 @@ capture_diagnostics() {
     fi
 }
 
-# SpringBoard can still refuse launches after bootstatus. Allow bounded retries of those requests. A successful
-# simctl reply only gives a PID: run 47217354032 still had to build its cold gradient shader in the first XCTest.
-# Keep the probe alive until the existing debug geometry dump contains the demo home page, with the same launch
-# locale as AppLaunch. A unique name for each attempt prevents a previous launch from satisfying the check.
-if ! data_container="$(bounded 20 xcrun simctl get_app_container "${device}" "${bundle}" data)" || [ ! -d "${data_container}" ]; then
+# Even after install returns, CoreSimulator may not answer the container query immediately. Resolve the installed
+# bundle's real data directory within the same readiness budget as launch. XCTest still waits for the geometry probe.
+launch_budget=240
+launch_deadline=$((SECONDS + launch_budget))
+data_container=""
+for container_attempt in 1 2 3; do
+    remaining=$((launch_deadline - SECONDS))
+    if (( remaining <= 0 )); then
+        break
+    fi
+    if candidate="$(bounded "$((remaining < 20 ? remaining : 20))" xcrun simctl get_app_container "${device}" "${bundle}" data)" &&
+        [ -d "${candidate}" ]; then
+        data_container="${candidate}"
+        break
+    fi
+    echo "container readiness: ${bundle} data directory unavailable on attempt ${container_attempt}"
+    if (( container_attempt < 3 && launch_deadline - SECONDS > 5 )); then
+        sleep 5
+    fi
+done
+if [ -z "${data_container}" ]; then
     capture_diagnostics
     echo "::error::cannot find the simulator data container for ${bundle}"
     exit 1
 fi
-launch_budget=240
-launch_deadline=$((SECONDS + launch_budget))
+
+# SpringBoard can still refuse launches after bootstatus. Allow bounded retries of those requests. A successful
+# simctl reply only gives a PID: run 47217354032 still had to build its cold gradient shader in the first XCTest.
+# Keep the probe alive until the existing debug geometry dump contains the demo home page, with the same launch
+# locale as AppLaunch. A unique name for each attempt prevents a previous launch from satisfying the check.
 attempt=0
 launched=false
 while :; do
