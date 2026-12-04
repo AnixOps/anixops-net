@@ -168,17 +168,22 @@ capture_diagnostics() {
     fi
 }
 
-# SpringBoard can still refuse launches after bootstatus. Allow bounded retries of those requests. A successful
-# simctl reply only gives a PID: run 47217354032 still had to build its cold gradient shader in the first XCTest.
-# Keep the probe alive until the existing debug geometry dump contains the demo home page, with the same launch
-# locale as AppLaunch. A unique name for each attempt prevents a previous launch from satisfying the check.
-if ! data_container="$(bounded 20 xcrun simctl get_app_container "${device}" "${bundle}" data)" || [ ! -d "${data_container}" ]; then
+# Even after install returns, CoreSimulator may not answer the container query immediately. Resolve the installed
+# bundle's real data directory within the same readiness budget as launch. XCTest still waits for the geometry probe.
+source "${root}/.github/scripts/ios-ui-container-readiness.sh"
+launch_budget=240
+launch_deadline=$((SECONDS + launch_budget))
+ios_ui_resolve_data_container "${device}" "${bundle}" "${launch_deadline}"
+if [ -z "${data_container}" ]; then
     capture_diagnostics
     echo "::error::cannot find the simulator data container for ${bundle}"
     exit 1
 fi
-launch_budget=240
-launch_deadline=$((SECONDS + launch_budget))
+
+# SpringBoard can still refuse launches after bootstatus. Allow bounded retries of those requests. A successful
+# simctl reply only gives a PID: run 47217354032 still had to build its cold gradient shader in the first XCTest.
+# Keep the probe alive until the existing debug geometry dump contains the demo home page, with the same launch
+# locale as AppLaunch. A unique name for each attempt prevents a previous launch from satisfying the check.
 attempt=0
 launched=false
 while :; do
@@ -229,7 +234,8 @@ if [ "${layout_ready}" != true ]; then
     exit 1
 fi
 echo "launch readiness: demo home layout ready after $((SECONDS - layout_started)) s"
-if ! bounded 20 xcrun simctl terminate "${device}" "${bundle}"; then
+if ! bounded 22 python3 -I "${root}/.github/scripts/ios-stop-layout-probe.py" \
+    "${device}" "${bundle}" "${data_container}" "${app}/${exec_name}" "${launch_out}"; then
     capture_diagnostics
     echo "::error::could not terminate the layout probe before the XCTest warm-up"
     exit 1

@@ -121,6 +121,9 @@ jobs:
       - name: Runtime handshake check catches drift
         run: bash .github/scripts/ios-runtime-handshake.test.sh
 
+      - name: iOS container lookup preserves its retry budget
+        run: bash .github/scripts/ios-ui-container-readiness.test.sh
+
       # One version: Cargo.toml's workspace version is the source, and every copy the other build systems read
       # (Cargo.lock, .NET props and manifest, project.yml, build.gradle.kts)
       # equals it. release.yml and release-tag.yml also check it against the tag.
