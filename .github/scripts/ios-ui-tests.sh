@@ -170,24 +170,10 @@ capture_diagnostics() {
 
 # Even after install returns, CoreSimulator may not answer the container query immediately. Resolve the installed
 # bundle's real data directory within the same readiness budget as launch. XCTest still waits for the geometry probe.
+source "${root}/.github/scripts/ios-ui-container-readiness.sh"
 launch_budget=240
 launch_deadline=$((SECONDS + launch_budget))
-data_container=""
-for container_attempt in 1 2 3; do
-    remaining=$((launch_deadline - SECONDS))
-    if (( remaining <= 0 )); then
-        break
-    fi
-    if candidate="$(bounded "$((remaining < 20 ? remaining : 20))" xcrun simctl get_app_container "${device}" "${bundle}" data)" &&
-        [ -d "${candidate}" ]; then
-        data_container="${candidate}"
-        break
-    fi
-    echo "container readiness: ${bundle} data directory unavailable on attempt ${container_attempt}"
-    if (( container_attempt < 3 && launch_deadline - SECONDS > 5 )); then
-        sleep 5
-    fi
-done
+ios_ui_resolve_data_container "${device}" "${bundle}" "${launch_deadline}"
 if [ -z "${data_container}" ]; then
     capture_diagnostics
     echo "::error::cannot find the simulator data container for ${bundle}"
