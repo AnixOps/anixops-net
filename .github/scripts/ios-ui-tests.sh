@@ -248,7 +248,8 @@ if [ "${layout_ready}" != true ]; then
     exit 1
 fi
 echo "launch readiness: demo home layout ready after $((SECONDS - layout_started)) s"
-if ! bounded 20 xcrun simctl terminate "${device}" "${bundle}"; then
+if ! bounded 22 python3 -I "${root}/.github/scripts/ios-stop-layout-probe.py" \
+    "${device}" "${bundle}" "${data_container}" "${app}/${exec_name}" "${launch_out}"; then
     capture_diagnostics
     echo "::error::could not terminate the layout probe before the XCTest warm-up"
     exit 1
