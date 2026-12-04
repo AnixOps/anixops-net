@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 
 
@@ -16,7 +17,7 @@ def stop_probe(device, bundle, data_container, executable, launch_receipt):
         raise ValueError("simctl did not report exactly one layout probe PID")
     pid = int(pids[0])
     deadline = time.monotonic() + 20
-    with select.kqueue() as queue:
+    with closing(select.kqueue()) as queue:
         queue.control(
             [select.kevent(pid, filter=select.KQ_FILTER_PROC,
                            flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
