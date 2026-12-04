@@ -123,7 +123,9 @@ class RealProcessWitness(unittest.TestCase):
             data.mkdir(parents=True)
             image = containers / "Bundle/Application/bundle-id" / EXE
             image.parent.mkdir(parents=True)
-            shutil.copy2("/bin/cat", image)
+            # The child needs executable bytes, not the system binary's BSD flags.
+            shutil.copyfile("/bin/cat", image)
+            image.chmod(0o700)
             with subprocess.Popen([str(image)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) as child:
                 try:
                     def terminate(args, *, start_new_session):
