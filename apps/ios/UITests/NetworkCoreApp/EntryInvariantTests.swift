@@ -80,6 +80,20 @@ final class EntryInvariantTests: XCTestCase {
         }
     }
 
+    /// Control for the Mesh audit timeouts: the same app, demo mode, language and full native audit,
+    /// on a short form outside Mesh. Observing the form must not change notification settings.
+    @MainActor
+    func testControlNotificationsViewportPassesFullAccessibilityAudit() throws {
+        let app = try AppLaunch.make(mode: "proxy", page: "settings")
+        app.launchArguments += ["-AnixOpsSettingsPage", "notifications"]
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(app.navigationBars["通知"].waitForExistence(timeout: 10))
+        try XCTContext.runActivity(named: "Full native audit: Notifications control") { _ in
+            try app.performAccessibilityAudit()
+        }
+    }
+
     @MainActor
     func testPhoneMeshPolicyViewportPassesFullAccessibilityAudit() throws {
         let app = try launchMeshPathsDemo()
