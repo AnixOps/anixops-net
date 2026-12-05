@@ -17,8 +17,7 @@ fi
 # Everything that configures a release build: the workflows other than ci.yml, the composite actions, the scripts
 # the workflows run, cargo's configuration and every build script, the Apple project
 # and package, and the Android build scripts.
-# Read without `mapfile` and associative arrays, which the macOS runners' bash 3.2 lacks (ios-testflight.yml runs
-# this there).
+# Read without `mapfile` and associative arrays, which the macOS runners' bash 3.2 lacks.
 files=()
 while IFS= read -r file; do
     files+=("${file}")
