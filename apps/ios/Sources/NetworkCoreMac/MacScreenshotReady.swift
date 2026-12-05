@@ -125,6 +125,45 @@ enum MacScreenshotReady {
         return (atRest, offsets, details)
     }
 
+    /// Log a recent observation of AppKit's chrome without activating the window or modifying its appearance.
+    /// The two diagnostic launches opt in; normal screenshot and product launches do not sample.
+    private static func traceCaptureState(window: NSWindow, path: String, token: String) async {
+        guard ProcessInfo.processInfo.arguments.contains("-AnixOpsTraceDarkPathCapture"),
+              UserDefaults.standard.string(forKey: "AnixOpsGeometry") == "mesh-paths-edit-dark" else {
+            return
+        }
+        let url = URL(fileURLWithPath: path + ".capture-state")
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(90))
+        while !Task.isCancelled, clock.now < deadline {
+            var sample: [String: Any] = [
+                "readyToken": token,
+                "sampledAt": Date().timeIntervalSince1970,
+                "windowNumber": window.windowNumber,
+                "appActive": NSApp.isActive,
+                "keyWindow": window.isKeyWindow,
+                "mainWindow": window.isMainWindow,
+                "appearance": window.effectiveAppearance.name.rawValue,
+            ]
+            if let closeButton = window.standardWindowButton(.closeButton) {
+                sample["titleBarButtonAppearance"] = closeButton.effectiveAppearance.name.rawValue
+                var ancestor = closeButton.superview
+                while let view = ancestor {
+                    if let effect = view as? NSVisualEffectView {
+                        sample["titleBarMaterial"] = effect.material.rawValue
+                        sample["titleBarMaterialState"] = effect.state.rawValue
+                        break
+                    }
+                    ancestor = view.superview
+                }
+            }
+            if let data = try? JSONSerialization.data(withJSONObject: sample, options: [.sortedKeys]) {
+                try? data.write(to: url, options: .atomic)
+            }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
     static func run() async {
         guard let path else {
             return
@@ -218,6 +257,7 @@ enum MacScreenshotReady {
             if let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) {
                 try? data.write(to: URL(fileURLWithPath: path))
                 Self.token = token
+                await traceCaptureState(window: window, path: path, token: token)
             }
             return
         }
