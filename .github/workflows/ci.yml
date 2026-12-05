@@ -1097,6 +1097,39 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+      # Do not feed either repeat into geometry, comparison or baseline selection.
+      - name: Trace two fresh dark path-editor launches (diagnostic PR only)
+        id: dark-editor-probe
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.head_ref == 'ci/diag-mac-editor-window-samples-34f82548' && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        env:
+          SCREENSHOT_PYTHON: ${{ runner.temp }}/geometry-venv/bin/python
+          MAC_DARK_EDITOR_DIAGNOSTIC: "1"
+        run: |
+          set -euo pipefail
+          app="apps/ios/build/Build/Products/Debug/AnixOps Net.app"
+          failed=0
+          for attempt in 1 2; do
+            out="${RUNNER_TEMP}/mac-editor-window-probe/${attempt}"
+            echo "Diagnostic launch ${attempt}"
+            if ! .github/scripts/mac-screenshots.sh "${app}" "${out}"; then
+              echo "::error::diagnostic launch ${attempt} did not complete"
+              failed=1
+              continue
+            fi
+            "${SCREENSHOT_PYTHON}" -c 'import hashlib, sys; from PIL import Image; im=Image.open(sys.argv[1]).convert("RGB"); print("RGB", im.size, hashlib.sha256(im.tobytes()).hexdigest())' "${out}/mesh-paths-edit-dark.png"
+          done
+          exit "${failed}"
+
+      - name: Upload dark path-editor diagnostic samples
+        if: ${{ !cancelled() && (steps.dark-editor-probe.outcome == 'success' || steps.dark-editor-probe.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-mac-editor-window-${{ github.sha }}
+          path: ${{ runner.temp }}/mac-editor-window-probe/*/mesh-paths-edit-dark.*
+          if-no-files-found: warn
+          retention-days: 3
+
   # The iPhone shots take about 16 minutes on one machine, so two machines take half the pictures each
   # (ios-screenshots.sh, IOS_SHOT_PART). The job below merges the halves and does everything that needs both.
   apple-ios-screenshots-shoot:

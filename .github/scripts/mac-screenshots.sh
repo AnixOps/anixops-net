@@ -147,10 +147,13 @@ shoot() {
     rm -f "${ready}"
     reset_state
     # The text caret is always drawn: a blinking one is on or off at random in the picture.
-    local launched
+    local launched trace_arg=""
+    if [ "${MAC_DARK_EDITOR_DIAGNOSTIC:-}" = 1 ]; then
+        trace_arg="-AnixOpsTraceDarkPathCapture"
+    fi
     launched="$(date +%s)"
     open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsGeometry "${shot}" -AnixOpsGeometryForm "${geo_form}" -AnixOpsGeometrySheet "${geo_sheet}" -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
-        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
+        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}" ${trace_arg:+"${trace_arg}"}
     local id=""
     export ANIXOPS_WINDOW="${window}"
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -264,6 +267,9 @@ PY
     if { [ "${shot}" = mesh-overview-dark ] || [ "${shot}" = mesh-paths-dark ] || [ "${shot}" = mesh-paths-edit-dark ]; } && [ -n "${id}" ]; then
         # Opening the path inspector can leave the native dark toolbar in
         # transition after the layout is ready. Compare the settled full frame.
+        if [ "${MAC_DARK_EDITOR_DIAGNOSTIC:-}" = 1 ]; then
+            export MAC_SCREENSHOT_STATE="${ready}.capture-state" MAC_SCREENSHOT_READY_TOKEN="${token}"
+        fi
         if ! "${SCREENSHOT_PYTHON:?SCREENSHOT_PYTHON must point to Python with Pillow}" "$(dirname "$0")/mac-settle-capture.py" "${file}" -x -o -l "${id}"; then
             echo "::error::the capture of ${shot} did not settle; see capture-diagnostics for the last frames" >&2
             pkill -x "${name}" || true
@@ -294,6 +300,14 @@ PY
     pkill -x "${name}" || true
     sleep 1
 }
+
+# These diagnostic launches run only after the original CI artifacts are uploaded.
+# Their output directories never receive the baseline completeness marker.
+if [ "${MAC_DARK_EDITOR_DIAGNOSTIC:-}" = 1 ]; then
+    shoot mesh dark proxy "" paths edit
+    rm -f "${finder}"
+    exit 0
+fi
 
 # A throw-away first launch: the first window on a fresh machine is laid out before the screen has settled
 # (home-light came out 1024x677 once where every other run gives 1024x674). Its picture is deleted.
