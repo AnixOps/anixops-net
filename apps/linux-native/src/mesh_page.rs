@@ -2849,7 +2849,7 @@ impl Inner {
     }
 
     fn open_path(self: &Rc<Self>, id: Option<&str>) {
-        let Some(forms) = self.forms() else {
+        let Some(forms) = self.forms().filter(Forms::custom_paths_supported) else {
             return;
         };
         let slot = id.and_then(|id| forms.paths.iter().find(|slot| slot.id == id).cloned());

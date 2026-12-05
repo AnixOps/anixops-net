@@ -954,6 +954,7 @@ struct MeshPage: View {
             }
             .pickerStyle(.segmented)
             .disabled(model.busy)
+            .accessibilityIdentifier("mesh-path-policy")
             .listRowBackground(brand.surface)
         }
         if answer.raw["links"] is [Any] {
@@ -982,6 +983,7 @@ struct MeshPage: View {
                 }
                 ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
                     MeshCustomPathRow(path: path)
+                        .accessibilityIdentifier("mesh-custom-path-\(path.string("id") ?? "")")
                         .listRowBackground(brand.surface)
                     #if os(iOS)
                         .swipeActions {
@@ -1022,6 +1024,7 @@ struct MeshPage: View {
                     Label("添加路径", systemImage: "plus")
                 }
                 .disabled(model.busy)
+                .accessibilityIdentifier("mesh-path-add")
                 .listRowBackground(brand.surface)
             }
         }

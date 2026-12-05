@@ -59,6 +59,76 @@ final class EntryInvariantTests: XCTestCase {
         app.terminate()
     }
 
+    // MARK: Mesh paths on the phone (custom path editing stays on the phone, net #320)
+
+    /// The phone keeps the editing of custom paths: the add action, and the removal by swipe. Each of the three
+    /// audit cases below launches on its own, so one slow audit cannot take another viewport down with it.
+    func testMeshPathsKeepEditingOnPhone() throws {
+        let app = try launchMeshPathsDemo()
+        defer { app.terminate() }
+        let path = revealMeshRow("mesh-custom-path-p-1", in: app)
+        for label in ["lon-host", "生效"] {
+            XCTAssertTrue(path.label.contains(label), path.label)
+        }
+        let add = revealMeshRow("mesh-path-add", in: app)
+        XCTAssertTrue(add.isEnabled, "The add action is disabled")
+        path.swipeLeft()
+        XCTAssertTrue(app.buttons["移除"].waitForExistence(timeout: 10), "A custom path has no removal action")
+    }
+
+    /// The accessibility audits of the phone's paths page, unfiltered and in full, each in its own launch and its own
+    /// named activity (docs/ui-ux.md, 无障碍审计门禁): the policy and links, the custom paths with their add action, and
+    /// the sheet of a new path.
+    func testPhoneMeshPolicyViewportPassesFullAccessibilityAudit() throws {
+        let app = try launchMeshPathsDemo()
+        defer { app.terminate() }
+        _ = revealMeshRow("mesh-path-policy", in: app)
+        try XCTContext.runActivity(named: "Full audit: Mesh policy viewport") { _ in
+            try app.performAccessibilityAudit()
+        }
+    }
+
+    func testPhoneMeshCustomPathViewportPassesFullAccessibilityAudit() throws {
+        let app = try launchMeshPathsDemo()
+        defer { app.terminate() }
+        _ = revealMeshRow("mesh-custom-path-p-1", in: app)
+        _ = revealMeshRow("mesh-path-add", in: app)
+        try XCTContext.runActivity(named: "Full audit: custom paths viewport") { _ in
+            try app.performAccessibilityAudit()
+        }
+    }
+
+    func testPhoneMeshAddPathSheetPassesFullAccessibilityAudit() throws {
+        let app = try launchMeshPathsDemo()
+        defer { app.terminate() }
+        revealMeshRow("mesh-path-add", in: app).tap()
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["添加途经点"].waitForExistence(timeout: 10), "The add path sheet did not open")
+        try XCTContext.runActivity(named: "Full audit: add path sheet") { _ in
+            try app.performAccessibilityAudit()
+        }
+    }
+
+    /// The paths page of the demo network (`-AnixOpsMeshVariant paths`: links and two custom paths), opened at launch.
+    private func launchMeshPathsDemo() throws -> XCUIApplication {
+        let app = try AppLaunch.make(mode: "proxy", page: "home")
+        app.launchArguments += ["-AnixOpsMesh", "paths", "-AnixOpsMeshVariant", "paths"]
+        app.launch()
+        return app
+    }
+
+    /// Scrolls the row into view and returns it; a row that never shows fails the case.
+    @discardableResult
+    private func revealMeshRow(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        let row = elements(identifier, in: app).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "Missing Mesh row: \(identifier)")
+        for _ in 0..<4 where !row.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(row.isHittable, "Mesh row not visible: \(identifier)")
+        return row
+    }
+
     private func launch(mode: String, page: String, notice: String? = nil, language: String = "(zh-Hans)") throws -> XCUIApplication {
         let app = try AppLaunch.make(mode: mode, page: page, notice: notice, language: language)
         app.launch()

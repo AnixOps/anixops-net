@@ -1386,9 +1386,24 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             press(app, text("mesh.view.paths"), buttons)
             for heading in ("mesh.paths.default", "mesh.paths.links", "mesh.paths.custom"):
                 until(f"the heading {text(heading)!r}", lambda: showing(app, text(heading)))
+            # The default demo omits raw paths: a legacy snapshot cannot start a whole-list write.
+            if any(role(node) in buttons and node.get_name() == text("mesh.path.add") for node, _ in walk(app)):
+                fail("a legacy snapshot exposed Add Path")
             # The names of the columns of the links table sort too: the table is still there afterwards.
             press(app, text("mesh.column.latency"), buttons)
             until("the links after they were sorted", lambda: showing(app, text("mesh.column.latency"), buttons))
+            stop(windows.pop())
+
+            # A present but empty list must allow the first path, not just editing existing rows.
+            app = start("--mesh-view", "paths", "--mesh-variant", "paths-empty")
+            add_path = until("the supported Add Path button", lambda: next(
+                (node for node, _ in walk(app) if role(node) in buttons and node.get_name() == text("mesh.path.add")),
+                None,
+            ))
+            action = add_path.get_action_iface()
+            if action is None or not action.do_action(0):
+                fail("the supported path editor could not be opened")
+            until("the path editor", lambda: showing(app, text("mesh.path.waypoint_add"), buttons))
             stop(windows.pop())
 
             # The details of a member at the side, closed with their button.

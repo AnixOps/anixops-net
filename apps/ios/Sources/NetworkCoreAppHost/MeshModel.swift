@@ -167,10 +167,16 @@ final class MeshModel {
             snapshot = nil
             return
         }
-        snapshot = (
-            showsV04 ? object : MeshView.stripV04(object),
-            TunnelMeshStatus.Capabilities.decoded(from: answer.capabilities)
-        )
+        let status = showsV04 ? object : MeshView.stripV04(object)
+        let capabilities = TunnelMeshStatus.Capabilities.decoded(from: answer.capabilities)
+        // The page reads the snapshot every 2 s. An unchanged answer must not be stored again: storing it invalidates
+        // every view that reads the model, so the page re-rendered its whole list on each tick and the accessibility
+        // tree never held still (docs/ui-ux.md, iOS 无障碍审计).
+        if let current = snapshot, current.capabilities == capabilities,
+           NSDictionary(dictionary: current.status).isEqual(to: status) {
+            return
+        }
+        snapshot = (status, capabilities)
     }
 
     /// Joins or leaves the network the snapshot names. Joining and leaving do not touch the proxy (R23); the saved
@@ -749,11 +755,26 @@ enum MeshDemo {
     /// the gateway `ams-gw` has an address the network does not manage (the mark and the 地址未受管 notice).
     static var status: String {
         guard let variant = UserDefaults.standard.string(forKey: "AnixOpsMeshVariant"),
-              ["pending", "rejected", "unmanaged"].contains(variant),
+              ["pending", "rejected", "unmanaged", "paths"].contains(variant),
               var object = try? JSONSerialization.jsonObject(with: Data(base.utf8)) as? [String: Any],
               var own = object["self"] as? [String: Any]
         else {
             return base
+        }
+        if variant == "paths" {
+            // The custom paths page of the phone: the links between the regions and two custom paths, as the Mac's demo has.
+            object["links"] = [
+                ["from": "eu", "to": "ap", "via": NSNull(), "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok", "reason": NSNull()],
+                ["from": "eu", "to": "cn", "via": NSNull(), "borders": ["m-1"], "latencyMs": NSNull(), "state": "down", "reason": NSNull()]
+            ]
+            object["paths"] = [
+                ["id": "p-1", "target": ["peer": "m-3"], "via": ["m-1"], "state": "active"],
+                ["id": "p-2", "target": ["subnet": "192.168.20.0/24"], "via": ["m-1"], "state": "active"]
+            ]
+            guard let data = try? JSONSerialization.data(withJSONObject: object), let text = String(data: data, encoding: .utf8) else {
+                return base
+            }
+            return text
         }
         if variant == "unmanaged" {
             var members = object["members"] as? [[String: Any]] ?? []
