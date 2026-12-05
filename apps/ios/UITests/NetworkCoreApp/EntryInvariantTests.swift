@@ -88,7 +88,12 @@ final class EntryInvariantTests: XCTestCase {
         app.launchArguments += ["-AnixOpsSettingsPage", "notifications"]
         app.launch()
         defer { app.terminate() }
-        XCTAssertTrue(app.navigationBars["通知"].waitForExistence(timeout: 10))
+        XCTContext.runActivity(named: "Verify Notifications control is visible") { _ in
+            let control = app.switches["连接意外断开"].firstMatch
+            XCTAssertTrue(app.navigationBars["通知"].waitForExistence(timeout: 10))
+            XCTAssertTrue(control.waitForExistence(timeout: 10))
+            XCTAssertTrue(control.isHittable, "Notifications control row is not visible")
+        }
         try XCTContext.runActivity(named: "Full native audit: Notifications control") { _ in
             try app.performAccessibilityAudit()
         }
