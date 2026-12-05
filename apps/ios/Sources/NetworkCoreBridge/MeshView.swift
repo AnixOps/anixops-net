@@ -291,7 +291,7 @@ public enum MeshView {
         }
     }
 
-    static func hasUnmanagedAddress(_ member: Any?, managedNetwork: Bool) -> Bool {
+    public static func hasUnmanagedAddress(_ member: Any?, managedNetwork: Bool) -> Bool {
         bool(member, "addressManaged") == false &&
             (managedNetwork || ["border", "gateway", "host", "server"].contains(text(member, "role")))
     }
