@@ -230,27 +230,11 @@ enum MacScreenshotReady {
         return String(parts.joined(separator: " ").prefix(600))
     }
 
-    /// Re-ordering the window before the picture (`reordered` in `run`).
-    ///
-    /// Evidence: the 52 pt band at the top of the sidebar (gray 30) and the flush one (gray 20) came from the same
-    /// commit, and the whole `titlebarStrip` (classes, frames, hidden, alpha, layer opacity, filters, insets, window
-    /// title bar style, key/main, appearance) was identical in both. The `LuminanceAdjustment` views are hidden in every
-    /// run, so the pocket's adjustment is not what is drawn. What differs is the output of the backdrop layers (the
-    /// sidebar's glass and the content pocket's `BackdropView`), which are `CABackdropLayer`s composited by the window
-    /// server and can be sampled at a different moment in each launch. Taking the window off the screen and ordering it
-    /// back in, with a display, makes the window server composite its backdrops afresh from the content that is
-    /// drawn by then, so every launch is pictured after a fresh composite instead of whichever sample the launch
-    /// happened to keep. The at-rest, key and appearance checks have to hold again for a second afterwards.
-    private static let reorderSettle: Duration = .milliseconds(500)
-
     static func run() async {
         guard let path else {
             return
         }
         try? FileManager.default.removeItem(atPath: path)
-        var reordered = false
-        var numberBefore = 0
-        var numberAfter = 0
         var stableSince: Date?
         var previousSignature: String?
         var last: [String: Any]?
@@ -318,21 +302,6 @@ enum MacScreenshotReady {
             guard Date().timeIntervalSince(since) >= 1 else {
                 continue
             }
-            // Once, with the page at rest: have the window server composite the window afresh, then require the
-            // at-rest, key and appearance checks to hold again.
-            if !reordered {
-                reordered = true
-                numberBefore = window.windowNumber
-                window.orderOut(nil)
-                window.makeKeyAndOrderFront(nil)
-                NSApp.activate(ignoringOtherApps: true)
-                window.display()
-                numberAfter = window.windowNumber
-                try? await Task.sleep(for: reorderSettle)
-                stableSince = nil
-                previousSignature = nil
-                continue
-            }
             let token = UUID().uuidString
             let state: [String: Any] = [
                 "token": token,
@@ -348,9 +317,6 @@ enum MacScreenshotReady {
                 "accent": accent,
                 "sheet": window.attachedSheet != nil,
                 "titlebarStrip": titlebarStrip(of: window),
-                "reordered": reordered,
-                "windowNumberBefore": numberBefore,
-                "windowNumberAfter": numberAfter,
                 "titlebar": "transparent=\(window.titlebarAppearsTransparent) separator=\(window.titlebarSeparatorStyle.rawValue) toolbarStyle=\(window.toolbarStyle.rawValue) fullSizeContent=\(window.styleMask.contains(.fullSizeContentView))",
                 "firstResponder": window.firstResponder.map { String(describing: type(of: $0)) } ?? "none",
                 "width": Int(window.frame.width),
