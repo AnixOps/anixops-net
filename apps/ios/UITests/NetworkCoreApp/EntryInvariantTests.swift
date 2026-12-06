@@ -110,8 +110,18 @@ final class EntryInvariantTests: XCTestCase {
     /// issue on that button, a Dynamic Type issue on a content button and any issue without an element, fails.
     private func audit(_ app: XCUIApplication, named name: String) throws {
         var navigationBarButtons: [XCUIElement] = []
-        try XCTContext.runActivity(named: "Audit: \(name)") { _ in
+        try XCTContext.runActivity(named: "Audit: \(name)") { activity in
+            let before = XCTAttachment(screenshot: app.screenshot())
+            before.name = "audit-before-\(name)"
+            before.lifetime = .keepAlways
+            activity.add(before)
             try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast)) { issue in
+                // Evidence only, never a decision: where the element and the bars are, and what the audit said.
+                print("AUDIT-ISSUE \(name) type=\(issue.auditType.rawValue) "
+                    + "element=\(issue.element?.label ?? "-") frame=\(issue.element?.frame ?? .null) "
+                    + "window=\(app.windows.firstMatch.frame) navbar=\(app.navigationBars.firstMatch.frame) "
+                    + "tabbar=\(app.tabBars.firstMatch.frame) "
+                    + "compact=\(issue.compactDescription) detail=\(issue.detailedDescription)")
                 guard let element = issue.element else {
                     return false
                 }
