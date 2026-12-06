@@ -926,10 +926,10 @@
     <string name="mesh_stage_connecting">正在連線對端</string>
     <string name="mesh_stage_address">正在取得虛擬位址</string>
     <string name="mesh_stage_regions">正在測量延遲以確定地區</string>
-    <string name="mesh_failure_unencrypted">已拒絕對端未加密的資料。如需與其互通，可在網路設定中將加密模式改為未加密。</string>
+    <string name="mesh_failure_unencrypted">已丟棄對端傳來的未加密資料。</string>
     <string name="mesh_failure_secret">加入失敗：網路名稱或網路金鑰與對端不一致。</string>
     <string name="mesh_failure_security">加入失敗：加密模式與網路不一致。</string>
-    <string name="mesh_failure_handshake">加入失敗：對端拒絕握手，可能是加密模式或網路金鑰不一致。</string>
+    <string name="mesh_failure_handshake">加入失敗：交握未完成，對端關閉了連線或沒有回應，常見原因是加密模式或網路金鑰不一致。</string>
     <string name="mesh_failure_port">無法啟動組網：監聽連接埠已被占用。</string>
     <string name="mesh_failure_tun">無法啟動組網：虛擬網路介面已被占用。</string>
     <string name="mesh_failure_route">無法啟動組網：虛擬網段與現有路由重疊。</string>

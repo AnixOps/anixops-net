@@ -1247,7 +1247,7 @@ pub fn notices(status: &Value) -> Value {
         let code = opt_text(failure, "code").unwrap_or("other");
         let detail = failure.get("detail").cloned().unwrap_or(Value::Null);
         let (id, action) = match code {
-            "unencrypted_refused" => ("mesh.notice.unencrypted_refused", Some("network_settings")),
+            "unencrypted_refused" => ("mesh.notice.unencrypted_refused", None),
             "secret_mismatch" => ("mesh.notice.secret_mismatch", Some("network_settings")),
             "handshake_refused" => ("mesh.notice.handshake_refused", Some("network_settings")),
             "security_mismatch" => ("mesh.notice.security_mismatch", Some("network_settings")),
@@ -1594,7 +1594,7 @@ mod tests {
             ("secret_mismatch", Some("network_settings")),
             ("handshake_refused", Some("network_settings")),
             ("security_mismatch", Some("network_settings")),
-            ("unencrypted_refused", Some("network_settings")),
+            ("unencrypted_refused", None),
         ];
         for (code, action) in cases {
             let status = json!({

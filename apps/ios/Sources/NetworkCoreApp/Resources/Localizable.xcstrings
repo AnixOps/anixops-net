@@ -22361,18 +22361,18 @@
         }
       }
     },
-    "已拒绝对端未加密的数据。如需与其互通，可在网络设置中将加密模式改为未加密。": {
+    "已丢弃对端发来的未加密数据。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unencrypted data from a peer was refused. To work with it, set Encryption to Unencrypted in the network settings."
+            "value": "Unencrypted data from a peer was dropped."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已拒絕對端未加密的資料。如需與其互通，可在網路設定中將加密模式改為未加密。"
+            "value": "已丟棄對端傳來的未加密資料。"
           }
         }
       }
@@ -22393,18 +22393,18 @@
         }
       }
     },
-    "加入失败：对端拒绝握手，可能是加密模式或网络密钥不一致。": {
+    "加入失败：握手未完成，对端关闭了连接或没有应答，常见原因是加密模式或网络密钥不一致。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Join failed: the peer refused the handshake. The encryption mode or network secret may differ."
+            "value": "Join failed: the handshake did not complete. The peer closed the connection or did not answer, usually because the encryption mode or network secret differs."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "加入失敗：對端拒絕握手，可能是加密模式或網路金鑰不一致。"
+            "value": "加入失敗：交握未完成，對端關閉了連線或沒有回應，常見原因是加密模式或網路金鑰不一致。"
           }
         }
       }
