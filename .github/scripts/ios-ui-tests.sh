@@ -241,11 +241,53 @@ if ! bounded 22 python3 -I "${root}/.github/scripts/ios-stop-layout-probe.py" \
     exit 1
 fi
 
+# Run 47584008481 (PR #467), WarmUpTests: the simulator and app were ready (simctl launch answered, demo home laid out
+# 7 s later, app not running when XCTest started), yet the Xcode-side launch did nothing for 58 s, logged
+# "IDELaunchParametersSnapshot: no debugger version" (DebuggerLLDB.DebuggerVersionStore.StoreError) at +58 s, and timed
+# out 30 s later. In passing runs the same line appears 2 s after "Launch" and the launch finishes in about 12 s. So the
+# time goes into the host's first use of the debugger (LLDB) after the runner started, not into the simulator. Do that
+# first use here, bounded and measured, so the XCTest launch finds it warm.
+warm_host_debugger() {
+    local started="${SECONDS}" status=0
+    echo "debugger readiness: load $(uptime | sed 's/.*load averages*: *//')"
+    bounded 120 xcrun lldb --batch -o 'version' > "${diagnostics}/debugger-warm.txt" 2>&1 || status=$?
+    echo "debugger readiness: lldb answered with status ${status} after $((SECONDS - started)) s"
+    if [ "${status}" -ne 0 ]; then
+        cat "${diagnostics}/debugger-warm.txt" || true
+        echo "::error::the host debugger (xcrun lldb) did not answer within 120 s (status ${status}); Xcode launches under XCTest depend on it"
+        return 1
+    fi
+}
+if ! warm_host_debugger; then
+    capture_diagnostics
+    exit 1
+fi
+
+# While the XCTest launch runs, sample the host side too. Run 47584008481 showed only an idle-looking gap in xcodebuild's
+# log; a stack of xcodebuild at +25 s and +55 s, plus the busiest host processes and the load, says what it waits on.
+sample_host() {
+    local at pid stamp
+    for at in 25 30; do
+        sleep "${at}"
+        pid="$(pgrep -f 'xcodebuild test-without-building' | head -n 1 || true)"
+        stamp="$(date +%H%M%S)"
+        {
+            echo "time=${stamp} uptime: $(uptime)"
+            ps -axo pid,ppid,pcpu,etime,comm -r | head -n 15
+        } > "${diagnostics}/host-load-${stamp}.txt" 2>&1 || true
+        if [ -n "${pid}" ]; then
+            sample "${pid}" 3 -file "${diagnostics}/sample-xcodebuild-${stamp}.txt" > /dev/null 2>&1 || true
+        fi
+    done
+}
+
 capture_executable_metadata before-xctest || true
 warm_up_started="$(date '+%Y-%m-%d %H:%M:%S')"
 sample_launches &
 sampler=$!
-trap 'kill "${sampler}" > /dev/null 2>&1 || true; cleanup' EXIT
+sample_host &
+host_sampler=$!
+trap 'kill "${sampler}" "${host_sampler}" > /dev/null 2>&1 || true; cleanup' EXIT
 if ! TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_BUNDLE="${bundle}" xcodebuild test-without-building \
     -xctestrun "${xctestrun}" \
     -destination "id=${device}" \
@@ -256,7 +298,7 @@ if ! TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_BUNDLE="${bundle}"
     echo "::error::the app cannot launch under XCTest on a fresh simulator (WarmUpTests failed); see ${warm_up_result} and ${diagnostics}"
     exit 1
 fi
-kill "${sampler}" > /dev/null 2>&1 || true
+kill "${sampler}" "${host_sampler}" > /dev/null 2>&1 || true
 
 if ! TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_BUNDLE="${bundle}" xcodebuild test-without-building \
     -xctestrun "${xctestrun}" \
