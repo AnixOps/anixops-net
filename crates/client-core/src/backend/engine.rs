@@ -687,7 +687,7 @@ impl MeshOnly {
         }
         // After the routes: the first lookup finds the way to the servers.
         let now = std::time::Instant::now();
-        let dns = self.dns.due(&dns, now).then(|| DnsWork {
+        let dns = self.dns.due(&dns, now).then_some(DnsWork {
             generation: self.generation,
             plan: dns,
             interface,
