@@ -189,7 +189,12 @@ data class MeshPaths(
     val custom: List<MeshCustomPath>? = null,
     /** `network.deviceManaged` (missing is false): device configuration owns the policy and the custom paths, so they are shown read-only. */
     val deviceManaged: Boolean = false,
-)
+    /** `notSaved` (missing is false): the network runs from the user's own profile and is not saved here, so an edit would not last and the page is read-only too. */
+    val notSaved: Boolean = false,
+) {
+    /** Device configuration or the profile owns the policy and the custom paths: shown, not changed. */
+    val readOnly: Boolean get() = deviceManaged || notSaved
+}
 
 @Serializable
 data class MeshLink(

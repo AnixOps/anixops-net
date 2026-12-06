@@ -504,6 +504,9 @@ pub struct Settings {
     /// The network follows device configuration (`deviceManaged`; missing is `false`): the routing is shown, not
     /// chosen.
     pub device_managed: bool,
+    /// The network runs from the user's own profile and is not saved here (`savedHere` is `false`): the routing is
+    /// shown, not chosen, as for a device-managed one.
+    pub not_saved: bool,
 }
 
 impl Settings {
@@ -520,6 +523,7 @@ impl Settings {
             suffix: text(network, "dnsSuffix"),
             policy: text(network, "routingPolicy"),
             device_managed: flag(network, "deviceManaged") == Some(true),
+            not_saved: flag(network, "savedHere") == Some(false),
         })
     }
 
@@ -1656,12 +1660,17 @@ mod tests {
                 dns_enabled: None,
                 suffix: None,
                 policy: None,
-                device_managed: false
+                device_managed: false,
+                not_saved: false
             }
         );
         let managed =
             Settings::read(&json!({"network": {"routingPolicy": "hops", "deviceManaged": true}}));
         assert!(managed.unwrap().device_managed);
+        let foreign =
+            Settings::read(&json!({"network": {"routingPolicy": "hops", "savedHere": false}}))
+                .unwrap();
+        assert!(foreign.not_saved && !foreign.device_managed);
         assert_eq!(Settings::read(&json!({})), None);
     }
 

@@ -805,12 +805,31 @@ public sealed class MeshTests
         var read = MeshPaths.Read(JsonDocument.Parse("{" + field + """ "policy": "hops", "links": null, "custom": null}""").RootElement);
         Assert.Equal(managed, read.DeviceManaged);
         var shown = MeshPathsShown.From(Chinese, read);
-        Assert.Equal(managed, shown.DeviceManaged);
+        Assert.Equal(managed, shown.ReadOnly);
         Assert.Equal(managed ? "此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。" : null, shown.ManagedNote);
         Assert.Equal("跳数最低", shown.Policy);
         // The refused change reads as the same sentence.
         Assert.Equal(English["mesh.paths.managed"], MeshText.Failure(English, "managed_owner_conflict"));
         Assert.Equal(managed, MeshSettings.Read(JsonDocument.Parse("{\"network\": {\"id\": \"x\"" + (managed ? ", \"deviceManaged\": true" : "") + "}}").RootElement)!.DeviceManaged);
+    }
+
+    [Theory]
+    [InlineData(""" "notSaved": true, """, true, false)]
+    [InlineData(""" "notSaved": false, """, false, false)]
+    [InlineData("", false, false)]
+    [InlineData(""" "notSaved": "true", """, false, false)]
+    [InlineData(""" "deviceManaged": true, "notSaved": true, """, true, true)]
+    public void ANetworkThatIsNotSavedShowsItsPathsReadOnlyWithItsOwnNote(string field, bool notSaved, bool managed)
+    {
+        var read = MeshPaths.Read(JsonDocument.Parse("{" + field + """ "policy": "hops", "links": null, "custom": null}""").RootElement);
+        Assert.Equal(notSaved, read.NotSaved);
+        var shown = MeshPathsShown.From(Chinese, read);
+        Assert.Equal(notSaved || managed, shown.ReadOnly);
+        var note = managed ? "此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。"
+            : notSaved ? "此网络来自配置文件，选路方式与自定义路径需在配置文件中修改。" : null;
+        Assert.Equal(note, shown.ManagedNote);
+        var settings = MeshSettings.Read(JsonDocument.Parse("{\"network\": {\"id\": \"x\"" + (notSaved ? ", \"savedHere\": false" : ", \"savedHere\": true") + "}}").RootElement)!;
+        Assert.Equal(notSaved, settings.NotSaved);
     }
 
     [Fact]

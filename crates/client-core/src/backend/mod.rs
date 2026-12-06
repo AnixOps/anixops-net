@@ -2070,11 +2070,35 @@ impl Backend {
         done("proxy.restored", "System proxy settings restored")
     }
 
-    /// Live traffic and connections from the running engine.
+    /// Live traffic and connections from the running engine. A mesh network's custom paths and default policy
+    /// (`mesh_set_paths`, `mesh_set_policy`) are also written to the saved network, which every start injects into
+    /// the profile ([`mesh::save_routing`]); an engine that took the change but a file that did not is undone.
     pub fn runtime_control(
         &self,
         request: &serde_json::Value,
     ) -> Result<serde_json::Value, String> {
+        if let Some(edit) = mesh::routing_edit(request) {
+            return mesh::save_routing(
+                self.store.dir(),
+                &edit.network,
+                edit.paths,
+                edit.policy.as_deref(),
+                |request| {
+                    Some(self.engine_control(&request).unwrap_or_else(|error| {
+                        serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
+                    }))
+                },
+            );
+        }
+        let mut answer = self.engine_control(request)?;
+        if request.get("cmd").and_then(serde_json::Value::as_str) == Some("mesh_status") {
+            mesh::mark_saved(self.store.dir(), &mut answer);
+        }
+        Ok(answer)
+    }
+
+    /// [`Self::runtime_control`] without the saved network: the request goes to the engine that runs.
+    fn engine_control(&self, request: &serde_json::Value) -> Result<serde_json::Value, String> {
         if !self.engine.is_running() {
             if let Some(answer) = self.mesh_control(request) {
                 return answer;
@@ -2111,6 +2135,7 @@ impl Backend {
                 let mut status: serde_json::Value =
                     serde_json::from_slice(&answer).map_err(|error| error.to_string())?;
                 mesh::gate_status(&mut status);
+                mesh::mark_saved(self.store.dir(), &mut status);
                 let capabilities = if mesh::V04_ENABLED
                     && status.is_object()
                     && status.get("ok").and_then(serde_json::Value::as_bool) != Some(false)

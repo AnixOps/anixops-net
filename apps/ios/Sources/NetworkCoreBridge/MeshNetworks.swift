@@ -57,6 +57,43 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
         return String(data: data, encoding: .utf8)
     }
 
+    /// The default path policy a configuration without `routing.policy` runs with.
+    public static let defaultPolicy = "latency"
+
+    /// The custom paths and the default policy the saved configuration holds (`routing.paths`, `routing.policy`):
+    /// none and `defaultPolicy` when it names none. Nil when the saved text is not a JSON object.
+    public var routing: (paths: [MeshRoutingPath], policy: String)? {
+        guard let object = (try? JSONSerialization.jsonObject(with: Data(config.utf8))) as? [String: Any] else {
+            return nil
+        }
+        let routing = object["routing"] as? [String: Any]
+        let paths = (routing?["paths"] as? [Any] ?? []).compactMap { MeshRoutingPath(json: $0) }
+        let policy = routing?["policy"] as? String ?? Self.defaultPolicy
+        return (paths, policy)
+    }
+
+    /// This network with `routing.paths` and `routing.policy` set to what is given (the rest of the configuration
+    /// as it was), as the kernel's configuration form. Nil when the saved text is not a JSON object.
+    public func settingRouting(paths: [MeshRoutingPath]? = nil, policy: String? = nil) -> MeshNetwork? {
+        guard var object = (try? JSONSerialization.jsonObject(with: Data(config.utf8))) as? [String: Any] else {
+            return nil
+        }
+        var routing = object["routing"] as? [String: Any] ?? [:]
+        if let paths {
+            routing["paths"] = paths.map(\.json)
+        }
+        if let policy {
+            routing["policy"] = policy
+        }
+        object["routing"] = routing
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+              let text = String(data: data, encoding: .utf8)
+        else {
+            return nil
+        }
+        return MeshNetwork(name: name, config: text, joined: joined)
+    }
+
     /// The encryption mode as the status snapshot words it: `forward_secrecy`, `standard` or `none`; nil when the
     /// saved text is not a JSON object.
     public var security: String? {
@@ -324,6 +361,27 @@ public enum MeshNetworkLibrary {
         // store and is deleted there (`MeshKeyStore.prune`, `mesh_remove_network`).
         try? NodeSecretStore.delete(account: privateKeyAccount(name))
         store(load(defaults).filter { $0.name != name }, defaults)
+    }
+
+    /// Writes `paths` and/or `policy` into the saved configuration of `name`, which every tunnel start hands the
+    /// engine; the engine itself keeps an edit only until it stops. False, with nothing changed, when no network of
+    /// that name is saved or its configuration cannot be rewritten.
+    @discardableResult
+    public static func setRouting(
+        _ name: String,
+        paths: [MeshRoutingPath]? = nil,
+        policy: String? = nil,
+        _ defaults: UserDefaults = .standard
+    ) -> Bool {
+        var networks = load(defaults)
+        guard let index = networks.firstIndex(where: { $0.name == name }),
+              let next = networks[index].settingRouting(paths: paths, policy: policy)
+        else {
+            return false
+        }
+        networks[index] = next
+        store(networks, defaults)
+        return true
     }
 
     /// Marks `name` joined (and the others not) or not joined.

@@ -192,6 +192,36 @@ final class MeshViewTests: XCTestCase {
         XCTAssertEqual(managed(["kind": "managed"]), false)
     }
 
+    func testNetworksThatAreNotSavedShowTheirPathsReadOnlyWithTheirOwnNote() {
+        func answer(_ network: [String: Any]) -> [String: Any] {
+            MeshView.paths(status: ["network": network])
+        }
+        let foreign = answer(["savedHere": false])
+        XCTAssertEqual(foreign["notSaved"] as? Bool, true)
+        XCTAssertEqual(foreign["note"] as? String, "not_saved")
+        let saved = answer(["savedHere": true])
+        XCTAssertEqual(saved["notSaved"] as? Bool, false)
+        XCTAssertNil(saved["note"] as? String)
+        // Missing (not marked) and a non-boolean are saved.
+        XCTAssertEqual(answer([:])["notSaved"] as? Bool, false)
+        XCTAssertEqual(answer(["savedHere": "false"])["notSaved"] as? Bool, false)
+        XCTAssertNil(answer([:])["note"] as? String)
+        // Device configuration wins when both hold.
+        XCTAssertEqual(answer(["deviceManaged": true, "savedHere": false])["note"] as? String, "managed")
+        XCTAssertEqual(answer(["deviceManaged": true])["note"] as? String, "managed")
+    }
+
+    func testTheAppMarksWhetherTheSnapshotNetworkIsSaved() throws {
+        let status: [String: Any] = ["network": ["id": "office", "name": "office"], "members": []]
+        let saved = MeshView.markSaved(status, savedNames: ["office"])
+        XCTAssertEqual((saved["network"] as? [String: Any])?["savedHere"] as? Bool, true)
+        let foreign = MeshView.markSaved(status, savedNames: ["other"])
+        XCTAssertEqual((foreign["network"] as? [String: Any])?["savedHere"] as? Bool, false)
+        XCTAssertEqual((foreign["members"] as? [Any])?.count, 0)
+        // No network, no mark.
+        XCTAssertNil((MeshView.markSaved(["members": []], savedNames: []) as [String: Any])["network"])
+    }
+
     func testWithoutNamesTheDuplicateMarkComesFromDuplicateOfOnly() throws {
         let status: [String: Any] = [
             "members": [["id": "m-1", "name": "nas", "duplicateOf": ["m-2"]], ["id": "m-2", "name": "nas"]],

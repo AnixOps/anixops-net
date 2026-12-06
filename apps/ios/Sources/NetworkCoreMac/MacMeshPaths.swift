@@ -74,7 +74,7 @@ struct MacMeshPaths: View {
             }
         }
         .onAppear {
-            guard !launched, !answer.bool("deviceManaged"), let name = MacMeshLaunch.select else {
+            guard !launched, answer.string("note") == nil, let name = MacMeshLaunch.select else {
                 return
             }
             launched = true
@@ -99,15 +99,15 @@ struct MacMeshPaths: View {
 
     @ViewBuilder
     private func policy(_ answer: MeshObject) -> some View {
-        if answer.bool("deviceManaged") {
-            // Device-managed: the value as plain text and the one note; the kernel refuses a change.
+        if let note = MeshText.pathsNote(answer.string("note")) {
+            // Device-managed or not saved here: the value as plain text and the one note; nothing here changes.
             Section {
                 LabeledContent("选路策略") {
                     Text(MeshText.policy(answer.string("policy")))
                 }
                 .listRowBackground(brand.surface)
                 .accessibilityIdentifier("row-policy")
-                Text("此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
+                Text(note)
                     .foregroundStyle(brand.text2)
                     .listRowBackground(brand.surface)
                     .accessibilityIdentifier("row-managed-note")
@@ -195,7 +195,7 @@ struct MacMeshPaths: View {
     private func custom(_ answer: MeshObject) -> some View {
         if answer.raw["custom"] is [Any] {
             let paths = answer.objects("custom")
-            let managed = answer.bool("deviceManaged")
+            let managed = answer.string("note") != nil
             Section {
                 if paths.isEmpty {
                     Text("暂无自定义路径")

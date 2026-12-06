@@ -1318,6 +1318,9 @@ pub struct Paths {
     /// The network follows device configuration (`deviceManaged`; missing is `false`): the page lists the
     /// policy and the custom paths and changes none of them.
     pub device_managed: bool,
+    /// The network runs from the user's own profile and is not saved here (`notSaved`): an edit would not last, so
+    /// the page changes none of it either.
+    pub not_saved: bool,
 }
 
 impl Paths {
@@ -1366,6 +1369,7 @@ impl Paths {
             links,
             custom,
             device_managed: member(answer, "deviceManaged").and_then(Value::as_bool) == Some(true),
+            not_saved: member(answer, "notSaved").and_then(Value::as_bool) == Some(true),
         }
     }
 }
@@ -1677,9 +1681,10 @@ pub struct PathsShown {
     pub custom: Vec<CustomShown>,
     /// Why there are no custom paths, or `None`.
     pub custom_empty: Option<String>,
-    /// The network follows device configuration: no way to add, edit or remove a path, and the note below.
-    pub device_managed: bool,
-    /// The one sentence that says why, on a device-managed network.
+    /// The network follows device configuration or is not saved here: no way to add, edit or remove a path, and
+    /// the note below.
+    pub read_only: bool,
+    /// The one sentence that says why, on a read-only page.
     pub managed_note: Option<String>,
     /// The network is being joined and nothing is listed yet: skeleton rows.
     pub loading: bool,
@@ -1757,7 +1762,7 @@ impl PathsShown {
             links_empty: None,
             custom: Vec::new(),
             custom_empty: None,
-            device_managed: false,
+            read_only: false,
             managed_note: None,
             loading: false,
             failure: Some(text),
@@ -1775,6 +1780,18 @@ pub fn policy_text(words: &Words, policy: &str) -> String {
     } else {
         "mesh.policy.latency"
     })
+}
+
+/// The catalogue key of the sentence a read-only paths page or settings dialog shows: device configuration first,
+/// else a network that is not saved here; `None` when the network can be changed.
+pub fn read_only_note(device_managed: bool, not_saved: bool) -> Option<&'static str> {
+    if device_managed {
+        Some("mesh.paths.managed")
+    } else if not_saved {
+        Some("mesh.paths.not_saved")
+    } else {
+        None
+    }
 }
 
 fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
@@ -1863,10 +1880,9 @@ fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
             .is_empty()
             .then(|| words.get("mesh.paths.custom_none")),
         custom,
-        device_managed: paths.device_managed,
-        managed_note: paths
-            .device_managed
-            .then(|| words.get("mesh.paths.managed")),
+        read_only: paths.device_managed || paths.not_saved,
+        managed_note: read_only_note(paths.device_managed, paths.not_saved)
+            .map(|note| words.get(note)),
         loading: false,
         failure: None,
     }
@@ -3504,6 +3520,7 @@ mod tests {
             "mesh.failure.unsupported",
             "mesh.failure.managed_owner_conflict",
             "mesh.paths.managed",
+            "mesh.paths.not_saved",
             "mesh.failure.other",
             "mesh.view.members",
             "mesh.view.subnets",
@@ -3888,7 +3905,7 @@ mod tests {
             paths_page(Language::Chinese, &answer)
         };
         let page = managed(Some(true));
-        assert!(page.device_managed);
+        assert!(page.read_only);
         assert_eq!(
             page.managed_note.as_deref(),
             Some("此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
@@ -3896,7 +3913,7 @@ mod tests {
         assert_eq!(page.custom.len(), 1);
         // Missing (an older engine) and `false` offer the actions.
         for page in [managed(Some(false)), managed(None)] {
-            assert!(!page.device_managed);
+            assert!(!page.read_only);
             assert_eq!(page.managed_note, None);
         }
         let answer = json!({ "policy": "latency", "deviceManaged": true });
@@ -3906,6 +3923,38 @@ mod tests {
             failure(&Words(Language::English), Some("managed_owner_conflict")),
             "This network is managed by device configuration. Routing and custom paths can be changed only in the management console."
         );
+    }
+
+    #[test]
+    fn a_network_that_is_not_saved_lists_its_paths_read_only_with_its_own_note() {
+        let page = |extra: Value| {
+            let mut answer = json!({
+                "policy": "hops",
+                "links": null,
+                "custom": [{ "id": "p-1", "targetKind": "subnet", "target": "10.8.0.0/24", "via": [] }],
+            });
+            for (name, value) in extra.as_object().unwrap() {
+                answer[name] = value.clone();
+            }
+            paths_page(Language::Chinese, &answer)
+        };
+        let page_not_saved = page(json!({ "notSaved": true }));
+        assert!(page_not_saved.read_only);
+        assert_eq!(
+            page_not_saved.managed_note.as_deref(),
+            Some("此网络来自配置文件，选路方式与自定义路径需在配置文件中修改。")
+        );
+        // Device configuration wins when both hold; neither is editable.
+        let both = page(json!({ "deviceManaged": true, "notSaved": true }));
+        assert!(both.read_only);
+        assert_eq!(
+            both.managed_note.as_deref(),
+            Some("此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
+        );
+        let editable = page(json!({ "notSaved": false }));
+        assert!(!editable.read_only);
+        assert_eq!(editable.managed_note, None);
+        assert_eq!(read_only_note(false, false), None);
     }
 
     #[test]

@@ -841,13 +841,35 @@ public enum MeshView {
                 ]
             }
         } ?? NSNull()
+        // `network.deviceManaged`: missing or not a boolean is false (kernels before the field). `network.savedHere`
+        // is added by the app (`markSaved`): false means the network runs from the user's own profile and is not
+        // saved here, so an edit would not last; missing or not a boolean is saved.
+        let network = object?["network"] as? [String: Any]
+        let deviceManaged = (network?["deviceManaged"] as? Bool) == true
+        let notSaved = (network?["savedHere"] as? Bool) == false
+        let note: Any = deviceManaged ? "managed" : (notSaved ? "not_saved" : NSNull())
         return [
             "policy": optText(object?["network"], "routingPolicy") ?? "latency",
             "links": links,
             "custom": custom,
-            // `network.deviceManaged`: missing or not a boolean is false (kernels before the field).
-            "deviceManaged": ((object?["network"] as? [String: Any])?["deviceManaged"] as? Bool) == true,
+            "deviceManaged": deviceManaged,
+            "notSaved": notSaved,
+            // `managed` or `not_saved` when the page is read-only for that reason (device configuration first).
+            "note": note,
         ]
+    }
+
+    /// `status` with `network.savedHere` set: whether the network the snapshot names is one of `savedNames`. The
+    /// client-core backend marks the status the desktop and Android clients read the same way
+    /// (`mesh::mark_saved`); here the app marks the one the tunnel answered.
+    public static func markSaved(_ status: [String: Any], savedNames: Set<String>) -> [String: Any] {
+        guard var network = status["network"] as? [String: Any], let id = network["id"] as? String else {
+            return status
+        }
+        network["savedHere"] = savedNames.contains(id)
+        var marked = status
+        marked["network"] = network
+        return marked
     }
 
     // MARK: Notices

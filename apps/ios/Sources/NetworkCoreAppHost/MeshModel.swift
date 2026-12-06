@@ -168,7 +168,7 @@ final class MeshModel {
             return
         }
         snapshot = (
-            showsV04 ? object : MeshView.stripV04(object),
+            MeshView.markSaved(showsV04 ? object : MeshView.stripV04(object), savedNames: Set(saved.map(\.name))),
             TunnelMeshStatus.Capabilities.decoded(from: answer.capabilities)
         )
     }
@@ -256,7 +256,7 @@ final class MeshModel {
         guard let id = network?.string("id") else {
             return
         }
-        await send(.meshSetPolicy(network: id, policy: policy), tunnel: tunnel)
+        await sendRouting(network: id, policy: policy, tunnel: tunnel)
     }
 
     /// Asks for a move to another region (kernel 0.4); the reason is trimmed and cut at 500 characters. True when the
@@ -323,7 +323,7 @@ final class MeshModel {
         else {
             return
         }
-        await send(.meshSetPaths(network: id, paths: after), tunnel: tunnel)
+        await sendRouting(network: id, paths: after, tunnel: tunnel)
         removedPaths = refusal == nil ? before : nil
     }
 
@@ -332,7 +332,7 @@ final class MeshModel {
             return
         }
         removedPaths = nil
-        await send(.meshSetPaths(network: id, paths: paths), tunnel: tunnel)
+        await sendRouting(network: id, paths: paths, tunnel: tunnel)
     }
 
     /// Adds a custom path, replacing one to the same target. False when a member on it has no virtual address.
@@ -341,7 +341,7 @@ final class MeshModel {
             return false
         }
         removedPaths = nil
-        await send(.meshSetPaths(network: id, paths: paths), tunnel: tunnel)
+        await sendRouting(network: id, paths: paths, tunnel: tunnel)
         return true
     }
 
@@ -354,12 +354,79 @@ final class MeshModel {
             return false
         }
         removedPaths = nil
-        await send(.meshSetPaths(network: id, paths: paths), tunnel: tunnel)
+        await sendRouting(network: id, paths: paths, tunnel: tunnel)
         return true
     }
 
     func clearRefusal() {
         refusal = nil
+    }
+
+    /// Sets the network's custom paths and/or default policy in the running engine and in the saved network, so that
+    /// the next start (which hands the saved configuration to the engine) keeps them: the engine alone holds an edit
+    /// only until it stops. The engine goes first; its refusal stays in `refusal` and nothing is saved. When the
+    /// saved copy or the tunnel profile cannot be written, the engine is sent what was saved and the failure shows
+    /// in `refusal`, so the page and the saved network never disagree. A network that is not saved here (one the
+    /// user's own profile names) is refused: its configuration is not ours to change.
+    private func sendRouting(
+        network id: String,
+        paths: [MeshRoutingPath]? = nil,
+        policy: String? = nil,
+        tunnel: TunnelController
+    ) async {
+        guard let before = MeshNetworkLibrary.load().first(where: { $0.name == id }), let old = before.routing else {
+            refusal = RuntimeControl.Refusal(code: "routing_not_saved", detail: nil)
+            return
+        }
+        func command(_ paths: [MeshRoutingPath]?, _ policy: String?) -> [RuntimeControl] {
+            var commands: [RuntimeControl] = []
+            if let paths {
+                commands.append(.meshSetPaths(network: id, paths: paths))
+            }
+            if let policy {
+                commands.append(.meshSetPolicy(network: id, policy: policy))
+            }
+            return commands
+        }
+        var taken: [RuntimeControl] = []
+        for next in command(paths, policy) {
+            await send(next, tunnel: tunnel)
+            guard refusal == nil else {
+                // What the engine already took goes back, so a half-applied edit is not left behind.
+                await restoreRouting(network: id, old: old, paths: taken.isEmpty ? nil : paths, policy: nil, tunnel: tunnel)
+                return
+            }
+            taken.append(next)
+        }
+        guard MeshNetworkLibrary.setRouting(id, paths: paths, policy: policy) else {
+            await restoreRouting(network: id, old: old, paths: paths, policy: policy, tunnel: tunnel)
+            return
+        }
+        saved = MeshNetworkLibrary.load()
+        if !(await tunnel.applyMeshNetworks()) {
+            // The profile did not take it: the saved network goes back too.
+            MeshNetworkLibrary.setRouting(id, paths: old.paths, policy: old.policy)
+            saved = MeshNetworkLibrary.load()
+            await restoreRouting(network: id, old: old, paths: paths, policy: policy, tunnel: tunnel)
+        }
+    }
+
+    /// Sends the engine the saved `old` paths and policy for what an edit changed, then says the edit was not saved.
+    private func restoreRouting(
+        network id: String,
+        old: (paths: [MeshRoutingPath], policy: String),
+        paths: [MeshRoutingPath]?,
+        policy: String?,
+        tunnel: TunnelController
+    ) async {
+        let failure = refusal
+        if paths != nil {
+            await send(.meshSetPaths(network: id, paths: old.paths), tunnel: tunnel)
+        }
+        if policy != nil {
+            await send(.meshSetPolicy(network: id, policy: old.policy), tunnel: tunnel)
+        }
+        refusal = failure ?? RuntimeControl.Refusal(code: "routing_not_saved", detail: nil)
     }
 
     private func send(_ command: RuntimeControl, tunnel: TunnelController) async {
@@ -580,6 +647,20 @@ enum MeshText {
     }
 
     /// A failure reason (`network.failure.code`, or the code of a refused command), in one sentence.
+    /// The one sentence a read-only 路径 page shows: `managed` (device configuration owns the routing) or `not_saved`
+    /// (the network runs from the user's own profile, so an edit would not last), as `view.mesh_paths` names it in
+    /// `note`; nil when the page can be changed.
+    static func pathsNote(_ note: String?) -> String? {
+        switch note {
+        case "managed":
+            return String(localized: "此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
+        case "not_saved":
+            return String(localized: "此网络来自配置文件，选路方式与自定义路径需在配置文件中修改。")
+        default:
+            return nil
+        }
+    }
+
     static func failure(_ code: String?) -> String {
         switch code {
         case "unencrypted_refused":
@@ -620,6 +701,8 @@ enum MeshText {
             return String(localized: "操作未完成：网络不允许此操作。")
         case "managed_owner_conflict":
             return String(localized: "此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
+        case "routing_not_saved":
+            return String(localized: "选路设置未能保存，已恢复原设置。")
         case "instance_id_changed":
             return String(localized: "无法加入：本机实例标识已变更，请重新加入。")
         case "engine_unavailable":

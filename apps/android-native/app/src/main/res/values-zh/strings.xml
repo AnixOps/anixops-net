@@ -942,6 +942,8 @@
     <string name="mesh_failure_not_native">已拒绝对端连接：对端非本系统节点。</string>
     <string name="mesh_failure_keys_pending">暂未加入：本机公钥尚未列入网络名单。</string>
     <string name="mesh_paths_managed">此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。</string>
+    <string name="mesh_paths_not_saved">此网络来自配置文件，选路方式与自定义路径需在配置文件中修改。</string>
+    <string name="mesh_failure_routing_not_saved">选路设置未能保存，已恢复原设置。</string>
     <string name="mesh_failure_unsupported">当前内核不支持此操作。</string>
     <string name="mesh_failure_invalid">操作未完成：参数无效。</string>
     <string name="mesh_failure_not_found">操作未完成：网络不存在。</string>

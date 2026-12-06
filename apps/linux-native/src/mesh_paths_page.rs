@@ -112,7 +112,7 @@ pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Edi
         &words.get("mesh.paths.custom"),
         "mesh-paths-custom",
         &custom(words, paths, sorting, editing),
-        (!paths.device_managed).then_some(&add),
+        (!paths.read_only).then_some(&add),
     ));
     page
 }
@@ -420,7 +420,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
         true,
     ));
     // Room for the menu at the end of each row, so that the names stand over their columns.
-    if !paths.device_managed {
+    if !paths.read_only {
         names.append(&spacer(TOOL));
     }
     table.append(&names);
@@ -444,7 +444,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
             &routes,
             &states,
             editing,
-            !paths.device_managed,
+            !paths.read_only,
         ));
     }
     table.append(&list);

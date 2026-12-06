@@ -7035,7 +7035,9 @@
      "unreachable": "sha-host"
     }
    ],
-   "deviceManaged": false
+   "deviceManaged": false,
+   "notSaved": false,
+   "note": null
   }
  },
  {
@@ -7051,7 +7053,9 @@
    "policy": "hops",
    "links": null,
    "custom": null,
-   "deviceManaged": false
+   "deviceManaged": false,
+   "notSaved": false,
+   "note": null
   }
  },
  {
@@ -7068,7 +7072,9 @@
    "policy": "hops",
    "links": null,
    "custom": null,
-   "deviceManaged": true
+   "deviceManaged": true,
+   "notSaved": false,
+   "note": "managed"
   }
  },
  {
@@ -7085,7 +7091,9 @@
    "policy": "latency",
    "links": null,
    "custom": null,
-   "deviceManaged": false
+   "deviceManaged": false,
+   "notSaved": false,
+   "note": null
   }
  },
  {
@@ -7102,7 +7110,67 @@
    "policy": "latency",
    "links": null,
    "custom": null,
-   "deviceManaged": false
+   "deviceManaged": false,
+   "notSaved": false,
+   "note": null
+  }
+ },
+ {
+  "command": "view.mesh_paths",
+  "args": {
+   "status": {
+    "network": {
+     "routingPolicy": "hops",
+     "savedHere": false
+    }
+   }
+  },
+  "answer": {
+   "policy": "hops",
+   "links": null,
+   "custom": null,
+   "deviceManaged": false,
+   "notSaved": true,
+   "note": "not_saved"
+  }
+ },
+ {
+  "command": "view.mesh_paths",
+  "args": {
+   "status": {
+    "network": {
+     "routingPolicy": "latency",
+     "savedHere": true
+    }
+   }
+  },
+  "answer": {
+   "policy": "latency",
+   "links": null,
+   "custom": null,
+   "deviceManaged": false,
+   "notSaved": false,
+   "note": null
+  }
+ },
+ {
+  "command": "view.mesh_paths",
+  "args": {
+   "status": {
+    "network": {
+     "routingPolicy": "latency",
+     "deviceManaged": true,
+     "savedHere": false
+    }
+   }
+  },
+  "answer": {
+   "policy": "latency",
+   "links": null,
+   "custom": null,
+   "deviceManaged": true,
+   "notSaved": true,
+   "note": "managed"
   }
  },
  {

@@ -110,6 +110,7 @@
 | `network.joining` | `{ "stage": "connecting" \| "assigning_address" \| "measuring_regions", "peersConnected": 2 }` |
 | `routingPolicy` | `latency`、`hops` |
 | `network.deviceManaged` | 布尔，新内核总是给出（AnixOps-core #578）；缺失（内核 0.4、0.5 的旧引擎）按 `false`。为 true 时网络由设备配置管理，内核以 `managed_owner_conflict` 拒绝 `mesh_set_paths` 与 `mesh_set_policy`，路径页只读。与 `network.kind` 为 `managed`（前向保密）无关 |
+| `network.savedHere` | 布尔，由客户端写入（内核不给出）：快照里的网络是否是本机已保存的网络。false 表示该网络来自用户自己写或导入的配置（带 `"type":"mesh"` 出站），路径页只读；缺失按 true。桌面与 Android 由 client-core 在 `mesh_status` 的回答上加；iOS、macOS 由 App 对隧道的回答加（`MeshView.markSaved`） |
 | `role` | `border`（边界）、`gateway`（网关）、`host`（宿主）、`server`（主机）、`client`（接入端）；内核 0.3 只有 `server`（完整节点）和 `client`（接入节点） |
 | `member.state` | `online`、`unreachable` |
 | `connection` | `self`、`direct`（直连）、`relay`（中转，`hops` 为跳数）、`cross_region`（跨区，`hops`）、`via_host`、`via_gateway`、`unreachable` |
@@ -203,6 +204,12 @@
   各平台相同。规则不必提到它们：引擎把各网络的 `tunnel.routes` 先于规则送入对应出站（R23）。
   配置只有单个出站时，改写为路由表：该出站为 `node`，`rules` 为 `["FINAL,node"]`，`global` 为 `node`。
   引擎不接受带组网出站的配置时（未编进组网），照常不带组网启动，并记入日志或诊断。
+- 路径与选路方式的修改会持久化：内核只在内存里保留 `mesh_set_paths`、`mesh_set_policy` 的结果，引擎一停就丢，而每次启动都把已保存的配置
+  （含 `routing.paths`、`routing.policy`）注入配置。所以修改生效后，把发给引擎的同一份 `routing.paths` / `routing.policy` 写回该网络的已保存配置。
+  桌面与 Android 在 client-core 的 `runtime_control` 里统一处理（`mesh::save_routing`）：先发给引擎，引擎拒绝则不保存；再写文件，
+  写失败时把文件里原有的路径与选路方式发回引擎，并回答 `{ "ok": false, "error": { "code": "routing_not_saved", "detail": … } }`；
+  没有引擎在运行时只改文件。未保存的网络（来自配置文件）返回 `mesh.not_found`，不改任何东西。iOS、macOS 由 App 在
+  `MeshModel` 里做同样的事（`MeshNetworkLibrary.setRouting`，随后 `applyMeshNetworks` 写入隧道配置），失败时同样撤销。
 - iOS、macOS：App 设置保存不含密钥的配置，密钥在共享钥匙串（账户 `mesh-network.<名称>`）；
   每个网络另有各自的安全模式静态私钥（`node.private_key`）：由网络扩展用系统随机数生成 32 字节，以标准 base64（带填充）
   保存在扩展专用的钥匙串访问组 `networkcore.tunnel-private`（账户 `mesh-network-key.<名称>`，不与主 App 共享；macOS 系统扩展使用系统钥匙串，
@@ -366,7 +373,7 @@
 | `view.mesh_entry` | `status` | 概览与侧栏入口：名称、状态、在线数 / 总数、加密模式标记、是否有提示 |
 | `view.mesh_members` | `status`、`groupBy`（`region` \| `role` \| `none`）、`filter`、`sort`、`query` | 分组后的成员行，含折叠、所含数量、最差状态和标记 |
 | `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`（`gateway`、`hasBackup`）、`bridge`、`vms`；界面不以成员 `id` 持久保存任何设置 |
-| `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径 |
+| `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径；`deviceManaged`、`notSaved`（`network.savedHere` 为 false）与 `note`（`managed` \| `not_saved` \| `null`，设备管理优先）：`note` 非空时页面只读，并显示 `mesh.paths.<note>` 那一句 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |
 | `view.mesh_region` | `status` | 地区面板：本地区与归属依据、变更申请、迁区建议、可选目标地区（含延迟）、能否申请与撤回、骨干 |
 | `view.mesh_latency_tone` | `latencyMs` | `fast`（< 120 ms）、`medium`（< 250 ms）、`slow`、`timeout` |
