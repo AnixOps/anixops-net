@@ -938,19 +938,20 @@ struct MeshPage: View {
     @ViewBuilder
     private var pathSections: some View {
         let answer = MeshObject(MeshView.paths(status: model.status))
+        let note = MeshText.pathsNote(answer.string("note"))
+        let managed = note != nil
         // The engine runs the edit commands only when it lists them (capabilities.mesh_commands); otherwise the
         // paths and the policy are shown read-only.
         let canEditPaths = model.region.bool("canEditPaths")
         let canSetPolicy = model.region.bool("canSetPolicy")
-        let managed = answer.bool("deviceManaged")
         Section {
-          if managed {
-            // Device-managed: the value as plain text and the one note; the kernel refuses a change.
+          if let note {
+            // Device-managed or not saved here: the value as plain text and the one note; nothing here changes.
             LabeledContent("选路策略") {
                 Text(MeshText.policy(answer.string("policy")))
             }
             .listRowBackground(brand.surface)
-            Text("此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
+            Text(note)
                 .font(.subheadline)
                 .foregroundStyle(brand.text2)
                 .listRowBackground(brand.surface)

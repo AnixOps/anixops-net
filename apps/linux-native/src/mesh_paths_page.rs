@@ -101,9 +101,9 @@ pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Edi
         &links(words, paths, sorting),
         None,
     ));
-    // 添加路径 is drawn only when the engine reports custom paths, runs `mesh_set_paths` and the network is not
-    // device-managed; otherwise the paths are read-only.
-    let add = (paths.custom_supported && paths.can_edit && !paths.device_managed).then(|| {
+    // 添加路径 is drawn only when the engine reports custom paths, runs `mesh_set_paths` and the network is
+    // neither device-managed nor unsaved here; otherwise the paths are read-only.
+    let add = (paths.custom_supported && paths.can_edit && !paths.read_only).then(|| {
         let add = gtk::Button::with_label(words.get("mesh.path.add").as_str());
         add.set_widget_name("mesh-paths-add");
         add.add_css_class("mesh-row-button");
@@ -425,7 +425,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
         true,
     ));
     // Room for the menu at the end of each row, so that the names stand over their columns.
-    if paths.can_edit && !paths.device_managed {
+    if paths.can_edit && !paths.read_only {
         names.append(&spacer(TOOL));
     }
     table.append(&names);
@@ -449,7 +449,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
             &routes,
             &states,
             editing,
-            paths.can_edit && !paths.device_managed,
+            paths.can_edit && !paths.read_only,
         ));
     }
     table.append(&list);

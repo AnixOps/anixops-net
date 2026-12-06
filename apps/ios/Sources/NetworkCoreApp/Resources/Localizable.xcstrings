@@ -22617,18 +22617,66 @@
         }
       }
     },
-    "此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。": {
+    "此网络由设备配置管理，选路策略与自定义路径只能在管理端修改。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This network is managed by device configuration. Routing and custom paths can be changed only in the management console."
+            "value": "This network is managed by device configuration. Routing policy and custom paths can be changed only in the management console."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此網路由裝置設定管理，選路方式與自訂路徑只能在管理端修改。"
+            "value": "此網路由裝置設定管理，選路策略與自訂路徑只能在管理端修改。"
+          }
+        }
+      }
+    },
+    "此网络来自配置文件，选路策略与自定义路径需在配置文件中修改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This network comes from a configuration file. Routing policy and custom paths must be changed in that file."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此網路來自設定檔，選路策略與自訂路徑需在設定檔中修改。"
+          }
+        }
+      }
+    },
+    "选路设置未能保存，也未能恢复原设置；重新启动组网后将使用原设置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The routing settings could not be saved or restored. The previous settings will apply when the mesh network restarts."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選路設定未能儲存，也未能還原原設定；重新啟動組網後將使用原設定。"
+          }
+        }
+      }
+    },
+    "选路设置未能保存，已恢复原设置。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The routing settings could not be saved. The previous settings were restored."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選路設定未能儲存，已還原原設定。"
           }
         }
       }

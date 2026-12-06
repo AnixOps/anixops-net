@@ -267,6 +267,54 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(MeshNetworkLibrary.load(defaults).filter(\.joined).map(\.name), [])
     }
 
+    func testRoutingEditsAreWrittenIntoTheSavedConfigurationAndReachTheEngine() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "MeshNetworksRouting"))
+        defaults.removePersistentDomain(forName: "MeshNetworksRouting")
+        defer {
+            defaults.removePersistentDomain(forName: "MeshNetworksRouting")
+        }
+        let network = try XCTUnwrap(draft(address: "10.144.144.5/24").network())
+        MeshNetworkLibrary.store([network, MeshNetwork(name: "b", config: "{}", joined: false)], defaults)
+        // A configuration with no routing section: no paths and the default policy.
+        let before = try XCTUnwrap(network.routing)
+        XCTAssertEqual(before.paths, [])
+        XCTAssertEqual(before.policy, "latency")
+
+        let paths = [
+            MeshRoutingPath(target: .subnet("192.168.20.0/24"), via: ["10.144.0.1"]),
+            MeshRoutingPath(target: .peer("10.144.0.7"), via: ["10.144.0.1", "10.144.0.2"]),
+        ]
+        XCTAssertTrue(MeshNetworkLibrary.setRouting("office", paths: paths, defaults))
+        XCTAssertTrue(MeshNetworkLibrary.setRouting("office", policy: "hops", defaults))
+        let saved = try XCTUnwrap(MeshNetworkLibrary.load(defaults).first { $0.name == "office" })
+        // Both stay, and so does the rest of the configuration.
+        let routing = try XCTUnwrap(saved.routing)
+        XCTAssertEqual(routing.paths, paths)
+        XCTAssertEqual(routing.policy, "hops")
+        let config = try object(saved.config)
+        XCTAssertEqual((config["node"] as? [String: Any])?["address"] as? String, "10.144.144.5/24")
+        XCTAssertEqual((config["peers"] as? [Any])?.count, 1)
+        // The engine's own form of the paths: what was sent is what is saved.
+        let written = try XCTUnwrap((config["routing"] as? [String: Any])?["paths"] as? [[String: Any]])
+        XCTAssertEqual(written.map { $0["to_subnet"] as? String ?? $0["to_peer"] as? String }, ["192.168.20.0/24", "10.144.0.7"])
+        XCTAssertEqual(written[1]["via"] as? [String], ["10.144.0.1", "10.144.0.2"])
+        // The saved configuration is what the start hands the engine.
+        let entry = try XCTUnwrap(saved.outboundEntry(secret: "s"))
+        guard case let .object(routingEntry)? = entry["routing"] else {
+            return XCTFail("the outbound entry has no routing section")
+        }
+        XCTAssertEqual(routingEntry["policy"], JSONValue.string("hops"))
+        // The way back: the old values put in place again.
+        XCTAssertTrue(MeshNetworkLibrary.setRouting("office", paths: before.paths, policy: before.policy, defaults))
+        let restored = try XCTUnwrap(MeshNetworkLibrary.load(defaults).first { $0.name == "office" }?.routing)
+        XCTAssertEqual(restored.paths, [])
+        XCTAssertEqual(restored.policy, "latency")
+        // Another network is left alone, and an unknown one or an unreadable configuration is refused.
+        XCTAssertEqual(MeshNetworkLibrary.load(defaults).first { $0.name == "b" }?.config, "{}")
+        XCTAssertFalse(MeshNetworkLibrary.setRouting("elsewhere", policy: "hops", defaults))
+        XCTAssertNil(MeshNetwork(name: "x", config: "[", joined: true).settingRouting(policy: "hops"))
+    }
+
     func testWithMeshAddsOutboundsBesideTheRoutingSection() {
         let mesh: [String: [String: JSONValue]] = [
             "mesh-office": ["type": .string("mesh")],

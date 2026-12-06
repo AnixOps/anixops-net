@@ -98,8 +98,13 @@ with open(path, "wb") as f:
 print(f"simulator accessibility: wrote {path}")
 PY
 xcrun simctl bootstatus "${device}" -b
-# Read the file back after boot: a booted simulator that reset the preferences would leave the snapshot cold again.
-python3 -I - "${device}" <<'PY'
+# Read the file back after boot. Most boots keep the values written above, but a booted simulator can rewrite the
+# file during its first-boot setup: net #470 job 146138572651 read ApplicationAccessibilityEnabled back as false. When
+# it did, set the keys again through the running simulator (its cfprefsd now owns the domain, so the file alone would
+# not reach it) and confirm through the same cfprefsd. Right after boot the host is at its busiest (load 400+ on these
+# runners) and the first `simctl spawn` took over 30 s in merge queue run 47634809813, so these steps get 180 s each.
+axprefs_status=0
+python3 -I - "${device}" <<'PY' || axprefs_status=$?
 import json, os, plistlib, subprocess, sys
 device = sys.argv[1]
 listing = json.loads(subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], check=True, capture_output=True,
@@ -108,12 +113,31 @@ data = next(d["dataPath"] for ds in listing["devices"].values() for d in ds if d
 path = os.path.join(data, "Library", "Preferences", "com.apple.Accessibility.plist")
 with open(path, "rb") as f:
     prefs = plistlib.load(f)
+reset = False
 for key in ("ApplicationAccessibilityEnabled", "AccessibilityEnabled"):
-    if prefs.get(key) is not True:
-        print(f"::error::{key} in {path} reads back as {prefs.get(key)!r} instead of true after boot")
-        sys.exit(1)
-    print(f"simulator accessibility: com.apple.Accessibility {key} = {prefs[key]}")
+    print(f"simulator accessibility: {path} {key} = {prefs.get(key)!r} after boot")
+    reset = reset or prefs.get(key) is not True
+sys.exit(3 if reset else 0)
 PY
+if [ "${axprefs_status}" -eq 3 ]; then
+    echo "simulator accessibility: the booted simulator reset the preferences; setting them through the simulator"
+    for key in ApplicationAccessibilityEnabled AccessibilityEnabled; do
+        began=${SECONDS}
+        if ! bounded 180 xcrun simctl spawn "${device}" defaults write com.apple.Accessibility "${key}" -bool true; then
+            echo "::error::could not set ${key} in the booted simulator's com.apple.Accessibility (load $(sysctl -n vm.loadavg 2>/dev/null)); without it the first XCTest accessibility snapshot loads the runtime lazily and can time out"
+            exit 1
+        fi
+        value="$(bounded 180 xcrun simctl spawn "${device}" defaults read com.apple.Accessibility "${key}" 2>&1 || true)"
+        if [ "${value}" != "1" ]; then
+            echo "::error::${key} in the booted simulator's com.apple.Accessibility reads back as '${value}' instead of 1"
+            exit 1
+        fi
+        echo "simulator accessibility: com.apple.Accessibility ${key} = ${value} (set in the booted simulator in $((SECONDS - began)) s)"
+    done
+elif [ "${axprefs_status}" -ne 0 ]; then
+    echo "::error::could not read the simulator's accessibility preferences after boot (status ${axprefs_status})"
+    exit 1
+fi
 # The test target has no target application (apps/ios/project.yml): the app built for this commit is installed
 # here and the tests launch it by bundle identifier.
 xcrun simctl install "${device}" "${app}"

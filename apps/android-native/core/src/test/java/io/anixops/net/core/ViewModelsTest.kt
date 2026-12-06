@@ -165,6 +165,19 @@ class ViewModelsTest {
     }
 
     @Test
+    fun meshPathsOfANetworkThatIsNotSavedAreReadOnlyToo() {
+        fun read(text: String) = Envelope.json.decodeFromString(MeshPaths.serializer(), text)
+        assertTrue(read("""{"policy":"hops","notSaved":true,"note":"not_saved"}""").readOnly)
+        assertTrue(read("""{"policy":"hops","notSaved":true}""").notSaved)
+        assertFalse(read("""{"policy":"hops","notSaved":false}""").readOnly)
+        assertFalse(read("""{"policy":"hops"}""").notSaved)
+        assertTrue(read("""{"policy":"hops","deviceManaged":true}""").readOnly)
+        // The shared samples carry the field: one that is not saved and one that is editable.
+        val shared = answers("view.mesh_paths").map { Envelope.json.decodeFromJsonElement(MeshPaths.serializer(), it) }
+        assertTrue(shared.any { it.notSaved && !it.deviceManaged } && shared.any { !it.readOnly })
+    }
+
+    @Test
     fun meshDuplicateScopesDecodeIndependently() {
         val old = Envelope.json.decodeFromString(MeshMemberRow.serializer(), """{"id":"a","name":"host","marks":["duplicate"]}""")
         assertTrue(old.marks.contains("duplicate"))
