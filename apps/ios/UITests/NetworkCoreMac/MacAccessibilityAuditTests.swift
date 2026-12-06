@@ -19,7 +19,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
     /// Same page list as `MacEntryInvariantTests` ("section" or "section:subpage"); `home` is the overview, whose
     /// notice area and charts are on the page.
     private static let proxyPages = [
-        "home", "proxies", "proxies:groups", "rules:mine", "rules:sets", "rules:dns", "extensions:plugin", "extensions:mappings",
+        "home", "proxies", "proxies:groups", "rules:mine", "rules:sets", "rules:dns", "rules:tools", "extensions:plugin", "extensions:mappings",
         "extensions:decryption", "activity", "requests",
     ]
     private static let debugPages = ["activity", "extensions", "exit"]

@@ -163,7 +163,7 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 - 内容区不设最大宽度；只有空状态文字块可以封顶（≤ 520，行尾 `// empty-state`）。主窗口默认 1240 × 800，最小 900 × 560，内容区窄于 740 时检查器先收起。
 - 表格行的右键菜单、`Delete` 键与工具栏、检查器一致；删除按 actions.md D2、D7 先确认并写出数量和名称。主窗口不推页：没有 `NavigationLink` 和 `navigationDestination`（U15），`.swipeActions` 只在 iOS（U16）。
 - 底部状态栏 28 pt、`.footnote`：已选 N 项，订阅的已用 / 总量和到期日。
-- 演示数据：截图 `extensions-plugin-light`（`-AnixOpsSubpage plugin`，演示插件，第一个被选中，检查器打开）、`extensions-mappings-light`、`extensions-decryption-light`；截图 `proxies-light`、`proxies-dark`（第一个订阅，选中一个节点，检查器打开）、`policy-groups-light`、`rules-mine-light`、`rules-sets-light`、`rules-dns-light` 由 `-AnixOpsSubpage groups|mine|sets|dns` 打开，此时演示订阅带规则和策略组。
+- 演示数据：截图 `extensions-plugin-light`（`-AnixOpsSubpage plugin`，演示插件，第一个被选中，检查器打开）、`extensions-mappings-light`、`extensions-decryption-light`；截图 `proxies-light`、`proxies-dark`（第一个订阅，选中一个节点，检查器打开）、`policy-groups-light`、`rules-mine-light`、`rules-sets-light`、`rules-dns-light`、`rules-tools-light` 由 `-AnixOpsSubpage groups|mine|sets|dns|tools` 打开，此时演示订阅带规则和策略组。
 
 macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；侧栏里没有设置。macOS 的概览页只留状态、节点、模式、网络、DNS、出口地址、策略组和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
 

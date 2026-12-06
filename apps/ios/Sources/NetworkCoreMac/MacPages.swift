@@ -683,6 +683,7 @@ struct MacDiagnosticsMenu: View {
     var body: some View {
         Menu {
             Text(tunnel.runtimeStatus ?? String(localized: "隧道未运行"))
+            Text("出站协议：\(ProtocolBadge.spokenName(for: tunnel.outboundKind))")
             Text("上次停止原因：\(tunnel.lastDisconnectError ?? String(localized: "无记录"))")
             Divider()
             Button("立即刷新") {

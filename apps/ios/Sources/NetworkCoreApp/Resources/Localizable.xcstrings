@@ -12339,6 +12339,22 @@
         }
       }
     },
+    "出站协议：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outbound protocol: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出站協定：%@"
+          }
+        }
+      }
+    },
     "上次停止原因：%@": {
       "localizations": {
         "en": {

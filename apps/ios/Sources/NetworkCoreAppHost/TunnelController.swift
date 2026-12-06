@@ -3651,9 +3651,9 @@ extension TunnelController {
     }
 
     /// Whether the demo's subscription has rules and policy groups: the pages that show them are opened with
-    /// `-AnixOpsSubpage groups|mine|sets|dns`.
+    /// `-AnixOpsSubpage groups|mine|sets|dns|tools`.
     static var demoShowsRules: Bool {
-        ["groups", "mine", "sets", "dns"].contains(UserDefaults.standard.string(forKey: "AnixOpsSubpage") ?? "")
+        ["groups", "mine", "sets", "dns", "tools"].contains(UserDefaults.standard.string(forKey: "AnixOpsSubpage") ?? "")
     }
 
     /// Made-up rules and policy groups over the demo's nodes, as the importer would write them.
