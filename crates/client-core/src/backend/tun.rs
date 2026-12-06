@@ -193,7 +193,7 @@ impl OwnDevice {
         // The route that stood in the way may be gone (a network left, a cable pulled), or may have come.
         let due = self
             .checked
-            .map_or(true, |at| now.duration_since(at) >= OVERLAP_RECHECK);
+            .is_none_or(|at| now.duration_since(at) >= OVERLAP_RECHECK);
         if due {
             for route in &self.overlapping {
                 if desired.contains(route) && !add.contains(route) {
