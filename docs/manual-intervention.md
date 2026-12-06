@@ -17,6 +17,15 @@ PR 只跑快速检查，macOS / iOS 任务在 GitHub 合并队列里跑，通过
 - `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
 - main 的 push 运行照常分类，只跳过已在队列验证过的 macOS / iOS 任务；Apple 缓存改由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 和队列的 merge_group 运行，不接受 schedule。
 
+## 桌面功能对等闸门（docs/release-gate-parity.md）
+
+闸门本身由 GitHub Actions 运行，以下是 CI 做不到、需要维护者决定或确认的事项：
+
+- [ ] 1.0.4 在核心里没有处理函数的功能（E7 局域网共享、E11 证书安装、S15 驱动安装）：由维护者决定补实现还是调整清单。
+- [ ] 首次启动页和 HTTPS 解密确认页（G1、G2、G3）需要全新状态，CI 只核对字面量；功能补齐后在真机上走一遍首次启动。
+- [ ] Linux 的 TUN 需要 polkit 提权，CI 只检查开关入口和核心状态，真实建网卡仍需在带桌面会话的机器上确认。
+- [ ] 决定桌面版 1.2.0 何时恢复发布：清单里 Windows 和 Linux 的必需入口全部为 `pass` 后，再删去 `.github/release-platforms.json` 里对应的扣留条目，并用 `release-tag.yml` 的干跑确认；未扣留的平台一律要过闸门，没有跳过的办法。
+
 ## 仓库迁移后的设置（2026-10-26）
 
 客户端于 2026-10-26 从内核仓库迁入本仓库。迁移后需要维护者在本仓库完成：
@@ -624,6 +633,10 @@ CI 覆盖文本解析、`dns` 段生成和引擎校验；解析结果与 Fake-IP
 2026-11-16：beta.7 的第一次 tag 发布在 “Publish GitHub Release” 失败。配好 `ANDROID_KEY_ALIAS`（`anixops`）后，GitHub 把含有
 secret 值的 job output（安卓 artifact 名和 APK 名都含 `anixops`）丢弃，发布步骤拿不到安卓包。修复后 release.yml 由版本号直接推出这两个名字。
 tag 当时指向的 d225b10 还是旧 workflow，需要把 tag 移到包含修复的 commit 再推（Release 没有发出，移动 tag 不影响用户）。
+
+## 按 tag 扣留 Windows / Linux 发布包
+
+`.github/release-platforms.json` 把精确的 tag 映射到本次不构建、不上传的桌面平台：`withhold`（只能是 `windows`、`linux`）、`reason` 与 `notes_phrase`；多余的键或未知平台会使校验失败。`release.yml` 的 `release-policy` 据此输出 `build_windows`、`build_linux`：为 `false` 时对应的打包与证明任务跳过，`publish-github-release` 只在这些任务按策略跳过（而不是失败）时继续，并只发布其余平台的文件。pull request 与 main 上的手动验证仍构建全部平台。扣留的 tag，`docs/release-notes/<tag>.md` 必须包含 `notes_phrase` 的原句，`release-tag.yml` 的演练摘要列出「Withheld platforms」。当前只有 `v1.2.0` 扣留 Windows 与 Linux，两者随 1.2.x 另行发布；发布时删去该条目，并在新 tag 上恢复全部平台。校验脚本是 `.github/scripts/release-platforms.py`（`--self-test`）。
 
 ## v1.0.4 发布前后的人工事项
 

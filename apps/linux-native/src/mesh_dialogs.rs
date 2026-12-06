@@ -666,7 +666,7 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
 
     let name = adw::EntryRow::new();
     name.set_widget_name("mesh-add-name");
-    name.set_title(&markup(&words.get("mesh.name")));
+    name.set_title(&markup(&words.get("mesh.add.name")));
     let secret = adw::PasswordEntryRow::new();
     secret.set_widget_name("mesh-add-secret");
     secret.set_title(&markup(&words.get("mesh.add.secret")));

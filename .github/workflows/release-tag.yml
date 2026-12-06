@@ -126,6 +126,24 @@ jobs:
             echo "::error::${notes} still has placeholders."
             exit 1
           fi
+          # Platforms the tag withholds (.github/release-platforms.json at the tagged commit); their notes must say so.
+          # The candidate may not withhold fewer platforms than protected main's policy (release.yml takes the union).
+          python3 -I .github/scripts/release-platforms.py compare --tag "${VERSION}" --rev "${target}" --main-rev refs/remotes/origin/main
+          python3 -I .github/scripts/release-platforms.py notes --tag "${VERSION}" --rev "${target}" --main-rev refs/remotes/origin/main
+          platform_policy="$(python3 -I .github/scripts/release-platforms.py resolve --tag "${VERSION}" --rev "${target}" --main-rev refs/remotes/origin/main)"
+          withheld_platforms="$(sed -n 's/^withheld_platforms=//p' <<< "${platform_policy}")"
+
+          # Every desktop platform the policy does not withhold is built and published, so each must already pass the
+          # feature-parity gate on the tagged commit: every feature of the last final release confirmed present in
+          # docs/parity/features.json, no placeholder wording in the catalogue. release.yml checks the real packages
+          # again; this stops a tag that is certain to fail it. There is no input that skips this.
+          platforms=""
+          if [ "$(sed -n 's/^build_windows=//p' <<< "${platform_policy}")" = true ]; then platforms="windows"; fi
+          if [ "$(sed -n 's/^build_linux=//p' <<< "${platform_policy}")" = true ]; then platforms="${platforms:+${platforms},}linux"; fi
+          git show "${target}:docs/parity/features.json" > "${RUNNER_TEMP}/features.json"
+          git show "${target}:crates/client-strings/catalogue.json" > "${RUNNER_TEMP}/catalogue.json"
+          python3 -I .github/scripts/parity_gate.py pretag --manifest "${RUNNER_TEMP}/features.json" \
+            --catalogue "${RUNNER_TEMP}/catalogue.json" --version "${VERSION}" --platforms "${platforms}"
           android_summary="$(python3 -I .github/scripts/version.py android-code --tag "${VERSION}" --rev "${target}")"
           published_prerelease="$(python3 -I .github/scripts/version.py published-prerelease --tag "${VERSION}" --rev "${target}")"
 
@@ -190,6 +208,8 @@ jobs:
             echo "| Dry run | ${DRY_RUN} |"
             echo "| Exact approval | \`${VERSION}@${target}\` |"
             echo "| Android distribution | ${android_distribution} |"
+            echo "| Withheld platforms | ${withheld_platforms:-none} |"
+            echo "| Desktop platforms gated (feature parity) | ${platforms:-none} |"
             echo "${android_summary}"
             if [ -n "${published_prerelease}" ]; then
               echo "| Published prerelease | [${published_prerelease}](https://github.com/${REPO}/releases/tag/${published_prerelease}) |"

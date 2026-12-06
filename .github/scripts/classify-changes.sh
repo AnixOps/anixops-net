@@ -27,7 +27,7 @@ while IFS= read -r path; do
       linux_native=true ;;
     .github/scripts/native-msi-lifecycle.ps1) windows_native=true ;;
     # The Apple jobs (macOS screenshots and UI tests, iOS screenshots and UI tests, Swift package job).
-    .github/scripts/mac-screenshots.sh | .github/scripts/mac-ui-tests.sh | .github/scripts/ios-screenshots.sh \
+    .github/scripts/mac-screenshots.sh | .github/scripts/mac-ui-tests.sh | .github/scripts/mac-ui-shards.sh | .github/scripts/ios-screenshots.sh \
       | .github/scripts/ios-ui-tests.sh | .github/scripts/merge-group-prs.sh \
       | .github/scripts/verify-ios-package-manifest.sh | .github/scripts/appcast-tamper-check.sh \
       | .github/scripts/appcast-anixkit-interop.sh)
@@ -62,6 +62,8 @@ while IFS= read -r path; do
       linux_native=true ;;
     apps/ios/*) apple=true ;;
     TERMS.md | PRIVACY.md) apple=true; android_native=true ;;
+    # The feature-parity manifest: the native Windows and Linux jobs walk the apps against it (docs/release-gate-parity.md).
+    docs/parity/*) windows_native=true; linux_native=true ;;
     # Documentation and repository metadata no job reads. A README.md inside a crate or app is not here: the
     # build can read it (rustdoc include_str!).
     docs/* | LICENSE | .gitignore) ;;
