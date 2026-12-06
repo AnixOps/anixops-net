@@ -154,6 +154,17 @@ class ViewModelsTest {
     }
 
     @Test
+    fun meshPathsReadDeviceManagedAndTreatMissingAsFalse() {
+        fun read(text: String) = Envelope.json.decodeFromString(MeshPaths.serializer(), text)
+        assertTrue(read("""{"policy":"hops","deviceManaged":true}""").deviceManaged)
+        assertFalse(read("""{"policy":"hops","deviceManaged":false}""").deviceManaged)
+        assertFalse(read("""{"policy":"hops"}""").deviceManaged)
+        // The shared samples carry the field: a managed one and an unmanaged one.
+        val shared = answers("view.mesh_paths").map { Envelope.json.decodeFromJsonElement(MeshPaths.serializer(), it) }
+        assertTrue(shared.any { it.deviceManaged } && shared.any { !it.deviceManaged })
+    }
+
+    @Test
     fun meshDuplicateScopesDecodeIndependently() {
         val old = Envelope.json.decodeFromString(MeshMemberRow.serializer(), """{"id":"a","name":"host","marks":["duplicate"]}""")
         assertTrue(old.marks.contains("duplicate"))

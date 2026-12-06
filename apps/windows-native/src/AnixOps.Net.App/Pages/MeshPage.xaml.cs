@@ -1608,7 +1608,8 @@ public sealed partial class MeshPage : Page
         PathsPanel.Children.Clear();
         PathsPanel.Children.Add(Section(strings!["mesh.paths.default"], PolicyCard(paths)));
         PathsPanel.Children.Add(Section(strings["mesh.paths.links"], LinksCard(paths)));
-        PathsPanel.Children.Add(Section(strings["mesh.paths.custom"], CustomCard(paths), AddPathButton()));
+        // A device-managed network is shown as it is: no way to add, edit or remove, and one sentence that says why.
+        PathsPanel.Children.Add(Section(strings["mesh.paths.custom"], CustomCard(paths), paths.DeviceManaged ? null : AddPathButton()));
     }
 
     // A heading above a card.
@@ -1688,7 +1689,16 @@ public sealed partial class MeshPage : Page
         var value = new TextBlock { Text = paths.Policy, Style = Look("MeshCell"), HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetAutomationId(value, "Mesh.Paths.Policy");
         line.Children.Add(At(value, 1));
-        return Card(new List<FrameworkElement> { line });
+        var lines = new List<FrameworkElement> { line };
+        if (paths.ManagedNote is { } note)
+        {
+            var sentence = PathLine(null);
+            var text = new TextBlock { Text = note, Style = Look("MeshCellSecondary"), TextWrapping = TextWrapping.Wrap };
+            AutomationProperties.SetAutomationId(text, "Mesh.Paths.ManagedNote");
+            sentence.Children.Add(text);
+            lines.Add(sentence);
+        }
+        return Card(lines);
     }
 
     private Border LinksCard(MeshPathsShown paths)
@@ -1775,7 +1785,10 @@ public sealed partial class MeshPage : Page
                 state.Children.Add(new TextBlock { Text = problem, Style = Look("MeshNote") });
             }
             line.Children.Add(At(state, 2));
-            line.Children.Add(At(PathTools(path), 3));
+            if (!paths.DeviceManaged)
+            {
+                line.Children.Add(At(PathTools(path), 3));
+            }
             lines.Add(line);
         }
         if (paths.Custom.Count > PathsFolded)
