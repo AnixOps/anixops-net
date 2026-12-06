@@ -26,10 +26,10 @@ struct MeshNetworkSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("名称", text: $draft.name)
+                    TextField("网络名称", text: $draft.name)
                         .plainTextEntry()
                         .accessibilityIdentifier("mesh-add-name")
-                    SecureField("密钥", text: $draft.secret)
+                    SecureField("网络密钥", text: $draft.secret)
                         .accessibilityIdentifier("mesh-add-secret")
                 }
                 .listRowBackground(brand.surface)
@@ -109,10 +109,10 @@ struct MeshNetworkSheet: View {
             onConfirm: submit
         ) {
             Section {
-                TextField("名称", text: $draft.name)
+                TextField("网络名称", text: $draft.name)
                     .plainTextEntry()
                     .accessibilityIdentifier("mesh-add-name")
-                SecureField("密钥", text: $draft.secret)
+                SecureField("网络密钥", text: $draft.secret)
                     .accessibilityIdentifier("mesh-add-secret")
             }
             .listRowBackground(brand.surface)
@@ -189,9 +189,9 @@ struct MeshNetworkSheet: View {
     static func text(_ problem: MeshNetworkDraft.Problem) -> String {
         switch problem {
         case .name:
-            return String(localized: "名称须为 1–64 个字符，不含斜杠。")
+            return String(localized: "网络名称须为 1–64 个字符，不含斜杠。")
         case .secret:
-            return String(localized: "缺少密钥。")
+            return String(localized: "缺少网络密钥。")
         case .peers:
             return String(localized: "缺少对端地址。")
         case let .peer(line):
