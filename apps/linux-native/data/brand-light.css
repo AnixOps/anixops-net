@@ -48,3 +48,323 @@
   --warning-color: #A24F00;
   --error-color: #CF0015;
 }
+
+/* ---- macOS-like control style (LINUX_METRICS in design_tokens.py) ---- */
+
+/* Capsule switch: 38x22, the accent when on (never green), a white knob, no on/off text. GtkSwitch is
+   as wide as two knobs, so the knob has no margin and the track's padding makes up the size. */
+switch {
+  min-width: 36px;
+  min-height: 18px;
+  padding: 2px 1px;
+  margin: 0;
+  border: none;
+  border-radius: 11px;
+  background: @brand_border_strong;
+  box-shadow: none;
+}
+
+switch:checked {
+  background: @accent_bg_color;
+}
+
+switch:disabled {
+  background: @brand_raised;
+}
+
+switch slider {
+  min-width: 18px;
+  min-height: 18px;
+  margin: 0;
+  border: none;
+  border-radius: 9px;
+  background: @brand_on_primary;
+  box-shadow: 0 1px 3px @brand_shadow;
+}
+
+/* Push button: 24 high, radius 6, a hairline and a soft shadow. */
+button {
+  min-height: 16px;
+  min-width: 16px;
+  padding: 3px 12px;
+  border: 1px solid @brand_border;
+  border-radius: 6px;
+  background: @brand_surface;
+  color: @brand_text;
+  box-shadow: 0 1px 1px @brand_shadow;
+}
+
+button:hover {
+  background: @brand_raised;
+}
+
+button:checked,
+button:active {
+  background: @brand_raised;
+  box-shadow: none;
+}
+
+button.suggested-action {
+  border-color: transparent;
+  background: @accent_bg_color;
+  color: @accent_fg_color;
+  box-shadow: none;
+}
+
+button.destructive-action {
+  border-color: transparent;
+  background: @destructive_bg_color;
+  color: @accent_fg_color;
+  box-shadow: none;
+}
+
+button.pill {
+  padding: 7px 24px;
+  border-radius: 9999px;
+}
+
+button.circular {
+  padding: 3px;
+  border-radius: 9999px;
+}
+
+button.flat {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+button.flat:hover {
+  background: @brand_raised;
+}
+
+/* The window's own buttons (the close button) stay GNOME's: a round 24 px button on a plain fill, as libadwaita
+   draws it, so the rules above do not change them. The header bar's buttons at its two ends are flat
+   28x28 icon buttons, radius 6. */
+windowcontrols > button {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  background: @brand_raised;
+  color: @brand_text;
+  box-shadow: none;
+}
+
+windowcontrols > button:hover {
+  background: @brand_border;
+}
+
+headerbar box.start > button.image-button,
+headerbar box.end > button.image-button,
+headerbar box.start > menubutton > button.image-button,
+headerbar box.end > menubutton > button.image-button {
+  min-width: 16px;
+  min-height: 16px;
+  padding: 5px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+headerbar box.start > button.image-button:hover,
+headerbar box.end > button.image-button:hover,
+headerbar box.start > button.image-button:checked,
+headerbar box.end > button.image-button:checked {
+  background: @brand_raised;
+}
+
+/* Segmented control: linked toggle buttons. The fill of every segment is the track, the chosen one is a raised face. */
+.linked > button.toggle {
+  min-height: 20px;
+  padding: 2px 14px;
+  border: none;
+  border-radius: 6px;
+  background: @brand_raised;
+  box-shadow: none;
+}
+
+.linked > button.toggle:checked {
+  background: @brand_surface;
+  box-shadow: 0 1px 2px @brand_shadow;
+}
+
+/* Pop-up button (GtkDropDown): the button above, with the arrow in a small accent block. */
+dropdown arrow {
+  min-width: 16px;
+  min-height: 16px;
+  border-radius: 5px;
+  background: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+/* Text field 24 high; the search field is a capsule. */
+entry {
+  min-height: 16px;
+  padding: 3px 8px;
+  border: 1px solid @brand_border;
+  border-radius: 6px;
+  background: @brand_surface;
+  box-shadow: none;
+}
+
+searchentry {
+  min-height: 18px;
+  padding: 4px 8px;
+  border: 1px solid @brand_border;
+  border-radius: 14px;
+  background: @brand_raised;
+  box-shadow: none;
+}
+
+/* Sidebar: inset rounded rows, 28 high with 2 between them, 16 px symbolic icons, the accent pill with white text when chosen. */
+.navigation-sidebar > row {
+  min-height: 28px;
+  margin: 1px 8px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+
+.navigation-sidebar > row image {
+  -gtk-icon-size: 16px;
+}
+
+.navigation-sidebar > row:hover {
+  background: @brand_raised;
+}
+
+.navigation-sidebar > row:selected {
+  background: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+.navigation-sidebar > row:selected image,
+.navigation-sidebar > row:selected label {
+  color: @accent_fg_color;
+}
+
+/* The sidebar's foot: the connection switch, a dot and two lines of text, above a hairline. */
+.anx-connect {
+  min-height: 51px;
+  padding: 0 12px;
+  border-top: 1px solid @brand_border;
+}
+
+.anx-connect-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.anx-sidebar-header windowtitle .title {
+  font-size: 13px;
+}
+
+/* Table (GtkListView and GtkColumnView): 26 high rows, a hairline between them, no zebra, a small header, the chosen row an accent pill. */
+listview.anx-table,
+columnview {
+  background: transparent;
+}
+
+listview.anx-table > row,
+columnview > listview > row {
+  min-height: 26px;
+  margin: 0;
+  padding: 0 8px;
+  border-radius: 6px;
+  background-color: transparent;
+  background-image: linear-gradient(to top, @brand_border 1px, transparent 1px);
+}
+
+listview.anx-table > row:hover,
+columnview > listview > row:hover {
+  background-color: @brand_raised;
+}
+
+listview.anx-table > row:selected,
+columnview > listview > row:selected {
+  background-color: @accent_bg_color;
+  background-image: none;
+  color: @accent_fg_color;
+}
+
+listview.anx-table > row:selected label,
+listview.anx-table > row:selected image,
+columnview > listview > row:selected label,
+columnview > listview > row:selected image {
+  color: @accent_fg_color;
+}
+
+listview.anx-table button.image-button {
+  min-width: 16px;
+  min-height: 16px;
+  padding: 2px;
+  border-radius: 5px;
+}
+
+columnview > header > row > button {
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 0;
+  font-size: 11px;
+  font-weight: 400;
+  color: @brand_text_2;
+}
+
+.anx-table-head {
+  min-height: 21px;
+  padding: 0 8px;
+  border-bottom: 1px solid @brand_border;
+  font-size: 11px;
+  color: @brand_text_2;
+}
+
+.anx-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: @brand_text_2;
+}
+
+/* Grouped section (a boxed list): radius 10, rows 34 high at least, dividers inset by 12. */
+.boxed-list {
+  border-radius: 10px;
+  background: @brand_raised;
+  box-shadow: none;
+}
+
+.boxed-list > row {
+  min-height: 34px;
+}
+
+.boxed-list > row:not(:first-child):not(.anx-keyvalue) {
+  border-top-color: transparent;
+  background-image: linear-gradient(to right, transparent 12px, @brand_border 12px);
+  background-size: 100% 1px;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+}
+
+/* Header bar and toolbar in one: 52 high, the title 15 semibold with the subtitle 11 under it. */
+headerbar {
+  min-height: 52px;
+}
+
+windowtitle .title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+windowtitle .subtitle {
+  font-size: 11px;
+  font-weight: 400;
+  color: @brand_text_2;
+}
+
+/* Status bar: 24 high, 11 px secondary text above a hairline. */
+.anx-statusbar {
+  min-height: 23px;
+  padding: 0 16px;
+  border-top: 1px solid @brand_border;
+  font-size: 11px;
+  color: @brand_text_2;
+}

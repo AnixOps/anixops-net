@@ -516,6 +516,50 @@ G6、G9 让内容在行内垂直居中（文字块和图标取同一个中心）
 （文案和功能是否相符、信息层级、按钮层级、空状态），能确定的直接开分支修、开 PR，CI 全绿后合并；需要产品判断的汇总给维护者。
 评审发现的同类问题如果能写成规则，就补进第一层或第二层，让它以后在 PR 上就被拦住。
 
+## Linux 原生：macOS 式样
+
+用户决定（2026-12-06，设计 v2：`desktop-native/mac-look/v2`）：Windows 和 Linux 的控件保持原生（Linux 是 GTK 4 / libadwaita 控件，键盘、AT-SPI、焦点环、高对比度的行为不变），外观用样式做成 macOS 的样子。
+因此早先的「开关和其他系统控件保持平台默认外观」（alignment G2、U10 里的开关、复选框、单选、滑块部分，以及「开关保持系统绿色」）**现在只适用于 Apple 和 Android**；Windows 和 Linux 的开关、按钮、分段控件、弹出按钮、搜索框、侧栏、表格、分组表单、标题栏、状态栏按 macOS 式样绘制。
+本节只管 Linux；Windows 的 ControlTemplate 写在它自己的章节里。样式只改外观：控件仍是系统控件，不自绘、不换控件类型，窗口的关闭按钮仍是 GNOME 的圆形按钮，字体仍是系统字体（Inter 只是设计图里 SF 的替身，不随应用分发），高对比度模式不加载这套样式。
+
+### 数值和生成方式
+
+样式写在 `design_tokens.py` 的 `gtk_style()` 里，由 `design_tokens.py` 生成进 `brand-light.css`、`brand-dark.css`（和强调色、状态色同一处；生成物不手改，CI 的 “design_tokens --check” 拦住过期的文件）。所有数值只在 `LINUX_METRICS` 一张表里，样式表、`ui_lint.py` 的 UL1 和 `ui_geometry.py` 的 L1–L3 都读它：
+
+| 项 | 值（1x CSS px） |
+|---|---|
+| 开关 | 38 × 22 胶囊，旋钮 18 白色带阴影，开 = 强调色（`@accent_bg_color`，不用绿色），关 = `border_strong`，无「开 / 关」文字 |
+| 按钮 | 高 24，圆角 6，内边距 12；浅色白底 + 1 px 描边 + 阴影，深色填充无描边；主操作（`suggested-action`）强调色底白字；图标按钮 28 × 28 无边框，仅标题栏两端的 |
+| 分段控件 | 相连的 `ToggleButton`（`.linked`）：每段底色 `raised`，选中段白底阴影 |
+| 弹出按钮 | `GtkDropDown` 按钮同上，箭头在 16 × 16 圆角 5 的强调色块里 |
+| 文本框 / 搜索框 | 文本框高 24 圆角 6；搜索框高 28 的胶囊（圆角 14） |
+| 侧栏 | 行高 28、行距 2、圆角 8、左右内缩 8；图标 16 单色符号图标；选中是强调色胶囊配白字白图标 |
+| 侧栏底部 | 高 52，上方 1 px 分隔线：状态点、「连接」加核心状态两行、连接开关；开关的无障碍名称是「连接」，不随状态变 |
+| 表格 | 行高 26、表头高 22、11 px 次要色表头、无斑马纹、行间一条分隔线、选中是圆角 6 的强调色胶囊配白字 |
+| 分组表单（`boxed-list`） | 圆角 10、底色 `raised`、行高不低于 34、行分隔线左缩进 12 |
+| 标题栏 | 与工具栏合一，高 52；标题 15 semibold，副标题 11 次要色（代理页的副标题是节点数）；工具栏图标按钮扁平 |
+| 状态栏 | 高 24、11 px 次要色、上方 1 px 分隔线 |
+
+与设计图的差别（取舍，不是遗漏）：强调色用 `tokens.json` 的 `primaryFill`，不另设 `#0A64DC`（强调色只在主题里设一次，U10）；设计图的 0.5 px 发丝线在 GTK 里是整像素，画成 1 px 的 `border` 令牌色；Linux 没有毛玻璃，侧栏是纯色；侧栏暂不画成内嵌圆角面板。
+
+### 规则（阻断）
+
+| 规则 | 拦什么 | 怎么改 |
+|---|---|---|
+| UL1 linux-theme（`ui_lint.py`） | 两个主题样式表缺少 `LINUX_REQUIRED_SELECTORS` 里的规则，或开关不是 38 × 22（旋钮 18、白色、开时强调色）、按钮 / 文本框不是 24、搜索框不是 28 的胶囊、侧栏行不是 28、表格行不是 26、分组表单不是圆角 10 且行不低于 34、标题栏不是 52 且 15 / 11 的标题和副标题、状态栏不是 24、连接区不是 52，或样式里写了颜色字面量 | 改 `LINUX_METRICS` 或 `gtk_style()`，运行 `design_tokens.py`；颜色只写 `@brand_*`、`@accent_*` |
+| UL2 linux-visuals（`ui_lint.py`） | `window.rs` 之外出现 `CssProvider`、`load_from_string` / `load_from_data`；代码里给开关设尺寸（`switch.set_size_request(`） | 外观只来自生成的主题；要新样式就加一个类名并在 `gtk_style()` 里写规则（`anx-table`、`anx-statusbar`、`anx-connect`、`anx-table-head`、`anx-section-title`、`anx-keyvalue`） |
+| L1 开关尺寸（`ui_geometry.py`） | 截图里的开关不是 38 × 22 pt | 同 UL1 |
+| L2 侧栏行高 | 截图里侧栏的行不是 28 pt | 同 UL1 |
+| L3 表格行高 | 截图里节点表（名为 `nodes` 的列表）的行不是 26 pt | 同 UL1 |
+
+L1–L3 只对布局文件里写了 `"style": "macos-like"` 的截图生效（`layout_dump.rs` 写入），容差和 G 规则相同。`linux:a11y` 断言侧栏底部有且只有一个名为「连接」的开关，并且它随核心的连接和断开变化；每个可操作控件有名称的断言不变。
+原有的规则一个不放宽：G1–G11（含 G3 的 12 pt 内边距、G6 的行等高和居中）、U1–U3 的颜色令牌、U10 对非主题样式表里 `switch` / `check` / `radio` / `scale` 加颜色和背景的拦截（只有生成的 `brand-*.css` 不受，因为它就是主题）、U11 的字号、对比度（`ui_contrast.py`）照常运行。
+
+### 已落地和待做
+
+已落地：以上全部样式；侧栏、标题栏（页名加副标题）、侧栏底部连接开关、状态栏；概览和代理页（节点表的行高、表头、选中胶囊，开关、按钮、搜索框、分组表单的样式）。
+待做（后续 PR）：代理页的节点表换成带可排序列的 `GtkColumnView` 和右侧 300 宽的检查器（现在节点详情仍是对话框）；订阅放进侧栏的树（现在订阅列表仍是对话框）；侧栏「观察」分组标题。这几项都不删除现有功能和测试挂钩，落地时同步更新 `linux-native-a11y.py`。
+
 ## 规则覆盖与自查
 
 anixops-design 的 210 条编号规则（`third_party/anixops-design/guidelines/rules.json`，由 `sync_design.py` 引入并在 CI 里校验哈希）加上本页和 `mesh-ui.md` 里带 id 的要求，都登记在 `docs/ui-rules.json`。每条规则必有归宿，不允许「没人管」：
