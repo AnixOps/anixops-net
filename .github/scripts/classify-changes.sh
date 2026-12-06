@@ -62,6 +62,8 @@ while IFS= read -r path; do
       linux_native=true ;;
     apps/ios/*) apple=true ;;
     TERMS.md | PRIVACY.md) apple=true; android_native=true ;;
+    # The feature-parity manifest: the native Windows and Linux jobs walk the apps against it (docs/release-gate-parity.md).
+    docs/parity/*) windows_native=true; linux_native=true ;;
     # Documentation and repository metadata no job reads. A README.md inside a crate or app is not here: the
     # build can read it (rustdoc include_str!).
     docs/* | LICENSE | .gitignore) ;;

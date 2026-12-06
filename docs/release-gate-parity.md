@@ -1,0 +1,101 @@
+# 桌面功能对等闸门
+
+状态：2026-12 起生效。范围：Windows（WinUI 3）和 Linux（GTK 4／libadwaita）。iOS、macOS、Android 在清单里登记为
+`not-checked-yet`，纳入时再写各自的检查器。
+
+## 为什么有这道闸门
+
+1.2.0-rc.1 的原生桌面包丢掉了上一个正式版 1.0.4（Tauri）的大部分功能：规则、扩展、设置三页只显示占位文字，
+活动页是原型，TUN 开关也不见了。功能补齐之前先把闸门立起来：**1.0.4 有的功能，之后每个 rc 和正式版的发布包里都必须有，
+缺一项就不能发布，占位页面不能进入 rc 或正式包。**
+
+## 清单
+
+[`docs/parity/features.json`](parity/features.json) 是机器可读的唯一依据，按 1.0.4 功能盘点的编号（H1…G5，共 91 项）逐项登记：
+
+| 字段 | 含义 |
+| --- | --- |
+| `id`、`title`、`core_commands` | 功能编号、名称、必须到达的核心命令 |
+| `windows`／`linux`.`since` | 该平台最早有此功能的正式版，1.0.4 的项都是 `1.0.4`；`since` 不大于被发布版本的入口都必须通过 |
+| `entries[].locator` | Windows 是 UIA `AutomationId`；Linux 是 AT-SPI 无障碍名称，取自 `crates/client-strings/catalogue.json` 的英文文案 id |
+| `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接） |
+| `entries[].enabled` | `conditional` 表示该控件在没有数据时可以是禁用的，其余必须可用 |
+| `entries[].ack` | 核心收到命令的断言：`watch`（按下后某个读数变成核心回报的状态）、`toggle`（开关翻转，重启窗口后状态仍在，再翻回），`none` 须写明原因 |
+| `entries[].status` | 检查器上次在 main 上确认的结果：`pass`、`unverified`（盘点认为已实现，检查器尚未确认）、`fail` |
+| `applicable: false` | 该平台在 1.0.4 就没有此功能，须写原因（目前只有 Windows 专属的 E11、S15） |
+| `placeholders`、`known_placeholder_sites` | 占位页面的文案 id、句子、控件 id，以及现有源码里还在使用的位置 |
+
+清单里没有任何豁免字段。入口只能因为检查器确认它可用而离开闸门。
+
+## 检查什么
+
+对**打包后的应用**逐项检查，不是对构建目录：
+
+1. **入口存在**：按 `locator` 找到控件，控件有名称。
+2. **可用**：未禁用（`conditional` 除外），键盘可聚焦或支持 UIA／AT-SPI 的调用、取值、选择等模式；快捷键项核对 `AcceleratorKey`
+   或无障碍描述；URL 协议项核对注册表或 `.desktop` 文件。
+3. **核心收到命令**：开关和连接按钮按 `ack` 断言，状态来自核心，不是界面自己改的。
+4. **没有占位**：窗口里任何控件的名称或 id 是占位文案，该页所有入口都失败；包内文件（UTF-8 与 UTF-16）出现占位 id 或句子即失败。
+5. 只在运行时才出现的提示（`verify: static`）和首次启动页，只核对 `locator` 字面量在包里；检查器无法驱动它们，见下文「检查不到的」。
+
+检查器：
+
+- Windows：`apps/windows-native/tests/AnixOps.Net.App.UiTests/ParityGateTests.cs`，通过 UI Automation 驱动，复用 `AppSession`、
+  `SecondWindow`、`SubscriptionServer` 和 `ServiceProcess`。设置 `ANIXOPS_NET_PARITY_REPORT` 才运行；`ANIXOPS_NET_INSTALLED=1` 时
+  对已安装的 MSI 和它注册的服务，否则对构建出的应用和自带的服务。
+- Linux：`.github/scripts/parity-gate-linux.py`，借用 `linux-native-a11y.py` 的 AT-SPI 工具函数，启动真实的 `anixops-netd` 和窗口。
+- 判定：`.github/scripts/parity_gate.py`。检查器只写报告（JSON），由它读报告并决定是否阻断，同时输出 Markdown 摘要。
+
+## 什么时候阻断
+
+| 场景 | 规则 |
+| --- | --- |
+| 发布（`release.yml`，tag、`release-tag.yml` 派发、手动触发；rc 与正式版相同） | 打包后的 MSI／ZIP／deb／tarball 经检查，**任何**必需入口缺失或包内有占位，对应打包任务失败；不上传、不证明、不发布 |
+| 创建 tag 前（`release-tag.yml` 的验证步骤） | 清单里该平台必需入口的 `status` 不全是 `pass`，或文案目录里还有占位 id，验证失败，不创建 tag |
+| 拉取请求（`ci.yml`） | 只阻断回退：main 的清单里为 `pass` 的入口不得不再通过；占位文案不得新增位置；清单不得删项、放宽或把 `pass` 改回别的值 |
+| 拉取请求改动 `release.yml` 或清单 | 额外对打包产物运行同一检查，按拉取请求规则只阻断回退（见下） |
+
+拉取请求里入口已经通过而清单仍写 `fail`，摘要会提示改成 `pass`，不阻断。这样新功能合并后，闸门随之收紧。
+
+## 哪些平台要过闸门
+
+哪些桌面平台随某个 tag 发布，只由 `.github/release-platforms.json`（扣留策略，校验脚本 `.github/scripts/release-platforms.py`，见 `docs/manual-intervention.md`）决定，闸门不另设开关：
+
+- 策略为该 tag 扣留的平台（`withhold`）不构建、不上传、不出现在发布说明的下载行里，因此也不要求它过闸门。
+- 策略没有扣留的桌面平台一定会构建，必须通过闸门：`release.yml` 的包级检查（打包产物与安装后的窗口）不通过则打包任务失败，不会被证明或发布；`release-tag.yml` 的打 tag 前清单检查读取同一份策略（`release-platforms.py resolve`，合入受保护的 main 策略），对未扣留的平台逐项检查清单与占位文案，不通过则不打 tag。
+- 没有任何输入、环境变量或标签可以跳过闸门；绕开它的唯一办法是在策略里扣留该平台，而这要改动受审的 `release-platforms.json`，扣留的平台不会发布。推送 tag 触发的发布与手动触发读取同一份策略。
+- 闸门模式按事件决定（`release.yml` 的 `ENFORCE`，即 `github.event_name != 'pull_request'`）：tag 推送、`release-tag.yml` 派发和手动触发用发布模式，必需入口缺一项就失败；`pull_request` 只是验证打包本身，不上传到 Release、不发布，所以用拉取请求（回退）模式。这不是绕过：发布路径从不运行在 `pull_request` 事件上，当前尚未对等的桌面状态在发布模式下必然失败，这是正确的。
+
+## 拉取请求的基线
+
+回退以「基线」为准：基线是目标分支（PR 的 base）上已提交的 `docs/parity/features.json` 的状态。目标分支还没有清单时（例如叠在尚未合入的 #500 之上），基线就是本 PR 的清单本身：清单里写 `pass` 的入口，检查器必须真的验证通过；删掉入口、改坏控件或把名字改了，该入口检查不到，闸门阻断。清单里写 `pass` 却检查不到，不能靠改状态通过，只能修实现或修定位（locator）。
+
+定位依赖数据的入口要在 `needs` 里声明：例如策略组按钮只在使用中的订阅带策略组时才出现，`proxies.groups` 写了 `needs: ["groups"]`，检查器先导入带策略组的订阅再找按钮。
+
+`status` 的 `pass` 只能依据 CI 的检查报告设置：先让检查器在 CI 里真的找到并验证该入口（报告里该入口为 `pass`），再把清单改成 `pass`；不得凭盘点、凭实现里「应该有」或凭另一个脚本（例如 `linux-native-a11y.py`）验证过就写 `pass`。写 `pass` 之前还要确认检查器按清单里的 `page`、`open`、`needs` 真能走到这个入口，走不到就补步骤，补不了就保持 `unverified`。
+
+节点详情对话框里的控件（复制链接、名称、服务器、端口、保存、删除节点）在 `needs` 里写 `["nodes", "node_dialog"]`：Linux 检查器导入节点后，用节点「Test」那一行的详情按钮（与 `linux-native-a11y.py` 同一做法）打开对话框，等名称框读出「Test」，之后只在该对话框内查找这些控件。Linux 检查器自上而下找同时含名称框（文本读出「Test」）和保存按钮的最小节点，不再用 `get_parent()` 向上爬，失败时把无障碍树打到日志。Windows 检查器的 `needs` 另支持 `no_core`（应用连一个无人监听的管道，用于只在没有服务时才显示的 `Overview.Detail`）；`Overview.DownloadTotal` / `Overview.UploadTotal` 要 `connected` 才出现。Windows 的节点对话框（`NodeDialog.xaml`，自动化 id `Node.*`）尚无对应步骤，相关入口保持 `unverified`。Windows 检查器也不支持 `groups`，所以 `Proxies.Groups`（按钮在订阅带策略组时才出现）保持 `unverified`，直到加上该步骤。
+
+控制台编码：`parity_gate.py` 在入口处把标准输出和标准错误重设为 UTF-8，避免 Windows 运行器的 cp1252 控制台在打印中文占位文案时崩溃；报告与摘要一律以 UTF-8 写入。
+
+## 当前结果
+
+闸门的预期结果是失败：Windows 和 Linux 都有大量入口缺失，规则、扩展、设置三页仍是占位页，活动页是演示数据原型。
+桌面版 1.2.0 按维护者决定推迟到对等之后；补功能的每个 PR 把对应入口的 `status` 改成 `pass`，闸门随之收紧。
+
+## 检查不到的
+
+以下无法由 CI 自动断言，清单里仍把入口列为必需，缺失会阻断发布：
+
+- 运行时才出现的内容（P16 旧订阅提示、R5 导入警告、A1 最近错误、A4 单条关闭按钮）：只核对字面量在包里，不能证明它在对应条件下显示。
+- 首次启动页和确认页（G1、G2、G3）：需要全新状态才出现，检查器只核对字面量。
+- 多数命令按钮（保存、删除、导出、重放等）：只检查入口存在、可用、可达，没有逐个断言核心收到命令；只有 `ack` 不是 `none` 的入口断言。
+- H13（HTTPS 解密开关）：开启前要先确认条款，不能无人值守开启，`ack` 为 `none`。
+- 1.0.4 在核心里没有处理函数的项（E7 局域网共享、E11 证书安装、S15 驱动安装）：清单照列，需要维护者决定是补实现还是改清单；
+  改清单必须在评审中明确，守卫会拒绝删项和放宽，改规则需同时修改 `parity_gate.py`。
+
+## 新增入口
+
+补功能时往清单加项，或把已有项的 `status` 改成 `pass`；两者都是评审可见的清单改动。守卫拒绝删项、放宽 `required`、
+降低 `since`、把 `pass` 改回别的值，也不允许占位文案出现在新的源码位置。入口的 `locator` 是实现与清单之间的约定，
+改名要在同一个 PR 里同时改实现和清单（新增新名字的项，旧项由维护者在评审中决定去留）。
