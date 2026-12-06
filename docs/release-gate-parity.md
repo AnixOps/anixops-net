@@ -57,14 +57,14 @@
 
 拉取请求里入口已经通过而清单仍写 `fail`，摘要会提示改成 `pass`，不阻断。这样新功能合并后，闸门随之收紧。
 
-## 只发布其余平台
+## 哪些平台要过闸门
 
-`release.yml` 和 `release-tag.yml` 的 `desktop_platforms` 输入（`windows,linux`、`windows`、`linux`、`none`，默认两者）决定本次发布包含哪些桌面包：
+哪些桌面平台随某个 tag 发布，只由 `.github/release-platforms.json`（扣留策略，校验脚本 `.github/scripts/release-platforms.py`，见 `docs/manual-intervention.md`）决定，闸门不另设开关：
 
-- 没有列出的平台不构建、不发布，发布说明里也不出现它的下载行。
-- 列出的平台必须通过闸门，不通过则整个发布失败。**没有让失败的包发布的办法**。
-- 推送 tag 触发的发布没有输入，一律是两个平台都带闸门构建。
-- 若桌面包都不含且本版不发布 Android 正式包，策略步骤报错，因为没有可发布的内容。
+- 策略为该 tag 扣留的平台（`withhold`）不构建、不上传、不出现在发布说明的下载行里，因此也不要求它过闸门。
+- 策略没有扣留的桌面平台一定会构建，必须通过闸门：`release.yml` 的包级检查（打包产物与安装后的窗口）不通过则打包任务失败，不会被证明或发布；`release-tag.yml` 的打 tag 前清单检查读取同一份策略（`release-platforms.py resolve`，合入受保护的 main 策略），对未扣留的平台逐项检查清单与占位文案，不通过则不打 tag。
+- 没有任何输入、环境变量或标签可以跳过闸门；绕开它的唯一办法是在策略里扣留该平台，而这要改动受审的 `release-platforms.json`，扣留的平台不会发布。推送 tag 触发的发布与手动触发读取同一份策略。
+- pull request 与 main 上的手动验证仍构建全部平台（见 `release.yml`），闸门在 PR 里只阻断回退。
 
 ## 当前结果
 
