@@ -72,6 +72,10 @@
 
 定位依赖数据的入口要在 `needs` 里声明：例如策略组按钮只在使用中的订阅带策略组时才出现，`proxies.groups` 写了 `needs: ["groups"]`，检查器先导入带策略组的订阅再找按钮。
 
+`status` 的 `pass` 只能依据 CI 的检查报告设置：先让检查器在 CI 里真的找到并验证该入口（报告里该入口为 `pass`），再把清单改成 `pass`；不得凭盘点、凭实现里「应该有」或凭另一个脚本（例如 `linux-native-a11y.py`）验证过就写 `pass`。写 `pass` 之前还要确认检查器按清单里的 `page`、`open`、`needs` 真能走到这个入口，走不到就补步骤，补不了就保持 `unverified`。
+
+节点详情对话框里的控件（复制链接、名称、服务器、端口、保存、删除节点）在 `needs` 里写 `["nodes", "node_dialog"]`：Linux 检查器导入节点后，用节点「Test」那一行的详情按钮（与 `linux-native-a11y.py` 同一做法）打开对话框，等名称框读出「Test」，之后只在该对话框内查找这些控件。Windows 的节点对话框（`NodeDialog.xaml`，自动化 id `Node.*`）尚无对应步骤，相关入口保持 `unverified`。Windows 检查器也不支持 `groups`，所以 `Proxies.Groups`（按钮在订阅带策略组时才出现）保持 `unverified`，直到加上该步骤。
+
 控制台编码：`parity_gate.py` 在入口处把标准输出和标准错误重设为 UTF-8，避免 Windows 运行器的 cp1252 控制台在打印中文占位文案时崩溃；报告与摘要一律以 UTF-8 写入。
 
 ## 当前结果

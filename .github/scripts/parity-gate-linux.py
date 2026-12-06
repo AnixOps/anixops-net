@@ -92,6 +92,10 @@ def reachable(node) -> bool:
     return False
 
 
+def role_is_button(node) -> bool:
+    return a11y.role(node) in ("push button", "button")
+
+
 def press(node) -> bool:
     action = node.get_action_iface()
     return action is not None and bool(action.do_action(0))
@@ -241,6 +245,14 @@ class Gate:
                 if not wait_for(lambda: self.text("overview.state.connected") in snapshot(app), CORE_WAIT):
                     raise RuntimeError("the daemon did not connect")
 
+            # Where the entries are looked for: the window, or, once a node's dialog is open, that dialog only,
+            # so that a control of the same name on the page behind it cannot stand in for one of the dialog.
+            scope = app
+            if "node_dialog" in first.needs:
+                if "nodes" not in first.needs:
+                    raise RuntimeError("the step 'node_dialog' needs the step 'nodes' before it")
+                scope = self.open_node_dialog(app)
+
             for wording_id in first.open:
                 name = self.text(wording_id)
                 button = wait_for(lambda: next(iter(snapshot(app).get(name, [])), None), 20.0)
@@ -250,10 +262,10 @@ class Gate:
 
             wanted = {name for entry in entries for name in self.names(entry)[:1]}
             deadline = time.monotonic() + SETTLE
-            seen = snapshot(app)
+            seen = snapshot(scope)
             while not wanted <= set(seen) and time.monotonic() < deadline:
                 time.sleep(0.5)
-                seen = snapshot(app)
+                seen = snapshot(scope)
 
             on_page = [m for m in self.markers if any(m in name for name in seen)]
             for marker in on_page:
@@ -281,13 +293,78 @@ class Gate:
                 server.shutdown()
             a11y.stop(window)
 
+    def open_node_dialog(self, app):
+        """Opens the details dialog of the node 'Test' with the button of its row, as linux-native-a11y.py does, and
+        returns the dialog's own node: the nearest ancestor of the Name field that also holds the Save button."""
+        list_name = self.text("proxies.list")
+        row_name = "Test"
+        details_name = self.text("node.details")
+
+        def row():
+            for listing, _ in a11y.walk(app):
+                if listing.get_name() != list_name or not showing(listing):
+                    continue
+                for item, _ in a11y.walk(listing):
+                    if a11y.role(item) == "list item" and item.get_name() == row_name and showing(item):
+                        return item
+            return None
+
+        def opener():
+            found = row()
+            if found is None:
+                return None
+            for button, _ in a11y.walk(found):
+                if (
+                    role_is_button(button)
+                    and button.get_name() == details_name
+                    and showing(button)
+                    and button.get_state_set().contains(Atspi.StateType.SENSITIVE)
+                ):
+                    return button
+            return None
+
+        button = wait_for(opener, 30.0)
+        if button is None or not press(button):
+            raise RuntimeError(f"the details button of the node '{row_name}' could not be pressed")
+
+        field_name = self.text("node.name")
+        save_name = self.text("action.save")
+
+        def dialog():
+            for field, _ in a11y.walk(app):
+                if field.get_name() != field_name or not showing(field):
+                    continue
+                edit = next((c for c, _ in a11y.walk(field) if c.get_editable_text_iface() is not None), None)
+                if edit is None:
+                    continue
+                reader = edit.get_text_iface()
+                if reader is None or Atspi.Text.get_text(reader, 0, Atspi.Text.get_character_count(reader)) != row_name:
+                    continue
+                holder = field
+                for _ in range(16):
+                    holder = holder.get_parent()
+                    if holder is None:
+                        break
+                    if any(
+                        role_is_button(b) and b.get_name() == save_name and showing(b) for b, _ in a11y.walk(holder)
+                    ):
+                        return holder
+            return None
+
+        found = wait_for(dialog, 30.0)
+        if found is None:
+            raise RuntimeError(f"the dialog of the node '{row_name}' never showed its name and a save button")
+        time.sleep(0.5)
+        return found
+
     def probe(self, entry: Entry, seen: dict[str, list]) -> list[str]:
         names = self.names(entry)
         if not names:
             return [f"'{entry.locator}' has no wording in the catalogue, so no control can carry that name"]
         node = next((n for name in names for n in seen.get(name, [])), None)
         if node is None:
-            return [f"no control named {names} on the '{entry.page}' page"]
+            where = "in the node's dialog" if "node_dialog" in entry.needs else f"on the '{entry.page}' page"
+            return [f"no control named {names} {where}"]
         problems = []
         try:
             enabled = node.get_state_set().contains(Atspi.StateType.SENSITIVE)

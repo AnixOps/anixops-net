@@ -680,7 +680,7 @@
       "kind": "button",
       "page": "proxies",
       "enabled": "conditional",
-      "status": "pass"
+      "status": "unverified"
      }
     ]
    },
@@ -1198,11 +1198,9 @@
       "locator": "node.copy",
       "kind": "button",
       "page": "proxies",
-      "open": [
-       "node.details"
-      ],
       "needs": [
-       "nodes"
+       "nodes",
+       "node_dialog"
       ],
       "enabled": "conditional",
       "status": "pass"
@@ -1291,11 +1289,9 @@
       "locator": "node.name",
       "kind": "field",
       "page": "proxies",
-      "open": [
-       "node.details"
-      ],
       "needs": [
-       "nodes"
+       "nodes",
+       "node_dialog"
       ],
       "status": "pass"
      },
@@ -1303,11 +1299,9 @@
       "locator": "node.server",
       "kind": "field",
       "page": "proxies",
-      "open": [
-       "node.details"
-      ],
       "needs": [
-       "nodes"
+       "nodes",
+       "node_dialog"
       ],
       "status": "pass"
      },
@@ -1315,11 +1309,9 @@
       "locator": "node.port",
       "kind": "field",
       "page": "proxies",
-      "open": [
-       "node.details"
-      ],
       "needs": [
-       "nodes"
+       "nodes",
+       "node_dialog"
       ],
       "status": "pass"
      },
@@ -1327,11 +1319,9 @@
       "locator": "action.save",
       "kind": "button",
       "page": "proxies",
-      "open": [
-       "node.details"
-      ],
       "needs": [
-       "nodes"
+       "nodes",
+       "node_dialog"
       ],
       "enabled": "conditional",
       "status": "pass"
@@ -1383,11 +1373,9 @@
       "locator": "node.remove",
       "kind": "button",
       "page": "proxies",
-      "open": [
-       "node.details"
-      ],
       "needs": [
-       "nodes"
+       "nodes",
+       "node_dialog"
       ],
       "enabled": "conditional",
       "status": "pass"
