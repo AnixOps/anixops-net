@@ -38,9 +38,13 @@ struct MacHomePage: View {
                 }
                 .padding(12)
             }
-            summary
-            Divider()
-            tables
+            if tunnel.phase == .unconfigured {
+                emptyState
+            } else {
+                summary
+                Divider()
+                tables
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             statusBar
@@ -130,6 +134,21 @@ struct MacHomePage: View {
         }
     }
 
+    /// No node yet: the system's empty state with the one action that fixes it.
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label("暂无节点", systemImage: "network")
+        } description: {
+            Text("导入第一个节点后即可连接")
+        } actions: {
+            Button("导入节点") {
+                state.importing = true
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     // MARK: Summary
 
     /// Two rows of four columns, the same four on each: what is connected, then what the network and the exit look
@@ -147,6 +166,15 @@ struct MacHomePage: View {
                 column("DNS", index: 1) { dnsValue }
                 column("出口 IP", index: 2) { exitValue }
                 column("连接", index: 3) { connectionsValue }
+            }
+            if let group = tunnel.subscriptions.active {
+                GridRow {
+                    column("订阅", index: 0) { Text(verbatim: group.name) }
+                    column("到期", index: 1) { expiryValue(group) }
+                    column("上次更新", index: 2, combined: false) { updatedValue(group) }
+                    Color.clear
+                        .gridCellUnsizedAxes([.horizontal, .vertical])
+                }
             }
         }
         .padding(.horizontal, 24)
@@ -180,6 +208,33 @@ struct MacHomePage: View {
         .accessibilityElement(children: combined ? .combine : .contain)
     }
 
+    @ViewBuilder
+    private func expiryValue(_ group: SubscriptionGroup) -> some View {
+        if let expire = group.userInfo?.expire {
+            Text(expire, format: .dateTime.year().month().day())
+                .foregroundStyle(expire < LiveClock.now ? brand.danger : Color.primary)
+        } else {
+            Text("长期有效")
+        }
+    }
+
+    /// When the subscription was last fetched, with the update action beside it (the toolbar and the palette keep
+    /// theirs).
+    private func updatedValue(_ group: SubscriptionGroup) -> some View {
+        HStack(spacing: 8) {
+            Text(group.library.updatedAt, format: .relative(presentation: .named))
+            if updating {
+                ProgressView()
+                    .controlSize(.small)
+            } else if group.isUpdatable {
+                Button("更新") {
+                    updateSubscription()
+                }
+                .buttonStyle(.link)
+            }
+        }
+    }
+
     /// The mode column holds a segmented control, unless the profile runs direct.
     private var modeIsPicker: Bool { !tunnel.runsDirectProfile }
 
@@ -196,6 +251,13 @@ struct MacHomePage: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
+            } else if tunnel.phase == .on {
+                Text("安全隧道已建立")
+                    .foregroundStyle(.secondary)
+            } else if tunnel.phase == .off {
+                // What to do next: the reason the first connect is blocked, or how to connect.
+                Text(tunnel.offHint ?? String(localized: "打开开关连接，或按 ⇧⌘C"))
+                    .foregroundStyle(.secondary)
             }
         }
     }

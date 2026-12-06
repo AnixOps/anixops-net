@@ -241,7 +241,8 @@ private struct MacSubscriptionPage: View {
                 MacPageCommands(
                     testLatency: testing ? nil : { testLatency() },
                     updateSubscription: updating || !group.isUpdatable ? nil : { update(group) },
-                    resetColumns: { columns = nil }
+                    resetColumns: { columns = nil },
+                    restoreOrder: sortOrder.isEmpty ? nil : { sortOrder = [] }
                 )
             )
             .onAppear {
@@ -471,6 +472,12 @@ private struct MacSubscriptionPage: View {
                 Label("重命名", systemImage: "pencil")
             }
             Divider()
+            Button {
+                sortOrder = []
+            } label: {
+                Label("恢复订阅顺序", systemImage: "arrow.uturn.backward")
+            }
+            .disabled(sortOrder.isEmpty)
             MacResetColumnsButton(stored: $columns)
             Divider()
             nodeDeletion(group)
@@ -1038,6 +1045,12 @@ private struct MacPolicyGroupsPage: View {
                 }
                 .disabled(testing)
                 Menu {
+                    Button {
+                        sortOrder = []
+                    } label: {
+                        Label("恢复订阅顺序", systemImage: "arrow.uturn.backward")
+                    }
+                    .disabled(sortOrder.isEmpty)
                     MacResetColumnsButton(stored: $columns)
                 } label: {
                     Label("更多", systemImage: "ellipsis.circle")
@@ -1048,7 +1061,7 @@ private struct MacPolicyGroupsPage: View {
             }
         }
         .macDetailsCommand(shown: $showsInspector)
-        .focusedSceneValue(\.macPageCommands, MacPageCommands(testLatency: testing ? nil : { testLatency() }, resetColumns: { columns = nil }))
+        .focusedSceneValue(\.macPageCommands, MacPageCommands(testLatency: testing ? nil : { testLatency() }, resetColumns: { columns = nil }, restoreOrder: sortOrder.isEmpty ? nil : { sortOrder = [] }))
         .onAppear {
             #if DEBUG
             // Screenshots: the first group is selected, so the inspector lists its candidates.
