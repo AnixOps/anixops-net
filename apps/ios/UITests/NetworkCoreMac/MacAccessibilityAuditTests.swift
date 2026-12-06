@@ -84,6 +84,17 @@ final class MacAccessibilityAuditTests: XCTestCase {
         finish(failures)
     }
 
+    /// The overview with nothing configured (`-AnixOpsDemoVariant unconfigured`, screenshot `home-empty-*`): the system
+    /// empty state and the status bar's "暂无订阅" line.
+    func testEmptyOverviewPassesTheAccessibilityAudit() throws {
+        var failures: [String] = []
+        let app = try launch(mode: "proxy", page: "home", extra: ["-AnixOpsDemoVariant", "unconfigured"])
+        XCTAssertTrue(app.buttons["导入节点"].waitForExistence(timeout: 5), "proxy home empty: no 导入节点 button")
+        audit(app, state: "proxy home empty", failures: &failures)
+        app.terminate()
+        finish(failures)
+    }
+
     func testMeshPagesPassTheAccessibilityAudit() throws {
         var failures: [String] = []
         for (name, page, extra) in Self.meshPages {

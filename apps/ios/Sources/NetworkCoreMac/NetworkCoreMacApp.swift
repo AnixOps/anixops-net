@@ -676,6 +676,10 @@ struct MacCommands: Commands {
                 page?.resetColumns?()
             }
             .disabled(page?.resetColumns == nil)
+            Button("恢复订阅顺序") {
+                page?.restoreOrder?()
+            }
+            .disabled(page?.restoreOrder == nil)
             Divider()
         }
         CommandMenu("前往") {

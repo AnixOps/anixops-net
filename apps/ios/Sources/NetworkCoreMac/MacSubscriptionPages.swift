@@ -241,7 +241,8 @@ private struct MacSubscriptionPage: View {
                 MacPageCommands(
                     testLatency: testing ? nil : { testLatency() },
                     updateSubscription: updating || !group.isUpdatable ? nil : { update(group) },
-                    resetColumns: { columns = nil }
+                    resetColumns: { columns = nil },
+                    restoreOrder: sortOrder.isEmpty ? nil : { sortOrder = [] }
                 )
             )
             .onAppear {
@@ -471,6 +472,12 @@ private struct MacSubscriptionPage: View {
                 Label("重命名", systemImage: "pencil")
             }
             Divider()
+            Button {
+                sortOrder = []
+            } label: {
+                Label("恢复订阅顺序", systemImage: "arrow.uturn.backward")
+            }
+            .disabled(sortOrder.isEmpty)
             MacResetColumnsButton(stored: $columns)
             Divider()
             nodeDeletion(group)
