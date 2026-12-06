@@ -7,10 +7,13 @@
 // Apple build whose pinned kernel disagrees with these constants. Neither case may fall back to an external
 // process, daemon, CLI or unaudited helper.
 
+// Feature set 8 adds networkcore_ios_runtime_init_replacing (a successor handle inside the same native tunnel). The
+// packet tunnel does not call it yet: it creates one runtime per tunnel start and swaps rules in place.
+
 public enum NetworkCoreRuntimeFFI {
     public static let abiVersion: UInt32 = 1
     public static let dtoSchemaVersion: UInt32 = 1
-    public static let featureSetVersion: UInt32 = 7
+    public static let featureSetVersion: UInt32 = 8
 
     public struct Handshake: Sendable, Equatable {
         public let abiVersion: UInt32

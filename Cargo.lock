@@ -348,7 +348,7 @@ dependencies = [
  "ring",
  "tracing",
  "untrusted",
- "x25519-dalek",
+ "x25519-dalek 2.0.1",
 ]
 
 [[package]]
@@ -650,7 +650,7 @@ dependencies = [
 [[package]]
 name = "config-core"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "base64 0.22.1",
  "control-domain",
@@ -672,7 +672,7 @@ checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
 [[package]]
 name = "control-domain"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "serde",
  "serde_json",
@@ -750,7 +750,22 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",
  "curve25519-dalek-derive",
- "fiat-crypto",
+ "fiat-crypto 0.2.9",
+ "rustc_version",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "curve25519-dalek"
+version = "5.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.0",
+ "curve25519-dalek-derive",
+ "fiat-crypto 0.3.0",
  "rustc_version",
  "subtle",
  "zeroize",
@@ -914,7 +929,7 @@ dependencies = [
 [[package]]
 name = "engine-embedded"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "base64 0.22.1",
  "boringtun",
@@ -965,7 +980,7 @@ dependencies = [
 [[package]]
 name = "engine-native"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "bytes",
  "control-domain",
@@ -985,7 +1000,7 @@ dependencies = [
 [[package]]
 name = "engine-outbound"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "ring",
  "serde",
@@ -1022,6 +1037,12 @@ name = "fiat-crypto"
 version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
+
+[[package]]
+name = "fiat-crypto"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "field-offset"
@@ -1566,9 +1587,9 @@ dependencies = [
 
 [[package]]
 name = "heapless"
-version = "0.8.0"
+version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bfb9eb618601c89945a70e254898da93b13be0388091d42117462b265bb3fad"
+checksum = "411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2"
 dependencies = [
  "hash32",
  "stable_deref_trait",
@@ -1829,7 +1850,7 @@ dependencies = [
 [[package]]
 name = "inbound-mixed"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "engine-outbound",
  "tokio",
@@ -2236,7 +2257,7 @@ dependencies = [
 [[package]]
 name = "mitm-anixops-sys"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "cc",
  "pcre2-sys",
@@ -2245,7 +2266,7 @@ dependencies = [
 [[package]]
 name = "mitm-policy"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "config-core",
  "control-domain",
@@ -2272,7 +2293,7 @@ dependencies = [
 [[package]]
 name = "netstack-smoltcp"
 version = "0.2.4"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "etherparse",
  "futures",
@@ -2312,10 +2333,11 @@ dependencies = [
 [[package]]
 name = "node-import"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "config-core",
  "control-domain",
+ "outbound-mesh",
  "serde",
  "serde_json",
 ]
@@ -2403,7 +2425,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 [[package]]
 name = "outbound-http"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "base64 0.22.1",
  "engine-outbound",
@@ -2415,7 +2437,7 @@ dependencies = [
 [[package]]
 name = "outbound-hysteria2"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "bytes",
  "engine-outbound",
@@ -2432,7 +2454,7 @@ dependencies = [
 [[package]]
 name = "outbound-iwan"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "aes",
  "engine-outbound",
@@ -2445,7 +2467,7 @@ dependencies = [
 [[package]]
 name = "outbound-mesh"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "base64 0.22.1",
  "engine-outbound",
@@ -2455,14 +2477,14 @@ dependencies = [
  "serde_json",
  "smoltcp",
  "tokio",
- "x25519-dalek",
+ "x25519-dalek 3.0.0",
  "zeroize",
 ]
 
 [[package]]
 name = "outbound-mieru"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "chacha20poly1305",
  "engine-outbound",
@@ -2474,7 +2496,7 @@ dependencies = [
 [[package]]
 name = "outbound-shadowsocks"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -2490,7 +2512,7 @@ dependencies = [
 [[package]]
 name = "outbound-snell"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2504,7 +2526,7 @@ dependencies = [
 [[package]]
 name = "outbound-socks"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "engine-outbound",
  "serde",
@@ -2514,7 +2536,7 @@ dependencies = [
 [[package]]
 name = "outbound-trojan"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "engine-outbound",
  "serde",
@@ -2530,7 +2552,7 @@ dependencies = [
 [[package]]
 name = "outbound-tuic"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "bytes",
  "engine-outbound",
@@ -2544,7 +2566,7 @@ dependencies = [
 [[package]]
 name = "outbound-vless"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "engine-outbound",
  "ring",
@@ -2561,7 +2583,7 @@ dependencies = [
 [[package]]
 name = "outbound-vmess"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "aes",
  "crc32fast",
@@ -2582,7 +2604,7 @@ dependencies = [
 [[package]]
 name = "outbound-wireguard"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "base64 0.22.1",
  "boringtun",
@@ -2692,7 +2714,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 [[package]]
 name = "platform-windows"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "config-core",
  "control-domain",
@@ -3202,7 +3224,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 [[package]]
 name = "script-runtime"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "rquickjs",
  "serde",
@@ -3357,9 +3379,9 @@ checksum = "8ed6a63f02c8539c91a8685a86f4099661ba3da017932f6ebbea6de3f0fa7c90"
 
 [[package]]
 name = "smoltcp"
-version = "0.12.0"
+version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dad095989c1533c1c266d9b1e8d70a1329dd3723c3edac6d03bbd67e7bf6f4bb"
+checksum = "5f73d40463bba65efc9adc6370b56df76d563cc46e2482bba58351b4afb7535e"
 dependencies = [
  "bitflags 1.3.2",
  "byteorder",
@@ -3580,14 +3602,15 @@ checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
 [[package]]
 name = "tls-mimic"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "ml-kem",
  "rand_core 0.6.4",
  "ring",
  "serde_json",
  "tokio",
- "x25519-dalek",
+ "x25519-dalek 3.0.0",
+ "zeroize",
 ]
 
 [[package]]
@@ -3802,7 +3825,7 @@ dependencies = [
 [[package]]
 name = "transport-grpc"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "bytes",
  "engine-outbound",
@@ -3814,7 +3837,7 @@ dependencies = [
 [[package]]
 name = "transport-quic"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "blake2",
  "engine-outbound",
@@ -3827,7 +3850,7 @@ dependencies = [
 [[package]]
 name = "transport-tls"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "engine-outbound",
  "ring",
@@ -3842,7 +3865,7 @@ dependencies = [
 [[package]]
 name = "transport-ws"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "base64 0.22.1",
  "engine-outbound",
@@ -3853,7 +3876,7 @@ dependencies = [
 [[package]]
 name = "transport-xhttp"
 version = "0.2.0"
-source = "git+https://github.com/AnixOps/networkcore_anixops?rev=26080cd6883b42f15fd384cbc2f8818f9f93dd3c#26080cd6883b42f15fd384cbc2f8818f9f93dd3c"
+source = "git+https://github.com/AnixOps/networkcore_anixops?rev=bc805db76ccd516f6c877676ebd487828cf8c645#bc805db76ccd516f6c877676ebd487828cf8c645"
 dependencies = [
  "bytes",
  "engine-outbound",
@@ -4360,9 +4383,20 @@ version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c7e468321c81fb07fa7f4c636c3972b9100f0346e5b6a9f2bd0603a52f7ed277"
 dependencies = [
- "curve25519-dalek",
+ "curve25519-dalek 4.1.3",
  "rand_core 0.6.4",
  "serde",
+ "zeroize",
+]
+
+[[package]]
+name = "x25519-dalek"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6"
+dependencies = [
+ "curve25519-dalek 5.1.0",
+ "rand_core 0.10.1",
  "zeroize",
 ]
 
