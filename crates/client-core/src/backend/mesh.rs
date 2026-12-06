@@ -1382,11 +1382,14 @@ mod tests {
         })
         .unwrap();
         assert_eq!(sent, ["mesh_leave"]);
-        // Joined again with no engine running: only the saved choice changes, nothing is sent.
-        set_joined(&dir, "a", true, |_| {
-            panic!("no engine runs, nothing is asked")
+        // Joined again with no engine running (the request finds none): only the saved choice changes.
+        let mut asked = Vec::new();
+        set_joined(&dir, "a", true, |request| {
+            asked.push(request["cmd"].as_str().unwrap_or_default().to_string());
+            None
         })
         .unwrap();
+        assert!(asked.iter().all(|cmd| cmd == "mesh_join"), "{asked:?}");
         // The next engine is told to join what is saved as joined, and nothing that is not.
         let mut sent = Vec::new();
         let refused = join_saved(&load(&dir).unwrap(), |request| {
