@@ -156,7 +156,7 @@ struct MeshRegionRows: View {
             .font(lineFont)
             .foregroundStyle(brand.text)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .textSelection(.enabled)
+            .modifier(MeshStatusLineSelection())
             .uiGeometry(role: .text, name: "status", style: lineStyle)
     }
 
@@ -710,3 +710,16 @@ private struct MeshSheetFormHeightKey: PreferenceKey {
     }
 }
 #endif
+
+/// The status line is a fixed sentence with nothing to copy. The Mac keeps it selectable like the rest of its text;
+/// on iOS selection would make the one-line text a touch target far below 44 pt (the accessibility audit's hit-area
+/// check), so it stays plain text there.
+private struct MeshStatusLineSelection: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.textSelection(.enabled)
+        #else
+        content
+        #endif
+    }
+}

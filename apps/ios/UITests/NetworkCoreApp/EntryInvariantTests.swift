@@ -103,45 +103,73 @@ final class EntryInvariantTests: XCTestCase {
         try audit(app, named: "add path sheet")
     }
 
-    /// Positive proof that the paths page really follows Dynamic Type: at the largest accessibility size the section
-    /// header and the add row grow (by at least half), say the same thing, and stay whole between the bars. The audit
+    /// Positive proof that the paths page really follows Dynamic Type: at an accessibility size the three section
+    /// headers and the add row grow (by at least half), say the same thing, and stay whole between the bars. The audit
     /// cases above only report what is wrong; this one shows the text is scaled and still visible.
+    ///
+    /// FORENSIC (#470): every measurement is recorded and printed (`DT-MEASURE`) before any assertion runs, with one
+    /// screenshot per size, so a failure still carries all the evidence. The raw values are UIKit's
+    /// `UIContentSizeCategory` strings: AX1 = ...AccessibilityM, AX3 = ...AccessibilityXL, AX5 = ...AccessibilityXXXL.
     func testPhoneMeshPathsTextGrowsWithDynamicType() throws {
-        struct Measure { var header: CGRect; var add: CGRect; var headerLabel: String; var addLabel: String }
-        func measure(_ extra: [String]) throws -> Measure {
-            let app = try launchMeshPathsDemo(extraArguments: extra)
-            defer { app.terminate() }
-            let header = app.staticTexts["自定义路径"].firstMatch
-            revealMeshElement(header, named: "自定义路径", in: app, centred: true)
-            let headerFrame = header.frame
-            let headerLabel = header.label
+        struct Sample { var size: String; var element: String; var label: String; var frame: CGRect; var found: Bool }
+        struct Bars { var window: CGRect; var top: CGFloat; var bottom: CGFloat }
+        let sizes: [(name: String, args: [String])] = [
+            ("default", []),
+            ("AX1", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]),
+            ("AX3", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]),
+            ("AX5", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
+        ]
+        let headers = ["默认选路", "跨区链路", "自定义路径"]
+        var samples: [Sample] = []
+        var bars: [String: Bars] = [:]
+        for (size, args) in sizes {
+            let app = try launchMeshPathsDemo(extraArguments: args)
+            for header in headers {
+                let element = app.staticTexts[header].firstMatch
+                revealMeshElement(element, named: header, in: app, centred: true)
+                let found = element.exists
+                let sample = Sample(size: size, element: header, label: found ? element.label : "", frame: found ? element.frame : .zero, found: found)
+                samples.append(sample)
+                print("DT-MEASURE size=\(size) element=\(header) height=\(sample.frame.height) frame=\(sample.frame) label=\(sample.label) found=\(found)")
+            }
             let add = revealMeshRow("mesh-path-add", in: app, centred: true)
             // The text of the button when it is exposed as its own element, the button itself otherwise.
             let text = add.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "添加路径")).firstMatch
             let target = text.exists ? text : add
-            let result = Measure(header: headerFrame, add: target.frame, headerLabel: headerLabel, addLabel: target.label)
-            if !extra.isEmpty {
-                let window = app.windows.firstMatch.frame
-                let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : window.minY
-                let bottom = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : window.maxY
-                for (name, frame) in [("「自定义路径」标题", headerFrame), ("「添加路径」", target.frame)] {
-                    XCTAssertTrue(window.contains(frame), "AX3: \(name) 不在窗口内 frame=\(frame) window=\(window)")
-                    XCTAssertGreaterThanOrEqual(frame.minY, top, "AX3: \(name) 顶部压到导航栏 frame=\(frame) navbarMaxY=\(top)")
-                    XCTAssertLessThanOrEqual(frame.maxY, bottom, "AX3: \(name) 底部压到标签栏/窗口底 frame=\(frame) bottom=\(bottom)")
+            let addSample = Sample(size: size, element: "添加路径", label: target.exists ? target.label : "", frame: target.exists ? target.frame : .zero, found: target.exists)
+            samples.append(addSample)
+            print("DT-MEASURE size=\(size) element=添加路径 height=\(addSample.frame.height) frame=\(addSample.frame) label=\(addSample.label) found=\(addSample.found)")
+            let window = app.windows.firstMatch.frame
+            let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : window.minY
+            let bottom = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : window.maxY
+            bars[size] = Bars(window: window, top: top, bottom: bottom)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "dt-\(size)"
+            shot.lifetime = .keepAlways
+            self.add(shot)
+            app.terminate()
+        }
+        // Assertions only after all the evidence is recorded.
+        func sample(_ size: String, _ element: String) -> Sample? {
+            samples.first { $0.size == size && $0.element == element }
+        }
+        for element in headers + ["添加路径"] {
+            for size in sizes.map(\.name) {
+                let s = sample(size, element)
+                XCTAssertEqual(s?.found, true, "\(size): 找不到「\(element)」")
+                XCTAssertTrue(s?.label.contains(element) ?? false, "\(size): 「\(element)」文字变了: \(s?.label ?? "-")")
+            }
+            if let normal = sample("default", element), let large = sample("AX3", element) {
+                XCTAssertGreaterThanOrEqual(large.frame.height, normal.frame.height * 1.5,
+                                            "「\(element)」没有随字号放大: 默认 \(normal.frame.height) AX3 \(large.frame.height)")
+                if let b = bars["AX3"] {
+                    let name = "「\(element)」"
+                    XCTAssertTrue(b.window.contains(large.frame), "AX3: \(name) 不在窗口内 frame=\(large.frame) window=\(b.window)")
+                    XCTAssertGreaterThanOrEqual(large.frame.minY, b.top, "AX3: \(name) 顶部压到导航栏 frame=\(large.frame) navbarMaxY=\(b.top)")
+                    XCTAssertLessThanOrEqual(large.frame.maxY, b.bottom, "AX3: \(name) 底部压到标签栏/窗口底 frame=\(large.frame) bottom=\(b.bottom)")
                 }
             }
-            return result
         }
-        let normal = try measure([])
-        let large = try measure(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"])
-        XCTAssertEqual(large.headerLabel, "自定义路径", "AX3 标题文字变了: \(large.headerLabel)")
-        XCTAssertEqual(normal.headerLabel, "自定义路径", "默认字号标题文字变了: \(normal.headerLabel)")
-        XCTAssertTrue(large.addLabel.contains("添加路径"), "AX3 添加行文字变了: \(large.addLabel)")
-        XCTAssertTrue(normal.addLabel.contains("添加路径"), "默认字号添加行文字变了: \(normal.addLabel)")
-        XCTAssertGreaterThanOrEqual(large.header.height, normal.header.height * 1.5,
-                                    "标题没有随字号放大: 默认 \(normal.header.height) AX3 \(large.header.height)")
-        XCTAssertGreaterThanOrEqual(large.add.height, normal.add.height * 1.5,
-                                    "添加路径没有随字号放大: 默认 \(normal.add.height) AX3 \(large.add.height)")
     }
 
     /// The one audit of the iOS gate (docs/ui-ux.md, iOS 无障碍审计门禁). Every audit type runs except `.contrast`,

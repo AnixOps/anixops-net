@@ -1070,6 +1070,10 @@ struct MeshPage: View {
                 Text("自定义路径")
                     .foregroundStyle(brand.text2)
             }
+            // FORENSIC (#470): temporary, not for merge — measures whether a prominent header scales.
+            #if os(iOS)
+            .headerProminence(.increased)
+            #endif
         }
     }
 }
