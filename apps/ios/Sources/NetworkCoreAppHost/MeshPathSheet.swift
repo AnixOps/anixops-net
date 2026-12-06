@@ -145,33 +145,27 @@ struct MeshPathSheet: View {
             .scrollContentBackground(.hidden)
             .background(brand.bg.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                // 取消 sits in the content, not in the navigation bar: the audit reports the bar button as a font
-                // that does not follow Dynamic Type (the bar draws its items at a fixed size), the buttons here do.
-                VStack(spacing: 4) {
-                    Button {
-                        submit()
-                    } label: {
-                        Text("保存")
-                            .font(.body)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(BrandButtonStyle())
-                    .disabled(saving)
-                    Button {
-                        dismiss()
-                    } label: {
-                        Text("取消")
-                            .font(.body)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderless)
+                Button {
+                    submit()
+                } label: {
+                    Text("保存")
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(BrandButtonStyle())
+                .disabled(saving)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(brand.bg)
             }
             .navigationTitle("添加路径")
             .inlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        dismiss()
+                    }
+                }
+            }
         }
     }
 
