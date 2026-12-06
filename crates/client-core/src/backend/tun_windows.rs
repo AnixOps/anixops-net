@@ -2,6 +2,11 @@
 //! (games, command line tools, UDP) are carried too. The same packet path as on the other systems
 //! (`EmbeddedRuntime`: IP packets in, IP packets out).
 //!
+//! The mesh alone (组网 while the proxy is off) runs on the same kind of adapter, with the same fixed GUID, but it
+//! carries no capture routes: [`TunEngine::start_mesh_only`] opens it with an empty route list, and
+//! [`TunEngine::set_routes`] puts on it the routes the engine names, a mesh's own subnets, never a default route.
+//! The proxy's engine and the one for the mesh alone never run together.
+//!
 //! Creating the adapter needs administrator rights. The native client has them where it matters: the core
 //! runs in the system service (`apps/windows-service`), and the window never needs them. `wintun.dll` is
 //! expected next to the running program, where the installer puts it.
@@ -11,6 +16,7 @@
 //! (with its routes) when it stops. The engine's own sockets are pinned to the physical interface, or they
 //! would loop back into the adapter.
 
+use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,7 +26,7 @@ use engine_embedded::config::RuntimeConfig;
 use engine_embedded::protect::{set_socket_protector, RawSocketHandle};
 use engine_embedded::{EmbeddedRuntime, RuntimeState};
 use platform_windows::tun::{
-    bind_socket_to_interface, default_wintun_dll_path, WindowsTun, WindowsTunSettings,
+    bind_socket_to_interface, default_wintun_dll_path, CaptureRoute, WindowsTun, WindowsTunSettings,
 };
 
 /// Whether the connection being made, or the one that runs, is in TUN mode.
@@ -41,6 +47,60 @@ pub fn detach() {
     WANTED.store(false, Ordering::Release);
 }
 
+/// Why the adapter or its engine did not start: `code` is the failure the 组网 page words (mesh-status.md
+/// `network.failure.code`: `permission_denied`, else `other`), taken from the system error code, never guessed from
+/// text; `message` goes to the log and to the caller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TunStartError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl TunStartError {
+    fn other(message: String) -> Self {
+        Self {
+            code: "other",
+            message,
+        }
+    }
+}
+
+impl fmt::Display for TunStartError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+/// ERROR_ACCESS_DENIED.
+const ACCESS_DENIED: i32 = 5;
+
+/// The failure code of an adapter that could not be created: `permission_denied` for a refused access, else `other`
+/// (an address or route the system refused is not told apart here).
+fn adapter_failure_code(error: &io::Error) -> &'static str {
+    if error.raw_os_error() == Some(ACCESS_DENIED)
+        || error.kind() == io::ErrorKind::PermissionDenied
+    {
+        "permission_denied"
+    } else {
+        "other"
+    }
+}
+
+/// The adapter for the mesh alone: no capture routes (an empty list, filled in by [`TunEngine::set_routes`] as the
+/// engine names the mesh's), no DNS announced (the device keeps its own, and the internal domain names go to the mesh
+/// by name resolution rules), no block on DNS through other interfaces, and no need for a physical default route to
+/// open: the core starts at boot, before the network is up, and a LAN without a default route still reaches its mesh
+/// peers.
+pub fn mesh_only_settings() -> WindowsTunSettings {
+    WindowsTunSettings {
+        routes: Some(Vec::new()),
+        announce_dns: false,
+        block_outside_dns: false,
+        require_physical: false,
+        ..WindowsTunSettings::default()
+    }
+}
+
 /// One runtime on its own Wintun adapter.
 pub struct TunEngine {
     runtime: Arc<Mutex<EmbeddedRuntime>>,
@@ -53,38 +113,75 @@ fn lock(runtime: &Mutex<EmbeddedRuntime>) -> MutexGuard<'_, EmbeddedRuntime> {
 
 impl TunEngine {
     /// Creates the adapter, pins the engine's sockets to the physical interface and starts the engine on
-    /// `envelope`.
+    /// `envelope`: the proxy's, which captures the machine's traffic.
     pub fn start(envelope: &str) -> Result<Self, String> {
+        Self::start_with(envelope, WindowsTunSettings::default(), false)
+            .map_err(|error| error.message)
+    }
+
+    /// The same for the mesh alone ([`mesh_only_settings`]): an adapter that routes nothing until
+    /// [`TunEngine::set_routes`].
+    pub fn start_mesh_only(envelope: &str) -> Result<Self, TunStartError> {
+        Self::start_with(envelope, mesh_only_settings(), true)
+    }
+
+    /// The adapter's own `settings` (the MTU is the envelope's). With `follow_network` the engine's sockets are pinned
+    /// to the physical interface the machine has now, which the adapter's watcher picks again when the network
+    /// changes (Wi-Fi to Ethernet, a tether): the mesh alone stays up for as long as the machine does, across
+    /// networks. Without it they stay on the one that was there at the start, as the proxy's always have.
+    fn start_with(
+        envelope: &str,
+        settings: WindowsTunSettings,
+        follow_network: bool,
+    ) -> Result<Self, TunStartError> {
         let config = RuntimeConfig::from_json(envelope.as_bytes())
-            .map_err(|error| error.message.to_string())?;
+            .map_err(|error| TunStartError::other(error.message.to_string()))?;
         let settings = WindowsTunSettings {
             mtu: u32::from(config.mtu),
-            ..WindowsTunSettings::default()
+            ..settings
         };
-        let dll = default_wintun_dll_path()
-            .map_err(|error| format!("wintun.dll could not be located: {error}"))?;
+        let dll = default_wintun_dll_path().map_err(|error| {
+            TunStartError::other(format!("wintun.dll could not be located: {error}"))
+        })?;
         if !dll.is_file() {
-            return Err(
+            return Err(TunStartError::other(
                 "TUN mode needs wintun.dll next to the client; install the client again"
                     .to_string(),
-            );
+            ));
         }
-        let mut tun = WindowsTun::open(&settings, &dll)
-            .map_err(|error| format!("the TUN adapter could not be created: {error}"))?;
+        let mut tun = WindowsTun::open(&settings, &dll).map_err(|error| TunStartError {
+            code: adapter_failure_code(&error),
+            message: format!("the TUN adapter could not be created: {error}"),
+        })?;
 
-        let physical = tun.physical_interface();
-        set_socket_protector(Some(Arc::new(
-            move |socket: RawSocketHandle, target: SocketAddr| {
-                let ipv6 = target.is_ipv6();
-                match physical.index_for(ipv6) {
-                    Some(index) => bind_socket_to_interface(socket, index, ipv6),
-                    None => Err(io::Error::new(
-                        io::ErrorKind::NetworkUnreachable,
-                        "no physical interface for this address family",
-                    )),
-                }
-            },
-        )));
+        if follow_network {
+            let physical = tun.physical_interface_handle();
+            set_socket_protector(Some(Arc::new(
+                move |socket: RawSocketHandle, target: SocketAddr| {
+                    let ipv6 = target.is_ipv6();
+                    match physical.get().index_for(ipv6) {
+                        Some(index) => bind_socket_to_interface(socket, index, ipv6),
+                        // No way out of this family right now (the network is not up yet): the socket follows the
+                        // routing table, which has no default route through the mesh adapter either.
+                        None => Ok(()),
+                    }
+                },
+            )));
+        } else {
+            let physical = tun.physical_interface();
+            set_socket_protector(Some(Arc::new(
+                move |socket: RawSocketHandle, target: SocketAddr| {
+                    let ipv6 = target.is_ipv6();
+                    match physical.index_for(ipv6) {
+                        Some(index) => bind_socket_to_interface(socket, index, ipv6),
+                        None => Err(io::Error::new(
+                            io::ErrorKind::NetworkUnreachable,
+                            "no physical interface for this address family",
+                        )),
+                    }
+                },
+            )));
+        }
 
         let started = (|| {
             let mut runtime = EmbeddedRuntime::from_json(envelope.as_bytes())
@@ -112,7 +209,7 @@ impl TunEngine {
             Err(error) => {
                 drop(tun);
                 set_socket_protector(None);
-                Err(error)
+                Err(TunStartError::other(error))
             }
         }
     }
@@ -126,6 +223,28 @@ impl TunEngine {
         drop(tun);
         lock(&self.runtime).stop();
         set_socket_protector(None);
+    }
+
+    /// Replaces the routes the adapter carries, keeping the ones that stay.
+    pub fn set_routes(&mut self, routes: &[CaptureRoute]) -> Result<(), String> {
+        self.tun
+            .as_mut()
+            .ok_or_else(|| "the TUN adapter is closed".to_string())?
+            .set_routes(routes)
+            .map_err(|error| format!("the TUN routes could not be applied: {error}"))
+    }
+
+    /// The routes the adapter carries now.
+    pub fn routes(&self) -> Vec<CaptureRoute> {
+        self.tun
+            .as_ref()
+            .map(|tun| tun.routes().to_vec())
+            .unwrap_or_default()
+    }
+
+    /// The adapter's interface index while it is open.
+    pub fn interface_index(&self) -> Option<u32> {
+        self.tun.as_ref().map(WindowsTun::interface_index)
     }
 
     pub fn is_running(&self) -> bool {
@@ -142,5 +261,43 @@ impl TunEngine {
 impl Drop for TunEngine {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_adapter_for_the_mesh_alone_routes_nothing_and_leaves_dns_to_the_device() {
+        let settings = mesh_only_settings();
+        assert_eq!(settings.routes, Some(Vec::new()));
+        assert!(!settings.announce_dns);
+        assert!(!settings.block_outside_dns);
+        assert!(!settings.require_physical);
+        // The proxy's adapter is the one that captures everything, and needs a way out to pin its sockets to.
+        let proxy = WindowsTunSettings::default();
+        assert_eq!(proxy.routes, None);
+        assert!(proxy.announce_dns && proxy.block_outside_dns && proxy.require_physical);
+        // Both are the adapter the name resolution rules and the firewall rules look for.
+        assert_eq!(settings.adapter_name, proxy.adapter_name);
+        assert_eq!(settings.adapter_name, super::super::mesh_dns::ADAPTER_NAME);
+        assert_eq!(settings.adapter_guid, proxy.adapter_guid);
+        assert!(settings.validate().is_ok());
+    }
+
+    #[test]
+    fn a_refused_adapter_is_worded_by_its_system_error_code() {
+        assert_eq!(
+            adapter_failure_code(&io::Error::from_raw_os_error(ACCESS_DENIED)),
+            "permission_denied"
+        );
+        // An address or route the system refused (ERROR_OBJECT_ALREADY_EXISTS) is not a refused access.
+        for code in [5010, 183] {
+            assert_eq!(
+                adapter_failure_code(&io::Error::from_raw_os_error(code)),
+                "other"
+            );
+        }
     }
 }

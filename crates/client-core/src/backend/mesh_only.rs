@@ -1,0 +1,794 @@
+//! What decides, and what the page is told, while the engine runs for the mesh alone (组网 with the proxy off,
+//! mesh-status.md 只开组网). None of it depends on the platform, so it is tested everywhere; what runs it (the
+//! Windows service's adapter, the routes and name resolution rules on it, the firewall rules) is Windows only
+//! (`engine::MeshOnly`, `mesh_dns`, `mesh_firewall`, `Backend::settle_mesh_only`).
+
+use std::net::IpAddr;
+use std::path::Path;
+use std::time::{Duration, Instant, SystemTime};
+
+use serde_json::{json, Value};
+
+use super::mesh::SavedNetwork;
+use super::mesh_dns::{dns_server_allowed, private_prefix, retry_wait};
+
+/// How long an engine must have run for its start not to count as part of a crash loop: a start that fails or an
+/// engine that ends sooner makes the next wait longer, one that ran this long starts the waits over.
+pub const STABLE_AFTER: Duration = Duration::from_secs(60);
+
+/// What to do about the engine for the mesh alone, from whether one is wanted and whether one runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// What runs is what is wanted.
+    Idle,
+    /// A network is joined and the proxy is off: start it.
+    Start,
+    /// None is wanted (the proxy runs, or the last network was left or removed): stop it.
+    Stop,
+}
+
+/// [`Step`] for `wants` (the proxy is off, mesh networks run here and a saved network is joined,
+/// `Backend::wants_mesh_only`) and `running`.
+pub fn step(wants: bool, running: bool) -> Step {
+    match (wants, running) {
+        (true, false) => Step::Start,
+        (false, true) => Step::Stop,
+        _ => Step::Idle,
+    }
+}
+
+/// When a start that failed, or an engine that ended by itself, is tried again: after 5 s, 10 s, 20 s, 40 s, then
+/// every 60 s ([`retry_wait`]). A start the user asks for (saving or joining a network) does not wait and starts the
+/// waits over. A start that works does not: an engine that runs only a moment and ends again (a crash loop) keeps
+/// growing the wait, and only one that ran for [`STABLE_AFTER`] starts it over. What failed is kept for the page,
+/// which shows the joined network as `failed` with that `failure.code` meanwhile ([`with_failure`]).
+#[derive(Debug, Default)]
+pub struct StartRetry {
+    attempt: u32,
+    failure: Option<(&'static str, Instant)>,
+    /// When the engine that runs now started.
+    started_at: Option<Instant>,
+}
+
+impl StartRetry {
+    /// Whether a start may be tried at `now`: none failed, or the wait for the last one is over.
+    pub fn due(&self, now: Instant) -> bool {
+        self.failure.is_none_or(|(_, at)| now >= at)
+    }
+
+    /// A start failed, or the engine ended, at `now` with `code` (`permission_denied`, `other`).
+    pub fn failed(&mut self, now: Instant, code: &'static str) {
+        self.note_stable(now);
+        self.started_at = None;
+        self.failure = Some((code, now + retry_wait(self.attempt)));
+        self.attempt = self.attempt.saturating_add(1);
+    }
+
+    /// The engine started at `now`. The waits are not cleared: that takes [`STABLE_AFTER`] of running.
+    pub fn started(&mut self, now: Instant) {
+        self.failure = None;
+        self.started_at = Some(now);
+    }
+
+    /// The engine runs at `now`: once it has run [`STABLE_AFTER`], the waits start over.
+    pub fn running(&mut self, now: Instant) {
+        self.note_stable(now);
+    }
+
+    fn note_stable(&mut self, now: Instant) {
+        if self
+            .started_at
+            .is_some_and(|at| now.saturating_duration_since(at) >= STABLE_AFTER)
+        {
+            self.attempt = 0;
+        }
+    }
+
+    /// The user acted (saved, joined, left or removed a network), or none is wanted any more: nothing failed.
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    /// The code of the failure the page shows, while one stands.
+    pub fn failure(&self) -> Option<&'static str> {
+        self.failure.map(|(code, _)| code)
+    }
+}
+
+/// What went wrong the last time something was tried again and again (applying the routes): the same error is
+/// reported once, the next try waits longer each time ([`retry_wait`]: 5 s up to 60 s), and a try that works after
+/// failures is reported once as well.
+#[derive(Debug, Default)]
+pub struct ErrorBackoff {
+    last: Option<String>,
+    attempt: u32,
+    retry_at: Option<Instant>,
+}
+
+impl ErrorBackoff {
+    /// Whether the next try is still to wait.
+    pub fn waiting(&self, now: Instant) -> bool {
+        self.retry_at.is_some_and(|at| now < at)
+    }
+
+    /// A try failed with `error` at `now`; answers whether this is to be reported (a different error than the last).
+    pub fn failed(&mut self, now: Instant, error: &str) -> bool {
+        let new = self.last.as_deref() != Some(error);
+        self.attempt = if new {
+            0
+        } else {
+            self.attempt.saturating_add(1)
+        };
+        self.last = Some(error.to_string());
+        self.retry_at = Some(now + retry_wait(self.attempt));
+        new
+    }
+
+    /// A try worked; answers whether it failed before.
+    pub fn recovered(&mut self) -> bool {
+        let failed = self.last.is_some();
+        *self = Self::default();
+        failed
+    }
+}
+
+/// What [`settle`] decides from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Situation {
+    /// The service is stopping: nothing starts, whatever else is asked.
+    pub ending: bool,
+    /// The user acted: try a start now, not after the wait of an earlier failure.
+    pub force: bool,
+    /// An engine for the mesh alone is wanted ([`step`]'s `wants`).
+    pub wants: bool,
+    /// One runs.
+    pub running: bool,
+}
+
+/// What to do about the engine for the mesh alone now, keeping the waits of [`StartRetry`]. The caller does what is
+/// answered and tells `retry` how a start went ([`StartRetry::started`], [`StartRetry::failed`]); an engine that
+/// ended by itself it has stopped and told `retry` already ([`StartRetry::failed`]). Called with the backend held, so
+/// that `ending` is the value at the moment of the decision: a stop that began meanwhile has the backend, not this.
+pub fn settle(retry: &mut StartRetry, now: Instant, situation: Situation) -> Step {
+    let Situation {
+        ending,
+        force,
+        wants,
+        running,
+    } = situation;
+    if ending {
+        return Step::Idle;
+    }
+    if !wants {
+        // Nothing to fail any more: the page stops showing a failed start.
+        retry.reset();
+        return step(false, running);
+    }
+    if running {
+        retry.running(now);
+        return Step::Idle;
+    }
+    if force {
+        retry.reset();
+        return Step::Start;
+    }
+    if retry.due(now) {
+        Step::Start
+    } else {
+        Step::Idle
+    }
+}
+
+/// The saved networks' status with why the engine for the mesh alone does not run, on a joined network: `failed`
+/// with that `failure` (`{ code, detail: null }`). Any other status stays as it is.
+pub fn with_failure(mut status: Value, code: Option<&str>) -> Value {
+    let Some(code) = code else {
+        return status;
+    };
+    if let Some(network) = status.get_mut("network").and_then(Value::as_object_mut) {
+        if network.get("state").and_then(Value::as_str) == Some("joining") {
+            network.insert("state".into(), json!("failed"));
+            network.insert("failure".into(), json!({ "code": code, "detail": null }));
+        }
+    }
+    status
+}
+
+/// The engine's status with what is wrong on this device (`network.local_dns`), when anything is: what keeps the
+/// internal domain names from resolving (`mesh_dns::issues`) and rules that keep inbound traffic from mesh members
+/// off the program's other services missing (`mesh_firewall::issues`), appended to what the status already lists.
+pub fn with_local_issues(mut status: Value, issues: Vec<Value>) -> Value {
+    if issues.is_empty() {
+        return status;
+    }
+    if let Some(network) = status.get_mut("network").and_then(Value::as_object_mut) {
+        let mut all = match network.remove("local_dns") {
+            Some(Value::Array(known)) => known,
+            _ => Vec::new(),
+        };
+        all.extend(issues);
+        network.insert("local_dns".into(), Value::Array(all));
+    }
+    status
+}
+
+/// The kernel's default listen port, for an entry of `node.listen` that names none (`outbound-mesh` `DEFAULT_PORT`).
+pub const DEFAULT_LISTEN_PORT: u16 = 11010;
+
+/// The joined networks by name with the TCP and UDP ports they listen on (`node.listen`), sorted and without
+/// duplicates. An entry that names no port listens on the kernel's default ([`DEFAULT_LISTEN_PORT`]), as the engine
+/// does. A network without `node.listen` (an access node, or a full node that does not listen: the kernel's
+/// `listen` is empty then, nothing is reachable) has no port and is left out, so no rule opens anything for it.
+pub fn joined_listen_ports(networks: &[SavedNetwork]) -> Vec<(String, Vec<u16>)> {
+    networks
+        .iter()
+        .filter(|network| network.joined)
+        .filter_map(|network| {
+            let mut ports: Vec<u16> = network
+                .config
+                .get("node")
+                .and_then(|node| node.get("listen"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| match entry.get("port") {
+                    None | Some(Value::Null) => Some(u64::from(DEFAULT_LISTEN_PORT)),
+                    Some(port) => port.as_u64(),
+                })
+                .filter_map(|port| u16::try_from(port).ok())
+                .filter(|port| *port != 0)
+                .collect();
+            ports.sort_unstable();
+            ports.dedup();
+            (!ports.is_empty()).then(|| (network.name.clone(), ports))
+        })
+        .collect()
+}
+
+/// The engine's mesh routes as the adapter for the mesh alone carries them: each as `network/length` with the host
+/// bits cleared (`10.144.144.5/24` is `10.144.144.0/24`; a bare address is a host route), sorted and without
+/// duplicates, so that the same set always reads the same ([`same_routes`]) and nothing is applied or logged twice;
+/// and those left out, as the engine wrote them. Only routes wholly inside the private ranges ([`private_prefix`]:
+/// 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7) are carried, which also leaves out a default route, its halves
+/// and anything wider than a mesh: the adapter works for the whole machine, so a network's configuration must not be
+/// able to pull public addresses or the LAN into the mesh. The one exception is the host route of one of
+/// `dns_servers` that [`dns_server_allowed`] accepts (the engine's own tunnel DNS, `198.18.0.2`).
+pub fn carried_routes(routes: &[String], dns_servers: &[String]) -> (Vec<String>, Vec<String>) {
+    let servers: Vec<IpAddr> = dns_servers
+        .iter()
+        .filter_map(|server| server.trim().parse::<IpAddr>().ok())
+        .filter(|server| dns_server_allowed(*server))
+        .collect();
+    let mut carried: Vec<(u8, u128, String)> = Vec::new();
+    let mut left_out: Vec<String> = Vec::new();
+    for route in routes {
+        let normal = normal_route(route).filter(|(address, length)| {
+            private_prefix(*address, *length)
+                || servers.iter().any(|server| {
+                    *server == *address && *length == if address.is_ipv4() { 32 } else { 128 }
+                })
+        });
+        match normal {
+            Some((address, length)) => {
+                let text = format!("{address}/{length}");
+                let key = (
+                    u8::from(address.is_ipv6()),
+                    match address {
+                        IpAddr::V4(address) => u128::from(u32::from(address)),
+                        IpAddr::V6(address) => u128::from(address),
+                    },
+                    text,
+                );
+                if !carried.iter().any(|known| known.2 == key.2) {
+                    carried.push(key);
+                }
+            }
+            None => {
+                if !left_out.contains(route) {
+                    left_out.push(route.clone());
+                }
+            }
+        }
+    }
+    carried.sort();
+    left_out.sort();
+    (carried.into_iter().map(|key| key.2).collect(), left_out)
+}
+
+/// `route` (CIDR text or a bare address) as its network address and length, host bits cleared; `None` when it does not
+/// read as a route.
+fn normal_route(route: &str) -> Option<(IpAddr, u8)> {
+    let route = route.trim();
+    let (address, length) = match route.split_once('/') {
+        Some((address, length)) => (address.trim(), Some(length.trim().parse::<u8>().ok()?)),
+        None => (route, None),
+    };
+    match address.parse::<IpAddr>().ok()? {
+        IpAddr::V4(address) => {
+            let length = length.unwrap_or(32);
+            (length <= 32).then(|| {
+                let mask = u32::MAX.checked_shl(32 - u32::from(length)).unwrap_or(0);
+                (IpAddr::V4((u32::from(address) & mask).into()), length)
+            })
+        }
+        IpAddr::V6(address) => {
+            let length = length.unwrap_or(128);
+            (length <= 128).then(|| {
+                let mask = u128::MAX.checked_shl(128 - u32::from(length)).unwrap_or(0);
+                (IpAddr::V6((u128::from(address) & mask).into()), length)
+            })
+        }
+    }
+}
+
+/// Whether two route lists name the same set: order and repeats do not matter. The adapter keeps the order in which
+/// routes were added, which is not the engine's, so an equal set must not read as a change.
+pub fn same_routes<T: PartialEq>(left: &[T], right: &[T]) -> bool {
+    left.iter().all(|route| right.contains(route)) && right.iter().all(|route| left.contains(route))
+}
+
+/// What the saved networks say that the supervisor needs, without their secrets.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Joined {
+    /// A saved network is joined.
+    pub any: bool,
+    /// The joined networks' listen ports ([`joined_listen_ports`]).
+    pub ports: Vec<(String, Vec<u16>)>,
+}
+
+impl Joined {
+    pub fn of(networks: &[SavedNetwork]) -> Self {
+        Self {
+            any: networks.iter().any(|network| network.joined),
+            ports: joined_listen_ports(networks),
+        }
+    }
+}
+
+/// [`Joined`] kept for as long as the saved networks' file is the same (its modification time and size), so that the
+/// supervisor does not unseal it (DPAPI) every two seconds. A read that fails is not kept and the answer before stays
+/// what the caller goes by ([`JoinedCache::last`]).
+#[derive(Debug, Default)]
+pub struct JoinedCache {
+    stamp: Option<Option<(SystemTime, u64)>>,
+    joined: Option<Joined>,
+}
+
+impl JoinedCache {
+    fn stamp_of(path: &Path) -> Option<(SystemTime, u64)> {
+        let meta = std::fs::metadata(path).ok()?;
+        Some((meta.modified().ok()?, meta.len()))
+    }
+
+    /// The saved networks' summary: the kept one while the file at `path` is unchanged, else what `read` answers.
+    pub fn get(
+        &mut self,
+        path: &Path,
+        read: impl FnOnce() -> Result<Joined, String>,
+    ) -> Result<Joined, String> {
+        let stamp = Self::stamp_of(path);
+        // A file without a stamp (missing, or a file system without modification times) is read every time.
+        if stamp.is_some() && self.stamp == Some(stamp) {
+            if let Some(joined) = &self.joined {
+                return Ok(joined.clone());
+            }
+        }
+        let joined = read()?;
+        self.stamp = Some(stamp);
+        self.joined = Some(joined.clone());
+        Ok(joined)
+    }
+
+    /// The saved networks changed through the client: read them again next time.
+    pub fn invalidate(&mut self) {
+        self.stamp = None;
+    }
+
+    /// The last summary that was read, whatever has happened to the file since.
+    pub fn last(&self) -> Option<&Joined> {
+        self.joined.as_ref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn the_engine_runs_exactly_while_the_proxy_is_off_and_a_network_is_joined() {
+        assert_eq!(step(true, false), Step::Start);
+        assert_eq!(step(true, true), Step::Idle);
+        // The proxy started, or the last network was left or removed.
+        assert_eq!(step(false, true), Step::Stop);
+        assert_eq!(step(false, false), Step::Idle);
+    }
+
+    #[test]
+    fn a_failed_start_waits_longer_each_time_and_a_success_starts_over() {
+        let start = Instant::now();
+        let mut retry = StartRetry::default();
+        assert!(retry.due(start));
+        assert_eq!(retry.failure(), None);
+        let mut waits = Vec::new();
+        let mut now = start;
+        for _ in 0..6 {
+            retry.failed(now, "other");
+            assert!(!retry.due(now), "not at once");
+            // The first instant it is due again.
+            let wait = (1..=70)
+                .map(Duration::from_secs)
+                .find(|wait| retry.due(now + *wait))
+                .expect("due within a minute");
+            waits.push(wait.as_secs());
+            now += wait;
+            assert_eq!(retry.failure(), Some("other"));
+        }
+        assert_eq!(waits, [5, 10, 20, 40, 60, 60]);
+        retry.reset();
+        assert!(retry.due(now));
+        assert_eq!(retry.failure(), None);
+        retry.failed(now, "permission_denied");
+        assert_eq!(retry.failure(), Some("permission_denied"));
+        assert!(retry.due(now + Duration::from_secs(5)), "5 s again");
+    }
+
+    #[test]
+    fn a_failed_start_is_shown_on_a_joined_network() {
+        let joining = json!({ "network": { "id": "office", "state": "joining" } });
+        let failed = with_failure(joining.clone(), Some("other"));
+        assert_eq!(failed["network"]["state"], "failed");
+        assert_eq!(
+            failed["network"]["failure"],
+            json!({ "code": "other", "detail": null })
+        );
+        let denied = with_failure(joining.clone(), Some("permission_denied"));
+        assert_eq!(denied["network"]["failure"]["code"], "permission_denied");
+        assert_eq!(with_failure(joining.clone(), None), joining);
+        // A network that is not joined has nothing to fail, and a status without a network stays as it is.
+        let left = json!({ "network": { "id": "office", "state": "not_joined" } });
+        assert_eq!(with_failure(left.clone(), Some("other")), left);
+        assert_eq!(with_failure(json!({}), Some("other")), json!({}));
+    }
+
+    #[test]
+    fn what_is_wrong_on_this_device_is_listed_on_the_network() {
+        let running = json!({ "network": { "id": "office", "state": "running" } });
+        assert_eq!(with_local_issues(running.clone(), Vec::new()), running);
+        let issue = json!({ "code": "write_failed", "detail": null });
+        let shown = with_local_issues(running, vec![issue.clone()]);
+        assert_eq!(shown["network"]["local_dns"], json!([issue]));
+        // What the status already listed stays, the device's own issues follow.
+        let firewall = json!({ "code": "inbound_unprotected", "detail": "busy" });
+        let both = with_local_issues(shown, vec![firewall.clone()]);
+        assert_eq!(both["network"]["local_dns"], json!([issue, firewall]));
+        // No network, nothing to attach them to.
+        assert_eq!(
+            with_local_issues(json!({}), vec![issue]),
+            json!({}),
+            "an empty snapshot stays empty"
+        );
+    }
+
+    #[test]
+    fn listen_ports_come_from_joined_networks_only() {
+        let saved = |name: &str, joined: bool, config: Value| SavedNetwork {
+            name: name.into(),
+            joined,
+            config,
+        };
+        let networks = [
+            saved(
+                "office",
+                true,
+                json!({ "node": { "listen": [
+                    { "transport": "udp", "port": 11010 },
+                    { "transport": "tcp", "port": 11010 },
+                    { "transport": "tcp", "port": 70000 },
+                    { "transport": "tcp", "port": 0 },
+                ] } }),
+            ),
+            saved(
+                "away",
+                false,
+                json!({ "node": { "listen": [{ "port": 1 }] } }),
+            ),
+            saved("silent", true, json!({ "node": { "role": "access" } })),
+        ];
+        assert_eq!(
+            joined_listen_ports(&networks),
+            [("office".to_string(), vec![11010])]
+        );
+    }
+
+    #[test]
+    fn an_entry_without_a_port_listens_on_the_kernels_default() {
+        let network = |config: Value| SavedNetwork {
+            name: "office".into(),
+            joined: true,
+            config,
+        };
+        assert_eq!(
+            joined_listen_ports(&[network(json!({ "node": { "listen": [
+                { "transport": "tcp" }, { "transport": "udp", "port": 11010 }, { "port": 443 },
+            ] } }))]),
+            [("office".to_string(), vec![443, 11010])]
+        );
+        // No `node.listen`: the engine listens nowhere (kernel `listen` is empty), so no rule opens anything.
+        assert!(joined_listen_ports(&[network(json!({ "node": { "role": "full" } }))]).is_empty());
+        assert!(joined_listen_ports(&[network(json!({}))]).is_empty());
+    }
+
+    fn situation(wants: bool, running: bool) -> Situation {
+        Situation {
+            ending: false,
+            force: false,
+            wants,
+            running,
+        }
+    }
+
+    /// The wait after each of five starts whose engine ended 2 s later: no start resets the waits.
+    #[test]
+    fn a_crash_loop_backs_off_instead_of_starting_over() {
+        let mut now = Instant::now();
+        let mut retry = StartRetry::default();
+        let mut waits = Vec::new();
+        for _ in 0..5 {
+            assert_eq!(settle(&mut retry, now, situation(true, false)), Step::Start);
+            retry.started(now);
+            now += Duration::from_secs(2);
+            // It runs for a moment.
+            assert_eq!(settle(&mut retry, now, situation(true, true)), Step::Idle);
+            // It ends by itself: the caller stops it and notes that.
+            retry.failed(now, "other");
+            assert_eq!(settle(&mut retry, now, situation(true, false)), Step::Idle);
+            let wait = (1..=70)
+                .map(Duration::from_secs)
+                .find(|wait| retry.due(now + *wait))
+                .expect("due within a minute");
+            waits.push(wait.as_secs());
+            now += wait;
+        }
+        assert_eq!(waits, [5, 10, 20, 40, 60]);
+    }
+
+    #[test]
+    fn an_engine_that_ran_stably_starts_the_waits_over() {
+        let mut now = Instant::now();
+        let mut retry = StartRetry::default();
+        for _ in 0..3 {
+            retry.started(now);
+            now += Duration::from_secs(1);
+            retry.failed(now, "other");
+            now += Duration::from_secs(120);
+        }
+        // Started again, it runs a minute: noticed while it runs.
+        retry.started(now);
+        now += STABLE_AFTER;
+        assert_eq!(settle(&mut retry, now, situation(true, true)), Step::Idle);
+        retry.failed(now, "other");
+        assert!(!retry.due(now + Duration::from_secs(4)));
+        assert!(retry.due(now + Duration::from_secs(5)), "5 s again");
+        // Or only noticed when it ends, after a long run.
+        let mut retry = StartRetry::default();
+        for _ in 0..3 {
+            retry.failed(now, "other");
+        }
+        retry.started(now);
+        now += Duration::from_secs(300);
+        retry.failed(now, "other");
+        assert!(retry.due(now + Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn the_user_acting_or_nothing_wanted_starts_the_waits_over() {
+        let now = Instant::now();
+        let mut retry = StartRetry::default();
+        retry.failed(now, "other");
+        retry.failed(now, "other");
+        assert_eq!(settle(&mut retry, now, situation(true, false)), Step::Idle);
+        let forced = Situation {
+            force: true,
+            ..situation(true, false)
+        };
+        assert_eq!(settle(&mut retry, now, forced), Step::Start);
+        assert_eq!(retry.failure(), None);
+        retry.failed(now, "other");
+        assert!(retry.due(now + Duration::from_secs(5)), "5 s, not 20 s");
+        // No network is wanted any more: what failed is forgotten and a running engine stops.
+        retry.failed(now, "other");
+        assert_eq!(settle(&mut retry, now, situation(false, true)), Step::Stop);
+        assert_eq!(retry.failure(), None);
+        assert_eq!(settle(&mut retry, now, situation(false, false)), Step::Idle);
+    }
+
+    /// A stop that began first leaves nothing to start, whatever the user or the supervisor asks.
+    #[test]
+    fn nothing_starts_once_the_service_is_stopping() {
+        let now = Instant::now();
+        let mut retry = StartRetry::default();
+        for force in [false, true] {
+            let ending = Situation {
+                ending: true,
+                force,
+                ..situation(true, false)
+            };
+            assert_eq!(settle(&mut retry, now, ending), Step::Idle);
+        }
+    }
+
+    fn texts(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn routes_are_compared_as_sets_of_networks() {
+        let (carried, left_out) = carried_routes(
+            &texts(&[
+                "10.144.144.5/24",
+                "10.144.144.0/24",
+                "10.144.144.9/24",
+                "192.168.1.0/24",
+                "fd00:aa::5/64",
+                "10.7.7.7",
+            ]),
+            &[],
+        );
+        assert_eq!(
+            carried,
+            [
+                "10.7.7.7/32",
+                "10.144.144.0/24",
+                "192.168.1.0/24",
+                "fd00:aa::/64"
+            ]
+        );
+        assert!(left_out.is_empty());
+        // The engine's order or repeats never make a change.
+        let (again, _) = carried_routes(
+            &texts(&[
+                "fd00:aa::/64",
+                "192.168.1.0/24",
+                "10.144.144.0/24",
+                "10.7.7.7/32",
+            ]),
+            &[],
+        );
+        assert_eq!(again, carried);
+        assert!(same_routes(&[1, 2, 3], &[3, 1, 2, 2]));
+        assert!(!same_routes(&[1, 2], &[1, 2, 3]));
+        assert!(same_routes::<u8>(&[], &[]));
+    }
+
+    #[test]
+    fn only_private_routes_are_carried() {
+        let (carried, left_out) = carried_routes(
+            &texts(&[
+                "0.0.0.0/0",
+                "0.0.0.0/1",
+                "128.0.0.0/1",
+                "::/0",
+                "17.0.0.0/8",
+                "1.1.1.1/32",
+                "10.0.0.0/7",
+                "172.32.0.0/16",
+                "2001:db8::/32",
+                "100.64.0.0/10",
+                "172.16.9.0/24",
+                "not a route",
+                "10.0.0.0/33",
+                "17.0.0.0/8",
+            ]),
+            &[],
+        );
+        assert_eq!(carried, ["100.64.0.0/10", "172.16.9.0/24"]);
+        assert_eq!(
+            left_out,
+            [
+                "0.0.0.0/0",
+                "0.0.0.0/1",
+                "1.1.1.1/32",
+                "10.0.0.0/33",
+                "10.0.0.0/7",
+                "128.0.0.0/1",
+                "17.0.0.0/8",
+                "172.32.0.0/16",
+                "2001:db8::/32",
+                "::/0",
+                "not a route",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_dns_servers_host_route_is_carried_only_for_an_allowed_server() {
+        let routes = texts(&[
+            "198.18.0.2/32",
+            "1.1.1.1/32",
+            "fd00::53/128",
+            "198.18.0.3/32",
+        ]);
+        let servers = texts(&["198.18.0.2", "1.1.1.1", "fd00::53"]);
+        let (carried, left_out) = carried_routes(&routes, &servers);
+        assert_eq!(carried, ["198.18.0.2/32", "fd00::53/128"]);
+        assert_eq!(left_out, ["1.1.1.1/32", "198.18.0.3/32"]);
+        // Not a server, not a route: 198.18/15 is no private range.
+        assert!(carried_routes(&routes, &[]).0 == ["fd00::53/128"]);
+        // And never a wider route around the server's address.
+        assert!(carried_routes(&texts(&["198.18.0.0/15"]), &servers)
+            .0
+            .is_empty());
+    }
+
+    #[test]
+    fn the_saved_networks_are_read_again_only_when_the_file_changed() {
+        let dir = std::env::temp_dir().join(format!(
+            "anixops-net-joined-cache-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |time| time.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("mesh-networks");
+        std::fs::write(&file, b"one").unwrap();
+        let joined = |any| Joined {
+            any,
+            ports: Vec::new(),
+        };
+        let mut cache = JoinedCache::default();
+        let mut reads = 0;
+        assert_eq!(
+            cache.get(&file, || {
+                reads += 1;
+                Ok(joined(true))
+            }),
+            Ok(joined(true))
+        );
+        // Unchanged: kept, not read.
+        assert_eq!(
+            cache.get(&file, || {
+                reads += 1;
+                Ok(joined(false))
+            }),
+            Ok(joined(true))
+        );
+        assert_eq!(reads, 1);
+        // A failed read is an error and leaves the last answer to go by.
+        cache.invalidate();
+        assert_eq!(
+            cache.get(&file, || Err("sealed file unreadable".to_string())),
+            Err("sealed file unreadable".to_string())
+        );
+        assert_eq!(cache.last(), Some(&joined(true)));
+        // Read again after the error, once it works.
+        assert_eq!(cache.get(&file, || Ok(joined(false))), Ok(joined(false)));
+        // A changed file (size here) is read again.
+        std::fs::write(&file, b"changed").unwrap();
+        assert_eq!(cache.get(&file, || Ok(joined(true))), Ok(joined(true)));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_route_error_is_reported_once_and_tried_again_after_a_growing_wait() {
+        let start = Instant::now();
+        let mut errors = ErrorBackoff::default();
+        assert!(!errors.waiting(start));
+        assert!(!errors.recovered(), "nothing failed before");
+        assert!(errors.failed(start, "a route did not go on"));
+        assert!(errors.waiting(start + Duration::from_secs(4)));
+        assert!(!errors.waiting(start + Duration::from_secs(5)));
+        // The same error again: not reported, and the wait doubles.
+        let later = start + Duration::from_secs(5);
+        assert!(!errors.failed(later, "a route did not go on"));
+        assert!(errors.waiting(later + Duration::from_secs(9)));
+        assert!(!errors.waiting(later + Duration::from_secs(10)));
+        // Another error is reported and the wait starts over.
+        assert!(errors.failed(later, "the engine did not answer"));
+        assert!(!errors.waiting(later + Duration::from_secs(5)));
+        assert!(errors.recovered());
+        assert!(!errors.recovered());
+        assert!(!errors.waiting(later));
+    }
+}

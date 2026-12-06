@@ -644,7 +644,12 @@ pub fn settings(language: Language, settings: &Settings, submit: Submit) -> adw:
 
     if settings.dns_enabled.is_none() && settings.policy.is_none() {
         let none = group(None);
-        let sentence = note(&words.get("mesh.failure.unsupported"));
+        // With no engine running nothing was refused: the settings wait for it.
+        let sentence = note(&words.get(if settings.engine_running {
+            "mesh.failure.unsupported"
+        } else {
+            "mesh.settings.offline"
+        }));
         sentence.set_widget_name("mesh-settings-none");
         none.add(&sentence);
         groups.push(none);
@@ -661,7 +666,7 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
 
     let name = adw::EntryRow::new();
     name.set_widget_name("mesh-add-name");
-    name.set_title(&markup(&words.get("mesh.name")));
+    name.set_title(&markup(&words.get("mesh.add.name")));
     let secret = adw::PasswordEntryRow::new();
     secret.set_widget_name("mesh-add-secret");
     secret.set_title(&markup(&words.get("mesh.add.secret")));
