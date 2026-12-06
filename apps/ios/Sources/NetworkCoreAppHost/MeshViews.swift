@@ -1029,6 +1029,7 @@ struct MeshPage: View {
                     addingPath = true
                 } label: {
                     Label("添加路径", systemImage: "plus")
+                        .font(.body)
                 }
                 .disabled(model.busy)
                 .accessibilityIdentifier("mesh-path-add")
