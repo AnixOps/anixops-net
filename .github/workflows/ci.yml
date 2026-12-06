@@ -493,6 +493,15 @@ jobs:
         shell: bash
         run: cargo test --locked --workspace --all-targets
 
+      # 组网 name resolution rules (docs/architecture/mesh-client.md): writes and removes real NRPT rules and the
+      # connection suffix kept for the adapter's GUID, as administrator (the runner is one). The test cleans up after
+      # itself, also when it fails.
+      - name: Mesh name resolution rules on Windows
+        shell: bash
+        run: |
+          cargo test --locked -p client-core --lib -- \
+            --ignored --exact backend::mesh_dns::tests::the_rules_are_written_and_removed_on_windows
+
   swift:
     name: Swift package build, test and manifest validation
     runs-on: macos-26
@@ -1735,6 +1744,14 @@ jobs:
         env:
           ANIXOPS_NET_TUN_TESTS: "1"
         run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TunModeTests" --logger "console;verbosity=normal"
+
+      # 组网 with the proxy off: saving and joining a network starts an engine for the mesh alone (it answers
+      # with its tunnel, its adapter is up, the network's subnet is routed to it, no default route is added) and
+      # leaving the network stops it. A step of its own because it makes the Wintun adapter.
+      - name: Mesh alone through the service
+        env:
+          ANIXOPS_NET_TUN_TESTS: "1"
+        run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~MeshOnlyTests" --logger "console;verbosity=normal"
 
       # Pass mark 3, HTTPS decryption part: the root is trusted in the user's own store (no administrator
       # rights), Windows accepts it, and what the removal does takes the trust away. A step of its own
