@@ -309,6 +309,27 @@ fn save_network_gated(
         .unwrap_or_else(|| json!({ "ok": true })))
 }
 
+/// Tells a started engine to join every network saved as joined (`mesh_join`, which a network that runs already
+/// ignores). The profile alone is not enough: the mesh engine is one per process and outlives a runtime for a grace
+/// period, and a network the user left while it ran stays left in it ("a profile adopted again does not join a
+/// network the user left"). Joined again while no engine ran, the choice was only saved, so a new runtime that takes
+/// the old engine over would show the network as `not_joined` for good. Answers what the engine refused.
+pub fn join_saved(
+    networks: &[SavedNetwork],
+    mut request: impl FnMut(Value) -> Option<Value>,
+) -> Vec<String> {
+    let mut refused = Vec::new();
+    for network in networks.iter().filter(|network| network.joined) {
+        match request(json!({ "cmd": "mesh_join", "network": network.name })) {
+            Some(answer) if !took_effect(&answer) => {
+                refused.push(format!("{}: {answer}", network.name));
+            }
+            _ => {}
+        }
+    }
+    refused
+}
+
 /// Joins (leaving the network joined before) or leaves a saved network, in a running engine at once and in the
 /// saved profile. The engine's refusal is answered and nothing is saved; with no engine running only the saved
 /// choice changes.
@@ -1344,6 +1365,49 @@ mod tests {
             "node": { "role": "access" },
             "peers": [{ "server": "203.0.113.10", "port": 11010, "transport": "tcp" }],
         })
+    }
+
+    /// The engine outlives a runtime and remembers a leave; a network joined again while no engine ran is told to join
+    /// when the next engine starts, or it would stay `not_joined`.
+    #[test]
+    fn a_network_left_and_joined_again_while_no_engine_ran_is_joined_by_the_next_engine() {
+        let dir = std::env::temp_dir().join(format!("mesh-rejoin-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        save_network(&dir, config("a", "s"), |_| Some(json!({ "ok": true }))).unwrap();
+        // Left while the engine runs: it keeps the network left.
+        let mut sent = Vec::new();
+        set_joined(&dir, "a", false, |request| {
+            sent.push(request["cmd"].as_str().unwrap().to_string());
+            Some(json!({ "ok": true }))
+        })
+        .unwrap();
+        assert_eq!(sent, ["mesh_leave"]);
+        // Joined again with no engine running: only the saved choice changes, nothing is sent.
+        set_joined(&dir, "a", true, |_| {
+            panic!("no engine runs, nothing is asked")
+        })
+        .unwrap();
+        // The next engine is told to join what is saved as joined, and nothing that is not.
+        let mut sent = Vec::new();
+        let refused = join_saved(&load(&dir).unwrap(), |request| {
+            sent.push((
+                request["cmd"].as_str().unwrap().to_string(),
+                request["network"].as_str().unwrap().to_string(),
+            ));
+            Some(json!({ "ok": true }))
+        });
+        assert!(refused.is_empty());
+        assert_eq!(sent, [("mesh_join".to_string(), "a".to_string())]);
+        set_joined(&dir, "a", false, |_| None).unwrap();
+        assert!(join_saved(&load(&dir).unwrap(), |_| panic!("nothing is joined")).is_empty());
+        // A refusal is answered, not swallowed.
+        set_joined(&dir, "a", true, |_| None).unwrap();
+        let refused = join_saved(&load(&dir).unwrap(), |_| {
+            Some(json!({ "ok": false, "error": { "code": "mesh.join_failed" } }))
+        });
+        assert_eq!(refused.len(), 1);
+        assert!(refused[0].starts_with("a: "));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     fn test_dir(name: &str) -> PathBuf {

@@ -720,6 +720,20 @@ impl Backend {
             .ok_or_else(|| "no mesh network is joined".to_string())?;
         let envelope = desktop_dns::apply(&profile.to_string(), self.state.dns_preset)?;
         let started = self.mesh_only.start(&envelope);
+        if started.is_ok() {
+            // The engine may be the process's earlier one, which remembers a network the user left: tell it to join.
+            let refused = mesh::join_saved(&networks, |request| {
+                Some(self.mesh_only.request(&request).unwrap_or_else(|error| {
+                    serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
+                }))
+            });
+            for refusal in refused {
+                self.log(
+                    LogLevel::Warn,
+                    &format!("mesh only: the engine did not join {refusal}"),
+                );
+            }
+        }
         match &started {
             Ok(()) => self.log(LogLevel::Info, "mesh only: started"),
             Err(error) => self.log(
