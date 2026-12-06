@@ -20,13 +20,13 @@ AI 编码助手与贡献者在本仓库工作时必须遵守：
 
 CI 分三层（详见 [docs/release-strategy.md](docs/release-strategy.md)、[docs/ui-ux.md](docs/ui-ux.md)「合并后的截图门禁」）：
 
-1. **PR 和合并队列里阻塞**（`CI summary` 必需）：各平台编译和单元测试（含 Apple 的 Swift 包、iOS 运行时、Xcode build、Release compile），界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明。
+1. **PR 和合并队列里阻塞**（`CI summary` 必需）：各平台编译和单元测试；Apple 的 Swift 包、iOS 运行时、Xcode build、Release compile 在合并队列里阻塞，普通 PR 不占 macOS（记为 deferred to merge queue，加 `ci:apple` 标签才在 PR 上跑），界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明。
 2. **合并后**（main 的 push、每天 02:17 UTC 的 `schedule`、`workflow_dispatch`）：Apple 的 UI 测试和无障碍审计、截图比对和几何门禁。PR 和合并队列不跑它们（`CI summary` 记为 post-merge，不算失败）；main 上它们必须全绿。失败自动开标签为 `post-merge-failure` 的 issue，点名自上次全绿以来合入的 PR，规则是**当天修根因**；之后全绿的 main 运行会评论并关闭它。
 3. **每个 tag（rc 和正式）**：要求第 2 层的 job 在目标提交上全部成功（`release-tag.yml` 调用 `.github/scripts/require-post-merge.sh`）；发布闸门不接受 schedule 运行。
 
 - PR 描述里的 `界面变化：` 确认仍然必须写：合并后的截图比对读合入 PR 的描述，未确认的变化照样失败。
 - 线程在 PR 其余检查全绿后用自动合并（auto-merge）把 PR 送进队列，不再直接合并。
-- 需要提前看 Apple 的 UI 测试和截图结果时，给 PR 加 `ci:apple` 标签，这些 job 会在 PR 上运行（结果只供参考，不是必需检查）。标签要在推送 commit 之前加好：
+- 需要提前看 Apple 的 UI 测试和截图结果时，给 PR 加 `ci:apple` 标签，所有 Apple job（编译、UI 测试、截图）会在 PR 上运行（UI 测试和截图结果只供参考，不是必需检查）。标签要在推送 commit 之前加好：
   重新运行（re-run）使用原事件载荷，看不到之后才加的标签；加标签本身不会触发 CI。
 - 队列失败的 PR 会被移出队列，修好后重新入队。
 - main 的 push 运行不再跳过任何 Apple job（队列不再验证它们）；截图基线只从全绿的 main 运行升级。

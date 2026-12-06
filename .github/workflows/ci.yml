@@ -33,10 +33,12 @@ jobs:
     name: Detect changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # GITHUB_TOKEN can read the public branch rules (merge queue probe).
     permissions:
       contents: read
     outputs:
       apple_post: ${{ steps.changes.outputs.apple_post }}
+      apple_deferred: ${{ steps.changes.outputs.apple_deferred }}
       rust: ${{ steps.changes.outputs.rust }}
       windows: ${{ steps.changes.outputs.windows }}
       apple: ${{ steps.changes.outputs.apple }}
@@ -179,7 +181,8 @@ jobs:
       #
       # Three layers (docs/release-strategy.md):
       #   1. Blocking on pull requests and in the merge queue: compile and unit tests on every platform, including the
-      #      Apple compile jobs (`apple`). Required through CI summary.
+      #      Apple compile jobs (`apple`), which a plain pull request defers to the merge queue (apple_deferred) as before; the
+      #      label `ci:apple` runs them on the pull request. Required through CI summary.
       #   2. Post-merge (`apple_post`): the Apple UI tests and the screenshot comparisons. They run on push to main,
       #      the daily schedule and manual dispatch, where CI summary requires them. A pull request and the merge
       #      queue skip them (reported as "post-merge", not a failure); the label `ci:apple` runs them on the pull
@@ -192,6 +195,8 @@ jobs:
         id: changes
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -204,7 +209,7 @@ jobs:
           set -euo pipefail
           rust=false; windows=false; apple=false; android_native=false
           windows_native=false; linux_native=false
-          apple_post=false
+          apple_post=false; apple_deferred=false
           all() { rust=true; windows=true; apple=true; android_native=true; windows_native=true; linux_native=true; }
           # Documentation no build, test or packaging step reads. TERMS.md and PRIVACY.md are not here: the apps
           # bundle them.
@@ -249,9 +254,18 @@ jobs:
             # Fails closed: a path the script does not name runs every job.
             classified="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" | bash .github/scripts/classify-changes.sh)"
             eval "${classified}"
-            # The label ci:apple runs the post-merge Apple jobs on the pull request (early feedback, not required).
-            if [[ "${apple}" == true ]] && jq -e 'index("ci:apple") != null' <<< "${PR_LABELS}" > /dev/null; then
-              apple_post=true
+            # The label ci:apple runs all Apple jobs on the pull request, the post-merge ones included (early
+            # feedback, not required). Without it a plain pull request stays off macOS: the Apple compile jobs
+            # wait for the merge queue (apple=false, apple_deferred=true) when main has a merge_queue rule; an API
+            # error or a missing rule leaves them on the pull request (fail closed).
+            if [[ "${apple}" == true ]]; then
+              if jq -e 'index("ci:apple") != null' <<< "${PR_LABELS}" > /dev/null; then
+                apple_post=true
+              elif gh api "repos/${REPO}/rules/branches/main" --jq '[.[] | select(.type == "merge_queue")] | length > 0' 2> /dev/null | grep -qx true; then
+                apple=false
+                apple_deferred=true
+                echo "The merge queue is active on main: the Apple jobs are deferred to the queue (label ci:apple runs them here)."
+              fi
             fi
           fi
           {
@@ -262,6 +276,7 @@ jobs:
             echo "windows_native=${windows_native}"
             echo "linux_native=${linux_native}"
             echo "apple_post=${apple_post}"
+            echo "apple_deferred=${apple_deferred}"
           } | tee -a "$GITHUB_OUTPUT"
 
   # The interface rule registry. A separate job that no other job needs, so a registry problem does not skip the
@@ -315,7 +330,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.android_native == 'true' || needs.changes.outputs.apple == 'true' }}
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.android_native == 'true' || needs.changes.outputs.apple == 'true' || needs.changes.outputs.apple_deferred == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2142,6 +2157,7 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
           APPLE_POST: ${{ needs.changes.outputs.apple_post }}
+          APPLE_DEFERRED: ${{ needs.changes.outputs.apple_deferred }}
         run: |
           set -euo pipefail
           # Layer 2 (post-merge): the Apple UI tests and screenshot comparisons.
@@ -2167,6 +2183,15 @@ jobs:
           if ! grep -qx 'changes=success' "${RUNNER_TEMP}/results.txt"; then
             echo "::error::path classification did not succeed"
             exit 1
+          fi
+          # A plain pull request: the Apple compile jobs wait for the merge queue, where they are required.
+          if [[ "${APPLE_DEFERRED}" == true ]]; then
+            for job in swift apple-ios-runtime ios-xcode-build apple-release-compile; do
+              if grep -qx "${job}=skipped" "${RUNNER_TEMP}/results.txt"; then
+                echo "${job}: deferred to merge queue"
+                echo "- ${job}: deferred to merge queue" >> "${GITHUB_STEP_SUMMARY}"
+              fi
+            done
           fi
           if [[ "${EVENT_NAME}" == pull_request || "${EVENT_NAME}" == merge_group ]]; then
             # Not selected on a pull request without the label, nor in the merge queue: reported as post-merge, not a failure.
