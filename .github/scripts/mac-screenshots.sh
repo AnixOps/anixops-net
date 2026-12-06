@@ -308,13 +308,58 @@ PY
 # `anixops-backdrop`, so window-id.swift (which matches the owner name "${name}") never returns its windows.
 backdrop_dir="$(mktemp -d "${TMPDIR:-/tmp}/anixops-backdrop.XXXXXX")"
 backdrop_pid=""
+# Reduce Transparency (System Settings > Accessibility > Display) makes the window server draw sidebars, toolbars and
+# glass as solid materials instead of blurring what is behind them. Even over the fixed backdrop the titlebar
+# BackdropView (CABackdropLayer, NSContainerConcentricGlassEffectView) was blurred nondeterministically in some runs: an
+# 11 or 21 px dark band at x 8-228, y 8-52 with identical view and layer trees (queue runs 47669899088, 47674279930,
+# 47669953475, 47646393347). The setting is on for the whole script; the baselines are taken under it too.
+# It is read by NSWorkspace.accessibilityDisplayShouldReduceTransparency, which a helper of its own prints, and the
+# script fails when the value does not become true within 30 s: no picture is taken with glass.
+transparency_domain="com.apple.universalaccess"
+previous_transparency="$(defaults read "${transparency_domain}" reduceTransparency 2>/dev/null || echo unset)"
+restore_transparency() {
+    if [ "${previous_transparency}" = "unset" ]; then
+        defaults delete "${transparency_domain}" reduceTransparency 2>/dev/null || true
+    elif [ "${previous_transparency}" = "1" ]; then
+        defaults write "${transparency_domain}" reduceTransparency -bool true 2>/dev/null || true
+    else
+        defaults write "${transparency_domain}" reduceTransparency -bool false 2>/dev/null || true
+    fi
+    killall cfprefsd 2>/dev/null || true
+}
 stop_backdrop() {
     if [ -n "${backdrop_pid}" ]; then
         kill "${backdrop_pid}" 2>/dev/null || true
     fi
     rm -rf "${backdrop_dir}"
+    restore_transparency
 }
 trap stop_backdrop EXIT
+cat > "${backdrop_dir}/transparency.swift" <<'SWIFT'
+import AppKit
+
+print(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? "true" : "false")
+SWIFT
+if ! swiftc -O -o "${backdrop_dir}/anixops-transparency" "${backdrop_dir}/transparency.swift"; then
+    echo "::error::the Reduce Transparency check helper did not compile; cannot tell whether the pictures show glass" >&2
+    exit 1
+fi
+if ! defaults write "${transparency_domain}" reduceTransparency -bool true; then
+    echo "::error::defaults write ${transparency_domain} reduceTransparency was refused on this runner" >&2
+    exit 1
+fi
+killall cfprefsd 2>/dev/null || true
+reduce_transparency="unknown"
+for _ in $(seq 1 30); do
+    reduce_transparency="$("${backdrop_dir}/anixops-transparency" 2>/dev/null || echo unknown)"
+    [ "${reduce_transparency}" = "true" ] && break
+    sleep 1
+done
+echo "reduce transparency: accessibilityDisplayShouldReduceTransparency=${reduce_transparency} (defaults: $(defaults read "${transparency_domain}" reduceTransparency 2>/dev/null || echo unreadable))" >&2
+if [ "${reduce_transparency}" != "true" ]; then
+    echo "::error::Reduce Transparency did not turn on within 30 s (accessibilityDisplayShouldReduceTransparency=${reduce_transparency}); the titlebar glass would be blurred by the window server again, so no pictures are taken" >&2
+    exit 1
+fi
 cat > "${backdrop_dir}/backdrop.swift" <<'SWIFT'
 import AppKit
 import CoreGraphics
