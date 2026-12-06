@@ -122,13 +122,15 @@ struct MeshPathSheet: View {
                             }
                         }
                     } label: {
-                        Label("添加途经点", systemImage: "plus")
+                        MeshAddRowLabel("添加途经点")
                     }
                     .disabled(via.count >= MeshPaths.maxWaypoints)
                 } header: {
                     Text("途经点")
+                        .foregroundStyle(brand.text2)
                 } footer: {
                     Text(verbatim: preview)
+                        .foregroundStyle(brand.text2)
                 }
                 .listRowBackground(brand.surface)
                 if let error {

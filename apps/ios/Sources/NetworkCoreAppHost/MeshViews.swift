@@ -498,7 +498,8 @@ struct MeshPage: View {
             }
         } else if fixed == nil {
             form.topControlBar(brand) {
-                segmentPicker
+                // Opaque: on iOS 26 the bar is translucent and the notice text scrolled under it was audited blurred.
+                segmentPicker.background(brand.bg)
             }
         } else {
             form
@@ -942,7 +943,7 @@ struct MeshPage: View {
         let canEditPaths = model.region.bool("canEditPaths")
         let canSetPolicy = model.region.bool("canSetPolicy")
         let managed = answer.bool("deviceManaged")
-        Section("默认选路") {
+        Section {
           if managed {
             // Device-managed: the value as plain text and the one note; the kernel refuses a change.
             LabeledContent("选路策略") {
@@ -973,11 +974,15 @@ struct MeshPage: View {
             }
             .pickerStyle(.segmented)
             .disabled(model.busy)
+            .accessibilityIdentifier("mesh-path-policy")
             .listRowBackground(brand.surface)
           }
+        } header: {
+            Text("默认选路")
+                .foregroundStyle(brand.text2)
         }
         if answer.raw["links"] is [Any] {
-            Section("跨区链路") {
+            Section {
                 let links = answer.objects("links")
                 if links.isEmpty {
                     Text("暂无跨区链路")
@@ -989,10 +994,13 @@ struct MeshPage: View {
                     MeshLinkRow(link: link)
                         .listRowBackground(brand.surface)
                 }
+            } header: {
+                Text("跨区链路")
+                    .foregroundStyle(brand.text2)
             }
         }
         if answer.raw["custom"] is [Any] {
-            Section("自定义路径") {
+            Section {
                 let paths = answer.objects("custom")
                 if paths.isEmpty {
                     Text("暂无自定义路径")
@@ -1008,6 +1016,7 @@ struct MeshPage: View {
                 } else {
                 ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
                     MeshCustomPathRow(path: path)
+                        .accessibilityIdentifier("mesh-custom-path-\(path.string("id") ?? "")")
                         .listRowBackground(brand.surface)
                     #if os(iOS)
                         .swipeActions {
@@ -1050,12 +1059,16 @@ struct MeshPage: View {
                     Button {
                         addingPath = true
                     } label: {
-                        Label("添加路径", systemImage: "plus")
+                        MeshAddRowLabel("添加路径")
                     }
                     .disabled(model.busy)
+                    .accessibilityIdentifier("mesh-path-add")
                     .listRowBackground(brand.surface)
                 }
                 }
+            } header: {
+                Text("自定义路径")
+                    .foregroundStyle(brand.text2)
             }
         }
     }
@@ -2128,5 +2141,28 @@ struct MeshCustomPathRow: View {
             }
         }
         return parts
+    }
+}
+
+/// The label of an add row ("+ 添加…"): the symbol and a plain `Text` in an `HStack` instead of a `Label`. The
+/// accessibility audit reported the `Label` form of these rows as text that cannot change size (the row's merged node)
+/// and, in a `Menu` inside a form, as clipped; the `Text` buttons beside them pass. The text wraps rather than clips.
+struct MeshAddRowLabel: View {
+    private let title: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey) {
+        self.title = title
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "plus")
+                .accessibilityHidden(true)
+            Text(title)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

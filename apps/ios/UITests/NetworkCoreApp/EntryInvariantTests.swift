@@ -59,6 +59,227 @@ final class EntryInvariantTests: XCTestCase {
         app.terminate()
     }
 
+    // MARK: Mesh paths on the phone (custom path editing stays on the phone, net #320)
+
+    /// The phone keeps the editing of custom paths: the add action, and the removal by swipe. Each of the three
+    /// audit cases below launches on its own, so one slow audit cannot take another viewport down with it.
+    func testMeshPathsKeepEditingOnPhone() throws {
+        let app = try launchMeshPathsDemo()
+        defer { app.terminate() }
+        let path = revealMeshRow("mesh-custom-path-p-1", in: app)
+        for label in ["lon-host", "生效"] {
+            XCTAssertTrue(path.label.contains(label), path.label)
+        }
+        let add = revealMeshRow("mesh-path-add", in: app)
+        XCTAssertTrue(add.isEnabled, "The add action is disabled")
+        path.swipeLeft()
+        XCTAssertTrue(app.buttons["移除"].waitForExistence(timeout: 10), "A custom path has no removal action")
+    }
+
+    /// The accessibility audits of the phone's paths page, each in its own launch and its own named activity
+    /// (docs/ui-ux.md, iOS 无障碍审计门禁): the policy and links, the custom paths with their add action, and the
+    /// sheet of a new path. All three go through `audit(_:named:)`.
+    func testPhoneMeshPolicyViewportPassesAccessibilityAudit() throws {
+        let app = try launchMeshPathsDemo()
+        defer { app.terminate() }
+        _ = revealMeshRow("mesh-path-policy", in: app, centred: true)
+        try audit(app, named: "Mesh policy viewport")
+    }
+
+    func testPhoneMeshCustomPathViewportPassesAccessibilityAudit() throws {
+        let app = try launchMeshPathsDemo()
+        defer { app.terminate() }
+        _ = revealMeshRow("mesh-custom-path-p-1", in: app, centred: true)
+        _ = revealMeshRow("mesh-path-add", in: app, centred: true)
+        try audit(app, named: "custom paths viewport")
+    }
+
+    func testPhoneMeshAddPathSheetPassesAccessibilityAudit() throws {
+        let app = try launchMeshPathsDemo()
+        defer { app.terminate() }
+        revealMeshRow("mesh-path-add", in: app).tap()
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["添加途经点"].waitForExistence(timeout: 10), "The add path sheet did not open")
+        try audit(app, named: "add path sheet")
+    }
+
+    /// Positive proof that the paths page really follows Dynamic Type: at the largest accessibility size the section
+    /// header and the add row grow (by at least half), say the same thing, and stay whole between the bars. The audit
+    /// cases above only report what is wrong; this one shows the text is scaled and still visible.
+    func testPhoneMeshPathsTextGrowsWithDynamicType() throws {
+        struct Measure { var header: CGRect; var add: CGRect; var headerLabel: String; var addLabel: String }
+        func measure(_ extra: [String]) throws -> Measure {
+            let app = try launchMeshPathsDemo(extraArguments: extra)
+            defer { app.terminate() }
+            let header = app.staticTexts["自定义路径"].firstMatch
+            revealMeshElement(header, named: "自定义路径", in: app, centred: true)
+            let headerFrame = header.frame
+            let headerLabel = header.label
+            let add = revealMeshRow("mesh-path-add", in: app, centred: true)
+            // The text of the button when it is exposed as its own element, the button itself otherwise.
+            let text = add.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "添加路径")).firstMatch
+            let target = text.exists ? text : add
+            let result = Measure(header: headerFrame, add: target.frame, headerLabel: headerLabel, addLabel: target.label)
+            if !extra.isEmpty {
+                let window = app.windows.firstMatch.frame
+                let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : window.minY
+                let bottom = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : window.maxY
+                for (name, frame) in [("「自定义路径」标题", headerFrame), ("「添加路径」", target.frame)] {
+                    XCTAssertTrue(window.contains(frame), "AX3: \(name) 不在窗口内 frame=\(frame) window=\(window)")
+                    XCTAssertGreaterThanOrEqual(frame.minY, top, "AX3: \(name) 顶部压到导航栏 frame=\(frame) navbarMaxY=\(top)")
+                    XCTAssertLessThanOrEqual(frame.maxY, bottom, "AX3: \(name) 底部压到标签栏/窗口底 frame=\(frame) bottom=\(bottom)")
+                }
+            }
+            return result
+        }
+        let normal = try measure([])
+        let large = try measure(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"])
+        XCTAssertEqual(large.headerLabel, "自定义路径", "AX3 标题文字变了: \(large.headerLabel)")
+        XCTAssertEqual(normal.headerLabel, "自定义路径", "默认字号标题文字变了: \(normal.headerLabel)")
+        XCTAssertTrue(large.addLabel.contains("添加路径"), "AX3 添加行文字变了: \(large.addLabel)")
+        XCTAssertTrue(normal.addLabel.contains("添加路径"), "默认字号添加行文字变了: \(normal.addLabel)")
+        XCTAssertGreaterThanOrEqual(large.header.height, normal.header.height * 1.5,
+                                    "标题没有随字号放大: 默认 \(normal.header.height) AX3 \(large.header.height)")
+        XCTAssertGreaterThanOrEqual(large.add.height, normal.add.height * 1.5,
+                                    "添加路径没有随字号放大: 默认 \(normal.add.height) AX3 \(large.add.height)")
+    }
+
+    /// The one audit of the iOS gate (docs/ui-ux.md, iOS 无障碍审计门禁). Every audit type runs except `.contrast`,
+    /// which the static colour-token check (`ui_contrast.py`) owns. The one thing dropped is the Dynamic Type issue of
+    /// a navigation-bar button, which the system draws at its own size and the app cannot scale; it is dropped only
+    /// by the identity of the element and only after the button is proved usable. Anything else, including any other
+    /// issue on that button, a Dynamic Type issue on a content button and any issue without an element, fails.
+    private func audit(_ app: XCUIApplication, named name: String) throws {
+        var navigationBarButtons: [XCUIElement] = []
+        try XCTContext.runActivity(named: "Audit: \(name)") { activity in
+            let before = XCTAttachment(screenshot: app.screenshot())
+            before.name = "audit-before-\(name)"
+            before.lifetime = .keepAlways
+            activity.add(before)
+            try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast)) { issue in
+                // Evidence only, never a decision: where the element and the bars are, and what the audit said.
+                print("AUDIT-ISSUE \(name) type=\(issue.auditType.rawValue) "
+                    + "element=\(issue.element?.label ?? "-") frame=\(issue.element?.frame ?? .null) "
+                    + "window=\(app.windows.firstMatch.frame) navbar=\(app.navigationBars.firstMatch.frame) "
+                    + "tabbar=\(app.tabBars.firstMatch.frame) "
+                    + "compact=\(issue.compactDescription) detail=\(issue.detailedDescription)")
+                guard let element = issue.element else {
+                    return false
+                }
+                // Identity, not description or frame: the element is a button and a NavigationBar is among its
+                // ancestors. XCUIElement equality does not hold across queries (the Mac audit found the same), so the
+                // ancestry is read from the element's own path (`debugDescription`: Application first, the element
+                // last), the one place that reports it.
+                guard issue.auditType == .dynamicType, Self.isNavigationBarButton(element) else {
+                    return false
+                }
+                navigationBarButtons.append(element)
+                return true
+            }
+        }
+        // Prove usable before filtering: each dropped button exists, can be hit and says what it is.
+        for button in navigationBarButtons {
+            XCTAssertTrue(button.exists, "Navigation bar button vanished: \(name)")
+            XCTAssertTrue(button.isHittable, "Navigation bar button not hittable: \(button.label)")
+            XCTAssertFalse(button.label.isEmpty, "Navigation bar button without a label: \(button.debugDescription)")
+            print("AUDIT-NAVBAR-DYNAMICTYPE \(button.label)")
+        }
+    }
+
+    /// Whether the element is a button inside a navigation bar, from the path in its `debugDescription`.
+    private static func isNavigationBarButton(_ element: XCUIElement) -> Bool {
+        let text = element.debugDescription
+        guard let start = text.range(of: "Path to element:\n") else {
+            return false
+        }
+        var path = String(text[start.upperBound...])
+        if let end = path.range(of: "Query chain") {
+            path = String(path[..<end.lowerBound])
+        }
+        let types = path.split(separator: "\n").map { line -> String in
+            let trimmed = line.trimmingCharacters(in: CharacterSet(charactersIn: " →↳"))
+            return (trimmed.split(separator: ",").first.map(String.init) ?? trimmed).components(separatedBy: " (").first ?? trimmed
+        }
+        guard types.count >= 2, types.last == "Button" else {
+            return false
+        }
+        return types.dropLast().contains("NavigationBar")
+    }
+
+    /// The paths page of the demo network (`-AnixOpsMeshVariant paths`: links and two custom paths), opened at launch.
+    private func launchMeshPathsDemo(extraArguments: [String] = []) throws -> XCUIApplication {
+        let app = try AppLaunch.make(mode: "proxy", page: "home")
+        app.launchArguments += ["-AnixOpsMesh", "paths", "-AnixOpsMeshVariant", "paths"] + extraArguments
+        app.launch()
+        return app
+    }
+
+    /// Scrolls the row fully into the free area of the page (below the navigation bar, above the floating tab bar) and
+    /// returns it. The list is lazy: a row below the fold is not in the accessibility tree until it is scrolled near,
+    /// so the page is swiped until the row exists, not waited on. A row half under the tab bar would also fail the
+    /// audit's hit area check, which is why "hittable" alone is not enough. A row that never shows fails the case.
+    ///
+    /// With `centred` the row is then moved to the middle third of the free area. The audit enlarges the text and the
+    /// list relayouts; an element left at the bottom edge is pushed out of view and the audit blames whichever
+    /// element that was. Only the viewport audits ask for it; a row to tap keeps the plain reveal.
+    @discardableResult
+    private func revealMeshRow(_ identifier: String, in app: XCUIApplication, centred: Bool = false) -> XCUIElement {
+        let row = elements(identifier, in: app).firstMatch
+        revealMeshElement(row, named: identifier, in: app, centred: centred)
+        return row
+    }
+
+    private func revealMeshElement(_ row: XCUIElement, named identifier: String, in app: XCUIApplication, centred: Bool = false) {
+        let tabBar = app.tabBars.firstMatch
+        let navigationBar = app.navigationBars.firstMatch
+        func area() -> (top: CGFloat, bottom: CGFloat) {
+            (navigationBar.exists ? navigationBar.frame.maxY : 0, tabBar.exists ? tabBar.frame.minY : app.frame.maxY)
+        }
+        func clear() -> Bool {
+            guard row.exists, row.isHittable else {
+                return false
+            }
+            let (top, bottom) = area()
+            return row.frame.minY >= top && row.frame.maxY <= bottom
+        }
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 30), "The Mesh page did not open")
+        var swipes = 0
+        while !clear(), swipes < 10 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(row.exists, "Missing Mesh row: \(identifier)")
+        XCTAssertTrue(clear(), "Mesh row not fully visible: \(identifier)")
+        guard centred else {
+            return
+        }
+        // Short drags (not swipes, which fling) until the row's middle is in the middle third of the free area. A drag
+        // moves the content about as far as the finger; at the end of the list the row stops moving and we proceed.
+        let window = app.windows.firstMatch.frame
+        var steps = 0
+        while steps < 8 {
+            let (top, bottom) = area()
+            let middle = (top + bottom) / 2
+            let offset = row.frame.midY - middle
+            if abs(offset) <= (bottom - top) / 6 {
+                break
+            }
+            let before = row.frame.midY
+            // Content moves up (finger up) when the row is below the middle. At most 150 pt a step.
+            let distance = max(-150, min(150, offset))
+            let startY = middle + distance / 2
+            let endY = middle - distance / 2
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: startY / window.height))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: endY / window.height))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+            steps += 1
+            if abs(row.frame.midY - before) < 1 {
+                break
+            }
+        }
+        XCTAssertTrue(row.exists, "Mesh row lost while centring: \(identifier)")
+    }
+
     private func launch(mode: String, page: String, notice: String? = nil, language: String = "(zh-Hans)") throws -> XCUIApplication {
         let app = try AppLaunch.make(mode: mode, page: page, notice: notice, language: language)
         app.launch()

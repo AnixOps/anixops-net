@@ -1007,6 +1007,11 @@ pub struct Forms {
 }
 
 impl Forms {
+    /// The raw snapshot must supply the editable whole list, even when that list is empty.
+    pub fn custom_paths_supported(&self) -> bool {
+        self.raw.get("paths").is_some_and(Value::is_array)
+    }
+
     /// What the dialogs need of this round of answers; `None` without a network.
     pub fn new(
         status: &Status,
@@ -1165,6 +1170,10 @@ impl Change {
                 vec![("network", network()), ("policy", json!(policy))],
             ),
             Change::Paths { remove, add } => {
+                // The snapshot may have changed while the editor or undo banner was open.
+                if !forms.custom_paths_supported() {
+                    return Err("unsupported");
+                }
                 let paths =
                     routing(&forms.raw, remove.as_deref(), add.as_ref()).ok_or("path_address")?;
                 engine(
@@ -2001,6 +2010,31 @@ mod tests {
         ] {
             assert!(!is_subnet(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_path_write_requires_a_supported_snapshot_but_not_existing_rows() {
+        let mut status = demo(Some("paths"));
+        let change = Change::Paths {
+            remove: None,
+            add: Some(PathDraft {
+                is_member: true,
+                target: "m-3".into(),
+                via: vec!["m-1".into()],
+            }),
+        };
+        status.as_object_mut().unwrap().remove("paths");
+        let make_forms = |raw: &Value| Forms::new(&Status::read(raw), None, None).unwrap();
+        assert_eq!(change.request(&make_forms(&status)), Err("unsupported"));
+        status["paths"] = json!([]);
+        let request = change.request(&make_forms(&status)).unwrap();
+        assert_eq!(request.command, "runtime_control");
+        assert_eq!(request.args["request"]["cmd"], "mesh_set_paths");
+        assert_eq!(request.args["request"]["network"], "office");
+        assert_eq!(
+            request.args["request"]["paths"],
+            json!([{"to_peer": "10.144.144.3", "via": ["10.144.144.1"]}])
+        );
     }
 
     #[test]

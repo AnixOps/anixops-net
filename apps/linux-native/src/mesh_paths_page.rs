@@ -101,9 +101,9 @@ pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Edi
         &links(words, paths, sorting),
         None,
     ));
-    // 添加路径 is drawn only while the engine runs `mesh_set_paths` and the network is not device-managed;
-    // otherwise the paths are read-only.
-    let add = (paths.can_edit && !paths.device_managed).then(|| {
+    // 添加路径 is drawn only when the engine reports custom paths, runs `mesh_set_paths` and the network is not
+    // device-managed; otherwise the paths are read-only.
+    let add = (paths.custom_supported && paths.can_edit && !paths.device_managed).then(|| {
         let add = gtk::Button::with_label(words.get("mesh.path.add").as_str());
         add.set_widget_name("mesh-paths-add");
         add.add_css_class("mesh-row-button");

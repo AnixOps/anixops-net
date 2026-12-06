@@ -1678,6 +1678,8 @@ pub struct PathsShown {
     pub links: Vec<LinkShown>,
     /// Why there are no links, or `None`.
     pub links_empty: Option<String>,
+    /// An empty list still permits adding a path; an absent list does not.
+    pub custom_supported: bool,
     pub custom: Vec<CustomShown>,
     /// Why there are no custom paths, or `None`.
     pub custom_empty: Option<String>,
@@ -1762,6 +1764,7 @@ impl PathsShown {
             policy: String::new(),
             links: Vec::new(),
             links_empty: None,
+            custom_supported: false,
             custom: Vec::new(),
             custom_empty: None,
             device_managed: false,
@@ -1867,6 +1870,7 @@ fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
         policy: policy_text(words, &paths.policy),
         links_empty: links.is_empty().then(|| words.get("mesh.paths.links_none")),
         links,
+        custom_supported: paths.custom.is_some(),
         custom_empty: custom
             .is_empty()
             .then(|| words.get("mesh.paths.custom_none")),
@@ -2651,8 +2655,8 @@ pub mod demo {
     const BASE: &str =
         include_str!("../../windows-native/src/AnixOps.Net.Presentation/mesh-demo.json");
 
-    /// The variants `--mesh-variant` takes: `paths` adds cross-region links and custom paths.
-    pub const VARIANTS: [&str; 4] = ["pending", "rejected", "joining", "paths"];
+    /// `paths-empty` advertises custom paths without entries; the base snapshot omits the field.
+    pub const VARIANTS: [&str; 5] = ["pending", "rejected", "joining", "paths", "paths-empty"];
 
     /// The snapshot, or for a variant the one whose region change request is pending or was refused with the
     /// administrator's reason (the same changes as the Apple clients and the Windows window make), or the one of
@@ -2687,6 +2691,10 @@ pub mod demo {
                     root.remove(key);
                 }
             }
+            return root;
+        }
+        if variant == "paths-empty" {
+            root["paths"] = json!([]);
             return root;
         }
         if variant == "paths" {
@@ -3934,6 +3942,18 @@ mod tests {
                 .as_deref(),
             Some("暂无跨区链路")
         );
+    }
+
+    #[test]
+    fn custom_path_support_is_distinct_from_an_empty_table() {
+        for answer in [json!({}), json!({"custom": null}), json!({"custom": 1})] {
+            let shown = paths_page(Language::English, &answer);
+            assert!(shown.custom.is_empty());
+            assert!(!shown.custom_supported);
+        }
+        let empty = paths_page(Language::English, &json!({"custom": []}));
+        assert!(empty.custom.is_empty());
+        assert!(empty.custom_supported);
     }
 
     #[test]
