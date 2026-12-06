@@ -2736,7 +2736,7 @@ mod tests {
     }
 
     /// A client whose engine can run without a node or a device: direct connections on any free port.
-    fn direct_client(name: &str) -> (Client, PathBuf) {
+    fn direct_client(name: &str) -> (Arc<Client>, PathBuf) {
         let dir = std::env::temp_dir().join(format!(
             "anixops-net-client-tun-{name}-{}-{}",
             std::process::id(),
