@@ -73,10 +73,8 @@ mod tests {
             "{}",
             directory.display()
         );
-        for relative in [POWERSHELL] {
-            let path = directory.join(relative);
-            assert!(path.is_file(), "{} exists", path.display());
-        }
+        let path = directory.join(POWERSHELL);
+        assert!(path.is_file(), "{} exists", path.display());
         assert_eq!(
             powershell("'ok'").unwrap().get_program(),
             directory.join(POWERSHELL).as_os_str()
