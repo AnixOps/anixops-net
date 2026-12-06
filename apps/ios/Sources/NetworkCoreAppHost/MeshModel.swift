@@ -170,8 +170,16 @@ final class MeshModel {
             snapshot = nil
             return
         }
+        var savedNames = Set(saved.map(\.name))
+        #if DEBUG
+        // The demo's network (`-AnixOpsDemo YES`, screenshots) stands for one saved here, so its paths page stays
+        // editable as on a real device; the demo has no saved file behind it.
+        if TunnelController.isDemo, let id = (object["network"] as? [String: Any])?["id"] as? String {
+            savedNames.insert(id)
+        }
+        #endif
         snapshot = (
-            MeshView.markSaved(showsV04 ? object : MeshView.stripV04(object), savedNames: Set(saved.map(\.name))),
+            MeshView.markSaved(showsV04 ? object : MeshView.stripV04(object), savedNames: savedNames),
             TunnelMeshStatus.Capabilities.decoded(from: answer.capabilities)
         )
     }
