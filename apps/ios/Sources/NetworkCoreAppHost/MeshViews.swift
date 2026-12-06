@@ -972,7 +972,6 @@ struct MeshPage: View {
           }
         } header: {
             Text("默认选路")
-                .font(.footnote)
                 .foregroundStyle(brand.text2)
         }
         if answer.raw["links"] is [Any] {
@@ -990,7 +989,6 @@ struct MeshPage: View {
                 }
             } header: {
                 Text("跨区链路")
-                    .font(.footnote)
                     .foregroundStyle(brand.text2)
             }
         }
@@ -1057,7 +1055,6 @@ struct MeshPage: View {
                 }
             } header: {
                 Text("自定义路径")
-                    .font(.footnote)
                     .foregroundStyle(brand.text2)
             }
         }
