@@ -421,9 +421,8 @@ pub fn activity_request(request: &serde_json::Value) -> Result<Vec<u8>, String> 
         command,
         crate::backend::mesh::ENABLED,
         crate::backend::mesh::V04_ENABLED,
-    )
-        || !ACTIVITY_COMMANDS.contains(&command)
-            && !desktop_mitm::phone::CONTROL_COMMANDS.contains(&command)
+    ) || !ACTIVITY_COMMANDS.contains(&command)
+        && !desktop_mitm::phone::CONTROL_COMMANDS.contains(&command)
     {
         return Err(format!(
             "runtime control command {command:?} is not available"

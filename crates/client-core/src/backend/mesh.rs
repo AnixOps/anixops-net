@@ -1639,10 +1639,7 @@ mod tests {
         )
         .unwrap();
         let envelope = json!({ "schema_version": 1, "outbound": { "type": "direct" } }).to_string();
-        assert_eq!(
-            joined_into(&dir, envelope.clone(), false),
-            (envelope, None)
-        );
+        assert_eq!(joined_into(&dir, envelope.clone(), false), (envelope, None));
         fs::remove_dir_all(&dir).unwrap();
     }
 
