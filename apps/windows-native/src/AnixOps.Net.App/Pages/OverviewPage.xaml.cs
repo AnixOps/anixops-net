@@ -246,16 +246,22 @@ public sealed partial class OverviewPage : Page
         }
     }
 
-    private IEnumerable<(RadioButton Button, RoutingMode Mode)> RoutingButtons() =>
-        [(RoutingRule, RoutingMode.Rule), (RoutingGlobal, RoutingMode.Global), (RoutingDirect, RoutingMode.Direct)];
+    private (RadioButton Button, RoutingMode Mode)[] RoutingButtons() =>
+        new (RadioButton Button, RoutingMode Mode)[]
+        {
+            (RoutingRule, RoutingMode.Rule),
+            (RoutingGlobal, RoutingMode.Global),
+            (RoutingDirect, RoutingMode.Direct),
+        };
 
-    private void OnRoutingChanged(RadioButtons sender, SelectionChangedEventArgs e)
+    private void OnRoutingChanged(object sender, Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs e)
     {
-        if (drawing || !active || sender.SelectedIndex is < 0 or > 2)
+        var choices = (RadioButtons)sender;
+        if (drawing || !active || choices.SelectedIndex is < 0 or > 2)
         {
             return;
         }
-        var wanted = NetworkMode.Modes[sender.SelectedIndex];
+        var wanted = NetworkMode.Modes[choices.SelectedIndex];
         if (wanted != network?.Routing)
         {
             _ = ChangeNetworkAsync(NetworkMode.SetRoutingCommand, NetworkMode.RoutingArgs(wanted));
