@@ -618,6 +618,8 @@ enum MeshText {
             return String(localized: "操作未完成：没有可撤回的申请。")
         case "not_allowed":
             return String(localized: "操作未完成：网络不允许此操作。")
+        case "managed_owner_conflict":
+            return String(localized: "此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
         case "instance_id_changed":
             return String(localized: "无法加入：本机实例标识已变更，请重新加入。")
         case "engine_unavailable":

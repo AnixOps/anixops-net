@@ -1315,6 +1315,9 @@ pub struct Paths {
     pub policy: String,
     pub links: Option<Vec<LinkRow>>,
     pub custom: Option<Vec<CustomRow>>,
+    /// The network follows device configuration (`deviceManaged`; missing is `false`): the page lists the
+    /// policy and the custom paths and changes none of them.
+    pub device_managed: bool,
 }
 
 impl Paths {
@@ -1362,6 +1365,7 @@ impl Paths {
             policy: text(answer, "policy").unwrap_or_else(|| "latency".to_owned()),
             links,
             custom,
+            device_managed: member(answer, "deviceManaged").and_then(Value::as_bool) == Some(true),
         }
     }
 }
@@ -1673,6 +1677,10 @@ pub struct PathsShown {
     pub custom: Vec<CustomShown>,
     /// Why there are no custom paths, or `None`.
     pub custom_empty: Option<String>,
+    /// The network follows device configuration: no way to add, edit or remove a path, and the note below.
+    pub device_managed: bool,
+    /// The one sentence that says why, on a device-managed network.
+    pub managed_note: Option<String>,
     /// The network is being joined and nothing is listed yet: skeleton rows.
     pub loading: bool,
     /// The core did not answer: what is said instead of the sections, with a way to ask again.
@@ -1749,6 +1757,8 @@ impl PathsShown {
             links_empty: None,
             custom: Vec::new(),
             custom_empty: None,
+            device_managed: false,
+            managed_note: None,
             loading: false,
             failure: Some(text),
         }
@@ -1853,6 +1863,10 @@ fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
             .is_empty()
             .then(|| words.get("mesh.paths.custom_none")),
         custom,
+        device_managed: paths.device_managed,
+        managed_note: paths
+            .device_managed
+            .then(|| words.get("mesh.paths.managed")),
         loading: false,
         failure: None,
     }
@@ -3488,6 +3502,8 @@ mod tests {
             "mesh.detail",
             "proxies.delay.ms",
             "mesh.failure.unsupported",
+            "mesh.failure.managed_owner_conflict",
+            "mesh.paths.managed",
             "mesh.failure.other",
             "mesh.view.members",
             "mesh.view.subnets",
@@ -3856,6 +3872,40 @@ mod tests {
         assert_eq!(path.state, "Active");
         assert_eq!(path.state_tone, Tone::Good);
         assert_eq!(path.problem, None);
+    }
+
+    #[test]
+    fn a_device_managed_network_lists_its_paths_without_a_way_to_change_them() {
+        let managed = |flag: Option<bool>| {
+            let mut answer = json!({
+                "policy": "hops",
+                "links": null,
+                "custom": [{ "id": "p-1", "targetKind": "subnet", "target": "10.8.0.0/24", "via": [] }],
+            });
+            if let Some(flag) = flag {
+                answer["deviceManaged"] = json!(flag);
+            }
+            paths_page(Language::Chinese, &answer)
+        };
+        let page = managed(Some(true));
+        assert!(page.device_managed);
+        assert_eq!(
+            page.managed_note.as_deref(),
+            Some("此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
+        );
+        assert_eq!(page.custom.len(), 1);
+        // Missing (an older engine) and `false` offer the actions.
+        for page in [managed(Some(false)), managed(None)] {
+            assert!(!page.device_managed);
+            assert_eq!(page.managed_note, None);
+        }
+        let answer = json!({ "policy": "latency", "deviceManaged": true });
+        assert!(Paths::read(&answer).device_managed);
+        // The refused change reads as the same sentence.
+        assert_eq!(
+            failure(&Words(Language::English), Some("managed_owner_conflict")),
+            "This network is managed by device configuration. Routing and custom paths can be changed only in the management console."
+        );
     }
 
     #[test]

@@ -1182,6 +1182,8 @@ struct MacMeshCustomPaths: View {
     let paths: [MeshObject]
     var showsAll = false
     var busy = false
+    /// A device-managed network: the rows are shown without selecting, editing or removing.
+    var readOnly = false
     @Binding var selection: String?
     let remove: (String) -> Void
     @State private var sortOrder: [KeyPathComparator<MacMeshPathLine>] = []
@@ -1195,7 +1197,7 @@ struct MacMeshCustomPaths: View {
 
     var body: some View {
         let lines = shown
-        Table(of: MacMeshPathLine.self, selection: $selection, sortOrder: $sortOrder,
+        Table(of: MacMeshPathLine.self, selection: readOnly ? .constant(nil) : $selection, sortOrder: $sortOrder,
               columnCustomization: MacMeshColumns.customization($storedColumns)) {
             TableColumn("目标", value: \MacMeshPathLine.target) { line in
                 TableCellContent(identifier: "row-path-\(line.id)") {
@@ -1235,7 +1237,7 @@ struct MacMeshCustomPaths: View {
         .scrollContentBackground(.hidden)
         .frame(height: 32 + 28 * CGFloat(max(lines.count, 1)))
         .contextMenu(forSelectionType: String.self) { ids in
-            if let id = ids.first, ids.count == 1 {
+            if !readOnly, let id = ids.first, ids.count == 1 {
                 Button("编辑") {
                     selection = id
                 }
@@ -1247,7 +1249,7 @@ struct MacMeshCustomPaths: View {
             }
         }
         .onDeleteCommand {
-            if let selection, !busy {
+            if !readOnly, let selection, !busy {
                 remove(selection)
             }
         }

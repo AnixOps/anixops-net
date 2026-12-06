@@ -938,6 +938,7 @@
     <string name="mesh_failure_peers">無法加入：對端均無法連線。</string>
     <string name="mesh_failure_not_native">已拒絕對端連線：對端非本系統節點。</string>
     <string name="mesh_failure_keys_pending">暫未加入：本機公鑰尚未列入網路名單。</string>
+    <string name="mesh_paths_managed">此網路由裝置設定管理，選路方式與自訂路徑只能在管理端修改。</string>
     <string name="mesh_failure_unsupported">目前核心不支援此操作。</string>
     <string name="mesh_failure_invalid">操作未完成：參數無效。</string>
     <string name="mesh_failure_not_found">操作未完成：網路不存在。</string>
