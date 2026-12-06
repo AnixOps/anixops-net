@@ -215,6 +215,8 @@ struct MeshRegionRows: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(MeshStatusLineSelection())
             .uiGeometry(role: .text, name: "status", style: lineStyle)
+            // Names the text for the registered audit issue (docs/ui-ux.md); the font is a text style and scales.
+            .accessibilityIdentifier("mesh-region-status-text")
     }
 
     /// Between the status line and the reason: the Mac's is tighter; iOS keeps the 8 of the stack it sat in.

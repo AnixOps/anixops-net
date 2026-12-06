@@ -209,11 +209,14 @@ final class EntryInvariantTests: XCTestCase {
                 // ancestors. XCUIElement equality does not hold across queries (the Mac audit found the same), so the
                 // ancestry is read from the element's own path (`debugDescription`: Application first, the element
                 // last), the one place that reports it.
-                if issue.auditType == .dynamicType, !element.identifier.isEmpty,
-                   let proof = proofs.first(where: { $0.passed && $0.page == name && $0.identifier == element.identifier }) {
-                    provenIssues[proof.identifier, default: 0] += 1
-                    print("AUDIT-DYNAMICTYPE-PROVEN page=\(name) id=\(proof.identifier) "
-                        + "heightRatio=\(proof.ratio) default=\(proof.defaultHeight) ax3=\(proof.ax3Height)")
+                if let kind = RegisteredIssue(issue.auditType), !element.identifier.isEmpty,
+                   let proof = proofs.first(where: {
+                       $0.page == name && $0.identifier == element.identifier && $0.covers(kind) && $0.passed(kind)
+                   }) {
+                    provenIssues["\(proof.identifier)|\(kind.rawValue)", default: 0] += 1
+                    print("AUDIT-DYNAMICTYPE-PROVEN page=\(name) id=\(proof.identifier) issue=\(kind.rawValue) "
+                        + "heightRatio=\(proof.ratio) default=\(proof.defaultHeight) ax3=\(proof.ax3Height) "
+                        + "ax3Frame=\(proof.ax3Frame) ax3Label=\(proof.ax3Label)")
                     return true
                 }
                 guard issue.auditType == .dynamicType, Self.isNavigationBarButton(element) else {
@@ -230,13 +233,15 @@ final class EntryInvariantTests: XCTestCase {
             XCTAssertFalse(button.label.isEmpty, "Navigation bar button without a label: \(button.debugDescription)")
             print("AUDIT-NAVBAR-DYNAMICTYPE \(button.label)")
         }
-        for proof in proofs where proof.passed {
-            // Exactly the registered count, as on the Mac: none fails too.
-            let count = provenIssues[proof.identifier, default: 0]
-            if count == 0 {
-                XCTFail("\(name): 登记的问题已不再出现，请删除这条登记（docs/ui-ux.md 和审计辅助）：\(proof.identifier)")
-            } else if count > 1 {
-                XCTFail("\(name): \(proof.identifier) 被报告了 \(count) 次，只登记了 1 次")
+        for proof in proofs {
+            for kind in proof.issues where proof.passed(kind) {
+                // Exactly the registered count, as on the Mac: none fails too.
+                let count = provenIssues["\(proof.identifier)|\(kind.rawValue)", default: 0]
+                if count == 0 {
+                    XCTFail("\(name): 登记的问题已不再出现，请删除这条登记（docs/ui-ux.md 和审计辅助）：\(proof.identifier) \(kind.rawValue)")
+                } else if count > 1 {
+                    XCTFail("\(name): \(proof.identifier) \(kind.rawValue) 被报告了 \(count) 次，只登记了 1 次")
+                }
             }
         }
     }
@@ -244,11 +249,27 @@ final class EntryInvariantTests: XCTestCase {
     private static let policyViewport = "Mesh policy viewport"
     private static let customPathsViewport = "custom paths viewport"
 
-    /// One registered exemption: the Dynamic Type issue of the element with this identifier on this audit page.
+    /// The only audit issue types a registration can cover.
+    enum RegisteredIssue: String {
+        case dynamicType
+        case textClipped
+
+        init?(_ type: XCUIAccessibilityAuditType) {
+            switch type {
+            case .dynamicType: self = .dynamicType
+            case .textClipped: self = .textClipped
+            default: return nil
+            }
+        }
+    }
+
+    /// One registered exemption: the listed issue types of the element with this identifier on this audit page.
     struct Registration {
         var page: String
         var identifier: String
+        /// The full label of the element: at AX3 it must read exactly this (no truncation).
         var label: String
+        var issues: [RegisteredIssue] = [.dynamicType]
     }
 
     /// The whole registry (docs/ui-ux.md). Each entry needs a passing proof measured in the same run; nothing else is
@@ -256,7 +277,9 @@ final class EntryInvariantTests: XCTestCase {
     private static let registrations: [Registration] = [
         Registration(page: policyViewport, identifier: "mesh-paths-header", label: "自定义路径"),
         Registration(page: customPathsViewport, identifier: "mesh-paths-header", label: "自定义路径"),
-        Registration(page: customPathsViewport, identifier: "mesh-path-add-label", label: "添加路径"),
+        Registration(page: customPathsViewport, identifier: "mesh-path-add-label", label: "添加路径",
+                     issues: [.dynamicType, .textClipped]),
+        Registration(page: policyViewport, identifier: "mesh-region-status-text", label: "至亚太的延迟持续较低，可申请变更至亚太。"),
     ]
 
     /// What the same run measured of a registered element: its height by default and at AX3.
@@ -267,8 +290,29 @@ final class EntryInvariantTests: XCTestCase {
         var labelUnchanged: Bool
         var defaultHeight: CGFloat
         var ax3Height: CGFloat
+        var issues: [RegisteredIssue]
+        var fullLabel: String
+        var ax3Label: String
+        var ax3Frame: CGRect
+        var window: CGRect
+        var top: CGFloat
+        var bottom: CGFloat
         var ratio: CGFloat { defaultHeight > 0 ? ax3Height / defaultHeight : 0 }
-        var passed: Bool { found && labelUnchanged && ratio >= 1.5 }
+        func covers(_ kind: RegisteredIssue) -> Bool { issues.contains(kind) }
+        /// dynamicType: the element grows to at least 1.5 times at AX3 with its text unchanged. textClipped
+        /// additionally: at AX3 it reads the full registered label and its frame lies inside the window, below the
+        /// navigation bar and above the tab bar (not truncated, not cut off).
+        func passed(_ kind: RegisteredIssue) -> Bool {
+            guard covers(kind), found, labelUnchanged, ratio >= 1.5 else {
+                return false
+            }
+            switch kind {
+            case .dynamicType:
+                return true
+            case .textClipped:
+                return ax3Label == fullLabel && window.contains(ax3Frame) && ax3Frame.minY >= top && ax3Frame.maxY <= bottom
+            }
+        }
     }
 
     /// Measures every registration of the page: launches the paths demo at the default size and at AX3
@@ -279,6 +323,10 @@ final class EntryInvariantTests: XCTestCase {
             var heights: [CGFloat] = []
             var labels: [String] = []
             var found = true
+            var ax3Frame = CGRect.null
+            var window = CGRect.null
+            var top: CGFloat = 0
+            var bottom: CGFloat = 0
             let sizes: [[String]] = [[], ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]]
             for args in sizes {
                 let app = try launchMeshPathsDemo(extraArguments: args)
@@ -287,13 +335,22 @@ final class EntryInvariantTests: XCTestCase {
                 found = found && element.exists
                 heights.append(element.exists ? element.frame.height : 0)
                 labels.append(element.exists ? element.label : "")
+                if !args.isEmpty, element.exists {
+                    ax3Frame = element.frame
+                    window = app.windows.firstMatch.frame
+                    top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : 0
+                    bottom = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : window.maxY
+                }
                 app.terminate()
             }
             let proof = DynamicTypeProof(page: page, identifier: registration.identifier, found: found,
                                          labelUnchanged: labels[0] == labels[1] && labels[0].contains(registration.label),
-                                         defaultHeight: heights[0], ax3Height: heights[1])
+                                         defaultHeight: heights[0], ax3Height: heights[1], issues: registration.issues,
+                                         fullLabel: registration.label, ax3Label: labels[1], ax3Frame: ax3Frame,
+                                         window: window, top: top, bottom: bottom)
             print("DT-PROOF page=\(page) id=\(registration.identifier) default=\(proof.defaultHeight) ax3=\(proof.ax3Height) "
-                + "ratio=\(proof.ratio) labels=\(labels) passed=\(proof.passed)")
+                + "ratio=\(proof.ratio) labels=\(labels) frame=\(ax3Frame) window=\(window) top=\(top) bottom=\(bottom) "
+                + "passed=\(registration.issues.map { "\($0.rawValue)=\(proof.passed($0))" })")
             proofs.append(proof)
         }
         return proofs
