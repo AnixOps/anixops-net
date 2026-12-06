@@ -280,8 +280,6 @@ final class EntryInvariantTests: XCTestCase {
         Registration(page: customPathsViewport, identifier: "mesh-path-add-label", label: "添加路径",
                      issues: [.dynamicType, .textClipped]),
         Registration(page: policyViewport, identifier: "mesh-region-status-text", label: "至亚太的延迟持续较低，可申请变更至亚太。"),
-        Registration(page: policyViewport, identifier: "mesh-notice", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。"),
-        Registration(page: customPathsViewport, identifier: "mesh-notice", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。"),
     ]
 
     /// What the same run measured of a registered element: its height by default and at AX3.

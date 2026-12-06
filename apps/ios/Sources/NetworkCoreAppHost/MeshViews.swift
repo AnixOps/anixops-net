@@ -1175,6 +1175,8 @@ struct MeshNoticeRow: View {
     let detail: String?
     let dismiss: (() -> Void)?
     @Environment(\.brand) private var brand
+    /// The close button's hit frame scales with Dynamic Type like its glyph (28pt at the default size).
+    @ScaledMetric(relativeTo: .footnote) private var closeSize: CGFloat = 28
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1190,12 +1192,13 @@ struct MeshNoticeRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .uiGeometry(role: .text, name: "notice", style: .subheadline)
                     .textSelection(.enabled)
+                    .accessibilityIdentifier("mesh-notice-text")
                 if let dismiss {
                     Button(action: dismiss) {
                         Image(systemName: "xmark")
                             .font(.meshSecondary(.footnote).weight(.semibold))
                             .foregroundStyle(brand.text2)
-                            .frame(width: 28, height: 28)
+                            .frame(width: closeSize, height: closeSize)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
