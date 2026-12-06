@@ -240,11 +240,12 @@ fn foreign_prefixes(output: &str) -> Vec<String> {
 fn foreign_routes() -> Result<Vec<String>, String> {
     let program = program("ip")?;
     let mut all = Vec::new();
-    for family in [
-        ["-o", "route", "show", "table", "main"],
-        ["-o", "-6", "route", "show"],
-    ] {
-        let output = run(&program, &family, None, CONFIG_TIMEOUT)?;
+    let families: [&[&str]; 2] = [
+        &["-o", "route", "show", "table", "main"],
+        &["-o", "-6", "route", "show", "table", "main"],
+    ];
+    for family in families {
+        let output = run(&program, family, None, CONFIG_TIMEOUT)?;
         if !output.status.success() {
             return Err(format!("ip {}: {}", family.join(" "), text(&output.stderr)));
         }
