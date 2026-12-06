@@ -23,8 +23,10 @@ public sealed record MeshLinkRow(string From, string To, string? Via, IReadOnlyL
 public sealed record MeshCustomRow(string Id, string TargetKind, string TargetLabel, string? Advertiser, IReadOnlyList<string> Via, string State, string? Unreachable);
 
 /// <summary>The path view (<c>view.mesh_paths</c>). <c>Links</c> is null when the core reports none (a single region),
-/// <c>Custom</c> is null before custom paths exist: both are shown as an empty section.</summary>
-public sealed record MeshPaths(string Policy, IReadOnlyList<MeshLinkRow>? Links, IReadOnlyList<MeshCustomRow>? Custom)
+/// <c>Custom</c> is null before custom paths exist: both are shown as an empty section. <c>DeviceManaged</c> is
+/// <c>network.deviceManaged</c> (missing is false): the network follows device configuration, so the page shows the
+/// policy and the custom paths and changes none of them.</summary>
+public sealed record MeshPaths(string Policy, IReadOnlyList<MeshLinkRow>? Links, IReadOnlyList<MeshCustomRow>? Custom, bool DeviceManaged = false)
 {
     /// <summary>The shared question; the arguments are those of <see cref="MeshEntry.Args"/>.</summary>
     public const string Command = "view.mesh_paths";
@@ -56,7 +58,8 @@ public sealed record MeshPaths(string Policy, IReadOnlyList<MeshLinkRow>? Links,
                     MeshJson.Text(path, "unreachable")))
                 .ToList()
             : null;
-        return new MeshPaths(MeshJson.Text(answer, "policy") ?? "latency", links, custom);
+        var managed = MeshJson.Member(answer, "deviceManaged") is { ValueKind: JsonValueKind.True };
+        return new MeshPaths(MeshJson.Text(answer, "policy") ?? "latency", links, custom, managed);
     }
 
     private static List<string> Texts(JsonElement value, string name) =>
@@ -91,12 +94,16 @@ public sealed record MeshCustomShown(string Id, string Target, bool Mono, string
 /// <param name="LinksEmpty">Why there are none, or null.</param>
 /// <param name="Custom">The custom paths.</param>
 /// <param name="CustomEmpty">Why there are none, or null.</param>
+/// <param name="DeviceManaged">The network follows device configuration: nothing here is added, edited or removed.</param>
+/// <param name="ManagedNote">The one sentence that says why, on a device-managed network; else null.</param>
 public sealed record MeshPathsShown(
     string Policy,
     IReadOnlyList<MeshLinkShown> Links,
     string? LinksEmpty,
     IReadOnlyList<MeshCustomShown> Custom,
     string? CustomEmpty,
+    bool DeviceManaged = false,
+    string? ManagedNote = null,
     bool CanEdit = false)
 {
     /// <summary>The arrow between waypoints.</summary>
@@ -137,6 +144,8 @@ public sealed record MeshPathsShown(
             links,
             links.Count == 0 ? strings["mesh.paths.links_none"] : null,
             custom,
-            custom.Count == 0 ? strings["mesh.paths.custom_none"] : null);
+            custom.Count == 0 ? strings["mesh.paths.custom_none"] : null,
+            paths.DeviceManaged,
+            paths.DeviceManaged ? strings["mesh.paths.managed"] : null);
     }
 }

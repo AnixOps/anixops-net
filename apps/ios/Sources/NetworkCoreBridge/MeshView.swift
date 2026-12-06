@@ -850,6 +850,8 @@ public enum MeshView {
             "policy": optText(object?["network"], "routingPolicy") ?? "latency",
             "links": links,
             "custom": custom,
+            // `network.deviceManaged`: missing or not a boolean is false (kernels before the field).
+            "deviceManaged": ((object?["network"] as? [String: Any])?["deviceManaged"] as? Bool) == true,
         ]
     }
 

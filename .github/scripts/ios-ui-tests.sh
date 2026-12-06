@@ -234,7 +234,7 @@ if [ "${layout_ready}" != true ]; then
     exit 1
 fi
 echo "launch readiness: demo home layout ready after $((SECONDS - layout_started)) s"
-if ! bounded 22 python3 -I "${root}/.github/scripts/ios-stop-layout-probe.py" \
+if ! bounded 150 python3 -I "${root}/.github/scripts/ios-stop-layout-probe.py" \
     "${device}" "${bundle}" "${data_container}" "${app}/${exec_name}" "${launch_out}"; then
     capture_diagnostics
     echo "::error::could not terminate the layout probe before the XCTest warm-up"

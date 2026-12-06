@@ -809,6 +809,24 @@ public sealed class MeshTests
         Assert.Equal("No custom paths", MeshPathsShown.From(English, read).CustomEmpty);
     }
 
+    [Theory]
+    [InlineData(""" "deviceManaged": true, """, true)]
+    [InlineData(""" "deviceManaged": false, """, false)]
+    [InlineData("", false)]
+    [InlineData(""" "deviceManaged": "true", """, false)]
+    public void ADeviceManagedNetworkShowsItsPathsReadOnlyWithOneNote(string field, bool managed)
+    {
+        var read = MeshPaths.Read(JsonDocument.Parse("{" + field + """ "policy": "hops", "links": null, "custom": null}""").RootElement);
+        Assert.Equal(managed, read.DeviceManaged);
+        var shown = MeshPathsShown.From(Chinese, read);
+        Assert.Equal(managed, shown.DeviceManaged);
+        Assert.Equal(managed ? "此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。" : null, shown.ManagedNote);
+        Assert.Equal("跳数最低", shown.Policy);
+        // The refused change reads as the same sentence.
+        Assert.Equal(English["mesh.paths.managed"], MeshText.Failure(English, "managed_owner_conflict"));
+        Assert.Equal(managed, MeshSettings.Read(JsonDocument.Parse("{\"network\": {\"id\": \"x\"" + (managed ? ", \"deviceManaged\": true" : "") + "}}").RootElement)!.DeviceManaged);
+    }
+
     [Fact]
     public void TheDemoVariantWithPathsHasLinksAndCustomPaths()
     {

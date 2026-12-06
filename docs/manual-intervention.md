@@ -38,12 +38,12 @@ PR 只跑快速检查，macOS / iOS 任务在 GitHub 合并队列里跑，通过
 
 ## iOS 内部 TestFlight
 
-iOS 签名归档、导出和 TestFlight 上传只在私有仓库 AnixOps/anx 的 `anx-apple` runner 上执行（2026-12-05 决定）。
+iOS 签名归档、导出和 TestFlight 上传只在私有仓库 AnixOps/anx 的专用 Apple 构建机上执行（2026-12-05 决定）。
 本仓库已删除 `ios-testflight.yml`，不再持有 Apple 签名或 App Store Connect 凭据；公有仓库继续运行无签名编译、模拟器和界面检查。
 
 - [ ] 由机主在私有仓库配置环境 `apple-net-standard`、Apple 账号、签名证书、描述文件和 App Store Connect 授权，并批准要构建的精确客户端提交。参见 [私有归档说明](https://github.com/AnixOps/anx/blob/main/docs/standard-ios-archive.md)。
 - [ ] 由机主撤下本仓库原有 `ios-app-store-connect` 环境的签名与上传凭据，并撤下本仓库可读取的同用途仓库或组织密钥。历史工作流仍可能重跑。
-- [ ] 签名前确认 MacBook Air 保持唤醒且 `anx-apple` 在线。由机主启用内部 TestFlight 上传。仅授权已核实位于法国和中国大陆以外的内部测试者。
+- [ ] 签名前确认 MacBook Air 保持唤醒且私有仓库的专用 Apple 构建机在线。由机主启用内部 TestFlight 上传。仅授权已核实位于法国和中国大陆以外的内部测试者。
 - [ ] 每个构建分别回答出口合规问题，再加入内部测试组。维持 App Store 提审和公开分发关闭。
 
 

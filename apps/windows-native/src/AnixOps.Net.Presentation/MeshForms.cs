@@ -213,7 +213,8 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
 /// <param name="DnsEnabled">Whether internal domain names resolve.</param>
 /// <param name="Suffix">The suffix (`mesh.internal` by default).</param>
 /// <param name="Policy">`latency` or `hops`.</param>
-public sealed record MeshSettings(string Network, string Name, bool? DnsEnabled, string? Suffix, string? Policy)
+/// <param name="DeviceManaged">The network follows device configuration (<c>deviceManaged</c>; missing is false): the routing is shown, not chosen.</param>
+public sealed record MeshSettings(string Network, string Name, bool? DnsEnabled, string? Suffix, string? Policy, bool DeviceManaged = false)
 {
     /// <summary>The suffix a network has when it says none.</summary>
     public const string DefaultSuffix = "mesh.internal";
@@ -234,7 +235,8 @@ public sealed record MeshSettings(string Network, string Name, bool? DnsEnabled,
             MeshJson.Text(network, "name") ?? id,
             MeshJson.Member(network, "dnsEnabled") is { ValueKind: JsonValueKind.True or JsonValueKind.False } enabled ? enabled.ValueKind == JsonValueKind.True : null,
             MeshJson.Text(network, "dnsSuffix"),
-            MeshJson.Text(network, "routingPolicy"));
+            MeshJson.Text(network, "routingPolicy"),
+            MeshJson.Member(network, "deviceManaged") is { ValueKind: JsonValueKind.True });
     }
 
     /// <summary>Whether a suffix is one the core takes: at least two labels, the last of them `internal`, at most 172 bytes.</summary>

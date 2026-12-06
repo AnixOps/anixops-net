@@ -187,6 +187,8 @@ data class MeshPaths(
     val links: List<MeshLink>? = null,
     /** Null before kernel 0.5: the section is not shown. */
     val custom: List<MeshCustomPath>? = null,
+    /** `network.deviceManaged` (missing is false): device configuration owns the policy and the custom paths, so they are shown read-only. */
+    val deviceManaged: Boolean = false,
 )
 
 @Serializable

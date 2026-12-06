@@ -566,7 +566,20 @@ pub fn settings(language: Language, settings: &Settings, submit: Submit) -> adw:
         groups.push(domains);
     }
 
-    if settings.policy.is_some() {
+    if settings.device_managed && settings.policy.is_some() {
+        // Device-managed: the routing as text and the one sentence that says why it is not a choice.
+        let routing = group(Some(&words.get("mesh.paths.default")));
+        let row = adw::ActionRow::new();
+        row.set_use_markup(false);
+        row.set_title(&words.get("mesh.paths.policy"));
+        row.set_subtitle(&words.get(&format!("mesh.policy.{}", policy.borrow())));
+        row.set_widget_name("mesh-settings-policy-managed");
+        routing.add(&row);
+        let sentence = note(&words.get("mesh.paths.managed"));
+        sentence.set_widget_name("mesh-settings-managed-note");
+        routing.add(&sentence);
+        groups.push(routing);
+    } else if settings.policy.is_some() {
         let routing = group(Some(&words.get("mesh.paths.default")));
         let mut checks: Vec<(&'static str, gtk::CheckButton)> = Vec::new();
         for value in ["latency", "hops"] {

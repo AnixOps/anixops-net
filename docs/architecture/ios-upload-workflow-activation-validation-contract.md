@@ -154,7 +154,7 @@ separate manual approval explicitly enables submission.
 
 ## Internal TestFlight Scope
 
-iOS 签名归档、导出和内部 TestFlight 上传只在私有仓库 AnixOps/anx 的 `anx-apple` runner 上执行（2026-12-05 决定）。
+iOS 签名归档、导出和内部 TestFlight 上传只在私有仓库 AnixOps/anx 的专用 Apple 构建机上执行（2026-12-05 决定）。
 本仓库已删除原上传 workflow，不持有 Apple 签名或 App Store Connect 凭据；公有仓库保留无签名编译、模拟器、界面检查及本页以下的发布就绪状态。
 
 - 归档前需要精确客户端提交、通过的源代码和 Xcode 验证、私有签名环境审批、匹配的应用记录、证书及描述文件。
