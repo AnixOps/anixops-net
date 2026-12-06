@@ -68,24 +68,52 @@ cleanup() {
     bounded 30 xcrun simctl delete "${device}" > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
-xcrun simctl bootstatus "${device}" -b
 # Run 47619273934: the app launched and idled, then the FIRST XCTest accessibility snapshot timed out after ~46 s. A
 # fresh simulator loads the app's accessibility runtime lazily on that first query, which under host load (load average
 # 500-690 on these runners) exceeds XCTest's snapshot timeout. These are the preferences accessibility harnesses
 # (Appium/idb simulator setup) set in com.apple.Accessibility: with them on, apps load the runtime at launch, so the
 # layout probe launch below warms it before any XCTest query.
-for key in ApplicationAccessibilityEnabled AccessibilityEnabled; do
-    if ! bounded 30 xcrun simctl spawn "${device}" defaults write com.apple.Accessibility "${key}" -bool true; then
-        echo "::error::could not enable ${key} in the simulator's com.apple.Accessibility preferences; without it the first XCTest accessibility snapshot loads the runtime lazily and can time out"
-        exit 1
-    fi
-    value="$(bounded 30 xcrun simctl spawn "${device}" defaults read com.apple.Accessibility "${key}" 2>&1 || true)"
-    if [ "${value}" != "1" ]; then
-        echo "::error::${key} in com.apple.Accessibility reads back as '${value}' instead of 1 after the write"
-        exit 1
-    fi
-    echo "simulator accessibility: com.apple.Accessibility ${key} = ${value}"
-done
+# They are written into the simulator's own preferences file BEFORE it boots, so its cfprefsd reads them at start-up.
+# Run 47634809813 wrote them with `simctl spawn defaults write` after boot instead: right after boot under that load the
+# first spawn did not return within 30 s. Writing the file needs no process in the simulator, so nothing waits on it.
+python3 -I - "${device}" <<'PY'
+import json, os, plistlib, subprocess, sys
+device = sys.argv[1]
+listing = json.loads(subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], check=True, capture_output=True,
+                                    timeout=120).stdout)
+data = next((d.get("dataPath") for ds in listing["devices"].values() for d in ds if d["udid"] == device), None)
+if not data:
+    print(f"::error::simctl list has no dataPath for simulator {device}; cannot enable its accessibility preferences")
+    sys.exit(1)
+path = os.path.join(data, "Library", "Preferences", "com.apple.Accessibility.plist")
+os.makedirs(os.path.dirname(path), exist_ok=True)
+prefs = {}
+if os.path.exists(path):
+    with open(path, "rb") as f:
+        prefs = plistlib.load(f)
+for key in ("ApplicationAccessibilityEnabled", "AccessibilityEnabled"):
+    prefs[key] = True
+with open(path, "wb") as f:
+    plistlib.dump(prefs, f, fmt=plistlib.FMT_BINARY)
+print(f"simulator accessibility: wrote {path}")
+PY
+xcrun simctl bootstatus "${device}" -b
+# Read the file back after boot: a booted simulator that reset the preferences would leave the snapshot cold again.
+python3 -I - "${device}" <<'PY'
+import json, os, plistlib, subprocess, sys
+device = sys.argv[1]
+listing = json.loads(subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], check=True, capture_output=True,
+                                    timeout=120).stdout)
+data = next(d["dataPath"] for ds in listing["devices"].values() for d in ds if d["udid"] == device)
+path = os.path.join(data, "Library", "Preferences", "com.apple.Accessibility.plist")
+with open(path, "rb") as f:
+    prefs = plistlib.load(f)
+for key in ("ApplicationAccessibilityEnabled", "AccessibilityEnabled"):
+    if prefs.get(key) is not True:
+        print(f"::error::{key} in {path} reads back as {prefs.get(key)!r} instead of true after boot")
+        sys.exit(1)
+    print(f"simulator accessibility: com.apple.Accessibility {key} = {prefs[key]}")
+PY
 # The test target has no target application (apps/ios/project.yml): the app built for this commit is installed
 # here and the tests launch it by bundle identifier.
 xcrun simctl install "${device}" "${app}"
