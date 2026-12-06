@@ -61,6 +61,9 @@ flowchart LR
 - 本仓库不依赖 anx（见 [AGENT.md](../AGENT.md)）。ANX 的唯一挂入点是内核的公开接口
   `engine_embedded::protocols::register_extra_outbound`：闭源仓库里的 ANX 版运行时库在加载时登记 ANX 出站，
   其余 C ABI 与公开版完全相同。
+- CI 里 Apple 端的运行时库按目标并行编译：“iOS runtime (<target>)” 五个任务各编译一个目标并上传 `libengine_embedded.a`，
+  “iOS and macOS Xcode build” 与 “iOS and macOS Release compile” 下载后用 `NETWORKCORE_RUNTIME_PREBUILT_DIR` 只打包 XCFramework，
+  不再各自串行编译五个目标（Rust 缓存未命中时每个任务原需约 26 分钟，见 run 47646194170）。
 
 ## 2. 各平台运行时
 
