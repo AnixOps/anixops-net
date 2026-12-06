@@ -1925,7 +1925,7 @@ def self_test() -> int:
         (good_theme, "ok"),
         (tokens.gtk_style("dark"), "ok"),
         (good_theme.replace("min-width: 36px;", "min-width: 40px;", 1), "switch"),
-        (good_theme.replace("windowtitle .title", "windowtitle .titlex", 1), "windowtitle .title"),
+        (good_theme.replace("\nwindowtitle .title {", "\nwindowtitle .titlex {", 1), "windowtitle .title"),
         (good_theme.replace("switch:checked {\n  background: @accent_bg_color;", "switch:checked {\n  background: @brand_raised;", 1),
          "accent"),
         (good_theme + "\n.x { color: #FF0000; }\n", "a colour is written"),
