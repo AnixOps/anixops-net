@@ -171,11 +171,9 @@
          This is the dialog chain of WixUI_InstallDir (WiX 5, src/ext/UI/wixlib/WixUI_InstallDir.wxs) without its
          licence page: the client asks for consent to TERMS.md itself on first run, and the licence text of
          WixUI is a placeholder that must never be shown. WixUI_InstallDir itself cannot be used for this: its
-         own Publish rows name LicenseAgreementDlg, which pulls that dialog into the MSI. The path check of
-         WixUI_InstallDir (WixUIValidatePath) is left out with it; the folder is checked by Windows Installer
-         when the files are written. -->
+         own Publish rows name LicenseAgreementDlg, which pulls that dialog into the MSI. Its folder check
+         (WixUIValidatePath, then InvalidDirDlg) is kept, with the same orders. -->
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
-    <Property Id="WIXUI_DONTVALIDATEPATH" Value="1" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <!-- The last page offers to start the client; shown on a new installation only, and checked by default. -->
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch AnixOps Net" />
@@ -213,7 +211,11 @@
 
       <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
       <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
-      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="2" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="DoAction" Value="WixUIValidatePath_X64" Order="2" Condition="NOT WIXUI_DONTVALIDATEPATH" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="SpawnDialog" Value="InvalidDirDlg" Order="3" Condition="NOT WIXUI_DONTVALIDATEPATH AND WIXUI_INSTALLDIR_VALID&lt;&gt;&quot;1&quot;" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="4" Condition="WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID=&quot;1&quot;" />
+      <Publish Dialog="BrowseDlg" Control="OK" Event="DoAction" Value="WixUIValidatePath_X64" Order="3" Condition="NOT WIXUI_DONTVALIDATEPATH" />
+      <Publish Dialog="BrowseDlg" Control="OK" Event="SpawnDialog" Value="InvalidDirDlg" Order="4" Condition="NOT WIXUI_DONTVALIDATEPATH AND WIXUI_INSTALLDIR_VALID&lt;&gt;&quot;1&quot;" />
       <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1" />
       <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Event="SpawnDialog" Value="BrowseDlg" Order="2" />
 

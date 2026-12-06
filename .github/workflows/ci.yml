@@ -1779,6 +1779,12 @@ jobs:
             -TestProject apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj `
             -SessionTestProject apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj
 
+      # The release runs this on the MSI it publishes; here it runs on a CI-built one so that a change to the
+      # script or the installer is caught before a release depends on it.
+      - name: Release install smoke test
+        shell: pwsh
+        run: .github/scripts/msi-install-smoke.ps1 -Msi (Join-Path $env:RUNNER_TEMP "native-msi\anixops-net-0.3.1.msi")
+
       # The second layer of docs/ui-ux.md: the UI tests ask the window for the layout of every picture they take
       # (LayoutDump.cs: the XAML visual tree with the roles of UiGeometry, as <name>.layout.json beside the PNG), and
       # ui_geometry.py measures alignment.md G1-G11 on the two. A picture without a layout fails. Blocks the job; the
