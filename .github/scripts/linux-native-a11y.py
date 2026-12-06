@@ -1565,7 +1565,209 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             stop(core)
 
 
+def core_try(endpoint: str, command: str, args: dict):
+    """As [`core_ask`], but a refusal is returned as (None, the refusal) instead of failing the run."""
+    try:
+        return core_ask_raw(endpoint, command, args)
+    except RuntimeError as refusal:
+        return None, str(refusal)
+
+
+def core_ask_raw(endpoint: str, command: str, args: dict):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as channel:
+        channel.settimeout(120)
+        channel.connect(endpoint)
+
+        def send(message: dict) -> None:
+            payload = json.dumps(message).encode()
+            channel.sendall(struct.pack(">I", len(payload)) + payload)
+
+        def receive() -> dict:
+            def exactly(count: int) -> bytes:
+                data = b""
+                while len(data) < count:
+                    more = channel.recv(count - len(data))
+                    if not more:
+                        raise RuntimeError(f"the daemon closed the channel while {command} waited for its answer")
+                    data += more
+                return data
+
+            (length,) = struct.unpack(">I", exactly(4))
+            return json.loads(exactly(length))
+
+        send({"type": "hello", "protocol": 1, "role": "window", "version": "0.0.0"})
+        if receive().get("type") != "hello":
+            raise RuntimeError("the daemon did not introduce itself")
+        send({"type": "request", "id": 1, "command": command, "args": args})
+        while True:
+            message = receive()
+            if message.get("type") == "response" and message.get("id") == 1:
+                if "error" in message:
+                    raise RuntimeError(str(message["error"]))
+                return message.get("ok"), None
+
+
+def tun_devices() -> list[str]:
+    """The TUN devices of this program on the machine (`anxtun0`, ...)."""
+    out = subprocess.run(["ip", "-o", "link", "show"], capture_output=True, text=True, check=True).stdout
+    names = [line.split(":")[1].strip().split("@")[0] for line in out.splitlines() if ":" in line]
+    return [name for name in names if name.startswith("anxtun")]
+
+
+def check_live_tun(binary: str, wording: dict, endpoint: str) -> None:
+    """The TUN switch while connected, against the daemon as the systemd unit runs it (root; this script runs as
+    a user who is signed in at the machine). No outcome is tolerated: switching on makes the device with its
+    routes and the daemon says TUN on and connected; switching off removes it, still connected; and when the
+    device cannot be configured (a route the device needs is taken) the switch goes back, the connection runs
+    on and the refusal is coded."""
+    language = "zh"
+    text = lambda key: wording[key][language]  # noqa: E731
+    controls = ("toggle button", "radio button", "check box", "switch", "push button", "button")
+    window = subprocess.Popen([binary, "--language", language, "--theme", "light", "--socket", endpoint])
+    blocker = "anxblock0"
+    try:
+        app = until("the window on the accessibility bus", lambda: application(window.pid))
+
+        def named(wording_id: str):
+            wanted = text(wording_id)
+            return next((n for n, _ in walk(app) if role(n) in controls and n.get_name() == wanted), None)
+
+        def ready(wording_id: str):
+            return until(
+                f"the control {text(wording_id)!r} to be ready",
+                lambda: (lambda found: found if found is not None
+                         and found.get_state_set().contains(Atspi.StateType.SENSITIVE) else None)(named(wording_id)),
+            )
+
+        def operate(wording_id: str) -> None:
+            action = ready(wording_id).get_action_iface()
+            if action is None or not action.do_action(0):
+                fail(f"the control {text(wording_id)!r} could not be operated through the accessibility interface")
+
+        def window_shows_tun(wanted: bool) -> None:
+            def probe():
+                found = named("network.tun")
+                if found is None:
+                    return False
+                states = found.get_state_set()
+                return (states.contains(Atspi.StateType.CHECKED) or states.contains(Atspi.StateType.PRESSED)) == wanted
+
+            until(f"the TUN switch to be {'on' if wanted else 'off'}", probe)
+
+        def says(wanted: str):
+            return until(f"the window to say {wanted!r}",
+                         lambda: next((n for n, _ in walk(app)
+                                       if role(n) == "label" and n.get_name() == wanted), None))
+
+        def snapshot() -> dict:
+            now, _ = core_ask_raw(endpoint, "runtime_snapshot", {})
+            return now
+
+        def core_says_tun(wanted: bool) -> None:
+            until(f"the daemon to say TUN {wanted}", lambda: bool(snapshot()["tunModeEnabled"]) == wanted)
+
+        def still_connected(when: str) -> None:
+            # The overview's own state word, read at the daemon, and the window's sentence.
+            state, _ = core_ask_raw(endpoint, "overview", {})
+            if state.get("state") != "connected":
+                fail(f"{when}: the daemon says {state.get('state')!r}, not connected")
+            says(text("overview.state.connected"))
+
+        def device_with_routes() -> str:
+            names = until("the TUN device to exist", lambda: tun_devices() or None)
+            if len(names) != 1:
+                fail(f"expected one TUN device, found {names}")
+            name = names[0]
+            routes = subprocess.run(["ip", "route", "show", "dev", name], capture_output=True, text=True).stdout
+            for wanted in ("0.0.0.0/1", "128.0.0.0/1"):
+                if wanted not in routes:
+                    fail(f"{name} has no route {wanted}: {routes!r}")
+            addresses = subprocess.run(["ip", "-4", "addr", "show", "dev", name], capture_output=True, text=True).stdout
+            if "198.18.0.1/24" not in addresses:
+                fail(f"{name} has no address 198.18.0.1/24: {addresses!r}")
+            return name
+
+        def sudo(*args: str, check: bool = True) -> None:
+            done = subprocess.run(["sudo", "-n", *args], capture_output=True, text=True)
+            if check and done.returncode != 0:
+                fail(f"sudo {' '.join(args)}: {done.stderr.strip()}")
+
+        if tun_devices():
+            fail(f"a TUN device exists before the test: {tun_devices()}")
+        core_ask_raw(endpoint, "set_direct_egress", {"enabled": True})
+        until("the connect button", lambda: named("overview.connect"))
+        operate("overview.connect")
+        says(text("overview.state.connected"))
+        core_says_tun(False)
+        window_shows_tun(False)
+        if tun_devices():
+            fail(f"TUN is off and a device exists: {tun_devices()}")
+
+        # On, connected: the device, its address and routes; the daemon says TUN on and is still connected.
+        operate("network.tun")
+        core_says_tun(True)
+        window_shows_tun(True)
+        name = device_with_routes()
+        still_connected("after TUN on")
+        print(f"[tun] on while connected: {name} with its address and both default halves")
+
+        # Off, connected: the device is gone, the connection runs on in system-proxy mode.
+        operate("network.tun")
+        core_says_tun(False)
+        window_shows_tun(False)
+        until(f"{name} to be removed", lambda: not tun_devices())
+        still_connected("after TUN off")
+        print("[tun] off while connected: the device is gone")
+
+        # The device cannot be made ready: a route it needs is taken by another device. The switch goes back
+        # to off, the connection runs on and the daemon's refusal is coded.
+        sudo("ip", "link", "add", blocker, "type", "dummy")
+        sudo("ip", "link", "set", blocker, "up")
+        sudo("ip", "route", "add", "0.0.0.0/1", "dev", blocker)
+        operate("network.tun")
+        # The window's attempt (device, reconnect, refusal, reconnect back) runs in the daemon; let it end before
+        # asking again, or before the blocker goes.
+        time.sleep(5)
+        core_says_tun(False)
+        window_shows_tun(False)
+        if tun_devices():
+            fail(f"the failed switch left a device: {tun_devices()}")
+        still_connected("after the refused TUN switch")
+        _, refusal = core_try(endpoint, "set_tun_mode", {"enabled": True})
+        if refusal is None or not refusal.startswith("error.tun_on_failed: "):
+            fail(f"expected the coded refusal error.tun_on_failed, got {refusal!r}")
+        core_says_tun(False)
+        if tun_devices():
+            fail(f"the second failed switch left a device: {tun_devices()}")
+        still_connected("after the second refused TUN switch")
+        print(f"[tun] refused when the device cannot be configured: switch back off, connected, {refusal.split(':')[0]}")
+
+        # With the route free again the same switch works: the rollback left nothing behind.
+        sudo("ip", "link", "del", blocker)
+        operate("network.tun")
+        core_says_tun(True)
+        device_with_routes()
+        still_connected("after TUN on again")
+        operate("network.tun")
+        core_says_tun(False)
+        until("the device to be removed again", lambda: not tun_devices())
+        operate("overview.disconnect")
+        says(text("overview.state.disconnected"))
+        print("[tun] on again after the refusal, off, disconnected")
+    finally:
+        stop(window)
+        subprocess.run(["sudo", "-n", "ip", "link", "del", blocker], capture_output=True)
+
+
 def main() -> None:
+    if len(sys.argv) == 5 and sys.argv[1] == "--live-tun":
+        # <anixops-net> <catalogue.json> <socket of a daemon running as root>
+        with open(sys.argv[3], encoding="utf-8") as file:
+            wording = json.load(file)
+        Atspi.init()
+        enable_accessibility()
+        check_live_tun(sys.argv[2], wording, sys.argv[4])
+        return
     if not 3 <= len(sys.argv) <= 5:
         fail("usage: linux-native-a11y.py <anixops-net> <catalogue.json> [<anixops-netd> [<screenshots>]]")
     binary, catalogue = sys.argv[1:3]

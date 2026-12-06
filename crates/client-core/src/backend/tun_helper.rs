@@ -46,6 +46,17 @@ pub fn open(mtu: u32) -> Result<RawFd, String> {
             "no default route: connect to a network before turning on TUN mode",
         )
     })?;
+    // The Linux daemon already runs as root (its systemd unit has `CAP_NET_ADMIN` but forbids new privileges, so
+    // `pkexec` could not work there, and the daemon is not a program that takes `--tun-helper`): it makes the
+    // device itself, the same way the helper would. The device belongs to the descriptor, as with the helper; a
+    // failure while configuring drops it, and the device with it.
+    // SAFETY: plain getter.
+    if unsafe { libc::geteuid() } == 0 {
+        let (device, name) = create_device()?;
+        configure(&name, mtu)?;
+        protect_sockets(physical);
+        return Ok(device.into_raw_fd());
+    }
     let program = helper_program()?;
     let (ours, theirs) =
         UnixStream::pair().map_err(|error| format!("the helper socket failed: {error}"))?;
