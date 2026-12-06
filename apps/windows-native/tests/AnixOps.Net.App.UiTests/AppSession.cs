@@ -177,7 +177,7 @@ public sealed class AppSession : IDisposable
             while (true)
             {
                 WaitUncovered(handle, process.Id, bounds, name);
-                using var bitmap = SettledCapture(bounds);
+                using var bitmap = SettledCapture(handle, bounds);
                 bitmap.Save(path, ImageFormat.Png);
                 WriteLayout(path, bounds, bitmap.Size, form);
                 var missing = TextWithoutInk(bitmap, Path.ChangeExtension(path, null) + ".layout.json");
@@ -202,8 +202,11 @@ public sealed class AppSession : IDisposable
 
     /// <summary>
     /// The first text of the layout whose frame has no ink on the picture (one colour only), described; null if every
-    /// text is drawn. The frames are in the picture's pixels. A text is drawn in a colour that stands out from what is
-    /// behind it, so a frame of one colour is a picture older than the layout.
+    /// text that is measured is drawn. The frames are in the picture's pixels. Only a text that is one whole line (a
+    /// frame as high as its font, one line) is looked at: a text that the layout clips or wraps into a column too narrow
+    /// for it (a header of a collapsed column, a caption cut at its box) is in the layout and draws nothing there, which
+    /// is not a picture older than the layout. A text that is drawn has a colour that stands out from what is behind it,
+    /// so a whole line whose frame is of one colour is a picture older than the layout.
     /// </summary>
     private static string? TextWithoutInk(Bitmap picture, string layout)
     {
@@ -215,6 +218,10 @@ public sealed class AppSession : IDisposable
                 continue;
             }
             var frame = node.GetProperty("frame").EnumerateArray().Select(value => value.GetDouble()).ToArray();
+            if (node.GetProperty("lines").GetInt32() != 1 || frame[3] < node.GetProperty("fontPx").GetDouble())
+            {
+                continue;
+            }
             var left = Math.Max(0, (int)Math.Floor(frame[0]));
             var top = Math.Max(0, (int)Math.Floor(frame[1]));
             var right = Math.Min(picture.Width, (int)Math.Ceiling(frame[0] + frame[2]));
@@ -251,14 +258,14 @@ public sealed class AppSession : IDisposable
     /// A picture of the screen area that is identical to the one before it, so that the layout asked for right after
     /// it is the layout of the same frame. Whatever still moves after the patience is photographed as it is.
     /// </summary>
-    private static Bitmap SettledCapture(System.Windows.Rect bounds)
+    private static Bitmap SettledCapture(IntPtr handle, System.Windows.Rect bounds)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        var previous = Capture(bounds);
+        var previous = Present(handle, bounds);
         while (true)
         {
             Thread.Sleep(150);
-            var next = Capture(bounds);
+            var next = Present(handle, bounds);
             if (Same(previous, next) || DateTime.UtcNow > deadline)
             {
                 previous.Dispose();
@@ -267,6 +274,19 @@ public sealed class AppSession : IDisposable
             previous.Dispose();
             previous = next;
         }
+    }
+
+    /// <summary>
+    /// A copy of the screen area after the window was asked to repaint and the compositor has composed a frame since: a
+    /// copy of a frame that the compositor had not yet replaced (a dialog open in the visual tree but not yet on the
+    /// screen) is of an older moment than the layout that is asked for right after it.
+    /// </summary>
+    private static Bitmap Present(IntPtr handle, System.Windows.Rect bounds)
+    {
+        RedrawWindow(handle, IntPtr.Zero, IntPtr.Zero, RedrawInvalidate | RedrawAllChildren | RedrawUpdateNow | RedrawFrame);
+        DwmFlush();
+        DwmFlush();
+        return Capture(bounds);
     }
 
     private static Bitmap Capture(System.Windows.Rect bounds)
@@ -612,6 +632,18 @@ public sealed class AppSession : IDisposable
         public int Right;
         public int Bottom;
     }
+
+    private const uint RedrawInvalidate = 0x0001;
+    private const uint RedrawUpdateNow = 0x0100;
+    private const uint RedrawAllChildren = 0x0080;
+    private const uint RedrawFrame = 0x0400;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RedrawWindow(IntPtr window, IntPtr rectangle, IntPtr region, uint flags);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out NativeRect value, int size);
