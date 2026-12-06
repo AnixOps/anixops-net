@@ -1069,6 +1069,7 @@ struct MeshPage: View {
             } header: {
                 Text("自定义路径")
                     .foregroundStyle(brand.text2)
+                    .accessibilityIdentifier("mesh-paths-header")
             }
         }
     }
