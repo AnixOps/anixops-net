@@ -173,7 +173,7 @@ separate manual approval explicitly enables submission.
 jobs 仍为 not-defined。本 workflow 是“真实 upload job”的独立提交；`ios-upload-workflow-status` 从 `pending` 切换为
 `enabled` 仍是另一个独立提交。
 
-客户端 1.2.x 与 1.3.x 的签名归档、导出和 TestFlight 上传由 `anx-apple` 执行。公有仓库基于校验后的源版本，
+客户端 1.2.x 与 1.3.x 的签名归档、导出和 TestFlight 上传由私有仓库的专用 Apple 构建机执行。公有仓库基于校验后的源版本，
 在 Ubuntu 预检中拒绝这两个版本线的分支与标签手动上传。现有公有 Apple 无签名验证照常运行。
 
 | Item | Contract |

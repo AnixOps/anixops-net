@@ -1433,6 +1433,7 @@ struct MeshMemberRow: View {
                 summary
             }
             .buttonStyle(.borderless)
+            .meshIdentifier(row.string("id").map { "mesh-member-\($0)" })
             .accessibilityValue(children.isEmpty ? Text(verbatim: "") : (isOpen ? Text("已展开") : Text("已折叠")))
             if isOpen, !children.isEmpty {
                 let visible = all ? children.count : max(row.int("visibleChildren") ?? children.count, 0)
@@ -1758,8 +1759,8 @@ struct MeshMemberDetail: View {
     private func notes(_ member: MeshObject, status: MeshObject) -> some View {
         let duplicates = member.strings("duplicateOf")
         let networks = MeshView.duplicateNetworks(status.raw, member.raw)
-        let unmanaged = member.raw["addressManaged"] as? Bool == false
-            && ["border", "gateway", "host", "server"].contains(member.string("role") ?? "")
+        let managedNetwork = status.object("network")?.string("kind") == "managed"
+        let unmanaged = MeshView.hasUnmanagedAddress(member.raw, managedNetwork: managedNetwork)
         if !duplicates.isEmpty || !networks.isEmpty || unmanaged {
             Section {
                 if !duplicates.isEmpty {

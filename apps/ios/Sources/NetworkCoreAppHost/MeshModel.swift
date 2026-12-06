@@ -751,11 +751,11 @@ enum MeshDemo {
     }
 
     /// The snapshot, or with `-AnixOpsMeshVariant pending` / `rejected` the one with a region change request made, or
-    /// refused with the administrator's reason (screenshots of the region row and the request panel); with `unmanaged`
-    /// the gateway `ams-gw` has an address the network does not manage (the mark and the 地址未受管 notice).
+    /// refused with the administrator's reason (screenshots of the region row and the request panel); `unmanaged` marks
+    /// the gateway, and `unmanaged-client` marks an access endpoint in a managed network.
     static var status: String {
         guard let variant = UserDefaults.standard.string(forKey: "AnixOpsMeshVariant"),
-              ["pending", "rejected", "unmanaged", "paths"].contains(variant),
+              ["pending", "rejected", "unmanaged", "unmanaged-client", "paths"].contains(variant),
               var object = try? JSONSerialization.jsonObject(with: Data(base.utf8)) as? [String: Any],
               var own = object["self"] as? [String: Any]
         else {
@@ -776,12 +776,24 @@ enum MeshDemo {
             }
             return text
         }
-        if variant == "unmanaged" {
-            var members = object["members"] as? [[String: Any]] ?? []
-            for index in members.indices where members[index]["name"] as? String == "ams-gw" {
-                members[index]["addressManaged"] = false
+        if variant == "unmanaged" || variant == "unmanaged-client" {
+            if variant == "unmanaged-client" {
+                var network = object["network"] as? [String: Any] ?? [:]
+                network["kind"] = "managed"
+                object["network"] = network
+                var members = object["members"] as? [[String: Any]] ?? []
+                for index in members.indices where members[index]["name"] as? String == "fra-border" {
+                    members[index]["role"] = "client"
+                    members[index]["addressManaged"] = false
+                }
+                object["members"] = members
+            } else {
+                var members = object["members"] as? [[String: Any]] ?? []
+                for index in members.indices where members[index]["name"] as? String == "ams-gw" {
+                    members[index]["addressManaged"] = false
+                }
+                object["members"] = members
             }
-            object["members"] = members
             guard let data = try? JSONSerialization.data(withJSONObject: object), let text = String(data: data, encoding: .utf8) else {
                 return base
             }
