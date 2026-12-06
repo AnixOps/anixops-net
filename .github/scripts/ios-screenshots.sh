@@ -39,7 +39,7 @@ bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Info.pl
 # These limits only catch a true hang (one command blocked for 30 minutes). A healthy VM runs at load 500-660 for the
 # first minutes and is slow but correct, so each limit is max(3 x the largest duration seen in passing runs, 120 s):
 # bootstatus 143 s -> 450, status_bar 69 s -> 210, install 26 s -> 180 (kept), every other simctl command 120.
-shot_budget=420 # seconds one picture may take, from its progress line to its terminate
+shot_budget=600 # seconds one picture may take with up to 3 attempts, from its progress line to its terminate (one attempt takes 40-100 s)
 run_budget=1140 # seconds the whole script may take (19 min = 1.3 x the slowest passing script, 853 s; the step limit in ci.yml is 27 min = 1620 s: 1140 + one command 120 + diagnostics <= 145 + cleanup 120 = 1525)
 run_start="${SECONDS}"
 shot_start="${SECONDS}"
@@ -262,6 +262,93 @@ look() {
     fi
 }
 
+# How long to wait for the app's layout file after a launch: 45 s, plus 1 s per 8 of 1-minute load, at most 120 s.
+# A loaded VM (load ~690) took 26 s for a terminate and 113 s for the boot; the wait scales with it but stays bounded.
+layout_wait_secs() {
+    local load
+    load="$(sysctl -n vm.loadavg 2> /dev/null | tr -d '{}' | awk '{printf "%d", $1}')"
+    awk -v load="${load:-0}" 'BEGIN {w = 45 + int(load / 8); if (w > 120) w = 120; print w}'
+}
+
+# One launch and one settled picture of shoot's page; uses shoot's locals (file, name, form, layout, appearance, mode,
+# section, subpage, mesh, variant) by dynamic scope. Returns 1 with `reason` set when the app did not prove it
+# rendered the page; every other failure ends the run with `die` (explicitly: `set -e` does not act inside the caller's `if`).
+shoot_attempt() {
+    rm -f "${layout}" "${file}"
+    TMO_STDOUT=/dev/null tmo 120 "simctl launch of the app" xcrun simctl launch "${device}" "${bundle}" -AnixOpsGeometry "${name}" -AnixOpsGeometryForm "${form}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
+        -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}" \
+        || die "simctl launch of the app failed"
+    # The app is up; give the page time to lay out, load its demo data and finish its first transitions. A fixed
+    # wait alone sometimes caught the white launch screen or a passing system banner, so the picture is taken again
+    # every 4 seconds until three in a row are the same and it is not the blank launch screen (which compresses to
+    # under 100 KB; every page with demo data is well above 150 KB). Three alike span 8 seconds, longer than a
+    # system banner stays up (about 5 s): a fresh simulator posts "Ready for Apple Intelligence" at some point in
+    # the run, and two pictures 2 s apart could both catch it.
+    sleep 6
+    # The proof first: no picture is taken before the app of this launch has written its layout.
+    local waited=0 limit
+    limit="$(layout_wait_secs)"
+    while [ ! -f "${layout}" ] && [ "${waited}" -lt "${limit}" ]; do
+        sleep 3
+        waited=$((waited + 3))
+    done
+    if [ ! -f "${layout}" ]; then
+        if app_running; then
+            reason="the app wrote no layout within $((waited + 6))s of the launch (process is running but did not show the page)"
+        else
+            reason="the app wrote no layout within $((waited + 6))s of the launch (process is not running)"
+        fi
+        return 1
+    fi
+    local previous="" current="" size=0 tries=0 same=0 form_ready
+    while :; do
+        form_ready=yes
+        # Count a region frame only after the topmost view has exported the sheet's submit control.
+        if [ "${form}" = YES ] && ! python3 -c '
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as layout:
+    nodes = json.load(layout)["nodes"]
+sys.exit(not any(node["role"] == "button" and node["name"] == "mesh-region-submit" for node in nodes))
+' "${layout}" 2>/dev/null; then
+            form_ready=no
+            previous=""
+        fi
+        TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 120 "simctl io screenshot (picture ${tries})" xcrun simctl io "${device}" screenshot --type=png "${file}" \
+            || die "simctl io screenshot failed"
+        current="$(shasum "${file}" | cut -d' ' -f1)"
+        size="$(stat -f%z "${file}")"
+        if [ "${form_ready}" = yes ] && [ -f "${layout}" ] && [ "${current}" = "${previous}" ] && [ "${size}" -gt 120000 ]; then
+            same=$((same + 1))
+        else
+            same=0
+        fi
+        if [ "${same}" -ge 2 ]; then
+            echo "shot ${file##*/}: appearance=${appearance} pictures=$((tries + 1)) settled=yes"
+            return 0
+        fi
+        tries=$((tries + 1))
+        if [ "${tries}" -ge 15 ]; then
+            echo "shot ${file##*/}: appearance=${appearance} pictures=${tries} settled=no"
+            # The layout vanished: the app left the foreground or died while the pictures were taken. A failed attempt.
+            if [ ! -f "${layout}" ]; then
+                reason="the layout file disappeared while the pictures were taken (the app left the foreground or exited)"
+                return 1
+            fi
+            # A picture that never held still is not a picture to compare: fail, on every event.
+            if [ "${form_ready}" = no ]; then
+                die "region request sheet did not export its submit control after ${tries} pictures"
+            fi
+            die "did not settle after ${tries} pictures (no three eligible pictures in a row were the same)"
+        fi
+        if [ "${form_ready}" = yes ]; then
+            previous="${current}"
+        fi
+        sleep 4
+    done
+}
+
 shots_taken=0
 shoot() {
     # A fourth argument opens a settings sub-page (`advanced`, `privacy`) and names the picture after it; a fifth
@@ -294,62 +381,34 @@ shoot() {
         form=YES
     fi
     local layout="${data}/Documents/${name}.layout.json"
-    rm -f "${layout}"
-    TMO_STDOUT=/dev/null tmo 120 "simctl launch of the app" xcrun simctl launch "${device}" "${bundle}" -AnixOpsGeometry "${name}" -AnixOpsGeometryForm "${form}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
-        -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}"
-    # The app is up; give the page time to lay out, load its demo data and finish its first transitions. A fixed
-    # wait alone sometimes caught the white launch screen or a passing system banner, so the picture is taken again
-    # every 4 seconds until three in a row are the same and it is not the blank launch screen (which compresses to
-    # under 100 KB; every page with demo data is well above 150 KB). Three alike span 8 seconds, longer than a
-    # system banner stays up (about 5 s): a fresh simulator posts "Ready for Apple Intelligence" at some point in
-    # the run, and two pictures 2 s apart could both catch it.
-    sleep 6
-    local previous="" current="" size=0 tries=0 same=0 form_ready
+    # A picture counts only when the app of THIS launch proved it was in the foreground and had rendered the page:
+    # the launch removes the layout file first, and the app writes it (UIGeometryDump.swift) from a running scene
+    # with a key window, every 2 s. So a layout file that exists belongs to this launch, and none means the app is
+    # not showing the page (a run once kept a picture of the home screen, because the stable home screen passed
+    # the "three pictures alike" test while the app had not come up). A launch without the proof is a failed
+    # attempt: the app is terminated and launched again with the same arguments, 3 attempts in all, and a shot that
+    # still fails fails the job. The picture of a failed attempt is never kept.
+    local attempt=0 max_attempts=3 attempt_start reason=""
     while :; do
-        form_ready=yes
-        # Count a region frame only after the topmost view has exported the sheet's submit control.
-        if [ "${form}" = YES ] && ! python3 -c '
-import json
-import sys
-
-with open(sys.argv[1], encoding="utf-8") as layout:
-    nodes = json.load(layout)["nodes"]
-sys.exit(not any(node["role"] == "button" and node["name"] == "mesh-region-submit" for node in nodes))
-' "${layout}" 2>/dev/null; then
-            form_ready=no
-            previous=""
-        fi
-        TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 120 "simctl io screenshot (picture ${tries})" xcrun simctl io "${device}" screenshot --type=png "${file}"
-        current="$(shasum "${file}" | cut -d' ' -f1)"
-        size="$(stat -f%z "${file}")"
-        if [ "${form_ready}" = yes ] && [ "${current}" = "${previous}" ] && [ "${size}" -gt 120000 ]; then
-            same=$((same + 1))
-        else
-            same=0
-        fi
-        if [ "${same}" -ge 2 ]; then
-            echo "shot ${file##*/}: appearance=${appearance} pictures=$((tries + 1)) settled=yes"
+        attempt=$((attempt + 1))
+        attempt_start="${SECONDS}"
+        if shoot_attempt; then
+            log "shot ${where}: attempt ${attempt}/${max_attempts} ok in $((SECONDS - attempt_start))s"
             break
         fi
-        tries=$((tries + 1))
-        if [ "${tries}" -ge 15 ]; then
-            echo "shot ${file##*/}: appearance=${appearance} pictures=${tries} settled=no"
-            # A picture that never held still is not a picture to compare: fail, on every event.
-            if [ "${form_ready}" = no ]; then
-                die "region request sheet did not export its submit control after ${tries} pictures"
-            fi
-            die "did not settle after ${tries} pictures (no three eligible pictures in a row were the same)"
+        rm -f "${file}" "${layout}"
+        log "shot ${where}: attempt ${attempt}/${max_attempts} failed after $((SECONDS - attempt_start))s: ${reason}"
+        TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 120 "simctl terminate of the app (failed attempt)" xcrun simctl terminate "${device}" "${bundle}" || true
+        if [ "${attempt}" -ge "${max_attempts}" ]; then
+            die "no usable picture after ${max_attempts} attempts; last: ${reason}"
         fi
-        if [ "${form_ready}" = yes ]; then
-            previous="${current}"
-        fi
-        sleep 4
+        sleep 2
     done
-    # The layout the app wrote while the picture settled; a picture without one fails the geometry check.
+    # The layout the app wrote while the picture settled (it existed before the picture was taken).
     if [ -f "${layout}" ]; then
         cp "${layout}" "${out}/${name}.layout.json"
     else
-        echo "::warning::${name}: the app wrote no layout"
+        die "the app's layout vanished after the picture settled"
     fi
     TMO_STDOUT=/dev/null TMO_STDERR=/dev/null tmo 120 "simctl terminate of the app" xcrun simctl terminate "${device}" "${bundle}" || true
     log "shot ${where}: done in $((SECONDS - shot_start))s"
