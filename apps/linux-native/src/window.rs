@@ -776,6 +776,10 @@ fn ask_mesh(
             json!({ "capabilities": {
                 "mesh": true,
                 "mesh_features": ["mesh_region_requests", "mesh_region_request_state"],
+                "mesh_commands": [
+                    "mesh_set_paths", "mesh_set_policy", "mesh_set_relay",
+                    "mesh_set_host_mode", "mesh_advertise", "mesh_withdraw",
+                ],
             } }),
         )
     } else if let Some(paired) = paired {

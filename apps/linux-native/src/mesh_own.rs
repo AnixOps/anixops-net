@@ -55,6 +55,13 @@ pub struct Region {
     pub targets: Vec<RegionTarget>,
     pub can_request: bool,
     pub can_withdraw: bool,
+    /// The engine lists the commands behind these (`capabilities.mesh_commands`); without them the page shows
+    /// the paths read-only and leaves out the relay, host mode and advertise controls.
+    pub can_edit_paths: bool,
+    pub can_set_policy: bool,
+    pub can_set_relay: bool,
+    pub can_set_host_mode: bool,
+    pub can_advertise: bool,
 }
 
 impl Region {
@@ -90,6 +97,11 @@ impl Region {
             targets,
             can_request: member(answer, "canRequest") == Some(&Value::Bool(true)),
             can_withdraw: member(answer, "canWithdraw") == Some(&Value::Bool(true)),
+            can_edit_paths: member(answer, "canEditPaths") == Some(&Value::Bool(true)),
+            can_set_policy: member(answer, "canSetPolicy") == Some(&Value::Bool(true)),
+            can_set_relay: member(answer, "canSetRelay") == Some(&Value::Bool(true)),
+            can_set_host_mode: member(answer, "canSetHostMode") == Some(&Value::Bool(true)),
+            can_advertise: member(answer, "canAdvertise") == Some(&Value::Bool(true)),
         }
     }
 }
@@ -404,10 +416,15 @@ pub fn own_shown(
         }
     });
 
-    let roles = (own.relay.is_some() || own.host_mode.is_some()).then_some(RolesShown {
-        relay: own.relay,
-        host_mode: own.host_mode,
-    });
+    // A switch is drawn only when the engine lists its command; without the list (kernel 0.4) there is none.
+    let relay = own
+        .relay
+        .filter(|_| region.is_some_and(|region| region.can_set_relay));
+    let host_mode = own
+        .host_mode
+        .filter(|_| region.is_some_and(|region| region.can_set_host_mode));
+    let roles = (relay.is_some() || host_mode.is_some()).then_some(RolesShown { relay, host_mode });
+    let can_advertise = region.is_some_and(|region| region.can_advertise);
 
     let (advertising, advertising_empty) = if own.advertised.is_some() || own.suggested.is_some() {
         let advertised: &[String] = own.advertised.as_deref().unwrap_or(&[]);
@@ -416,14 +433,15 @@ pub fn own_shown(
             .map(|cidr| AdvertisedShown {
                 cidr: cidr.clone(),
                 hint: None,
-                action: Some(Advertise::Stop),
+                action: can_advertise.then_some(Advertise::Stop),
             })
             .collect();
+        // Suggestions are there to be advertised: without the command they are left out.
         for found in own
             .suggested
             .iter()
             .flatten()
-            .filter(|item| !advertised.contains(&item.cidr))
+            .filter(|item| can_advertise && !advertised.contains(&item.cidr))
         {
             let hint = if found.public {
                 words.get("mesh.advertise.public")
@@ -1000,11 +1018,18 @@ impl Forms {
         subnets: Option<&[SubnetRow]>,
     ) -> Option<Self> {
         let network = status.network.as_ref()?;
+        // The default routing is offered only while the engine runs mesh_set_policy (capabilities.mesh_commands).
+        let mut settings = Settings::read(&status.raw);
+        if !region.is_some_and(|region| region.can_set_policy) {
+            if let Some(settings) = settings.as_mut() {
+                settings.policy = None;
+            }
+        }
         Some(Self {
             network_id: network.id.clone(),
             network_name: network.name.clone(),
             raw: status.raw.clone(),
-            settings: Settings::read(&status.raw),
+            settings,
             targets: region
                 .map(|region| region.targets.clone())
                 .unwrap_or_default(),
@@ -1226,6 +1251,11 @@ mod tests {
             ],
             can_request: true,
             can_withdraw: false,
+            can_edit_paths: true,
+            can_set_policy: true,
+            can_set_relay: true,
+            can_set_host_mode: true,
+            can_advertise: true,
         }
     }
 
@@ -1394,7 +1424,7 @@ mod tests {
 
     #[test]
     fn the_roles_are_the_switches_the_snapshot_has() {
-        let own = shown_for(Language::English, None);
+        let own = shown_for(Language::English, Some(&region(None, None)));
         assert_eq!(
             own.roles,
             Some(RolesShown {
@@ -1409,7 +1439,7 @@ mod tests {
         let shown = own_shown(
             &words(Language::English),
             Own::read(&status).as_ref(),
-            None,
+            Some(&region(None, None)),
             None,
         )
         .unwrap();
@@ -1418,7 +1448,7 @@ mod tests {
 
     #[test]
     fn what_is_advertised_comes_first_then_what_could_be() {
-        let own = shown_for(Language::English, None);
+        let own = shown_for(Language::English, Some(&region(None, None)));
         let rows = own.advertising.unwrap();
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].cidr, "192.168.50.0/24");
@@ -1455,13 +1485,55 @@ mod tests {
         let shown = own_shown(
             &words(Language::English),
             Own::read(&status).as_ref(),
-            None,
+            Some(&region(None, None)),
             None,
         )
         .unwrap();
         let rows = shown.advertising.unwrap();
         let cidrs: Vec<&str> = rows.iter().map(|row| row.cidr.as_str()).collect();
         assert_eq!(cidrs, ["10.8.0.0/24", "192.168.50.0/24", "203.0.113.0/24"]);
+    }
+
+    #[test]
+    fn the_controls_the_engine_does_not_run_are_left_out() {
+        // No reply, or a reply of kernel 0.4 (no `mesh_commands`): every flag is false.
+        let mut closed = region(None, None);
+        closed.can_edit_paths = false;
+        closed.can_set_policy = false;
+        closed.can_set_relay = false;
+        closed.can_set_host_mode = false;
+        closed.can_advertise = false;
+        for region in [None, Some(&closed)] {
+            let own = shown_for(Language::English, region);
+            assert_eq!(own.roles, None);
+            // The advertised range is listed without 停止通告; the suggestions are not shown.
+            let rows = own.advertising.unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].cidr, "192.168.50.0/24");
+            assert_eq!(rows[0].action, None);
+        }
+        // One command listed: only its switch.
+        let mut relay = closed.clone();
+        relay.can_set_relay = true;
+        assert_eq!(
+            shown_for(Language::English, Some(&relay)).roles,
+            Some(RolesShown {
+                relay: Some(true),
+                host_mode: None
+            })
+        );
+        // The shared answer maps the flags one to one; absent flags are false.
+        let read = Region::read(&json!({"canEditPaths": true, "canSetRelay": true}));
+        assert!(read.can_edit_paths && read.can_set_relay);
+        assert!(!read.can_set_policy && !read.can_set_host_mode && !read.can_advertise);
+        let none = Region::read(&json!({}));
+        assert!(
+            !none.can_edit_paths
+                && !none.can_set_policy
+                && !none.can_set_relay
+                && !none.can_set_host_mode
+                && !none.can_advertise
+        );
     }
 
     #[test]
@@ -2098,7 +2170,19 @@ mod tests {
         assert_eq!(forms.path_subnets.len(), 1);
         assert_eq!(forms.path_subnets[0].advertiser.as_deref(), Some("ams-gw"));
         assert_eq!(forms.paths.len(), 2);
-        assert_eq!(forms.settings.unwrap().policy.as_deref(), Some("latency"));
+        assert_eq!(
+            forms.settings.as_ref().unwrap().policy.as_deref(),
+            Some("latency")
+        );
+        // Without mesh_set_policy (no reply, or kernel 0.4) the default routing is not offered; the rest stays.
+        let mut closed = region.clone();
+        closed.can_set_policy = false;
+        for region in [None, Some(&closed)] {
+            let forms = Forms::new(&status, region, Some(&subnets)).unwrap();
+            let settings = forms.settings.unwrap();
+            assert_eq!(settings.policy, None);
+            assert!(settings.dns_enabled.is_some());
+        }
         assert_eq!(
             Forms::new(&Status::read(&json!({"available": true})), None, None),
             None

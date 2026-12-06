@@ -402,7 +402,10 @@ public enum MeshNetworkLibrary {
         guard !joined.isEmpty else {
             return nil
         }
-        return try? JSONEncoder().encode(joined)
+        // Sorted keys: the app compares this value bytewise with the one saved in the VPN profile.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try? encoder.encode(joined)
     }
 
     /// `TunnelProfileKeys.meshSavedNames`: the names of all saved networks (an empty list when there are none).

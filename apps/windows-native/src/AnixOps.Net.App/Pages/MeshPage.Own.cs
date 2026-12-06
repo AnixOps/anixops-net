@@ -152,6 +152,13 @@ public sealed partial class MeshPage
             return;
         }
         var network = answers.Status.Network;
+        // The policy switch is offered only while the engine runs mesh_set_policy (capabilities.mesh_commands). A
+        // device-managed network, or one not saved here, still shows the routing, as text with its note (the dialog
+        // draws it read-only).
+        if (answers.Region is not { CanSetPolicy: true } && !settings.DeviceManaged && !settings.NotSaved)
+        {
+            settings = settings with { Policy = null };
+        }
         await ShowDialogAsync(new MeshSettingsDialog(
             strings,
             settings,

@@ -763,6 +763,20 @@ public sealed class MeshTests
     }
 
     [Fact]
+    public void TheCustomPathsAreEditableOnlyWhenTheEngineRunsMeshSetPaths()
+    {
+        var sample = Cases("view.mesh_paths").First(candidate => candidate.GetProperty("answer").GetProperty("custom").ValueKind == JsonValueKind.Array);
+        var paths = MeshPaths.Read(sample.GetProperty("answer"));
+        var answers = Regions() with { Paths = paths };
+        var none = new MeshRegion("eu", null, null, [], false, false);
+        var listed = none with { CanEditPaths = true };
+        // No region answer, and a kernel 0.4 reply (no mesh_commands): read-only.
+        Assert.False(Network(English, answers).Paths!.CanEdit);
+        Assert.False(Network(English, answers with { Region = none }).Paths!.CanEdit);
+        Assert.True(Network(English, answers with { Region = listed }).Paths!.CanEdit);
+    }
+
+    [Fact]
     public void WithoutLinksOrCustomPathsEachSectionSaysSo()
     {
         var sample = Cases("view.mesh_paths").First(candidate => candidate.GetProperty("answer").GetProperty("links").ValueKind != JsonValueKind.Array);

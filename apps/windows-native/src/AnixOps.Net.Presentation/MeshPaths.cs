@@ -111,7 +111,8 @@ public sealed record MeshPathsShown(
     IReadOnlyList<MeshCustomShown> Custom,
     string? CustomEmpty,
     bool ReadOnly = false,
-    string? ManagedNote = null)
+    string? ManagedNote = null,
+    bool CanEdit = false)
 {
     /// <summary>The arrow between waypoints.</summary>
     public const string Arrow = " → ";

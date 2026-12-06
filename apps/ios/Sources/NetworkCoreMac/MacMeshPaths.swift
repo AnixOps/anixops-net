@@ -46,11 +46,14 @@ struct MacMeshPaths: View {
     /// The selected path as the editor holds it; nil once it is gone from the snapshot.
     private var selected: MeshPaths.Draft? {
         // Device-managed or not saved here: nothing is edited, so an inspector that was open closes.
-        guard let selection, MeshObject(MeshView.paths(status: model.status)).string("note") == nil else {
+        guard canEditPaths, let selection, MeshObject(MeshView.paths(status: model.status)).string("note") == nil else {
             return nil
         }
         return MeshPaths.current(status: model.status).first { $0.id == selection }?.draft
     }
+
+    /// Whether the engine runs `mesh_set_paths` (`capabilities.mesh_commands`); without it the paths are read-only.
+    private var canEditPaths: Bool { model.region.bool("canEditPaths") }
 
     var body: some View {
         let answer = MeshObject(MeshView.paths(status: model.status))
@@ -122,6 +125,11 @@ struct MacMeshPaths: View {
 
     private func editablePolicy(_ answer: MeshObject) -> some View {
         Section("默认选路") {
+            if !model.region.bool("canSetPolicy") {
+                LabeledContent("选路策略", value: answer.string("policy") == "hops" ? String(localized: "跳数最低") : String(localized: "延迟最低"))
+                    .listRowBackground(brand.surface)
+                    .accessibilityIdentifier("row-policy")
+            } else {
             Picker("选路策略", selection: Binding(
                 get: { answer.string("policy") == "hops" ? "hops" : "latency" },
                 set: { policy in
@@ -140,6 +148,7 @@ struct MacMeshPaths: View {
             .disabled(model.busy)
             .listRowBackground(brand.surface)
             .accessibilityIdentifier("row-policy")
+            }
         }
     }
 
@@ -209,6 +218,7 @@ struct MacMeshPaths: View {
                         paths: paths,
                         showsAll: showsAllPaths,
                         busy: model.busy,
+                        editable: canEditPaths && !managed,
                         readOnly: managed,
                         selection: $selection
                     ) { id in
@@ -220,7 +230,7 @@ struct MacMeshPaths: View {
                 if paths.count > MacMeshCustomPaths.limit {
                     showAll($showsAllPaths, count: paths.count, identifier: "mesh-paths-show-all")
                 }
-                if model.removedPaths != nil {
+                if canEditPaths, !managed, model.removedPaths != nil {
                     LabeledContent {
                         Button("撤销") {
                             removedName = nil
@@ -242,7 +252,7 @@ struct MacMeshPaths: View {
                 HStack(alignment: .center) {
                     Text("自定义路径")
                     Spacer(minLength: 8)
-                    if !managed {
+                    if canEditPaths && !managed {
                         Button {
                             addPath()
                         } label: {

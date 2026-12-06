@@ -256,6 +256,16 @@ data class MeshRegionPanel(
     val targets: List<MeshRegionTarget> = emptyList(),
     val canRequest: Boolean = false,
     val canWithdraw: Boolean = false,
+    /**
+     * True only when the engine lists the command behind them in `capabilities.mesh_commands`
+     * (`mesh_set_paths`, `mesh_set_policy`, `mesh_set_relay`, `mesh_set_host_mode`, `mesh_advertise` with
+     * `mesh_withdraw`). Kernel 0.4 has no such list: the paths and the policy are then read-only.
+     */
+    val canEditPaths: Boolean = false,
+    val canSetPolicy: Boolean = false,
+    val canSetRelay: Boolean = false,
+    val canSetHostMode: Boolean = false,
+    val canAdvertise: Boolean = false,
     val backbone: MeshBackbone? = null,
 )
 

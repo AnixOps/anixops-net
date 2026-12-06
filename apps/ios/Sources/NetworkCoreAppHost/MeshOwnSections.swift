@@ -71,8 +71,9 @@ struct MeshOwnSections: View {
 
     @ViewBuilder
     private func roles(_ own: MeshObject) -> some View {
-        let relay = own.raw["relay"] as? Bool
-        let host = own.raw["hostMode"] as? Bool
+        // A switch is shown only when the engine says it runs the command (`capabilities.mesh_commands`).
+        let relay = model.region.bool("canSetRelay") ? own.raw["relay"] as? Bool : nil
+        let host = model.region.bool("canSetHostMode") ? own.raw["hostMode"] as? Bool : nil
         if relay != nil || host != nil {
             Section("角色") {
                 if let relay {
@@ -124,7 +125,11 @@ struct MeshOwnSections: View {
     private func advertising(_ own: MeshObject) -> some View {
         if own.raw["advertised"] != nil || own.raw["suggestedSubnets"] != nil {
             let ranges = advertisedRanges(own)
-            let suggested = own.objects("suggestedSubnets").filter { !ranges.contains($0.string("cidr") ?? "") }
+            let canAdvertise = model.region.bool("canAdvertise")
+            // Without the commands the advertised ranges are listed, with no 通告 or 停止通告 and no suggestions.
+            let suggested = canAdvertise
+                ? own.objects("suggestedSubnets").filter { !ranges.contains($0.string("cidr") ?? "") }
+                : []
             Section("通告子网") {
                 if ranges.isEmpty, suggested.isEmpty {
                     Text("暂无通告子网")
@@ -134,12 +139,14 @@ struct MeshOwnSections: View {
                 }
                 ForEach(ranges, id: \.self) { cidr in
                     subnetRow(cidr, hint: nil) {
-                        Button("停止通告") {
-                            Task {
-                                await model.withdraw(cidr, tunnel: tunnel)
+                        if canAdvertise {
+                            Button("停止通告") {
+                                Task {
+                                    await model.withdraw(cidr, tunnel: tunnel)
+                                }
                             }
+                            .disabled(model.busy)
                         }
-                        .disabled(model.busy)
                     }
                 }
                 ForEach(suggested, id: \.id) { item in

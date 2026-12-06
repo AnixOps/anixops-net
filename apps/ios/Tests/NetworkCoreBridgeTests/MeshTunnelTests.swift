@@ -80,15 +80,14 @@ final class MeshTunnelTests: XCTestCase {
     }
 
     func testMeshNeedsTheReleaseGateAndTheEnginesCapability() {
-        // An engine that runs mesh (a probe that answers so) turns it on only with the release gate open, in either build;
+        // An engine that runs mesh (a probe that answers so) turns it on only with the release gate open;
         // `MeshGateTests` runs both values of the gate through `available(enabled:)`.
         MeshSupport.installCapabilitiesProbe { Data(#"{"capabilities":{"mesh":true}}"#.utf8) }
         defer { MeshSupport.installCapabilitiesProbe { nil } }
         XCTAssertEqual(MeshSupport.askEngine(), true)
-        // The release gate is closed in a normal build; only the `MESH_PREVIEW` test step opens it.
-        #if !MESH_PREVIEW
-        XCTAssertFalse(MeshSupport.enabled)
-        #endif
+        // The release gates are open in every build (client 1.2.0); the closed values go through `available(enabled:)`.
+        XCTAssertTrue(MeshSupport.enabled)
+        XCTAssertTrue(MeshSupport.v04Enabled)
         XCTAssertEqual(MeshSupport.available, MeshSupport.enabled)
         XCTAssertTrue(MeshSupport.available(enabled: true))
         XCTAssertFalse(MeshSupport.available(enabled: false))
