@@ -82,15 +82,15 @@ final class EntryInvariantTests: XCTestCase {
     func testPhoneMeshPolicyViewportPassesAccessibilityAudit() throws {
         let app = try launchMeshPathsDemo()
         defer { app.terminate() }
-        _ = revealMeshRow("mesh-path-policy", in: app)
+        _ = revealMeshRow("mesh-path-policy", in: app, centred: true)
         try audit(app, named: "Mesh policy viewport")
     }
 
     func testPhoneMeshCustomPathViewportPassesAccessibilityAudit() throws {
         let app = try launchMeshPathsDemo()
         defer { app.terminate() }
-        _ = revealMeshRow("mesh-custom-path-p-1", in: app)
-        _ = revealMeshRow("mesh-path-add", in: app)
+        _ = revealMeshRow("mesh-custom-path-p-1", in: app, centred: true)
+        _ = revealMeshRow("mesh-path-add", in: app, centred: true)
         try audit(app, named: "custom paths viewport")
     }
 
@@ -101,6 +101,47 @@ final class EntryInvariantTests: XCTestCase {
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["添加途经点"].waitForExistence(timeout: 10), "The add path sheet did not open")
         try audit(app, named: "add path sheet")
+    }
+
+    /// Positive proof that the paths page really follows Dynamic Type: at the largest accessibility size the section
+    /// header and the add row grow (by at least half), say the same thing, and stay whole between the bars. The audit
+    /// cases above only report what is wrong; this one shows the text is scaled and still visible.
+    func testPhoneMeshPathsTextGrowsWithDynamicType() throws {
+        struct Measure { var header: CGRect; var add: CGRect; var headerLabel: String; var addLabel: String }
+        func measure(_ extra: [String]) throws -> Measure {
+            let app = try launchMeshPathsDemo(extraArguments: extra)
+            defer { app.terminate() }
+            let header = app.staticTexts["自定义路径"].firstMatch
+            revealMeshElement(header, named: "自定义路径", in: app, centred: true)
+            let headerFrame = header.frame
+            let headerLabel = header.label
+            let add = revealMeshRow("mesh-path-add", in: app, centred: true)
+            // The text of the button when it is exposed as its own element, the button itself otherwise.
+            let text = add.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "添加路径")).firstMatch
+            let target = text.exists ? text : add
+            let result = Measure(header: headerFrame, add: target.frame, headerLabel: headerLabel, addLabel: target.label)
+            if !extra.isEmpty {
+                let window = app.windows.firstMatch.frame
+                let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : window.minY
+                let bottom = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : window.maxY
+                for (name, frame) in [("「自定义路径」标题", headerFrame), ("「添加路径」", target.frame)] {
+                    XCTAssertTrue(window.contains(frame), "AX3: \(name) 不在窗口内 frame=\(frame) window=\(window)")
+                    XCTAssertGreaterThanOrEqual(frame.minY, top, "AX3: \(name) 顶部压到导航栏 frame=\(frame) navbarMaxY=\(top)")
+                    XCTAssertLessThanOrEqual(frame.maxY, bottom, "AX3: \(name) 底部压到标签栏/窗口底 frame=\(frame) bottom=\(bottom)")
+                }
+            }
+            return result
+        }
+        let normal = try measure([])
+        let large = try measure(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"])
+        XCTAssertEqual(large.headerLabel, "自定义路径", "AX3 标题文字变了: \(large.headerLabel)")
+        XCTAssertEqual(normal.headerLabel, "自定义路径", "默认字号标题文字变了: \(normal.headerLabel)")
+        XCTAssertTrue(large.addLabel.contains("添加路径"), "AX3 添加行文字变了: \(large.addLabel)")
+        XCTAssertTrue(normal.addLabel.contains("添加路径"), "默认字号添加行文字变了: \(normal.addLabel)")
+        XCTAssertGreaterThanOrEqual(large.header.height, normal.header.height * 1.5,
+                                    "标题没有随字号放大: 默认 \(normal.header.height) AX3 \(large.header.height)")
+        XCTAssertGreaterThanOrEqual(large.add.height, normal.add.height * 1.5,
+                                    "添加路径没有随字号放大: 默认 \(normal.add.height) AX3 \(large.add.height)")
     }
 
     /// The one audit of the iOS gate (docs/ui-ux.md, iOS 无障碍审计门禁). Every audit type runs except `.contrast`,
@@ -166,9 +207,9 @@ final class EntryInvariantTests: XCTestCase {
     }
 
     /// The paths page of the demo network (`-AnixOpsMeshVariant paths`: links and two custom paths), opened at launch.
-    private func launchMeshPathsDemo() throws -> XCUIApplication {
+    private func launchMeshPathsDemo(extraArguments: [String] = []) throws -> XCUIApplication {
         let app = try AppLaunch.make(mode: "proxy", page: "home")
-        app.launchArguments += ["-AnixOpsMesh", "paths", "-AnixOpsMeshVariant", "paths"]
+        app.launchArguments += ["-AnixOpsMesh", "paths", "-AnixOpsMeshVariant", "paths"] + extraArguments
         app.launch()
         return app
     }
@@ -177,17 +218,28 @@ final class EntryInvariantTests: XCTestCase {
     /// returns it. The list is lazy: a row below the fold is not in the accessibility tree until it is scrolled near,
     /// so the page is swiped until the row exists, not waited on. A row half under the tab bar would also fail the
     /// audit's hit area check, which is why "hittable" alone is not enough. A row that never shows fails the case.
+    ///
+    /// With `centred` the row is then moved to the middle third of the free area. The audit enlarges the text and the
+    /// list relayouts; an element left at the bottom edge is pushed out of view and the audit blames whichever
+    /// element that was. Only the viewport audits ask for it; a row to tap keeps the plain reveal.
     @discardableResult
-    private func revealMeshRow(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+    private func revealMeshRow(_ identifier: String, in app: XCUIApplication, centred: Bool = false) -> XCUIElement {
         let row = elements(identifier, in: app).firstMatch
+        revealMeshElement(row, named: identifier, in: app, centred: centred)
+        return row
+    }
+
+    private func revealMeshElement(_ row: XCUIElement, named identifier: String, in app: XCUIApplication, centred: Bool = false) {
         let tabBar = app.tabBars.firstMatch
         let navigationBar = app.navigationBars.firstMatch
+        func area() -> (top: CGFloat, bottom: CGFloat) {
+            (navigationBar.exists ? navigationBar.frame.maxY : 0, tabBar.exists ? tabBar.frame.minY : app.frame.maxY)
+        }
         func clear() -> Bool {
             guard row.exists, row.isHittable else {
                 return false
             }
-            let top = navigationBar.exists ? navigationBar.frame.maxY : 0
-            let bottom = tabBar.exists ? tabBar.frame.minY : app.frame.maxY
+            let (top, bottom) = area()
             return row.frame.minY >= top && row.frame.maxY <= bottom
         }
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 30), "The Mesh page did not open")
@@ -198,7 +250,34 @@ final class EntryInvariantTests: XCTestCase {
         }
         XCTAssertTrue(row.exists, "Missing Mesh row: \(identifier)")
         XCTAssertTrue(clear(), "Mesh row not fully visible: \(identifier)")
-        return row
+        guard centred else {
+            return
+        }
+        // Short drags (not swipes, which fling) until the row's middle is in the middle third of the free area. A drag
+        // moves the content about as far as the finger; at the end of the list the row stops moving and we proceed.
+        let window = app.windows.firstMatch.frame
+        var steps = 0
+        while steps < 8 {
+            let (top, bottom) = area()
+            let middle = (top + bottom) / 2
+            let offset = row.frame.midY - middle
+            if abs(offset) <= (bottom - top) / 6 {
+                break
+            }
+            let before = row.frame.midY
+            // Content moves up (finger up) when the row is below the middle. At most 150 pt a step.
+            let distance = max(-150, min(150, offset))
+            let startY = middle + distance / 2
+            let endY = middle - distance / 2
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: startY / window.height))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: endY / window.height))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+            steps += 1
+            if abs(row.frame.midY - before) < 1 {
+                break
+            }
+        }
+        XCTAssertTrue(row.exists, "Mesh row lost while centring: \(identifier)")
     }
 
     private func launch(mode: String, page: String, notice: String? = nil, language: String = "(zh-Hans)") throws -> XCUIApplication {
