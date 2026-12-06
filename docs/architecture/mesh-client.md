@@ -105,6 +105,7 @@
 | 字段 | 取值 |
 |---|---|
 | `network.state` | `joined`、`joining`、`partial`（部分不可达）、`not_joined`、`failed` |
+| `network.engineRunning` | 布尔，仅在无引擎运行时由客户端核心给出 `false`（`offline_status`：按已保存网络生成的占位快照，没有成员、本机、DNS 与策略）；引擎的真实回答不含此字段，缺失按运行中处理。`state` 在占位快照里仍可为 `joining`（VPN 正在启动的平台如此），客户端据此字段区分「正在加入」与「组网未运行」 |
 | `network.security` | `forward_secrecy`、`standard`（未启用前向保密）、`none`（未加密） |
 | `network.failure` | `{ "code": …, "detail": "…" }`；`code` 为 `secret_mismatch`、`security_mismatch`、`unencrypted_refused`、`port_in_use`（`detail` 为端口）、`tun_in_use`、`route_overlap`（`detail` 为网段）、`address_in_use`、`identity_online`、`permission_denied`、`unreachable_peers`、`peer_not_native`（managed 网络只接受 `network.native_keys` 中的静态公钥，对端非本系统节点时拒绝；`detail` 为对端节点 ID）、`native_keys_pending`（managed 网络的名单尚未列入本机公钥，网络暂缓，状态为 `not_joined`；`detail` 不显示），与安装器的冲突码一致。`failure` 不依赖 `state`：`unreachable_peers`、`peer_not_native` 出现时网络照常运行，提示仍按 `failure` 生成。`existing_program` 不由内核给出，桌面客户端或安装器检测到现有组网程序时自行填入 |
 | `network.joining` | `{ "stage": "connecting" \| "assigning_address" \| "measuring_regions", "peersConnected": 2 }` |

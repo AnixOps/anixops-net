@@ -47,6 +47,29 @@ public sealed class MeshTests
         app.Screenshot($"mesh-members-loading-{theme}-{language}");
     }
 
+    [Theory]
+    [InlineData("zh", "light")]
+    [InlineData("en", "light")]
+    public void TheOfflinePlaceholderShowsANoticeAndNoSkeleton(string language, string theme)
+    {
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Mesh, "--demo-mesh", "--mesh-variant", "offline", "--pipe", service.PipeName);
+        app.Find("Mesh.Network");
+        // No engine runs: the page says so and the list is a line of text, never skeleton rows that read as progress.
+        app.Find("Mesh.Notice.0");
+        Assert.DoesNotContain(app.Elements(), element => element.Current.AutomationId == "Mesh.Loading");
+        app.Find("Mesh.Empty");
+        app.Screenshot($"mesh-offline-{theme}-{language}");
+        // The settings wait for the engine and do not claim the engine refused them.
+        app.Select("Mesh.More");
+        app.Select("Mesh.More.Settings");
+        app.Find("Mesh.Settings.Dialog");
+        Assert.Equal(strings["mesh.settings.offline"], app.Find("Mesh.Settings.None").Current.Name);
+        Assert.NotEqual(strings["mesh.failure.unsupported"], app.Find("Mesh.Settings.None").Current.Name);
+    }
+
     [Fact]
     public void ThePressOfAColumnNameSortsAndThePressAgainReverses()
     {

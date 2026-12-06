@@ -1767,12 +1767,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "WiX was not installed" }
           wix extension add -g WixToolset.Util.wixext/5.0.2
           if ($LASTEXITCODE -ne 0) { throw "the WiX utility extension was not installed" }
+          wix extension add -g WixToolset.UI.wixext/5.0.2
+          if ($LASTEXITCODE -ne 0) { throw "the WiX UI extension was not installed" }
           $out = Join-Path $env:RUNNER_TEMP "native-msi"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           foreach ($version in @("0.3.0", "0.3.1")) {
             wix build installer/windows-native/Package.wxs `
               -arch x64 `
               -ext WixToolset.Util.wixext `
+              -ext WixToolset.UI.wixext `
               -d "ProductVersion=$version" `
               -d "AppDir=$app" `
               -d "ServiceExe=$env:ANIXOPS_NET_SERVICE_EXE" `
@@ -1786,6 +1789,8 @@ jobs:
           wix msi validate -sice ICE03 (Join-Path $out "anixops-net-0.3.0.msi")
           if ($LASTEXITCODE -ne 0) { throw "the installer did not pass validation" }
           & .github/scripts/check-windows-icons.ps1 -Msi (Join-Path $out "anixops-net-0.3.0.msi") -Exe @((Join-Path $app "AnixOpsNet.exe"))
+          # An MSI without the installer wizard flashes and does nothing visible when double-clicked.
+          & .github/scripts/check-msi-ui.ps1 -Msi (Join-Path $out "anixops-net-0.3.0.msi")
           $size = (Get-Item (Join-Path $out "anixops-net-0.3.0.msi")).Length
           Write-Host ("installer size: {0:N1} MB" -f ($size / 1MB))
 
@@ -1804,6 +1809,12 @@ jobs:
             -SecondVersion "0.3.1" `
             -TestProject apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj `
             -SessionTestProject apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj
+
+      # The release runs this on the MSI it publishes; here it runs on a CI-built one so that a change to the
+      # script or the installer is caught before a release depends on it.
+      - name: Release install smoke test
+        shell: pwsh
+        run: .github/scripts/msi-install-smoke.ps1 -Msi (Join-Path $env:RUNNER_TEMP "native-msi\anixops-net-0.3.1.msi")
 
       # The second layer of docs/ui-ux.md: the UI tests ask the window for the layout of every picture they take
       # (LayoutDump.cs: the XAML visual tree with the roles of UiGeometry, as <name>.layout.json beside the PNG), and

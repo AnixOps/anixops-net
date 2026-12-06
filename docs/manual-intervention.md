@@ -625,6 +625,10 @@ CI 覆盖文本解析、`dns` 段生成和引擎校验；解析结果与 Fake-IP
 secret 值的 job output（安卓 artifact 名和 APK 名都含 `anixops`）丢弃，发布步骤拿不到安卓包。修复后 release.yml 由版本号直接推出这两个名字。
 tag 当时指向的 d225b10 还是旧 workflow，需要把 tag 移到包含修复的 commit 再推（Release 没有发出，移动 tag 不影响用户）。
 
+## 按 tag 扣留 Windows / Linux 发布包
+
+`.github/release-platforms.json` 把精确的 tag 映射到本次不构建、不上传的桌面平台：`withhold`（只能是 `windows`、`linux`）、`reason` 与 `notes_phrase`；多余的键或未知平台会使校验失败。`release.yml` 的 `release-policy` 据此输出 `build_windows`、`build_linux`：为 `false` 时对应的打包与证明任务跳过，`publish-github-release` 只在这些任务按策略跳过（而不是失败）时继续，并只发布其余平台的文件。pull request 与 main 上的手动验证仍构建全部平台。扣留的 tag，`docs/release-notes/<tag>.md` 必须包含 `notes_phrase` 的原句，`release-tag.yml` 的演练摘要列出「Withheld platforms」。当前只有 `v1.2.0` 扣留 Windows 与 Linux，两者随 1.2.x 另行发布；发布时删去该条目，并在新 tag 上恢复全部平台。校验脚本是 `.github/scripts/release-platforms.py`（`--self-test`）。
+
 ## v1.0.4 发布前后的人工事项
 
 版本号由 `version.py set 1.0.4` 设置，安卓 versionCode 3012。发布说明在 `docs/release-notes/v1.0.4.md`，tag 由 “Release tag”（`release-tag.yml`）打。内核为 1ebef29（含 AnixOps-core #282）。ANX 版构建按客户端 tag 固定的内核编译，anx 的 Cargo.lock 不需要改。

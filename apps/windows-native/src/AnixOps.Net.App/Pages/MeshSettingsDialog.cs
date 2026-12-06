@@ -52,7 +52,8 @@ internal sealed class MeshSettingsDialog : ContentDialog
         }
         if (settings.DnsEnabled is null && settings.Policy is null)
         {
-            column.Children.Add(MeshDialogs.Note(strings["mesh.failure.unsupported"], "Mesh.Settings.None"));
+            // With no engine running nothing was refused: the settings simply wait for it.
+            column.Children.Add(MeshDialogs.Note(strings[settings.EngineRunning ? "mesh.failure.unsupported" : "mesh.settings.offline"], "Mesh.Settings.None"));
         }
         column.Children.Add(bar);
         Content = column;

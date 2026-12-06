@@ -49,7 +49,8 @@ public sealed record MeshTag(string Text, MeshTone Tone);
 /// <param name="Security">`forward_secrecy`, `standard` or `none`; null when not said.</param>
 /// <param name="JoiningStage">While joining: `connecting`, `assigning_address` or `measuring_regions`.</param>
 /// <param name="PeersConnected">While joining: the peers connected so far.</param>
-public sealed record MeshNetwork(string Id, string Name, string State, string? Security, string? JoiningStage, long? PeersConnected);
+/// <param name="EngineRunning">False when the snapshot is the core's placeholder for "no engine runs" (<c>engineRunning: false</c>): the saved network without members, not a live answer. Missing means running.</param>
+public sealed record MeshNetwork(string Id, string Name, string State, string? Security, string? JoiningStage, long? PeersConnected, bool EngineRunning = true);
 
 /// <summary>This device in the snapshot.</summary>
 public sealed record MeshSelf(string? Name, string? Domain, string? Address, string? Region, string? RegionState, string? RegionBorder);
@@ -96,7 +97,8 @@ public sealed record MeshStatus(bool Available, MeshNetwork? Network, MeshSelf? 
                 MeshJson.Text(found, "state") ?? "not_joined",
                 MeshJson.Text(found, "security"),
                 joining is { } stage ? MeshJson.Text(stage, "stage") : null,
-                joining is { } peers ? MeshJson.Int(peers, "peersConnected") : null);
+                joining is { } peers ? MeshJson.Int(peers, "peersConnected") : null,
+                MeshJson.Member(found, "engineRunning") is not { ValueKind: JsonValueKind.False });
         }
         MeshSelf? self = null;
         if (MeshJson.Member(answer, "self") is { ValueKind: JsonValueKind.Object } own)
@@ -551,6 +553,7 @@ public sealed record MeshShown(
             return Plain(MeshPageKind.NoNetwork, strings["mesh.empty"], note);
         }
 
+        var offline = !network.EngineRunning;
         var notices = answers.Notices
             .Where(notice => !RegionNotices.Contains(notice.Id))
             .Select(notice => new MeshNoticeShown(
@@ -561,6 +564,11 @@ public sealed record MeshShown(
                 notice.Action == "network_settings" ? notice.Action : null,
                 notice.Action == "network_settings" ? strings["mesh.action.network_settings"] : null))
             .ToList();
+        if (offline)
+        {
+            // No engine is behind this snapshot: say so, first, instead of letting "joining" and an empty list pass for progress.
+            notices.Insert(0, new MeshNoticeShown("mesh.offline", strings["mesh.offline"], null));
+        }
         return new MeshShown(
             MeshPageKind.Network,
             "",
@@ -568,7 +576,7 @@ public sealed record MeshShown(
             HeaderFor(strings, network, status.Self, answers.Entry, answers.Members.OwnDomain),
             notices,
             refusal is null ? null : MeshText.Failure(strings, refusal),
-            MembersFor(strings, answers.Members, query, network.State == "joining"),
+            MembersFor(strings, answers.Members, query, network.State == "joining" && !offline, offline),
             answers.Subnets is { } subnets ? MeshSubnetsShown.From(strings, subnets, query) : null,
             // 添加路径, 编辑 and 移除 are drawn only while the engine runs mesh_set_paths (capabilities.mesh_commands).
             answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) with { CanEdit = answers.Region is { CanEditPaths: true } } : null,
@@ -583,7 +591,11 @@ public sealed record MeshShown(
         var state = network.State;
         var word = MeshText.State(strings, state);
         string line;
-        if (state == "joining" && network.JoiningStage == "connecting" && network.PeersConnected is { } peers)
+        if (!network.EngineRunning)
+        {
+            line = strings["mesh.state.offline"];
+        }
+        else if (state == "joining" && network.JoiningStage == "connecting" && network.PeersConnected is { } peers)
         {
             line = strings.Format("mesh.joining.peers", peers);
         }
@@ -603,7 +615,7 @@ public sealed record MeshShown(
         return new MeshHeaderShown(
             network.Name,
             line,
-            MeshText.StateTone(state),
+            network.EngineRunning ? MeshText.StateTone(state) : MeshTone.Neutral,
             MeshText.Security(strings, network.Security),
             MeshText.SecurityTone(network.Security),
             self?.Domain ?? ownDomain,
@@ -612,7 +624,7 @@ public sealed record MeshShown(
             state is "joined" or "joining" or "partial");
     }
 
-    private static MeshMembersShown MembersFor(Strings strings, MeshMembers members, MeshQuery query, bool joining)
+    private static MeshMembersShown MembersFor(Strings strings, MeshMembers members, MeshQuery query, bool joining, bool offline)
     {
         var groups = new List<MeshGroupShown>();
         foreach (var group in members.Groups)
@@ -621,7 +633,9 @@ public sealed record MeshShown(
         }
         // While the network is being joined and nothing is listed yet, the list is loading and not empty.
         var loading = joining && groups.Count == 0 && !query.Narrowed;
-        var empty = groups.Count == 0 && !loading ? strings[query.Narrowed ? "mesh.members.no_match" : "mesh.members.empty"] : null;
+        var empty = groups.Count == 0 && !loading
+            ? strings[offline ? "mesh.members.offline" : query.Narrowed ? "mesh.members.no_match" : "mesh.members.empty"]
+            : null;
         return new MeshMembersShown(groups, empty, loading);
     }
 
@@ -968,7 +982,7 @@ public static class MeshText
 public static class MeshDemo
 {
     /// <summary>The variants <c>--mesh-variant</c> takes.</summary>
-    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining"];
+    public static IReadOnlyList<string> Variants { get; } = ["pending", "rejected", "paths", "joining", "offline"];
 
     private static readonly Lazy<string> Base = new(Load);
 
@@ -985,13 +999,19 @@ public static class MeshDemo
             return Parse(Base.Value);
         }
         var root = JsonNode.Parse(Base.Value)!.AsObject();
-        if (variant == "joining")
+        if (variant == "joining" || variant == "offline")
         {
             // A network that is being joined and has no members yet (the page's loading state): before the first member
             // list the device has no address, no region and no members, so the page shows the dash and skeleton rows.
             var network = root["network"]!.AsObject();
             network["state"] = "joining";
             network["joining"] = JsonNode.Parse("""{"stage": "assigning_address"}""");
+            if (variant == "offline")
+            {
+                // The core's placeholder while no engine runs: the same bare network, marked as having no engine behind it.
+                network.Remove("joining");
+                network["engineRunning"] = false;
+            }
             foreach (var key in new[] { "self", "members", "regions", "subnets", "links" })
             {
                 root.Remove(key);
