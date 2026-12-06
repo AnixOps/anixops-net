@@ -83,7 +83,7 @@ shoot() {
     # (`-AnixOpsSettingsTab`) and the picture is of that window. Otherwise a fifth argument opens a page of 组网 (`overview`, `members`,
     # `subnets`, `paths`, `own`, and the sheets `region`, `network`, `path-add`), and names the picture after it.
     # For the sections `proxies` and `rules` the fifth argument opens a child of the sidebar folder
-    # (`-AnixOpsSubpage`): `groups` for 策略组, `mine`, `sets` and `dns` for 规则. The demo then has a subscription with
+    # (`-AnixOpsSubpage`): `groups` for 策略组, `mine`, `sets`, `dns` and `tools` for 规则. The demo then has a subscription with
     # rules and policy groups. No fifth argument on `proxies` is the first subscription, with a node selected and the
     # inspector open.
     local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}" variant="${6:-}"
@@ -397,6 +397,7 @@ shoot proxies light proxy policy-groups groups
 shoot rules light proxy "" mine
 shoot rules light proxy "" sets
 shoot rules light proxy "" dns
+shoot rules light proxy "" tools
 shoot extensions light
 # 扩展 with the first plugin selected and its inspector open (`-AnixOpsSubpage plugin`); the demo has made-up plugins.
 shoot extensions light proxy "" plugin
