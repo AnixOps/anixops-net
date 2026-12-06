@@ -26,6 +26,10 @@ use engine_embedded::tunnel::PacketWriter;
 use engine_embedded::EmbeddedRuntime;
 
 /// How long a read waits before it looks at the stop flag again.
+/// How long routes left out for overlapping the machine's own are left alone before they are looked at again.
+#[cfg(target_os = "linux")]
+const OVERLAP_RECHECK: std::time::Duration = std::time::Duration::from_secs(30);
+
 const POLL_MS: i32 = 250;
 /// Larger than any MTU the interface is given.
 const READ_BUFFER: usize = 65_535;
@@ -157,6 +161,92 @@ struct OwnDevice {
     overlapping: Vec<String>,
     /// Left out because the device has no IPv6.
     no_ipv6: Vec<String>,
+    /// When a job last decided what overlaps.
+    checked: Option<std::time::Instant>,
+}
+
+#[cfg(target_os = "linux")]
+impl OwnDevice {
+    fn settled(&self) -> Vec<String> {
+        self.routes
+            .iter()
+            .chain(&self.overlapping)
+            .chain(&self.no_ipv6)
+            .cloned()
+            .collect()
+    }
+
+    /// The job that makes the routes on the device `desired`; `None` when they are settled. The routes left out for
+    /// overlap are tried again once [`OVERLAP_RECHECK`] has passed since a job last decided.
+    fn plan(
+        &self,
+        desired: &[String],
+        now: std::time::Instant,
+    ) -> Option<super::mesh_device::RouteJob> {
+        let (mut add, _) = super::mesh_device::route_changes(&self.settled(), desired);
+        let remove: Vec<String> = self
+            .routes
+            .iter()
+            .filter(|route| !desired.contains(route))
+            .cloned()
+            .collect();
+        // The route that stood in the way may be gone (a network left, a cable pulled), or may have come.
+        let due = self
+            .checked
+            .map_or(true, |at| now.duration_since(at) >= OVERLAP_RECHECK);
+        if due {
+            for route in &self.overlapping {
+                if desired.contains(route) && !add.contains(route) {
+                    add.push(route.clone());
+                }
+            }
+        }
+        if add.is_empty() && remove.is_empty() {
+            return None;
+        }
+        Some(super::mesh_device::RouteJob {
+            name: self.name.clone(),
+            index: self.index,
+            ipv6: self.ipv6,
+            desired: desired.to_vec(),
+            add,
+            remove,
+        })
+    }
+
+    /// Records what a job did. A job for a device that is not this one any more (the engine was started again under the
+    /// same name meanwhile) is not recorded. What the job tried is decided anew: left out again, put on, or (an add that
+    /// failed) neither, so the next plan has it again.
+    fn record(
+        &mut self,
+        job: &super::mesh_device::RouteJob,
+        outcome: &super::mesh_device::RouteOutcome,
+        now: std::time::Instant,
+    ) {
+        if self.name != job.name || self.index != job.index {
+            return;
+        }
+        for route in &outcome.added {
+            if !self.routes.contains(route) {
+                self.routes.push(route.clone());
+            }
+        }
+        self.routes.retain(|route| !outcome.removed.contains(route));
+        self.overlapping.retain(|route| !job.add.contains(route));
+        self.checked = Some(now);
+        self.overlapping.retain(|route| job.desired.contains(route));
+        self.no_ipv6.retain(|route| job.desired.contains(route));
+        for route in &outcome.overlapping {
+            if !self.overlapping.contains(route) {
+                self.overlapping.push(route.clone());
+            }
+        }
+        for route in &outcome.no_ipv6 {
+            if !self.no_ipv6.contains(route) {
+                self.no_ipv6.push(route.clone());
+            }
+        }
+    }
 }
 
 /// Why the device or its engine did not start: `code` is the failure the 组网 page words (`permission_denied`, else
@@ -226,6 +316,7 @@ impl TunEngine {
                     routes: Vec::new(),
                     overlapping: Vec::new(),
                     no_ipv6: Vec::new(),
+                    checked: None,
                 });
                 Ok(engine)
             }
@@ -253,14 +344,7 @@ impl TunEngine {
     pub fn routes(&self) -> Vec<String> {
         self.own
             .as_ref()
-            .map(|own| {
-                own.routes
-                    .iter()
-                    .chain(&own.overlapping)
-                    .chain(&own.no_ipv6)
-                    .cloned()
-                    .collect()
-            })
+            .map(OwnDevice::settled)
             .unwrap_or_default()
     }
 
@@ -277,60 +361,23 @@ impl TunEngine {
     /// done: `None` when they are settled. The caller runs the job outside whatever holds this engine
     /// ([`super::mesh_device::RouteJob::run`]) and records it ([`TunEngine::record_routes`]).
     #[cfg(target_os = "linux")]
-    pub fn plan_routes(&self, desired: &[String]) -> Option<super::mesh_device::RouteJob> {
-        let own = self.own.as_ref()?;
-        let settled = self.routes();
-        if super::mesh_only::same_routes(&settled, desired) {
-            return None;
-        }
-        let (add, _) = super::mesh_device::route_changes(&settled, desired);
-        let remove = own
-            .routes
-            .iter()
-            .filter(|route| !desired.contains(route))
-            .cloned()
-            .collect();
-        Some(super::mesh_device::RouteJob {
-            name: own.name.clone(),
-            index: own.index,
-            ipv6: own.ipv6,
-            desired: desired.to_vec(),
-            add,
-            remove,
-        })
+    pub fn plan_routes(
+        &self,
+        desired: &[String],
+        now: std::time::Instant,
+    ) -> Option<super::mesh_device::RouteJob> {
+        self.own.as_ref()?.plan(desired, now)
     }
 
-    /// Records what a job did. A job for a device that is not this one any more (the engine was started again under the
-    /// same name meanwhile) is not recorded. An add that failed is neither put nor left out, so the next plan has it again.
+    /// Records what a job did ([`OwnDevice::record`]).
     #[cfg(target_os = "linux")]
     pub fn record_routes(
         &mut self,
         job: &super::mesh_device::RouteJob,
         outcome: &super::mesh_device::RouteOutcome,
     ) {
-        let Some(own) = self.own.as_mut() else {
-            return;
-        };
-        if own.name != job.name || own.index != job.index {
-            return;
-        }
-        for route in &outcome.added {
-            if !own.routes.contains(route) {
-                own.routes.push(route.clone());
-            }
-        }
-        own.routes.retain(|route| !outcome.removed.contains(route));
-        own.overlapping.retain(|route| job.desired.contains(route));
-        own.no_ipv6.retain(|route| job.desired.contains(route));
-        for route in &outcome.overlapping {
-            if !own.overlapping.contains(route) {
-                own.overlapping.push(route.clone());
-            }
-        }
-        for route in &outcome.no_ipv6 {
-            if !own.no_ipv6.contains(route) {
-                own.no_ipv6.push(route.clone());
-            }
+        if let Some(own) = self.own.as_mut() {
+            own.record(job, outcome, std::time::Instant::now());
         }
     }
 
@@ -448,4 +495,130 @@ fn interrupted() -> bool {
 fn would_block() -> bool {
     let code = errno();
     code == libc::EAGAIN || code == libc::EWOULDBLOCK
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod own_device_tests {
+    use super::super::mesh_device::{RouteJob, RouteOutcome};
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    const SUBNET: &str = "10.144.144.0/24";
+
+    fn device() -> OwnDevice {
+        OwnDevice {
+            name: "anxmesh0".to_string(),
+            index: 7,
+            ipv6: true,
+            routes: Vec::new(),
+            overlapping: Vec::new(),
+            no_ipv6: Vec::new(),
+            checked: None,
+        }
+    }
+
+    fn desired() -> Vec<String> {
+        vec![SUBNET.to_string()]
+    }
+
+    #[test]
+    fn a_route_left_out_for_overlap_is_put_on_when_the_machines_route_is_gone() {
+        let start = Instant::now();
+        let mut own = device();
+        // The first engine: the machine routes the subnet already, so it is left out.
+        let job = own.plan(&desired(), start).unwrap();
+        own.record(
+            &job,
+            &RouteOutcome {
+                overlapping: vec![SUBNET.to_string()],
+                ..RouteOutcome::default()
+            },
+            start,
+        );
+        assert_eq!(own.overlapping, desired());
+        // Settled for now: nothing is done every two seconds.
+        assert!(own
+            .plan(&desired(), start + Duration::from_secs(2))
+            .is_none());
+        // After the wait it is tried again, and the machine's route is gone: it is put on.
+        let later = start + OVERLAP_RECHECK;
+        let job = own.plan(&desired(), later).unwrap();
+        assert_eq!(job.add, desired());
+        assert!(job.remove.is_empty());
+        own.record(
+            &job,
+            &RouteOutcome {
+                added: vec![SUBNET.to_string()],
+                ..RouteOutcome::default()
+            },
+            later,
+        );
+        assert_eq!(own.routes, desired());
+        assert!(own.overlapping.is_empty());
+        assert!(own.plan(&desired(), later + OVERLAP_RECHECK).is_none());
+    }
+
+    #[test]
+    fn a_route_still_overlapping_stays_left_out_and_is_asked_again_later() {
+        let start = Instant::now();
+        let mut own = device();
+        let job = own.plan(&desired(), start).unwrap();
+        let outcome = RouteOutcome {
+            overlapping: desired(),
+            ..RouteOutcome::default()
+        };
+        own.record(&job, &outcome, start);
+        let later = start + OVERLAP_RECHECK;
+        let job = own.plan(&desired(), later).unwrap();
+        own.record(&job, &outcome, later);
+        assert_eq!(own.overlapping, desired());
+        assert!(own.routes.is_empty());
+        assert!(own
+            .plan(&desired(), later + Duration::from_secs(2))
+            .is_none());
+    }
+
+    #[test]
+    fn a_new_engine_on_the_same_name_starts_with_nothing_settled() {
+        let start = Instant::now();
+        let mut first = device();
+        let job = first.plan(&desired(), start).unwrap();
+        first.record(
+            &job,
+            &RouteOutcome {
+                overlapping: desired(),
+                ..RouteOutcome::default()
+            },
+            start,
+        );
+        // The engine is started again under the same name (a new index): the old job's result is not taken over.
+        let mut second = device();
+        second.index = 8;
+        let job = second.plan(&desired(), start).unwrap();
+        assert_eq!(job.add, desired());
+        second.record(
+            &job,
+            &RouteOutcome {
+                added: desired(),
+                ..RouteOutcome::default()
+            },
+            start,
+        );
+        assert_eq!(second.routes, desired());
+        // A late result of the first engine's job does not touch the second.
+        let stale = RouteJob {
+            index: 7,
+            ..job.clone()
+        };
+        second.record(
+            &stale,
+            &RouteOutcome {
+                overlapping: desired(),
+                ..RouteOutcome::default()
+            },
+            start,
+        );
+        assert_eq!(second.routes, desired());
+        assert!(second.overlapping.is_empty());
+    }
 }

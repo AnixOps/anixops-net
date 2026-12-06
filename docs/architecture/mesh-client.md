@@ -340,7 +340,7 @@
     `permission_denied`（`EPERM`、`EACCES`：守护进程没有 `CAP_NET_ADMIN`）或 `other`（没有 `/dev/net/tun`、`ip` 不在等），不按文本猜。
   - 路由：监督线程每 2 秒读一次引擎的 `mesh_status`，路由集合变化时差量下发（`ip route add` / `del`，先加后删）。进入设备的与 Windows 同一套规则
     （`mesh_only::carried_routes`）：只有完整落在私有范围内的路由，加上引擎自己的隧道 DNS（`198.18.0.2`）的主机路由；默认路由及其两半、更宽的网段、
-    公网网段一律不上，写日志。路由一律带固定的高 metric 2000（IPv4 与 IPv6），所以即使与本机已有路由同前缀也排在后面，不会抢走本机局域网的流量；另外每次下发前读本机路由表，凡与非 `anxmesh*` 的已有路由相等或重叠的携带路由一律跳过、写日志，并在 `network.local_dns` 报 `route_overlap`（可见，不静默）。某条 `ip route add` 失败不会中止其余路由与删除，失败的按退避重试；设备没有 IPv6 时省略 IPv6 路由。重叠只在下发时判定，期望集合变化时重新判定。
+    公网网段一律不上，写日志。路由一律带固定的高 metric 2000（IPv4 与 IPv6），所以即使与本机已有路由同前缀也排在后面，不会抢走本机局域网的流量；另外每次下发前读本机路由表，凡与非 `anxmesh*` 的已有路由相等或重叠的携带路由一律跳过、写日志，并在 `network.local_dns` 报 `route_overlap`（可见，不静默）。某条 `ip route add` 失败不会中止其余路由与删除，失败的按退避重试；设备没有 IPv6 时省略 IPv6 路由。重叠在每次下发时判定，被跳过的路由每 30 秒（`OVERLAP_RECHECK`）重新判定一次：本机那条路由消失后自动补上，仍重叠则继续跳过。重新启动引擎时全部状态从零开始（含已记录的重叠日志）。
   - 内网域名：Linux 只支持 systemd-resolved。每个 `tunnel.dns.matchDomains` 后缀与反向区（同样的 `mesh_dns::plan`：至少两段且以 `internal` 结尾、
     反向区限于私有范围）作为设备链路的路由域（`~mesh.internal`、`~144.144.10.in-addr.arpa`），本区后缀作为搜索域，服务器为 `tunnel.dns.servers`；
     调用顺序为 `default-route no`、`llmnr no`、`mdns no`、`domain`、`dns`、`flush-caches`：先关默认路由再写域名与服务器，不存在查询泄漏窗口；任一步失败即 `resolvectl revert <dev>`，不留半成品。写入前后核对设备 ifindex，设备已被替换则放弃，避免把陈旧结果写到新设备上。其余域名仍走本机原有 DNS。链路不是默认路由，所以不改本机任何其他域名的解析。

@@ -486,6 +486,8 @@ impl MeshOnly {
             // (`Client::clear_mesh_leftovers`): a PowerShell is not run here.
             self.generation = self.generation.wrapping_add(1);
             self.route_errors = super::mesh_only::ErrorBackoff::default();
+            #[cfg(target_os = "linux")]
+            self.overlap_logged.clear();
             self.failure = None;
             TunEngine::start_mesh_only(&envelope).map_err(|error| {
                 self.failure = Some(error.code);
@@ -861,7 +863,7 @@ impl MeshOnly {
             None,
             self.tunnel
                 .as_ref()
-                .and_then(|tunnel| tunnel.plan_routes(&routes)),
+                .and_then(|tunnel| tunnel.plan_routes(&routes, std::time::Instant::now())),
         );
         // After the routes: the first lookup finds the way to the servers.
         let now = std::time::Instant::now();
