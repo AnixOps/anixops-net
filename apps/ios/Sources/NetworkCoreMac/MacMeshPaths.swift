@@ -20,7 +20,28 @@ struct MacMeshPaths: View {
     @State private var showsAllPaths = false
     /// The target of the path removed last, for the line that offers 撤销.
     @State private var removedName: String?
-    @State private var launched = false
+    @State private var launched: Bool
+
+    init(tunnel: TunnelController, model: MeshModel, addPath: @escaping () -> Void) {
+        self.tunnel = tunnel
+        self.model = model
+        self.addPath = addPath
+        // The CI screenshots open the editor of a path (`-AnixOpsMeshSelect`). The selection is part of the page's
+        // first state, so the inspector is in the window's first layout: set from `onAppear` it opens after the window
+        // exists, and the split view's toolbar (the sidebar's title-bar band) was then laid out in an order that
+        // depended on timing; two launches of the same build drew that band in two different levels.
+        let first = Self.launchSelection(model.status)
+        _selection = State(initialValue: first)
+        _launched = State(initialValue: first != nil)
+    }
+
+    /// The id of the custom path the screenshot launch names, nil without one or while the snapshot has none.
+    private static func launchSelection(_ status: [String: Any]?) -> String? {
+        guard let name = MacMeshLaunch.select else {
+            return nil
+        }
+        return MeshObject(MeshView.paths(status: status)).objects("custom").first { $0.string("targetLabel") == name }?.string("id")
+    }
 
     /// The selected path as the editor holds it; nil once it is gone from the snapshot.
     private var selected: MeshPaths.Draft? {
