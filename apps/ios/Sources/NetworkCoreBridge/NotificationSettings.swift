@@ -31,7 +31,9 @@ public struct NotificationSettings: Codable, Equatable, Sendable {
     }
 
     public var profileValue: Data {
-        (try? JSONEncoder().encode(self)) ?? Data()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return (try? encoder.encode(self)) ?? Data()
     }
 
     /// The settings in a profile or message; nil or unreadable data is the default, everything on.

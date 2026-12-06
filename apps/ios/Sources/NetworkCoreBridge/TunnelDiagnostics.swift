@@ -145,6 +145,14 @@ public struct TunnelMeshStatus: Codable {
             case meshCommands = "mesh_commands"
         }
 
+        /// A malformed list (a non-string element) counts as absent and leaves the other fields alone, the same as the shared view.
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            mesh = try container.decode(Bool.self, forKey: .mesh)
+            meshFeatures = try container.decode([String].self, forKey: .meshFeatures)
+            meshCommands = try? container.decodeIfPresent([String].self, forKey: .meshCommands)
+        }
+
         private struct Answer: Decodable {
             let ok: Bool?
             let capabilities: Capabilities

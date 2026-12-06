@@ -58,6 +58,7 @@ pub struct Region {
     /// The engine lists the commands behind these (`capabilities.mesh_commands`); without them the page shows
     /// the paths read-only and leaves out the relay, host mode and advertise controls.
     pub can_edit_paths: bool,
+    pub can_set_policy: bool,
     pub can_set_relay: bool,
     pub can_set_host_mode: bool,
     pub can_advertise: bool,
@@ -97,6 +98,7 @@ impl Region {
             can_request: member(answer, "canRequest") == Some(&Value::Bool(true)),
             can_withdraw: member(answer, "canWithdraw") == Some(&Value::Bool(true)),
             can_edit_paths: member(answer, "canEditPaths") == Some(&Value::Bool(true)),
+            can_set_policy: member(answer, "canSetPolicy") == Some(&Value::Bool(true)),
             can_set_relay: member(answer, "canSetRelay") == Some(&Value::Bool(true)),
             can_set_host_mode: member(answer, "canSetHostMode") == Some(&Value::Bool(true)),
             can_advertise: member(answer, "canAdvertise") == Some(&Value::Bool(true)),
@@ -1008,11 +1010,18 @@ impl Forms {
         subnets: Option<&[SubnetRow]>,
     ) -> Option<Self> {
         let network = status.network.as_ref()?;
+        // The default routing is offered only while the engine runs mesh_set_policy (capabilities.mesh_commands).
+        let mut settings = Settings::read(&status.raw);
+        if !region.is_some_and(|region| region.can_set_policy) {
+            if let Some(settings) = settings.as_mut() {
+                settings.policy = None;
+            }
+        }
         Some(Self {
             network_id: network.id.clone(),
             network_name: network.name.clone(),
             raw: status.raw.clone(),
-            settings: Settings::read(&status.raw),
+            settings,
             targets: region
                 .map(|region| region.targets.clone())
                 .unwrap_or_default(),
@@ -1235,6 +1244,7 @@ mod tests {
             can_request: true,
             can_withdraw: false,
             can_edit_paths: true,
+            can_set_policy: true,
             can_set_relay: true,
             can_set_host_mode: true,
             can_advertise: true,
@@ -1481,6 +1491,7 @@ mod tests {
         // No reply, or a reply of kernel 0.4 (no `mesh_commands`): every flag is false.
         let mut closed = region(None, None);
         closed.can_edit_paths = false;
+        closed.can_set_policy = false;
         closed.can_set_relay = false;
         closed.can_set_host_mode = false;
         closed.can_advertise = false;
@@ -1506,10 +1517,11 @@ mod tests {
         // The shared answer maps the flags one to one; absent flags are false.
         let read = Region::read(&json!({"canEditPaths": true, "canSetRelay": true}));
         assert!(read.can_edit_paths && read.can_set_relay);
-        assert!(!read.can_set_host_mode && !read.can_advertise);
+        assert!(!read.can_set_policy && !read.can_set_host_mode && !read.can_advertise);
         let none = Region::read(&json!({}));
         assert!(
             !none.can_edit_paths
+                && !none.can_set_policy
                 && !none.can_set_relay
                 && !none.can_set_host_mode
                 && !none.can_advertise
@@ -2141,7 +2153,19 @@ mod tests {
         assert_eq!(forms.path_subnets.len(), 1);
         assert_eq!(forms.path_subnets[0].advertiser.as_deref(), Some("ams-gw"));
         assert_eq!(forms.paths.len(), 2);
-        assert_eq!(forms.settings.unwrap().policy.as_deref(), Some("latency"));
+        assert_eq!(
+            forms.settings.as_ref().unwrap().policy.as_deref(),
+            Some("latency")
+        );
+        // Without mesh_set_policy (no reply, or kernel 0.4) the default routing is not offered; the rest stays.
+        let mut closed = region.clone();
+        closed.can_set_policy = false;
+        for region in [None, Some(&closed)] {
+            let forms = Forms::new(&status, region, Some(&subnets)).unwrap();
+            let settings = forms.settings.unwrap();
+            assert_eq!(settings.policy, None);
+            assert!(settings.dns_enabled.is_some());
+        }
         assert_eq!(
             Forms::new(&Status::read(&json!({"available": true})), None, None),
             None
