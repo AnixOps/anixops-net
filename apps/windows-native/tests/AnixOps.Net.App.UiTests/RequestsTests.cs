@@ -62,6 +62,22 @@ public sealed class RequestsTests
         app.WaitForName(Count, strings.Format("requests.count", Rows, Rows));
     }
 
+    /// <summary>The Path column took the width the fixed columns left over, which was almost none: its header wrapped to
+    /// a sliver three lines tall. A table header stays on one line and is as wide as a readable column.</summary>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("zh")]
+    [InlineData("zh-Hant")]
+    public void ThePathColumnHeaderIsOneReadableLine(string language)
+    {
+        const double MinimumWidth = 96;
+        const double SingleLineHeight = 20;
+        using var app = AppSession.Start("--language", language, "--page", Sections.Activity);
+        var bounds = app.Find("Requests.PathHeader").Current.BoundingRectangle;
+        Assert.True(bounds.Width >= MinimumWidth, $"the Path header is {bounds.Width} wide, less than {MinimumWidth}");
+        Assert.True(bounds.Height <= SingleLineHeight, $"the Path header is {bounds.Height} tall, it wraps");
+    }
+
     [Fact]
     public void RowsAreReadOutAsOneSentence()
     {
