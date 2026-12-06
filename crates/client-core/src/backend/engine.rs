@@ -450,6 +450,13 @@ pub struct MeshOnly {
     /// The failure code of the last start that failed (`network.failure.code`), `None` after one that worked.
     #[cfg(windows)]
     failure: Option<&'static str>,
+    /// Counts the starts and stops of the engine: a write of the name resolution rules that began under an older one
+    /// is not recorded ([`MeshOnly::finish_dns`]).
+    #[cfg(windows)]
+    generation: u64,
+    /// What went wrong applying the routes, so that it is logged once and tried again after a growing wait.
+    #[cfg(windows)]
+    route_errors: super::mesh_only::ErrorBackoff,
 }
 
 impl MeshOnly {
@@ -463,11 +470,10 @@ impl MeshOnly {
         let envelope = super::mesh::start_envelope(envelope)?;
         #[cfg(windows)]
         let tunnel = {
-            // Rules a crash left for the internal domain names go before anything runs on the adapter.
-            let log = self.log.clone();
-            super::mesh_dns::clear_leftovers(&|message| {
-                write_log(&log, app_log::Level::Warn, message)
-            });
+            // The rules a crash left for the internal domain names went before this, outside the backend's lock
+            // (`Client::clear_mesh_leftovers`): a PowerShell is not run here.
+            self.generation = self.generation.wrapping_add(1);
+            self.route_errors = super::mesh_only::ErrorBackoff::default();
             self.failure = None;
             TunEngine::start_mesh_only(&envelope).map_err(|error| {
                 self.failure = Some(error.code);
@@ -564,6 +570,8 @@ impl MeshOnly {
 
     fn remove_name_rules(&mut self) {
         self.left_out_routes.clear();
+        // A write that runs outside the lock meanwhile is out of date now.
+        self.generation = self.generation.wrapping_add(1);
         let dns = std::mem::take(&mut self.dns);
         if !dns.in_place() {
             return;
@@ -571,16 +579,50 @@ impl MeshOnly {
         let interface = self.tunnel.as_ref().and_then(TunEngine::interface_index);
         if let Err(error) = super::mesh_dns::apply(None, interface) {
             write_log(&self.log, app_log::Level::Warn, &error);
+            // What stays is a leftover for the next start of an engine on the adapter to remove.
+            super::mesh_dns::leftovers_possible();
         }
     }
 
-    /// Reads the mesh's routes from the engine (`mesh_status`'s `tunnel`) and puts them on its adapter when they
-    /// changed, with the name resolution rules for the internal domain names: the mesh's suffixes and the reverse
-    /// zones the engine names go to the mesh's DNS server, every other name keeps the device's DNS
-    /// ([`super::mesh_dns`]). Answers how many routes it carries after a change, `None` when nothing changed.
-    pub fn apply_routes(&mut self) -> Result<Option<usize>, String> {
+    /// Reads the mesh's routes from the engine (`mesh_status`'s `tunnel`) and puts them on its adapter when the set
+    /// changed (order and repeats do not matter, host bits are cleared, only private ranges are carried:
+    /// [`super::mesh_only::carried_routes`]). The name resolution rules for the internal domain names (the mesh's
+    /// suffixes and the reverse zones the engine names go to the mesh's DNS server, every other name keeps the
+    /// device's DNS, [`super::mesh_dns`]) are not written here, which takes a PowerShell: what is to be written is
+    /// answered ([`RouteWork::dns`]) for the caller to write with the backend let go ([`DnsWork::apply`]) and record
+    /// ([`MeshOnly::finish_dns`]). A failure is answered once and tried again after a growing wait.
+    pub fn apply_routes(&mut self) -> Result<RouteWork, String> {
+        if self.running_tunnel().is_none() {
+            return Ok(RouteWork::default());
+        }
+        let now = std::time::Instant::now();
+        if self.route_errors.waiting(now) {
+            return Ok(RouteWork::default());
+        }
+        match self.read_and_apply_routes() {
+            Ok(work) => {
+                if self.route_errors.recovered() {
+                    write_log(
+                        &self.log,
+                        app_log::Level::Info,
+                        "the routes are applied again",
+                    );
+                }
+                Ok(work)
+            }
+            Err(error) => {
+                if self.route_errors.failed(now, &error) {
+                    Err(error)
+                } else {
+                    Ok(RouteWork::default())
+                }
+            }
+        }
+    }
+
+    fn read_and_apply_routes(&mut self) -> Result<RouteWork, String> {
         let Some(running) = self.running_tunnel() else {
-            return Ok(None);
+            return Ok(RouteWork::default());
         };
         let answer = running.control_json(br#"{"cmd":"mesh_status"}"#)?;
         let status: serde_json::Value =
@@ -605,6 +647,12 @@ impl MeshOnly {
                     dns_left_out.suffixes.join(", ")
                 ));
             }
+            if !dns_left_out.servers.is_empty() {
+                say(&format!(
+                    "DNS servers left out (neither a private address nor the tunnel's own): {}",
+                    dns_left_out.servers.join(", ")
+                ));
+            }
             self.dns.left_out = dns_left_out;
         }
         let interface = self.tunnel.as_ref().and_then(TunEngine::interface_index);
@@ -615,33 +663,82 @@ impl MeshOnly {
             say("the mesh's DNS servers are IPv6 only and this device reaches none of them");
         }
         self.dns.ipv6_unavailable = ipv6_unavailable;
-        self.dns.update(
-            dns,
-            std::time::Instant::now(),
-            |plan| super::mesh_dns::apply(plan, interface),
-            &say,
-        );
-        let (routes, mut left_out) = mesh_routes(&routes);
+        let (routes, mut left_out) = mesh_routes(&routes, &servers);
         if let Some(tunnel) = &tunnel {
             left_out.extend(tunnel.refused.iter().cloned());
         }
+        left_out.sort();
+        left_out.dedup();
         if left_out != self.left_out_routes {
             if !left_out.is_empty() {
                 say(&format!(
-                    "routes left out (unreadable, or wider than IPv4 /8 or IPv6 /7): {}",
+                    "routes left out (unreadable, or not wholly inside 10/8, 172.16/12, 192.168/16, 100.64/10 or fc00::/7): {}",
                     left_out.join(", ")
                 ));
             }
             self.left_out_routes = left_out;
         }
-        let Some(tun) = self.tunnel.as_mut() else {
-            return Ok(None);
-        };
-        if tun.routes() == routes {
-            return Ok(None);
+        let mut applied = None;
+        if let Some(tun) = self.tunnel.as_mut() {
+            if !super::mesh_only::same_routes(&tun.routes(), &routes) {
+                tun.set_routes(&routes)?;
+                applied = Some(routes.len());
+            }
         }
-        tun.set_routes(&routes)?;
-        Ok(Some(routes.len()))
+        // After the routes: the first lookup finds the way to the servers.
+        let now = std::time::Instant::now();
+        let dns = self.dns.due(&dns, now).then(|| DnsWork {
+            generation: self.generation,
+            plan: dns,
+            interface,
+        });
+        Ok(RouteWork { applied, dns })
+    }
+
+    /// Records what writing the rules of `work` (written with [`DnsWork::apply`], the backend let go) came to. Answers
+    /// whether the rules may be there although this engine is no longer: the write ran while the engine stopped or
+    /// started again, so its rules are out of date, and the caller removes them
+    /// ([`super::mesh_dns::remove_rules`]), before it writes any new ones.
+    pub fn finish_dns(
+        &mut self,
+        work: DnsWork,
+        result: Result<super::mesh_dns::Applied, String>,
+    ) -> bool {
+        if work.generation != self.generation {
+            return work.plan.is_some();
+        }
+        let log = self.log.clone();
+        let say = |message: &str| write_log(&log, app_log::Level::Warn, message);
+        self.dns
+            .record(work.plan, std::time::Instant::now(), result, &say);
+        false
+    }
+}
+
+/// What [`MeshOnly::apply_routes`] did and what it leaves to be done with the backend let go.
+#[cfg(windows)]
+#[derive(Debug, Default)]
+pub struct RouteWork {
+    /// How many routes the adapter carries after a change; `None` when the set did not change.
+    pub applied: Option<usize>,
+    /// The name resolution rules to write, when they are to change.
+    pub dns: Option<DnsWork>,
+}
+
+/// A write of the name resolution rules, for the engine of one generation ([`MeshOnly::finish_dns`]).
+#[cfg(windows)]
+#[derive(Debug)]
+pub struct DnsWork {
+    generation: u64,
+    plan: Option<super::mesh_dns::Plan>,
+    interface: Option<u32>,
+}
+
+#[cfg(windows)]
+impl DnsWork {
+    /// Writes the rules (PowerShell, bounded: [`super::mesh_dns::apply`]). Holds nothing of the backend.
+    pub fn apply(&self) -> Result<super::mesh_dns::Applied, String> {
+        super::mesh_dns::apply(self.plan.as_ref(), self.interface)
     }
 }
 
@@ -654,20 +751,24 @@ fn write_log(path: &Option<std::path::PathBuf>, level: app_log::Level, message: 
 }
 
 /// The engine's mesh routes (CIDR text, or a bare address for one host) as adapter routes, and those left out: what
-/// cannot be read, and any range wider than a mesh carries ([`super::mesh::too_wide`]: a default route, its halves
-/// and anything wider than IPv4 /8 or IPv6 /7; `mesh::Tunnel` already leaves those out, and the adapter for the mesh
-/// alone, the device's only tunnel besides the proxy's, checks again).
+/// cannot be read and anything not wholly inside the private ranges, a default route, its halves and anything wider
+/// than a mesh among it ([`super::mesh_only::carried_routes`]; `mesh::Tunnel` already leaves the wide ones out, and
+/// the adapter for the mesh alone, the device's only tunnel besides the proxy's, checks again). `dns_servers` are the
+/// servers the engine names: the host route of an allowed one is carried too.
 #[cfg(windows)]
-pub fn mesh_routes(routes: &[String]) -> (Vec<platform_windows::tun::CaptureRoute>, Vec<String>) {
-    let mut carried = Vec::new();
-    let mut left_out = Vec::new();
-    for route in routes {
-        match platform_windows::tun::CaptureRoute::parse(route) {
-            Some(parsed) if !super::mesh::too_wide(route) => carried.push(parsed),
-            _ => left_out.push(route.clone()),
+pub fn mesh_routes(
+    routes: &[String],
+    dns_servers: &[String],
+) -> (Vec<platform_windows::tun::CaptureRoute>, Vec<String>) {
+    let (carried, mut left_out) = super::mesh_only::carried_routes(routes, dns_servers);
+    let mut parsed = Vec::new();
+    for route in carried {
+        match platform_windows::tun::CaptureRoute::parse(&route) {
+            Some(route) => parsed.push(route),
+            None => left_out.push(route),
         }
     }
-    (carried, left_out)
+    (parsed, left_out)
 }
 
 /// The running engine, if any: a local proxy on the desktop, the VPN's TUN interface on Android, and on the Linux
@@ -775,6 +876,22 @@ impl Engine {
 
     pub fn is_running(&self) -> bool {
         self.tunnel_running() || self.proxy_running()
+    }
+
+    /// Lets go of a TUN engine that ended by itself (Windows): its adapter, with the capture routes `0/1` and
+    /// `128/1`, stays until it is stopped, and the one for the mesh alone makes an adapter with the same GUID. Answers
+    /// whether there was one. A running engine, and the user's choice of TUN mode, stay as they are.
+    #[cfg(any(target_os = "android", target_os = "linux", windows))]
+    pub fn release_dead_tunnel(&mut self) -> bool {
+        if self
+            .tunnel
+            .as_ref()
+            .is_some_and(|tunnel| !tunnel.is_running())
+        {
+            self.stop_runtime();
+            return true;
+        }
+        false
     }
 
     /// Whether the running engine carries mesh networks: one on a TUN interface does, the local proxy never does (its
@@ -1060,23 +1177,27 @@ mod tests {
     #[test]
     fn the_engine_names_the_mesh_routes_the_adapter_carries() {
         use platform_windows::tun::CaptureRoute;
-        let (routes, left_out) = mesh_routes(&[
-            "10.144.144.0/24".to_string(),
-            "198.18.0.2".to_string(),
-            "not a route".to_string(),
-            "10.0.0.0/8".to_string(),
-            "fc00::/7".to_string(),
-        ]);
+        let (routes, left_out) = mesh_routes(
+            &[
+                "10.144.144.5/24".to_string(),
+                "198.18.0.2".to_string(),
+                "not a route".to_string(),
+                "10.0.0.0/8".to_string(),
+                "fc00::/7".to_string(),
+                "1.1.1.1/32".to_string(),
+            ],
+            &["198.18.0.2".to_string()],
+        );
         assert_eq!(
             routes,
             [
+                CaptureRoute::V4("10.0.0.0".parse().unwrap(), 8),
                 CaptureRoute::V4("10.144.144.0".parse().unwrap(), 24),
                 CaptureRoute::V4("198.18.0.2".parse().unwrap(), 32),
-                CaptureRoute::V4("10.0.0.0".parse().unwrap(), 8),
                 CaptureRoute::V6("fc00::".parse().unwrap(), 7),
             ]
         );
-        assert_eq!(left_out, ["not a route"]);
+        assert_eq!(left_out, ["1.1.1.1/32", "not a route"]);
     }
 
     /// Whatever the engine names, the adapter for the mesh alone never takes the machine's traffic: no default
@@ -1096,9 +1217,12 @@ mod tests {
             "fc00::/6",
         ]
         .map(String::from);
-        let (routes, left_out) = mesh_routes(&wide);
+        let (routes, mut left_out) = mesh_routes(&wide, &[]);
         assert!(routes.is_empty(), "{routes:?}");
-        assert_eq!(left_out, wide);
+        left_out.sort();
+        let mut expected = wide.to_vec();
+        expected.sort();
+        assert_eq!(left_out, expected);
     }
 
     /// An engine for the mesh alone that was never started answers nothing, changes nothing and has nothing to stop.
@@ -1109,7 +1233,9 @@ mod tests {
         assert!(!mesh_only.is_running());
         assert!(!mesh_only.ended());
         assert!(mesh_only.dns_issues().is_empty());
-        assert_eq!(mesh_only.apply_routes(), Ok(None));
+        assert!(mesh_only
+            .apply_routes()
+            .is_ok_and(|work| work.applied.is_none() && work.dns.is_none()));
         assert!(mesh_only.request(&json!({ "cmd": "mesh_status" })).is_err());
         assert!(!mesh_only.stop());
         assert_eq!(mesh_only.failure_code(), "other");

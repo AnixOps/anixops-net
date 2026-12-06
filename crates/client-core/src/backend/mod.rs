@@ -372,6 +372,16 @@ pub struct Backend {
     /// When the engine for the mesh alone is started again after a start failed or it ended by itself (Windows).
     #[cfg(windows)]
     mesh_retry: mesh_only::StartRetry,
+    /// The service is stopping (Windows): set by [`Backend::shutdown`] under the hold that stops the engines, and read
+    /// by [`Backend::settle_mesh_only`] under its own, so that no engine starts after the stop.
+    #[cfg(windows)]
+    mesh_ending: bool,
+    /// What the saved mesh networks say that is asked for every two seconds (a joined one, the listen ports), kept
+    /// while their file is unchanged ([`mesh_only::JoinedCache`]).
+    mesh_joined: std::sync::Mutex<mesh_only::JoinedCache>,
+    /// The saved networks could not be read the last time they were asked for, and it was logged (Windows).
+    #[cfg(windows)]
+    mesh_read_failed: std::sync::atomic::AtomicBool,
     /// Nodes of the selected source.
     nodes: Vec<NodeDescriptor>,
     /// The selected source's envelope with every node, rules and policy groups, when it has them, with the
@@ -464,6 +474,11 @@ impl Backend {
             mesh_only: engine::MeshOnly::default(),
             #[cfg(windows)]
             mesh_retry: mesh_only::StartRetry::default(),
+            #[cfg(windows)]
+            mesh_ending: false,
+            mesh_joined: std::sync::Mutex::default(),
+            #[cfg(windows)]
+            mesh_read_failed: std::sync::atomic::AtomicBool::new(false),
             nodes: Vec::new(),
             routed_profile: None,
             others: Vec::new(),
@@ -646,12 +661,39 @@ impl Backend {
     }
 
     /// Whether the engine should run for the mesh alone (mesh-status.md, 只开组网): the proxy is off, a saved
-    /// network is joined and this build's engine runs mesh networks.
+    /// network is joined and this build's engine runs mesh networks. Saved networks that cannot be read count as none
+    /// here; [`Self::wants_mesh_only_checked`] tells them apart.
     pub fn wants_mesh_only(&self) -> bool {
-        !self.engine.is_running()
-            && self.mesh_supported()
-            && mesh::load(self.store.dir())
-                .is_ok_and(|networks| networks.iter().any(|network| network.joined))
+        self.wants_mesh_only_checked().unwrap_or(false)
+    }
+
+    /// [`Self::wants_mesh_only`], or why the saved networks could not be read: a read that fails now (the sealed file
+    /// is briefly unreadable) says nothing about what is wanted, and the caller keeps what runs.
+    pub fn wants_mesh_only_checked(&self) -> Result<bool, String> {
+        if self.engine.is_running() || !self.mesh_supported() {
+            return Ok(false);
+        }
+        Ok(self.joined_networks()?.any)
+    }
+
+    /// What the saved mesh networks say that is asked for often ([`mesh_only::JoinedCache`]).
+    fn joined_networks(&self) -> Result<mesh_only::Joined, String> {
+        let dir = self.store.dir();
+        let mut cache = self
+            .mesh_joined
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        cache.get(&mesh::path(dir), || {
+            mesh::load(dir).map(|networks| mesh_only::Joined::of(&networks))
+        })
+    }
+
+    /// The saved networks changed through this client: they are read again next time.
+    fn mesh_networks_changed(&self) {
+        self.mesh_joined
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .invalidate();
     }
 
     /// Whether mesh networks run here now: this build's engine runs them ([`mesh::supported`]) and the engine that
@@ -687,10 +729,13 @@ impl Backend {
     }
 
     /// Brings the engine for the mesh alone in line with the rest (Windows): it runs while the proxy is off and a
-    /// network is joined, and stops otherwise ([`mesh_only::step`]). One that ended by itself is stopped, and a start
-    /// that failed is tried again after a growing wait ([`mesh_only::StartRetry`]); `force` (the user saved, joined,
-    /// left or removed a network) tries at once. The decision and the start are made under one hold of the backend,
-    /// so that two callers do not both start it.
+    /// network is joined, and stops otherwise ([`mesh_only::settle`]). One that ended by itself is stopped, and a start
+    /// that failed or an engine that ended is tried again after a growing wait ([`mesh_only::StartRetry`]: a start
+    /// that works does not make the wait start over, an engine that ran a minute does); `force` (the user saved,
+    /// joined, left or removed a network) tries at once. The decision and the start are made under one hold of the
+    /// backend, so that two callers do not both start it, and the stop of the service is read under it too
+    /// ([`Self::shutdown`] sets it under the same hold), so that no engine starts once the service stops. Saved
+    /// networks that cannot be read now change nothing: what runs keeps running, and the rules stay.
     #[cfg(windows)]
     pub fn settle_mesh_only(&mut self, force: bool) {
         let now = std::time::Instant::now();
@@ -699,34 +744,75 @@ impl Backend {
             self.mesh_only.stop();
             self.mesh_retry.failed(now, "other");
         }
-        let wants = self.wants_mesh_only();
-        if !wants {
-            // Nothing to fail any more: the page stops showing a failed start.
-            self.mesh_retry.reset();
-        }
-        match mesh_only::step(wants, self.mesh_only.is_running()) {
+        let wants = match self.wants_mesh_only_checked() {
+            Ok(wants) => {
+                self.mesh_read_failed
+                    .store(false, std::sync::atomic::Ordering::Relaxed);
+                wants
+            }
+            Err(error) => {
+                if !self
+                    .mesh_read_failed
+                    .swap(true, std::sync::atomic::Ordering::Relaxed)
+                {
+                    self.log(
+                        LogLevel::Warn,
+                        &format!("mesh only: the saved networks cannot be read, nothing changes: {error}"),
+                    );
+                }
+                return;
+            }
+        };
+        let situation = mesh_only::Situation {
+            ending: self.mesh_ending,
+            force,
+            wants,
+            running: self.mesh_only.is_running(),
+        };
+        match mesh_only::settle(&mut self.mesh_retry, now, situation) {
             mesh_only::Step::Idle => {}
             mesh_only::Step::Stop => {
                 self.stop_mesh_only();
             }
             mesh_only::Step::Start => {
-                if !force && !self.mesh_retry.due(now) {
-                    return;
+                // A proxy engine in TUN mode that ended by itself still holds the adapter (same GUID) and its capture
+                // routes: it is stopped completely first, or the new adapter would fail or share them.
+                if self.engine.release_dead_tunnel() {
+                    self.log(
+                        LogLevel::Warn,
+                        "mesh only: the proxy's TUN engine had ended; its adapter and routes are released",
+                    );
                 }
+                self.log(
+                    LogLevel::Info,
+                    &format!("mesh only: starting the engine (user action: {force})"),
+                );
                 match self.start_mesh_only() {
-                    Ok(()) => self.mesh_retry.reset(),
+                    Ok(()) => self.mesh_retry.started(now),
                     Err(_) => self.mesh_retry.failed(now, self.mesh_only.failure_code()),
                 }
             }
         }
     }
 
-    /// Puts the engine's mesh routes on the adapter for the mesh alone, with the name resolution rules for the
-    /// internal domain names, when they changed (Windows; [`engine::MeshOnly::apply_routes`]). Answers how many
-    /// routes it carries after a change.
+    /// Reads the engine's mesh routes and puts them on the adapter for the mesh alone when the set changed (Windows;
+    /// [`engine::MeshOnly::apply_routes`]). What it leaves, the write of the name resolution rules (a PowerShell),
+    /// is for the caller to do with the backend let go ([`engine::DnsWork::apply`]) and to record under it again
+    /// ([`Self::finish_mesh_dns`]).
     #[cfg(windows)]
-    pub fn apply_mesh_routes(&mut self) -> Result<Option<usize>, String> {
+    pub fn apply_mesh_routes(&mut self) -> Result<engine::RouteWork, String> {
         self.mesh_only.apply_routes()
+    }
+
+    /// Records a write of the name resolution rules made outside the backend ([`engine::MeshOnly::finish_dns`]);
+    /// answers whether rules of an engine that is gone may stand, which the caller removes.
+    #[cfg(windows)]
+    pub fn finish_mesh_dns(
+        &mut self,
+        work: engine::DnsWork,
+        result: Result<mesh_dns::Applied, String>,
+    ) -> bool {
+        self.mesh_only.finish_dns(work, result)
     }
 
     /// Whether an engine on the mesh adapter runs now: the one for the mesh alone, or the proxy's in TUN mode
@@ -736,10 +822,11 @@ impl Backend {
         self.mesh_only.is_running() || self.engine.carries_mesh()
     }
 
-    /// The TCP and UDP ports of the joined networks, which the firewall rules open ([`mesh_firewall`], Windows).
+    /// The TCP and UDP ports of the joined networks, which the firewall rules open ([`mesh_firewall`], Windows). An
+    /// error while they cannot be read: the caller keeps the rules it has.
     #[cfg(windows)]
     pub fn mesh_listen_ports(&self) -> Result<Vec<(String, Vec<u16>)>, String> {
-        mesh::load(self.store.dir()).map(|networks| mesh_only::joined_listen_ports(&networks))
+        self.joined_networks().map(|joined| joined.ports)
     }
 
     /// `status` with what is wrong on this device while an engine on the mesh adapter runs (`network.local_dns`:
@@ -773,21 +860,31 @@ impl Backend {
 
     /// Saves a network and joins it ([`mesh::save_network`]), in a running engine at once.
     pub fn save_mesh_network(&mut self, config: Value) -> Result<Value, String> {
-        mesh::save_network(self.store.dir(), config, |request| {
+        self.mesh_networks_changed();
+        let answer = mesh::save_network(self.store.dir(), config, |request| {
             self.mesh_request(request)
-        })
+        });
+        self.mesh_networks_changed();
+        answer
     }
 
     /// Joins or leaves a saved network ([`mesh::set_joined`]), in a running engine at once.
     pub fn set_mesh_joined(&mut self, name: &str, joined: bool) -> Result<Value, String> {
-        mesh::set_joined(self.store.dir(), name, joined, |request| {
+        self.mesh_networks_changed();
+        let answer = mesh::set_joined(self.store.dir(), name, joined, |request| {
             self.mesh_request(request)
-        })
+        });
+        self.mesh_networks_changed();
+        answer
     }
 
     /// Removes a saved network and its secret ([`mesh::remove_network`]), from a running engine too.
     pub fn remove_mesh_network(&mut self, name: &str) -> Result<Value, String> {
-        mesh::remove_network(self.store.dir(), name, |request| self.mesh_request(request))
+        self.mesh_networks_changed();
+        let answer =
+            mesh::remove_network(self.store.dir(), name, |request| self.mesh_request(request));
+        self.mesh_networks_changed();
+        answer
     }
 
     /// The profile, or debug mode's node-less one, with the user's own rule lines first.
@@ -2416,6 +2513,11 @@ impl Backend {
 
     /// Stops the engine and puts the proxy settings back; called when the window closes.
     pub fn shutdown(&mut self) {
+        // Under the hold that stops the engines: a settle that comes after finds it set and starts nothing.
+        #[cfg(windows)]
+        {
+            self.mesh_ending = true;
+        }
         self.save_traffic();
         let _ = self.preserve_capture(desktop_mitm::sessions::AutoSave::Disconnect);
         self.engine.stop();

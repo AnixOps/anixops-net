@@ -4,10 +4,13 @@
 //! program someone put in place run with the service's rights (LocalSystem).
 
 use std::ffi::OsString;
+use std::io::Read;
 use std::os::windows::ffi::OsStringExt;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
 
@@ -58,6 +61,72 @@ pub fn powershell(script: &str) -> Result<Command, String> {
     Ok(command)
 }
 
+/// How often [`run`] looks whether the program has ended.
+const POLL: Duration = Duration::from_millis(25);
+
+/// Runs `command` to its end, or kills it after `timeout` and answers an error. The output is collected on threads of
+/// their own, so that a program that fills a pipe cannot stall the wait, and nothing is read from a program that
+/// was killed but for what it had written. PowerShell can hang for long where WMI/CIM does (at boot, or with a
+/// broken repository): without a limit, whoever waits for it would wait for ever.
+pub fn run(mut command: Command, timeout: Duration) -> Result<Output, String> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("the program could not start: {error}"))?;
+    fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> thread::JoinHandle<Vec<u8>> {
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut bytes);
+            }
+            bytes
+        })
+    }
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break Err(format!(
+                    "the program did not end within {} s and was stopped",
+                    timeout.as_secs()
+                ));
+            }
+            Ok(None) => thread::sleep(POLL),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break Err(format!("the program could not be waited for: {error}"));
+            }
+        }
+    };
+    // A killed program's children may keep a pipe open: give the readers a moment, not for ever.
+    let collect = |handle: thread::JoinHandle<Vec<u8>>| {
+        let until = Instant::now() + Duration::from_secs(2);
+        while !handle.is_finished() && Instant::now() < until {
+            thread::sleep(POLL);
+        }
+        if handle.is_finished() {
+            handle.join().unwrap_or_default()
+        } else {
+            Vec::new()
+        }
+    };
+    let (stdout, stderr) = (collect(stdout), collect(stderr));
+    status.map(|status| Output {
+        status,
+        stdout,
+        stderr,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,5 +148,20 @@ mod tests {
             powershell("'ok'").unwrap().get_program(),
             directory.join(POWERSHELL).as_os_str()
         );
+    }
+
+    #[test]
+    fn a_program_that_hangs_is_killed_at_the_limit() {
+        let started = Instant::now();
+        let error = run(
+            powershell("Start-Sleep -Seconds 120").unwrap(),
+            Duration::from_secs(2),
+        )
+        .expect_err("the limit stops it");
+        assert!(error.contains("did not end"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(30));
+        let output = run(powershell("'ok'").unwrap(), Duration::from_secs(60)).unwrap();
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "ok");
     }
 }

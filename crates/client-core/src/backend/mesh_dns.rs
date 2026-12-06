@@ -76,6 +76,14 @@ Clear-DnsClientCache
 $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig'
 if ((Test-Path $policy) -and @(Get-ChildItem $policy).Count -gt 0) { 'policy' } else { 'local' }"#;
 
+/// How long writing the rules may take before PowerShell is killed (a failed write is tried again after a wait).
+#[cfg(windows)]
+const WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How long removing them may take: engine stops wait for it while the backend is held.
+#[cfg(windows)]
+const REMOVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The rules for the internal domain names.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {
@@ -93,6 +101,9 @@ pub struct Plan {
 pub struct LeftOut {
     /// Names that are neither a mesh's suffix nor a reverse zone, as plain text.
     pub suffixes: Vec<String>,
+    /// DNS servers outside the private ranges and the tunnel's own ([`dns_server_allowed`]): a rule never sends the device's lookups, and a
+    /// route never sends its traffic, to a public address because a network's configuration names one.
+    pub servers: Vec<String>,
 }
 
 /// The rules for the engine's `domains` (`tunnel.dns.matchDomains`: the mesh's suffixes and the reverse zones the
@@ -124,7 +135,12 @@ pub fn plan(
         .iter()
         .filter_map(|server| server.trim().parse::<IpAddr>().ok())
     {
-        if !addresses.contains(&address) {
+        if !dns_server_allowed(address) {
+            let text = printable(&address.to_string());
+            if !left_out.servers.contains(&text) {
+                left_out.servers.push(text);
+            }
+        } else if !addresses.contains(&address) {
             addresses.push(address);
         }
     }
@@ -205,6 +221,44 @@ const PRIVATE_RANGES_V4: [(u32, u32); 4] = [
 /// The private IPv6 ranges (intranet-mesh §15.4) a reverse zone must lie wholly inside, as (address, prefix length):
 /// fc00::/7 (unique local addresses, so both `c.f.ip6.arpa` and `d.f.ip6.arpa`).
 const PRIVATE_RANGES_V6: [(u128, u32); 1] = [(0xfc00_u128 << 112, 7)];
+
+/// Whether the range `address`/`length` lies wholly inside the private ranges ([`PRIVATE_RANGES_V4`],
+/// [`PRIVATE_RANGES_V6`]: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7): at least as long as the range and with its
+/// leading bits. The one test for what a route or a DNS server of the adapter for the mesh alone may be. An IPv6
+/// address that embeds an IPv4 one (`::ffff:10.0.0.1`) is no private address.
+pub fn private_prefix(address: IpAddr, length: u8) -> bool {
+    match address {
+        IpAddr::V4(address) => {
+            let length = u32::from(length);
+            length <= 32
+                && PRIVATE_RANGES_V4.iter().any(|&(base, range)| {
+                    length >= range && (u32::from(address) ^ base) >> (32 - range) == 0
+                })
+        }
+        IpAddr::V6(address) => {
+            let length = u32::from(length);
+            length <= 128
+                && PRIVATE_RANGES_V6.iter().any(|&(base, range)| {
+                    length >= range && (u128::from(address) ^ base) >> (128 - range) == 0
+                })
+        }
+    }
+}
+
+/// The range the engine's own tunnel DNS addresses lie in (`198.18.0.2`, `fd00::53`; the kernel's
+/// `TUNNEL_DNS_SERVERS`): the tunnel answers them itself, so they are no address of anyone's server.
+const TUNNEL_DNS_V4: (u32, u32) = (0xc612_0000, 15);
+
+/// Whether `address` may be a DNS server of the rules, and a host route of the adapter: a private address
+/// ([`private_prefix`]) or one of the engine's own tunnel DNS addresses (198.18.0.0/15; `fd00::53` is private). Any
+/// other, a public one above all, is refused: it would take the lookups, and with the route the traffic, of
+/// the whole device to wherever a network's configuration says.
+pub fn dns_server_allowed(address: IpAddr) -> bool {
+    let host = if address.is_ipv4() { 32 } else { 128 };
+    private_prefix(address, host)
+        || matches!(address, IpAddr::V4(v4)
+            if (u32::from(v4) ^ TUNNEL_DNS_V4.0) >> (32 - TUNNEL_DNS_V4.1) == 0)
+}
 
 /// `domain` as a reverse zone the engine named (core#375): a plain name under `in-addr.arpa` with one to four
 /// decimal labels of 0–255 (an IPv4 prefix of /8 or longer), or under `ip6.arpa` with two to 32 single hexadecimal
@@ -326,7 +380,15 @@ pub fn apply(plan: Option<&Plan>, interface: Option<u32>) -> Result<Applied, Str
             )
         })
         .unwrap_or_default();
-    let output = super::system_programs::powershell(SCRIPT)?
+    // Bounded: a PowerShell that hangs (WMI/CIM, at boot) must not hold whoever waits for it for ever. Removing is
+    // shorter, as it runs while a lock is held (engine stops) and a missed removal is retried.
+    let timeout = if plan.is_some() {
+        WRITE_TIMEOUT
+    } else {
+        REMOVE_TIMEOUT
+    };
+    let mut command = super::system_programs::powershell(SCRIPT)?;
+    command
         .env("ANIXOPS_MESH_DNS_COMMENT", COMMENT)
         .env("ANIXOPS_MESH_DNS_NAMESPACES", namespaces)
         .env("ANIXOPS_MESH_DNS_SERVERS", servers)
@@ -336,8 +398,8 @@ pub fn apply(plan: Option<&Plan>, interface: Option<u32>) -> Result<Applied, Str
             interface.map(|index| index.to_string()).unwrap_or_default(),
         )
         .env("ANIXOPS_MESH_DNS_ADAPTER", ADAPTER_NAME)
-        .env("ANIXOPS_MESH_DNS_GUID", ADAPTER_GUID)
-        .output()
+        .env("ANIXOPS_MESH_DNS_GUID", ADAPTER_GUID);
+    let output = super::system_programs::run(command, timeout)
         .map_err(|error| format!("the name resolution rules could not be set: {error}"))?;
     if !output.status.success() {
         return Err(format!(
@@ -361,12 +423,41 @@ pub fn remove_rules() -> Result<(), String> {
 #[cfg(windows)]
 static LEFTOVERS_CLEARED: AtomicBool = AtomicBool::new(false);
 
-/// Removes the rules a crash left behind, once per process, before the first engine for the mesh alone starts. The
-/// core is the only program that makes these rules, and runs once per machine, so whatever is there when it starts
-/// is a leftover. A removal that failed is tried again at the next start of an engine; `log` is told.
+/// Removes the rules a crash left behind, once per process, before the first engine on the mesh adapter starts (the
+/// one for the mesh alone or the proxy's in TUN mode: the connection suffix kept for the adapter's GUID would
+/// otherwise pass to the proxy's adapter). Called outside the backend's lock. The core is the only program that
+/// makes these rules, and runs once per machine, so whatever is there when it starts is a leftover. A removal that
+/// failed is tried again at the next call ([`leftovers_possible`] also asks for one); `log` is told.
 #[cfg(windows)]
 pub fn clear_leftovers(log: &dyn Fn(&str)) {
+    // One removal at a time: a second caller waits for the first and then finds the work done, so that a removal
+    // still running cannot take rules the engine wrote meanwhile.
+    let mut next_try = CLEARING.lock().unwrap_or_else(|e| e.into_inner());
+    if next_try.is_some_and(|at| Instant::now() < at) {
+        return;
+    }
     clear_leftovers_with(&LEFTOVERS_CLEARED, remove_rules, log);
+    // A removal that fails (PowerShell cut off, no rights) is not tried at every call: the supervisor asks every two
+    // seconds, and each try can take as long as its limit.
+    *next_try = (!LEFTOVERS_CLEARED.load(Ordering::Acquire))
+        .then(|| Instant::now() + std::time::Duration::from_secs(30));
+}
+
+/// Serializes [`clear_leftovers`], and holds when it may try again after a failure.
+#[cfg(windows)]
+static CLEARING: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+/// Whether rules a crash (or a removal that failed) may have left are still to be removed ([`clear_leftovers`]).
+#[cfg(windows)]
+pub fn leftovers_pending() -> bool {
+    !LEFTOVERS_CLEARED.load(Ordering::Acquire)
+}
+
+/// A removal of this program's rules failed or was cut short (a PowerShell that timed out, an engine that stopped
+/// while a write ran): what is there is a leftover again, and the next [`clear_leftovers`] removes it.
+#[cfg(windows)]
+pub fn leftovers_possible() {
+    LEFTOVERS_CLEARED.store(false, Ordering::Release);
 }
 
 /// [`clear_leftovers`] with the removal given: answers whether the rules were removed now.
@@ -420,8 +511,16 @@ struct Failure {
 }
 
 impl MeshDns {
-    /// Puts `plan` in place with `apply` when it differs from what is, or when a failed write is due again. `log` is
-    /// told once per new failure and when a retry works.
+    /// Whether `plan` is to be written now: it differs from what is in place, or a failed write of it is due again.
+    pub fn due(&self, plan: &Option<Plan>, now: Instant) -> bool {
+        match &self.failure {
+            None => *plan != self.applied,
+            Some(failure) => !(failure.plan == *plan && now < failure.retry_at),
+        }
+    }
+
+    /// Puts `plan` in place with `apply` when [`MeshDns::due`]. `log` is told once per new failure and when a retry
+    /// works.
     pub fn update(
         &mut self,
         plan: Option<Plan>,
@@ -429,12 +528,22 @@ impl MeshDns {
         apply: impl FnOnce(Option<&Plan>) -> Result<Applied, String>,
         log: &dyn Fn(&str),
     ) {
-        match &self.failure {
-            None if plan == self.applied => return,
-            Some(failure) if failure.plan == plan && now < failure.retry_at => return,
-            _ => {}
+        if !self.due(&plan, now) {
+            return;
         }
-        match apply(plan.as_ref()) {
+        let result = apply(plan.as_ref());
+        self.record(plan, now, result, log);
+    }
+
+    /// What writing `plan` came to (the write itself may run outside whatever lock holds this).
+    pub fn record(
+        &mut self,
+        plan: Option<Plan>,
+        now: Instant,
+        result: Result<Applied, String>,
+        log: &dyn Fn(&str),
+    ) {
+        match result {
             Ok(outcome) => {
                 if self.failure.take().is_some() {
                     log("the name resolution rules are in place after a retry");
@@ -941,6 +1050,7 @@ mod tests {
                 }),
                 &LeftOut {
                     suffixes: strings(&["com", "local"]),
+                    ..LeftOut::default()
                 }
             ),
             [
@@ -950,6 +1060,95 @@ mod tests {
                 json!({ "code": "suffix_refused", "detail": "com, local" }),
             ]
         );
+    }
+
+    #[test]
+    fn only_private_ranges_and_the_tunnels_own_dns_are_accepted() {
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        for (address, length) in [
+            ("10.144.144.0", 24),
+            ("10.0.0.0", 8),
+            ("172.16.0.0", 12),
+            ("172.31.255.1", 32),
+            ("192.168.1.0", 24),
+            ("100.64.0.0", 10),
+            ("100.127.1.1", 32),
+            ("fd00::53", 128),
+            ("fc00::", 7),
+            ("fd7a:115c:a1e0::", 48),
+        ] {
+            assert!(private_prefix(ip(address), length), "{address}/{length}");
+        }
+        for (address, length) in [
+            ("17.0.0.0", 8),
+            ("1.1.1.1", 32),
+            ("8.8.8.0", 24),
+            ("10.0.0.0", 7),
+            ("172.32.0.0", 16),
+            ("172.16.0.0", 11),
+            ("100.128.0.0", 10),
+            ("192.169.0.0", 16),
+            ("fe80::", 64),
+            ("2001:db8::", 32),
+            ("::ffff:10.0.0.1", 128),
+            ("fc00::", 6),
+            ("10.0.0.0", 33),
+        ] {
+            assert!(!private_prefix(ip(address), length), "{address}/{length}");
+        }
+        assert!(dns_server_allowed(ip("198.18.0.2")));
+        assert!(dns_server_allowed(ip("fd00::53")));
+        assert!(dns_server_allowed(ip("10.1.2.3")));
+        assert!(!dns_server_allowed(ip("1.1.1.1")));
+        assert!(!dns_server_allowed(ip("198.20.0.2")));
+        assert!(!dns_server_allowed(ip("2606:4700::1111")));
+    }
+
+    #[test]
+    fn a_public_dns_server_is_left_out_of_the_rules() {
+        let (rules, left_out) = super::plan(
+            &strings(&["mesh.internal"]),
+            &strings(&["1.1.1.1", "198.18.0.2", "2606:4700::1111"]),
+            None,
+        );
+        assert_eq!(rules.unwrap().servers, ["198.18.0.2"]);
+        assert_eq!(left_out.servers, ["1.1.1.1", "2606:4700::1111"]);
+        // Nothing private left: no rule at all, so no name goes to a public server.
+        let (rules, left_out) =
+            super::plan(&strings(&["mesh.internal"]), &strings(&["8.8.8.8"]), None);
+        assert_eq!(rules, None);
+        assert_eq!(left_out.servers, ["8.8.8.8"]);
+    }
+
+    #[test]
+    fn a_write_can_run_outside_the_lock_and_be_recorded_after() {
+        use std::time::Duration;
+        let start = Instant::now();
+        let log = |_: &str| {};
+        let plan = Some(Plan {
+            namespaces: strings(&[".mesh.internal"]),
+            servers: strings(&["198.18.0.2"]),
+            search: None,
+        });
+        let mut dns = MeshDns::default();
+        assert!(dns.due(&plan, start));
+        dns.record(
+            plan.clone(),
+            start,
+            Ok(Applied {
+                policy_override: false,
+            }),
+            &log,
+        );
+        assert!(!dns.due(&plan, start), "in place");
+        assert!(dns.in_place());
+        assert!(dns.due(&None, start), "removing is a change too");
+        // A failed write is not due before its wait is over, and then it is.
+        let mut dns = MeshDns::default();
+        dns.record(plan.clone(), start, Err("timed out".into()), &log);
+        assert!(!dns.due(&plan, start + Duration::from_secs(4)));
+        assert!(dns.due(&plan, start + Duration::from_secs(5)));
+        assert!(dns.in_place(), "a failed write may have left rules");
     }
 
     /// Writes and removes real rules on this Windows device (needs administrator rights; CI runs it in its own
