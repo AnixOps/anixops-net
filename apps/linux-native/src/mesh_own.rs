@@ -525,6 +525,9 @@ pub struct Settings {
     /// The network runs from the user's own profile and is not saved here (`savedHere` is `false`): the routing is
     /// shown, not chosen, as for a device-managed one.
     pub not_saved: bool,
+    /// `false` for the core's placeholder snapshot (`engineRunning: false`): no engine runs, so nothing can be
+    /// changed yet. Missing means running.
+    pub engine_running: bool,
 }
 
 impl Settings {
@@ -536,12 +539,15 @@ impl Settings {
     /// Reads the network of a snapshot, or `None` when it has none.
     pub fn read(status: &Value) -> Option<Self> {
         let network = member(status, "network").filter(|network| network.is_object())?;
+        // With no engine behind the snapshot nothing can be changed, whatever values it carries.
+        let engine_running = flag(network, "engineRunning") != Some(false);
         Some(Self {
-            dns_enabled: flag(network, "dnsEnabled"),
+            dns_enabled: flag(network, "dnsEnabled").filter(|_| engine_running),
             suffix: text(network, "dnsSuffix"),
-            policy: text(network, "routingPolicy"),
+            policy: text(network, "routingPolicy").filter(|_| engine_running),
             device_managed: flag(network, "deviceManaged") == Some(true),
             not_saved: flag(network, "savedHere") == Some(false),
+            engine_running,
         })
     }
 
@@ -1742,9 +1748,18 @@ mod tests {
                 suffix: None,
                 policy: None,
                 device_managed: false,
-                not_saved: false
+                not_saved: false,
+                engine_running: true
             }
         );
+        let offline = Settings::read(&json!({"network": {"id": "x", "engineRunning": false}}));
+        assert!(!offline.unwrap().engine_running);
+        // Values left in a placeholder are not offered as settings while no engine runs.
+        let stale = Settings::read(&json!({"network": {
+            "id": "x", "dnsEnabled": true, "routingPolicy": "hops", "engineRunning": false
+        }}))
+        .unwrap();
+        assert_eq!((stale.dns_enabled, stale.policy), (None, None));
         let managed =
             Settings::read(&json!({"network": {"routingPolicy": "hops", "deviceManaged": true}}));
         assert!(managed.unwrap().device_managed);
