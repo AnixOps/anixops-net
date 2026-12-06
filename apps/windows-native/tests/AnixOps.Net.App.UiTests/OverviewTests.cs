@@ -135,7 +135,6 @@ public sealed class OverviewTests
 
     private const string Routing = "Overview.RoutingMode";
     private const string TunMode = "Overview.TunMode";
-    private const string TunHint = "Overview.TunHint";
     private const string TunNote = "Overview.TunNote";
 
     // What the core names its adapter (platform-windows, WindowsTunSettings::default).
@@ -244,14 +243,13 @@ public sealed class OverviewTests
         await second.AskAsync(NetworkMode.SetTunCommand, """{ "enabled": false }""");
         WaitUntil(() => !IsOn(app, TunMode), () => "the window does not show that the core turned TUN mode off");
 
-        // While connected the core does not switch TUN mode: the switch is off and says why, the routing mode still works.
+        // While connected the TUN switch and the routing mode are both still on offer.
         // Traffic leaves directly, so that connecting needs no server (and the second window's proxy settings are written).
         await second.AskAsync("set_direct_egress", """{ "enabled": true }""");
         WaitForEnabled(app, Connect, true);
         Press(app, Connect);
         WaitFor(app, State, text => text == strings["overview.state.connected"], $"'{strings["overview.state.connected"]}'");
-        WaitForEnabled(app, TunMode, false);
-        app.WaitForName(TunHint, strings["network.tun.connected"]);
+        WaitForEnabled(app, TunMode, true);
         WaitForEnabled(app, $"{Routing}.Global", true);
         Choose(app, $"{Routing}.Global");
         await WaitForCoreAsync(second, "global", tun: false);
@@ -265,12 +263,13 @@ public sealed class OverviewTests
     }
 
     /// <summary>
-    /// TUN mode as the user turns it on: the switch, then connecting through the service, which makes the Wintun
-    /// adapter. It changes this machine's routes for a few seconds, so it runs only where it is asked for (a CI
-    /// step of its own, with the service's <c>wintun.dll</c> beside it), like the service's own TUN tests.
+    /// TUN mode as the user turns it, connected: the switch reconnects the running core, which makes the Wintun
+    /// adapter, and turning it off while still connected removes the adapter again. It changes this machine's
+    /// routes for a few seconds, so it runs only where it is asked for (a CI step of its own, with the service's
+    /// <c>wintun.dll</c> beside it), like the service's own TUN tests.
     /// </summary>
     [Fact]
-    public async Task TheTunSwitchMakesTheServicesAdapterWhenConnecting()
+    public async Task TheTunSwitchMakesAndRemovesTheServicesAdapterWhileConnected()
     {
         if (Environment.GetEnvironmentVariable("ANIXOPS_NET_TUN_TESTS") != "1" || Environment.GetEnvironmentVariable("ANIXOPS_NET_INSTALLED") == "1" || !ServiceProcess.Available())
         {
@@ -282,27 +281,39 @@ public sealed class OverviewTests
         await using var second = await SecondWindow.JoinAsync(service.PipeName);
         Assert.Null(Array.Find(NetworkInterface.GetAllNetworkInterfaces(), adapter => adapter.Name == AdapterName));
 
-        // Nothing leaves the machine through a node: the traffic goes out directly, through the adapter.
+        // Nothing leaves the machine through a node: the traffic goes out directly.
         await second.AskAsync("set_direct_egress", """{ "enabled": true }""");
         await second.AskAsync(NetworkMode.SetRoutingCommand, """{ "mode": "direct" }""");
         WaitForEnabled(app, TunMode, true);
-        Flip(app, TunMode);
-        await WaitForCoreAsync(second, "direct", tun: true);
 
         try
         {
             WaitForEnabled(app, Connect, true);
             Press(app, Connect);
-            // The first connection also installs the driver, which takes a while.
+            WaitFor(app, State, text => text == strings["overview.state.connected"], $"'{strings["overview.state.connected"]}'");
+            Assert.Null(Array.Find(NetworkInterface.GetAllNetworkInterfaces(), adapter => adapter.Name == AdapterName));
+
+            // Connected, the switch is still on offer; turning it on reconnects and makes the adapter. The first
+            // time the driver is installed too, which takes a while.
+            WaitForEnabled(app, TunMode, true);
+            Flip(app, TunMode);
+            await WaitForCoreAsync(second, "direct", tun: true);
+            WaitUntil(() => IsOn(app, TunMode), () => "the switch is not on while the core says TUN mode is on");
             WaitFor(app, State, text => text == strings["overview.state.connected"], $"'{strings["overview.state.connected"]}'");
             WaitUntil(
                 () => Array.Find(NetworkInterface.GetAllNetworkInterfaces(), adapter => adapter.Name == AdapterName) is { OperationalStatus: OperationalStatus.Up },
-                () => "the service made no adapter for the TUN switch");
-            WaitForEnabled(app, TunMode, false);
-            Assert.True(IsOn(app, TunMode));
-            app.WaitForName(TunHint, strings["network.tun.connected"]);
-            Assert.True((await second.AskAsync(NetworkMode.Command)).GetProperty("tunModeEnabled").GetBoolean());
+                () => "the service made no adapter for the TUN switch while connected");
+            WaitForEnabled(app, TunMode, true);
             app.Screenshot("overview-tun-connected-en-light");
+
+            // Off again while still connected: the adapter goes, the connection stays.
+            Flip(app, TunMode);
+            await WaitForCoreAsync(second, "direct", tun: false);
+            WaitUntil(() => !IsOn(app, TunMode), () => "the switch is on while the core says TUN mode is off");
+            WaitFor(app, State, text => text == strings["overview.state.connected"], $"'{strings["overview.state.connected"]}'");
+            WaitUntil(
+                () => Array.Find(NetworkInterface.GetAllNetworkInterfaces(), adapter => adapter.Name == AdapterName) is null,
+                () => "the adapter is still there after TUN mode was turned off while connected");
         }
         finally
         {
@@ -313,11 +324,6 @@ public sealed class OverviewTests
         }
 
         WaitFor(app, State, text => text == strings["overview.state.disconnected"], $"'{strings["overview.state.disconnected"]}'");
-        WaitUntil(
-            () => Array.Find(NetworkInterface.GetAllNetworkInterfaces(), adapter => adapter.Name == AdapterName) is null,
-            () => "the adapter is still there after disconnecting");
         WaitForEnabled(app, TunMode, true);
-        Flip(app, TunMode);
-        await WaitForCoreAsync(second, "direct", tun: false);
     }
 }

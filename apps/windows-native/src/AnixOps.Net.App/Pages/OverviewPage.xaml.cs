@@ -273,7 +273,7 @@ public sealed partial class OverviewPage : Page
 
     /// <summary>
     /// Sends a change of the routing mode or TUN mode to the core. The controls stay off until it answers; a
-    /// refusal (TUN mode while connected, an adapter that cannot be made) is shown in the core's words and the
+    /// refusal (an adapter that cannot be made: the switch goes back and the connection runs on) is shown in the core's words and the
     /// controls go back to what the core holds.
     /// </summary>
     private async Task ChangeNetworkAsync(string command, JsonElement args)
@@ -503,7 +503,6 @@ public sealed partial class OverviewPage : Page
             strings,
             core?.Status.State != LinkState.Unavailable,
             network,
-            overview?.State == ConnectionState.Connected,
             changing || pending != Pending.Nothing,
             networkFailure);
         // What the user chose is already on the controls; only the core's state is put on them.
@@ -522,7 +521,6 @@ public sealed partial class OverviewPage : Page
         {
             drawing = false;
         }
-        Write(TunHint, shown.TunHint);
         Write(NetworkError, shown.Error);
     }
 

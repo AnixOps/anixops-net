@@ -1378,8 +1378,9 @@ impl Backend {
         self.state.tun_mode
     }
 
-    /// Turns desktop TUN mode (Linux, Windows) on or off; only while disconnected, since the device is opened when
-    /// connecting.
+    /// Turns desktop TUN mode (Linux, Windows) on or off while disconnected: the next connection opens (or
+    /// skips) the device. While the engine runs, the device belongs to the engine, so the switch goes through
+    /// `Client::set_tun_mode`, which reconnects as one step; this refuses it.
     pub fn set_tun_mode(&mut self, on: bool) -> Result<OperationResult, String> {
         if self.engine.is_running() {
             return Err(refusal::coded(
@@ -1405,6 +1406,37 @@ impl Backend {
                 "TUN mode is on; the next connection asks for the administrator password",
             )
         }
+    }
+
+    /// Saves the TUN mode switch for a running engine that `Client::set_tun_mode` is about to reconnect, or puts
+    /// the earlier value back when that did not work. The saved file is the one that changes; a failed save
+    /// leaves the switch as it was.
+    pub fn stage_tun_mode(&mut self, on: bool) -> Result<(), String> {
+        let previous = self.state.tun_mode;
+        self.state.tun_mode = on;
+        if let Err(error) = self.save() {
+            self.state.tun_mode = previous;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// Stops the engine for a TUN mode switch that connects again at once: capture is kept as a session, no
+    /// "stopped unexpectedly" notice follows, and a system proxy left in place is given back where the
+    /// connection goes on through the TUN device (the engine has no local proxy to point it at then).
+    pub fn stop_for_tun_switch(&mut self, to_tun: bool) {
+        self.stop_engine();
+        self.disconnect_watch.disconnected();
+        if to_tun {
+            // A failure is logged and kept by `restore_proxy`; the switch goes on.
+            let _ = self.restore_proxy();
+        }
+    }
+
+    /// Lets a test engine listen on any free port: tests run side by side.
+    #[cfg(test)]
+    pub(crate) fn listen_on_any_port(&mut self) {
+        self.state.listen_port = 0;
     }
 
     /// Turns QUIC blocking on or off. A running engine restarts on it.
@@ -3323,6 +3355,20 @@ mod tests {
         assert!(backend
             .runtime_control(&json!({ "cmd": "traffic" }))
             .is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The backend alone does not move the device of a running engine; `Client::set_tun_mode` does.
+    #[test]
+    fn the_backend_refuses_a_tun_switch_while_the_engine_runs() {
+        let (mut backend, dir) = backend("tun-running");
+        backend.set_direct_egress(true).unwrap();
+        backend.listen_on_any_port();
+        backend.connect().expect("the engine starts");
+        let refused = backend.set_tun_mode(true).unwrap_err();
+        assert!(refused.starts_with("error.disconnect_first"), "{refused}");
+        assert!(!backend.tun_mode());
+        backend.disconnect().unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }
 

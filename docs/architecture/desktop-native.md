@@ -436,8 +436,9 @@ Linux 窗口接上守护进程（PR 5b）：
   下方：分流模式是三选一，TUN 模式是开关，开关下方的小字说明 TUN 模式做什么。状态不进 `overview` 命令，窗口每秒顺带问一次
   `runtime_snapshot`，读 `routingMode` 和 `tunModeEnabled`；改动发 `set_routing_mode { mode }` 和 `set_tun_mode { enabled }`。
   规则：请求未答复时两个控件都禁用，窗口先显示用户选的值，答复后按核心的状态放回，所以被拒绝的改动会弹回；核心的拒绝原因
-  原样显示在控件下方（例如 Wintun 缺失、没有权限）；核心只在断开时切换 TUN 模式，已连接时开关禁用并说明原因，分流模式
-  则随时可改（运行中的引擎会据此重启）。文案在 `network.*`。读取和文字在 Linux 的 `network.rs`、Windows 的
+  原样显示在控件下方（例如 Wintun 缺失、没有权限）；两个开关已连接时都可用：TUN 模式的切换由核心（`Client::set_tun_mode`）把保存开关和重连当作一步，建不出
+  网卡（缺 `wintun.dll`、Linux 密码被拒）时开关退回、原来的连接照旧，拒绝原因（`error.tun_on_failed` / `error.tun_off_failed`）
+  显示在控件下方，和 v1.0.4 一致；分流模式同样让运行中的引擎重启。文案在 `network.*`。读取和文字在 Linux 的 `network.rs`、Windows 的
   `AnixOps.Net.Presentation/NetworkMode.cs`，测试对齐。控件用标准件（Windows `RadioButtons` 和 `ToggleSwitch`，Linux 并排的
   `ToggleButton` 和 `Switch`），视觉以后统一做成 macOS 的样子。CI：两边都经真实服务 / 守护进程切换后读核心的答复；Windows
   另有一步（`ANIXOPS_NET_TUN_TESTS=1`）打开开关后连接，检查 Wintun 网卡出现、断开后消失；Linux 的守护进程在 CI 里没有

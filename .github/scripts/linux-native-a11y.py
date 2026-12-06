@@ -284,7 +284,7 @@ def core_ask(endpoint: str, command: str, args: dict):
 def check_network(app, binary: str, endpoint: str, text, button, press, sentence, shots: str | None) -> str:
     """The routing mode and the TUN switch on the overview against the real daemon: choosing a mode and turning
     TUN mode on and off changes what the daemon says, a change the daemon makes shows on the page, and the
-    switch is off, with the reason, while connected."""
+    switch stays operable while connected (the daemon reconnects, or refuses and the connection runs on)."""
     controls = ("toggle button", "radio button", "check box", "switch", "push button", "button")
 
     def named(wording_id: str):
@@ -359,11 +359,18 @@ def check_network(app, binary: str, endpoint: str, text, button, press, sentence
     core_ask(endpoint, "set_routing_mode", {"mode": "rule"})
     window_shows("network.routing.rule", True)
 
-    # Connected, the daemon does not switch TUN mode: the switch is off and says why; the routing mode still works.
+    # Connected, the TUN switch stays operable: the daemon reconnects for a change. This machine has no
+    # administrator password to give the helper, so the device usually cannot be made: the change goes back, the
+    # connection runs on, and the window shows the daemon's refusal.
     press("overview.connect")
     sentence("overview.state.connected")
-    until("the TUN switch to be off while connected", lambda: (lambda found: found is not None and not enabled(found))(named("network.tun")))
-    sentence("network.tun.connected")
+    until("the TUN switch to be on offer while connected", lambda: (lambda found: found is not None and enabled(found))(named("network.tun")))
+    operate("network.tun")
+    sentence("overview.state.connected")
+    # Whether the helper could make the device here or not, the connection is still up; back to off for the rest.
+    core_ask(endpoint, "set_tun_mode", {"enabled": False})
+    core_says("rule", False)
+    sentence("overview.state.connected")
     operate("network.routing.global")
     core_says("global", False)
     sentence("overview.state.connected")

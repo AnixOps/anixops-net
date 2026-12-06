@@ -24,7 +24,6 @@ public sealed record RoutingChoice(RoutingMode Mode, string Name);
 /// <param name="TunOn">Whether TUN mode is on.</param>
 /// <param name="TunEnabled">Whether the switch can be turned now.</param>
 /// <param name="TunNote">The sentence that says what TUN mode does.</param>
-/// <param name="TunHint">Why the switch cannot be turned now, when that is not the core's absence.</param>
 /// <param name="Error">Why the user's last change did not work, in the core's words.</param>
 public sealed record NetworkShown(
     string RoutingTitle,
@@ -35,17 +34,16 @@ public sealed record NetworkShown(
     bool TunOn,
     bool TunEnabled,
     string TunNote,
-    string? TunHint,
     string? Error);
 
 /// <summary>
 /// The routing mode and TUN mode as the core holds them (its <c>runtime_snapshot</c>: <c>routingMode</c> and
 /// <c>tunModeEnabled</c>), and what the overview page shows of them. The same as the Linux window's
 /// apps/linux-native/src/network.rs. What the core accepts is decided by the core: a TUN change while
-/// connected, or a TUN device that cannot be made, comes back as its refusal, which the page shows.
+/// connected reconnects and goes back when the device cannot be made; the refusal comes back, which the page shows.
 /// </summary>
 /// <param name="Routing">The mode the core uses.</param>
-/// <param name="Tun">Whether the next connection carries every application through the TUN adapter.</param>
+/// <param name="Tun">Whether every application is carried through the TUN adapter (the next connection, or the running one).</param>
 public sealed record NetworkMode(RoutingMode Routing, bool Tun)
 {
     /// <summary>The core's command that answers with its state. It takes no arguments.</summary>
@@ -102,10 +100,9 @@ public sealed record NetworkMode(RoutingMode Routing, bool Tun)
 
     /// <summary>
     /// The section for what is known now. <paramref name="network"/> is null while the core does not say.
-    /// <paramref name="connected"/> is whether the engine runs: the core only switches TUN mode while it does not.
     /// <paramref name="busy"/> is whether a change of this section or the connect button is still out.
     /// </summary>
-    public static NetworkShown Show(Strings strings, bool coreAnswers, NetworkMode? network, bool connected, bool busy, string? failure)
+    public static NetworkShown Show(Strings strings, bool coreAnswers, NetworkMode? network, bool busy, string? failure)
     {
         var ready = coreAnswers && network is not null && !busy;
         return new NetworkShown(
@@ -115,9 +112,8 @@ public sealed record NetworkMode(RoutingMode Routing, bool Tun)
             ready,
             strings["network.tun"],
             network?.Tun ?? false,
-            ready && !connected,
+            ready,
             strings["network.tun.note"],
-            coreAnswers && network is not null && connected ? strings["network.tun.connected"] : null,
             failure);
     }
 }

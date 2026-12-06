@@ -49,7 +49,7 @@ public sealed class NetworkModeTests
     [Fact]
     public void TheModesAreOfferedInOrderInTheInterfaceLanguage()
     {
-        var shown = NetworkMode.Show(Chinese, true, new NetworkMode(RoutingMode.Global, false), connected: false, busy: false, failure: null);
+        var shown = NetworkMode.Show(Chinese, true, new NetworkMode(RoutingMode.Global, false), busy: false, failure: null);
         Assert.Equal("分流模式", shown.RoutingTitle);
         Assert.Equal(["规则", "全局", "直连"], shown.Choices.Select(choice => choice.Name));
         Assert.Equal([RoutingMode.Rule, RoutingMode.Global, RoutingMode.Direct], shown.Choices.Select(choice => choice.Mode));
@@ -57,7 +57,7 @@ public sealed class NetworkModeTests
         Assert.Equal("TUN 模式", shown.TunTitle);
         Assert.Equal("TUN 模式接管所有应用的流量；关闭时只设置系统代理。", shown.TunNote);
 
-        var english = NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, true), connected: false, busy: false, failure: null);
+        var english = NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, true), busy: false, failure: null);
         Assert.Equal(["Rule", "Global", "Direct"], english.Choices.Select(choice => choice.Name));
         Assert.True(english.TunOn);
     }
@@ -65,15 +65,14 @@ public sealed class NetworkModeTests
     [Fact]
     public void WithoutTheCoreNothingCanBeChanged()
     {
-        var shown = NetworkMode.Show(English, false, null, connected: false, busy: false, failure: null);
+        var shown = NetworkMode.Show(English, false, null, busy: false, failure: null);
         Assert.False(shown.RoutingEnabled);
         Assert.False(shown.TunEnabled);
         Assert.Null(shown.Routing);
         Assert.False(shown.TunOn);
-        Assert.Null(shown.TunHint);
 
         // Answering, but the first answer has not come yet.
-        var waiting = NetworkMode.Show(English, true, null, connected: false, busy: false, failure: null);
+        var waiting = NetworkMode.Show(English, true, null, busy: false, failure: null);
         Assert.False(waiting.RoutingEnabled);
         Assert.False(waiting.TunEnabled);
     }
@@ -81,31 +80,27 @@ public sealed class NetworkModeTests
     [Fact]
     public void WhileAChangeIsOutNothingElseCanBeChanged()
     {
-        var shown = NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, false), connected: false, busy: true, failure: null);
+        var shown = NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, false), busy: true, failure: null);
         Assert.False(shown.RoutingEnabled);
         Assert.False(shown.TunEnabled);
     }
 
     [Fact]
-    public void TunModeIsSwitchedOnlyWhileDisconnectedButTheRoutingModeAlways()
+    public void TunModeAndTheRoutingModeAreSwitchedConnectedOrNot()
     {
-        var idle = NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, false), connected: false, busy: false, failure: null);
-        Assert.True(idle.RoutingEnabled);
-        Assert.True(idle.TunEnabled);
-        Assert.Null(idle.TunHint);
-
-        var connected = NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, true), connected: true, busy: false, failure: null);
-        Assert.True(connected.RoutingEnabled);
-        Assert.False(connected.TunEnabled);
-        Assert.Equal("Disconnect first to switch TUN mode.", connected.TunHint);
+        // The page does not tell connected from not: the core reconnects for a TUN change itself.
+        var shown = NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, true), busy: false, failure: null);
+        Assert.True(shown.RoutingEnabled);
+        Assert.True(shown.TunEnabled);
+        Assert.True(shown.TunOn);
     }
 
     [Fact]
     public void TheCoresRefusalIsShownAsItIs()
     {
         var refusal = "wintun.dll is missing";
-        var shown = NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, false), connected: false, busy: false, failure: refusal);
+        var shown = NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, false), busy: false, failure: refusal);
         Assert.Equal(refusal, shown.Error);
-        Assert.Null(NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, false), connected: false, busy: false, failure: null).Error);
+        Assert.Null(NetworkMode.Show(English, true, new NetworkMode(RoutingMode.Rule, false), busy: false, failure: null).Error);
     }
 }

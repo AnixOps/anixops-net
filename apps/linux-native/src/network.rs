@@ -1,7 +1,7 @@
 //! The overview page's routing mode and TUN mode without GTK: what the core says, read into what the page shows.
 //!
 //! The core holds both (its `runtime_snapshot`: `routingMode` and `tunModeEnabled`) and decides what it accepts:
-//! TUN mode only while disconnected, and only when the device can be made. This module reads the snapshot
+//! TUN mode connected or not (connected, it reconnects and goes back when the device cannot be made). This module reads the snapshot
 //! ([`Network::read`]), names the commands that change them ([`Change`]) and turns what is known into the page's
 //! sentences ([`shown`]). The Windows window does the same (`NetworkMode.cs`).
 
@@ -43,7 +43,7 @@ impl Routing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Network {
     pub routing: Routing,
-    /// The next connection carries every application through the TUN device.
+    /// Every application is carried through the TUN device (the next connection, or the running one).
     pub tun: bool,
 }
 
@@ -98,20 +98,17 @@ pub struct Shown {
     pub tun_enabled: bool,
     /// What TUN mode does.
     pub tun_note: String,
-    /// Why the switch cannot be turned while the core answers: it is connected.
-    pub tun_hint: Option<String>,
     /// Why the user's last change did not work, in the core's words.
     pub error: Option<String>,
 }
 
-/// The section for what is known now. `network` is `None` while the core does not say; `connected` is whether
-/// the engine runs (the core switches TUN mode only while it does not); `busy` is whether a change of this
-/// section or the connect button is still out.
+/// The section for what is known now. `network` is `None` while the core does not say; `busy` is whether a
+/// change of this section or the connect button is still out. Both switches work while connected: a TUN change
+/// reconnects at once, and a refusal comes back in `failure`.
 pub fn shown(
     language: Language,
     core_answers: bool,
     network: Option<&Network>,
-    connected: bool,
     busy: bool,
     failure: Option<&str>,
 ) -> Shown {
@@ -127,10 +124,8 @@ pub fn shown(
         routing_enabled: ready,
         tun_title: text("network.tun"),
         tun_on: network.is_some_and(|network| network.tun),
-        tun_enabled: ready && !connected,
+        tun_enabled: ready,
         tun_note: text("network.tun.note"),
-        tun_hint: (core_answers && network.is_some() && connected)
-            .then(|| text("network.tun.connected")),
         error: failure.map(str::to_owned),
     }
 }
@@ -196,7 +191,6 @@ mod tests {
             true,
             Some(&network(Routing::Global, false)),
             false,
-            false,
             None,
         );
         assert_eq!(page.routing_title, "分流模式");
@@ -216,7 +210,6 @@ mod tests {
             true,
             Some(&network(Routing::Rule, true)),
             false,
-            false,
             None,
         );
         let names: Vec<&str> = english
@@ -230,14 +223,13 @@ mod tests {
 
     #[test]
     fn without_the_core_nothing_can_be_changed() {
-        let page = shown(Language::English, false, None, false, false, None);
+        let page = shown(Language::English, false, None, false, None);
         assert!(!page.routing_enabled && !page.tun_enabled);
         assert_eq!(page.routing, None);
         assert!(!page.tun_on);
-        assert_eq!(page.tun_hint, None);
 
         // Answering, but the first answer has not come yet.
-        let waiting = shown(Language::English, true, None, false, false, None);
+        let waiting = shown(Language::English, true, None, false, None);
         assert!(!waiting.routing_enabled && !waiting.tun_enabled);
     }
 
@@ -247,7 +239,6 @@ mod tests {
             Language::English,
             true,
             Some(&network(Routing::Rule, false)),
-            false,
             true,
             None,
         );
@@ -255,32 +246,17 @@ mod tests {
     }
 
     #[test]
-    fn tun_mode_is_switched_only_while_disconnected_but_the_routing_mode_always() {
+    fn tun_mode_and_the_routing_mode_are_switched_connected_or_not() {
+        // The page no longer knows whether the engine runs: the core reconnects for a TUN change itself.
         let idle = shown(
             Language::English,
             true,
-            Some(&network(Routing::Rule, false)),
-            false,
+            Some(&network(Routing::Rule, true)),
             false,
             None,
         );
         assert!(idle.routing_enabled && idle.tun_enabled);
-        assert_eq!(idle.tun_hint, None);
-
-        let connected = shown(
-            Language::English,
-            true,
-            Some(&network(Routing::Rule, true)),
-            true,
-            false,
-            None,
-        );
-        assert!(connected.routing_enabled);
-        assert!(!connected.tun_enabled);
-        assert_eq!(
-            connected.tun_hint.as_deref(),
-            Some("Disconnect first to switch TUN mode.")
-        );
+        assert!(idle.tun_on);
     }
 
     #[test]
@@ -289,7 +265,6 @@ mod tests {
             Language::English,
             true,
             Some(&network(Routing::Rule, false)),
-            false,
             false,
             Some("the helper was not allowed"),
         );

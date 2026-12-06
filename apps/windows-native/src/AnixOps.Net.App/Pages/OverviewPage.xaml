@@ -175,13 +175,6 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Style="{StaticResource OpticalCaptionTextStyle}"
                     TextWrapping="Wrap" />
-                <TextBlock
-                    x:Name="TunHint"
-                    AutomationProperties.AutomationId="Overview.TunHint"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource OpticalCaptionTextStyle}"
-                    TextWrapping="Wrap"
-                    Visibility="Collapsed" />
                 <!-- Selectable, so that the reason can be copied into a message asking for help. -->
                 <TextBlock
                     x:Name="NetworkError"

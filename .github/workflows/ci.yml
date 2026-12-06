@@ -1705,14 +1705,14 @@ jobs:
           ANIXOPS_NET_TUN_TESTS: "1"
         run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TunModeTests" --logger "console;verbosity=normal"
 
-      # The window's TUN switch against the same service: turned on in the window, connecting makes the adapter,
-      # the switch is off and says why while connected, and disconnecting removes the adapter. A step of its own
+      # The window's TUN switch against the same service: turned on in the window while connected, the core
+      # reconnects and makes the adapter; turned off while connected, the adapter goes and the connection stays. A step of its own
       # for the same reason: it changes this machine's routes for a few seconds.
       - name: TUN switch in the window
         env:
           ANIXOPS_NET_TUN_TESTS: "1"
           ANIXOPS_NET_SCREENSHOTS: ${{ runner.temp }}\windows-native-screenshots
-        run: dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TheTunSwitchMakesTheServicesAdapterWhenConnecting" --logger "console;verbosity=normal"
+        run: dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TheTunSwitchMakesAndRemovesTheServicesAdapterWhileConnected" --logger "console;verbosity=normal"
 
       # Pass mark 3, HTTPS decryption part: the root is trusted in the user's own store (no administrator
       # rights), Windows accepts it, and what the removal does takes the trust away. A step of its own

@@ -336,9 +336,6 @@ impl Shell {
             self.language,
             self.core_answers(),
             self.network.as_ref(),
-            self.overview
-                .as_ref()
-                .is_some_and(|overview| overview.state == overview::State::Connected),
             self.network_busy || self.pending != Pending::Nothing,
             self.network_failure.as_deref(),
         )
