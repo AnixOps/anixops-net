@@ -2084,6 +2084,10 @@ impl Backend {
                 edit.paths,
                 edit.policy.as_deref(),
                 |request| {
+                    // With no engine running the saved network is all there is to change.
+                    if !self.engine.is_running() && !self.mesh_only.is_running() {
+                        return None;
+                    }
                     Some(self.engine_control(&request).unwrap_or_else(|error| {
                         serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
                     }))
@@ -3160,6 +3164,74 @@ mod tests {
         backend.set_https_decryption(false).unwrap();
         assert!(!backend.envelope().unwrap().contains("\"mitm\""));
         assert!(backend.mitm_root().exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn saved_mesh_network(backend: &Backend, name: &str) {
+        let config = serde_json::json!({
+            "config_version": 1,
+            "network": { "name": name, "secret": "s", "kind": "managed", "secure_mode": true },
+            "node": { "role": "access" },
+            "peers": [{ "server": "203.0.113.10", "port": 11010, "transport": "tcp" }],
+        });
+        mesh::save_network(backend.store.dir(), config, |_| None).unwrap();
+    }
+
+    /// The window's `mesh_set_paths` and `mesh_set_policy` reach `mesh::save_routing` (the saved network changes), and
+    /// the `mesh_status` answer is marked with `network.savedHere`: take either hand-off out of `runtime_control` and
+    /// this fails.
+    #[test]
+    fn runtime_control_saves_routing_edits_and_marks_the_status() {
+        use serde_json::json;
+
+        if !mesh::ENABLED {
+            return;
+        }
+        let (backend, dir) = backend("routing-wiring");
+        saved_mesh_network(&backend, "a");
+        let path = json!([{ "to_subnet": "192.168.20.0/24", "via": ["10.144.0.1"] }]);
+        let answer = backend
+            .runtime_control(&json!({ "cmd": "mesh_set_paths", "network": "a", "paths": path }))
+            .unwrap();
+        assert_eq!(answer["ok"], true, "{answer}");
+        let answer = backend
+            .runtime_control(&json!({ "cmd": "mesh_set_policy", "network": "a", "policy": "hops" }))
+            .unwrap();
+        assert_eq!(answer["ok"], true, "{answer}");
+        let saved = mesh::load(backend.store.dir()).unwrap();
+        assert_eq!(saved[0].config["routing"]["paths"], path);
+        assert_eq!(saved[0].config["routing"]["policy"], "hops");
+        // A network that is not saved here is the saving's refusal, not the engine's.
+        let error = backend
+            .runtime_control(&json!({ "cmd": "mesh_set_policy", "network": "b", "policy": "hops" }))
+            .unwrap_err();
+        assert!(error.contains("mesh.not_found"), "{error}");
+
+        let mut status = json!({ "ok": true, "network": { "id": "a" } });
+        mesh::mark_saved(backend.store.dir(), &mut status);
+        assert_eq!(status["network"]["savedHere"], true);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// `network.savedHere` is added to the `mesh_status` answer by `runtime_control` itself (no engine: the offline
+    /// status of the saved networks, whose network is the saved one).
+    #[test]
+    fn runtime_control_marks_the_mesh_status_saved_here() {
+        use serde_json::json;
+
+        if !mesh::ENABLED {
+            return;
+        }
+        let (backend, dir) = backend("status-saved-here");
+        saved_mesh_network(&backend, "a");
+        if !backend.mesh_supported() {
+            let _ = std::fs::remove_dir_all(dir);
+            return;
+        }
+        let status = backend
+            .runtime_control(&json!({ "cmd": "mesh_status" }))
+            .unwrap();
+        assert_eq!(status["network"]["savedHere"], true, "{status}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

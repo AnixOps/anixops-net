@@ -204,11 +204,12 @@
   各平台相同。规则不必提到它们：引擎把各网络的 `tunnel.routes` 先于规则送入对应出站（R23）。
   配置只有单个出站时，改写为路由表：该出站为 `node`，`rules` 为 `["FINAL,node"]`，`global` 为 `node`。
   引擎不接受带组网出站的配置时（未编进组网），照常不带组网启动，并记入日志或诊断。
-- 路径与选路方式的修改会持久化：内核只在内存里保留 `mesh_set_paths`、`mesh_set_policy` 的结果，引擎一停就丢，而每次启动都把已保存的配置
+- 路径与选路策略的修改会持久化：内核只在内存里保留 `mesh_set_paths`、`mesh_set_policy` 的结果，引擎一停就丢，而每次启动都把已保存的配置
   （含 `routing.paths`、`routing.policy`）注入配置。所以修改生效后，把发给引擎的同一份 `routing.paths` / `routing.policy` 写回该网络的已保存配置。
   桌面与 Android 在 client-core 的 `runtime_control` 里统一处理（`mesh::save_routing`）：先发给引擎，引擎拒绝则不保存；再写文件，
   写失败时把文件里原有的路径与选路方式发回引擎，并回答 `{ "ok": false, "error": { "code": "routing_not_saved", "detail": … } }`；
-  没有引擎在运行时只改文件。未保存的网络（来自配置文件）返回 `mesh.not_found`，不改任何东西。iOS、macOS 由 App 在
+  撤销也被引擎拒绝（或没有回答）时回答 `routing_not_restored`：引擎在本次运行中保留新值，已保存的是旧值，重启后用旧值；
+  没有引擎在运行时（本机既没有隧道也没有组网专用引擎）只改文件。未保存的网络（来自配置文件）返回 `mesh.not_found`，不改任何东西。iOS、macOS 由 App 在
   `MeshModel` 里做同样的事（`MeshNetworkLibrary.setRouting`，随后 `applyMeshNetworks` 写入隧道配置），失败时同样撤销。
 - iOS、macOS：App 设置保存不含密钥的配置，密钥在共享钥匙串（账户 `mesh-network.<名称>`）；
   每个网络另有各自的安全模式静态私钥（`node.private_key`）：由网络扩展用系统随机数生成 32 字节，以标准 base64（带填充）

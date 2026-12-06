@@ -806,7 +806,7 @@ public sealed class MeshTests
         Assert.Equal(managed, read.DeviceManaged);
         var shown = MeshPathsShown.From(Chinese, read);
         Assert.Equal(managed, shown.ReadOnly);
-        Assert.Equal(managed ? "此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。" : null, shown.ManagedNote);
+        Assert.Equal(managed ? "此网络由设备配置管理，选路策略与自定义路径只能在管理端修改。" : null, shown.ManagedNote);
         Assert.Equal("跳数最低", shown.Policy);
         // The refused change reads as the same sentence.
         Assert.Equal(English["mesh.paths.managed"], MeshText.Failure(English, "managed_owner_conflict"));
@@ -825,8 +825,8 @@ public sealed class MeshTests
         Assert.Equal(notSaved, read.NotSaved);
         var shown = MeshPathsShown.From(Chinese, read);
         Assert.Equal(notSaved || managed, shown.ReadOnly);
-        var note = managed ? "此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。"
-            : notSaved ? "此网络来自配置文件，选路方式与自定义路径需在配置文件中修改。" : null;
+        var note = managed ? "此网络由设备配置管理，选路策略与自定义路径只能在管理端修改。"
+            : notSaved ? "此网络来自配置文件，选路策略与自定义路径需在配置文件中修改。" : null;
         Assert.Equal(note, shown.ManagedNote);
         var settings = MeshSettings.Read(JsonDocument.Parse("{\"network\": {\"id\": \"x\"" + (notSaved ? ", \"savedHere\": false" : ", \"savedHere\": true") + "}}").RootElement)!;
         Assert.Equal(notSaved, settings.NotSaved);

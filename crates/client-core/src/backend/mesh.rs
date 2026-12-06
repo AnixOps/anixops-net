@@ -425,6 +425,17 @@ fn routing_not_saved(detail: String) -> Value {
     json!({ "ok": false, "error": { "code": "routing_not_saved", "detail": detail } })
 }
 
+/// The refusal for an edit that could be neither saved nor undone: the engine keeps the new value for this run and the
+/// file holds the old one, which the next start uses (`mesh.failure.routing_not_restored`).
+fn routing_not_restored(detail: String) -> Value {
+    json!({ "ok": false, "error": { "code": "routing_not_restored", "detail": detail } })
+}
+
+/// Whether an undo request was taken: no engine to ask (`None`) leaves nothing to undo.
+fn undone(answer: Option<Value>) -> bool {
+    answer.is_none_or(|answer| took_effect(&answer))
+}
+
 /// Sets a saved network's custom paths (`paths`, the kernel's `routing.paths` list) and/or default policy
 /// (`policy`, `latency` or `hops`), in a running engine (`mesh_set_paths`, `mesh_set_policy`) and in the saved
 /// configuration, so that the next start (which injects the saved configuration into the profile) keeps them. The
@@ -432,7 +443,9 @@ fn routing_not_saved(detail: String) -> Value {
 ///
 /// The engine is told first; its refusal is answered and nothing is saved. When the saved copy cannot be written,
 /// what the engine took is sent back to it (the paths and policy the file holds), and the answer is a refusal that
-/// carries the write's error: the page and the file never disagree. With no engine running only the file changes.
+/// carries the write's error: the page and the file never disagree. When the engine does not take the undo either,
+/// the answer is `routing_not_restored`: the engine keeps the new value until it stops and the file holds the old one.
+/// With no engine answering only the file changes.
 /// A network that is not saved here (one the user's own profile names) is `mesh.not_found`: its configuration is
 /// not ours to change.
 pub fn save_routing(
@@ -479,8 +492,10 @@ pub fn save_routing(
     if let Some(policy) = policy {
         if let Some(reply) = request(set_policy(policy)) {
             if !took_effect(&reply) {
-                if paths_sent {
-                    request(set_paths(&old_paths));
+                if paths_sent && !undone(request(set_paths(&old_paths))) {
+                    return Ok(routing_not_restored(
+                        "the paths the engine took could not be set back".to_string(),
+                    ));
                 }
                 return Ok(reply);
             }
@@ -501,11 +516,10 @@ pub fn save_routing(
         })
         .collect();
     if let Err(error) = store(dir, &next) {
-        if paths_sent {
-            request(set_paths(&old_paths));
-        }
-        if policy.is_some() {
-            request(set_policy(&old_policy));
+        let paths_back = !paths_sent || undone(request(set_paths(&old_paths)));
+        let policy_back = policy.is_none() || undone(request(set_policy(&old_policy)));
+        if !(paths_back && policy_back) {
+            return Ok(routing_not_restored(error));
         }
         return Ok(routing_not_saved(error));
     }
@@ -1944,6 +1958,66 @@ mod tests {
             json!({ "cmd": "mesh_set_policy", "network": "a", "policy": "hops" })
         );
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_undo_the_engine_refuses_is_not_called_restored() {
+        if !ENABLED {
+            return;
+        }
+        let dir = test_dir("routing-undo-refused");
+        save_network(&dir, config("a", "s"), |_| None).unwrap();
+        // The paths are taken, the policy is refused, and the engine refuses to take the paths back.
+        let mut sent = Vec::new();
+        let answer = save_routing(&dir, "a", Some(one_path()), Some("hops"), |request| {
+            sent.push(request);
+            Some(match sent.len() {
+                1 => json!({ "ok": true }),
+                _ => json!({ "ok": false, "error": { "code": "invalid_argument" } }),
+            })
+        })
+        .unwrap();
+        assert_eq!(answer["error"]["code"], "routing_not_restored");
+        assert_eq!(sent.len(), 3);
+        assert_eq!(sent[2]["cmd"], "mesh_set_paths");
+        assert_eq!(saved_routing(&dir, "a"), (Value::Null, Value::Null));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(all(unix, not(target_os = "android")))]
+    #[test]
+    fn an_edit_the_file_cannot_hold_and_the_engine_cannot_undo_is_not_called_restored() {
+        if !ENABLED {
+            return;
+        }
+        for undo_fails in [0, 1] {
+            let dir = test_dir(&format!("routing-not-restored-{undo_fails}"));
+            save_network(&dir, config("a", "s"), |_| None).unwrap();
+            let mut sent = Vec::new();
+            let answer = save_routing(&dir, "a", Some(one_path()), Some("hops"), |request| {
+                if sent.is_empty() {
+                    fs::remove_file(path(&dir)).unwrap();
+                    fs::create_dir(path(&dir)).unwrap();
+                }
+                sent.push(request);
+                // Both edits are taken; of the two undos, the one at `undo_fails` is refused.
+                if sent.len() > 2 && sent.len() - 3 == undo_fails {
+                    Some(json!({ "ok": false, "error": { "code": "other" } }))
+                } else {
+                    Some(json!({ "ok": true }))
+                }
+            })
+            .unwrap();
+            assert_eq!(answer["ok"], false);
+            assert_eq!(answer["error"]["code"], "routing_not_restored");
+            assert!(answer["error"]["detail"]
+                .as_str()
+                .unwrap()
+                .contains("could not be saved"));
+            // Both undos were tried, whichever one failed.
+            assert_eq!(sent.len(), 4);
+            fs::remove_dir_all(&dir).unwrap();
+        }
     }
 
     #[test]

@@ -1225,6 +1225,7 @@ private fun failureText(code: String?): String = stringResource(
         "native_keys_pending" -> R.string.mesh_failure_keys_pending
         "unsupported" -> R.string.mesh_failure_unsupported
         "managed_owner_conflict" -> R.string.mesh_paths_managed
+        "routing_not_restored" -> R.string.mesh_failure_routing_not_restored
         "routing_not_saved" -> R.string.mesh_failure_routing_not_saved
         "invalid_argument" -> R.string.mesh_failure_invalid
         "not_found" -> R.string.mesh_failure_not_found

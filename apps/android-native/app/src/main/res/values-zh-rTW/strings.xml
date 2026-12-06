@@ -798,6 +798,7 @@
     <string name="code_error_no_default_route">沒有可用的網路：先連上網路，再開啟 TUN 模式</string>
     <string name="code_error_vpn_off">VPN 沒有開啟，請重新連線</string>
     <string name="code_error_rules_rejected">核心不接受這些規則，檢查後再儲存</string>
+    <string name="code_error_invalid_routing">路徑必須是清單，選路策略必須是延遲最低或跳數最低。</string>
     <string name="code_error_mesh_gated">此設定檔包含目前版本尚未開放的組網項目，請移除後再連線</string>
     <string name="code_config_core_routing_import_rule_skipped">略過了規則</string>
     <string name="code_config_core_routing_import_group_skipped">略過了策略組</string>
@@ -938,8 +939,9 @@
     <string name="mesh_failure_peers">無法加入：對端均無法連線。</string>
     <string name="mesh_failure_not_native">已拒絕對端連線：對端非本系統節點。</string>
     <string name="mesh_failure_keys_pending">暫未加入：本機公鑰尚未列入網路名單。</string>
-    <string name="mesh_paths_managed">此網路由裝置設定管理，選路方式與自訂路徑只能在管理端修改。</string>
-    <string name="mesh_paths_not_saved">此網路來自設定檔，選路方式與自訂路徑需在設定檔中修改。</string>
+    <string name="mesh_paths_managed">此網路由裝置設定管理，選路策略與自訂路徑只能在管理端修改。</string>
+    <string name="mesh_paths_not_saved">此網路來自設定檔，選路策略與自訂路徑需在設定檔中修改。</string>
+    <string name="mesh_failure_routing_not_restored">選路設定未能儲存，也未能還原原設定；重新啟動組網後將使用原設定。</string>
     <string name="mesh_failure_routing_not_saved">選路設定未能儲存，已還原原設定。</string>
     <string name="mesh_failure_unsupported">目前核心不支援此操作。</string>
     <string name="mesh_failure_invalid">操作未完成：參數無效。</string>

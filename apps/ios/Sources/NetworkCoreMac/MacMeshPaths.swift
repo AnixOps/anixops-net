@@ -45,7 +45,8 @@ struct MacMeshPaths: View {
 
     /// The selected path as the editor holds it; nil once it is gone from the snapshot.
     private var selected: MeshPaths.Draft? {
-        guard let selection else {
+        // Device-managed or not saved here: nothing is edited, so an inspector that was open closes.
+        guard let selection, MeshObject(MeshView.paths(status: model.status)).string("note") == nil else {
             return nil
         }
         return MeshPaths.current(status: model.status).first { $0.id == selection }?.draft

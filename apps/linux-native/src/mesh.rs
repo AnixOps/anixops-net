@@ -3908,7 +3908,7 @@ mod tests {
         assert!(page.read_only);
         assert_eq!(
             page.managed_note.as_deref(),
-            Some("此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
+            Some("此网络由设备配置管理，选路策略与自定义路径只能在管理端修改。")
         );
         assert_eq!(page.custom.len(), 1);
         // Missing (an older engine) and `false` offer the actions.
@@ -3921,7 +3921,7 @@ mod tests {
         // The refused change reads as the same sentence.
         assert_eq!(
             failure(&Words(Language::English), Some("managed_owner_conflict")),
-            "This network is managed by device configuration. Routing and custom paths can be changed only in the management console."
+            "This network is managed by device configuration. Routing policy and custom paths can be changed only in the management console."
         );
     }
 
@@ -3942,14 +3942,14 @@ mod tests {
         assert!(page_not_saved.read_only);
         assert_eq!(
             page_not_saved.managed_note.as_deref(),
-            Some("此网络来自配置文件，选路方式与自定义路径需在配置文件中修改。")
+            Some("此网络来自配置文件，选路策略与自定义路径需在配置文件中修改。")
         );
         // Device configuration wins when both hold; neither is editable.
         let both = page(json!({ "deviceManaged": true, "notSaved": true }));
         assert!(both.read_only);
         assert_eq!(
             both.managed_note.as_deref(),
-            Some("此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
+            Some("此网络由设备配置管理，选路策略与自定义路径只能在管理端修改。")
         );
         let editable = page(json!({ "notSaved": false }));
         assert!(!editable.read_only);
