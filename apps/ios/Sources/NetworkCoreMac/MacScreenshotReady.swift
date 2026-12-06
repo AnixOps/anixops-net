@@ -130,7 +130,7 @@ enum MacScreenshotReady {
     /// (from the top), hidden, alpha and, for a visual effect view, material, state and blending. The band behind the
     /// traffic lights is drawn by one of them, and two runs of the same page drew it differently with the window key,
     /// main, in the same appearance and every scroll view at rest, so what the window reports (`keyWindow`,
-    /// `mainWindow`) does not tell the two apart. Read only; at most 60 entries, so the ready file stays short.
+    /// `mainWindow`) does not tell the two apart. Read only; at most 160 entries, deep enough to reach the views inside the sidebar list.
     private static func titlebarStrip(of window: NSWindow) -> [String] {
         guard let root = window.contentView?.superview ?? window.contentView else {
             return []
@@ -138,7 +138,7 @@ enum MacScreenshotReady {
         let top = window.frame.height
         var lines: [String] = []
         func visit(_ view: NSView, depth: Int) {
-            guard lines.count < 60, depth <= 9 else {
+            guard lines.count < 160, depth <= 18 else {
                 return
             }
             let rect = view.convert(view.bounds, to: nil)
@@ -156,6 +156,12 @@ enum MacScreenshotReady {
                 }
                 if let layer = view.layer, layer.opacity < 1 {
                     line += " layerOpacity=\(layer.opacity)"
+                }
+                if let layer = view.layer, layer.isHidden {
+                    line += " layerHidden"
+                }
+                if let scroll = view as? NSScrollView {
+                    line += " insetTop=\(Int(scroll.contentInsets.top)) visibleY=\(Int(scroll.documentVisibleRect.minY)) drawsBackground=\(scroll.drawsBackground)"
                 }
                 lines.append(line)
             }
