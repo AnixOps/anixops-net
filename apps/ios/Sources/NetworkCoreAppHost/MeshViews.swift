@@ -498,7 +498,8 @@ struct MeshPage: View {
             }
         } else if fixed == nil {
             form.topControlBar(brand) {
-                segmentPicker
+                // Opaque: on iOS 26 the bar is translucent and the notice text scrolled under it was audited blurred.
+                segmentPicker.background(brand.bg)
             }
         } else {
             form
@@ -937,7 +938,7 @@ struct MeshPage: View {
     @ViewBuilder
     private var pathSections: some View {
         let answer = MeshObject(MeshView.paths(status: model.status))
-        Section("默认选路") {
+        Section {
             Picker("选路策略", selection: Binding(
                 get: { answer.string("policy") == "hops" ? "hops" : "latency" },
                 set: { policy in
@@ -956,9 +957,12 @@ struct MeshPage: View {
             .disabled(model.busy)
             .accessibilityIdentifier("mesh-path-policy")
             .listRowBackground(brand.surface)
+        } header: {
+            Text("默认选路")
+                .foregroundStyle(brand.text2)
         }
         if answer.raw["links"] is [Any] {
-            Section("跨区链路") {
+            Section {
                 let links = answer.objects("links")
                 if links.isEmpty {
                     Text("暂无跨区链路")
@@ -970,10 +974,13 @@ struct MeshPage: View {
                     MeshLinkRow(link: link)
                         .listRowBackground(brand.surface)
                 }
+            } header: {
+                Text("跨区链路")
+                    .foregroundStyle(brand.text2)
             }
         }
         if answer.raw["custom"] is [Any] {
-            Section("自定义路径") {
+            Section {
                 let paths = answer.objects("custom")
                 if paths.isEmpty {
                     Text("暂无自定义路径")
@@ -1026,6 +1033,9 @@ struct MeshPage: View {
                 .disabled(model.busy)
                 .accessibilityIdentifier("mesh-path-add")
                 .listRowBackground(brand.surface)
+            } header: {
+                Text("自定义路径")
+                    .foregroundStyle(brand.text2)
             }
         }
     }

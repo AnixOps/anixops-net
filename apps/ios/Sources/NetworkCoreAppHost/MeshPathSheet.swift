@@ -127,8 +127,10 @@ struct MeshPathSheet: View {
                     .disabled(via.count >= MeshPaths.maxWaypoints)
                 } header: {
                     Text("途经点")
+                        .foregroundStyle(brand.text2)
                 } footer: {
                     Text(verbatim: preview)
+                        .foregroundStyle(brand.text2)
                 }
                 .listRowBackground(brand.surface)
                 if let error {
