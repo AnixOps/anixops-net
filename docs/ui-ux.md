@@ -319,10 +319,16 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 1. **审计类型**：`XCUIAccessibilityAuditType.all.subtracting(.contrast)`。对比度由 `ui_contrast.py` 按颜色令牌判定；App 代码里已做的像素对比度修正保留。
 2. **导航栏按钮的动态字体问题可以过滤，且只能这一种**：条件是 `issue.element` 为按钮、祖先含 NavigationBar，且问题类型为 `.dynamicType`。导航栏由系统绘制，App 无法缩放其字号。只按元素身份判断（从元素 `debugDescription` 的路径读取祖先，XCUIElement 相等性跨查询不可靠），不按描述文字或 frame。同一按钮上的其他问题、内容区按钮的动态字体问题、没有元素的问题，一律失败。
    **先证明可用再过滤**：对每个被过滤的按钮断言它存在、可点击、标签非空，并逐个打印 `AUDIT-NAVBAR-DYNAMICTYPE <标签>`。
-3. **登记的豁免（只有一条）**：元素标识 `mesh-paths-header`（组网路径页「自定义路径」分区标题）的 `.dynamicType` 问题（“Dynamic Type font sizes are partially unsupported”），只在「自定义路径」视口审计里生效，且只在同一次运行的证明通过时生效：同一用例先分别以默认字号和 AX3（`UICTContentSizeCategoryAccessibilityXL`）启动并量该元素，AX3 高度不低于默认的 1.5 倍、文字不变、元素存在，才把该问题过滤。只按元素标识匹配，不按文字、元素类型，也不对所有分区标题生效；其他审计、其他类型的问题照常失败。过滤时打印 `AUDIT-DYNAMICTYPE-PROVEN`。
-   - 证据：run 47672899104 的实测高度（默认 / AX1 / AX3 / AX5）：默认选路、跨区链路 40.3 / 53.7 / 68 / 83.3，自定义路径 44 / 57 / 71.3 / 85.7（当时临时加了 prominence），添加路径 20.3 / 33.7 / 48 / 63.3。标题随字号放大，判定为审计误报。更早的用例用了无效的字号名，不作依据。
-   - 次数必须正好为 1：为 0 说明系统已不再报告，用例失败，删掉本条登记和 `MeshViews.swift` 里的标识；多于 1 同样失败。
+3. **登记的豁免（登记表，共 3 条）**：审计辅助里的 `registrations` 是（页面，元素标识）登记表，只对表里的条目过滤 `.dynamicType` 问题（系统误报：元素在 AX 字号下确实放大，审计仍报 “Dynamic Type font sizes are partially unsupported / unsupported”）。每条都必须有同一次运行里的证明：同一用例先分别以默认字号和 AX3（`UICTContentSizeCategoryAccessibilityXL`）启动并量该元素，AX3 高度不低于默认的 1.5 倍、文字不变、元素存在，才过滤该条；证明不通过则问题照常失败。只按（页面名，元素标识）精确匹配，不按文字、元素类型；其他审计、其他类型的问题照常失败。过滤时打印 `AUDIT-DYNAMICTYPE-PROVEN`。
+   | 页面（审计名） | 元素标识 | 元素 | 原因 / 证明 |
+   |---|---|---|---|
+   | Mesh policy viewport | `mesh-paths-header` | 「自定义路径」分区标题 | 滚动后标题进入策略视口，同一误报；证明为标题高度的默认 / AX3 比值 ≥ 1.5 |
+   | custom paths viewport | `mesh-paths-header` | 「自定义路径」分区标题 | 同上 |
+   | custom paths viewport | `mesh-path-add-label` | 「添加路径」行里的文字（`MeshAddRowLabel`，`.font(.body)`，无固定字号或字号上限） | 合并 main #482（`canEditPaths`）后该行进入视口，报 “unsupported”；证明为该文字高度的默认 / AX3 比值 ≥ 1.5 |
+   - 证据：run 47672899104 的实测高度（默认 / AX1 / AX3 / AX5）：默认选路、跨区链路 40.3 / 53.7 / 68 / 83.3，自定义路径 44 / 57 / 71.3 / 85.7（当时临时加了 prominence），添加路径 20.3 / 33.7 / 48 / 63.3。文字随字号放大，判定为审计误报。更早的用例用了无效的字号名，不作依据。
+   - 次数必须正好为 1：某条登记的问题出现 0 次说明系统已不再报告，用例失败，删掉该条登记和对应的标识；多于 1 同样失败。
    - 移除条件：审计不再报告该问题。
+   - 「添加路径」弹窗的「取消」不在此表：它是导航栏按钮，走第 2 条的按钮身份过滤。
 4. **App 自己拥有的元素不过滤，改根因**（上面登记的一条除外）：列表行、面板内的按钮等内容区元素的动态字体、截断、点击区域等问题，修改代码，不加豁免。
 
 ## 自动检查

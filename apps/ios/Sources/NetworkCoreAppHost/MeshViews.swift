@@ -1060,7 +1060,7 @@ struct MeshPage: View {
                     Button {
                         addingPath = true
                     } label: {
-                        MeshAddRowLabel("添加路径")
+                        MeshAddRowLabel("添加路径", textIdentifier: "mesh-path-add-label")
                     }
                     .disabled(model.busy)
                     .accessibilityIdentifier("mesh-path-add")
@@ -2161,14 +2161,29 @@ struct MeshCustomPathRow: View {
     }
 }
 
+private struct OptionalAccessibilityIdentifier: ViewModifier {
+    let identifier: String?
+
+    func body(content: Content) -> some View {
+        if let identifier {
+            content.accessibilityIdentifier(identifier)
+        } else {
+            content
+        }
+    }
+}
+
 /// The label of an add row ("+ 添加…"): the symbol and a plain `Text` in an `HStack` instead of a `Label`. The
 /// accessibility audit reported the `Label` form of these rows as text that cannot change size (the row's merged node)
 /// and, in a `Menu` inside a form, as clipped; the `Text` buttons beside them pass. The text wraps rather than clips.
 struct MeshAddRowLabel: View {
     private let title: LocalizedStringKey
+    private let textIdentifier: String?
 
-    init(_ title: LocalizedStringKey) {
+    /// `textIdentifier` names the text itself, for the one add row whose audit issue is registered (docs/ui-ux.md).
+    init(_ title: LocalizedStringKey, textIdentifier: String? = nil) {
         self.title = title
+        self.textIdentifier = textIdentifier
     }
 
     var body: some View {
@@ -2178,6 +2193,7 @@ struct MeshAddRowLabel: View {
             Text(title)
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
+                .modifier(OptionalAccessibilityIdentifier(identifier: textIdentifier))
         }
         .font(.body)
         .frame(maxWidth: .infinity, alignment: .leading)

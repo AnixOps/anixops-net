@@ -80,20 +80,22 @@ final class EntryInvariantTests: XCTestCase {
     /// (docs/ui-ux.md, iOS 无障碍审计门禁): the policy and links, the custom paths with their add action, and the
     /// sheet of a new path. All three go through `audit(_:named:)`.
     func testPhoneMeshPolicyViewportPassesAccessibilityAudit() throws {
+        // The registered exemptions of this page (docs/ui-ux.md) are bound to proofs taken in this same run.
+        let proofs = try measureProofs(forPage: Self.policyViewport)
         let app = try launchMeshPathsDemo()
         defer { app.terminate() }
         _ = revealMeshRow("mesh-path-policy", in: app, centred: true)
-        try audit(app, named: "Mesh policy viewport")
+        try audit(app, named: Self.policyViewport, proofs: proofs)
     }
 
     func testPhoneMeshCustomPathViewportPassesAccessibilityAudit() throws {
-        // The registered exemption (docs/ui-ux.md) is bound to a proof taken in this same run, before the audit.
-        let proof = try measureMeshPathsHeaderProof()
+        // The registered exemptions (docs/ui-ux.md) are bound to proofs taken in this same run, before the audit.
+        let proofs = try measureProofs(forPage: Self.customPathsViewport)
         let app = try launchMeshPathsDemo()
         defer { app.terminate() }
         _ = revealMeshRow("mesh-custom-path-p-1", in: app, centred: true)
         _ = revealMeshRow("mesh-path-add", in: app, centred: true)
-        try audit(app, named: "custom paths viewport", provenDynamicType: proof)
+        try audit(app, named: Self.customPathsViewport, proofs: proofs)
     }
 
     func testPhoneMeshAddPathSheetPassesAccessibilityAudit() throws {
@@ -181,12 +183,13 @@ final class EntryInvariantTests: XCTestCase {
     /// by the identity of the element and only after the button is proved usable. Anything else, including any other
     /// issue on that button, a Dynamic Type issue on a content button and any issue without an element, fails.
     ///
-    /// One registered exemption besides that (docs/ui-ux.md): the Dynamic Type issue of the element with the identifier
-    /// `mesh-paths-header`, only when `provenDynamicType` is passed (the custom paths viewport audit alone) and passed,
-    /// and exactly once. Zero means the system stopped reporting it: the registration must be deleted.
-    private func audit(_ app: XCUIApplication, named name: String, provenDynamicType: DynamicTypeProof? = nil) throws {
+    /// The registered exemptions besides that (`Self.registrations`, docs/ui-ux.md): the Dynamic Type issue of the
+    /// element with a registered identifier on a registered page, only when its proof (`proofs`, measured in this run)
+    /// passed, and exactly once per registration. Zero means the system stopped reporting it: the registration must be
+    /// deleted.
+    private func audit(_ app: XCUIApplication, named name: String, proofs: [DynamicTypeProof] = []) throws {
         var navigationBarButtons: [XCUIElement] = []
-        var provenIssues = 0
+        var provenIssues: [String: Int] = [:]
         try XCTContext.runActivity(named: "Audit: \(name)") { activity in
             let before = XCTAttachment(screenshot: app.screenshot())
             before.name = "audit-before-\(name)"
@@ -206,10 +209,10 @@ final class EntryInvariantTests: XCTestCase {
                 // ancestors. XCUIElement equality does not hold across queries (the Mac audit found the same), so the
                 // ancestry is read from the element's own path (`debugDescription`: Application first, the element
                 // last), the one place that reports it.
-                if issue.auditType == .dynamicType, let proof = provenDynamicType, proof.passed,
-                   element.identifier == Self.pathsHeaderIdentifier {
-                    provenIssues += 1
-                    print("AUDIT-DYNAMICTYPE-PROVEN page=\(name) id=\(Self.pathsHeaderIdentifier) "
+                if issue.auditType == .dynamicType, !element.identifier.isEmpty,
+                   let proof = proofs.first(where: { $0.passed && $0.page == name && $0.identifier == element.identifier }) {
+                    provenIssues[proof.identifier, default: 0] += 1
+                    print("AUDIT-DYNAMICTYPE-PROVEN page=\(name) id=\(proof.identifier) "
                         + "heightRatio=\(proof.ratio) default=\(proof.defaultHeight) ax3=\(proof.ax3Height)")
                     return true
                 }
@@ -227,20 +230,39 @@ final class EntryInvariantTests: XCTestCase {
             XCTAssertFalse(button.label.isEmpty, "Navigation bar button without a label: \(button.debugDescription)")
             print("AUDIT-NAVBAR-DYNAMICTYPE \(button.label)")
         }
-        if let proof = provenDynamicType, proof.passed {
-            // Exactly the one registered issue, as on the Mac: none fails too.
-            if provenIssues == 0 {
-                XCTFail("\(name): 登记的问题已不再出现，请删除这条登记（docs/ui-ux.md 和审计辅助）：\(Self.pathsHeaderIdentifier)")
-            } else if provenIssues > 1 {
-                XCTFail("\(name): \(Self.pathsHeaderIdentifier) 被报告了 \(provenIssues) 次，只登记了 1 次")
+        for proof in proofs where proof.passed {
+            // Exactly the registered count, as on the Mac: none fails too.
+            let count = provenIssues[proof.identifier, default: 0]
+            if count == 0 {
+                XCTFail("\(name): 登记的问题已不再出现，请删除这条登记（docs/ui-ux.md 和审计辅助）：\(proof.identifier)")
+            } else if count > 1 {
+                XCTFail("\(name): \(proof.identifier) 被报告了 \(count) 次，只登记了 1 次")
             }
         }
     }
 
-    private static let pathsHeaderIdentifier = "mesh-paths-header"
+    private static let policyViewport = "Mesh policy viewport"
+    private static let customPathsViewport = "custom paths viewport"
 
-    /// What the same run measured of the custom paths header: its height by default and at AX3.
+    /// One registered exemption: the Dynamic Type issue of the element with this identifier on this audit page.
+    struct Registration {
+        var page: String
+        var identifier: String
+        var label: String
+    }
+
+    /// The whole registry (docs/ui-ux.md). Each entry needs a passing proof measured in the same run; nothing else is
+    /// ever filtered by identifier.
+    private static let registrations: [Registration] = [
+        Registration(page: policyViewport, identifier: "mesh-paths-header", label: "自定义路径"),
+        Registration(page: customPathsViewport, identifier: "mesh-paths-header", label: "自定义路径"),
+        Registration(page: customPathsViewport, identifier: "mesh-path-add-label", label: "添加路径"),
+    ]
+
+    /// What the same run measured of a registered element: its height by default and at AX3.
     struct DynamicTypeProof {
+        var page: String
+        var identifier: String
         var found: Bool
         var labelUnchanged: Bool
         var defaultHeight: CGFloat
@@ -249,27 +271,32 @@ final class EntryInvariantTests: XCTestCase {
         var passed: Bool { found && labelUnchanged && ratio >= 1.5 }
     }
 
-    /// Launches the paths demo at the default size and at AX3 (`UICTContentSizeCategoryAccessibilityXL`) and measures
-    /// the element with the identifier `mesh-paths-header`.
-    private func measureMeshPathsHeaderProof() throws -> DynamicTypeProof {
-        var heights: [CGFloat] = []
-        var labels: [String] = []
-        var found = true
-        let sizes: [[String]] = [[], ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]]
-        for args in sizes {
-            let app = try launchMeshPathsDemo(extraArguments: args)
-            let element = app.descendants(matching: .any).matching(identifier: Self.pathsHeaderIdentifier).firstMatch
-            revealMeshElement(element, named: Self.pathsHeaderIdentifier, in: app, centred: true)
-            found = found && element.exists
-            heights.append(element.exists ? element.frame.height : 0)
-            labels.append(element.exists ? element.label : "")
-            app.terminate()
+    /// Measures every registration of the page: launches the paths demo at the default size and at AX3
+    /// (`UICTContentSizeCategoryAccessibilityXL`) and measures the element with the registered identifier.
+    private func measureProofs(forPage page: String) throws -> [DynamicTypeProof] {
+        var proofs: [DynamicTypeProof] = []
+        for registration in Self.registrations where registration.page == page {
+            var heights: [CGFloat] = []
+            var labels: [String] = []
+            var found = true
+            let sizes: [[String]] = [[], ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]]
+            for args in sizes {
+                let app = try launchMeshPathsDemo(extraArguments: args)
+                let element = app.descendants(matching: .any).matching(identifier: registration.identifier).firstMatch
+                revealMeshElement(element, named: registration.identifier, in: app, centred: true)
+                found = found && element.exists
+                heights.append(element.exists ? element.frame.height : 0)
+                labels.append(element.exists ? element.label : "")
+                app.terminate()
+            }
+            let proof = DynamicTypeProof(page: page, identifier: registration.identifier, found: found,
+                                         labelUnchanged: labels[0] == labels[1] && labels[0].contains(registration.label),
+                                         defaultHeight: heights[0], ax3Height: heights[1])
+            print("DT-PROOF page=\(page) id=\(registration.identifier) default=\(proof.defaultHeight) ax3=\(proof.ax3Height) "
+                + "ratio=\(proof.ratio) labels=\(labels) passed=\(proof.passed)")
+            proofs.append(proof)
         }
-        let proof = DynamicTypeProof(found: found, labelUnchanged: labels[0] == labels[1] && labels[0].contains("自定义路径"),
-                                     defaultHeight: heights[0], ax3Height: heights[1])
-        print("DT-PROOF id=\(Self.pathsHeaderIdentifier) default=\(proof.defaultHeight) ax3=\(proof.ax3Height) "
-            + "ratio=\(proof.ratio) labels=\(labels) passed=\(proof.passed)")
-        return proof
+        return proofs
     }
 
     /// Whether the element is a button inside a navigation bar, from the path in its `debugDescription`.
