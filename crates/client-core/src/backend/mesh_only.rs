@@ -1,7 +1,8 @@
 //! What decides, and what the page is told, while the engine runs for the mesh alone (组网 with the proxy off,
-//! mesh-status.md 只开组网). None of it depends on the platform, so it is tested everywhere; what runs it (the
-//! Windows service's adapter, the routes and name resolution rules on it, the firewall rules) is Windows only
-//! (`engine::MeshOnly`, `mesh_dns`, `mesh_firewall`, `Backend::settle_mesh_only`).
+//! mesh-status.md 只开组网). None of it depends on the platform, so it is tested everywhere; what runs it is the Windows
+//! service's adapter, the routes and name resolution rules on it and the firewall rules (`mesh_dns`, `mesh_firewall`), or
+//! the Linux daemon's TUN device, routes, systemd-resolved settings and nftables guard (`mesh_device`), both through
+//! `engine::MeshOnly` and `Backend::settle_mesh_only`.
 
 use std::net::IpAddr;
 use std::path::Path;

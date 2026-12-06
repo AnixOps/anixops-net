@@ -8,6 +8,11 @@
 //! [`attach`] keeps the descriptor across engine restarts (a node switch starts a new runtime on the same
 //! interface), and [`detach`] closes it when the client disconnects.
 //!
+//! On the Linux desktop the mesh alone (组网 while the proxy is off) runs on a device of its own that the engine owns
+//! ([`TunEngine::start_mesh_only`], made by [`super::mesh_device`] in the daemon, which runs as root): it is not the kept
+//! descriptor, so the proxy and its TUN mode never see it, and closing it when the engine stops removes the device with
+//! its routes.
+//!
 //! A descriptor attached while a runtime runs replaces the kept one under it: Android's VPN gets a new interface,
 //! and with it a new descriptor, each time its routes change (the mesh alone, `TunnelInterface::mesh`), and the
 //! mesh keeps running across that.
@@ -40,6 +45,15 @@ struct Descriptor {
 }
 
 impl Descriptor {
+    fn new(fd: RawFd) -> Arc<Self> {
+        Arc::new(Self {
+            fd: AtomicI32::new(fd),
+            gate: RwLock::new(()),
+            dead: AtomicBool::new(false),
+            replacing: AtomicBool::new(false),
+        })
+    }
+
     fn read_gate(&self) -> std::sync::RwLockReadGuard<'_, ()> {
         self.gate.read().unwrap_or_else(PoisonError::into_inner)
     }
@@ -67,12 +81,7 @@ pub fn attach(fd: RawFd) {
             close(previous);
         }
         None => {
-            *kept = Some(Arc::new(Descriptor {
-                fd: AtomicI32::new(fd),
-                gate: RwLock::new(()),
-                dead: AtomicBool::new(false),
-                replacing: AtomicBool::new(false),
-            }));
+            *kept = Some(Descriptor::new(fd));
         }
     }
 }
@@ -131,6 +140,25 @@ pub struct TunEngine {
     stop: Arc<AtomicBool>,
     descriptor: Arc<Descriptor>,
     reader: Option<JoinHandle<()>>,
+    /// The device of the mesh alone (Linux), which this engine made and closes when it stops; `None` on the kept one.
+    #[cfg(target_os = "linux")]
+    own: Option<OwnDevice>,
+}
+
+/// The device the engine for the mesh alone made: its name and the routes put on it.
+#[cfg(target_os = "linux")]
+struct OwnDevice {
+    name: String,
+    routes: Vec<String>,
+}
+
+/// Why the device or its engine did not start: `code` is the failure the 组网 page words (`permission_denied`, else
+/// `other`), from the system's error code; `message` goes to the log and to the caller.
+#[cfg(target_os = "linux")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TunStartError {
+    pub code: &'static str,
+    pub message: String,
 }
 
 impl TunEngine {
@@ -142,6 +170,11 @@ impl TunEngine {
             .ok_or_else(|| {
                 crate::refusal::coded("error.vpn_off", "the VPN is not on; connect again")
             })?;
+        Self::run_on(envelope, descriptor)
+    }
+
+    /// Starts `envelope` on `descriptor`, with the thread that reads the interface.
+    fn run_on(envelope: &str, descriptor: Arc<Descriptor>) -> Result<Self, String> {
         let mut runtime = EmbeddedRuntime::from_json(envelope.as_bytes())
             .map_err(|error| error.message.to_string())?;
         runtime
@@ -161,16 +194,100 @@ impl TunEngine {
             stop,
             descriptor,
             reader: Some(reader),
+            #[cfg(target_os = "linux")]
+            own: None,
         })
     }
 
-    /// Stops the reader and the runtime; the descriptor stays open for the next runtime.
+    /// The Linux desktop's engine for the mesh alone: makes a TUN device of its own (it routes nothing until
+    /// [`TunEngine::set_routes`]), binds the engine's sockets to the machine's default route and starts `envelope` on it.
+    /// The device goes when the engine stops, or with the process.
+    #[cfg(target_os = "linux")]
+    pub fn start_mesh_only(envelope: &str) -> Result<Self, TunStartError> {
+        let device = super::mesh_device::create().map_err(|error| TunStartError {
+            code: error.code,
+            message: error.message,
+        })?;
+        let descriptor = Descriptor::new(device.fd);
+        super::mesh_device::protect_sockets();
+        match Self::run_on(envelope, descriptor.clone()) {
+            Ok(mut engine) => {
+                engine.own = Some(OwnDevice {
+                    name: device.name,
+                    routes: Vec::new(),
+                });
+                Ok(engine)
+            }
+            Err(message) => {
+                super::mesh_device::release_sockets();
+                let _gate = descriptor.write_gate();
+                close(descriptor.fd.load(Ordering::Acquire));
+                Err(TunStartError {
+                    code: "other",
+                    message,
+                })
+            }
+        }
+    }
+
+    /// The device's name while this engine owns one.
+    #[cfg(target_os = "linux")]
+    pub fn interface_name(&self) -> Option<String> {
+        self.own.as_ref().map(|own| own.name.clone())
+    }
+
+    /// The routes put on the device so far.
+    #[cfg(target_os = "linux")]
+    pub fn routes(&self) -> Vec<String> {
+        self.own
+            .as_ref()
+            .map(|own| own.routes.clone())
+            .unwrap_or_default()
+    }
+
+    /// Makes the routes on the device `routes` (CIDR text, normal form): adds what is missing first, then takes away what
+    /// is gone, so that what stays is never without its route. What was done before an error stays recorded, and the
+    /// next call carries on from there.
+    #[cfg(target_os = "linux")]
+    pub fn set_routes(&mut self, routes: &[String]) -> Result<(), String> {
+        let own = self
+            .own
+            .as_mut()
+            .ok_or_else(|| "the TUN device is closed".to_string())?;
+        let (add, remove) = super::mesh_device::route_changes(&own.routes, routes);
+        for route in add {
+            super::mesh_device::add_route(&own.name, &route)
+                .map_err(|error| format!("the TUN routes could not be applied: {error}"))?;
+            own.routes.push(route);
+        }
+        let mut failure = None;
+        for route in remove {
+            // A route that is not there any more is gone all the same: it is forgotten either way.
+            if let Err(error) = super::mesh_device::delete_route(&own.name, &route) {
+                failure.get_or_insert(error);
+            }
+            own.routes.retain(|known| *known != route);
+        }
+        match failure {
+            Some(error) => Err(format!("the TUN routes could not be applied: {error}")),
+            None => Ok(()),
+        }
+    }
+
+    /// Stops the reader and the runtime; the descriptor stays open for the next runtime, unless the engine made the
+    /// device itself (the mesh alone): that one is closed, which removes the device and its routes.
     pub fn stop(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }
         lock(&self.runtime).stop();
+        #[cfg(target_os = "linux")]
+        if self.own.take().is_some() {
+            super::mesh_device::release_sockets();
+            let _gate = self.descriptor.write_gate();
+            close(self.descriptor.fd.load(Ordering::Acquire));
+        }
     }
 
     pub fn is_running(&self) -> bool {

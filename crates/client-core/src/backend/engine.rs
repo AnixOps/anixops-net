@@ -432,31 +432,36 @@ pub fn activity_request(request: &serde_json::Value) -> Result<Vec<u8>, String> 
 }
 
 /// The engine that runs for the mesh alone while the proxy is off (mesh-status.md, 只开组网): on Android's kept TUN
-/// descriptor, on Windows on an adapter of its own that routes only the mesh. Apart from [`Engine`], so that nothing
-/// that asks whether the proxy is connected sees it.
+/// descriptor, on Windows on an adapter of its own that routes only the mesh, on the Linux desktop on a TUN device of its
+/// own (the daemon makes it, as root). Apart from [`Engine`], so that nothing that asks whether the proxy is connected
+/// sees it.
 #[derive(Default)]
 pub struct MeshOnly {
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
     tunnel: Option<TunEngine>,
-    /// The name resolution rules for the internal domain names while the engine runs ([`super::mesh_dns`]).
-    #[cfg(windows)]
+    /// The name resolution rules for the internal domain names while the engine runs ([`super::mesh_dns`]); on Linux
+    /// the settings of the device's link in systemd-resolved.
+    #[cfg(any(target_os = "linux", windows))]
     dns: super::mesh_dns::MeshDns,
     /// The engine's mesh routes the adapter does not carry ([`mesh_routes`]), so that each change is logged once.
-    #[cfg(windows)]
+    #[cfg(any(target_os = "linux", windows))]
     left_out_routes: Vec<String>,
     /// Where it logs.
-    #[cfg(windows)]
+    #[cfg(any(target_os = "linux", windows))]
     log: Option<std::path::PathBuf>,
     /// The failure code of the last start that failed (`network.failure.code`), `None` after one that worked.
-    #[cfg(windows)]
+    #[cfg(any(target_os = "linux", windows))]
     failure: Option<&'static str>,
     /// Counts the starts and stops of the engine: a write of the name resolution rules that began under an older one
     /// is not recorded ([`MeshOnly::finish_dns`]).
-    #[cfg(windows)]
+    #[cfg(any(target_os = "linux", windows))]
     generation: u64,
     /// What went wrong applying the routes, so that it is logged once and tried again after a growing wait.
-    #[cfg(windows)]
+    #[cfg(any(target_os = "linux", windows))]
     route_errors: super::mesh_only::ErrorBackoff,
+    /// Why the inbound guard is not in place while the engine runs (Linux), for the page.
+    #[cfg(target_os = "linux")]
+    guard_failure: Option<String>,
 }
 
 impl MeshOnly {
@@ -468,7 +473,7 @@ impl MeshOnly {
         self.stop();
         // The client's own gate, then the engine's: `allow_mesh` is the release gate in every envelope it gets.
         let envelope = super::mesh::start_envelope(envelope)?;
-        #[cfg(windows)]
+        #[cfg(any(target_os = "linux", windows))]
         let tunnel = {
             // The rules a crash left for the internal domain names went before this, outside the backend's lock
             // (`Client::clear_mesh_leftovers`): a PowerShell is not run here.
@@ -480,9 +485,11 @@ impl MeshOnly {
                 super::mesh::map_kernel_refusal(error.message)
             })
         };
-        #[cfg(not(windows))]
+        #[cfg(target_os = "android")]
         let tunnel = TunEngine::start(&envelope).map_err(super::mesh::map_kernel_refusal);
         self.tunnel = Some(tunnel?);
+        #[cfg(target_os = "linux")]
+        self.put_guard();
         Ok(())
     }
 
@@ -491,14 +498,17 @@ impl MeshOnly {
         Err("this platform has no tunnel for the mesh alone".to_string())
     }
 
-    /// Stops it; the descriptor stays. Answers whether it ran. On Windows the name resolution rules go first, while
-    /// the adapter is still there to find, and the adapter goes with it.
+    /// Stops it; on Android the descriptor stays. Answers whether it ran. On Windows the name resolution rules go first,
+    /// while the adapter is still there to find, and the adapter goes with it; on Linux the device goes with the engine,
+    /// and with it its routes and the settings of its link in systemd-resolved, and the inbound guard is removed.
     pub fn stop(&mut self) -> bool {
-        #[cfg(windows)]
+        #[cfg(any(target_os = "linux", windows))]
         self.remove_name_rules();
         #[cfg(any(target_os = "android", target_os = "linux", windows))]
         if let Some(mut tunnel) = self.tunnel.take() {
             tunnel.stop();
+            #[cfg(target_os = "linux")]
+            self.remove_guard();
             return true;
         }
         false
@@ -532,7 +542,7 @@ impl MeshOnly {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(target_os = "linux", windows))]
 impl MeshOnly {
     /// Where the engine logs what happens to its adapter, routes and rules (`app.log`).
     pub fn set_log(&mut self, path: std::path::PathBuf) {
@@ -573,15 +583,71 @@ impl MeshOnly {
         // A write that runs outside the lock meanwhile is out of date now.
         self.generation = self.generation.wrapping_add(1);
         let dns = std::mem::take(&mut self.dns);
-        if !dns.in_place() {
+        // Linux: the link's settings in systemd-resolved go with the device when the engine stops; nothing is left to
+        // remove.
+        #[cfg(target_os = "linux")]
+        let _ = dns;
+        #[cfg(windows)]
+        {
+            if !dns.in_place() {
+                return;
+            }
+            let interface = self.tunnel.as_ref().and_then(TunEngine::interface_index);
+            if let Err(error) = super::mesh_dns::apply(None, interface) {
+                write_log(&self.log, app_log::Level::Warn, &error);
+                // What stays is a leftover for the next start of an engine on the adapter to remove.
+                super::mesh_dns::leftovers_possible();
+            }
+        }
+    }
+
+    /// Puts the inbound guard in place now that the device is up ([`super::mesh_device::install_guard`]). A guard that
+    /// cannot be set does not stop the mesh: it is logged and shown on the page (`inbound_unprotected`).
+    #[cfg(target_os = "linux")]
+    fn put_guard(&mut self) {
+        match super::mesh_device::install_guard() {
+            Ok(()) => self.guard_failure = None,
+            Err(error) => {
+                write_log(&self.log, app_log::Level::Error, &error);
+                self.guard_failure = Some(error);
+            }
+        }
+    }
+
+    /// Takes the inbound guard away after the device went.
+    #[cfg(target_os = "linux")]
+    fn remove_guard(&mut self) {
+        self.guard_failure = None;
+        if let Err(error) = super::mesh_device::remove_guard() {
+            write_log(&self.log, app_log::Level::Warn, &error);
+        }
+    }
+
+    /// Whether the inbound guard may be left (the daemon's start, after a crash): removed, once, before any engine
+    /// starts. Nothing is there to remove on a clean machine.
+    #[cfg(target_os = "linux")]
+    pub fn clear_leftovers(log: &std::path::Path) {
+        // Only root makes the guard, so only root has one to remove.
+        // SAFETY: plain getter.
+        if unsafe { libc::geteuid() } != 0 {
             return;
         }
-        let interface = self.tunnel.as_ref().and_then(TunEngine::interface_index);
-        if let Err(error) = super::mesh_dns::apply(None, interface) {
-            write_log(&self.log, app_log::Level::Warn, &error);
-            // What stays is a leftover for the next start of an engine on the adapter to remove.
-            super::mesh_dns::leftovers_possible();
+        if let Err(error) = super::mesh_device::remove_guard() {
+            let _ = app_log::append(log, app_log::Level::Warn, &format!("mesh only: {error}"));
         }
+    }
+
+    /// What is wrong on this device besides the name resolution (Linux): the inbound guard that is not in place, as
+    /// `network.local_dns` words it for the Windows firewall (`inbound_unprotected`).
+    #[cfg(target_os = "linux")]
+    pub fn guard_issues(&self) -> Vec<serde_json::Value> {
+        if self.running_tunnel().is_none() {
+            return Vec::new();
+        }
+        self.guard_failure
+            .iter()
+            .map(|_| serde_json::json!({ "code": "inbound_unprotected", "detail": "guard" }))
+            .collect()
     }
 
     /// Reads the mesh's routes from the engine (`mesh_status`'s `tunnel`) and puts them on its adapter when the set
@@ -655,7 +721,7 @@ impl MeshOnly {
             }
             self.dns.left_out = dns_left_out;
         }
-        let interface = self.tunnel.as_ref().and_then(TunEngine::interface_index);
+        let interface = self.tunnel.as_ref().and_then(adapter_id);
         let ipv6_unavailable = dns.as_ref().is_some_and(|plan| {
             super::mesh_dns::ipv6_only_unreachable(plan, super::mesh_dns::reachable)
         });
@@ -716,7 +782,7 @@ impl MeshOnly {
 }
 
 /// What [`MeshOnly::apply_routes`] did and what it leaves to be done with the backend let go.
-#[cfg(windows)]
+#[cfg(any(target_os = "linux", windows))]
 #[derive(Debug, Default)]
 pub struct RouteWork {
     /// How many routes the adapter carries after a change; `None` when the set did not change.
@@ -726,24 +792,51 @@ pub struct RouteWork {
 }
 
 /// A write of the name resolution rules, for the engine of one generation ([`MeshOnly::finish_dns`]).
-#[cfg(windows)]
+#[cfg(any(target_os = "linux", windows))]
 #[derive(Debug)]
 pub struct DnsWork {
     generation: u64,
     plan: Option<super::mesh_dns::Plan>,
-    interface: Option<u32>,
+    interface: Option<AdapterId>,
 }
 
+/// How the engine's adapter is named to the name resolution: the interface index on Windows, the device's name on Linux.
 #[cfg(windows)]
+type AdapterId = u32;
+#[cfg(target_os = "linux")]
+type AdapterId = String;
+
+#[cfg(windows)]
+fn adapter_id(tunnel: &TunEngine) -> Option<AdapterId> {
+    tunnel.interface_index()
+}
+
+#[cfg(target_os = "linux")]
+fn adapter_id(tunnel: &TunEngine) -> Option<AdapterId> {
+    tunnel.interface_name()
+}
+
+#[cfg(any(target_os = "linux", windows))]
 impl DnsWork {
-    /// Writes the rules (PowerShell, bounded: [`super::mesh_dns::apply`]). Holds nothing of the backend.
+    /// Writes the rules (Windows: PowerShell, [`super::mesh_dns::apply`]; Linux: `resolvectl`,
+    /// [`super::mesh_device::apply_dns`]; both bounded). Holds nothing of the backend.
+    #[cfg(windows)]
     pub fn apply(&self) -> Result<super::mesh_dns::Applied, String> {
         super::mesh_dns::apply(self.plan.as_ref(), self.interface)
+    }
+
+    /// The link is the device's own: without a device there is no link to put them on.
+    #[cfg(target_os = "linux")]
+    pub fn apply(&self) -> Result<super::mesh_dns::Applied, String> {
+        match &self.interface {
+            Some(name) => super::mesh_device::apply_dns(name, self.plan.as_ref()),
+            None => Err("the TUN device is closed".to_string()),
+        }
     }
 }
 
 /// Writes one line to the app log, if there is one.
-#[cfg(windows)]
+#[cfg(any(target_os = "linux", windows))]
 fn write_log(path: &Option<std::path::PathBuf>, level: app_log::Level, message: &str) {
     if let Some(path) = path {
         let _ = app_log::append(path, level, &format!("mesh only: {message}"));
@@ -769,6 +862,13 @@ pub fn mesh_routes(
         }
     }
     (parsed, left_out)
+}
+
+/// The engine's mesh routes as the device for the mesh alone carries them (Linux): CIDR text in normal form, sorted, only
+/// what [`super::mesh_only::carried_routes`] lets through, and those left out.
+#[cfg(target_os = "linux")]
+pub fn mesh_routes(routes: &[String], dns_servers: &[String]) -> (Vec<String>, Vec<String>) {
+    super::mesh_only::carried_routes(routes, dns_servers)
 }
 
 /// The running engine, if any: a local proxy on the desktop, the VPN's TUN interface on Android, and on the Linux
@@ -1225,8 +1325,55 @@ mod tests {
         assert_eq!(left_out, expected);
     }
 
+    /// The device for the mesh alone (Linux) takes the same routes as the Windows adapter, as CIDR text.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_engine_names_the_mesh_routes_the_device_carries() {
+        let (routes, left_out) = mesh_routes(
+            &[
+                "10.144.144.5/24".to_string(),
+                "198.18.0.2".to_string(),
+                "not a route".to_string(),
+                "10.0.0.0/8".to_string(),
+                "fc00::/7".to_string(),
+                "1.1.1.1/32".to_string(),
+                "0.0.0.0/1".to_string(),
+            ],
+            &["198.18.0.2".to_string()],
+        );
+        assert_eq!(
+            routes,
+            ["10.0.0.0/8", "10.144.144.0/24", "198.18.0.2/32", "fc00::/7"]
+        );
+        assert_eq!(left_out, ["0.0.0.0/1", "1.1.1.1/32", "not a route"]);
+    }
+
+    /// Whatever the engine names, the device for the mesh alone never takes the machine's traffic (Linux).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_device_for_the_mesh_alone_never_carries_a_default_route_or_its_halves() {
+        let wide = [
+            "0.0.0.0/0",
+            "0.0.0.0/1",
+            "128.0.0.0/1",
+            "0.0.0.0/7",
+            "::/0",
+            "::/1",
+            "8000::/1",
+            "2000::/3",
+            "fc00::/6",
+        ]
+        .map(String::from);
+        let (routes, mut left_out) = mesh_routes(&wide, &[]);
+        assert!(routes.is_empty(), "{routes:?}");
+        left_out.sort();
+        let mut expected = wide.to_vec();
+        expected.sort();
+        assert_eq!(left_out, expected);
+    }
+
     /// An engine for the mesh alone that was never started answers nothing, changes nothing and has nothing to stop.
-    #[cfg(windows)]
+    #[cfg(any(target_os = "linux", windows))]
     #[test]
     fn a_mesh_only_engine_that_never_ran_does_nothing() {
         let mut mesh_only = MeshOnly::default();

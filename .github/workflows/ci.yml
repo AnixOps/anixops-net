@@ -1998,6 +1998,19 @@ jobs:
           cargo build --locked -p client-mcp --bin anixops-mcp --release
           python3 .github/scripts/linux-mcp-e2e.py target/release/anixops-netd target/release/anixops-mcp
 
+      # 组网 with the proxy off, through the real daemon as root (docs/architecture/mesh-client.md): saving and joining a
+      # network starts an engine for the mesh alone on a TUN device of its own (it answers with its tunnel, the device is
+      # up, the network's subnet is routed to it, no default route is added, the inbound guard is in place) and leaving
+      # the network, or the daemon dying, takes the device away. A step of its own because it makes a TUN device and an
+      # nftables table on the runner for a few seconds.
+      - name: Mesh alone through the daemon
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/apt-install.sh nftables
+          sudo python3 .github/scripts/linux-mesh-only-e2e.py target/release/anixops-netd
+
       - name: Upload screenshots
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
