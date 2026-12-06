@@ -69,6 +69,23 @@ cleanup() {
 }
 trap cleanup EXIT
 xcrun simctl bootstatus "${device}" -b
+# Run 47619273934: the app launched and idled, then the FIRST XCTest accessibility snapshot timed out after ~46 s. A
+# fresh simulator loads the app's accessibility runtime lazily on that first query, which under host load (load average
+# 500-690 on these runners) exceeds XCTest's snapshot timeout. These are the preferences accessibility harnesses
+# (Appium/idb simulator setup) set in com.apple.Accessibility: with them on, apps load the runtime at launch, so the
+# layout probe launch below warms it before any XCTest query.
+for key in ApplicationAccessibilityEnabled AccessibilityEnabled; do
+    if ! bounded 30 xcrun simctl spawn "${device}" defaults write com.apple.Accessibility "${key}" -bool true; then
+        echo "::error::could not enable ${key} in the simulator's com.apple.Accessibility preferences; without it the first XCTest accessibility snapshot loads the runtime lazily and can time out"
+        exit 1
+    fi
+    value="$(bounded 30 xcrun simctl spawn "${device}" defaults read com.apple.Accessibility "${key}" 2>&1 || true)"
+    if [ "${value}" != "1" ]; then
+        echo "::error::${key} in com.apple.Accessibility reads back as '${value}' instead of 1 after the write"
+        exit 1
+    fi
+    echo "simulator accessibility: com.apple.Accessibility ${key} = ${value}"
+done
 # The test target has no target application (apps/ios/project.yml): the app built for this commit is installed
 # here and the tests launch it by bundle identifier.
 xcrun simctl install "${device}" "${app}"
@@ -144,6 +161,7 @@ sample_launches() {
 
 # The app's log and any crash report, after a failed run.
 capture_diagnostics() {
+    echo "time=$(date +%H%M%S) loadavg: $(sysctl -n vm.loadavg 2>&1)" > "${diagnostics}/host-loadavg-failure.txt" || true
     capture_executable_metadata failure || true
     bounded 30 xcrun simctl spawn "${device}" log show --last 15m --style compact \
         --predicate "processImagePath CONTAINS \"${exec_name}\" OR process == \"${exec_name}\"" \
@@ -282,6 +300,7 @@ sample_host() {
 }
 
 capture_executable_metadata before-xctest || true
+echo "time=$(date +%H%M%S) loadavg: $(sysctl -n vm.loadavg 2>&1)" > "${diagnostics}/host-loadavg-warm-up-start.txt" || true
 warm_up_started="$(date '+%Y-%m-%d %H:%M:%S')"
 sample_launches &
 sampler=$!
