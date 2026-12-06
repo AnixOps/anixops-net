@@ -187,7 +187,7 @@
 各平台的通道（命令名在三条通道上相同，未编进组网时返回 `unsupported`）：
 
 - iOS、macOS：组网与代理共用一个 VPN 和一个引擎实例，命令走现有的 `networkcore_ios_runtime_control`，
-  请求体 `{ "cmd": "mesh_status", … }`；`networkcore_ios_feature_set_version` 为 7，与是否带组网无关；组网是否可用问引擎（`capabilities.mesh`，见发布闸门）。
+  请求体 `{ "cmd": "mesh_status", … }`；`networkcore_ios_feature_set_version` 为 8，与是否带组网无关；组网是否可用问引擎（`capabilities.mesh`，见发布闸门）。
   App 经 NetworkExtension 消息转发。
 - Android：JNI 桥转到 `client-core` 的同名命令。
 - Windows、Linux：窗口经 `client-ipc` 帧发同名命令到后台服务。
@@ -338,7 +338,7 @@
   测试代码的边界以脚本为准：Rust 跳过每个 `#[cfg(test)]` 条目（`mod`、`use`、`fn`、`impl`），从该条目起到与它配对的右花括号（无花括号的到分号）为止，
   花括号在字符串和注释之外计数，之后的生产代码照常扫描；`#![cfg(test)]` 的文件整个跳过。Swift、Kotlin、TypeScript 不按条目区分，只排除路径中含
   `test`、`tests`、`Tests`、`androidTest` 的目录。行尾 `//` 注释在字符串字面量之外才剥离（只认单行的 `"..."`，TypeScript 另认 `'...'`；原始字符串与跨行字符串不处理）。
-- 组网是否可用由引擎回答，不由特性集版本推断：内核固定后 `networkcore_ios_feature_set_version` 为 7，且不随 `mesh` feature 变化。Apple 的
+- 组网是否可用由引擎回答，不由特性集版本推断：内核固定后 `networkcore_ios_feature_set_version` 为 8，且不随 `mesh` feature 变化。Apple 的
   `MeshSupport.available` 为 `enabled`（发布门）且引擎对 `{"cmd":"capabilities"}` 回答 `capabilities.mesh` 为 `true`；应用在启动时
   （`EngineCapabilities.install`）装上探测：在应用进程内以带发布门 `allow_mesh` 的最小配置建一个不启动的运行时，在后台线程问，成功的回答才缓存，失败（无应答或不是应答）不缓存，之后的读取隔 5 秒再问；不在主线程等引擎。
   client-core 与引擎同进程，`mesh::supported()` 用同一份配置解析探测（带发布门 `allow_mesh` 的仅组网配置能否被引擎构建）。
