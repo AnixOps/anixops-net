@@ -1674,17 +1674,29 @@ def check_live_tun(binary: str, wording: dict, endpoint: str) -> None:
             says(text("overview.state.connected"))
 
         def device_with_routes() -> str:
+            # The daemon says TUN on as soon as the switch is taken, while it is still making the device: the
+            # device exists before its address and routes do. Wait, bounded, for the finished state; a device
+            # that never gets there fails with what it did have.
             names = until("the TUN device to exist", lambda: tun_devices() or None)
             if len(names) != 1:
                 fail(f"expected one TUN device, found {names}")
             name = names[0]
-            routes = subprocess.run(["ip", "route", "show", "dev", name], capture_output=True, text=True).stdout
-            for wanted in ("0.0.0.0/1", "128.0.0.0/1"):
-                if wanted not in routes:
-                    fail(f"{name} has no route {wanted}: {routes!r}")
-            addresses = subprocess.run(["ip", "-4", "addr", "show", "dev", name], capture_output=True, text=True).stdout
-            if "198.18.0.1/24" not in addresses:
-                fail(f"{name} has no address 198.18.0.1/24: {addresses!r}")
+            seen: dict = {}
+
+            def configured():
+                seen["routes"] = subprocess.run(["ip", "route", "show", "dev", name],
+                                                capture_output=True, text=True).stdout
+                seen["addresses"] = subprocess.run(["ip", "-4", "addr", "show", "dev", name],
+                                                   capture_output=True, text=True).stdout
+                return (all(wanted in seen["routes"] for wanted in ("0.0.0.0/1", "128.0.0.0/1"))
+                        and "198.18.0.1/24" in seen["addresses"])
+
+            deadline = time.monotonic() + WAIT
+            while not configured():
+                if time.monotonic() > deadline:
+                    fail(f"{name} was not given its address and both default halves within {WAIT}s: "
+                         f"routes {seen['routes']!r}, addresses {seen['addresses']!r}")
+                time.sleep(0.1)
             return name
 
         def sudo(*args: str, check: bool = True) -> None:
