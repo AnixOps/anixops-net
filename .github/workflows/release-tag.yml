@@ -103,17 +103,8 @@ jobs:
           python3 -I .github/scripts/version.py check --tag "${VERSION}" --rev "${target}"
           python3 -I .github/scripts/stable-core-pin.py --tag "${VERSION}" --rev "${target}"
 
-          # Read the distribution policy from the commit that release.yml will run on.
-          android_policy=.github/android-test-release-lines.txt
-          if git cat-file -e "${target}:${android_policy}" 2>/dev/null; then
-            android_distribution="$(git show "${target}:${android_policy}" | bash .github/scripts/android-release-distribution.sh "${VERSION}")"
-          else
-            android_distribution="$(bash .github/scripts/android-release-distribution.sh "${VERSION}" < "${android_policy}")"
-            if [ "${android_distribution}" = test ]; then
-              echo "::error::${target} predates the Android testing-only release workflow."
-              exit 1
-            fi
-          fi
+          # Old workflows may classify a restricted line as publishable. Do not tag those candidates.
+          android_distribution="$(bash .github/scripts/android-release-policy.sh tag "${VERSION}" "${target}" refs/remotes/origin/main)"
           case "${android_distribution}" in
             release)
               normalized_cert="$(printf '%s' "${ANDROID_RELEASE_CERT}" | tr -d ': ' | tr 'A-F' 'a-f')"
@@ -240,6 +231,12 @@ jobs:
           python3 -I .github/scripts/version.py published-prerelease --tag "${VERSION}" --rev "${TARGET}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Main may tighten Android distribution after verification or approval. Recheck the
+          # refreshed protected branch immediately before writing a tag for this immutable target.
+          git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+          current_main="$(git rev-parse --verify refs/remotes/origin/main)"
+          git merge-base --is-ancestor "${TARGET}" "${current_main}"
+          bash .github/scripts/android-release-policy.sh tag "${VERSION}" "${TARGET}" "${current_main}"
           git tag -a "${VERSION}" -m "AnixOps Net ${VERSION}" "${TARGET}"
           git push origin "refs/tags/${VERSION}"
 
