@@ -874,7 +874,7 @@ mod tests {
             .find("ct state established,related accept")
             .expect("answers are let in");
         let dropped = rules
-            .find("iifname \"anxmesh*\" drop")
+            .find("iifname \"anxmesh*\" counter drop")
             .expect("the rest is dropped");
         assert!(
             accept < dropped,
