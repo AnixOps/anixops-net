@@ -499,6 +499,10 @@ public sealed class MeshTests
         Assert.Null(offline.DnsEnabled);
         Assert.Null(offline.Policy);
         Assert.True(MeshSettings.Read(JsonDocument.Parse("""{"network": {"id": "home", "dnsEnabled": true}}""").RootElement)!.EngineRunning);
+        // Values left in a placeholder are not offered as settings while no engine runs.
+        var stale = MeshSettings.Read(JsonDocument.Parse("""{"network": {"id": "home", "dnsEnabled": true, "routingPolicy": "hops", "engineRunning": false}}""").RootElement)!;
+        Assert.Null(stale.DnsEnabled);
+        Assert.Null(stale.Policy);
         Assert.Equal("组网运行后才能修改网络设置。", Chinese["mesh.settings.offline"]);
         Assert.NotEqual(Chinese["mesh.failure.unsupported"], Chinese["mesh.settings.offline"]);
     }

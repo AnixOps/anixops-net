@@ -539,13 +539,15 @@ impl Settings {
     /// Reads the network of a snapshot, or `None` when it has none.
     pub fn read(status: &Value) -> Option<Self> {
         let network = member(status, "network").filter(|network| network.is_object())?;
+        // With no engine behind the snapshot nothing can be changed, whatever values it carries.
+        let engine_running = flag(network, "engineRunning") != Some(false);
         Some(Self {
-            dns_enabled: flag(network, "dnsEnabled"),
+            dns_enabled: flag(network, "dnsEnabled").filter(|_| engine_running),
             suffix: text(network, "dnsSuffix"),
-            policy: text(network, "routingPolicy"),
+            policy: text(network, "routingPolicy").filter(|_| engine_running),
             device_managed: flag(network, "deviceManaged") == Some(true),
             not_saved: flag(network, "savedHere") == Some(false),
-            engine_running: flag(network, "engineRunning") != Some(false),
+            engine_running,
         })
     }
 
@@ -1743,6 +1745,12 @@ mod tests {
         );
         let offline = Settings::read(&json!({"network": {"id": "x", "engineRunning": false}}));
         assert!(!offline.unwrap().engine_running);
+        // Values left in a placeholder are not offered as settings while no engine runs.
+        let stale = Settings::read(&json!({"network": {
+            "id": "x", "dnsEnabled": true, "routingPolicy": "hops", "engineRunning": false
+        }}))
+        .unwrap();
+        assert_eq!((stale.dns_enabled, stale.policy), (None, None));
         let managed =
             Settings::read(&json!({"network": {"routingPolicy": "hops", "deviceManaged": true}}));
         assert!(managed.unwrap().device_managed);

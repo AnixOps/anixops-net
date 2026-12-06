@@ -232,15 +232,17 @@ public sealed record MeshSettings(string Network, string Name, bool? DnsEnabled,
             return null;
         }
         var id = MeshJson.Text(network, "id") ?? "";
+        // With no engine behind the snapshot nothing can be changed, whatever values it carries.
+        var running = MeshJson.Member(network, "engineRunning") is not { ValueKind: JsonValueKind.False };
         return new MeshSettings(
             id,
             MeshJson.Text(network, "name") ?? id,
-            MeshJson.Member(network, "dnsEnabled") is { ValueKind: JsonValueKind.True or JsonValueKind.False } enabled ? enabled.ValueKind == JsonValueKind.True : null,
+            running && MeshJson.Member(network, "dnsEnabled") is { ValueKind: JsonValueKind.True or JsonValueKind.False } enabled ? enabled.ValueKind == JsonValueKind.True : null,
             MeshJson.Text(network, "dnsSuffix"),
-            MeshJson.Text(network, "routingPolicy"),
+            running ? MeshJson.Text(network, "routingPolicy") : null,
             MeshJson.Member(network, "deviceManaged") is { ValueKind: JsonValueKind.True },
             MeshJson.Member(network, "savedHere") is { ValueKind: JsonValueKind.False },
-            MeshJson.Member(network, "engineRunning") is not { ValueKind: JsonValueKind.False });
+            running);
     }
 
     /// <summary>Whether a suffix is one the core takes: at least two labels, the last of them `internal`, at most 172 bytes.</summary>
