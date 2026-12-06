@@ -278,6 +278,7 @@ struct MeshRegionSheet: View {
     @State private var chosen: String?
     @State private var reason = ""
     @State private var sending = false
+    @State private var confirmingWithdraw = false
 
     private var targets: [MeshObject] {
         model.region.objects("targets")
@@ -316,13 +317,19 @@ struct MeshRegionSheet: View {
                 if model.region.object("request")?.string("state") == "pending", model.region.bool("canWithdraw") {
                     Section {
                         Button(role: .destructive) {
-                            withdraw()
+                            confirmingWithdraw = true
                         } label: {
                             Text("撤回申请")
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .disabled(sending || model.busy)
                         .accessibilityIdentifier("mesh-region-withdraw-confirm")
+                        .confirmationDialog("撤回变更地区的申请？", isPresented: $confirmingWithdraw, titleVisibility: .visible) {
+                            Button("撤回申请", role: .destructive) {
+                                withdraw()
+                            }
+                            Button("取消", role: .cancel) {}
+                        }
                         .listRowBackground(brand.surface)
                     } footer: {
                         Text(MeshText.regionPending(model.region.object("request")?.string("regionName") ?? ""))
@@ -493,7 +500,8 @@ struct MeshRegionSheet: View {
     }
     #endif
 
-    /// 撤回申请 from the page a pending request opens: immediate, then the page closes (T0, no confirmation).
+    /// 撤回申请 from the page a pending request opens, after the system confirmation (moved here from the iOS region
+    /// card). Success closes the page and the region row shows the new state; a refusal stays on the page as a notice.
     private func withdraw() {
         sending = true
         Task {
