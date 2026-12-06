@@ -220,13 +220,8 @@
             <Setter Property="BorderThickness" Value="0" />
         </Style>
 
-        <!-- A card as Windows' own settings pages draw one. -->
-        <Style x:Key="MeshCard" TargetType="Border">
-            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource BrandCardRadius}" />
-            <Setter Property="Padding" Value="0" />
+        <!-- A group of rows: the shared form panel (10 px, no border), like the other pages' grouped sections. -->
+        <Style x:Key="MeshCard" BasedOn="{StaticResource MacFormStyle}" TargetType="Border">
             <Setter Property="ui:UiGeometry.Role" Value="section" />
         </Style>
     </Page.Resources>
