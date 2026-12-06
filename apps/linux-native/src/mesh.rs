@@ -1757,6 +1757,8 @@ impl PathsShown {
             links_empty: None,
             custom: Vec::new(),
             custom_empty: None,
+            device_managed: false,
+            managed_note: None,
             loading: false,
             failure: Some(text),
         }
