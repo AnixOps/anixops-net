@@ -82,6 +82,9 @@ internal sealed class LayoutDump
         {
             throw new InvalidOperationException("the window has no content on the screen");
         }
+        // Text is measured (the baselines, the extent of the lines) from a finished layout: a layout pass that is still
+        // pending, as after a dialog opened, is done before the tree is read.
+        root.UpdateLayout();
         var scale = root.XamlRoot.RasterizationScale;
         var dump = new LayoutDump(language, scale, clientLeft - left, clientTop - top);
         var clip = new Box(0, 0, width, height);

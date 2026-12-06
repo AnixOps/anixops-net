@@ -154,42 +154,13 @@ separate manual approval explicitly enables submission.
 
 ## Internal TestFlight Scope
 
-维护者在 2026-10-13 把上传范围收窄为内部 TestFlight。本节只改变范围，不放宽本合同其它 fail-closed 规则。
+iOS 签名归档、导出和内部 TestFlight 上传只在私有仓库 AnixOps/anx 的专用 Apple 构建机上执行（2026-12-05 决定）。
+本仓库已删除原上传 workflow，不持有 Apple 签名或 App Store Connect 凭据；公有仓库保留无签名编译、模拟器、界面检查及本页以下的发布就绪状态。
 
-- 允许范围：`ios-upload-scope=internal-testflight-only`。archive、export，并通过 App Store Connect API key 上传到 TestFlight 内部测试，全部在 protected environment `ios-app-store-connect` 中完成。
-- 继续 blocked，不属于本范围：External TestFlight testing（需要 Beta App Review）、App Store submission、App Review submission、GitHub release asset 和 iOS release asset。
-- 启用前必需：source tree 与 Xcode project gate 已通过 GitHub Actions；App Store Connect app record 已创建；protected environment 与 manual approval 已配置；App Store Connect API key secrets 已写入 environment；export compliance 已确认；internal testing group 已建立。
-- 内部范围的人工确认：`ios-upload-internal-confirmation-status=confirmed` 代替 `ios-app-review-manual-confirmation-status=confirmed`，作为启用 `ios-upload-workflow-status` 的 precondition 7。这个 marker 只能由维护者在独立提交中设置，CI 不得设置。其它 precondition 不变。
-- 启用前不要求：Beta App Review、App Review Notes、demo account、review attachment、VPN compliance 材料和 App Review submission。进行外部测试或上架前，这些必须补齐。
-- 隐私政策 URL 与 App Privacy 问卷：以 App Store Connect 对内部测试构建的实际要求为准。在确认不要求之前，视为必需。
-- Bundle ID 与 Team ID：只能存放在 GitHub Variables 或 environment secret 中。仓库文件、合同与 manual log 都不记录具体值。
-- App Store Connect API key：个人账号的 Individual API Key 不能使用 Provisioning endpoints。上传 job 使用手动描述文件，不依赖自动签名。如果以后需要 Provisioning endpoints，必须改用团队 key 并重新评审本节。
-- 启用仍需独立提交：真实 upload job 和 `ios-upload-workflow-status` 从 `pending` 切换为 `enabled`，都必须在各自的独立提交中完成。
-
-## Internal TestFlight Workflow
-
-内部 TestFlight 上传由独立的手动 workflow `.github/workflows/ios-testflight.yml` 承担，不进入 tag 触发的
-`release.yml`，因此 `release.yml` 仍只定义 `ios-upload-readiness` placeholder，上面 Future Workflow Shape 中的 release
-jobs 仍为 not-defined。本 workflow 是“真实 upload job”的独立提交；`ios-upload-workflow-status` 从 `pending` 切换为
-`enabled` 仍是另一个独立提交。
-
-客户端 1.2.x 与 1.3.x 的签名归档、导出和 TestFlight 上传由私有仓库的专用 Apple 构建机执行。公有仓库基于校验后的源版本，
-在 Ubuntu 预检中拒绝这两个版本线的分支与标签手动上传。现有公有 Apple 无签名验证照常运行。
-
-| Item | Contract |
-| --- | --- |
-| Trigger | `workflow_dispatch` only |
-| Preflight job | `ios-upload-preflight` on `ubuntu-latest`; fails closed unless `ios-upload-workflow-status=enabled` and `ios-upload-internal-confirmation-status=confirmed` |
-| Upload job | `ios-archive-upload` on `macos-26`, `needs: ios-upload-preflight`, environment `ios-app-store-connect` |
-| Signing | manual signing with the Apple Distribution certificate and two App Store provisioning profiles; temporary keychain removed with `if: always()` |
-| Bundle IDs | GitHub Variables `IOS_APP_BUNDLE_ID` and `IOS_TUNNEL_BUNDLE_ID`, written into the runner copy of `project.yml` only |
-| Build number | `github.run_number` |
-| Export | runner-generated `ExportOptions.plist` with `method=app-store-connect`, `destination=upload`, `testFlightInternalTestingOnly=true` |
-| Secrets output | `present` or `missing` only; no values, Team ID, profile UUID or bundle ID in logs or summary |
-| Artifacts | no workflow artifact, GitHub Release asset or iOS release asset |
-
-`ios-upload-workflow-status=enabled` 的独立提交必须同时把 `.github/workflows/ci.yml` 中
-`^ios-upload-workflow-status=pending$` 的静态检查改为 enabled 分支，否则 CI 会按设计失败。
+- 归档前需要精确客户端提交、通过的源代码和 Xcode 验证、私有签名环境审批、匹配的应用记录、证书及描述文件。
+- 内部测试组按地区限制，排除法国及中国大陆。每个构建分别处理出口合规。
+- App Store 提审、公开分发和 iOS GitHub Release 制品保持关闭。
+- 操作步骤和权限归属见 [人工介入事项](../manual-intervention.md#ios-内部-testflight)。
 
 ## Required Output Fields
 

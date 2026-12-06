@@ -120,8 +120,9 @@ GitHub Actions statically checks this README and runs the `macos-26` manifest va
 `.github/scripts/verify-ios-package-manifest.sh`. Any Swift/Xcode source scan, Swift build, Swift test, Xcode project validation,
 signing, archive/export or upload validation must run only in GitHub Actions on `macos-26` or Apple official platforms.
 
-`ios-upload-workflow-status=enabled` (2026-10-22) unlocks only the manual internal TestFlight workflow,
-`.github/workflows/ios-testflight.yml`. External TestFlight, App Store submission and release assets stay blocked.
+iOS signing, archive/export and TestFlight upload happen only in the private AnixOps/anx repository (a dedicated Apple build machine);
+this repository has no upload workflow and holds no Apple signing or App Store Connect credentials. External TestFlight,
+App Store submission and release assets stay blocked. See `docs/manual-intervention.md` (iOS 内部 TestFlight).
 
 ## App icon
 
