@@ -145,11 +145,18 @@ pub struct TunEngine {
     own: Option<OwnDevice>,
 }
 
-/// The device the engine for the mesh alone made: its name and the routes put on it.
+/// The device the engine for the mesh alone made: its name and index, and what is settled about its routes.
 #[cfg(target_os = "linux")]
 struct OwnDevice {
     name: String,
+    index: u32,
+    ipv6: bool,
+    /// Put on the device.
     routes: Vec<String>,
+    /// Left out because they equal or overlap a route the machine already has.
+    overlapping: Vec<String>,
+    /// Left out because the device has no IPv6.
+    no_ipv6: Vec<String>,
 }
 
 /// Why the device or its engine did not start: `code` is the failure the 组网 page words (`permission_denied`, else
@@ -214,7 +221,11 @@ impl TunEngine {
             Ok(mut engine) => {
                 engine.own = Some(OwnDevice {
                     name: device.name,
+                    index: device.index,
+                    ipv6: device.ipv6,
                     routes: Vec::new(),
+                    overlapping: Vec::new(),
+                    no_ipv6: Vec::new(),
                 });
                 Ok(engine)
             }
@@ -230,47 +241,96 @@ impl TunEngine {
         }
     }
 
-    /// The device's name while this engine owns one.
+    /// The device's name and index while this engine owns one.
     #[cfg(target_os = "linux")]
-    pub fn interface_name(&self) -> Option<String> {
-        self.own.as_ref().map(|own| own.name.clone())
+    pub fn interface_name(&self) -> Option<(String, u32)> {
+        self.own.as_ref().map(|own| (own.name.clone(), own.index))
     }
 
-    /// The routes put on the device so far.
+    /// The routes settled on the device: put on it, or left out for a reason that stands (overlap, no IPv6). What the
+    /// engine wants is compared with this, so that a route left out is not tried again every two seconds.
     #[cfg(target_os = "linux")]
     pub fn routes(&self) -> Vec<String> {
         self.own
             .as_ref()
-            .map(|own| own.routes.clone())
+            .map(|own| {
+                own.routes
+                    .iter()
+                    .chain(&own.overlapping)
+                    .chain(&own.no_ipv6)
+                    .cloned()
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
-    /// Makes the routes on the device `routes` (CIDR text, normal form): adds what is missing first, then takes away what
-    /// is gone, so that what stays is never without its route. What was done before an error stays recorded, and the
-    /// next call carries on from there.
+    /// The routes left out because they equal or overlap one the machine already has.
     #[cfg(target_os = "linux")]
-    pub fn set_routes(&mut self, routes: &[String]) -> Result<(), String> {
-        let own = self
-            .own
-            .as_mut()
-            .ok_or_else(|| "the TUN device is closed".to_string())?;
-        let (add, remove) = super::mesh_device::route_changes(&own.routes, routes);
-        for route in add {
-            super::mesh_device::add_route(&own.name, &route)
-                .map_err(|error| format!("the TUN routes could not be applied: {error}"))?;
-            own.routes.push(route);
+    pub fn overlapping_routes(&self) -> Vec<String> {
+        self.own
+            .as_ref()
+            .map(|own| own.overlapping.clone())
+            .unwrap_or_default()
+    }
+
+    /// What it takes to make the routes on the device `desired` (CIDR text, normal form), worked out here with nothing
+    /// done: `None` when they are settled. The caller runs the job outside whatever holds this engine
+    /// ([`super::mesh_device::RouteJob::run`]) and records it ([`TunEngine::record_routes`]).
+    #[cfg(target_os = "linux")]
+    pub fn plan_routes(&self, desired: &[String]) -> Option<super::mesh_device::RouteJob> {
+        let own = self.own.as_ref()?;
+        let settled = self.routes();
+        if super::mesh_only::same_routes(&settled, desired) {
+            return None;
         }
-        let mut failure = None;
-        for route in remove {
-            // A route that is not there any more is gone all the same: it is forgotten either way.
-            if let Err(error) = super::mesh_device::delete_route(&own.name, &route) {
-                failure.get_or_insert(error);
+        let (add, _) = super::mesh_device::route_changes(&settled, desired);
+        let remove = own
+            .routes
+            .iter()
+            .filter(|route| !desired.contains(route))
+            .cloned()
+            .collect();
+        Some(super::mesh_device::RouteJob {
+            name: own.name.clone(),
+            index: own.index,
+            ipv6: own.ipv6,
+            desired: desired.to_vec(),
+            add,
+            remove,
+        })
+    }
+
+    /// Records what a job did. A job for a device that is not this one any more (the engine was started again under the
+    /// same name meanwhile) is not recorded. An add that failed is neither put nor left out, so the next plan has it again.
+    #[cfg(target_os = "linux")]
+    pub fn record_routes(
+        &mut self,
+        job: &super::mesh_device::RouteJob,
+        outcome: &super::mesh_device::RouteOutcome,
+    ) {
+        let Some(own) = self.own.as_mut() else {
+            return;
+        };
+        if own.name != job.name || own.index != job.index {
+            return;
+        }
+        for route in &outcome.added {
+            if !own.routes.contains(route) {
+                own.routes.push(route.clone());
             }
-            own.routes.retain(|known| *known != route);
         }
-        match failure {
-            Some(error) => Err(format!("the TUN routes could not be applied: {error}")),
-            None => Ok(()),
+        own.routes.retain(|route| !outcome.removed.contains(route));
+        own.overlapping.retain(|route| job.desired.contains(route));
+        own.no_ipv6.retain(|route| job.desired.contains(route));
+        for route in &outcome.overlapping {
+            if !own.overlapping.contains(route) {
+                own.overlapping.push(route.clone());
+            }
+        }
+        for route in &outcome.no_ipv6 {
+            if !own.no_ipv6.contains(route) {
+                own.no_ipv6.push(route.clone());
+            }
         }
     }
 

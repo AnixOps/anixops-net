@@ -462,6 +462,9 @@ pub struct MeshOnly {
     /// Why the inbound guard is not in place while the engine runs (Linux), for the page.
     #[cfg(target_os = "linux")]
     guard_failure: Option<String>,
+    /// The routes left out for overlapping the machine's own that were logged, so that each set is logged once.
+    #[cfg(target_os = "linux")]
+    overlap_logged: Vec<String>,
 }
 
 impl MeshOnly {
@@ -473,6 +476,10 @@ impl MeshOnly {
         self.stop();
         // The client's own gate, then the engine's: `allow_mesh` is the release gate in every envelope it gets.
         let envelope = super::mesh::start_envelope(envelope)?;
+        // The guard first: it matches the device by name, so it needs none to be there, and from the moment the device
+        // is up nothing from the mesh gets in unguarded.
+        #[cfg(target_os = "linux")]
+        self.put_guard();
         #[cfg(any(target_os = "linux", windows))]
         let tunnel = {
             // The rules a crash left for the internal domain names went before this, outside the backend's lock
@@ -487,9 +494,11 @@ impl MeshOnly {
         };
         #[cfg(target_os = "android")]
         let tunnel = TunEngine::start(&envelope).map_err(super::mesh::map_kernel_refusal);
-        self.tunnel = Some(tunnel?);
         #[cfg(target_os = "linux")]
-        self.put_guard();
+        if tunnel.is_err() {
+            self.remove_guard();
+        }
+        self.tunnel = Some(tunnel?);
         Ok(())
     }
 
@@ -632,22 +641,109 @@ impl MeshOnly {
         if unsafe { libc::geteuid() } != 0 {
             return;
         }
+        // The table has one name for the machine: while a mesh device is there, a daemon runs that owns it (started by
+        // hand beside this one), and its guard is not a leftover.
+        if !super::mesh_device::devices().is_empty() {
+            return;
+        }
         if let Err(error) = super::mesh_device::remove_guard() {
             let _ = app_log::append(log, app_log::Level::Warn, &format!("mesh only: {error}"));
         }
     }
 
-    /// What is wrong on this device besides the name resolution (Linux): the inbound guard that is not in place, as
-    /// `network.local_dns` words it for the Windows firewall (`inbound_unprotected`).
+    /// What is wrong on this device besides the name resolution (Linux), for `network.local_dns`: the inbound guard that is
+    /// not in place, as it words it for the Windows firewall (`inbound_unprotected`), and routes of the mesh left out
+    /// because the machine already has one that equals or overlaps them (`route_overlap`, `detail` names them).
     #[cfg(target_os = "linux")]
-    pub fn guard_issues(&self) -> Vec<serde_json::Value> {
-        if self.running_tunnel().is_none() {
+    pub fn device_issues(&self) -> Vec<serde_json::Value> {
+        let Some(tunnel) = self.running_tunnel() else {
             return Vec::new();
-        }
-        self.guard_failure
+        };
+        let mut issues: Vec<serde_json::Value> = self
+            .guard_failure
             .iter()
             .map(|_| serde_json::json!({ "code": "inbound_unprotected", "detail": "guard" }))
-            .collect()
+            .collect();
+        let overlapping = tunnel.overlapping_routes();
+        if !overlapping.is_empty() {
+            issues.push(
+                serde_json::json!({ "code": "route_overlap", "detail": overlapping.join(", ") }),
+            );
+        }
+        issues
+    }
+
+    /// Records what a [`RouteWork::routes`] job did (Linux) and logs what stands out: the routes left out for overlapping
+    /// the machine's own (once per set), the IPv6 routes left out, and what failed, which is answered once and tried
+    /// again after a growing wait.
+    #[cfg(target_os = "linux")]
+    pub fn finish_routes(
+        &mut self,
+        job: &super::mesh_device::RouteJob,
+        outcome: &super::mesh_device::RouteOutcome,
+    ) -> Result<(), String> {
+        if let Some(tunnel) = self.tunnel.as_mut() {
+            tunnel.record_routes(job, outcome);
+        }
+        let overlapping = self
+            .tunnel
+            .as_ref()
+            .map(TunEngine::overlapping_routes)
+            .unwrap_or_default();
+        if overlapping != self.overlap_logged {
+            if !overlapping.is_empty() {
+                write_log(
+                    &self.log,
+                    app_log::Level::Warn,
+                    &format!(
+                        "routes left out (the machine already has a route that equals or overlaps them): {}",
+                        overlapping.join(", ")
+                    ),
+                );
+            }
+            self.overlap_logged = overlapping;
+        }
+        if !outcome.no_ipv6.is_empty() {
+            write_log(
+                &self.log,
+                app_log::Level::Warn,
+                &format!(
+                    "IPv6 routes left out (the device has no IPv6): {}",
+                    outcome.no_ipv6.join(", ")
+                ),
+            );
+        }
+        if !outcome.added.is_empty() || !outcome.removed.is_empty() {
+            write_log(
+                &self.log,
+                app_log::Level::Info,
+                &format!(
+                    "{} routes added, {} removed",
+                    outcome.added.len(),
+                    outcome.removed.len()
+                ),
+            );
+        }
+        let now = std::time::Instant::now();
+        if outcome.errors.is_empty() {
+            if self.route_errors.recovered() {
+                write_log(
+                    &self.log,
+                    app_log::Level::Info,
+                    "the routes are applied again",
+                );
+            }
+            return Ok(());
+        }
+        let error = format!(
+            "the TUN routes could not be applied: {}",
+            outcome.errors.join("; ")
+        );
+        if self.route_errors.failed(now, &error) {
+            Err(error)
+        } else {
+            Ok(())
+        }
     }
 
     /// Reads the mesh's routes from the engine (`mesh_status`'s `tunnel`) and puts them on its adapter when the set
@@ -667,12 +763,16 @@ impl MeshOnly {
         }
         match self.read_and_apply_routes() {
             Ok(work) => {
-                if self.route_errors.recovered() {
-                    write_log(
-                        &self.log,
-                        app_log::Level::Info,
-                        "the routes are applied again",
-                    );
+                // Linux: the routes are done outside the lock, and [`MeshOnly::finish_routes`] says how it went.
+                #[cfg(windows)]
+                {
+                    if self.route_errors.recovered() {
+                        write_log(
+                            &self.log,
+                            app_log::Level::Info,
+                            "the routes are applied again",
+                        );
+                    }
                 }
                 Ok(work)
             }
@@ -744,13 +844,25 @@ impl MeshOnly {
             }
             self.left_out_routes = left_out;
         }
-        let mut applied = None;
-        if let Some(tun) = self.tunnel.as_mut() {
-            if !super::mesh_only::same_routes(&tun.routes(), &routes) {
-                tun.set_routes(&routes)?;
-                applied = Some(routes.len());
+        #[cfg(windows)]
+        let applied = {
+            let mut applied = None;
+            if let Some(tun) = self.tunnel.as_mut() {
+                if !super::mesh_only::same_routes(&tun.routes(), &routes) {
+                    tun.set_routes(&routes)?;
+                    applied = Some(routes.len());
+                }
             }
-        }
+            applied
+        };
+        // Linux: worked out here, done by the caller with the lock let go.
+        #[cfg(target_os = "linux")]
+        let (applied, job) = (
+            None,
+            self.tunnel
+                .as_ref()
+                .and_then(|tunnel| tunnel.plan_routes(&routes)),
+        );
         // After the routes: the first lookup finds the way to the servers.
         let now = std::time::Instant::now();
         let dns = self.dns.due(&dns, now).then_some(DnsWork {
@@ -758,7 +870,12 @@ impl MeshOnly {
             plan: dns,
             interface,
         });
-        Ok(RouteWork { applied, dns })
+        Ok(RouteWork {
+            applied,
+            dns,
+            #[cfg(target_os = "linux")]
+            routes: job,
+        })
     }
 
     /// Records what writing the rules of `work` (written with [`DnsWork::apply`], the backend let go) came to. Answers
@@ -789,6 +906,10 @@ pub struct RouteWork {
     pub applied: Option<usize>,
     /// The name resolution rules to write, when they are to change.
     pub dns: Option<DnsWork>,
+    /// The routes to put on, and take off, the device (Linux); the caller does it with the backend let go
+    /// ([`super::mesh_device::RouteJob::run`]) and records it ([`MeshOnly::finish_routes`]).
+    #[cfg(target_os = "linux")]
+    pub routes: Option<super::mesh_device::RouteJob>,
 }
 
 /// A write of the name resolution rules, for the engine of one generation ([`MeshOnly::finish_dns`]).
@@ -804,7 +925,7 @@ pub struct DnsWork {
 #[cfg(windows)]
 type AdapterId = u32;
 #[cfg(target_os = "linux")]
-type AdapterId = String;
+type AdapterId = (String, u32);
 
 #[cfg(windows)]
 fn adapter_id(tunnel: &TunEngine) -> Option<AdapterId> {
@@ -829,7 +950,7 @@ impl DnsWork {
     #[cfg(target_os = "linux")]
     pub fn apply(&self) -> Result<super::mesh_dns::Applied, String> {
         match &self.interface {
-            Some(name) => super::mesh_device::apply_dns(name, self.plan.as_ref()),
+            Some((name, index)) => super::mesh_device::apply_dns(name, *index, self.plan.as_ref()),
             None => Err("the TUN device is closed".to_string()),
         }
     }

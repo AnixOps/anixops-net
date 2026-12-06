@@ -11,12 +11,18 @@ and checks what Windows' MeshOnlyTests check on its adapter, on the Linux device
   and the machine's own default route is the one it was,
 - the inbound guard (nftables) is in place and the page reports no `inbound_unprotected`,
 - leaving the network takes the device and the guard away,
+- a network subnet the machine already routes (a dummy device with the same prefix at metric 600, as NetworkManager
+  would have it) is not put on the mesh device: the local route is still the one used, and the page reports `route_overlap`,
+- the guard really drops what arrives on a mesh device unsolicited (a veth pair named `anxmeshv0`, a packet from a
+  network namespace, the rule's counter),
+- the daemon stopped with SIGTERM while joined leaves no device and no table,
 - a daemon that is killed leaves no device (the descriptor closes with the process), the one that starts next brings the
   joined network up again on a new device, and one that starts with a guard left behind and nothing joined removes it.
 """
 
 import json
 import os
+import re
 import signal
 import socket
 import struct
@@ -152,6 +158,19 @@ def guard_present() -> bool:
     return sh("nft", "list", "table", "inet", TABLE).returncode == 0
 
 
+def issue_codes(daemon: "Daemon") -> list:
+    return [issue.get("code") for issue in (daemon.status().get("network") or {}).get("local_dns", [])]
+
+
+def guard_drops() -> int:
+    """How many packets the input chain's drop rule has counted."""
+    rules = sh("nft", "list", "table", "inet", TABLE).stdout
+    found = re.search(r'iifname "anxmesh\*" counter packets (\d+) bytes \d+ drop', rules)
+    if not found:
+        raise Failure(f"the guard has no counting drop rule:\n{rules}")
+    return int(found.group(1))
+
+
 def poll(done, failure, timeout: float = 60.0):
     deadline = time.monotonic() + timeout
     while True:
@@ -184,7 +203,36 @@ def run(daemon: Daemon) -> None:
     if daemon.tunnel() is not None:
         raise daemon.failure("an engine answers before any network was saved")
 
-    daemon.ask("save_mesh_network", {"config": CONFIG})
+    # The machine already routes the network's subnet (a dummy device, metric 600 like a Wi-Fi route under NetworkManager):
+    # the mesh must not take it over, and says so.
+    if sh("ip", "link", "add", "anxlan0", "type", "dummy").returncode != 0:
+        raise Failure("could not make a dummy device")
+    try:
+        for command in (
+            ("ip", "link", "set", "anxlan0", "up"),
+            ("ip", "addr", "add", "203.0.113.1/32", "dev", "anxlan0"),
+            ("ip", "route", "add", SUBNET, "dev", "anxlan0", "metric", "600"),
+        ):
+            if sh(*command).returncode != 0:
+                raise Failure(f"could not run {' '.join(command)}")
+        daemon.ask("save_mesh_network", {"config": CONFIG})
+        poll(devices, lambda: daemon.failure("no mesh device came up beside the local route"), 60)
+        name = devices()[0]
+        poll(
+            lambda: "route_overlap" in issue_codes(daemon),
+            lambda: daemon.failure("the page does not report the route left out for overlapping the local one"),
+            30,
+        )
+        if SUBNET in sh("ip", "route", "show", "dev", name).stdout:
+            raise daemon.failure(f"{SUBNET} was put on {name} although the machine routes it already")
+        chosen = sh("ip", "route", "get", "10.144.144.9").stdout
+        if "anxlan0" not in chosen:
+            raise daemon.failure(f"the local route is not the one used: {chosen!r}")
+        daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": False})
+        poll(lambda: not devices(), lambda: daemon.failure("the device is still there after leaving"), 30)
+    finally:
+        sh("ip", "link", "del", "anxlan0")
+    daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": True})
 
     # An engine runs for the mesh alone: it answers with its tunnel, its device is up with the subnet routed to it.
     tunnel = poll(daemon.tunnel, lambda: daemon.failure("no engine answers for the mesh alone"))
@@ -210,11 +258,41 @@ def run(daemon: Daemon) -> None:
     if not guard_present():
         raise daemon.failure("the inbound guard is not in place")
     rules = sh("nft", "list", "table", "inet", TABLE).stdout
-    if 'iifname "anxmesh*" drop' not in rules:
+    if 'iifname "anxmesh*" counter packets' not in rules:
         raise daemon.failure(f"the guard does not drop what arrives on the device:\n{rules}")
-    issues = [issue.get("code") for issue in (daemon.status().get("network") or {}).get("local_dns", [])]
-    if "inbound_unprotected" in issues:
-        raise daemon.failure(f"the page reports an unprotected inbound side: {issues}")
+    issues = issue_codes(daemon)
+    if "inbound_unprotected" in issues or "route_overlap" in issues:
+        raise daemon.failure(f"the page reports a problem with the device: {issues}")
+
+    # The guard drops what arrives on a mesh device unsolicited: a packet from a network namespace over a veth pair
+    # named like the mesh devices.
+    dropped = guard_drops()
+    try:
+        for command in (
+            ("ip", "netns", "add", "anxpeer"),
+            ("ip", "link", "add", "anxmeshv0", "type", "veth", "peer", "name", "peerv0"),
+            ("ip", "link", "set", "peerv0", "netns", "anxpeer"),
+            ("ip", "addr", "add", "192.0.2.1/24", "dev", "anxmeshv0"),
+            ("ip", "link", "set", "anxmeshv0", "up"),
+            ("ip", "netns", "exec", "anxpeer", "ip", "addr", "add", "192.0.2.2/24", "dev", "peerv0"),
+            ("ip", "netns", "exec", "anxpeer", "ip", "link", "set", "peerv0", "up"),
+            (
+                "ip", "netns", "exec", "anxpeer", "python3", "-c",
+                "import socket;s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);"
+                "[s.sendto(b'x',('192.0.2.1',9)) for _ in range(5)]",
+            ),
+        ):
+            done = sh(*command)
+            if done.returncode != 0:
+                raise Failure(f"could not run {' '.join(command)}: {done.stderr.strip()}")
+        poll(
+            lambda: guard_drops() > dropped,
+            lambda: daemon.failure(f"the guard dropped nothing of what arrived on a mesh device ({guard_drops()} drops)"),
+            15,
+        )
+    finally:
+        sh("ip", "link", "del", "anxmeshv0")
+        sh("ip", "netns", "del", "anxpeer")
 
     # Left: the engine stops, the device and the guard go.
     daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": False})
@@ -225,9 +303,16 @@ def run(daemon: Daemon) -> None:
     if default_routes() != before:
         raise daemon.failure("the machine's default route changed after leaving")
 
-    # A daemon that dies leaves no device: its descriptor closes with it.
+    # Stopped with SIGTERM while joined: the device and the guard go with the engine.
     daemon.ask("set_mesh_joined", {"network": NETWORK, "joined": True})
-    poll(devices, lambda: daemon.failure("no mesh device came up the second time"), 60)
+    poll(devices, lambda: daemon.failure("no mesh device came up for the SIGTERM test"), 60)
+    daemon.stop()
+    if devices() or guard_present():
+        raise Failure(f"something is left after SIGTERM while joined: {devices()} {guard_present()}")
+    daemon.start()
+    poll(devices, lambda: daemon.failure("no mesh device after the daemon started again"), 60)
+
+    # A daemon that dies leaves no device: its descriptor closes with it.
     daemon.stop(signal.SIGKILL)
     poll(lambda: not devices(), lambda: Failure(f"the device outlived the daemon: {devices()}"), 15)
 
@@ -268,6 +353,9 @@ def main() -> None:
         daemon.stop(signal.SIGKILL)
         # Whatever failed, the machine is left as it was found.
         sh("nft", "delete", "table", "inet", TABLE)
+        sh("ip", "link", "del", "anxlan0")
+        sh("ip", "link", "del", "anxmeshv0")
+        sh("ip", "netns", "del", "anxpeer")
     print("the mesh alone ran on its own device with the proxy off, and left nothing behind")
 
 

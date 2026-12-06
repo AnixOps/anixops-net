@@ -5,9 +5,12 @@
 //!   and the name resolution settings systemd-resolved keeps for it. Whatever the daemon does, a clean stop, a crash or
 //!   a kill, nothing of it stays. It has only the tunnel's own addresses (`198.18.0.1`, `fd00:4e43::1`, host addresses),
 //!   no route until the engine names the mesh's;
-//! - the routes ([`add_route`], [`delete_route`]), made with `ip`; the caller carries only what
-//!   `mesh_only::carried_routes` lets through (private ranges, never a default route). A route is added, never
-//!   replaced: one that is already there (the local network's, with the same prefix) is an error, not overwritten;
+//! - the routes ([`RouteJob`]), made with `ip`; the caller carries only what `mesh_only::carried_routes` lets through
+//!   (private ranges, never a default route). Each is added with a fixed high metric ([`ROUTE_METRIC`]), so that a route
+//!   the machine has for the same prefix (NetworkManager's `metric 100` or `600`) always wins, and one that equals or
+//!   overlaps a route the machine already has (not through `anxmesh*` or `anxtun*`) is not added at all: it is left out
+//!   and reported (`route_overlap`), so the local network is never pulled into the mesh. A route that fails does not stop
+//!   the others, nor the removals, and the IPv6 routes are left out where the device has no IPv6;
 //! - the internal domain names ([`apply_dns`]): the mesh's suffixes and reverse zones are routing-only domains
 //!   (`~mesh.internal`) of the device's own link in systemd-resolved, pointing at the mesh's DNS servers, so that every
 //!   other name keeps the machine's DNS. Where systemd-resolved is not what the machine uses, `resolvectl` fails and
@@ -48,6 +51,9 @@ const ADDRESS_V6: &str = "fd00:4e43::1/128";
 /// The nftables table the guard lives in; only this one is ever removed.
 pub const TABLE: &str = "anixops_net_mesh";
 
+/// The metric of every route on the device, IPv4 and IPv6: higher than the 100 and 600 the usual network managers give
+/// the local network's routes, so that those win for the same prefix.
+pub const ROUTE_METRIC: &str = "2000";
 /// One call of `ip` or `nft`.
 const CONFIG_TIMEOUT: Duration = Duration::from_secs(10);
 /// One call of `resolvectl` (it asks systemd-resolved over D-Bus).
@@ -82,6 +88,32 @@ pub fn failure_code(error: &io::Error) -> &'static str {
 pub struct Device {
     pub fd: RawFd,
     pub name: String,
+    /// The kernel's index of the device: a write meant for this device that finds another one under the name (a name is
+    /// reused) is refused.
+    pub index: u32,
+    /// The device has IPv6 (the address could be added); without it no IPv6 route is made.
+    pub ipv6: bool,
+}
+
+/// The kernel's index of the interface `name`, `None` when there is none.
+pub fn index_of(name: &str) -> Option<u32> {
+    let name = std::ffi::CString::new(name).ok()?;
+    // SAFETY: `name` is a valid C string for the call.
+    let index = unsafe { libc::if_nametoindex(name.as_ptr()) };
+    (index != 0).then_some(index)
+}
+
+/// The names of the mesh devices the machine has now (`anxmesh*`).
+pub fn devices() -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir("/sys/class/net") else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.starts_with(DEVICE_PREFIX))
+        .collect();
+    names.sort();
+    names
 }
 
 /// Makes the device and gives it its addresses; up, with no route.
@@ -98,37 +130,40 @@ pub fn create() -> Result<Device, DeviceError> {
         }
     })?;
     // While it is configured the device belongs to `owned`: a failure drops it, which removes it.
-    configure(&name).map_err(|message| DeviceError {
+    let ipv6 = configure(&name).map_err(|message| DeviceError {
         code: "other",
         message,
     })?;
+    let index = index_of(&name).unwrap_or(0);
     // The descriptor is the device's life from here on.
     Ok(Device {
         fd: owned.into_raw_fd(),
         name,
+        index,
+        ipv6,
     })
 }
 
-fn configure(name: &str) -> Result<(), String> {
+/// Brings the device up with its addresses; answers whether it has IPv6.
+fn configure(name: &str) -> Result<bool, String> {
     let mtu = MTU.to_string();
     ip(&["link", "set", "dev", name, "mtu", &mtu, "up"])?;
     ip(&["addr", "add", ADDRESS_V4, "dev", name])?;
-    // IPv6 may be turned off on this machine; the IPv4 half still works.
-    let _ = ip(&["-6", "addr", "add", ADDRESS_V6, "dev", name]);
-    Ok(())
+    // IPv6 may be turned off on this machine; the IPv4 half still works, and no IPv6 route is made then.
+    Ok(ip(&["-6", "addr", "add", ADDRESS_V6, "dev", name]).is_ok())
 }
 
-/// The arguments of `ip route <verb> <cidr> dev <name>`.
+/// The arguments of `ip route <verb> <cidr> dev <name> metric <ROUTE_METRIC>`.
 fn route_args<'a>(verb: &'a str, name: &'a str, cidr: &'a str) -> Vec<&'a str> {
     let mut args = Vec::new();
     if cidr.contains(':') {
         args.push("-6");
     }
-    args.extend(["route", verb, cidr, "dev", name]);
+    args.extend(["route", verb, cidr, "dev", name, "metric", ROUTE_METRIC]);
     args
 }
 
-/// Routes `cidr` to the device. An existing route of the same prefix is an error, not replaced.
+/// Routes `cidr` to the device, with the fixed high metric.
 pub fn add_route(name: &str, cidr: &str) -> Result<(), String> {
     ip(&route_args("add", name, cidr))
 }
@@ -136,6 +171,160 @@ pub fn add_route(name: &str, cidr: &str) -> Result<(), String> {
 /// Takes the route to `cidr` through the device away.
 pub fn delete_route(name: &str, cidr: &str) -> Result<(), String> {
     ip(&route_args("del", name, cidr))
+}
+
+/// `text` (CIDR, or a bare address for one host) as its family, network address (host bits cleared) and length.
+fn network_of(text: &str) -> Option<(bool, u128, u8)> {
+    let text = text.trim();
+    let (address, length) = match text.split_once('/') {
+        Some((address, length)) => (address, Some(length.parse::<u8>().ok()?)),
+        None => (text, None),
+    };
+    match address.parse::<std::net::IpAddr>().ok()? {
+        std::net::IpAddr::V4(address) => {
+            let length = length.unwrap_or(32);
+            (length <= 32).then(|| {
+                let mask = u32::MAX.checked_shl(32 - u32::from(length)).unwrap_or(0);
+                (false, u128::from(u32::from(address) & mask), length)
+            })
+        }
+        std::net::IpAddr::V6(address) => {
+            let length = length.unwrap_or(128);
+            (length <= 128).then(|| {
+                let mask = u128::MAX.checked_shl(128 - u32::from(length)).unwrap_or(0);
+                (true, u128::from(address) & mask, length)
+            })
+        }
+    }
+}
+
+/// Whether two routes equal each other or one contains the other (a route that has the other's addresses inside it).
+pub fn overlaps(left: &str, right: &str) -> bool {
+    let (Some((v6_left, net_left, len_left)), Some((v6_right, net_right, len_right))) =
+        (network_of(left), network_of(right))
+    else {
+        return false;
+    };
+    if v6_left != v6_right {
+        return false;
+    }
+    let bits: u32 = if v6_left { 128 } else { 32 };
+    let shared = u32::from(len_left.min(len_right));
+    if shared == 0 {
+        return true;
+    }
+    (net_left >> (bits - shared)) == (net_right >> (bits - shared))
+}
+
+/// The prefixes in the output of `ip -o route show` that are the machine's own: not a default route, and not through a
+/// mesh or TUN-proxy device (`anxmesh*`, `anxtun*`), whose routes are ours.
+fn foreign_prefixes(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let prefix = words.next()?;
+            let device = line
+                .split_whitespace()
+                .skip_while(|word| *word != "dev")
+                .nth(1);
+            let ours = device
+                .is_some_and(|name| name.starts_with(DEVICE_PREFIX) || name.starts_with("anxtun"));
+            let (_, _, length) = network_of(prefix)?;
+            (!ours && length > 0).then(|| prefix.to_string())
+        })
+        .collect()
+}
+
+/// The routes the machine has of its own now, both families (main table).
+fn foreign_routes() -> Result<Vec<String>, String> {
+    let program = program("ip")?;
+    let mut all = Vec::new();
+    for family in [
+        ["-o", "route", "show", "table", "main"],
+        ["-o", "-6", "route", "show"],
+    ] {
+        let output = run(&program, &family, None, CONFIG_TIMEOUT)?;
+        if !output.status.success() {
+            return Err(format!("ip {}: {}", family.join(" "), text(&output.stderr)));
+        }
+        all.extend(foreign_prefixes(&String::from_utf8_lossy(&output.stdout)));
+    }
+    Ok(all)
+}
+
+/// The first of `existing` that `route` equals or overlaps.
+pub fn conflicting<'a>(existing: &'a [String], route: &str) -> Option<&'a String> {
+    existing.iter().find(|known| overlaps(known, route))
+}
+
+/// What to do to the routes of one device, worked out with the backend held and done outside it (`ip` per route, each
+/// bounded) so that no window waits on it ([`RouteJob::run`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RouteJob {
+    pub name: String,
+    /// The device's index when this was worked out: a device that has been replaced since is not touched.
+    pub index: u32,
+    pub ipv6: bool,
+    /// The routes the engine wants on the device.
+    pub desired: Vec<String>,
+    pub add: Vec<String>,
+    pub remove: Vec<String>,
+}
+
+/// What [`RouteJob::run`] did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct RouteOutcome {
+    pub added: Vec<String>,
+    /// Removals tried: a route that is not there any more is gone all the same, so it is forgotten either way.
+    pub removed: Vec<String>,
+    /// Left out: equal to or overlapping a route the machine already has.
+    pub overlapping: Vec<String>,
+    /// Left out: IPv6 routes on a device without IPv6.
+    pub no_ipv6: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+impl RouteJob {
+    /// Does the job. The removals go first and are all tried; an add that fails does not stop the others.
+    pub fn run(&self) -> RouteOutcome {
+        let mut outcome = RouteOutcome::default();
+        if index_of(&self.name) != Some(self.index) {
+            outcome
+                .errors
+                .push("the TUN device was replaced; its routes are worked out again".to_string());
+            return outcome;
+        }
+        for route in &self.remove {
+            if let Err(error) = delete_route(&self.name, route) {
+                outcome.errors.push(error);
+            }
+            outcome.removed.push(route.clone());
+        }
+        if self.add.is_empty() {
+            return outcome;
+        }
+        let foreign = match foreign_routes() {
+            Ok(foreign) => foreign,
+            Err(error) => {
+                outcome.errors.push(error);
+                return outcome;
+            }
+        };
+        for route in &self.add {
+            if route.contains(':') && !self.ipv6 {
+                outcome.no_ipv6.push(route.clone());
+            } else if conflicting(&foreign, route).is_some() {
+                outcome.overlapping.push(route.clone());
+            } else {
+                match add_route(&self.name, route) {
+                    Ok(()) => outcome.added.push(route.clone()),
+                    Err(error) => outcome.errors.push(error),
+                }
+            }
+        }
+        outcome
+    }
 }
 
 /// What to add and what to delete to turn the routes `applied` into `desired`, each in the order given.
@@ -168,7 +357,10 @@ pub fn resolved_domains(plan: &Plan) -> Vec<String> {
 }
 
 /// The `resolvectl` calls that put `plan` on the link `name` (or take what was put there away, with `None`), then clear
-/// the resolver's caches so that a failed lookup from before does not linger.
+/// the resolver's caches so that a failed lookup from before does not linger. The order matters: the link is made no
+/// default route, without LLMNR or mDNS (they would answer for this machine's host name on the mesh), and given its
+/// routing domains *before* it is given servers, because systemd-resolved sends every name to a link that has servers
+/// and no routing domain.
 fn resolvectl_calls(name: &str, plan: Option<&Plan>) -> Vec<Vec<String>> {
     let own = |words: &[&str]| {
         words
@@ -179,14 +371,15 @@ fn resolvectl_calls(name: &str, plan: Option<&Plan>) -> Vec<Vec<String>> {
     let mut calls = Vec::new();
     match plan {
         Some(plan) => {
-            let mut dns = own(&["dns", name]);
-            dns.extend(plan.servers.iter().cloned());
+            calls.push(own(&["default-route", name, "no"]));
+            calls.push(own(&["llmnr", name, "no"]));
+            calls.push(own(&["mdns", name, "no"]));
             let mut domain = own(&["domain", name]);
             domain.extend(resolved_domains(plan));
-            calls.push(dns);
             calls.push(domain);
-            // Only the domains above go to the mesh's servers; the link is never the machine's default route.
-            calls.push(own(&["default-route", name, "no"]));
+            let mut dns = own(&["dns", name]);
+            dns.extend(plan.servers.iter().cloned());
+            calls.push(dns);
         }
         None => calls.push(own(&["revert", name])),
     }
@@ -194,22 +387,52 @@ fn resolvectl_calls(name: &str, plan: Option<&Plan>) -> Vec<Vec<String>> {
     calls
 }
 
-/// Puts `plan` on the device's link in systemd-resolved, or removes what is there (`None`). An error says why the names
-/// cannot resolve (no `resolvectl`, systemd-resolved not running): the caller reports it and tries again later.
-pub fn apply_dns(name: &str, plan: Option<&Plan>) -> Result<Applied, String> {
+/// Makes `calls` with `call`; the first that fails reverts the link (nothing of what was set stays, least of all servers
+/// without domains) and is the error.
+fn make_calls(
+    name: &str,
+    calls: &[Vec<String>],
+    mut call: impl FnMut(&[String]) -> Result<(), String>,
+) -> Result<(), String> {
+    for one in calls {
+        if let Err(error) = call(one) {
+            let _ = call(&["revert".to_string(), name.to_string()]);
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+/// Puts `plan` on the device's link in systemd-resolved, or removes what is there (`None`). `index` is the device the
+/// write is meant for: names are reused, and a write that finds another device under the name is refused (or taken
+/// back). An error says why the names cannot resolve (no `resolvectl`, systemd-resolved not running): the caller
+/// reports it and tries again later, and the link has been reverted.
+pub fn apply_dns(name: &str, index: u32, plan: Option<&Plan>) -> Result<Applied, String> {
     let resolvectl = program("resolvectl").map_err(|error| {
         format!("the internal domain names cannot be set (systemd-resolved is needed): {error}")
     })?;
-    for call in resolvectl_calls(name, plan) {
-        let args: Vec<&str> = call.iter().map(String::as_str).collect();
+    let call = |words: &[String]| -> Result<(), String> {
+        let args: Vec<&str> = words.iter().map(String::as_str).collect();
         let output = run(&resolvectl, &args, None, DNS_TIMEOUT)?;
-        if !output.status.success() {
-            return Err(format!(
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
                 "the internal domain names cannot be set (resolvectl {}): {}",
-                call.join(" "),
+                words.join(" "),
                 text(&output.stderr)
-            ));
+            ))
         }
+    };
+    let replaced = || "the TUN device was replaced; its names are set again".to_string();
+    if index_of(name) != Some(index) {
+        return Err(replaced());
+    }
+    make_calls(name, &resolvectl_calls(name, plan), &call)?;
+    if index_of(name) != Some(index) {
+        // What was written landed on the device that came after: taken back, the new engine writes its own.
+        let _ = call(&["revert".to_string(), name.to_string()]);
+        return Err(replaced());
     }
     Ok(Applied {
         policy_override: false,
@@ -227,11 +450,11 @@ pub fn ruleset() -> String {
          \tchain input {{\n\
          \t\ttype filter hook input priority -10; policy accept;\n\
          \t\tiifname \"{DEVICE_PREFIX}*\" ct state established,related accept\n\
-         \t\tiifname \"{DEVICE_PREFIX}*\" drop\n\
+         \t\tiifname \"{DEVICE_PREFIX}*\" counter drop\n\
          \t}}\n\
          \tchain forward {{\n\
          \t\ttype filter hook forward priority -10; policy accept;\n\
-         \t\tiifname \"{DEVICE_PREFIX}*\" drop\n\
+         \t\tiifname \"{DEVICE_PREFIX}*\" counter drop\n\
          \t}}\n\
          }}\n"
     )
@@ -280,14 +503,53 @@ pub fn remove_guard() -> Result<(), String> {
     }
 }
 
-/// Binds the engine's sockets to the interface of the machine's default route as it is when each one is made, so that
-/// they never loop into the device and follow a network change (Wi-Fi to Ethernet) with no restart. With no default
-/// route (the network is not up yet) a socket stays unbound and follows the routing table, which has no default route
-/// through the device either.
+/// The interface of the lowest-metric IPv6 default route in the text of `/proc/net/ipv6_route`, not one of ours.
+fn parse_default_interface_v6(table: &str) -> Option<String> {
+    table
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            // destination, prefix length, source, source length, next hop, metric, refcount, use, flags, interface
+            let (destination, length, metric, name) = (
+                fields.first()?,
+                fields.get(1)?,
+                fields.get(5)?,
+                fields.get(9)?,
+            );
+            let default = destination.chars().all(|digit| digit == '0') && *length == "00";
+            (default
+                && *name != "lo"
+                && !name.starts_with(DEVICE_PREFIX)
+                && !name.starts_with("anxtun"))
+            .then(|| {
+                (
+                    u32::from_str_radix(metric, 16).unwrap_or(u32::MAX),
+                    name.to_string(),
+                )
+            })
+        })
+        .min()
+        .map(|(_, name)| name)
+}
+
+/// The interface of the IPv6 default route, if the machine has one.
+fn default_interface_v6() -> Option<String> {
+    parse_default_interface_v6(&std::fs::read_to_string("/proc/net/ipv6_route").ok()?)
+}
+
+/// Binds the engine's sockets to the interface of the machine's default route of their address family, as it is when each
+/// one is made, so that they never loop into the device and follow a network change (Wi-Fi to Ethernet) with no
+/// restart. With no default route of that family (the network is not up yet) a socket stays unbound and follows the
+/// routing table, which has no default route through the device either.
 pub fn protect_sockets() {
     set_socket_protector(Some(Arc::new(
-        move |socket: RawSocketHandle, _target: std::net::SocketAddr| {
-            match tun_helper::default_interface() {
+        move |socket: RawSocketHandle, target: std::net::SocketAddr| {
+            let interface = if target.is_ipv6() {
+                default_interface_v6()
+            } else {
+                tun_helper::default_interface()
+            };
+            match interface {
                 Some(interface) => tun_helper::bind_to_device(socket, &interface),
                 None => Ok(()),
             }
@@ -428,14 +690,38 @@ mod tests {
     fn routes_are_added_never_replaced_and_v6_is_told_apart() {
         assert_eq!(
             route_args("add", "anxmesh0", "10.144.144.0/24"),
-            ["route", "add", "10.144.144.0/24", "dev", "anxmesh0"]
+            [
+                "route",
+                "add",
+                "10.144.144.0/24",
+                "dev",
+                "anxmesh0",
+                "metric",
+                "2000"
+            ]
         );
         assert_eq!(
             route_args("del", "anxmesh0", "fd00:1::/64"),
-            ["-6", "route", "del", "fd00:1::/64", "dev", "anxmesh0"]
+            [
+                "-6",
+                "route",
+                "del",
+                "fd00:1::/64",
+                "dev",
+                "anxmesh0",
+                "metric",
+                "2000"
+            ]
         );
-        // `replace` would take over the local network's own route of the same prefix.
+        // `replace` would take over the local network's own route of the same prefix, and the metric is what keeps
+        // the local network's routes (NetworkManager's 100 and 600) ahead of ours for the same prefix, both families.
         assert!(!route_args("add", "anxmesh0", "10.0.0.0/8").contains(&"replace"));
+        assert!(ROUTE_METRIC.parse::<u32>().unwrap() > 600);
+        for cidr in ["10.0.0.0/8", "fc00::/7"] {
+            let args = route_args("add", "anxmesh0", cidr);
+            let at = args.iter().position(|word| *word == "metric").unwrap();
+            assert_eq!(args[at + 1], ROUTE_METRIC);
+        }
     }
 
     #[test]
@@ -470,12 +756,14 @@ mod tests {
     }
 
     #[test]
-    fn the_resolver_is_told_the_servers_the_domains_and_that_the_link_is_no_default() {
+    fn the_link_is_no_default_and_has_its_domains_before_it_has_servers() {
         let calls = resolvectl_calls("anxmesh0", Some(&plan()));
         assert_eq!(
             calls,
             [
-                vec!["dns", "anxmesh0", "198.18.0.2", "fd00::53"],
+                vec!["default-route", "anxmesh0", "no"],
+                vec!["llmnr", "anxmesh0", "no"],
+                vec!["mdns", "anxmesh0", "no"],
                 vec![
                     "domain",
                     "anxmesh0",
@@ -483,14 +771,95 @@ mod tests {
                     "~mesh.internal",
                     "~144.144.10.in-addr.arpa"
                 ],
-                vec!["default-route", "anxmesh0", "no"],
+                vec!["dns", "anxmesh0", "198.18.0.2", "fd00::53"],
                 vec!["flush-caches"],
             ]
         );
+        let at = |word: &str| calls.iter().position(|call| call[0] == word).unwrap();
+        assert!(at("default-route") < at("domain") && at("domain") < at("dns"));
         assert_eq!(
             resolvectl_calls("anxmesh0", None),
             [vec!["revert", "anxmesh0"], vec!["flush-caches"]]
         );
+    }
+
+    #[test]
+    fn a_call_that_fails_reverts_the_link_and_stops() {
+        let calls = resolvectl_calls("anxmesh0", Some(&plan()));
+        let mut made: Vec<String> = Vec::new();
+        let result = make_calls("anxmesh0", &calls, |call| {
+            made.push(call.join(" "));
+            if call[0] == "dns" {
+                Err("refused".to_string())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(result, Err("refused".to_string()));
+        // The servers were the last thing tried, nothing came after the revert, and the revert is for this link.
+        assert_eq!(made.last().unwrap(), "revert anxmesh0");
+        assert_eq!(made[made.len() - 2], "dns anxmesh0 198.18.0.2 fd00::53");
+        assert!(!made.iter().any(|call| call == "flush-caches"));
+        // Without a failure there is no revert.
+        let mut quiet: Vec<String> = Vec::new();
+        make_calls("anxmesh0", &calls, |call| {
+            quiet.push(call[0].clone());
+            Ok(())
+        })
+        .unwrap();
+        assert!(!quiet.contains(&"revert".to_string()));
+    }
+
+    #[test]
+    fn a_route_that_equals_or_overlaps_one_the_machine_has_is_found() {
+        let existing: Vec<String> = ["192.168.1.0/24", "172.17.0.0/16", "fe80::/64", "10.9.9.9"]
+            .map(String::from)
+            .to_vec();
+        for route in [
+            "192.168.1.0/24",
+            "192.168.0.0/16",
+            "192.168.1.128/25",
+            "172.17.5.0/24",
+            "10.9.9.9/32",
+            "10.0.0.0/8",
+        ] {
+            assert!(conflicting(&existing, route).is_some(), "{route}");
+        }
+        for route in [
+            "10.144.144.0/24",
+            "192.168.2.0/24",
+            "172.18.0.0/16",
+            "fc00::/7",
+            "198.18.0.2/32",
+        ] {
+            assert!(conflicting(&existing, route).is_none(), "{route}");
+        }
+        assert!(overlaps("fd00::/8", "fd12::/16"));
+        assert!(!overlaps("fd00::/16", "fd12::/16"));
+        // Another family never overlaps.
+        assert!(!overlaps("10.0.0.0/8", "fc00::/7"));
+        assert!(!overlaps("not a route", "10.0.0.0/8"));
+    }
+
+    #[test]
+    fn only_the_machines_own_routes_are_taken_from_the_route_table() {
+        let table = "default via 192.168.1.1 dev eth0 proto dhcp metric 100\n\
+            192.168.1.0/24 dev eth0 proto kernel scope link src 192.168.1.5 metric 100\n\
+            10.144.144.0/24 dev anxmesh0 scope link metric 2000\n\
+            0.0.0.0/1 dev anxtun0 scope link\n\
+            172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1 linkdown\n\
+            unreachable 203.0.113.0/24 metric 1024\n";
+        assert_eq!(foreign_prefixes(table), ["192.168.1.0/24", "172.17.0.0/16"]);
+    }
+
+    #[test]
+    fn the_ipv6_default_route_is_read_per_family() {
+        let table = "00000000000000000000000000000000 00 00000000000000000000000000000000 00 fe800000000000000000000000000001 00000400 00000001 00000000 00000003 wlan0\n\
+            00000000000000000000000000000000 00 00000000000000000000000000000000 00 fe800000000000000000000000000002 00000064 00000001 00000000 00000003 eth0\n\
+            fe800000000000000000000000000000 40 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001 eth0\n\
+            00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 ffffffff 00000001 00000000 00200200 lo\n";
+        assert_eq!(parse_default_interface_v6(table), Some("eth0".to_string()));
+        assert_eq!(parse_default_interface_v6(""), None);
     }
 
     #[test]
@@ -511,7 +880,10 @@ mod tests {
             "the answers are let in before the rest is dropped"
         );
         // Forwarding through the device is dropped too, and the rules match the device names `create` makes.
-        assert_eq!(rules.matches("iifname \"anxmesh*\" drop").count(), 2);
+        assert_eq!(
+            rules.matches("iifname \"anxmesh*\" counter drop").count(),
+            2
+        );
         assert!(DEVICE_PATTERN.starts_with(DEVICE_PREFIX));
         assert!(rules.contains("hook input") && rules.contains("hook forward"));
         // Nothing but the guard's own table is named.

@@ -806,6 +806,17 @@ impl Backend {
         self.mesh_only.apply_routes()
     }
 
+    /// Records the routes a [`engine::RouteWork`] job put on and took off the device (Linux), done outside the backend
+    /// ([`engine::MeshOnly::finish_routes`]); an error is new and to be logged.
+    #[cfg(target_os = "linux")]
+    pub fn finish_mesh_routes(
+        &mut self,
+        job: &mesh_device::RouteJob,
+        outcome: &mesh_device::RouteOutcome,
+    ) -> Result<(), String> {
+        self.mesh_only.finish_routes(job, outcome)
+    }
+
     /// Records a write of the name resolution rules made outside the backend ([`engine::MeshOnly::finish_dns`]);
     /// answers whether rules of an engine that is gone may stand, which the caller removes.
     #[cfg(any(target_os = "linux", windows))]
@@ -851,7 +862,7 @@ impl Backend {
             return status;
         }
         let mut issues = self.mesh_only.dns_issues();
-        issues.extend(self.mesh_only.guard_issues());
+        issues.extend(self.mesh_only.device_issues());
         mesh_only::with_local_issues(status, issues)
     }
 

@@ -847,37 +847,37 @@ impl Client {
                 if client.mesh_ending.load(Ordering::Acquire) {
                     return;
                 }
-                // Routes while the engine for the mesh alone runs: put on the device with the backend held (`ip`, a few
-                // milliseconds). The name resolution is written with it let go and recorded under it again.
-                let work = {
+                // What the engine for the mesh alone needs of the device is worked out with the backend held and done with
+                // it let go (`ip` and `resolvectl` are bounded, but a lock held for them would hold every window), then
+                // recorded under it again.
+                let (job, work) = {
                     let mut backend = client.backend();
                     if client.mesh_connecting.load(Ordering::Acquire) == 0 {
                         match backend.apply_mesh_routes() {
-                            Ok(done) => {
-                                if let Some(count) = done.applied {
-                                    backend.log(
-                                        app_log::Level::Info,
-                                        &format!("mesh only: {count} routes applied"),
-                                    );
-                                }
-                                done.dns
-                            }
+                            Ok(done) => (done.routes, done.dns),
                             Err(error) => {
                                 backend.log(
                                     app_log::Level::Error,
                                     &format!("mesh only: the routes could not be applied: {error}"),
                                 );
-                                None
+                                (None, None)
                             }
                         }
                     } else {
-                        None
+                        (None, None)
                     }
                 };
+                if let Some(job) = job {
+                    let outcome = job.run();
+                    let mut backend = client.backend();
+                    if let Err(error) = backend.finish_mesh_routes(&job, &outcome) {
+                        backend.log(app_log::Level::Error, &format!("mesh only: {error}"));
+                    }
+                }
                 if let Some(work) = work {
                     let result = work.apply();
-                    // A write that ran while the engine stopped or started again is out of date; its settings were for
-                    // a link that has gone with its device, so there is nothing to remove.
+                    // A write that ran while the engine stopped or started again is refused or taken back where it
+                    // would have landed on the device that came after (the write checks the device's index).
                     let _ = client.backend().finish_mesh_dns(work, result);
                 }
                 thread::sleep(MESH_ROUTES_POLL);
@@ -3140,15 +3140,26 @@ mod tests {
             .backend()
             .runtime_control(&serde_json::json!({ "cmd": "mesh_status" }))
             .unwrap();
+        // SAFETY: plain getter.
+        let root = unsafe { libc::geteuid() } == 0;
         if client.backend().mesh_only_running() {
-            // Root with the device: the engine answers, so the placeholder's marker is not there.
+            // Root with the device: the engine answers (so the placeholder's marker is not there) and its device is up.
+            assert!(root, "a process that is not root made a TUN device");
             assert!(status["network"].get("engineRunning").is_none(), "{status}");
+            assert_eq!(crate::backend::mesh_device::devices().len(), 1);
         } else {
             let network = &status["network"];
             assert_eq!(network["state"], "failed", "{status}");
             assert_eq!(network["engineRunning"], false, "{status}");
             let code = network["failure"]["code"].as_str().unwrap_or_default();
-            assert!(["permission_denied", "other"].contains(&code), "{status}");
+            // Not root: the system refuses the device, and says so by its error code, not by anything that went wrong
+            // otherwise. Without /dev/net/tun at all (a container) it is `other`.
+            let expected = if root || !Path::new("/dev/net/tun").exists() {
+                "other"
+            } else {
+                "permission_denied"
+            };
+            assert_eq!(code, expected, "{status}");
         }
         client
             .invoke(
@@ -3157,6 +3168,7 @@ mod tests {
             )
             .unwrap();
         assert!(!client.backend().mesh_only_running());
+        assert!(crate::backend::mesh_device::devices().is_empty());
         let _ = fs::remove_dir_all(dir);
     }
 

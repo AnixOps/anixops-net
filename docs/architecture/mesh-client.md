@@ -340,21 +340,21 @@
     `permission_denied`（`EPERM`、`EACCES`：守护进程没有 `CAP_NET_ADMIN`）或 `other`（没有 `/dev/net/tun`、`ip` 不在等），不按文本猜。
   - 路由：监督线程每 2 秒读一次引擎的 `mesh_status`，路由集合变化时差量下发（`ip route add` / `del`，先加后删）。进入设备的与 Windows 同一套规则
     （`mesh_only::carried_routes`）：只有完整落在私有范围内的路由，加上引擎自己的隧道 DNS（`198.18.0.2`）的主机路由；默认路由及其两半、更宽的网段、
-    公网网段一律不上，写日志。用 `add` 而不是 `replace`：与本机局域网同前缀的路由报 `File exists`，按错误处理与退避，**不会覆盖**本机原有路由。
+    公网网段一律不上，写日志。路由一律带固定的高 metric 2000（IPv4 与 IPv6），所以即使与本机已有路由同前缀也排在后面，不会抢走本机局域网的流量；另外每次下发前读本机路由表，凡与非 `anxmesh*` 的已有路由相等或重叠的携带路由一律跳过、写日志，并在 `network.local_dns` 报 `route_overlap`（可见，不静默）。某条 `ip route add` 失败不会中止其余路由与删除，失败的按退避重试；设备没有 IPv6 时省略 IPv6 路由。重叠只在下发时判定，期望集合变化时重新判定。
   - 内网域名：Linux 只支持 systemd-resolved。每个 `tunnel.dns.matchDomains` 后缀与反向区（同样的 `mesh_dns::plan`：至少两段且以 `internal` 结尾、
     反向区限于私有范围）作为设备链路的路由域（`~mesh.internal`、`~144.144.10.in-addr.arpa`），本区后缀作为搜索域，服务器为 `tunnel.dns.servers`；
-    `resolvectl dns / domain / default-route no / flush-caches`，其余域名仍走本机原有 DNS。链路不是默认路由，所以不改本机任何其他域名的解析。
+    调用顺序为 `default-route no`、`llmnr no`、`mdns no`、`domain`、`dns`、`flush-caches`：先关默认路由再写域名与服务器，不存在查询泄漏窗口；任一步失败即 `resolvectl revert <dev>`，不留半成品。写入前后核对设备 ifindex，设备已被替换则放弃，避免把陈旧结果写到新设备上。其余域名仍走本机原有 DNS。链路不是默认路由，所以不改本机任何其他域名的解析。
     没有 `resolvectl`、systemd-resolved 没运行或调用被拒时，写入失败，组网页的 `network.local_dns` 带 `write_failed`，按 5、10、20、40、60 秒重试；
     不静默忽略。`resolvectl` 以绝对路径（`/usr/sbin`、`/sbin`、`/usr/bin`、`/bin`）启动，环境清空只留 `LC_ALL=C`，每次调用有超时并在超时后终止。
     设备删除时链路设置随之消失，所以没有 Windows 那样的残留清理。
   - 入站防火墙：设备启动后用 `nft -f -` 建 nftables 表 `inet anixops_net_mesh`（input 与 forward，优先级 -10）：从 `anxmesh*` 进来的包，除本机发出请求的回应
     （`ct state established,related`）外一律丢弃，经设备转发的包也丢弃，所以组网成员够不到守护进程的控制端口和本机其他服务（与 Windows 防火墙守卫等价）。
-    引擎停止时删表；守护进程启动时（任何引擎启动之前）删除上次崩溃遗留的表，卸载不需要额外清理。没有 `nft` 或建表失败时不阻止组网，写日志，
+    引擎停止时删表；守护进程启动时（任何引擎启动之前）删除上次崩溃遗留的表，卸载不需要额外清理。守卫在创建设备**之前**建立（设备出现时已受保护），设备启动失败则撤销；已存在 `anxmesh*` 设备时不清理遗留表。规则以 `counter drop` 计数。`.deb` 声明 `Depends: nftables, iproute2`。没有 `nft` 或建表失败时不阻止组网，写日志，
     `network.local_dns` 带 `inbound_unprotected`（`detail` 为 `guard`）。
   - 引擎的套接字：每个套接字创建时按当时的默认路由接口 `SO_BINDTODEVICE`（`tun_helper::default_interface`，排除 `anxtun*`、`anxmesh*`），所以换网络
-    （Wi-Fi 与有线）不需要重启，没有默认路由（开机时网络未就绪）时不绑定、按路由表走，设备本身从不带默认路由。网络变化与唤醒时与代理引擎一样发 `reset_network`。
+    （Wi-Fi 与有线）不需要重启，没有默认路由（开机时网络未就绪）时不绑定、按路由表走，设备本身从不带默认路由。IPv4 与 IPv6 各按自己的默认路由接口绑定；仅按地址族区分，不按目标地址逐个查路由。网络变化与唤醒时与代理引擎一样发 `reset_network`。
   - 代理连上：`Backend::start` 先停掉只开组网的引擎（本地代理模式不带组网，`mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。TUN 代理的
-    设备是另一个（`anxtun%d`，`tun_helper`），两者互不相干；代理引擎自行退出后，接手前先 `release_dead_tunnel`。
+    设备是另一个（`anxtun%d`，`tun_helper`），两者互不相干。**已知缺口**：TUN 代理（`anxtun*`）承载组网时没有入站守卫，因为守护进程尚未实现 TUN 代理，待实现时对 `anxtun*` 套用同一张表；代理引擎自行退出后，接手前先 `release_dead_tunnel`。
   - 停止：守护进程收到 SIGTERM 时 `Client::shutdown` 设置停止标记（后端锁内读写，之后不再启动引擎），停引擎、关设备、删表。崩溃或 SIGKILL 时设备随进程消失，
     遗留的表由下次启动清理。
   - 权限：只有守护进程（root）做这些事；单元的 `CapabilityBoundingSet` 已含 `CAP_NET_ADMIN`，`AF_NETLINK`、`AF_UNIX` 在 `RestrictAddressFamilies` 内，不需要改单元。
@@ -362,7 +362,7 @@
     不会一直显示「正在加入」。
   - 测试：`mesh_device`（命令参数、路由差量、resolved 域名与调用序列、nft 规则文本、错误码、程序查找与超时）、`engine`（路由范围）、`client` 的
     `a_joined_network_with_the_proxy_off_runs_or_fails_visibly`（代理关闭、保存并加入的网络在不能建设备时显示 `failed` 与 `failure.code`，能建时引擎运行、移除后停止）、
-    `client-service` 的平台测试。CI 的 `linux-native` 任务有步骤「Mesh alone through the daemon」（`.github/scripts/linux-mesh-only-e2e.py`，以 root 运行真实守护进程）：
+    `client-service` 的平台测试。e2e 另含：与本机路由同前缀（metric 600 的 dummy 设备）时组网设备不带该路由并报 `route_overlap`，经 veth 与网络命名空间验证守卫丢包计数增加，加入状态下 SIGTERM 清理设备与表。 CI 的 `linux-native` 任务有步骤「Mesh alone through the daemon」（`.github/scripts/linux-mesh-only-e2e.py`，以 root 运行真实守护进程）：
     保存并加入一个 `legacy` 网络后引擎应答 `tunnel`、`anxmesh*` 设备在线、`10.144.144.0/24` 在设备路由里且没有默认路由或其两半、本机默认路由不变、nft 表存在且无
     `inbound_unprotected`；退出网络后设备和表消失；加入后 `kill -9` 守护进程，设备随之消失，重启后网络在新设备上恢复；无网络时启动，遗留的表被清除。
     失败时附守护进程 `app.log` 最后 60 行和最后一次 `mesh_status` 答复。尚未覆盖：真实 systemd 单元的加固下 `resolvectl` 是否被 systemd-resolved 接受（CI 不在
