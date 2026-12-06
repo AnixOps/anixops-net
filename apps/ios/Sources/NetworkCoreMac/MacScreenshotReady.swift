@@ -152,7 +152,7 @@ enum MacScreenshotReady {
                     line += " alpha=\(view.alphaValue)"
                 }
                 if let effect = view as? NSVisualEffectView {
-                    line += " material=\(effect.material.rawValue) state=\(effect.state.rawValue) blending=\(effect.blendingMode.rawValue)"
+                    line += " material=\(effect.material.rawValue) state=\(effect.state.rawValue) blending=\(effect.blendingMode.rawValue) emphasized=\(effect.isEmphasized) appearance=\(effect.effectiveAppearance.name.rawValue)"
                 }
                 if let layer = view.layer, layer.opacity < 1 {
                     line += " layerOpacity=\(layer.opacity)"
@@ -254,6 +254,7 @@ enum MacScreenshotReady {
                 "accent": accent,
                 "sheet": window.attachedSheet != nil,
                 "titlebarStrip": titlebarStrip(of: window),
+                "titlebar": "transparent=\(window.titlebarAppearsTransparent) separator=\(window.titlebarSeparatorStyle.rawValue) toolbarStyle=\(window.toolbarStyle.rawValue) fullSizeContent=\(window.styleMask.contains(.fullSizeContentView))",
                 "firstResponder": window.firstResponder.map { String(describing: type(of: $0)) } ?? "none",
                 "width": Int(window.frame.width),
                 "height": Int(window.frame.height),
