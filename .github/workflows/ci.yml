@@ -1367,7 +1367,7 @@ jobs:
       matrix:
         include:
           - part: entry
-            tests: NetworkCoreAppUITests/EntryInvariantTests NetworkCoreAppUITests/SystemColourContrastTests
+            tests: NetworkCoreAppUITests/EntryInvariantTests NetworkCoreAppUITests/SystemColourContrastTests NetworkCoreAppUITests/MeshAddressTests
     needs: [changes, ios-xcode-build]
     if: ${{ needs.changes.outputs.apple == 'true' }}
     steps:

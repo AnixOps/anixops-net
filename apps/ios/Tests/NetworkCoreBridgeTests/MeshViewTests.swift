@@ -158,6 +158,27 @@ final class MeshViewTests: XCTestCase {
         XCTAssertEqual(MeshView.nameKey([:] as [String: Any], ["domain": "nas.lon.corp.internal"]), "nas.lon")
     }
 
+    func testUnmanagedAddressAppliesToManagedNetworkMembersAndFullNodeRolesOtherwise() throws {
+        let base: [String: Any] = ["addressManaged": false]
+        XCTAssertTrue(MeshView.hasUnmanagedAddress(base, managedNetwork: true))
+        XCTAssertFalse(MeshView.hasUnmanagedAddress(base, managedNetwork: false))
+
+        for role in ["border", "gateway", "host", "server"] {
+            XCTAssertTrue(MeshView.hasUnmanagedAddress(base.merging(["role": role]) { _, new in new }, managedNetwork: false))
+        }
+        for role in ["client", "unknown"] {
+            XCTAssertFalse(MeshView.hasUnmanagedAddress(base.merging(["role": role]) { _, new in new }, managedNetwork: false))
+        }
+        XCTAssertFalse(MeshView.hasUnmanagedAddress(["role": "gateway"], managedNetwork: true))
+        XCTAssertFalse(MeshView.hasUnmanagedAddress(["addressManaged": NSNull(), "role": "gateway"], managedNetwork: false))
+        let json = #"[{"addressManaged":false},{"addressManaged":0},{"addressManaged":"false"},{"addressManaged":true}]"#
+        let members = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]])
+        XCTAssertEqual(
+            members.map { MeshView.hasUnmanagedAddress($0, managedNetwork: true) },
+            [true, false, false, false]
+        )
+    }
+
     func testWithoutNamesTheDuplicateMarkComesFromDuplicateOfOnly() throws {
         let status: [String: Any] = [
             "members": [["id": "m-1", "name": "nas", "duplicateOf": ["m-2"]], ["id": "m-2", "name": "nas"]],

@@ -159,7 +159,7 @@ def check(tree, tag=None, *, hosted_testflight=False):
     if not errors and hosted_testflight:
         major, minor, _ = map(int, version.split("."))
         if major == 1 and minor in (2, 3):
-            errors.append(f"iOS {version}: signed archive, export and TestFlight run through anx-apple")
+            errors.append(f"iOS {version}: signed archive, export and TestFlight run in a dedicated private Apple build machine")
     return version, errors
 
 
