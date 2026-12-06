@@ -604,37 +604,49 @@ private struct TopHostsTile: View {
         }
     }
 
-    /// The busiest hosts of the connection that just ended, shown while the tunnel is off.
+    /// The busiest hosts of the connection that just ended, shown while the tunnel is off. A row opens the request page
+    /// filtered to its site only while the list kept from before the tunnel stopped is still there (live-data L3: a
+    /// value links only where there is something to open); after the app restarts the summary is all that is left.
     private func lastSessionHosts(_ hosts: [HostTraffic]) -> some View {
         let peak = Double(max(1, hosts.first?.bytes ?? 1))
+        let opens = tunnel.lastConnections != nil
         return VStack(alignment: .leading, spacing: 10) {
             Text("上次连接")
                 .font(.caption)
                 .foregroundStyle(brand.text2)
             ForEach(hosts) { host in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(verbatim: host.host)
-                            .font(.subheadline)
-                            .foregroundStyle(brand.text)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 8)
-                        Text(TrafficFormat.bytes(host.bytes))
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(brand.text2)
-                    }
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(brand.raised)
-                            Capsule()
-                                .fill(brand.text3)
-                                .frame(width: max(4, proxy.size.width * Double(host.bytes) / peak))
+                Button {
+                    var query = RequestQuery()
+                    query.add(RequestToken(.site, host.host))
+                    open(query)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text(verbatim: host.host)
+                                .font(.subheadline)
+                                .foregroundStyle(brand.text)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            Text(TrafficFormat.bytes(host.bytes))
+                                .font(.footnote.monospacedDigit())
+                                .foregroundStyle(brand.text2)
                         }
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(brand.raised)
+                                Capsule()
+                                    .fill(brand.text3)
+                                    .frame(width: max(4, proxy.size.width * Double(host.bytes) / peak))
+                            }
+                        }
+                        .frame(height: 6)
+                        .accessibilityHidden(true)
                     }
-                    .frame(height: 6)
-                    .accessibilityHidden(true)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .disabled(!opens)
                 .accessibilityElement(children: .combine)
             }
         }
