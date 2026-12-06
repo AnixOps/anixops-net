@@ -238,6 +238,10 @@ internal object MeshFixtures {
         suggestion = MeshRegionSuggestion("ap", "", currentMedianMs = 180, suggestedMedianMs = 90),
         targets = targets,
         canRequest = true,
+        // The made-up network runs as the 0.5 kernel does: it lists the edit commands, so the screenshots keep
+        // the path and policy controls.
+        canEditPaths = true,
+        canSetPolicy = true,
     )
 
     /** A refused request for 亚太: the reason shows and the request can be made again or withdrawn. */

@@ -832,6 +832,10 @@ pub fn shown(
         paths: match (&answers.paths, answers.failed.paths) {
             (Some(paths), _) => {
                 let mut shown = paths_shown(&words, paths);
+                shown.can_edit = answers
+                    .region
+                    .as_ref()
+                    .is_some_and(|region| region.can_edit_paths);
                 if network.state == "joining" && shown.links.is_empty() && shown.custom.is_empty() {
                     shown.loading = true;
                 }
@@ -1685,6 +1689,9 @@ pub struct PathsShown {
     pub loading: bool,
     /// The core did not answer: what is said instead of the sections, with a way to ask again.
     pub failure: Option<String>,
+    /// The engine runs `mesh_set_paths` (`capabilities.mesh_commands`): 添加路径, 编辑 and 移除 are drawn. Without
+    /// it the custom paths are listed read-only.
+    pub can_edit: bool,
 }
 
 /// What the table of cross-region links can be sorted by, in the order of its columns.
@@ -1761,6 +1768,7 @@ impl PathsShown {
             managed_note: None,
             loading: false,
             failure: Some(text),
+            can_edit: false,
         }
     }
 }
@@ -1869,6 +1877,7 @@ fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
             .then(|| words.get("mesh.paths.managed")),
         loading: false,
         failure: None,
+        can_edit: false,
     }
 }
 
@@ -4347,6 +4356,31 @@ mod tests {
     }
 
     #[test]
+    fn the_paths_are_editable_only_when_the_engine_runs_the_command() {
+        let can_edit = |region: Option<crate::mesh_own::Region>| {
+            let mut answers = demo_answers(Some("paths"), region);
+            answers.paths = Some(Paths::read(
+                &json!({"policy": "latency", "links": [], "custom": []}),
+            ));
+            demo_page(Language::English, &answers)
+                .paths
+                .expect("the paths")
+                .can_edit
+        };
+        // No answer about the region, or one without the flag (kernel 0.4): read-only.
+        assert!(!can_edit(None));
+        assert!(!can_edit(Some(crate::mesh_own::Region::read(
+            &json!({"code": "eu"})
+        ))));
+        assert!(!can_edit(Some(crate::mesh_own::Region::read(
+            &json!({"canEditPaths": false})
+        ))));
+        assert!(can_edit(Some(crate::mesh_own::Region::read(
+            &json!({"canEditPaths": true})
+        ))));
+    }
+
+    #[test]
     fn the_page_of_this_device_is_built_from_the_snapshot_and_the_region() {
         let region = crate::mesh_own::Region::read(&json!({
             "code": "eu",
@@ -4354,6 +4388,9 @@ mod tests {
             "targets": [{"code": "ap", "latencyMs": 80}],
             "canRequest": true,
             "canWithdraw": true,
+            "canSetRelay": true,
+            "canSetHostMode": true,
+            "canAdvertise": true,
         }));
         let answers = demo_answers(Some("pending"), Some(region));
         let page = demo_page(Language::English, &answers);

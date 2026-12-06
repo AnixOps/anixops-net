@@ -780,6 +780,11 @@ public enum MeshView {
             "suggestion": suggestion,
             "targets": targets,
             "canRequest": canRequest,
+            "canEditPaths": capabilities?.canEditPaths == true,
+            "canSetPolicy": capabilities?.canSetPolicy == true,
+            "canSetRelay": capabilities?.canSetRelay == true,
+            "canSetHostMode": capabilities?.canSetHostMode == true,
+            "canAdvertise": capabilities?.canAdvertise == true,
             "backbone": backbone,
         ]
     }

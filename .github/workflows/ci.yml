@@ -161,8 +161,8 @@ jobs:
           bash .github/scripts/android-signing-gate.test.sh
           bash .github/scripts/android-release-policy.test.sh
 
-      # 组网 stays closed in every release build (release.yml runs the same check before packaging).
-      - name: Mesh release gate stays closed
+      # 组网 1.1/1.2 gates stay open and the 1.3-only parts closed in every build (release.yml runs the same check).
+      - name: Mesh release gate invariant
         run: bash .github/scripts/mesh-release-gate.sh
 
       # The download page and latest.json point to the newest stable release; a later beta never replaces it.
@@ -392,15 +392,6 @@ jobs:
         shell: bash
         run: cargo test --locked --workspace --all-targets
 
-      # The 组网 release gate is closed in the run above (its tests check that); client-core's mesh tests run again
-      # with it open, as a test build only (mesh-release-gate.sh keeps it out of releases).
-      - name: Test with the mesh preview open
-        shell: bash
-        env:
-          ANIXOPS_MESH_PREVIEW: "1"
-          ANIXOPS_MESH04_PREVIEW: "1"
-        run: cargo test --locked -p client-core --lib
-
       # Audit 2026-11-25 NET-01: a body the capture inspector hands to another app must be unreadable by another
       # local account the moment it is written, under the usual 022 umask. A second account reads it via sudo.
       - name: Capture bodies are private to the account
@@ -520,12 +511,6 @@ jobs:
         shell: bash
         working-directory: apps/ios
         run: swift test
-
-      # The same with the 组网 release gates open (test build only; kernel 0.3 and 0.4): the mesh tests that need it run here.
-      - name: Test with the mesh preview open
-        shell: bash
-        working-directory: apps/ios
-        run: swift test -Xswiftc -DMESH_PREVIEW -Xswiftc -DMESH04_PREVIEW --scratch-path .build-mesh-preview --filter 'Mesh'
 
       - name: Build
         shell: bash

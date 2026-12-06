@@ -19,6 +19,9 @@ public sealed record MeshRegionTarget(string Code, long? LatencyMs);
 /// <summary>
 /// The region of this device (<c>view.mesh_region</c>): the request that is waiting or was refused, the suggestion, the
 /// targets, and whether a request can be made or withdrawn. What the answer does not have is not worked out here.
+/// The <c>Can…</c> flags after them are true only when the engine lists the command behind them in
+/// <c>capabilities.mesh_commands</c>; without the list (kernel 0.4) the paths are read-only and the relay, host mode and
+/// advertise controls are left out.
 /// </summary>
 public sealed record MeshRegion(
     string? Code,
@@ -26,7 +29,12 @@ public sealed record MeshRegion(
     MeshRegionSuggestion? Suggestion,
     IReadOnlyList<MeshRegionTarget> Targets,
     bool CanRequest,
-    bool CanWithdraw)
+    bool CanWithdraw,
+    bool CanEditPaths = false,
+    bool CanSetRelay = false,
+    bool CanSetHostMode = false,
+    bool CanAdvertise = false,
+    bool CanSetPolicy = false)
 {
     /// <summary>The shared question for a status and its live capability reply.</summary>
     public const string Command = "view.mesh_region";
@@ -53,7 +61,12 @@ public sealed record MeshRegion(
             suggestion,
             targets,
             MeshJson.Member(answer, "canRequest") is { ValueKind: JsonValueKind.True },
-            MeshJson.Member(answer, "canWithdraw") is { ValueKind: JsonValueKind.True });
+            MeshJson.Member(answer, "canWithdraw") is { ValueKind: JsonValueKind.True },
+            MeshJson.Member(answer, "canEditPaths") is { ValueKind: JsonValueKind.True },
+            MeshJson.Member(answer, "canSetRelay") is { ValueKind: JsonValueKind.True },
+            MeshJson.Member(answer, "canSetHostMode") is { ValueKind: JsonValueKind.True },
+            MeshJson.Member(answer, "canAdvertise") is { ValueKind: JsonValueKind.True },
+            MeshJson.Member(answer, "canSetPolicy") is { ValueKind: JsonValueKind.True });
     }
 }
 
@@ -240,15 +253,20 @@ public sealed record MeshOwnShown(
                 region?.Suggestion?.Region ?? request?.Region);
         }
 
-        MeshRolesShown? roles = own.Relay is not null || own.HostMode is not null ? new MeshRolesShown(own.Relay, own.HostMode) : null;
+        // A switch is drawn only when the engine runs its command.
+        var relaySwitch = region is { CanSetRelay: true } ? own.Relay : null;
+        var hostSwitch = region is { CanSetHostMode: true } ? own.HostMode : null;
+        MeshRolesShown? roles = relaySwitch is not null || hostSwitch is not null ? new MeshRolesShown(relaySwitch, hostSwitch) : null;
+        var canAdvertise = region is { CanAdvertise: true };
 
         IReadOnlyList<MeshAdvertisedShown>? advertising = null;
         string? empty = null;
         if (own.Advertised is not null || own.Suggested is not null)
         {
             var advertised = own.Advertised ?? new List<string>();
-            var rows = advertised.Select(cidr => new MeshAdvertisedShown(cidr, null, "withdraw")).ToList();
-            foreach (var found in (own.Suggested ?? new List<MeshSuggestedSubnet>()).Where(item => !advertised.Contains(item.Cidr)))
+            var rows = advertised.Select(cidr => new MeshAdvertisedShown(cidr, null, canAdvertise ? "withdraw" : null)).ToList();
+            // Suggestions are there to be advertised: without the command they are left out.
+            foreach (var found in (own.Suggested ?? new List<MeshSuggestedSubnet>()).Where(item => canAdvertise && !advertised.Contains(item.Cidr)))
             {
                 var hint = found.Public
                     ? strings["mesh.advertise.public"]

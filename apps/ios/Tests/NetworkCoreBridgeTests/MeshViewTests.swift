@@ -106,6 +106,31 @@ final class MeshViewTests: XCTestCase {
         XCTAssertEqual(region(both)["canRequest"] as? Bool, true)
     }
 
+    func testRuntimeEditControlsFollowTheCommandsTheEngineLists() {
+        let status: [String: Any] = ["network": ["state": "joined"], "self": ["region": "eu"]]
+        let flags = ["canEditPaths", "canSetPolicy", "canSetRelay", "canSetHostMode", "canAdvertise"]
+        func panel(_ answer: String?) -> [String: Any] {
+            let capabilities = TunnelMeshStatus.Capabilities.decoded(from: answer.map { Data($0.utf8) })
+            return MeshView.region(status: status, capabilities: capabilities)
+        }
+        // No answer, kernel 0.4 (no `mesh_commands`), an empty or refused list, an engine without mesh: none.
+        for answer in [
+            nil,
+            #"{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests"]}}"#,
+            #"{"capabilities":{"mesh":true,"mesh_commands":[]}}"#,
+            #"{"capabilities":{"mesh":false,"mesh_commands":["mesh_set_paths"]}}"#,
+            #"{"ok":false,"capabilities":{"mesh":true,"mesh_commands":["mesh_set_paths"]}}"#,
+        ] {
+            for flag in flags { XCTAssertEqual(panel(answer)[flag] as? Bool, false, "\(flag) \(answer ?? "nil")") }
+        }
+        let all = #"{"capabilities":{"mesh":true,"mesh_commands":["mesh_set_paths","mesh_set_policy","mesh_set_relay","mesh_set_host_mode","mesh_advertise","mesh_withdraw"]}}"#
+        for flag in flags { XCTAssertEqual(panel(all)[flag] as? Bool, true, flag) }
+        let some = panel(#"{"capabilities":{"mesh":true,"mesh_commands":["mesh_set_paths","mesh_advertise"]}}"#)
+        XCTAssertEqual(some["canEditPaths"] as? Bool, true)
+        XCTAssertEqual(some["canSetPolicy"] as? Bool, false)
+        XCTAssertEqual(some["canAdvertise"] as? Bool, false)
+    }
+
     func testAddressesFallInsideTheirNetworks() throws {
         let net = try XCTUnwrap(MeshView.Cidr("192.168.20.0/24"))
         XCTAssertTrue(net.contains(try XCTUnwrap(MeshView.Address("192.168.20.9"))))

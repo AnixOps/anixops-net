@@ -65,7 +65,8 @@ class CoreTest {
                 "view.mesh_notices" -> """{"ok":[]}"""
                 "view.mesh_region" -> {
                     assertEquals(JsonNull, Envelope.json.parseToJsonElement(arguments).jsonObject["capabilities"])
-                    """{"ok":{"canRequest":true,"canWithdraw":true}}"""
+                    """{"ok":{"canRequest":true,"canWithdraw":true,"canEditPaths":true,"canSetPolicy":true,
+                        "canSetRelay":true,"canSetHostMode":true,"canAdvertise":true}}"""
                 }
                 else -> error("unexpected $command")
             }
@@ -74,6 +75,24 @@ class CoreTest {
         val region = checkNotNull(page.region)
         assertFalse(region.canRequest)
         assertFalse(region.canWithdraw)
+        // Without a capability reply none of the runtime edit commands is granted either.
+        assertFalse(region.canEditPaths)
+        assertFalse(region.canSetPolicy)
+        assertFalse(region.canSetRelay)
+        assertFalse(region.canSetHostMode)
+        assertFalse(region.canAdvertise)
+    }
+
+    @Test
+    fun theRuntimeEditFlagsAreFalseUnlessTheCoreAnswersThem() {
+        // Kernel 0.4 lists no mesh_commands: the shared view answers none of the flags.
+        val absent = Envelope.json.decodeFromString(MeshRegionPanel.serializer(), """{"code":"eu","canRequest":true}""")
+        assertFalse(absent.canEditPaths || absent.canSetPolicy || absent.canSetRelay || absent.canSetHostMode || absent.canAdvertise)
+        val listed = Envelope.json.decodeFromString(
+            MeshRegionPanel.serializer(),
+            """{"canEditPaths":true,"canSetPolicy":true,"canSetRelay":true,"canSetHostMode":true,"canAdvertise":true}""",
+        )
+        assertTrue(listed.canEditPaths && listed.canSetPolicy && listed.canSetRelay && listed.canSetHostMode && listed.canAdvertise)
     }
 
     @Test

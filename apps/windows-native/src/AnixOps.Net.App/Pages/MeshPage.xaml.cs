@@ -1609,7 +1609,7 @@ public sealed partial class MeshPage : Page
         PathsPanel.Children.Add(Section(strings!["mesh.paths.default"], PolicyCard(paths)));
         PathsPanel.Children.Add(Section(strings["mesh.paths.links"], LinksCard(paths)));
         // A device-managed network is shown as it is: no way to add, edit or remove, and one sentence that says why.
-        PathsPanel.Children.Add(Section(strings["mesh.paths.custom"], CustomCard(paths), paths.DeviceManaged ? null : AddPathButton()));
+        PathsPanel.Children.Add(Section(strings["mesh.paths.custom"], CustomCard(paths), paths.CanEdit && !paths.DeviceManaged ? AddPathButton() : null));
     }
 
     // A heading above a card.
@@ -1785,7 +1785,7 @@ public sealed partial class MeshPage : Page
                 state.Children.Add(new TextBlock { Text = problem, Style = Look("MeshNote") });
             }
             line.Children.Add(At(state, 2));
-            if (!paths.DeviceManaged)
+            if (paths.CanEdit && !paths.DeviceManaged)
             {
                 line.Children.Add(At(PathTools(path), 3));
             }
