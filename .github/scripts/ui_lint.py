@@ -79,6 +79,25 @@ G1, G2, G9, G10), read from the source on every platform:
                       label hidden (reproduced in a bare SwiftUI app, issue #377). Write `Toggle("", isOn:)` with
                       `.accessibilityLabel(...)` instead. Checked by `check_mac_labels_hidden`.
 
+  U19 mac-style       the macOS-like look of the Windows client (docs/ui-ux.md, "Windows / Linux 的 macOS 风格"; user decision
+                      2026-12-06) is in place: App.xaml merges Theme/BrandTokens.xaml and then Theme/MacStyle.xaml; MacStyle.xaml,
+                      MacSidebar.xaml and MacTable.xaml each have a HighContrast theme dictionary, and BrandTokens.xaml has the
+                      Mac* brushes of it; MacStyle.xaml defines the styles of MAC_STYLES (the capsule switch, the push, accent
+                      and tool buttons, the text box, search box, pop-up button, segmented control, form, toolbar, status bar,
+                      inspector, text styles) and an implicit ToggleSwitch style, and MacTable.xaml the table row.
+  U20 mac-switch      a Windows switch with words or a look of its own: a XAML ToggleSwitch with a non-empty OnContent / OffContent
+                      or a Style other than MacSwitchStyle, a C# OnContent / OffContent that is not string.Empty or "", and a
+                      MacSwitchStyle template that has an OnContentPresenter or OffContentPresenter (no default "On" / "Off"
+                      text; the state is announced by the system). This replaces the platform-default switch look for Windows only:
+                      U9 and U10 stay as they are on Apple, Android and Linux.
+  U21 mac-templates   a ControlTemplate or `.Template =` of a system control outside Theme/Mac*.xaml, or the system's own default
+                      style of a control the look restyles (DefaultToggleSwitchStyle, DefaultTextBoxStyle, DefaultComboBoxStyle,
+                      DefaultAutoSuggestBoxStyle, DefaultRadioButtonsStyle): a page uses the look's style, or the implicit one.
+  U22 mac-tokens      a literal radius, a low row or a narrow gutter in a Windows page: `CornerRadius="N"` (N other than 0), a literal
+                      MinHeight or Height under 26 in the style of a ListViewItem, an element with the geometry role page-content
+                      inset from the side by less than 24 (Margin plus Padding; a resource counts as the token). Radii, row
+                      heights and gutters are Mac* resources of BrandTokens.xaml.
+
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
 (Windows and Linux native). Placeholders (%@, %1$s, {name}) are removed before the words are matched.
@@ -908,7 +927,11 @@ def check_controls(path: str, text: str) -> list[str]:
         found.extend((number, f"U10 system-controls {selector}: a colour, background or border on a system control; "
                               "GTK draws it from the theme (G2)") for number, selector in css_system_controls(cleaned))
     elif suffix == ".xaml":
-        return check_xaml(path, text)
+        checked = check_xaml(path, text)
+        if path in MAC_THEME:
+            # The look's own dictionaries are where a system control gets its template and its colours (U19-U22 check them).
+            checked = [f for f in checked if " U10 system-controls " not in f.split("\n", 1)[0]]
+        return checked
     return [f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}" for number, message in sorted(found)]
 
 
@@ -924,6 +947,7 @@ ACCENT_ASSETS = (
 ACCENT_THEME = (
     "apps/android-native/app/src/main/java/io/anixops/net/ui/theme/Theme.kt",
     "apps/windows-native/src/AnixOps.Net.App/Theme/BrandTokens.xaml",
+    "apps/windows-native/src/AnixOps.Net.App/Theme/MacStyle.xaml",
     "apps/linux-native/data/brand-light.css",
     "apps/linux-native/data/brand-dark.css",
 )
@@ -1272,6 +1296,132 @@ def check_structure(root: Path, files: list[str]) -> list[str]:
     return findings
 
 
+WIN_APP = "apps/windows-native/src/AnixOps.Net.App/"
+MAC_THEME = (WIN_APP + "Theme/MacStyle.xaml", WIN_APP + "Theme/MacSidebar.xaml", WIN_APP + "Theme/MacTable.xaml")
+MAC_STYLES = {
+    WIN_APP + "Theme/MacStyle.xaml": (
+        "MacSwitchStyle", "MacPushButtonStyle", "MacAccentButtonStyle", "MacToolButtonStyle", "MacTextBoxStyle",
+        "MacSearchBoxStyle", "MacPopUpButtonStyle", "MacSegmentedStyle", "MacFormStyle", "MacToolbarStyle",
+        "MacStatusBarStyle", "MacInspectorStyle", "MacHairlineStyle", "MacToolbarTitleStyle", "MacSecondaryTextStyle",
+        "MacBodyTextStyle", "MacRowTextStyle", "MacColumnHeaderTextStyle"),
+    WIN_APP + "Theme/MacTable.xaml": ("MacTableRowStyle",),
+}
+DEFAULT_LOOKS = re.compile(r"\b(?:DefaultToggleSwitchStyle|DefaultTextBoxStyle|DefaultComboBoxStyle|"
+                           r"DefaultAutoSuggestBoxStyle|DefaultRadioButtonsStyle)\b")
+LITERAL_RADIUS = re.compile(r"""\bCornerRadius\s*=\s*"\s*(?!0\s*")\d""")
+MAC_GUTTER = 24  # MacGutter of design_tokens.py (layout.md: 24 on a desktop)
+MAC_ROW_HEIGHT = 26  # MacTableRowHeight of design_tokens.py
+
+
+def left_inset(value: str | None) -> float:
+    """The left inset a Margin or Padding attribute gives: its first number, MAC_GUTTER for a resource, 0 for none."""
+    if value is None:
+        return 0.0
+    if value.lstrip().startswith("{"):
+        return float(MAC_GUTTER)
+    first = re.match(r"\s*(-?\d+(?:\.\d+)?)", value)
+    return float(first.group(1)) if first else 0.0
+
+
+CONTENT_ASSIGN = re.compile(r"\b(?:On|Off)Content\s*=\s*([^,;}\n]+)")
+
+
+def check_mac_style(root: Path, files: list[str]) -> list[str]:
+    """U19-U22: the macOS-like look of the Windows client is in place and nothing outside it draws a system control."""
+    found: list[str] = []
+
+    def read(path: str) -> str | None:
+        return (root / path).read_text(encoding="utf-8") if path in files else None
+
+    app = read(WIN_APP + "App.xaml")
+    if app is None:
+        return found
+    tokens, mac = app.find("Theme/BrandTokens.xaml"), app.find("Theme/MacStyle.xaml")
+    if tokens < 0 or mac < 0 or mac < tokens:
+        found.append(WIN_APP + "App.xaml:1: U19 mac-style App.xaml must merge Theme/BrandTokens.xaml and then Theme/MacStyle.xaml")
+    brand = read(WIN_APP + "Theme/BrandTokens.xaml") or ""
+    if 'x:Key="HighContrast"' not in brand or "MacAccentBrush" not in brand:
+        found.append(WIN_APP + "Theme/BrandTokens.xaml:1: U19 mac-style the Mac* brushes and their HighContrast dictionary are "
+                     "generated here (design_tokens.py); the file is stale or the look was removed")
+    for path in MAC_THEME:
+        text = read(path)
+        if text is None:
+            found.append(f"{path}:1: U19 mac-style the file of the look is missing")
+            continue
+        if 'x:Key="HighContrast"' not in text:
+            found.append(f"{path}:1: U19 mac-style no HighContrast theme dictionary: the look must give way to the system's colours")
+        for key in MAC_STYLES.get(path, ()):
+            if f'x:Key="{key}"' not in text:
+                found.append(f"{path}:1: U19 mac-style the style {key} is missing")
+    look = read(WIN_APP + "Theme/MacStyle.xaml") or ""
+    if not re.search(r'<Style\s+TargetType="ToggleSwitch"\s+BasedOn="\{StaticResource MacSwitchStyle\}"', look):
+        found.append(WIN_APP + "Theme/MacStyle.xaml:1: U19 mac-style no implicit ToggleSwitch style based on MacSwitchStyle: "
+                     "a switch without a Style would be drawn with the system's On / Off text")
+    switch = re.search(r'<Style x:Key="MacSwitchStyle".*?</Style>', look, re.S)
+    if switch and re.search(r'x:Name="(?:On|Off)ContentPresenter"', switch.group(0)):
+        found.append(WIN_APP + "Theme/MacStyle.xaml:1: U20 mac-switch the switch template shows On / Off content")
+
+    for path in files:
+        if (not path.startswith(WIN_APP) or not path.endswith((".xaml", ".cs")) or path in MAC_THEME
+                or path.endswith("BrandTokens.xaml")):
+            continue
+        text = read(path)
+        if text is None:
+            continue
+        lines = text.splitlines()
+
+        def at(offset: int, message: str) -> None:
+            number = text.count("\n", 0, offset) + 1
+            found.append(f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}")
+
+        if path.endswith(".xaml"):
+            cleaned = re.sub(r"<!--.*?-->", lambda m: " " * len(m.group(0)), text, flags=re.S)
+            for tag in XAML_TAG.finditer(cleaned):
+                name = tag.group(1).split(":")[-1]
+                attrs = {a.group(1): (a.group(2) if a.group(2) is not None else a.group(3))
+                         for a in XAML_ATTR.finditer(tag.group(2))}
+                if name == "ToggleSwitch":
+                    for key in ("OnContent", "OffContent"):
+                        if attrs.get(key, "").strip():
+                            at(tag.start(), f"U20 mac-switch ToggleSwitch sets {key}; the switch has no On / Off words, "
+                                            "its name is the Header or AutomationProperties.Name")
+                    style = attrs.get("Style")
+                    if style is not None and "MacSwitchStyle" not in style:
+                        at(tag.start(), "U20 mac-switch ToggleSwitch with a style other than MacSwitchStyle")
+                if name == "ControlTemplate":
+                    at(tag.start(), "U21 mac-templates ControlTemplate outside Theme/Mac*.xaml; a system control is restyled in "
+                                    "the look's dictionaries only")
+                if attrs.get("CornerRadius") is not None and LITERAL_RADIUS.search(f'CornerRadius="{attrs["CornerRadius"]}"'):
+                    at(tag.start(), "U22 mac-tokens literal CornerRadius; use a Mac*Radius resource of BrandTokens.xaml")
+                if attrs.get("ui:UiGeometry.Role") == "page-content":
+                    # The side gutter of the content: a resource counts as the token (MacGutter), a number as itself.
+                    gutter = sum(left_inset(attrs.get(key)) for key in ("Margin", "Padding"))
+                    if gutter < MAC_GUTTER:
+                        at(tag.start(), f"U22 mac-tokens the page content is inset {gutter:g} px from the side, less than the "
+                                        f"gutter of {MAC_GUTTER} px; use MacPageMargin or MacToolbarPadding of BrandTokens.xaml")
+            for style in XAML_STYLE.finditer(cleaned):
+                if "ListViewItem" not in style.group(1):
+                    continue
+                for setter in XAML_SETTER.finditer(style.group(2)):
+                    if (setter.group(1) in ("MinHeight", "Height") and NUMBER.fullmatch(setter.group(2) or "")
+                            and float(setter.group(2)) < MAC_ROW_HEIGHT):
+                        at(style.start(2) + setter.start(), f"U22 mac-tokens a table row lower than {MAC_ROW_HEIGHT} px; "
+                                                            "use MacTableRowStyle (MacTableRowHeight)")
+            for m in DEFAULT_LOOKS.finditer(cleaned):
+                at(m.start(), "U21 mac-templates the system's default look of a control; use the look's style or the implicit one")
+        elif path.endswith(".cs"):
+            code = "\n".join(strip_comments(raw, ".cs", False)[0] for raw in lines)
+            for m in CONTENT_ASSIGN.finditer(code):
+                value = m.group(1).strip()
+                if value not in ("string.Empty", '""', "String.Empty"):
+                    at(m.start(), "U20 mac-switch OnContent / OffContent set to words; the switch has no On / Off words")
+            for m in re.finditer(r"\.Template\s*=(?!=)|\bControlTemplate\b|\bXamlReader\b", code):
+                at(m.start(), "U21 mac-templates a template made in code; a system control is restyled in Theme/Mac*.xaml only")
+            for m in DEFAULT_LOOKS.finditer(code):
+                at(m.start(), "U21 mac-templates the system's default look of a control; use the look's style or the implicit one")
+    return found
+
+
 def run(root: Path) -> int:
     findings: list[str] = []
     files = tracked(root)
@@ -1289,6 +1439,7 @@ def run(root: Path) -> int:
             findings.extend(check_accent(path, text))
     findings.extend(accent_assets(root, files))
     findings.extend(check_structure(root, files))
+    findings.extend(check_mac_style(root, files))
     findings.extend(check_copy(copy_entries(root, files)))
     for finding in findings:
         print(finding)
@@ -1697,6 +1848,57 @@ def self_test() -> int:
             failed += 1
             print(f"self-test: {check.__name__} {list(texts.values())[0][:60]!r} gave {got or 'no finding'}, "
                   f"expected {'a finding' if expect else 'none'}")
+    # U19-U22: the macOS-like look of the Windows client, on a minimal tree of its files.
+    look_keys = "".join(f'<Style x:Key="{key}" TargetType="Border" />' for key in MAC_STYLES[WIN_APP + "Theme/MacStyle.xaml"])
+    good_look = {
+        WIN_APP + "App.xaml": '<Source="Theme/BrandTokens.xaml" /><Source="Theme/MacStyle.xaml" />',
+        WIN_APP + "Theme/BrandTokens.xaml": '<ResourceDictionary x:Key="HighContrast"><SolidColorBrush x:Key="MacAccentBrush" />',
+        WIN_APP + "Theme/MacStyle.xaml": '<ResourceDictionary x:Key="HighContrast" />' + look_keys
+        + '<Style TargetType="ToggleSwitch" BasedOn="{StaticResource MacSwitchStyle}" />',
+        WIN_APP + "Theme/MacSidebar.xaml": '<ResourceDictionary x:Key="HighContrast" />',
+        WIN_APP + "Theme/MacTable.xaml": '<ResourceDictionary x:Key="HighContrast" /><Style x:Key="MacTableRowStyle" />',
+    }
+    page = WIN_APP + "Pages/Page.xaml"
+    mac_style_cases = [
+        ({}, None),
+        ({page: "<ToggleSwitch />"}, None),
+        ({page: '<ToggleSwitch OnContent="On" />'}, "U20"),
+        ({page: '<ToggleSwitch OffContent="Off" />'}, "U20"),
+        ({page: '<ToggleSwitch OnContent="" OffContent="" Style="{StaticResource MacSwitchStyle}" />'}, None),
+        ({page: '<ToggleSwitch Style="{StaticResource DefaultToggleSwitchStyle}" />'}, "U20"),
+        ({page: "<Page.Resources><ControlTemplate TargetType=\"Button\"></ControlTemplate></Page.Resources>"}, "U21"),
+        ({page: '<Button Style="{StaticResource DefaultTextBoxStyle}" />'}, "U21"),
+        ({WIN_APP + "Pages/Dialog.cs": "var s = new ToggleSwitch { OnContent = strings[\"x\"] };"}, "U20"),
+        ({WIN_APP + "Pages/Dialog.cs": "var s = new ToggleSwitch { OnContent = string.Empty, OffContent = string.Empty };"}, None),
+        ({WIN_APP + "Pages/Dialog.cs": "button.Template = template;"}, "U21"),
+        ({page: '<Border CornerRadius="10" />'}, "U22"),
+        ({page: '<Border CornerRadius="0" />'}, None),
+        ({page: '<Border CornerRadius="{StaticResource MacFormRadius}" />'}, None),
+        ({page: '<Grid Margin="16,8" ui:UiGeometry.Role="page-content" />'}, "U22"),
+        ({page: '<Grid Margin="32,8" ui:UiGeometry.Role="page-content" />'}, None),
+        ({page: '<Grid Margin="{StaticResource MacPageMargin}" ui:UiGeometry.Role="page-content" />'}, None),
+        ({page: '<Grid Padding="{StaticResource MacToolbarPadding}" ui:UiGeometry.Role="page-content" />'}, None),
+        ({page: '<Style TargetType="ListViewItem"><Setter Property="MinHeight" Value="20" /></Style>'}, "U22"),
+        ({page: '<Style TargetType="ListViewItem"><Setter Property="MinHeight" Value="32" /></Style>'}, None),
+        ({WIN_APP + "App.xaml": '<Source="Theme/MacStyle.xaml" /><Source="Theme/BrandTokens.xaml" />'}, "U19"),
+        ({WIN_APP + "Theme/MacStyle.xaml": '<ResourceDictionary x:Key="HighContrast" />' + look_keys}, "U19"),
+        ({WIN_APP + "Theme/MacSidebar.xaml": "<ResourceDictionary />"}, "U19"),
+        ({WIN_APP + "Theme/MacTable.xaml": '<ResourceDictionary x:Key="HighContrast" />'}, "U19"),
+        ({WIN_APP + "Theme/MacStyle.xaml": good_look[WIN_APP + "Theme/MacStyle.xaml"]
+          + '<Style x:Key="MacSwitchStyle"><ContentPresenter x:Name="OnContentPresenter" /></Style>'}, "U20"),
+    ]
+    for override, expect in mac_style_cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tree = {**good_look, **override}
+            for path, text in tree.items():
+                (base / path).parent.mkdir(parents=True, exist_ok=True)
+                (base / path).write_text(text, encoding="utf-8")
+            got = check_mac_style(base, list(tree))
+            rule = got[0].split(": ", 1)[1].split(" ")[0] if got else None
+            if rule != expect:
+                failed += 1
+                print(f"self-test: mac style {list(override.values())[:1]!r} gave {rule}, expected {expect}")
     conditions = [("os(macOS)", True), ("os(iOS)", False), ("!os(macOS)", False), ("os(iOS) || os(macOS)", True),
                   ("canImport(UIKit)", False), ("canImport(AppKit)", True), ("DEBUG", True), ("DEBUG && os(iOS)", False),
                   ("compiler(>=6.2)", True), ("targetEnvironment(simulator)", True)]

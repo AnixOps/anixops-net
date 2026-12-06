@@ -8,13 +8,16 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
+    <!-- The macOS-like shell (docs/ui-ux.md): the sidebar over the window's backdrop on the left, the page with its own
+         toolbar on the right, the status bar under both. The caption buttons stay the system's (snap layouts). -->
     <Grid x:Name="Root">
         <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
+            <RowDefinition Height="32" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- The title bar is the app's own: the system draws only the caption buttons over it. -->
+        <!-- The title bar is the app's own: the system draws only the caption buttons over it. It holds the sidebar's head. -->
         <Grid x:Name="AppTitleBar" Grid.Row="0">
             <StackPanel
                 Margin="16,0,0,0"
@@ -26,34 +29,12 @@
                     Height="16"
                     VerticalAlignment="Center"
                     Background="{ThemeResource BrandPrimaryBrush}"
-                    CornerRadius="4" />
+                    CornerRadius="{StaticResource BrandBadgeRadius}" />
                 <TextBlock
                     x:Name="AppName"
                     VerticalAlignment="Center"
-                    Style="{StaticResource CaptionTextBlockStyle}" />
-                <!-- Whether the core service answers. One dot per state, so each keeps its theme colour. -->
-                <Grid
-                    Width="8"
-                    Height="8"
-                    Margin="12,0,0,0"
-                    VerticalAlignment="Center">
-                    <Ellipse x:Name="CoreConnecting" Fill="{ThemeResource TextFillColorTertiaryBrush}" />
-                    <Ellipse
-                        x:Name="CoreConnected"
-                        Fill="{ThemeResource SystemFillColorSuccessBrush}"
-                        Visibility="Collapsed" />
-                    <Ellipse
-                        x:Name="CoreUnavailable"
-                        Fill="{ThemeResource SystemFillColorCautionBrush}"
-                        Visibility="Collapsed" />
-                </Grid>
-                <TextBlock
-                    x:Name="CoreStatus"
-                    VerticalAlignment="Center"
-                    AutomationProperties.AutomationId="Core.Status"
-                    AutomationProperties.LiveSetting="Polite"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource CaptionTextBlockStyle}" />
+                    FontWeight="SemiBold"
+                    Style="{StaticResource MacBodyTextStyle}" />
             </StackPanel>
         </Grid>
 
@@ -66,10 +47,101 @@
             ExpandedModeThresholdWidth="900"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"
-            OpenPaneLength="220"
+            OpenPaneLength="{StaticResource MacSidebarWidth}"
             PaneDisplayMode="Auto"
             SelectionChanged="OnSelectionChanged">
+            <NavigationView.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.MergedDictionaries>
+                        <ResourceDictionary Source="ms-appx:///Theme/MacSidebar.xaml" />
+                    </ResourceDictionary.MergedDictionaries>
+                </ResourceDictionary>
+            </NavigationView.Resources>
+
+            <!-- The connection at the foot of the sidebar: the state, the node in use and the switch. It does what the
+                 connect button of the overview does, on every page. -->
+            <NavigationView.PaneFooter>
+                <Grid
+                    Height="{StaticResource MacConnectionHeight}"
+                    Padding="{StaticResource MacFormRowPadding}"
+                    BorderBrush="{ThemeResource MacSeparatorBrush}"
+                    BorderThickness="0,1,0,0"
+                    ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid
+                        Grid.Column="0"
+                        Width="{StaticResource MacConnectionDotSize}"
+                        Height="{StaticResource MacConnectionDotSize}"
+                        VerticalAlignment="Center">
+                        <Ellipse
+                            x:Name="ConnectionDotOff"
+                            ui:UiGeometry.Role="icon"
+                            Fill="{ThemeResource MacText3Brush}" />
+                        <Ellipse
+                            x:Name="ConnectionDotOn"
+                            ui:UiGeometry.Role="icon"
+                            Fill="{ThemeResource BrandSuccessBrush}"
+                            Visibility="Collapsed" />
+                    </Grid>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock
+                            x:Name="ConnectionHeadline"
+                            AutomationProperties.AutomationId="Shell.Connection.State"
+                            FontWeight="SemiBold"
+                            Style="{StaticResource MacBodyTextStyle}" />
+                        <TextBlock
+                            x:Name="ConnectionNode"
+                            AutomationProperties.AutomationId="Shell.Connection.Node"
+                            Style="{StaticResource MacSecondaryTextStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        x:Name="ConnectionSwitch"
+                        Grid.Column="2"
+                        AutomationProperties.AutomationId="Shell.Connection"
+                        IsEnabled="False"
+                        Toggled="OnConnectionToggled" />
+                </Grid>
+            </NavigationView.PaneFooter>
+
             <Frame x:Name="PageFrame" />
         </NavigationView>
+
+        <!-- The status bar: whether the core service answers. One dot per state, so each keeps its theme colour. -->
+        <Grid
+            x:Name="StatusBar"
+            Grid.Row="2"
+            ColumnSpacing="8"
+            Style="{StaticResource MacStatusBarStyle}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid
+                Grid.Column="0"
+                Width="{StaticResource MacDotSize}"
+                Height="{StaticResource MacDotSize}"
+                VerticalAlignment="Center">
+                <Ellipse x:Name="CoreConnecting" Fill="{ThemeResource MacText3Brush}" />
+                <Ellipse
+                    x:Name="CoreConnected"
+                    Fill="{ThemeResource BrandSuccessBrush}"
+                    Visibility="Collapsed" />
+                <Ellipse
+                    x:Name="CoreUnavailable"
+                    Fill="{ThemeResource BrandWarningBrush}"
+                    Visibility="Collapsed" />
+            </Grid>
+            <TextBlock
+                x:Name="CoreStatus"
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="Core.Status"
+                AutomationProperties.LiveSetting="Polite"
+                Style="{StaticResource MacSecondaryTextStyle}" />
+        </Grid>
     </Grid>
 </Window>

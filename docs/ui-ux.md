@@ -17,7 +17,7 @@
 
 | 级别 | 含义 | Windows / Linux | Apple 平台（SwiftUI） |
 |---|---|---|---|
-| E1 主操作 | 这个界面就是为它存在，每个界面最多一个 | WinUI `AccentButtonStyle`、GTK `suggested-action` | `.borderedProminent`，概览里是连接开关 |
+| E1 主操作 | 这个界面就是为它存在，每个界面最多一个 | WinUI `AccentButtonStyle`（macOS 风格的强调按钮）、GTK `suggested-action` | `.borderedProminent`，概览里是连接开关 |
 | E2 次操作 | 主操作之外有用的选择 | 原生默认按钮 | `.bordered` |
 | E3 轻操作 | 常用但次要：刷新、复制、打开、“全部 ›” | 原生链接或图标按钮 | `.link`、`.plain`、`.borderless` |
 | E4 破坏性 | 删除数据、断开连接、移除系统组件 | 原生菜单项或对话框，删除前确认 | `Menu` 里的 `Button(role: .destructive)` 加确认 |
@@ -43,6 +43,20 @@ macOS 的设置是独立窗口，不在主窗口侧栏里（AnixOps Design `guid
 
 Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端的布局、信息层级和品牌色为视觉参考，
 各平台沿用原生选择器、菜单、对话框、焦点管理和系统字体。品牌色来自共用的 AnixOps Design tokens。
+
+### Windows / Linux 的 macOS 风格（用户决定 2026-12-06）
+
+此前「开关、复选框、单选、滑块、分段控件使用平台默认外观」（alignment.md G2）的规则，现在只适用于 Apple（iOS、macOS）和 Android。
+Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类，键盘、UI Automation、焦点框、高对比度语义不变），
+只有外观由样式和模板、主题资源改成 macOS 的样子。设计 v2 已获批准（`desktop-native/mac-look/v2`，所有尺寸为 1x px）。
+
+- 窗口标题按钮保留系统的（Windows 的最小化、最大化、关闭，保留 Snap Layouts），不画红黄绿圆点。字体用系统字体（Segoe UI Variable），不打包字体。
+- 令牌只定义一处：`design_tokens.py` 的 `MAC_*` 表生成 `BrandTokens.xaml` 的 `Mac*` 资源（浅、深、`HighContrast` 三套画刷，尺寸，圆角，内边距）；强调色、文字色是品牌令牌。样式文件只引用资源，不写数值或颜色。
+- Windows 的样式在 `apps/windows-native/src/AnixOps.Net.App/Theme/`：`MacStyle.xaml`（全局：胶囊开关 38 × 22、旋钮 18，开 = 强调色，没有「开 / 关」文字；推送按钮 24 高、6 圆角；强调按钮；28 × 28 无边框工具按钮；文本框 24 高；胶囊搜索框 28 高；弹出按钮；分段控件；分组表单 10 圆角；工具栏 52、标题 15 半粗体加 11 的副标题；状态栏 24；检查器 300）、`MacSidebar.xaml`（只合并进 NavigationView：圆角 8 的强调色选中胶囊、白字白图标、无选中条、小号灰色分组标题）、`MacTable.xaml`（只合并进表格的 ListView：行高 26、选中胶囊、无斑马纹、列标题 11）。系统的 `DefaultButtonStyle`、`AccentButtonStyle` 键和隐式样式指向这里的样式，没有迁移的页面自动得到新外观。
+- 高对比度：Mac* 画刷换成系统颜色，侧栏和表格的字典没有高对比度条目，沿用系统的。需要「减少透明度」时 Mica 回退为纯色。
+- 已知的取舍：ComboBox 只换尺寸、圆角、填充和边框，下拉按钮的 ⌃⌄ 块需要复制整个系统模板，不做；侧栏不画内嵌圆角面板（NavigationView 的内容区在同一控件里），只有项是内嵌胶囊；分组标题用 label-2（不用 #8E8E93，对比度不够 4.5:1）；表格里次要文字用行的前景色（选中行里是白色），不做半透明；窗口标题栏保持系统的 32 高，页面自带 52 高的工具栏。
+- 门禁：ui_lint 的 U19–U22 阻断（上文）；U1、U2、U3、U11、U12 照旧读这三个文件；截图几何检查（G3、G4、G5、G6、G7、G8、G9、G11）、`ui_contrast.py`、`windows:UiTests` 照旧。Windows 的 `ui-ux#mac-style-windows` 是 PR 自查项；Linux 的 GTK 样式落地前，`ui_lint` 的 U10 对 GTK CSS 照旧阻断，Linux 的 `ui-ux#mac-style-linux` 是自查项。
+- 已迁移：外壳（侧栏、连接开关、状态栏）、概览、代理。请求页、组网页、设置、对话框尚未迁移，它们通过全局样式自动得到按钮、开关和文本框的新外观；迁移时一并换成工具栏、表格和分组表单。
 
 ## 作用范围对应的位置
 
@@ -332,7 +346,7 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U7 口语化文案（所有平台的文案表） | 第二人称、语气词和口语词、英文缩写和口头词、感叹号（W1–W3，词表 `formal-copy.json`；占位符 `%@`、`{name}` 先去掉再匹配） | 按上文「界面文案」改写，三种语言一起改 |
 | U8 解释性文案（所有平台的文案表） | 解释性连接词（「因为」「这样」「以便」、"because"、"so that"，W5），或一条文字超过两句（W6） | 删掉原因和原理，只留做什么、改变什么（W4） |
 | U9 原生开关 | macOS 编译的 Swift 里不在 Form / List / Section / GroupedForm 内、自身和祖先都没有 `.toggleStyle(.switch)` 的 `Toggle`；文件名不含 Dialog / Confirmation / Sheet 的文件里的 checkbox（`.toggleStyle(.checkbox)`、Compose `Checkbox`、XAML `<CheckBox>`、GTK 非单选的 `CheckButton`）（G1） | 即时生效的设置一律用平台开关：Swift 加 `.toggleStyle(.switch)`，Compose `Switch`，WinUI `ToggleSwitch`，GTK `SwitchRow`；只有按按钮提交的对话框、确认框、sheet 才用 checkbox |
-| U10 系统控件 | 自定义 `ToggleStyle`、`SwitchDefaults.colors(`、XAML ToggleSwitch / CheckBox / RadioButton / Slider 设置 Template、Foreground、Background、BorderBrush、GTK CSS 里 switch / check / radio / scale 带颜色、背景或边框；在主题之下设置强调色，容器上的也算，它会传给里面所有的开关和按钮：SwiftUI 任意视图上的 `.tint(`、`.accentColor(`，UIKit 的 `tintColor =`，Compose 在 `ui/theme/Theme.kt` 之外的 `MaterialTheme(`、`colorScheme.copy(`、`lightColorScheme(`、`darkColorScheme(`，以及 Button / IconButton / Checkbox / RadioButton / Slider / SegmentedButton 的 `*Defaults.*Colors(`，XAML 在 `Theme/BrandTokens.xaml` 之外的 `SystemAccentColor*`、`AccentFill*`、`ToggleSwitch*`、`AccentButton*` 资源（含 C# 里给 `Resources[...]` 赋值），GTK 在 `brand-light.css`、`brand-dark.css` 之外的 `@define-color accent_*`、`accent_color`、`accent-color`、`.accent` 规则和 Rust 里的 `add_css_class("accent")`（G2） | 删掉样式，用系统控件和系统强调色；强调色只在各平台唯一的主题定义里设一次：Apple 是每个 App 目标（App、Mac、小组件）资源目录里的 `AccentColor` 颜色集（App、小组件的亮、暗两色等于 `brand.primary`；Mac 在默认按钮、侧栏选中、开关上是白字下的填充色，等于 `brand.primaryFill`，白字对比度不低于 4.5:1；`project.yml` 用 `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME` 指定），iOS 在 `NetworkCoreAppMain.swift` 根文件给窗口设一次 `tintColor`（`BrandWindowTint`），开关保持系统绿色；Mac 跟随用户在系统设置里选的强调色，选“多色”时显示资源里的品牌色；其余文件的 `tintColor =`、该文件里的第二处，以及任何位置的 `.tint(` 都不允许 |
+| U10 系统控件 | 自定义 `ToggleStyle`、`SwitchDefaults.colors(`、XAML ToggleSwitch / CheckBox / RadioButton / Slider 设置 Template、Foreground、Background、BorderBrush、GTK CSS 里 switch / check / radio / scale 带颜色、背景或边框；在主题之下设置强调色，容器上的也算，它会传给里面所有的开关和按钮：SwiftUI 任意视图上的 `.tint(`、`.accentColor(`，UIKit 的 `tintColor =`，Compose 在 `ui/theme/Theme.kt` 之外的 `MaterialTheme(`、`colorScheme.copy(`、`lightColorScheme(`、`darkColorScheme(`，以及 Button / IconButton / Checkbox / RadioButton / Slider / SegmentedButton 的 `*Defaults.*Colors(`，XAML 在 `Theme/BrandTokens.xaml` 之外的 `SystemAccentColor*`、`AccentFill*`、`ToggleSwitch*`、`AccentButton*` 资源（含 C# 里给 `Resources[...]` 赋值），GTK 在 `brand-light.css`、`brand-dark.css` 之外的 `@define-color accent_*`、`accent_color`、`accent-color`、`.accent` 规则和 Rust 里的 `add_css_class("accent")`（G2） | 删掉样式，用系统控件和系统强调色；强调色只在各平台唯一的主题定义里设一次：Apple 是每个 App 目标（App、Mac、小组件）资源目录里的 `AccentColor` 颜色集（App、小组件的亮、暗两色等于 `brand.primary`；Mac 在默认按钮、侧栏选中、开关上是白字下的填充色，等于 `brand.primaryFill`，白字对比度不低于 4.5:1；`project.yml` 用 `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME` 指定），iOS 在 `NetworkCoreAppMain.swift` 根文件给窗口设一次 `tintColor`（`BrandWindowTint`），开关保持系统绿色；Mac 跟随用户在系统设置里选的强调色，选“多色”时显示资源里的品牌色；其余文件的 `tintColor =`、该文件里的第二处，以及任何位置的 `.tint(` 都不允许 Windows：`Theme/MacStyle.xaml`、`MacSidebar.xaml`、`MacTable.xaml` 是系统控件取得模板和颜色的唯一位置，U10 不读这三个文件（用户 2026-12-06 的决定，见「Windows / Linux 的 macOS 风格」），它们和其余 Windows 代码由 U19–U22 管；U10 在 Apple、Android、Linux 照旧 |
 | U11 文字样式 | Swift `.system(size:`、`Font.custom(`；Compose `N.sp`、`fontSize =`、`FontFamily(`；XAML 和 C# 字面量 `FontSize`、`FontFamily`；GTK CSS `font-size`、`font-family`（G10） | 平台文字样式和字阶令牌：`BrandFont.*`、`BrandType`、XAML `BrandType*Size`、等宽字体 `BrandMonoFontFamily`；令牌文件本身按路径排除 |
 | U12 图标尺寸 | XAML `FontIcon` / `SymbolIcon` 字面量的 `FontSize`、`Width`、`Height`（G9） | 取旁边文字所用字阶的 `BrandType*Size` 资源 |
 | U13 macOS 设置窗口 | macOS 应用里没有 `Settings {` 场景；`MacSettingsView.swift` 里有 `.pickerStyle(.segmented)` 、数字的 `.frame(maxWidth:)` 或 `.buttonStyle(.brandPrimary / .brandSecondary)`（macos-structure X2、X6；`.tint(` 归 U10） | 设置做成独立的 `Settings {}` 窗口；多选一用 `.pickerStyle(.menu)`；窗口定宽，内容撑满，不加宽度封顶 |
@@ -341,6 +355,10 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U16 macOS 滑动操作 | `NetworkCoreAppHost` 里 macOS 编译器看得到的 `.swipeActions`（macos-structure X9） | 放进 `#if os(iOS)`，Mac 用 `.contextMenu` |
 | U17 macOS 表单内边距 | `NetworkCoreMac` 里直接加在 `Form` / `GroupedForm` 上的 `.contentMargins(`、`.padding(`、`.safeAreaPadding(`（alignment G3） | 分组表单的内边距由系统决定，不手工覆盖；要留白改外层容器 |
 | U18 macOS 隐藏标签的开关 | macOS 编译的 Swift 里，`Toggle` 的修饰链上出现 `.labelsHidden()`（`Picker`、`TextField` 不在此列） | 写 `Toggle("", isOn:)` 加 `.accessibilityLabel(原标签)`，保留 `.toggleStyle(.switch)`。原因：XCTest 的无障碍审计对每个“switch 样式且隐藏标签”的 `Toggle` 报一个没有元素的 “Parent/Child mismatch”（`AuditRepro` 复现，纯 SwiftUI：`.labelsHidden()` 的 switch 为 1，显示标签、空标题加 accessibilityLabel、checkbox 样式均为 0，与它在 Form、`safeAreaInset` 还是普通视图里无关） |
+| U19 macOS 风格就位（Windows） | `App.xaml` 没有先合并 `BrandTokens.xaml` 再合并 `MacStyle.xaml`；`MacStyle.xaml`、`MacSidebar.xaml`、`MacTable.xaml` 缺 `HighContrast` 主题字典，或缺必需样式（胶囊开关、推送 / 强调 / 工具按钮、文本框、搜索框、弹出按钮、分段控件、分组表单、工具栏、状态栏、检查器、文字样式、表格行）；没有基于 `MacSwitchStyle` 的 ToggleSwitch 隐式样式；`BrandTokens.xaml` 缺 Mac* 画刷（它由生成器产生） | 补齐样式和 `HighContrast` 字典；Mac* 令牌改 `design_tokens.py` 后重新生成 |
+| U20 开关无文字（Windows） | XAML `ToggleSwitch` 的 `OnContent` / `OffContent` 非空，或 `Style` 不是 `MacSwitchStyle`；C# 里 `OnContent` / `OffContent` 赋的不是 `string.Empty` 或 `""`；`MacSwitchStyle` 模板里有 `OnContentPresenter` / `OffContentPresenter` | 开关不写「开 / 关」，名称用 `Header` 或 `AutomationProperties.Name`，状态由系统播报 |
+| U21 模板只在主题里（Windows） | `Theme/Mac*.xaml` 之外的 `ControlTemplate`、C# 的 `.Template =`、`XamlReader`；引用系统默认外观的 `DefaultToggleSwitchStyle`、`DefaultTextBoxStyle`、`DefaultComboBoxStyle`、`DefaultAutoSuggestBoxStyle`、`DefaultRadioButtonsStyle` | 控件的外观改在 `Theme/Mac*.xaml`；页面用样式键或隐式样式 |
+| U22 令牌尺寸（Windows） | 页面里字面量的 `CornerRadius="N"`（N 不为 0）；ListViewItem 样式里低于 26 的字面量 `MinHeight` / `Height`；带 `ui:UiGeometry.Role="page-content"` 的元素距侧边不足 24（Margin 加 Padding，资源按令牌计） | 圆角、行高、边距取 `BrandTokens.xaml` 的 `Mac*` 资源（`MacFormRadius`、`MacTableRowHeight`、`MacPageMargin`、`MacToolbarPadding`） |
 
 U9 和 U18 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
