@@ -645,6 +645,8 @@ private struct TopHostsTile: View {
                 }
             }
         }
+        // One container element: without it the identifier lands on every row.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("activity.card.lastSessionHosts")
     }
 
