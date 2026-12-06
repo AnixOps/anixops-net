@@ -91,6 +91,7 @@ struct DataListsSection: View {
                 add()
             }
             .disabled(target == nil || !url.trimmingCharacters(in: .whitespaces).hasPrefix("https://"))
+            .geometryButton()
             .listRowBackground(brand.surface)
         } header: {
             Text("GeoIP 与 ASN 数据")
@@ -176,6 +177,7 @@ struct DeviceNamesSection: View {
                 add()
             }
             .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || name.trimmingCharacters(in: .whitespaces).isEmpty)
+            .geometryButton()
             .listRowBackground(brand.surface)
         } header: {
             Text("设备名")
@@ -244,6 +246,7 @@ struct RuleTestSection: View {
                 }
             }
             .disabled(testing || host.trimmingCharacters(in: .whitespaces).isEmpty)
+            .geometryButton()
             .listRowBackground(brand.surface)
             if failed {
                 Text("内核无响应，请确认已连接。")
@@ -325,12 +328,14 @@ struct RuleHitsSection: View {
                         row(item.hit)
                     }
                     row(hits.finalRule)
+                    #if os(iOS)
                     if hits.unused > 0 {
                         Text("另有 \(hits.unused) 条规则尚未命中。")
                             .font(.caption)
                             .foregroundStyle(brand.text2)
                             .listRowBackground(brand.surface)
                     }
+                    #endif
                     Button("清零") {
                         Task {
                             self.hits = RuntimeControl.decode(
@@ -338,6 +343,7 @@ struct RuleHitsSection: View {
                             ) ?? self.hits
                         }
                     }
+                    .geometryButton()
                     .listRowBackground(brand.surface)
                 } else {
                     ProgressView()
@@ -346,7 +352,17 @@ struct RuleHitsSection: View {
             } header: {
                 Text("规则命中")
             } footer: {
+                #if os(macOS)
+                // A note is not a row of the grouped form: on the Mac it goes in the section's footer.
+                VStack(alignment: .leading, spacing: 4) {
+                    if let unused = hits?.unused, unused > 0 {
+                        Text("另有 \(unused) 条规则尚未命中。")
+                    }
+                    Text("规则加载以来每条规则决定了多少个连接。修改规则后重新计数。")
+                }
+                #else
                 Text("规则加载以来每条规则决定了多少个连接。修改规则后重新计数。")
+                #endif
             }
             .task {
                 while !Task.isCancelled, tunnel.connection == .connected {
