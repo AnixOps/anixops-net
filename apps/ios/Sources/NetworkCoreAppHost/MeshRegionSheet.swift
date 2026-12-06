@@ -125,7 +125,7 @@ struct MeshRegionRows: View {
         return ("info.circle.fill", brand.info)
     }
 
-    /// iOS: the status over the actions. The Mac: one row, the icon centred on the status and the reason, the
+    /// iOS: the status leading, the action trailing, both centred. The Mac: one row, the icon centred on the status and the reason, the
     /// actions trailing and centred too, so the row lines up with the key-value rows around it.
     @ViewBuilder
     private func layout(tone: (symbol: String, color: Color), status: some View, actions: some View) -> some View {
@@ -142,8 +142,11 @@ struct MeshRegionRows: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("row-region-status")
         #else
-        VStack(alignment: .leading, spacing: 8) {
+        // The status leading and the one action trailing, both centred: the action's touch target is 44 pt tall
+        // (MeshActionButtons), and stacked under the status it left more space below the text than above it.
+        HStack(alignment: .center, spacing: 12) {
             status
+                .frame(maxWidth: .infinity, alignment: .leading)
             actions
         }
         .frame(maxWidth: .infinity, alignment: .leading)
