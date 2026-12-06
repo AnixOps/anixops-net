@@ -170,7 +170,8 @@ enum MacScreenshotReady {
                 if let scroll = view as? NSScrollView {
                     line += " insetTop=\(Int(scroll.contentInsets.top)) visibleY=\(Int(scroll.documentVisibleRect.minY)) drawsBackground=\(scroll.drawsBackground)"
                 }
-                if inPocket || ["Luminance", "Backdrop", "Pocket"].contains(where: { className.contains($0) }) {
+                let layerClass = view.layer.map { String(describing: type(of: $0)) } ?? ""
+                if inPocket || layerClass.contains("Backdrop") || ["Luminance", "Backdrop", "Pocket"].contains(where: { className.contains($0) }) {
                     line += " " + layerDetails(of: view)
                 }
                 lines.append(line)
@@ -190,6 +191,13 @@ enum MacScreenshotReady {
             return "layer=none"
         }
         var parts: [String] = []
+        let layerClass = String(describing: type(of: layer))
+        parts.append("layerClass=\(layerClass)")
+        if layerClass.contains("Backdrop") {
+            for key in ["scale", "groupName", "enabled", "captureOnly"] where layer.responds(to: NSSelectorFromString(key)) {
+                parts.append("\(key)=\(layer.value(forKey: key).map { String(describing: $0) } ?? "nil")")
+            }
+        }
         let filters = layer.filters ?? []
         var filterTexts: [String] = []
         for filter in filters.prefix(6) {
@@ -222,74 +230,27 @@ enum MacScreenshotReady {
         return String(parts.joined(separator: " ").prefix(600))
     }
 
-    /// Whether `view` is or contains an `NSScrollPocket`.
-    private static func containsPocket(_ view: NSView) -> Bool {
-        if String(describing: type(of: view)).contains("ScrollPocket") {
-            return true
-        }
-        return view.subviews.contains { containsPocket($0) }
-    }
-
-    /// Every visible scroll view of the window that has a scroll pocket (`NSScrollPocket` in its subtree); when the
-    /// window has a pocket but none sits under a scroll view, every visible scroll view with a document.
-    private static func pocketScrollViews(of window: NSWindow) -> [NSScrollView] {
-        guard let root = window.contentView?.superview ?? window.contentView else {
-            return []
-        }
-        var all: [NSScrollView] = []
-        func visit(_ view: NSView) {
-            if let scroll = view as? NSScrollView, !scroll.isHiddenOrHasHiddenAncestor, scroll.documentView != nil {
-                all.append(scroll)
-            }
-            view.subviews.forEach(visit)
-        }
-        visit(root)
-        let own = all.filter { containsPocket($0) }
-        return own.isEmpty && containsPocket(root) ? all : own
-    }
-
-    /// Scrolls each given scroll view's clip view by +1 pt and back to the exact original origin. Returns the scroll
-    /// views whose origin is not exactly restored.
-    private static func nudge(_ scrolls: [NSScrollView]) -> [String] {
-        var failures: [String] = []
-        for scroll in scrolls {
-            let clip = scroll.contentView
-            let original = clip.bounds.origin
-            clip.scroll(to: NSPoint(x: original.x, y: original.y + 1))
-            scroll.reflectScrolledClipView(clip)
-            clip.scroll(to: original)
-            scroll.reflectScrolledClipView(clip)
-            if clip.bounds.origin != original {
-                failures.append("\(original) -> \(clip.bounds.origin)")
-            }
-        }
-        return failures
-    }
-
-    /// Settling the scroll pocket (the nudge in `run`).
+    /// Re-ordering the window before the picture (`reordered` in `run`).
     ///
-    /// Evidence: the 52 pt band at the top of the sidebar (x 8..228, y 8..52) is not drawn by the sidebar but by the
-    /// content column's scroll view, which spans the whole window; its hard scroll-edge pocket (`NSScrollPocket`) holds
-    /// a `LuminanceAdjustment` over a `BackdropView` (alpha 0.85). In some launches the band was gray 30, in others 20
-    /// (flush) on the same commit, while the whole `titlebarStrip` (classes, frames, hidden, alpha, layer opacity,
-    /// insets, window title bar style, key/main, appearance) was identical in both. So the view and layer tree is the
-    /// same and the difference is what the luminance-adjusting backdrop renders: its adaptive luminance sampling of the
-    /// content behind it is decided once early in the launch and not re-evaluated while the page stays at rest.
-    /// Scrolling the clip view by 1 pt and back to the exact origin makes AppKit re-evaluate the pocket after the
-    /// content is drawn, so every launch is pictured in the settled state a user sees after any scroll. The strip and
-    /// filters are recorded before (`titlebarStripBeforeNudge`) and after (`titlebarStrip`) so the CI logs show whether
-    /// the nudge changes the pocket state. If the origin is not restored exactly the window is reported not ready
-    /// instead of being captured scrolled.
-    private static let nudgeSettle: Duration = .milliseconds(400)
+    /// Evidence: the 52 pt band at the top of the sidebar (gray 30) and the flush one (gray 20) came from the same
+    /// commit, and the whole `titlebarStrip` (classes, frames, hidden, alpha, layer opacity, filters, insets, window
+    /// title bar style, key/main, appearance) was identical in both. The `LuminanceAdjustment` views are hidden in every
+    /// run, so the pocket's adjustment is not what is drawn. What differs is the output of the backdrop layers (the
+    /// sidebar's glass and the content pocket's `BackdropView`), which are `CABackdropLayer`s composited by the window
+    /// server and can be sampled at a different moment in each launch. Taking the window off the screen and ordering it
+    /// back in, with a display, makes the window server composite its backdrops afresh from the content that is
+    /// drawn by then, so every launch is pictured after a fresh composite instead of whichever sample the launch
+    /// happened to keep. The at-rest, key and appearance checks have to hold again for a second afterwards.
+    private static let reorderSettle: Duration = .milliseconds(500)
 
     static func run() async {
         guard let path else {
             return
         }
         try? FileManager.default.removeItem(atPath: path)
-        var nudged = false
-        var stripBeforeNudge: [String] = []
-        var nudgedCount = 0
+        var reordered = false
+        var numberBefore = 0
+        var numberAfter = 0
         var stableSince: Date?
         var previousSignature: String?
         var last: [String: Any]?
@@ -357,19 +318,17 @@ enum MacScreenshotReady {
             guard Date().timeIntervalSince(since) >= 1 else {
                 continue
             }
-            // Once, with the page at rest: settle the pocket, then require the at-rest checks to hold again.
-            if !nudged {
-                nudged = true
-                stripBeforeNudge = titlebarStrip(of: window)
-                let scrolls = pocketScrollViews(of: window)
-                nudgedCount = scrolls.count
-                let failures = nudge(scrolls)
-                if !failures.isEmpty {
-                    last?["nudgeFailed"] = failures
-                    break
-                }
-                try? await Task.sleep(for: nudgeSettle)
-                window.displayIfNeeded()
+            // Once, with the page at rest: have the window server composite the window afresh, then require the
+            // at-rest, key and appearance checks to hold again.
+            if !reordered {
+                reordered = true
+                numberBefore = window.windowNumber
+                window.orderOut(nil)
+                window.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                window.display()
+                numberAfter = window.windowNumber
+                try? await Task.sleep(for: reorderSettle)
                 stableSince = nil
                 previousSignature = nil
                 continue
@@ -388,9 +347,10 @@ enum MacScreenshotReady {
                 "appAppearance": appAppearance,
                 "accent": accent,
                 "sheet": window.attachedSheet != nil,
-                "titlebarStripBeforeNudge": stripBeforeNudge,
                 "titlebarStrip": titlebarStrip(of: window),
-                "nudgedScrollViews": nudgedCount,
+                "reordered": reordered,
+                "windowNumberBefore": numberBefore,
+                "windowNumberAfter": numberAfter,
                 "titlebar": "transparent=\(window.titlebarAppearsTransparent) separator=\(window.titlebarSeparatorStyle.rawValue) toolbarStyle=\(window.toolbarStyle.rawValue) fullSizeContent=\(window.styleMask.contains(.fullSizeContentView))",
                 "firstResponder": window.firstResponder.map { String(describing: type(of: $0)) } ?? "none",
                 "width": Int(window.frame.width),
