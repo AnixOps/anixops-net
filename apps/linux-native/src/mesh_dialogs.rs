@@ -566,7 +566,10 @@ pub fn settings(language: Language, settings: &Settings, submit: Submit) -> adw:
         groups.push(domains);
     }
 
-    if settings.device_managed && settings.policy.is_some() {
+    if let Some(sentence_key) =
+        crate::mesh::read_only_note(settings.device_managed, settings.not_saved)
+            .filter(|_| settings.policy.is_some())
+    {
         // Device-managed: the routing as text and the one sentence that says why it is not a choice.
         let routing = group(Some(&words.get("mesh.paths.default")));
         let row = adw::ActionRow::new();
@@ -575,7 +578,7 @@ pub fn settings(language: Language, settings: &Settings, submit: Submit) -> adw:
         row.set_subtitle(&words.get(&format!("mesh.policy.{}", policy.borrow())));
         row.set_widget_name("mesh-settings-policy-managed");
         routing.add(&row);
-        let sentence = note(&words.get("mesh.paths.managed"));
+        let sentence = note(&words.get(sentence_key));
         sentence.set_widget_name("mesh-settings-managed-note");
         routing.add(&sentence);
         groups.push(routing);
