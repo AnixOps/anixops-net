@@ -1,11 +1,12 @@
 //! The overview page's widgets: the state in large letters, the button that connects and disconnects, the
-//! node in use and the traffic counters. The row that counts the open connections opens their list
+//! node in use, the routing mode and TUN mode, and the traffic counters. The row that counts the open connections opens their list
 //! ([`crate::connection_list`]). What they say is decided in [`crate::overview`]; this only draws it.
 
 use adw::prelude::*;
 
 use crate::connection_list::{ConnectionList, Wish};
 use crate::connections;
+use crate::network::{self, Change, Routing};
 use crate::overview::{Press, Shown};
 use crate::Language;
 
@@ -19,6 +20,15 @@ pub struct OverviewPage {
     error: gtk::Label,
     button: gtk::Button,
     node: adw::ActionRow,
+    routing: Vec<(Routing, gtk::ToggleButton)>,
+    routing_box: gtk::Box,
+    tun_row: adw::ActionRow,
+    tun: gtk::Switch,
+    tun_note: gtk::Label,
+    tun_hint: gtk::Label,
+    network_error: gtk::Label,
+    /// Set while the page puts the core's state on the controls: that is not the user's change.
+    syncing: std::rc::Rc<std::cell::Cell<bool>>,
     download: KeyValue,
     upload: KeyValue,
     connections: gtk::Label,
@@ -126,11 +136,12 @@ impl KeyValue {
 
 impl OverviewPage {
     /// Builds the page. `pressed` is called when the user presses the button, `wished` with what the user
-    /// asks for in the list of open connections.
+    /// asks for in the list of open connections, `changed` with a routing mode or TUN mode the user chose.
     pub fn new(
         language: Language,
         pressed: impl Fn() + 'static,
         wished: impl Fn(Wish) + 'static,
+        changed: impl Fn(Change) + 'static,
     ) -> Self {
         let text = |id: &str| client_strings::text(language, id);
 
@@ -156,6 +167,85 @@ impl OverviewPage {
         node.add_css_class("property");
         let node_group = adw::PreferencesGroup::new();
         node_group.add(&node);
+
+        // The routing mode: three buttons of which one is chosen, linked into one control, and the TUN switch.
+        let changed = std::rc::Rc::new(changed);
+        let syncing = std::rc::Rc::new(std::cell::Cell::new(false));
+        let routing_row = row(text("network.routing"));
+        let routing_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        routing_box.add_css_class("linked");
+        routing_box.set_valign(gtk::Align::Center);
+        routing_box.set_widget_name("routing-mode");
+        routing_box.update_property(&[gtk::accessible::Property::Label(text("network.routing"))]);
+        let mut routing: Vec<(Routing, gtk::ToggleButton)> = Vec::new();
+        for mode in Routing::ALL {
+            let button = gtk::ToggleButton::with_label(text(mode.wording()));
+            button.set_widget_name(&format!("routing-mode-{}", mode.name()));
+            button.update_property(&[gtk::accessible::Property::Label(text(mode.wording()))]);
+            if let Some((_, first)) = routing.first() {
+                button.set_group(Some(first));
+            }
+            button.connect_toggled({
+                let changed = std::rc::Rc::clone(&changed);
+                let syncing = std::rc::Rc::clone(&syncing);
+                move |button| {
+                    if button.is_active() && !syncing.get() {
+                        changed(Change::Routing(mode));
+                    }
+                }
+            });
+            routing_box.append(&button);
+            routing.push((mode, button));
+        }
+        routing_row.add_suffix(&routing_box);
+        // A row with a switch at its end, as libadwaita's switch row is, but with the switch named for a screen
+        // reader and the whole row activating it.
+        let tun_row = row(text("network.tun"));
+        let tun = gtk::Switch::new();
+        tun.set_valign(gtk::Align::Center);
+        tun_row.add_suffix(&tun);
+        tun_row.set_activatable_widget(Some(&tun));
+        tun.set_widget_name("tun-mode");
+        tun.update_property(&[gtk::accessible::Property::Label(text("network.tun"))]);
+        tun.connect_active_notify({
+            let changed = std::rc::Rc::clone(&changed);
+            let syncing = std::rc::Rc::clone(&syncing);
+            move |tun| {
+                if !syncing.get() {
+                    changed(Change::Tun(tun.is_active()));
+                }
+            }
+        });
+        let network_group = adw::PreferencesGroup::new();
+        network_group.add(&routing_row);
+        network_group.add(&tun_row);
+        // What TUN mode does stands under the group; why the switch is off and the core's refusal after it.
+        let tun_note = gtk::Label::new(Some(text("network.tun.note")));
+        tun_note.set_widget_name("tun-note");
+        tun_note.set_xalign(0.0);
+        tun_note.set_wrap(true);
+        tun_note.add_css_class("caption");
+        tun_note.add_css_class("mesh-quiet");
+        let tun_hint = gtk::Label::new(None);
+        tun_hint.set_widget_name("tun-hint");
+        tun_hint.set_xalign(0.0);
+        tun_hint.set_wrap(true);
+        tun_hint.add_css_class("caption");
+        tun_hint.add_css_class("mesh-quiet");
+        tun_hint.set_visible(false);
+        let network_error = gtk::Label::new(None);
+        network_error.set_widget_name("network-error");
+        network_error.set_xalign(0.0);
+        network_error.set_wrap(true);
+        // So that the reason can be copied into a message asking for help.
+        network_error.set_selectable(true);
+        network_error.add_css_class("error");
+        network_error.set_visible(false);
+        let network_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        network_section.append(&network_group);
+        network_section.append(&tun_note);
+        network_section.append(&tun_hint);
+        network_section.append(&network_error);
 
         let download = KeyValue::new(text("overview.download"), false);
         let upload = KeyValue::new(text("overview.upload"), true);
@@ -194,6 +284,7 @@ impl OverviewPage {
         column.set_margin_end(16);
         column.append(&top);
         column.append(&node_group);
+        column.append(&network_section);
         column.append(&traffic_group);
         let clamp = adw::Clamp::new();
         clamp.set_maximum_size(COLUMN);
@@ -209,6 +300,14 @@ impl OverviewPage {
             error,
             button,
             node,
+            routing,
+            routing_box,
+            tun_row,
+            tun,
+            tun_note,
+            tun_hint,
+            network_error,
+            syncing,
             download,
             upload,
             connections: connection_row.value,
@@ -227,7 +326,12 @@ impl OverviewPage {
     }
 
     /// Draws what is known now: the page, and the list of open connections while it is shown.
-    pub fn show(&self, shown: &Shown, connections: Option<&connections::Shown>) {
+    pub fn show(
+        &self,
+        shown: &Shown,
+        network: &network::Shown,
+        connections: Option<&connections::Shown>,
+    ) {
         self.headline.set_label(&shown.headline);
         for (label, text) in [(&self.detail, &shown.detail), (&self.error, &shown.error)] {
             label.set_label(text.as_deref().unwrap_or_default());
@@ -249,6 +353,28 @@ impl OverviewPage {
         self.upload
             .set_detail(shown.upload_total.as_deref().unwrap_or_default());
         self.connections.set_label(&shown.connections);
+        self.show_network(network);
         self.list.show(connections);
+    }
+
+    /// Puts the routing mode and TUN mode on the controls. While a change is out the window shows what the user
+    /// chose; the core's state is put back once it answers, which undoes a refused change.
+    fn show_network(&self, network: &network::Shown) {
+        self.syncing.set(true);
+        for (mode, button) in &self.routing {
+            button.set_active(Some(*mode) == network.routing);
+        }
+        self.tun.set_active(network.tun_on);
+        self.syncing.set(false);
+        self.routing_box.set_sensitive(network.routing_enabled);
+        self.tun_row.set_sensitive(network.tun_enabled);
+        self.tun_note.set_label(&network.tun_note);
+        for (label, text) in [
+            (&self.tun_hint, &network.tun_hint),
+            (&self.network_error, &network.error),
+        ] {
+            label.set_label(text.as_deref().unwrap_or_default());
+            label.set_visible(text.is_some());
+        }
     }
 }

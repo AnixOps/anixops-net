@@ -115,6 +115,84 @@
                     </StackPanel>
                 </Border>
 
+                <!-- How traffic is sent: the routing mode, and whether TUN mode carries every application. Both are the
+                     core's settings; what stands here is decided in AnixOps.Net.Presentation.NetworkMode. -->
+                <Border Style="{StaticResource OverviewCard}">
+                    <Grid
+                        Padding="16"
+                        ColumnSpacing="16"
+                        ui:UiGeometry.Role="row">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="RoutingLabel"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource OpticalBodyTextStyle}" />
+                        <RadioButtons
+                            x:Name="RoutingChoices"
+                            Grid.Column="1"
+                            MaxColumns="3"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="Overview.RoutingMode"
+                            SelectionChanged="OnRoutingChanged">
+                            <RadioButton x:Name="RoutingRule" AutomationProperties.AutomationId="Overview.RoutingMode.Rule" />
+                            <RadioButton x:Name="RoutingGlobal" AutomationProperties.AutomationId="Overview.RoutingMode.Global" />
+                            <RadioButton x:Name="RoutingDirect" AutomationProperties.AutomationId="Overview.RoutingMode.Direct" />
+                        </RadioButtons>
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource OverviewCard}">
+                    <Grid
+                        Padding="16"
+                        ColumnSpacing="16"
+                        ui:UiGeometry.Role="row">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="TunLabel"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource OpticalBodyTextStyle}" />
+                        <ToggleSwitch
+                            x:Name="TunSwitch"
+                            Grid.Column="1"
+                            MinWidth="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="Overview.TunMode"
+                            OffContent=""
+                            OnContent=""
+                            Toggled="OnTunToggled" />
+                    </Grid>
+                </Border>
+                <TextBlock
+                    x:Name="TunNote"
+                    AutomationProperties.AutomationId="Overview.TunNote"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource OpticalCaptionTextStyle}"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    x:Name="TunHint"
+                    AutomationProperties.AutomationId="Overview.TunHint"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource OpticalCaptionTextStyle}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+                <!-- Selectable, so that the reason can be copied into a message asking for help. -->
+                <TextBlock
+                    x:Name="NetworkError"
+                    AutomationProperties.AutomationId="Overview.NetworkError"
+                    AutomationProperties.LiveSetting="Polite"
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                    IsTextSelectionEnabled="True"
+                    Style="{StaticResource OpticalBodyTextStyle}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+
                 <TextBlock
                     x:Name="TrafficHeading"
                     Margin="0,16,0,0"

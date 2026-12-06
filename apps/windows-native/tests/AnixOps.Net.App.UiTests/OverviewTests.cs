@@ -1,7 +1,9 @@
 using System;
+using System.Net.NetworkInformation;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Text.Json;
 using System.Windows.Automation;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Testing;
@@ -129,5 +131,193 @@ public sealed class OverviewTests
         Assert.Equal(Overview.Unknown, Name(app, Connections));
         Assert.False(second.Proxy.Read().Enabled, "disconnecting left the proxy settings pointing at the engine");
         Assert.Equal("disconnected", (await second.AskAsync(Overview.Command)).GetProperty("state").GetString());
+    }
+
+    private const string Routing = "Overview.RoutingMode";
+    private const string TunMode = "Overview.TunMode";
+    private const string TunHint = "Overview.TunHint";
+    private const string TunNote = "Overview.TunNote";
+
+    // What the core names its adapter (platform-windows, WindowsTunSettings::default).
+    private const string AdapterName = "AnixOps Net";
+
+    private static bool Selected(AppSession app, string automationId) =>
+        ((SelectionItemPattern)app.Find(automationId).GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected;
+
+    private static bool IsOn(AppSession app, string automationId) =>
+        ((TogglePattern)app.Find(automationId).GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.On;
+
+    private static void Choose(AppSession app, string automationId)
+    {
+        var option = app.Find(automationId);
+        Assert.True(option.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selection), $"'{automationId}' cannot be chosen");
+        ((SelectionItemPattern)selection).Select();
+    }
+
+    private static void Flip(AppSession app, string automationId)
+    {
+        var toggle = app.Find(automationId);
+        Assert.True(toggle.TryGetCurrentPattern(TogglePattern.Pattern, out var pattern), $"'{automationId}' cannot be switched");
+        ((TogglePattern)pattern).Toggle();
+    }
+
+    private static void WaitUntil(Func<bool> done, Func<string> failure)
+    {
+        var deadline = DateTime.UtcNow + Patience;
+        while (!done())
+        {
+            Assert.True(DateTime.UtcNow < deadline, failure());
+            Thread.Sleep(50);
+        }
+    }
+
+    /// <summary>Waits until the core, asked from the second window, says this about the routing mode and TUN mode.</summary>
+    private static async Task WaitForCoreAsync(SecondWindow second, string routing, bool tun)
+    {
+        var deadline = DateTime.UtcNow + Patience;
+        NetworkMode last;
+        while (true)
+        {
+            last = NetworkMode.Read(await second.AskAsync(NetworkMode.Command));
+            if (NetworkMode.Name(last.Routing) == routing && last.Tun == tun)
+            {
+                return;
+            }
+            Assert.True(DateTime.UtcNow < deadline, $"the core says {NetworkMode.Name(last.Routing)} and TUN {last.Tun}, expected {routing} and TUN {tun}");
+            await Task.Delay(50);
+        }
+    }
+
+    [Theory]
+    [InlineData(Strings.Chinese, "light")]
+    [InlineData(Strings.English, "dark")]
+    public async Task TheRoutingModeAndTunSwitchChangeTheCoreAndFollowIt(string language, string theme)
+    {
+        if (!ServiceProcess.Available())
+        {
+            return;
+        }
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", language, "--theme", theme, "--pipe", service.PipeName);
+        await using var second = await SecondWindow.JoinAsync(service.PipeName);
+
+        // The names are the window's own wording, and the footnote says what TUN mode does.
+        foreach (var mode in NetworkMode.Modes)
+        {
+            Assert.Equal(strings[NetworkMode.WordingId(mode)], app.Find($"{Routing}.{mode}").Current.Name);
+        }
+        Assert.Equal(strings["network.routing"], app.Find(Routing).Current.Name);
+        Assert.Equal(strings["network.tun"], app.Find(TunMode).Current.Name);
+        app.WaitForName(TunNote, strings["network.tun.note"]);
+
+        // A new installation uses the rules and has TUN mode off; the window shows that once the core answers.
+        WaitUntil(() => Selected(app, $"{Routing}.Rule"), () => "the rule mode is not the one chosen at the start");
+        Assert.False(IsOn(app, TunMode));
+        WaitForEnabled(app, TunMode, true);
+
+        // The window changes the core: the core's own answer says so.
+        Choose(app, $"{Routing}.Global");
+        await WaitForCoreAsync(second, "global", tun: false);
+        app.Screenshot($"overview-routing-global-{language}-{theme}");
+        Choose(app, $"{Routing}.Direct");
+        await WaitForCoreAsync(second, "direct", tun: false);
+        Choose(app, $"{Routing}.Rule");
+        await WaitForCoreAsync(second, "rule", tun: false);
+
+        // The core changes: the window follows it at the next poll.
+        await second.AskAsync(NetworkMode.SetRoutingCommand, """{ "mode": "global" }""");
+        WaitUntil(() => Selected(app, $"{Routing}.Global"), () => "the window does not show the mode the core was given");
+        await second.AskAsync(NetworkMode.SetRoutingCommand, """{ "mode": "rule" }""");
+        WaitUntil(() => Selected(app, $"{Routing}.Rule"), () => "the window does not show the rule mode again");
+
+        // The TUN switch: on, then off, each one the core's state.
+        Flip(app, TunMode);
+        await WaitForCoreAsync(second, "rule", tun: true);
+        WaitUntil(() => IsOn(app, TunMode), () => "the switch is not on while the core says TUN mode is on");
+        app.Screenshot($"overview-tun-on-{language}-{theme}");
+        Flip(app, TunMode);
+        await WaitForCoreAsync(second, "rule", tun: false);
+        WaitUntil(() => !IsOn(app, TunMode), () => "the switch is on while the core says TUN mode is off");
+        await second.AskAsync(NetworkMode.SetTunCommand, """{ "enabled": true }""");
+        WaitUntil(() => IsOn(app, TunMode), () => "the window does not show that the core turned TUN mode on");
+        await second.AskAsync(NetworkMode.SetTunCommand, """{ "enabled": false }""");
+        WaitUntil(() => !IsOn(app, TunMode), () => "the window does not show that the core turned TUN mode off");
+
+        // While connected the core does not switch TUN mode: the switch is off and says why, the routing mode still works.
+        // Traffic leaves directly, so that connecting needs no server (and the second window's proxy settings are written).
+        await second.AskAsync("set_direct_egress", """{ "enabled": true }""");
+        WaitForEnabled(app, Connect, true);
+        Press(app, Connect);
+        WaitFor(app, State, text => text == strings["overview.state.connected"], $"'{strings["overview.state.connected"]}'");
+        WaitForEnabled(app, TunMode, false);
+        app.WaitForName(TunHint, strings["network.tun.connected"]);
+        WaitForEnabled(app, $"{Routing}.Global", true);
+        Choose(app, $"{Routing}.Global");
+        await WaitForCoreAsync(second, "global", tun: false);
+        // The engine restarts on the new mode and stays connected.
+        WaitFor(app, State, text => text == strings["overview.state.connected"], $"'{strings["overview.state.connected"]}'");
+        Press(app, Connect);
+        WaitFor(app, State, text => text == strings["overview.state.disconnected"], $"'{strings["overview.state.disconnected"]}'");
+        WaitForEnabled(app, TunMode, true);
+        Choose(app, $"{Routing}.Rule");
+        await WaitForCoreAsync(second, "rule", tun: false);
+    }
+
+    /// <summary>
+    /// TUN mode as the user turns it on: the switch, then connecting through the service, which makes the Wintun
+    /// adapter. It changes this machine's routes for a few seconds, so it runs only where it is asked for (a CI
+    /// step of its own, with the service's <c>wintun.dll</c> beside it), like the service's own TUN tests.
+    /// </summary>
+    [Fact]
+    public async Task TheTunSwitchMakesTheServicesAdapterWhenConnecting()
+    {
+        if (Environment.GetEnvironmentVariable("ANIXOPS_NET_TUN_TESTS") != "1" || Environment.GetEnvironmentVariable("ANIXOPS_NET_INSTALLED") == "1" || !ServiceProcess.Available())
+        {
+            return;
+        }
+        var strings = Strings.For(Strings.English);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", Strings.English, "--theme", "light", "--pipe", service.PipeName);
+        await using var second = await SecondWindow.JoinAsync(service.PipeName);
+        Assert.Null(Array.Find(NetworkInterface.GetAllNetworkInterfaces(), adapter => adapter.Name == AdapterName));
+
+        // Nothing leaves the machine through a node: the traffic goes out directly, through the adapter.
+        await second.AskAsync("set_direct_egress", """{ "enabled": true }""");
+        await second.AskAsync(NetworkMode.SetRoutingCommand, """{ "mode": "direct" }""");
+        WaitForEnabled(app, TunMode, true);
+        Flip(app, TunMode);
+        await WaitForCoreAsync(second, "direct", tun: true);
+
+        try
+        {
+            WaitForEnabled(app, Connect, true);
+            Press(app, Connect);
+            // The first connection also installs the driver, which takes a while.
+            WaitFor(app, State, text => text == strings["overview.state.connected"], $"'{strings["overview.state.connected"]}'");
+            WaitUntil(
+                () => Array.Find(NetworkInterface.GetAllNetworkInterfaces(), adapter => adapter.Name == AdapterName) is { OperationalStatus: OperationalStatus.Up },
+                () => "the service made no adapter for the TUN switch");
+            WaitForEnabled(app, TunMode, false);
+            Assert.True(IsOn(app, TunMode));
+            app.WaitForName(TunHint, strings["network.tun.connected"]);
+            Assert.True((await second.AskAsync(NetworkMode.Command)).GetProperty("tunModeEnabled").GetBoolean());
+            app.Screenshot("overview-tun-connected-en-light");
+        }
+        finally
+        {
+            if (app.Find(Connect).Current.Name == strings["overview.disconnect"])
+            {
+                Press(app, Connect);
+            }
+        }
+
+        WaitFor(app, State, text => text == strings["overview.state.disconnected"], $"'{strings["overview.state.disconnected"]}'");
+        WaitUntil(
+            () => Array.Find(NetworkInterface.GetAllNetworkInterfaces(), adapter => adapter.Name == AdapterName) is null,
+            () => "the adapter is still there after disconnecting");
+        WaitForEnabled(app, TunMode, true);
+        Flip(app, TunMode);
+        await WaitForCoreAsync(second, "direct", tun: false);
     }
 }

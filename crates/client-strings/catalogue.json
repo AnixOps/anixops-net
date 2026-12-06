@@ -368,6 +368,13 @@
   "nav.proxies": { "zh": "代理", "zh-Hant": "代理", "en": "Proxies" },
   "nav.rules": { "zh": "规则", "zh-Hant": "規則", "en": "Rules" },
   "nav.settings": { "zh": "设置", "zh-Hant": "設定", "en": "Settings" },
+  "network.routing": { "zh": "分流模式", "zh-Hant": "分流模式", "en": "Routing mode" },
+  "network.routing.direct": { "zh": "直连", "zh-Hant": "直連", "en": "Direct" },
+  "network.routing.global": { "zh": "全局", "zh-Hant": "全域", "en": "Global" },
+  "network.routing.rule": { "zh": "规则", "zh-Hant": "規則", "en": "Rule" },
+  "network.tun": { "zh": "TUN 模式", "zh-Hant": "TUN 模式", "en": "TUN mode" },
+  "network.tun.connected": { "zh": "先断开连接，再切换 TUN 模式。", "zh-Hant": "請先中斷連線，再切換 TUN 模式。", "en": "Disconnect first to switch TUN mode." },
+  "network.tun.note": { "zh": "TUN 模式接管所有应用的流量；关闭时只设置系统代理。", "zh-Hant": "TUN 模式接管所有應用程式的流量；關閉時只設定系統代理。", "en": "TUN mode takes over the traffic of all apps; when off, only the system proxy is set." }
   "node.checkup": { "zh": "节点体检", "zh-Hant": "節點體檢", "en": "Node checkup" },
   "node.copied": { "zh": "已复制", "zh-Hant": "已複製", "en": "Copied" },
   "node.copy": { "zh": "复制链接", "zh-Hant": "複製連結", "en": "Copy link" },

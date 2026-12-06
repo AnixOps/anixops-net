@@ -14,7 +14,8 @@ For every language the window is started for real and checked from the outside:
 With the daemon's program given, the window is also run against a real daemon on a socket of its own: it
 says that the core service is not running, finds the daemon when it starts, connects and disconnects with
 the overview's button (the daemon is first told to send traffic out directly, since it has no subscription),
-shows the engine's counters while connected, lists, searches and closes connections held open through the
+shows the engine's counters while connected, chooses the routing mode and turns TUN mode on and off and sees what the daemon
+says change, lists, searches and closes connections held open through the
 engine, imports share links on the proxies page, searches the node
 list, chooses another node, tests the nodes' delay, opens the list of subscriptions and updates, renames and
 removes one that a server of this script's own hands out, notices when the daemon stops, and finds it again.
@@ -278,6 +279,100 @@ def core_ask(endpoint: str, command: str, args: dict):
                 if "error" in message:
                     fail(f"the daemon refused {command}: {message['error']}")
                 return message.get("ok")
+
+
+def check_network(app, binary: str, endpoint: str, text, button, press, sentence, shots: str | None) -> str:
+    """The routing mode and the TUN switch on the overview against the real daemon: choosing a mode and turning
+    TUN mode on and off changes what the daemon says, a change the daemon makes shows on the page, and the
+    switch is off, with the reason, while connected."""
+    controls = ("toggle button", "radio button", "check box", "switch", "push button", "button")
+
+    def named(wording_id: str):
+        wanted = text(wording_id)
+        return next((n for n, _ in walk(app) if role(n) in controls and n.get_name() == wanted), None)
+
+    def operable(wording_id: str):
+        return until(f"the control {text(wording_id)!r}", lambda: named(wording_id))
+
+    def on(node) -> bool:
+        states = node.get_state_set()
+        return states.contains(Atspi.StateType.CHECKED) or states.contains(Atspi.StateType.PRESSED)
+
+    def enabled(node) -> bool:
+        return node.get_state_set().contains(Atspi.StateType.SENSITIVE)
+
+    def operate(wording_id: str) -> None:
+        node = until(f"the control {text(wording_id)!r} to be ready",
+                     lambda: (lambda found: found if found is not None and enabled(found) else None)(named(wording_id)))
+        action = node.get_action_iface()
+        if action is None or not action.do_action(0):
+            fail(f"the control {text(wording_id)!r} could not be operated through the accessibility interface")
+
+    def snapshot() -> dict:
+        return core_ask(endpoint, "runtime_snapshot", {})
+
+    def core_says(routing: str, tun: bool) -> None:
+        until(f"the daemon to say routing {routing} and TUN {tun}",
+              lambda: (lambda now: now["routingMode"] == routing and bool(now["tunModeEnabled"]) == tun)(snapshot()))
+
+    def window_shows(wording_id: str, wanted: bool) -> None:
+        until(f"the control {text(wording_id)!r} to be {'on' if wanted else 'off'}",
+              lambda: (lambda found: found is not None and on(found) == wanted)(named(wording_id)))
+
+    # A new daemon: the rules, and TUN mode off. The footnote says what TUN mode does.
+    core_says("rule", False)
+    sentence("network.tun.note")
+    operable("network.routing.rule")
+    window_shows("network.routing.rule", True)
+    window_shows("network.tun", False)
+
+    # The window changes the daemon.
+    operate("network.routing.global")
+    core_says("global", False)
+    operate("network.routing.direct")
+    core_says("direct", False)
+    operate("network.routing.rule")
+    core_says("rule", False)
+    operate("network.tun")
+    core_says("rule", True)
+    window_shows("network.tun", True)
+    if shots:
+        picture = os.path.join(shots, "overview-tun-zh-light.png")
+        subprocess.run(
+            [binary, "--language", "zh", "--theme", "light", "--socket", endpoint, "--screenshot", picture],
+            check=True,
+            timeout=60,
+        )
+        if not os.path.getsize(picture):
+            fail(f"{picture} is empty")
+    operate("network.tun")
+    core_says("rule", False)
+    window_shows("network.tun", False)
+
+    # The daemon changes: the window follows at its next look.
+    core_ask(endpoint, "set_routing_mode", {"mode": "global"})
+    window_shows("network.routing.global", True)
+    core_ask(endpoint, "set_tun_mode", {"enabled": True})
+    window_shows("network.tun", True)
+    core_ask(endpoint, "set_tun_mode", {"enabled": False})
+    window_shows("network.tun", False)
+    core_ask(endpoint, "set_routing_mode", {"mode": "rule"})
+    window_shows("network.routing.rule", True)
+
+    # Connected, the daemon does not switch TUN mode: the switch is off and says why; the routing mode still works.
+    press("overview.connect")
+    sentence("overview.state.connected")
+    until("the TUN switch to be off while connected", lambda: (lambda found: found is not None and not enabled(found))(named("network.tun")))
+    sentence("network.tun.connected")
+    operate("network.routing.global")
+    core_says("global", False)
+    sentence("overview.state.connected")
+    press("overview.disconnect")
+    sentence("overview.state.disconnected")
+    operate("network.routing.rule")
+    core_says("rule", False)
+    until("the TUN switch to be ready again", lambda: (lambda found: found is not None and enabled(found))(named("network.tun")))
+    return "routing mode and TUN switch"
 
 
 # Two nodes nobody answers at (addresses reserved for documentation): importing, listing and choosing them
@@ -1314,6 +1409,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             press("overview.disconnect")
             sentence("overview.state.disconnected")
             button("overview.connect")
+            network = check_network(app, binary, endpoint, text, button, press, sentence, shots)
             nodes = check_proxies(app, binary, endpoint, text, button, press, sentence, shots)
             node = check_node(app, binary, endpoint, text, shots)
             groups = check_groups(app, binary, endpoint, text, press, shots)
@@ -1325,7 +1421,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             found("after the daemon started again")
             print(f"[core] not running, found ({line!r}), connected ({', '.join(rates)}), "
                   f"{open_connections}, disconnected, "
-                  f"proxies ({nodes}), {node}, {groups}, {subscriptions}, stopped, found again")
+                  f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, stopped, found again")
         finally:
             stop(window)
             stop(core)

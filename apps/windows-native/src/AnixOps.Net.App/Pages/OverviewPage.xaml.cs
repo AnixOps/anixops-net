@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AnixOps.Net.Ipc;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Session;
@@ -10,7 +11,7 @@ namespace AnixOps.Net.App.Pages;
 
 /// <summary>
 /// The overview page: whether the client is connected, the button that connects and disconnects, the node
-/// in use and the traffic counters. It asks the core once a second while it is shown; what the answer means
+/// in use, the routing mode and TUN mode switches (<see cref="NetworkMode"/>) and the traffic counters. It asks the core once a second while it is shown; what the answer means
 /// for the page is decided in <see cref="Overview"/>. The card that counts the open connections opens their
 /// list (<see cref="ConnectionsDialog"/>), which is asked for once a second too while it is shown.
 /// </summary>
@@ -34,6 +35,13 @@ public sealed partial class OverviewPage : Page
 
     private Overview? overview;
     private Pending pending;
+
+    // The routing mode and TUN mode as the core last said them; a change of either is out; why the last one
+    // did not work; and whether the page itself is setting the controls (which is not the user's change).
+    private NetworkMode? network;
+    private bool changing;
+    private string? networkFailure;
+    private bool drawing;
 
     // Why the user's last press did not work, and why the core would not give the overview.
     private string? failure;
@@ -79,6 +87,17 @@ public sealed partial class OverviewPage : Page
         DownloadLabel.Text = strings["overview.download"];
         UploadLabel.Text = strings["overview.upload"];
         ConnectionsLabel.Text = strings["overview.connections"];
+        RoutingLabel.Text = strings["network.routing"];
+        TunLabel.Text = strings["network.tun"];
+        TunNote.Text = strings["network.tun.note"];
+        // A radio button is named by what it says, and the group by what it chooses.
+        AutomationProperties.SetName(RoutingChoices, strings["network.routing"]);
+        AutomationProperties.SetName(TunSwitch, strings["network.tun"]);
+        foreach (var (button, mode) in RoutingButtons())
+        {
+            button.Content = strings[NetworkMode.WordingId(mode)];
+            AutomationProperties.SetName(button, strings[NetworkMode.WordingId(mode)]);
+        }
         // The button shows only a picture: what it does is said in its tooltip and to a screen reader.
         AutomationProperties.SetName(OpenConnectionsButton, strings["overview.connections.open"]);
         ToolTipService.SetToolTip(OpenConnectionsButton, strings["overview.connections.open"]);
@@ -126,6 +145,8 @@ public sealed partial class OverviewPage : Page
             asked++;
             era++;
             overview = null;
+            network = null;
+            networkFailure = null;
             failure = null;
             trouble = null;
             listed = null;
@@ -164,10 +185,16 @@ public sealed partial class OverviewPage : Page
         try
         {
             var answer = await core.AskAsync(Overview.Command, patience: AskPatience);
+            var snapshot = await core.AskAsync(NetworkMode.Command, patience: AskPatience);
             if (mine == asked && Connected)
             {
                 overview = Overview.Read(answer);
                 trouble = null;
+                // An answer asked before the user's change took says what it was: the next one is read.
+                if (!changing)
+                {
+                    network = NetworkMode.Read(snapshot);
+                }
             }
         }
         catch (RefusedException refused)
@@ -213,6 +240,67 @@ public sealed partial class OverviewPage : Page
         pending = Pending.Nothing;
         // A core that went away meanwhile is what the page says, not how the question to it ended.
         failure = Connected ? problem : null;
+        if (active)
+        {
+            Draw();
+        }
+    }
+
+    private IEnumerable<(RadioButton Button, RoutingMode Mode)> RoutingButtons() =>
+        [(RoutingRule, RoutingMode.Rule), (RoutingGlobal, RoutingMode.Global), (RoutingDirect, RoutingMode.Direct)];
+
+    private void OnRoutingChanged(RadioButtons sender, RadioButtonsSelectionChangedEventArgs e)
+    {
+        if (drawing || !active || sender.SelectedIndex is < 0 or > 2)
+        {
+            return;
+        }
+        var wanted = NetworkMode.Modes[sender.SelectedIndex];
+        if (wanted != network?.Routing)
+        {
+            _ = ChangeNetworkAsync(NetworkMode.SetRoutingCommand, NetworkMode.RoutingArgs(wanted));
+        }
+    }
+
+    private void OnTunToggled(object sender, RoutedEventArgs e)
+    {
+        if (drawing || !active || TunSwitch.IsOn == network?.Tun)
+        {
+            return;
+        }
+        _ = ChangeNetworkAsync(NetworkMode.SetTunCommand, NetworkMode.TunArgs(TunSwitch.IsOn));
+    }
+
+    /// <summary>
+    /// Sends a change of the routing mode or TUN mode to the core. The controls stay off until it answers; a
+    /// refusal (TUN mode while connected, an adapter that cannot be made) is shown in the core's words and the
+    /// controls go back to what the core holds.
+    /// </summary>
+    private async Task ChangeNetworkAsync(string command, JsonElement args)
+    {
+        if (core is null || changing)
+        {
+            return;
+        }
+        changing = true;
+        networkFailure = null;
+        Draw();
+        var from = era;
+        string? problem = null;
+        try
+        {
+            // A running engine restarts on a new routing mode.
+            await core.AskAsync(command, args, patience: PressPatience);
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            problem = error.Message;
+        }
+        changing = false;
+        // The state as it is after this, whether the core took the change or not.
+        await RefreshAsync();
+        // A core that went away meanwhile is what the page says, not how the question to it ended.
+        networkFailure = from == era && Connected ? problem : null;
         if (active)
         {
             Draw();
@@ -401,7 +489,41 @@ public sealed partial class OverviewPage : Page
         Write(DownloadTotal, shown.DownloadTotal);
         Write(UploadTotal, shown.UploadTotal);
         ConnectionsText.Text = shown.Connections;
+        DrawNetwork();
         DrawConnections();
+    }
+
+    private void DrawNetwork()
+    {
+        if (strings is null)
+        {
+            return;
+        }
+        var shown = NetworkMode.Show(
+            strings,
+            core?.Status.State != LinkState.Unavailable,
+            network,
+            overview?.State == ConnectionState.Connected,
+            changing || pending != Pending.Nothing,
+            networkFailure);
+        // What the user chose is already on the controls; only the core's state is put on them.
+        drawing = true;
+        try
+        {
+            if (!changing)
+            {
+                RoutingChoices.SelectedIndex = shown.Routing is { } mode ? NetworkMode.Modes.ToList().IndexOf(mode) : -1;
+                TunSwitch.IsOn = shown.TunOn;
+            }
+            RoutingChoices.IsEnabled = shown.RoutingEnabled;
+            TunSwitch.IsEnabled = shown.TunEnabled;
+        }
+        finally
+        {
+            drawing = false;
+        }
+        Write(TunHint, shown.TunHint);
+        Write(NetworkError, shown.Error);
     }
 
     private static void Write(TextBlock block, string? text)
