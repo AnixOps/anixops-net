@@ -80,6 +80,10 @@ if [[ "${slices}" == build-target ]]; then
   mkdir -p "${single_out}/${single_target}/release"
   cp "${target_dir}/${single_target}/release/libengine_embedded.a" "${single_out}/${single_target}/release/"
   ls -l "${single_out}/${single_target}/release/"
+  # The macOS legs also build the MCP program, so the Xcode jobs need no cargo build at all.
+  if [[ "${single_target}" == *-apple-darwin ]]; then
+    bash "${root}/.github/scripts/build-macos-mcp.sh" build-target "${single_target}" "${single_out}"
+  fi
   exit 0
 fi
 
@@ -158,5 +162,7 @@ package libengine_embedded.a NetworkCoreRuntime \
 
 # The macOS app also bundles the MCP program (docs/mcp-desktop.md).
 if [[ "${slices}" != device ]]; then
-  bash "${root}/.github/scripts/build-macos-mcp.sh"
+  # With prebuilt runtime libraries the prebuilt MCP binaries sit in the same directory.
+  NETWORKCORE_MCP_PREBUILT_DIR="${NETWORKCORE_MCP_PREBUILT_DIR:-${NETWORKCORE_RUNTIME_PREBUILT_DIR:-}}" \
+    bash "${root}/.github/scripts/build-macos-mcp.sh"
 fi

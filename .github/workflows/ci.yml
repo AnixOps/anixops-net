@@ -579,19 +579,21 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
-      # One cache per target (the target dir holds only this target's kernel build). Saved on main like the
-      # Xcode job's cache was; pull requests restore the nearest main cache.
+      # One cache per target. The workspace root `target/` holds both the kernel build (target/kernel-<rev>/, the
+      # runtime script's target dir) and anixops-mcp (macOS legs), so the default workspace covers both. Saved on
+      # main like the Xcode job's cache was; pull requests restore the nearest main cache.
       - name: Restore Rust build cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: ios-runtime-${{ matrix.target }}
           save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
+      # The macOS legs also build anixops-mcp (build-macos-mcp.sh), so the Xcode jobs compile no Rust.
       - name: Build the embedded runtime library
         shell: bash
         run: bash .github/scripts/build-ios-runtime-xcframework.sh build-target "${{ matrix.target }}" "${RUNNER_TEMP}/ios-runtime"
 
-      # The artifact holds <target>/release/libengine_embedded.a, the layout NETWORKCORE_RUNTIME_PREBUILT_DIR reads.
+      # The artifact holds <target>/release/libengine_embedded.a (and anixops-mcp on macOS), the layout NETWORKCORE_RUNTIME_PREBUILT_DIR reads.
       # overwrite: a re-run of this job in the same run replaces its artifact instead of failing on the name.
       - name: Upload the runtime library
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -619,12 +621,14 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
-      # The runtime library is built by apple-ios-runtime; this cache now serves the macOS MCP build
-      # (build-macos-mcp.sh) and the kernel lookup (cargo metadata) that the packaging step still runs.
+      # Nothing here compiles Rust any more: apple-ios-runtime builds the runtime libraries and anixops-mcp. Only
+      # `cargo metadata` (kernel-root.sh) still runs, and it fetches the kernel git checkout, so the cargo
+      # registry and git caches stay; the target dir is not cached (cache-targets: false).
       - name: Restore Rust build cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ios-runtime
+          cache-targets: false
           save-if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
 
       # The five runtime libraries come from apple-ios-runtime; the script only packages them.
@@ -639,6 +643,7 @@ jobs:
         shell: bash
         env:
           NETWORKCORE_RUNTIME_PREBUILT_DIR: ${{ runner.temp }}/ios-runtime
+          NETWORKCORE_MCP_PREBUILT_DIR: ${{ runner.temp }}/ios-runtime
         run: bash .github/scripts/build-ios-runtime-xcframework.sh all
 
       - name: Install XcodeGen
@@ -884,6 +889,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: ios-runtime-ios-xcode-build
+          cache-targets: false
           save-if: false
 
       # The five runtime libraries come from apple-ios-runtime; the script only packages them.
@@ -898,6 +904,7 @@ jobs:
         shell: bash
         env:
           NETWORKCORE_RUNTIME_PREBUILT_DIR: ${{ runner.temp }}/ios-runtime
+          NETWORKCORE_MCP_PREBUILT_DIR: ${{ runner.temp }}/ios-runtime
         run: bash .github/scripts/build-ios-runtime-xcframework.sh all
 
       - name: Install XcodeGen
