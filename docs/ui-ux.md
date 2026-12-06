@@ -138,6 +138,7 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 | L6–L9 链路时延 | `LatencyPath` / `LatencyPathView`：网关和 DNS 两跳取内核 `path_latency`（DNS 显示最快的服务器，悬停列出全部服务器与失败原因），节点一跳用实测值；网关点开是带地址、延迟或失败原因和测量时间的浮层，DNS 点开 DNS 设置，节点点开代理页，目标一段无链接；失败的一跳写“无法测量”，节点到目标一段内核不提供，画虚线并写“无法测量” | 标识 `activity.latency.hop.*`；`DashboardModel.pathProbe` 每 5 秒一次 |
 | L10、L11 活跃连接 | `ConnectionsSummary`、`RouteBreakdown`：代理、直连、拒绝三类；前三个来源在有进程信息时是应用，否则是站点；流量去向卡增加“按应用” | `activity.card.connections` |
 | L12 流量带 | `TrafficRibbon`：今天 / 7 天，代理与直连分段（`TrafficStats.Hour.direct`） | `activity.card.traffic` |
+| L2、L3 上次连接 | iOS 活动页断开时，流量卡和主要主机卡显示上一次连接的累计流量与主要站点，标注“上次连接”，只读；站点行仅在应用仍保留断开前的请求列表时可点并打开按该站点筛过的请求页，应用重启后列表已无数据，站点行改为纯文本行（版式相同，无按钮、无置灰、无箭头；数值只在有目标时链接） | `DashboardCards.swift`，标识 `activity.card.lastSession`、`activity.card.lastSessionHosts` |
 | L13 规则命中 | `RuleHitSummary`：标明“自规则载入起累计” | `activity.card.ruleHits` |
 | L14 事件 | `EventsLine`、`AllEventsView` | `activity.events` |
 | L14 固定顺序 | macOS 活动页卡片不重排；iOS 保留“编辑活动” | `MacActivityDashboardPage.swift` |

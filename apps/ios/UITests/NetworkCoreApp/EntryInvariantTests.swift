@@ -50,6 +50,16 @@ final class EntryInvariantTests: XCTestCase {
         }
     }
 
+    /// The activity page with the tunnel off and a saved last session (the `activity-last-session` picture): its two
+    /// cards are there, and the connection switch is still the one entry (docs/ui-ux.md, 入口不变量).
+    func testLastSessionCardsShowWhileDisconnected() throws {
+        let app = try launch(mode: "proxy", page: "home", session: "last-session")
+        assertOne("connect-switch", in: app, on: "proxy home (last session)")
+        assertOne("activity.card.lastSession", in: app, on: "proxy home (last session)")
+        assertOne("activity.card.lastSessionHosts", in: app, on: "proxy home (last session)")
+        app.terminate()
+    }
+
     /// A language the app is not translated into reads English, as on every client (docs/ui-ux.md, 界面语言), not
     /// the Chinese the catalog is written in (finding ux-i18n-a11y-06).
     func testAnUntranslatedLanguageReadsEnglish() throws {
@@ -59,8 +69,8 @@ final class EntryInvariantTests: XCTestCase {
         app.terminate()
     }
 
-    private func launch(mode: String, page: String, notice: String? = nil, language: String = "(zh-Hans)") throws -> XCUIApplication {
-        let app = try AppLaunch.make(mode: mode, page: page, notice: notice, language: language)
+    private func launch(mode: String, page: String, notice: String? = nil, language: String = "(zh-Hans)", session: String? = nil) throws -> XCUIApplication {
+        let app = try AppLaunch.make(mode: mode, page: page, notice: notice, language: language, session: session)
         app.launch()
         // On a cold CI simulator the first launch now and then never brings up the tab bar (the launch is still
         // settling, or it came up without its arguments, on the consent screen). That says nothing about the page:
