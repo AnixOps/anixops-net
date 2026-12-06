@@ -477,7 +477,7 @@ pub fn save_routing(
     policy: Option<&str>,
     mut request: impl FnMut(Value) -> Option<Value>,
 ) -> Result<Value, String> {
-    gate()?;
+    gate_for(ENABLED)?;
     if paths.as_ref().is_some_and(|paths| !paths.is_array()) {
         return Err(crate::refusal::coded(
             "error.invalid_routing",
