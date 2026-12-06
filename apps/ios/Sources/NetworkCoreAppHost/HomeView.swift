@@ -74,10 +74,11 @@ struct HomeView: View {
                 .task(id: dashboard.lastSession?.endedAt) {
                     #if DEBUG
                     // `-AnixOpsDemoSession last-session`: the 上次连接 top hosts card (fifth) sits below the fold, so
-                    // the picture scrolls to the usage card above it (demo only; the real app never scrolls by itself).
+                    // the picture scrolls to the first card, so it sits just below the top bar and no card is half-hidden under
+                    // it (demo only; the real app never scrolls by itself).
                     if TunnelController.isDemo, TunnelController.demoLastSession, dashboard.lastSession != nil {
                         try? await Task.sleep(for: .milliseconds(400))
-                        proxy.scrollTo(lastSessionAnchor, anchor: .top)
+                        proxy.scrollTo(lastSessionScrollAnchor, anchor: .top)
                     }
                     #endif
                 }

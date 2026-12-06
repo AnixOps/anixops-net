@@ -59,6 +59,9 @@ extension DashboardCard {
 
 /// The id of the 上次连接 card: the demo (`-AnixOpsDemoSession last-session`) scrolls the home page to it.
 let lastSessionAnchor = "home-last-session"
+/// The id of the first card (吞吐): the demo scrolls to it so it sits fully below the top bar and the 上次连接 cards
+/// below it are fully visible, with no card half-hidden under the bar (the geometry check measures every corner).
+let lastSessionScrollAnchor = "home-last-session-scroll"
 
 /// The dashboard cards in rows: wide cards alone, narrow cards in pairs of equal height.
 struct DashboardGrid: View {
@@ -101,7 +104,12 @@ struct DashboardGrid: View {
         let open: (RequestQuery) -> Void = { requests = $0 }
         switch card {
         case .speed:
+            #if DEBUG
             SpeedTile(tunnel: tunnel, model: model, open: open)
+                .id(lastSessionScrollAnchor)
+            #else
+            SpeedTile(tunnel: tunnel, model: model, open: open)
+            #endif
         case .latency:
             LatencyTile(tunnel: tunnel, model: model, showProxies: showProxies)
         case .connections:
