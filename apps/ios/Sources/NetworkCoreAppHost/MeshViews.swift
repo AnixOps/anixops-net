@@ -943,7 +943,7 @@ struct MeshPage: View {
         let canSetPolicy = model.region.bool("canSetPolicy")
         Section("默认选路") {
             if !canSetPolicy {
-                LabeledContent("选路策略", value: answer.string("policy") == "hops" ? "跳数最低" : "延迟最低")
+                LabeledContent("选路策略", value: answer.string("policy") == "hops" ? String(localized: "跳数最低") : String(localized: "延迟最低"))
                     .listRowBackground(brand.surface)
             } else {
             Picker("选路策略", selection: Binding(

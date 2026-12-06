@@ -103,7 +103,7 @@ struct MacMeshPaths: View {
     private func policy(_ answer: MeshObject) -> some View {
         Section("默认选路") {
             if !model.region.bool("canSetPolicy") {
-                LabeledContent("选路策略", value: answer.string("policy") == "hops" ? "跳数最低" : "延迟最低")
+                LabeledContent("选路策略", value: answer.string("policy") == "hops" ? String(localized: "跳数最低") : String(localized: "延迟最低"))
                     .listRowBackground(brand.surface)
                     .accessibilityIdentifier("row-policy")
             } else {
