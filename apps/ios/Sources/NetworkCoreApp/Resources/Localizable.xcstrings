@@ -22361,18 +22361,18 @@
         }
       }
     },
-    "对端发送了未加密的数据，已拒绝。": {
+    "已拒绝对端未加密的数据。如需与其互通，可在网络设置中将加密模式改为未加密。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The peer sent unencrypted data, which was refused."
+            "value": "Unencrypted data from a peer was refused. To work with it, set Encryption to Unencrypted in the network settings."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "對端傳送了未加密的資料，已拒絕。"
+            "value": "已拒絕對端未加密的資料。如需與其互通，可在網路設定中將加密模式改為未加密。"
           }
         }
       }

@@ -209,7 +209,7 @@ final class MeshViewTests: XCTestCase {
             ("secret_mismatch", "network_settings"),
             ("handshake_refused", "network_settings"),
             ("security_mismatch", "network_settings"),
-            ("unencrypted_refused", nil),
+            ("unencrypted_refused", "network_settings"),
         ]
         for (code, action) in cases {
             let status: [String: Any] = ["network": ["state": "joining", "failure": ["code": code, "detail": "203.0.113.7:11010"]]]

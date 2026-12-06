@@ -929,7 +929,7 @@
     <string name="mesh_stage_connecting">正在连接对端</string>
     <string name="mesh_stage_address">正在取得虚拟地址</string>
     <string name="mesh_stage_regions">正在测量延迟以确定地区</string>
-    <string name="mesh_failure_unencrypted">对端发送了未加密的数据，已拒绝。</string>
+    <string name="mesh_failure_unencrypted">已拒绝对端未加密的数据。如需与其互通，可在网络设置中将加密模式改为未加密。</string>
     <string name="mesh_failure_secret">加入失败：网络名称或网络密钥与对端不一致。</string>
     <string name="mesh_failure_security">加入失败：加密模式与网络不一致。</string>
     <string name="mesh_failure_handshake">加入失败：对端拒绝握手，可能是加密模式或网络密钥不一致。</string>

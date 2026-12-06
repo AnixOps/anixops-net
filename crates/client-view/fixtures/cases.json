@@ -7450,7 +7450,7 @@
     "id": "mesh.notice.unencrypted_refused",
     "key": "failure:unencrypted_refused",
     "values": [],
-    "action": null,
+    "action": "network_settings",
     "notify": false
    }
   ]

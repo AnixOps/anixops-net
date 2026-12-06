@@ -965,7 +965,7 @@
     <string name="mesh_stage_connecting">Connecting to peers</string>
     <string name="mesh_stage_address">Obtaining a virtual address</string>
     <string name="mesh_stage_regions">Measuring latency to determine the region</string>
-    <string name="mesh_failure_unencrypted">The peer sent unencrypted data, which was refused.</string>
+    <string name="mesh_failure_unencrypted">Unencrypted data from a peer was refused. To work with it, set Encryption to Unencrypted in the network settings.</string>
     <string name="mesh_failure_secret">Join failed: the network name or network secret differs from the peer\'s.</string>
     <string name="mesh_failure_security">Join failed: the encryption mode differs from the network.</string>
     <string name="mesh_failure_handshake">Join failed: the peer refused the handshake. The encryption mode or network secret may differ.</string>

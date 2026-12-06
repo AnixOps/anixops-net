@@ -926,7 +926,7 @@
     <string name="mesh_stage_connecting">正在連線對端</string>
     <string name="mesh_stage_address">正在取得虛擬位址</string>
     <string name="mesh_stage_regions">正在測量延遲以確定地區</string>
-    <string name="mesh_failure_unencrypted">對端傳送了未加密的資料，已拒絕。</string>
+    <string name="mesh_failure_unencrypted">已拒絕對端未加密的資料。如需與其互通，可在網路設定中將加密模式改為未加密。</string>
     <string name="mesh_failure_secret">加入失敗：網路名稱或網路金鑰與對端不一致。</string>
     <string name="mesh_failure_security">加入失敗：加密模式與網路不一致。</string>
     <string name="mesh_failure_handshake">加入失敗：對端拒絕握手，可能是加密模式或網路金鑰不一致。</string>
