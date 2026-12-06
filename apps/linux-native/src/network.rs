@@ -72,6 +72,18 @@ pub enum Change {
     Tun(bool),
 }
 
+/// Keeps a change the page could not take yet. A later change of the same control replaces the earlier one.
+pub fn queue(waiting: &mut Vec<Change>, change: Change) {
+    let same = |other: &Change| {
+        matches!(
+            (other, change),
+            (Change::Routing(_), Change::Routing(_)) | (Change::Tun(_), Change::Tun(_))
+        )
+    };
+    waiting.retain(|other| !same(other));
+    waiting.push(change);
+}
+
 impl Change {
     /// The core's command and its arguments.
     pub fn request(self) -> (&'static str, Value) {
@@ -136,6 +148,18 @@ mod tests {
 
     fn network(routing: Routing, tun: bool) -> Network {
         Network { routing, tun }
+    }
+
+    #[test]
+    fn a_change_that_waits_is_kept_and_the_latest_of_each_control_wins() {
+        let mut waiting = Vec::new();
+        queue(&mut waiting, Change::Tun(true));
+        queue(&mut waiting, Change::Routing(Routing::Global));
+        queue(&mut waiting, Change::Tun(false));
+        assert_eq!(
+            waiting,
+            vec![Change::Routing(Routing::Global), Change::Tun(false)]
+        );
     }
 
     #[test]

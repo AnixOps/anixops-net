@@ -114,6 +114,12 @@ struct Shell {
     network: Option<net::Network>,
     /// A change of either is out: what the user chose stands on the page, and the daemon's answers wait.
     network_busy: bool,
+    /// Changes the user made while the page could not take them (a change or the connect button is still
+    /// out); sent in order once it can, so a click is never lost.
+    network_waiting: Vec<NetworkChange>,
+    /// Counts the changes sent and answered; an answer about the network that was asked under an older
+    /// count is stale and ignored, or it would put the state from before a change back on the page.
+    network_epoch: u64,
     /// Why the last change of either did not work.
     network_failure: Option<String>,
     /// A question about the overview is out; the next one waits for its answer.
@@ -219,7 +225,7 @@ enum Show {
     /// The daemon's answer to that.
     Overview(Result<Overview, String>),
     /// The daemon's routing mode and TUN mode.
-    Network(Result<net::Network, String>),
+    Network(u64, Result<net::Network, String>),
     /// The user chose a routing mode or turned TUN mode on or off.
     NetworkAsk(NetworkChange),
     /// The daemon finished that, or could not.
@@ -642,6 +648,7 @@ impl Shell {
         let link = Arc::clone(&self.link);
         let refreshing = Arc::clone(&self.refreshing);
         let input = sender.input_sender().clone();
+        let epoch = self.network_epoch;
         thread::spawn(move || {
             let answer = link
                 .ask(Overview::COMMAND, json!({}), ASK_PATIENCE)
@@ -653,15 +660,26 @@ impl Shell {
             refreshing.store(false, Ordering::SeqCst);
             let _ = input.send(Show::Overview(answer));
             if let Some(network) = network {
-                let _ = input.send(Show::Network(network));
+                let _ = input.send(Show::Network(epoch, network));
             }
         });
+    }
+
+    /// Sends the first change the user made while the page could not take it, if it can now.
+    fn send_waiting_network(&mut self, sender: &ComponentSender<Self>) {
+        let shown = self.network_shown();
+        if self.network_waiting.is_empty() || !shown.routing_enabled {
+            return;
+        }
+        let change = self.network_waiting.remove(0);
+        self.change_network(change, sender);
     }
 
     /// Sends a change of the routing mode or TUN mode to the daemon on another thread. A running engine
     /// restarts on a new routing mode, so it gets the time connecting gets.
     fn change_network(&mut self, change: NetworkChange, sender: &ComponentSender<Self>) {
         self.network_busy = true;
+        self.network_epoch += 1;
         self.network_failure = None;
         // What the user chose stands on the page until the daemon has answered.
         if let Some(network) = self.network.as_mut() {
@@ -1075,6 +1093,8 @@ impl SimpleComponent for Shell {
             overview: None,
             network: None,
             network_busy: false,
+            network_waiting: Vec::new(),
+            network_epoch: 0,
             network_failure: None,
             refreshing: Arc::new(AtomicBool::new(false)),
             trouble: None,
@@ -1343,6 +1363,8 @@ impl SimpleComponent for Shell {
                 self.overview = None;
                 self.network = None;
                 self.network_busy = false;
+                self.network_waiting.clear();
+                self.network_epoch += 1;
                 self.network_failure = None;
                 self.trouble = None;
                 self.failure = None;
@@ -1519,9 +1541,11 @@ impl SimpleComponent for Shell {
             }
             // An answer that comes after the daemon went away, or while a change is out (it was asked before
             // the change took), says nothing about now.
-            Show::Network(_) if !self.core_answers() || self.network_busy => {}
-            Show::Network(Ok(network)) => self.network = Some(network),
-            Show::Network(Err(_)) => self.network = None,
+            // An answer asked before the last change was sent or answered is just as stale.
+            Show::Network(epoch, _)
+                if !self.core_answers() || self.network_busy || epoch != self.network_epoch => {}
+            Show::Network(_, Ok(network)) => self.network = Some(network),
+            Show::Network(_, Err(_)) => self.network = None,
             Show::NetworkAsk(change) => {
                 // One change at a time, and only what the page offers.
                 let shown = self.network_shown();
@@ -1531,11 +1555,17 @@ impl SimpleComponent for Shell {
                 };
                 if allowed {
                     self.change_network(change, &sender);
+                } else if self.core_answers() && self.network.is_some() {
+                    // The click came while a change or the connect button was still out (the control went
+                    // insensitive only after it): keep it and send it when that is done, never drop it.
+                    net::queue(&mut self.network_waiting, change);
                 }
             }
             Show::NetworkDone(answer) => {
                 self.network_busy = false;
+                self.network_epoch += 1;
                 self.network_failure = answer.err();
+                self.send_waiting_network(&sender);
                 // The state as it is after this, whether the daemon took the change or not.
                 self.refresh(&sender);
             }
@@ -1548,6 +1578,7 @@ impl SimpleComponent for Shell {
             Show::Pressed(answer) => {
                 self.pending = Pending::Nothing;
                 self.failure = answer.err();
+                self.send_waiting_network(&sender);
                 // Ask again at once, not at the next tick.
                 self.refresh(&sender);
             }
