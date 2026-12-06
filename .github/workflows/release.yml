@@ -61,6 +61,7 @@ jobs:
       build_windows: ${{ steps.policy.outputs.build_windows }}
       build_linux: ${{ steps.policy.outputs.build_linux }}
       withheld_platforms: ${{ steps.policy.outputs.withheld_platforms }}
+      withheld_reason: ${{ steps.policy.outputs.withheld_reason }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,6 +84,9 @@ jobs:
         run: |
           python3 -I .github/scripts/release-platforms.py --self-test
           python3 -I .github/scripts/release-platforms.py check
+          # The protected main policy is merged in (union of withheld platforms), so deleting an entry from the
+          # tagged commit cannot bypass it.
+          git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
 
       - name: Verify release source
         id: policy
@@ -182,7 +186,7 @@ jobs:
           withheld_platforms=""
           withheld_reason=""
           if [ "${is_tag_release}" = true ]; then
-            platform_policy="$(python3 -I .github/scripts/release-platforms.py resolve --tag "${RELEASE_VERSION}")"
+            platform_policy="$(python3 -I .github/scripts/release-platforms.py resolve --tag "${RELEASE_VERSION}" --main-rev refs/remotes/origin/main)"
             while IFS='=' read -r key value; do
               case "${key}" in
                 build_windows) build_windows="${value}" ;;
@@ -202,6 +206,7 @@ jobs:
             echo "build_windows=${build_windows}"
             echo "build_linux=${build_linux}"
             echo "withheld_platforms=${withheld_platforms}"
+            echo "withheld_reason=${withheld_reason}"
           } >> "${GITHUB_OUTPUT}"
           {
             echo "### Release Policy"
@@ -273,7 +278,7 @@ jobs:
           fi
 
           # A withheld platform must be announced in the notes with the policy's own sentence.
-          python3 -I .github/scripts/release-platforms.py notes --tag "${VERSION}"
+          python3 -I .github/scripts/release-platforms.py notes --tag "${VERSION}" --main-rev refs/remotes/origin/main
 
           android_summary="$(python3 -I .github/scripts/version.py android-code --tag "${VERSION}")"
           {
@@ -1581,6 +1586,8 @@ jobs:
           LINUX_DEB: ${{ needs.package-linux-gui.outputs.deb_name }}
           BUILD_WINDOWS: ${{ needs.release-policy.outputs.build_windows }}
           BUILD_LINUX: ${{ needs.release-policy.outputs.build_linux }}
+          WITHHELD_PLATFORMS: ${{ needs.release-policy.outputs.withheld_platforms }}
+          WITHHELD_REASON: ${{ needs.release-policy.outputs.withheld_reason }}
           PUBLISH_ANDROID: ${{ needs.release-policy.outputs.publish_android }}
           ANDROID_APK: anixops-net-${{ needs.release-policy.outputs.version }}-android-arm64.apk
           ANDROID_SIGNING: ${{ needs.sign-android.outputs.signing_kind }}
@@ -1623,13 +1630,11 @@ jobs:
           # attestations are bound to the file digests, so renaming keeps them verifiable.
           publish_dir=dist/publish
           mkdir -p "${publish_dir}"
-          expected_assets=1
           desktop_rows=""
           desktop_notes=""
           if [ "${BUILD_WINDOWS}" = true ]; then
             cp "dist/release/${WINDOWS_MSI}" "${publish_dir}/anixops-net-${VERSION}-windows-x64.msi"
             cp "dist/release/${WINDOWS_ZIP}" "${publish_dir}/anixops-net-${VERSION}-windows-x64-portable.zip"
-            expected_assets=$((expected_assets + 2))
             desktop_rows+="| Windows 10/11 | \`anixops-net-${VERSION}-windows-x64.msi\` | 安装版（推荐） |"$'\n'
             desktop_rows+="| Windows 10/11 | \`anixops-net-${VERSION}-windows-x64-portable.zip\` | 便携版，按 README 以管理员权限启动核心，再打开界面 |"$'\n'
             desktop_notes+="- 校验：\`sha256sum -c SHA256SUMS\`（Windows 用 \`Get-FileHash <文件> -Algorithm SHA256\` 与 SHA256SUMS 比对）；来源证明：\`gh attestation verify <文件> --repo ${GH_REPO}\`。"$'\n'
@@ -1640,7 +1645,6 @@ jobs:
           if [ "${BUILD_LINUX}" = true ]; then
             cp "dist/release/${LINUX_DEB}" "${publish_dir}/anixops-net-${VERSION}-linux-amd64.deb"
             cp "dist/release/${LINUX_TARBALL}" "${publish_dir}/anixops-net-${VERSION}-linux-x64.tar.gz"
-            expected_assets=$((expected_assets + 2))
             desktop_rows+="| Debian / Ubuntu | \`anixops-net-${VERSION}-linux-amd64.deb\` | \`sudo apt install ./<文件名>\` |"$'\n'
             desktop_rows+="| 其他 Linux | \`anixops-net-${VERSION}-linux-x64.tar.gz\` | 解压后按 INSTALL.md 配置服务，再运行 \`bin/anixops-net\` |"$'\n'
             desktop_notes+="- Linux 版需要 GTK 4.14、libadwaita 1.5 与 systemd（例如 Ubuntu 24.04 或 Debian 13）。"$'\n'
@@ -1655,7 +1659,6 @@ jobs:
               fi
               (cd dist/android && sha256sum -c -- "${ANDROID_APK}.sha256")
               cp "dist/android/${ANDROID_APK}" "${publish_dir}/${ANDROID_APK}"
-              expected_assets=6
               android_row="| 安卓 | \`${ANDROID_APK}\` | 安卓 8.0 及以上（arm64），下载后直接安装。 |"
               ;;
             false)
@@ -1664,11 +1667,17 @@ jobs:
               ;;
             *) echo "::error::Missing Android distribution decision."; exit 1 ;;
           esac
-          (
-            cd "${publish_dir}"
-            sha256sum -- anixops-net-* > SHA256SUMS
-            cat SHA256SUMS
-          )
+          # SHA256SUMS + 2 per built desktop platform + 1 for the APK. 0 is a notes-only release and is allowed only
+          # when both desktop platforms are withheld and the APK is not published; any other empty result fails.
+          expected_assets="$(python3 -I .github/scripts/release-platforms.py expected-assets \
+            --build-windows "${BUILD_WINDOWS}" --build-linux "${BUILD_LINUX}" --publish-android "${PUBLISH_ANDROID}")"
+          if [ "${expected_assets}" -gt 0 ]; then
+            (
+              cd "${publish_dir}"
+              sha256sum -- anixops-net-* > SHA256SUMS
+              cat SHA256SUMS
+            )
+          fi
           assets=()
           while IFS= read -r file; do
             assets+=("${file}")
@@ -1679,7 +1688,27 @@ jobs:
           # The notes (checked in release-policy) go first; their own top-level heading is dropped because the
           # release title already names the version.
           sed '1{/^# /d}' "docs/release-notes/${VERSION}.md" > release-body.md
-          cat >> release-body.md <<EOF
+          if [ "${expected_assets}" -eq 0 ]; then
+            # Notes-only release: nothing is attached, so no download table and no SHA256SUMS.
+            unattached="- 未附带的桌面平台（${WITHHELD_PLATFORMS:-无}）：${WITHHELD_REASON}"
+            android_line="- Android：本版本线仅作测试分发，GitHub Release 不附带安装包。"
+            apple_line="- iOS、macOS：通过 TestFlight 与单独的签名发布流程分发，不在此处提供。"
+            cat >> release-body.md <<EOF
+
+          ## 下载
+
+          本版本的 GitHub Release 不附带安装包。
+
+          ${unattached}
+          ${android_line}
+          ${apple_line}
+
+          各平台当前可用的最新版下载链接汇总在 [下载页](https://anixops.github.io/anixops-net/)。
+
+          <sub>内核 [networkcore_anixops@${kernel_rev:0:7}](https://github.com/AnixOps/networkcore_anixops/commit/${kernel_rev}) · [CI](${CI_RUN_URL})</sub>
+          EOF
+          else
+            cat >> release-body.md <<EOF
 
           ## 下载
 
@@ -1695,6 +1724,7 @@ jobs:
 
           <sub>内核 [networkcore_anixops@${kernel_rev:0:7}](https://github.com/AnixOps/networkcore_anixops/commit/${kernel_rev}) · [CI](${CI_RUN_URL})</sub>
           EOF
+          fi
           prerelease_args=()
           if [ "${RELEASE_KIND}" = "prerelease" ]; then
             prerelease_args+=(--prerelease)
