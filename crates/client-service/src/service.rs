@@ -8,7 +8,7 @@ use std::time::Duration;
 use app_notifications::Notice;
 use client_core::backend::session::UserSession;
 use client_core::backend::system_proxy::{Desktop, ProxyBackup};
-use client_core::client::{Client, Platform};
+use client_core::client::{Client, MeshOnlyHost, Platform};
 use client_ipc::{Connection, Handler, Peer, Role};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -298,6 +298,16 @@ impl UserSession for WindowSession {
 struct WindowPlatform(Arc<Windows>);
 
 impl Platform for WindowPlatform {
+    /// The service runs as LocalSystem and may make a Wintun adapter of its own for the mesh alone; the other
+    /// systems this platform is built for have none yet.
+    fn mesh_only_host(&self) -> MeshOnlyHost {
+        if cfg!(windows) {
+            MeshOnlyHost::OwnAdapter
+        } else {
+            MeshOnlyHost::None
+        }
+    }
+
     fn confirm_action(
         &self,
         action: &client_mcp::Action,

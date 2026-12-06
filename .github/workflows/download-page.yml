@@ -55,7 +55,6 @@ jobs:
           gh api --paginate "repos/${GH_REPO}/releases?per_page=100" --jq '.[]' | jq -s '.' > "${RUNNER_TEMP}/releases.json"
           python3 -I .github/scripts/download_page.py "${RUNNER_TEMP}/releases.json" site "${GH_REPO}"
           test -s site/index.html
-          test -s site/windows/index.html
           python3 -I - "${RUNNER_TEMP}/releases.json" <<'PY'
           import json, sys
           releases = json.load(open(sys.argv[1]))
@@ -64,6 +63,16 @@ jobs:
           # Once a stable release is published, latest.json must never point to a prerelease.
           if any(not r.get("draft") and not r.get("prerelease") for r in releases):
               assert latest["prerelease"] is False and latest["channel"] == "stable", latest
+          # A platform missing from the newest stable release (desktop packages withheld by release-platforms.json)
+          # falls back to an older stable release, so not every release carries every asset. Each file in
+          # latest.json must have its fixed link, and a fallback must come from a stable release.
+          import os
+          for key in latest["assets"]:
+              if key != "sha256sums":
+                  assert os.path.getsize(f"site/{key}/index.html") > 0, key
+          stable_tags = {r["tag_name"] for r in releases if not r.get("draft") and not r.get("prerelease")}
+          for key, fb in latest.get("fallbacks", {}).items():
+              assert fb["version"] in stable_tags, (key, fb)
           print(latest["version"], latest["channel"], sorted(latest["assets"]))
           PY
           find site -type f | sort
