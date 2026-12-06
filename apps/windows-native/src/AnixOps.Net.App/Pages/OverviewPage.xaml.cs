@@ -249,7 +249,7 @@ public sealed partial class OverviewPage : Page
     private IEnumerable<(RadioButton Button, RoutingMode Mode)> RoutingButtons() =>
         [(RoutingRule, RoutingMode.Rule), (RoutingGlobal, RoutingMode.Global), (RoutingDirect, RoutingMode.Direct)];
 
-    private void OnRoutingChanged(RadioButtons sender, RadioButtonsSelectionChangedEventArgs e)
+    private void OnRoutingChanged(RadioButtons sender, SelectionChangedEventArgs e)
     {
         if (drawing || !active || sender.SelectedIndex is < 0 or > 2)
         {

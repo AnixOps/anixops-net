@@ -22,7 +22,7 @@ pub struct OverviewPage {
     node: adw::ActionRow,
     routing: Vec<(Routing, gtk::ToggleButton)>,
     routing_box: gtk::Box,
-    tun_row: adw::ActionRow,
+    tun_row: gtk::ListBoxRow,
     tun: gtk::Switch,
     tun_note: gtk::Label,
     network_error: gtk::Label,
@@ -53,6 +53,45 @@ fn row(title: &str) -> adw::ActionRow {
     row.set_use_markup(false);
     row.set_title(title);
     row
+}
+
+/// A row of a group with its name on the left and a control at its end. The glyphs of the name are centred in
+/// the row by an [`crate::optical::OpticalBox`] (a name with a descender, like "Routing mode", sits above the
+/// middle of a plain row); the control is centred in the row as it is.
+fn control_row(title: &str, control: &impl IsA<gtk::Widget>, separated: bool) -> gtk::ListBoxRow {
+    let name = gtk::Label::new(Some(title));
+    name.set_xalign(0.0);
+    name.set_hexpand(true);
+    name.set_valign(gtk::Align::Center);
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.set_valign(gtk::Align::Fill);
+    content.set_vexpand(true);
+    content.set_margin_top(5);
+    content.set_margin_bottom(5);
+    content.set_margin_start(12);
+    content.set_margin_end(12);
+    let centred = crate::optical::OpticalBox::new(&name, &name);
+    centred.set_valign(gtk::Align::Fill);
+    centred.set_vexpand(true);
+    content.append(&centred);
+    let outer = gtk::Overlay::new();
+    outer.set_child(Some(&content));
+    control.set_halign(gtk::Align::End);
+    control.set_valign(gtk::Align::Center);
+    control.set_margin_end(12);
+    outer.add_overlay(control);
+    if separated {
+        let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
+        separator.set_valign(gtk::Align::Start);
+        separator.set_can_target(false);
+        outer.add_overlay(&separator);
+    }
+    let root = gtk::ListBoxRow::new();
+    root.set_activatable(false);
+    root.update_property(&[gtk::accessible::Property::Label(title)]);
+    root.set_height_request(50);
+    root.set_child(Some(&outer));
+    root
 }
 
 /// A row of a group that names something on the left and has its value on the right. The name and the value are
@@ -170,7 +209,6 @@ impl OverviewPage {
         // The routing mode: three buttons of which one is chosen, linked into one control, and the TUN switch.
         let changed = std::rc::Rc::new(changed);
         let syncing = std::rc::Rc::new(std::cell::Cell::new(false));
-        let routing_row = row(text("network.routing"));
         let routing_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         routing_box.add_css_class("linked");
         routing_box.set_valign(gtk::Align::Center);
@@ -196,14 +234,16 @@ impl OverviewPage {
             routing_box.append(&button);
             routing.push((mode, button));
         }
-        routing_row.add_suffix(&routing_box);
+        let routing_row = control_row(text("network.routing"), &routing_box, false);
         // A row with a switch at its end, as libadwaita's switch row is, but with the switch named for a screen
         // reader and the whole row activating it.
-        let tun_row = row(text("network.tun"));
         let tun = gtk::Switch::new();
-        tun.set_valign(gtk::Align::Center);
-        tun_row.add_suffix(&tun);
-        tun_row.set_activatable_widget(Some(&tun));
+        let tun_row = control_row(text("network.tun"), &tun, true);
+        tun_row.set_activatable(true);
+        tun_row.connect_activate({
+            let tun = tun.clone();
+            move |_| tun.set_active(!tun.is_active())
+        });
         tun.set_widget_name("tun-mode");
         tun.update_property(&[gtk::accessible::Property::Label(text("network.tun"))]);
         tun.connect_active_notify({
