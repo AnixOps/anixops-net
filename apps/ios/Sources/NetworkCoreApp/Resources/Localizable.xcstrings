@@ -22617,6 +22617,22 @@
         }
       }
     },
+    "此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This network is managed by device configuration. Routing and custom paths can be changed only in the management console."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此網路由裝置設定管理，選路方式與自訂路徑只能在管理端修改。"
+          }
+        }
+      }
+    },
     "操作未完成：网络不允许此操作。": {
       "localizations": {
         "en": {

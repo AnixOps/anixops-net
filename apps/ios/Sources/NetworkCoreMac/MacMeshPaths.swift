@@ -74,7 +74,7 @@ struct MacMeshPaths: View {
             }
         }
         .onAppear {
-            guard !launched, let name = MacMeshLaunch.select else {
+            guard !launched, !answer.bool("deviceManaged"), let name = MacMeshLaunch.select else {
                 return
             }
             launched = true
@@ -97,7 +97,29 @@ struct MacMeshPaths: View {
 
     // MARK: Default policy
 
+    @ViewBuilder
     private func policy(_ answer: MeshObject) -> some View {
+        if answer.bool("deviceManaged") {
+            // Device-managed: the value as plain text and the one note; the kernel refuses a change.
+            Section {
+                LabeledContent("选路策略") {
+                    Text(MeshText.policy(answer.string("policy")))
+                }
+                .listRowBackground(brand.surface)
+                .accessibilityIdentifier("row-policy")
+                Text("此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
+                    .foregroundStyle(brand.text2)
+                    .listRowBackground(brand.surface)
+                    .accessibilityIdentifier("row-managed-note")
+            } header: {
+                Text("默认选路")
+            }
+        } else {
+            editablePolicy(answer)
+        }
+    }
+
+    private func editablePolicy(_ answer: MeshObject) -> some View {
         Section("默认选路") {
             Picker("选路策略", selection: Binding(
                 get: { answer.string("policy") == "hops" ? "hops" : "latency" },
@@ -173,6 +195,7 @@ struct MacMeshPaths: View {
     private func custom(_ answer: MeshObject) -> some View {
         if answer.raw["custom"] is [Any] {
             let paths = answer.objects("custom")
+            let managed = answer.bool("deviceManaged")
             Section {
                 if paths.isEmpty {
                     Text("暂无自定义路径")
@@ -185,6 +208,7 @@ struct MacMeshPaths: View {
                         paths: paths,
                         showsAll: showsAllPaths,
                         busy: model.busy,
+                        readOnly: managed,
                         selection: $selection
                     ) { id in
                         remove(id, in: paths)
@@ -217,16 +241,18 @@ struct MacMeshPaths: View {
                 HStack(alignment: .center) {
                     Text("自定义路径")
                     Spacer(minLength: 8)
-                    Button {
-                        addPath()
-                    } label: {
-                        Label("添加路径", systemImage: "plus")
+                    if !managed {
+                        Button {
+                            addPath()
+                        } label: {
+                            Label("添加路径", systemImage: "plus")
+                        }
+                        .buttonStyle(.borderless)
+                        // A section header draws its content in secondary grey; the action keeps the system accent.
+                        .foregroundStyle(Color.accentColor)
+                        .disabled(model.busy)
+                        .accessibilityIdentifier("mesh-path-add")
                     }
-                    .buttonStyle(.borderless)
-                    // A section header draws its content in secondary grey; the action keeps the system accent.
-                    .foregroundStyle(Color.accentColor)
-                    .disabled(model.busy)
-                    .accessibilityIdentifier("mesh-path-add")
                 }
             }
         }

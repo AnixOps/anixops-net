@@ -159,6 +159,7 @@ jobs:
           python3 -I .github/scripts/workflow_policy.py --self-test
           python3 -I .github/scripts/workflow_policy.py
           bash .github/scripts/android-signing-gate.test.sh
+          bash .github/scripts/android-release-policy.test.sh
 
       # 组网 stays closed in every release build (release.yml runs the same check before packaging).
       - name: Mesh release gate stays closed
@@ -510,7 +511,7 @@ jobs:
         shell: bash
         run: bash .github/scripts/verify-ios-package-manifest.sh source
 
-      # ios-testflight.yml runs the gate on macOS, whose bash is 3.2; this keeps the script working there.
+      # The gate must keep working with macOS bash 3.2; this keeps the script working there.
       - name: Mesh release gate runs with the macOS bash
         shell: bash
         run: /bin/bash .github/scripts/mesh-release-gate.sh

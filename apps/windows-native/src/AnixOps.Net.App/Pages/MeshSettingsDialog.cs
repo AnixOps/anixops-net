@@ -26,6 +26,7 @@ internal sealed class MeshSettingsDialog : ContentDialog
     private TextBox? suffixBox;
     private Button? saveButton;
     private RadioButtons? policyChoices;
+    private readonly bool deviceManaged;
 
     public MeshSettingsDialog(Strings strings, MeshSettings settings, Func<bool, string, Task<string?>> setDns, Func<string, Task<string?>> setPolicy)
     {
@@ -35,6 +36,7 @@ internal sealed class MeshSettingsDialog : ContentDialog
         enabled = settings.DnsEnabled ?? false;
         suffix = settings.Suffix ?? MeshSettings.DefaultSuffix;
         policy = settings.Policy == "hops" ? "hops" : "latency";
+        deviceManaged = settings.DeviceManaged;
         MeshDialogs.Prepare(this, strings, strings["mesh.action.network_settings"], "Mesh.Settings.Dialog");
         CloseButtonText = strings["action.close"];
         // Closing is not the main action of this dialog: its one button keeps the default look (actions A1, E1).
@@ -108,6 +110,20 @@ internal sealed class MeshSettingsDialog : ContentDialog
     {
         var part = new StackPanel { Spacing = 8 };
         part.Children.Add(MeshDialogs.Heading(strings["mesh.paths.default"]));
+        if (deviceManaged)
+        {
+            // Device-managed: the value as plain text and the one sentence that says why it is not a choice.
+            var value = new TextBlock
+            {
+                Text = strings["mesh.policy." + policy],
+                Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"],
+                TextWrapping = TextWrapping.Wrap,
+            };
+            AutomationProperties.SetAutomationId(value, "Mesh.Settings.Policy.Value");
+            part.Children.Add(value);
+            part.Children.Add(MeshDialogs.Note(strings["mesh.paths.managed"], "Mesh.Settings.Policy.Managed"));
+            return part;
+        }
         policyChoices = new RadioButtons { MaxColumns = 1 };
         AutomationProperties.SetAutomationId(policyChoices, "Mesh.Settings.Policy");
         AutomationProperties.SetName(policyChoices, strings["mesh.paths.default"]);

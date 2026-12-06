@@ -8,6 +8,7 @@
    - ANDROID_KEYSTORE_* / ANDROID_KEY_* (the Android release signing key) only in release.yml, only in jobs that
      declare the android-release environment, so pull requests, branch runs and CI never receive it;
    - PLAY_UPLOAD_* / PLAY_SERVICE_ACCOUNT_JSON only in jobs that declare the google-play environment.
+   - Apple signing and App Store Connect credentials are confined to the private signing repository.
 
 Usage: workflow_policy.py [--self-test] [ROOT]
 """
@@ -19,6 +20,10 @@ import sys
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)\s*(#.*)?$")
 PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.\-/]+@[0-9a-f]{40}$")
 TAG_COMMENT = re.compile(r"^#\s*v\d+(\.\d+)*\S*$")
+APPLE_SECRET = re.compile(
+    r"\bsecrets\s*(?:\.\s*|\[\s*['\"])(?:APPLE_\w+|APP_STORE_CONNECT_\w+|TEAM_ID)\b",
+    re.IGNORECASE,
+)
 # secret prefix -> (environment the job must declare, workflow files allowed to use it or None for any)
 SECRET_RULES = [
     (re.compile(r"secrets\.(ANDROID_KEYSTORE_|ANDROID_KEY_)\w*"), "android-release", {"release.yml"}),
@@ -116,6 +121,14 @@ def check_secrets(path, text):
     return errors
 
 
+def check_apple_credentials(path, text):
+    return [
+        f"{path}:{number}: Apple signing or upload credentials are not allowed in this repository"
+        for number, line in enumerate(text.splitlines(), 1)
+        if APPLE_SECRET.search(line)
+    ]
+
+
 def check_composite_secrets(path, text):
     # A composite action receives secrets only as inputs; it must never read them itself.
     errors = []
@@ -138,6 +151,7 @@ def check(root):
             text = f.read()
         errors += check_uses(path, text)
         errors += check_secrets(path, text)
+        errors += check_apple_credentials(path, text)
     if os.path.isdir(actions):
         for name in sorted(os.listdir(actions)):
             for file_name in ("action.yml", "action.yaml"):
@@ -147,6 +161,7 @@ def check(root):
                         text = f.read()
                     errors += check_uses(path, text)
                     errors += check_composite_secrets(path, text)
+                    errors += check_apple_credentials(path, text)
     return errors
 
 
@@ -202,6 +217,10 @@ jobs:
            check_secrets("play-bundle.yml", play_ok.replace("    environment: google-play\n", "")), True)
     expect("composite reads a secret", check_composite_secrets("a.yml", "K: ${{ secrets.ANDROID_KEY_ALIAS }}"), True)
     expect("composite takes inputs", check_composite_secrets("a.yml", "K: ${{ inputs.key-alias }}"), False)
+    expect("public Apple signing secret", check_apple_credentials("w.yml", "K: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}"), True)
+    expect("public App Store Connect secret via index",
+           check_apple_credentials("a.yml", "K: ${{ secrets['APP_STORE_CONNECT_API_PRIVATE_KEY'] }}"), True)
+    expect("unsigned CI may use Apple variables", check_apple_credentials("ci.yml", "BUNDLE: ${{ vars.IOS_APP_BUNDLE_ID }}"), False)
 
     for failure in failures:
         print(f"::error::self-test: {failure}")

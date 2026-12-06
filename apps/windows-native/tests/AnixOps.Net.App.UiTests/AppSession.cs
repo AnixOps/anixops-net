@@ -168,12 +168,31 @@ public sealed class AppSession : IDisposable
             // The visible frame of the window, not its UIA bounds: those include the invisible resize border, which shows the
             // desktop. The dump takes its origin from the same rectangle (left, top, width, height of the request).
             var bounds = VisibleFrame(handle) ?? Window.Current.BoundingRectangle;
-            WaitUncovered(handle, process.Id, bounds, name);
-            using var bitmap = SettledCapture(bounds);
             var path = Path.Combine(directory, name + ".png");
-            bitmap.Save(path, ImageFormat.Png);
-            WriteLayout(path, bounds, bitmap.Size, form);
-            return path;
+            // The picture and the layout are of the same moment, and the layout must be what the picture shows: a
+            // screen copy can be of a frame the compositor has not yet replaced (a dialog that is open in the visual
+            // tree but not yet on the screen), and identical copies in a row do not tell that. A picture that does
+            // not show a text of its layout is taken again, within the patience.
+            var deadline = DateTime.UtcNow + Patience;
+            while (true)
+            {
+                WaitUncovered(handle, process.Id, bounds, name);
+                using var bitmap = SettledCapture(handle, bounds);
+                bitmap.Save(path, ImageFormat.Png);
+                WriteLayout(path, bounds, bitmap.Size, form);
+                var missing = TextWithoutInk(bitmap, Path.ChangeExtension(path, null) + ".layout.json");
+                if (missing is null)
+                {
+                    return path;
+                }
+                if (DateTime.UtcNow > deadline)
+                {
+                    throw new InvalidOperationException(
+                        $"{name}: the picture does not show the layout it was taken with after {Patience.TotalSeconds:0} s: {missing}");
+                }
+                ForceForeground(handle);
+                Thread.Sleep(500);
+            }
         }
         finally
         {
@@ -182,17 +201,71 @@ public sealed class AppSession : IDisposable
     }
 
     /// <summary>
+    /// The first text of the layout whose frame has no ink on the picture (one colour only), described; null if every
+    /// text that is measured is drawn. The frames are in the picture's pixels. Only a text that is one whole line (a
+    /// frame as high as its font, one line) is looked at: a text that the layout clips or wraps into a column too narrow
+    /// for it (a header of a collapsed column, a caption cut at its box) is in the layout and draws nothing there, which
+    /// is not a picture older than the layout. A text that is drawn has a colour that stands out from what is behind it,
+    /// so a whole line whose frame is of one colour is a picture older than the layout.
+    /// </summary>
+    private static string? TextWithoutInk(Bitmap picture, string layout)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(layout));
+        foreach (var node in document.RootElement.GetProperty("nodes").EnumerateArray())
+        {
+            if (node.GetProperty("role").GetString() != "text")
+            {
+                continue;
+            }
+            var frame = node.GetProperty("frame").EnumerateArray().Select(value => value.GetDouble()).ToArray();
+            if (node.GetProperty("lines").GetInt32() != 1 || frame[3] < node.GetProperty("fontPx").GetDouble())
+            {
+                continue;
+            }
+            var left = Math.Max(0, (int)Math.Floor(frame[0]));
+            var top = Math.Max(0, (int)Math.Floor(frame[1]));
+            var right = Math.Min(picture.Width, (int)Math.Ceiling(frame[0] + frame[2]));
+            var bottom = Math.Min(picture.Height, (int)Math.Ceiling(frame[1] + frame[3]));
+            if (right <= left || bottom <= top)
+            {
+                continue;
+            }
+            var counts = new Dictionary<int, int>();
+            for (var y = top; y < bottom; y++)
+            {
+                for (var x = left; x < right; x++)
+                {
+                    var rgb = picture.GetPixel(x, y).ToArgb() & 0xFFFFFF;
+                    counts[rgb] = counts.GetValueOrDefault(rgb) + 1;
+                }
+            }
+            var background = Color.FromArgb(counts.MaxBy(pair => pair.Value).Key | unchecked((int)0xFF000000));
+            var ink = counts.Keys.Any(rgb =>
+            {
+                var pixel = Color.FromArgb(rgb | unchecked((int)0xFF000000));
+                return Math.Max(Math.Abs(pixel.R - background.R), Math.Max(Math.Abs(pixel.G - background.G), Math.Abs(pixel.B - background.B))) >= 40;
+            });
+            if (!ink)
+            {
+                var label = node.TryGetProperty("label", out var text) ? text.GetString() : "";
+                return $"text '{label}' at ({left},{top})-({right},{bottom}) has no ink";
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
     /// A picture of the screen area that is identical to the one before it, so that the layout asked for right after
     /// it is the layout of the same frame. Whatever still moves after the patience is photographed as it is.
     /// </summary>
-    private static Bitmap SettledCapture(System.Windows.Rect bounds)
+    private static Bitmap SettledCapture(IntPtr handle, System.Windows.Rect bounds)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        var previous = Capture(bounds);
+        var previous = Present(handle, bounds);
         while (true)
         {
             Thread.Sleep(150);
-            var next = Capture(bounds);
+            var next = Present(handle, bounds);
             if (Same(previous, next) || DateTime.UtcNow > deadline)
             {
                 previous.Dispose();
@@ -201,6 +274,19 @@ public sealed class AppSession : IDisposable
             previous.Dispose();
             previous = next;
         }
+    }
+
+    /// <summary>
+    /// A copy of the screen area after the window was asked to repaint and the compositor has composed a frame since: a
+    /// copy of a frame that the compositor had not yet replaced (a dialog open in the visual tree but not yet on the
+    /// screen) is of an older moment than the layout that is asked for right after it.
+    /// </summary>
+    private static Bitmap Present(IntPtr handle, System.Windows.Rect bounds)
+    {
+        RedrawWindow(handle, IntPtr.Zero, IntPtr.Zero, RedrawInvalidate | RedrawAllChildren | RedrawUpdateNow | RedrawFrame);
+        DwmFlush();
+        DwmFlush();
+        return Capture(bounds);
     }
 
     private static Bitmap Capture(System.Windows.Rect bounds)
@@ -546,6 +632,18 @@ public sealed class AppSession : IDisposable
         public int Right;
         public int Bottom;
     }
+
+    private const uint RedrawInvalidate = 0x0001;
+    private const uint RedrawUpdateNow = 0x0100;
+    private const uint RedrawAllChildren = 0x0080;
+    private const uint RedrawFrame = 0x0400;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RedrawWindow(IntPtr window, IntPtr rectangle, IntPtr region, uint flags);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out NativeRect value, int size);

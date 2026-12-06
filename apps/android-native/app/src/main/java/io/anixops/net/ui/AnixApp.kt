@@ -131,7 +131,7 @@ fun AnixApp(
     val meshState by mesh.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { app.poll() }
+        lifecycle.pollWhileStarted { app.poll() }
     }
     val context = LocalContext.current
     val locale by rememberUpdatedState(LocalConfiguration.current.locales[0])
@@ -435,25 +435,25 @@ fun AnixApp(
         onModeChange = app::setMode,
         snackbar = snackbar,
         pollProxies = {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { proxies.poll() }
+            lifecycle.pollWhileStarted { proxies.poll() }
         },
         pollRules = {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { rules.poll() }
+            lifecycle.pollWhileStarted { rules.poll() }
         },
         pollSettings = {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { settings.poll(language) }
+            lifecycle.pollWhileStarted { settings.poll(language) }
         },
         pollLogs = {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { activity.pollLogs() }
+            lifecycle.pollWhileStarted { activity.pollLogs() }
         },
         pollTraffic = {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { activity.pollTraffic() }
+            lifecycle.pollWhileStarted { activity.pollTraffic() }
         },
         pollExtensions = {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { extensions.poll() }
+            lifecycle.pollWhileStarted { extensions.poll() }
         },
         pollRequests = {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { requests.poll() }
+            lifecycle.pollWhileStarted { requests.poll() }
         },
         meshState = meshState,
         mesh = MeshActions(
@@ -474,7 +474,7 @@ fun AnixApp(
             withdrawRegionRequest = mesh::withdrawRegionRequest,
         ),
         pollMesh = {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { mesh.poll() }
+            lifecycle.pollWhileStarted { mesh.poll() }
         },
     )
 }
@@ -981,3 +981,14 @@ private fun linkReason(reason: String): Int = when (reason) {
 internal fun BackTo(close: () -> Unit) {
     if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler(onBack = close)
 }
+
+/**
+ * Runs a page's poll loop while the screen is started, with its reads and state writes confined to the main thread.
+ * The loop is launched from a composition effect, and a coroutine inherits that effect's dispatcher: under Compose
+ * UI tests it is unconfined, so a poll that returned from the engine's IO thread went on running there, wrote
+ * state and woke the recomposer off the main thread. The recomposer then ran a frame while the main thread was
+ * laying out ("performMeasureAndLayout called during measure layout") and died, leaving every later wait for idle
+ * to time out. Pinning the loop to the main dispatcher keeps that off the user's devices as well as the tests.
+ */
+private suspend fun Lifecycle.pollWhileStarted(poll: suspend () -> Unit) =
+    repeatOnLifecycle(Lifecycle.State.STARTED) { withContext(Dispatchers.Main.immediate) { poll() } }

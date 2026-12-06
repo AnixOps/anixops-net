@@ -1094,8 +1094,12 @@ pub fn region_with_capabilities(status: &Value, capability_reply: Option<&Value>
     })
 }
 
-/// The path view (`mesh-ui.md`, 路径): `{ policy, links, custom }`. `links` is `null` when the kernel
-/// reports none (a single region), `custom` is `null` before custom paths exist.
+/// The path view (`mesh-ui.md`, 路径): `{ policy, links, custom, deviceManaged }`. `links` is `null` when
+/// the kernel reports none (a single region), `custom` is `null` before custom paths exist.
+/// `deviceManaged` is `network.deviceManaged` (missing is `false`, as on kernels before it existed): the
+/// network follows device configuration, so the page shows the policy and the custom paths read-only
+/// and offers no way to change them (the kernel refuses with `managed_owner_conflict`). It is not
+/// `network.kind == "managed"`, which is forward secrecy.
 pub fn paths(status: &Value) -> Value {
     let members = all_members(status);
     let names = |ids: &[Value]| -> Vec<String> {
@@ -1175,6 +1179,7 @@ pub fn paths(status: &Value) -> Value {
         "policy": opt_text(network, "routingPolicy").unwrap_or("latency"),
         "links": links,
         "custom": custom,
+        "deviceManaged": network.get("deviceManaged").and_then(Value::as_bool) == Some(true),
     })
 }
 
@@ -1543,6 +1548,20 @@ mod tests {
         let notices = notices(&status);
         assert_eq!(notices[0]["id"], "mesh.notice.native_keys_pending");
         assert_eq!(notices[0]["values"], json!([]));
+    }
+
+    #[test]
+    fn a_device_managed_network_shows_its_paths_read_only() {
+        let managed =
+            |flag: Value| json!({ "network": { "kind": "standard", "deviceManaged": flag } });
+        assert_eq!(paths(&managed(json!(true)))["deviceManaged"], true);
+        assert_eq!(paths(&managed(json!(false)))["deviceManaged"], false);
+        // Missing (an engine before the field) and anything but a boolean are not managed.
+        assert_eq!(paths(&json!({ "network": {} }))["deviceManaged"], false);
+        assert_eq!(paths(&managed(json!("true")))["deviceManaged"], false);
+        // `kind == "managed"` is forward secrecy and has nothing to do with it.
+        let secrecy = json!({ "network": { "kind": "managed" } });
+        assert_eq!(paths(&secrecy)["deviceManaged"], false);
     }
 
     #[test]

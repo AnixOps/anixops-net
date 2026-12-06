@@ -125,6 +125,54 @@ enum MacScreenshotReady {
         return (atRest, offsets, details)
     }
 
+
+    /// The views of the title bar strip of the sidebar column (top 60 pt, left 280 pt): class, frame in the window
+    /// (from the top), hidden, alpha and, for a visual effect view, material, state and blending. The band behind the
+    /// traffic lights is drawn by one of them, and two runs of the same page drew it differently with the window key,
+    /// main, in the same appearance and every scroll view at rest, so what the window reports (`keyWindow`,
+    /// `mainWindow`) does not tell the two apart. Read only; at most 160 entries, deep enough to reach the views inside the sidebar list.
+    private static func titlebarStrip(of window: NSWindow) -> [String] {
+        guard let root = window.contentView?.superview ?? window.contentView else {
+            return []
+        }
+        let top = window.frame.height
+        var lines: [String] = []
+        func visit(_ view: NSView, depth: Int) {
+            guard lines.count < 160, depth <= 18 else {
+                return
+            }
+            let rect = view.convert(view.bounds, to: nil)
+            let y = top - rect.maxY
+            if rect.minX < 280, y < 60, rect.width > 1, rect.height > 1 {
+                var line = "\(depth) \(String(describing: type(of: view))) [\(Int(rect.minX)),\(Int(y)),\(Int(rect.width)),\(Int(rect.height))]"
+                if view.isHidden {
+                    line += " hidden"
+                }
+                if view.alphaValue < 1 {
+                    line += " alpha=\(view.alphaValue)"
+                }
+                if let effect = view as? NSVisualEffectView {
+                    line += " material=\(effect.material.rawValue) state=\(effect.state.rawValue) blending=\(effect.blendingMode.rawValue) emphasized=\(effect.isEmphasized) appearance=\(effect.effectiveAppearance.name.rawValue)"
+                }
+                if let layer = view.layer, layer.opacity < 1 {
+                    line += " layerOpacity=\(layer.opacity)"
+                }
+                if let layer = view.layer, layer.isHidden {
+                    line += " layerHidden"
+                }
+                if let scroll = view as? NSScrollView {
+                    line += " insetTop=\(Int(scroll.contentInsets.top)) visibleY=\(Int(scroll.documentVisibleRect.minY)) drawsBackground=\(scroll.drawsBackground)"
+                }
+                lines.append(line)
+            }
+            for sub in view.subviews {
+                visit(sub, depth: depth + 1)
+            }
+        }
+        visit(root, depth: 0)
+        return lines
+    }
+
     static func run() async {
         guard let path else {
             return
@@ -211,6 +259,8 @@ enum MacScreenshotReady {
                 "appAppearance": appAppearance,
                 "accent": accent,
                 "sheet": window.attachedSheet != nil,
+                "titlebarStrip": titlebarStrip(of: window),
+                "titlebar": "transparent=\(window.titlebarAppearsTransparent) separator=\(window.titlebarSeparatorStyle.rawValue) toolbarStyle=\(window.toolbarStyle.rawValue) fullSizeContent=\(window.styleMask.contains(.fullSizeContentView))",
                 "firstResponder": window.firstResponder.map { String(describing: type(of: $0)) } ?? "none",
                 "width": Int(window.frame.width),
                 "height": Int(window.frame.height),

@@ -501,6 +501,9 @@ pub struct Settings {
     pub suffix: Option<String>,
     /// `latency` or `hops`.
     pub policy: Option<String>,
+    /// The network follows device configuration (`deviceManaged`; missing is `false`): the routing is shown, not
+    /// chosen.
+    pub device_managed: bool,
 }
 
 impl Settings {
@@ -516,6 +519,7 @@ impl Settings {
             dns_enabled: flag(network, "dnsEnabled"),
             suffix: text(network, "dnsSuffix"),
             policy: text(network, "routingPolicy"),
+            device_managed: flag(network, "deviceManaged") == Some(true),
         })
     }
 
@@ -1660,9 +1664,13 @@ mod tests {
             Settings {
                 dns_enabled: None,
                 suffix: None,
-                policy: None
+                policy: None,
+                device_managed: false
             }
         );
+        let managed =
+            Settings::read(&json!({"network": {"routingPolicy": "hops", "deviceManaged": true}}));
+        assert!(managed.unwrap().device_managed);
         assert_eq!(Settings::read(&json!({})), None);
     }
 

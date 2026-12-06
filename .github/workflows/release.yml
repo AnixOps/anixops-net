@@ -4,7 +4,7 @@ name: Release
 # A tag push (or release-tag.yml, which dispatches this on the tag it creates) publishes a GitHub Release;
 # workflow_dispatch from main only builds and attests.
 # Tags on the 1.2 and 1.3 release lines publish desktop assets and keep Android artifacts for testing.
-# iOS ships through ios-testflight.yml. Kernel CLI releases stay in AnixOps/networkcore_anixops.
+# iOS signing and TestFlight upload happen only in the private anx repository. Kernel CLI releases stay in AnixOps/networkcore_anixops.
 
 on:
   push:
@@ -13,6 +13,10 @@ on:
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - .github/android-test-release-lines.txt
+      - .github/scripts/android-release-distribution.sh
+      - .github/scripts/android-release-policy.sh
+      - .github/scripts/android-release-policy.test.sh
       - .github/actions/third-party-notices/**
       - .github/scripts/third_party_notices.py
       - Cargo.toml
@@ -81,7 +85,10 @@ jobs:
           if [ "${RELEASE_EVENT}" = "pull_request" ]; then
             source_version="$(python3 -I .github/scripts/version.py check)"
             source_version="${source_version#version }"
-            echo "version=v${source_version%%:*}" >> "${GITHUB_OUTPUT}"
+            RELEASE_VERSION="v${source_version%%:*}"
+            android_distribution="$(bash .github/scripts/android-release-policy.sh pack "${RELEASE_VERSION}" HEAD refs/remotes/origin/main)"
+            echo "version=${RELEASE_VERSION}" >> "${GITHUB_OUTPUT}"
+            echo "android_distribution=${android_distribution}" >> "${GITHUB_OUTPUT}"
             echo "is_tag_release=false" >> "${GITHUB_OUTPUT}"
             echo "publish_android=false" >> "${GITHUB_OUTPUT}"
             exit 0
@@ -144,7 +151,7 @@ jobs:
               ;;
           esac
 
-          android_distribution="$(bash .github/scripts/android-release-distribution.sh "${RELEASE_VERSION}" < .github/android-test-release-lines.txt)"
+          android_distribution="$(bash .github/scripts/android-release-policy.sh pack "${RELEASE_VERSION}" HEAD refs/remotes/origin/main)"
           publish_android=false
           case "${android_distribution}" in
             release) publish_android="${is_tag_release}" ;;

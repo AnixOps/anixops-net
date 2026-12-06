@@ -79,10 +79,20 @@ const VIA_CHARS: i32 = 36;
 pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editing) -> gtk::Box {
     let page = gtk::Box::new(gtk::Orientation::Vertical, SECTION_GAP);
     page.set_widget_name("mesh-paths");
+    let default = policy(words, paths);
+    let default = if let Some(sentence) = &paths.managed_note {
+        // Device-managed: the policy as text and the one sentence that says why nothing here changes.
+        let column = gtk::Box::new(gtk::Orientation::Vertical, HEADING_GAP);
+        column.append(&default);
+        column.append(&nothing(sentence, "mesh-paths-managed-note"));
+        column.upcast::<gtk::Widget>()
+    } else {
+        default.upcast::<gtk::Widget>()
+    };
     page.append(&section(
         &words.get("mesh.paths.default"),
         "mesh-paths-default",
-        &policy(words, paths),
+        &default,
         None,
     ));
     page.append(&section(
@@ -103,7 +113,7 @@ pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Edi
         &words.get("mesh.paths.custom"),
         "mesh-paths-custom",
         &custom(words, paths, sorting, editing),
-        add.as_ref(),
+        add.as_ref().filter(|_| !paths.device_managed),
     ));
     page
 }
@@ -411,7 +421,9 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
         true,
     ));
     // Room for the menu at the end of each row, so that the names stand over their columns.
-    names.append(&spacer(TOOL));
+    if !paths.device_managed {
+        names.append(&spacer(TOOL));
+    }
     table.append(&names);
 
     let list = card("mesh-paths-custom-card", &words.get("mesh.paths.custom"));
@@ -433,6 +445,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
             &routes,
             &states,
             editing,
+            !paths.device_managed,
         ));
     }
     table.append(&list);
@@ -464,6 +477,7 @@ fn custom_row(
     routes: &gtk::SizeGroup,
     states: &gtk::SizeGroup,
     editing: &Editing,
+    editable: bool,
 ) -> gtk::ListBoxRow {
     let row = line();
     let target = gtk::Label::new(Some(path.target.as_str()));
@@ -494,7 +508,7 @@ fn custom_row(
     row.append(&via);
     let (pair, word) = status(&path.state, path.state_tone);
     row.append(&pinned(states, &pair, STATE_CHARS, true));
-    // One menu for the row: edit, and under a line, remove.
+    // One menu for the row: edit, and under a line, remove. A device-managed network has none.
     let more = menu_button(
         &words.get("mesh.menu"),
         &format!("mesh-custom-{}-menu", path.id),
@@ -525,7 +539,9 @@ fn custom_row(
             },
         ],
     );
-    row.append(&more);
+    if editable {
+        row.append(&more);
+    }
     let also = [&detail, &problem, &via, &word];
     let frame = frame_with(&row, &target, &also, separated, ROW_HEIGHT);
     frame.set_focusable(false);
