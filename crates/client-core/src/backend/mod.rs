@@ -8,12 +8,17 @@ pub mod engine;
 pub mod lan_share_auth;
 pub mod legacy_windows;
 pub mod mesh;
+pub mod mesh_dns;
+pub mod mesh_firewall;
+pub mod mesh_only;
 #[cfg(not(any(target_os = "android", windows)))]
 pub mod session_key;
 #[cfg(windows)]
 #[path = "session_key_windows.rs"]
 pub mod session_key;
 pub mod state;
+#[cfg(windows)]
+pub mod system_programs;
 pub mod trust;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 pub mod tun;
@@ -361,8 +366,12 @@ pub struct Backend {
     store: Store,
     state: SavedState,
     engine: Engine,
-    /// The engine for the mesh alone, while the proxy is off (Android, `Client::close_tunnel`).
+    /// The engine for the mesh alone, while the proxy is off (Android, `Client::close_tunnel`; Windows,
+    /// [`Backend::settle_mesh_only`]).
     mesh_only: engine::MeshOnly,
+    /// When the engine for the mesh alone is started again after a start failed or it ended by itself (Windows).
+    #[cfg(windows)]
+    mesh_retry: mesh_only::StartRetry,
     /// Nodes of the selected source.
     nodes: Vec<NodeDescriptor>,
     /// The selected source's envelope with every node, rules and policy groups, when it has them, with the
@@ -453,6 +462,8 @@ impl Backend {
             state,
             engine: Engine::default(),
             mesh_only: engine::MeshOnly::default(),
+            #[cfg(windows)]
+            mesh_retry: mesh_only::StartRetry::default(),
             nodes: Vec::new(),
             routed_profile: None,
             others: Vec::new(),
@@ -472,6 +483,8 @@ impl Backend {
             capture_key: None,
             capture_note: None,
         };
+        #[cfg(windows)]
+        backend.mesh_only.set_log(backend.log_path());
         backend.traffic = TrafficStats::load(&backend.traffic_path());
         backend.notifications = NotificationSettings::load(&backend.notifications_path());
         backend.on_demand = OnDemandSettings::load(&backend.on_demand_path());
@@ -653,8 +666,10 @@ impl Backend {
         self.mesh_only.is_running()
     }
 
-    /// Starts the engine for the mesh alone on the kept TUN descriptor, which the caller opened: the joined
-    /// networks' outbounds, everything else direct ([`mesh::only_profile`]), with the chosen DNS.
+    /// Starts the engine for the mesh alone: the joined networks' outbounds, everything else direct
+    /// ([`mesh::only_profile`]), with the chosen DNS. On the kept TUN descriptor, which the caller opened (Android);
+    /// on Windows on an adapter of its own that routes nothing until the engine names the mesh's routes
+    /// ([`Self::apply_mesh_routes`]).
     pub fn start_mesh_only(&mut self) -> Result<(), String> {
         let networks = mesh::with_instance_ids(self.store.dir(), mesh::load(self.store.dir())?)?;
         let profile = mesh::only_profile(&mesh::outbounds(&networks))
@@ -669,6 +684,74 @@ impl Backend {
             ),
         }
         started
+    }
+
+    /// Brings the engine for the mesh alone in line with the rest (Windows): it runs while the proxy is off and a
+    /// network is joined, and stops otherwise ([`mesh_only::step`]). One that ended by itself is stopped, and a start
+    /// that failed is tried again after a growing wait ([`mesh_only::StartRetry`]); `force` (the user saved, joined,
+    /// left or removed a network) tries at once. The decision and the start are made under one hold of the backend,
+    /// so that two callers do not both start it.
+    #[cfg(windows)]
+    pub fn settle_mesh_only(&mut self, force: bool) {
+        let now = std::time::Instant::now();
+        if self.mesh_only.ended() {
+            self.log(LogLevel::Error, "mesh only: the engine ended by itself");
+            self.mesh_only.stop();
+            self.mesh_retry.failed(now, "other");
+        }
+        let wants = self.wants_mesh_only();
+        if !wants {
+            // Nothing to fail any more: the page stops showing a failed start.
+            self.mesh_retry.reset();
+        }
+        match mesh_only::step(wants, self.mesh_only.is_running()) {
+            mesh_only::Step::Idle => {}
+            mesh_only::Step::Stop => {
+                self.stop_mesh_only();
+            }
+            mesh_only::Step::Start => {
+                if !force && !self.mesh_retry.due(now) {
+                    return;
+                }
+                match self.start_mesh_only() {
+                    Ok(()) => self.mesh_retry.reset(),
+                    Err(_) => self.mesh_retry.failed(now, self.mesh_only.failure_code()),
+                }
+            }
+        }
+    }
+
+    /// Puts the engine's mesh routes on the adapter for the mesh alone, with the name resolution rules for the
+    /// internal domain names, when they changed (Windows; [`engine::MeshOnly::apply_routes`]). Answers how many
+    /// routes it carries after a change.
+    #[cfg(windows)]
+    pub fn apply_mesh_routes(&mut self) -> Result<Option<usize>, String> {
+        self.mesh_only.apply_routes()
+    }
+
+    /// Whether an engine on the mesh adapter runs now: the one for the mesh alone, or the proxy's in TUN mode
+    /// (Windows).
+    #[cfg(windows)]
+    pub fn mesh_adapter_up(&self) -> bool {
+        self.mesh_only.is_running() || self.engine.carries_mesh()
+    }
+
+    /// The TCP and UDP ports of the joined networks, which the firewall rules open ([`mesh_firewall`], Windows).
+    #[cfg(windows)]
+    pub fn mesh_listen_ports(&self) -> Result<Vec<(String, Vec<u16>)>, String> {
+        mesh::load(self.store.dir()).map(|networks| mesh_only::joined_listen_ports(&networks))
+    }
+
+    /// `status` with what is wrong on this device while an engine on the mesh adapter runs (`network.local_dns`:
+    /// the name resolution rules, the inbound firewall rules; Windows).
+    #[cfg(windows)]
+    fn with_local_issues(&self, status: serde_json::Value) -> serde_json::Value {
+        if !self.mesh_only.is_running() && !self.engine.carries_mesh() {
+            return status;
+        }
+        let mut issues = self.mesh_only.dns_issues();
+        issues.extend(mesh_firewall::issues());
+        mesh_only::with_local_issues(status, issues)
     }
 
     /// Stops the engine for the mesh alone; the descriptor stays. Answers whether it ran.
@@ -1910,7 +1993,7 @@ impl Backend {
             .unwrap_or_default()
     }
 
-    fn log_path(&self) -> PathBuf {
+    pub(crate) fn log_path(&self) -> PathBuf {
         self.store.dir().join("logs").join("app.log")
     }
 
@@ -1932,6 +2015,10 @@ impl Backend {
     fn start(&mut self) -> Result<OperationResult, String> {
         // What an earlier run left changed goes back first, so its backup is not mistaken for this connection's.
         self.settle_pending_restore();
+        // The proxy's engine carries the joined networks itself in TUN mode, on the adapter the one for the mesh
+        // alone holds, and the local proxy carries none: either way the one for the mesh alone gives way.
+        #[cfg(windows)]
+        self.stop_mesh_only();
         let (label, address) = self.launch()?;
         // Through the TUN device every application is carried already; the system proxy stays as it is.
         if self.engine.address().is_none() {
@@ -2097,6 +2184,10 @@ impl Backend {
         let mut answer = self.engine_control(request)?;
         if request.get("cmd").and_then(serde_json::Value::as_str) == Some("mesh_status") {
             mesh::mark_saved(self.store.dir(), &mut answer);
+            #[cfg(windows)]
+            {
+                answer = self.with_local_issues(answer);
+            }
         }
         Ok(answer)
     }
@@ -2140,6 +2231,10 @@ impl Backend {
                     serde_json::from_slice(&answer).map_err(|error| error.to_string())?;
                 mesh::gate_status(&mut status);
                 mesh::mark_saved(self.store.dir(), &mut status);
+                #[cfg(windows)]
+                {
+                    status = self.with_local_issues(status);
+                }
                 let capabilities = if mesh::V04_ENABLED
                     && status.is_object()
                     && status.get("ok").and_then(serde_json::Value::as_bool) != Some(false)
@@ -2194,10 +2289,20 @@ impl Backend {
         }
         if command == "mesh_status" && self.mesh_supported() {
             return Some(
-                mesh::load(self.store.dir()).map(|networks| mesh::offline_status(&networks)),
+                mesh::load(self.store.dir()).map(|networks| self.offline_mesh_status(&networks)),
             );
         }
         None
+    }
+
+    /// The status of the saved networks while no engine runs ([`mesh::offline_status`]); on Windows with why the
+    /// engine for the mesh alone does not run although a network is joined, while a start has failed.
+    fn offline_mesh_status(&self, networks: &[mesh::SavedNetwork]) -> serde_json::Value {
+        #[cfg(windows)]
+        let failure = self.mesh_retry.failure();
+        #[cfg(not(windows))]
+        let failure = None;
+        mesh_only::with_failure(mesh::offline_status(networks), failure)
     }
 
     /// One request the backend itself makes of the running engine, past the window's command list
@@ -2303,6 +2408,9 @@ impl Backend {
         if self.engine.is_running() {
             self.log(LogLevel::Info, "network changed: connections rebuilt");
         }
+        // The engine for the mesh alone runs on the adapter of whichever network the machine is on.
+        #[cfg(windows)]
+        self.mesh_only.reset_network(reset);
         let _ = self.engine.reset_network(reset);
     }
 
@@ -2311,6 +2419,8 @@ impl Backend {
         self.save_traffic();
         let _ = self.preserve_capture(desktop_mitm::sessions::AutoSave::Disconnect);
         self.engine.stop();
+        // Its adapter, routes and name resolution rules go with the service, not with the process.
+        self.mesh_only.stop();
         let _ = self.restore_proxy();
     }
 

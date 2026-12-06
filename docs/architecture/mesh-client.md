@@ -237,9 +237,29 @@
   没有按后缀的 DNS，此时所有域名由引擎解析，内网后缀走组网。代理连上时停掉只开组网的引擎，接口按代理重新打开；
   退出最后一个网络时关闭 VPN。未运行引擎时 `mesh_status` 由保存的网络作答（加入的网络，否则第一个，无成员），
   入口照常显示；引擎是否支持组网由能否接受只开组网的配置判断。断开时加入网络先取得 VPN 授权。
-- Windows 只开组网：代理断开而有网络已加入时，窗口在自己的虚拟网卡上启动只带组网出站的引擎（与代理共用固定 GUID，
-  两者不同时运行）。网卡起初没有路由，每 2 秒读一次 `mesh_status`，只在 `tunnel.routes` 变化时差量替换；网卡不向系统登记 DNS，
-  也不拦截外部 DNS；内网域名开启时，每个 `tunnel.dns.matchDomains` 后缀以名称解析策略表（NRPT）规则指向
+- Windows 只开组网：代理断开而有网络已加入时，由后台服务（`apps/windows-service`，LocalSystem，TUN 代理也在其中创建 Wintun 网卡）在
+  自己的虚拟网卡上启动只带组网出站的引擎（与代理共用固定 GUID，两者不同时运行）。窗口只经 IPC 发 `save_mesh_network`、
+  `set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰网卡。流程在 `client-core`：
+  - 谁决定：`Platform::mesh_only_host()`（`MeshOnlyHost`：`None`、`SystemVpn`、`OwnAdapter`）。安卓为 `SystemVpn`（沿用系统 VPN 的流程），
+    Windows 为 `OwnAdapter`（核心自己建网卡，`has_system_vpn()` 仍为假：Wi-Fi 规则、诊断报告等只认系统 VPN），其他系统为 `None`。
+    是否运行由 `mesh_only::step(wants, running)` 判定：代理断开、本构建的引擎能跑组网且有已加入的网络时启动，否则停止。
+  - 何时判定（`Client::settle_mesh` → `Backend::settle_mesh_only`，在同一次持锁内判定并启动）：保存、加入、退出、移除网络之后
+    （立即，不等重试间隔）、代理断开或连接失败之后（立即）、服务启动与此后每 2 秒（监督线程 `mesh-host`，兼管引擎自行退出、
+    代理引擎意外退出后的补启动）。连接进行中（`mesh_connecting`）和服务停止中（`mesh_ending`）不启动。
+  - 配置：`mesh::only_profile`（只含已加入网络的 `mesh-*` 出站，`rules` 为 `["FINAL,DIRECT"]`，不需要节点密钥），经
+    `mesh::start_envelope` 写入 `allow_mesh`（发布门），启动入口 `MeshOnly::start`；与代理引擎的差别只在网卡设置
+    （`tun_windows::mesh_only_settings`：路由列表为空而非捕获路由，不向系统登记 DNS，不拦截外部 DNS，不要求有物理默认路由，
+    因为服务在开机时网络可能尚未就绪）。引擎的套接字按网络变化跟随物理网卡（`physical_interface_handle`），没有物理出口时不绑定；
+    网络变化与唤醒时与代理引擎一样发 `reset_network`。
+  - 代理连上：`Backend::start` 先停掉只开组网的引擎（TUN 模式下代理引擎自己带已加入的网络并接手同一 GUID 的网卡；本地代理模式不带组网，
+    此时 `mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。服务停止时 `Client::shutdown` 先停全部引擎（规则先删，网卡随引擎移除），
+    再放下防火墙守卫并最多等 10 秒。服务崩溃时网卡随进程移除，名称解析规则与防火墙规则的残留由下次启动前的 `clear_leftovers`、
+    `recover_mesh_host` 清理，卸载（`--purge`）同样清理。
+  - 启动失败或引擎自行退出：停掉残留，按 5、10、20、40 秒、之后每 60 秒重试（`mesh_only::StartRetry`），未加入网络、成功启动或代理连上时清零；
+    重试期间离线快照中已加入的网络为 `failed`，`failure.code` 为 `permission_denied`（系统错误码拒绝访问）或 `other`
+    （不按错误文本猜测；无 `tun_in_use`：服务是网卡的唯一持有者）。
+  网卡起初没有路由，每 2 秒读一次 `mesh_status`，只在 `tunnel.routes` 变化时差量替换（`MeshOnly::apply_routes`；宽于 IPv4 /8、IPv6 /7 的路由、
+  默认路由及其两半一律不上网卡）；网卡不向系统登记 DNS，也不拦截外部 DNS；内网域名开启时，每个 `tunnel.dns.matchDomains` 后缀以名称解析策略表（NRPT）规则指向
   `tunnel.dns.servers`（IPv4 地址在前；规则注释固定为 `AnixOps Net mesh`，其余域名仍用本机 DNS），引擎停止时删除。
   规则对整机所有用户和程序生效，因此：
   - 后缀须至少两段且以 `internal` 结尾（如 `mesh.internal`、`eu.mesh.internal`），并符合 core#370：ASCII 标签
@@ -261,27 +281,26 @@
   - 每次写入或删除规则后清空 DNS 缓存。写入失败时按 5、10、20、40 秒、之后每 60 秒重试，组网页提示「内网域名暂不可用」。
   - 组策略下发了名称解析策略表规则时（`HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig`
     下有规则），本机规则被系统忽略，组网页提示由组策略管理。
-  - 规则只在本进程持有下述网卡锁时改动：只开组网的引擎运行期间持锁；崩溃残留由首次 `settle` 在取得锁后清理，
-    另一用户的窗口占用网卡时不清理（规则属于对方），留待下次。卸载（MSI `--purge`）时同样按注释删除。
-  - PowerShell 与 rundll32 以系统目录下的绝对路径启动，系统目录由 `GetSystemDirectoryW` 取得，不读环境变量。
-  - CI 的 Windows 任务以管理员身份实际写入并删除规则一次（`the_rules_are_written_and_removed_on_windows`），
+  - 规则只由核心（服务，每台机器一个）改动：只开组网的引擎运行期间由它写入，崩溃残留由首次启动前的 `mesh_dns::clear_leftovers` 清理。
+    卸载（MSI `--purge`）时同样按注释删除。
+  - PowerShell 以系统目录下的绝对路径启动，系统目录由 `GetSystemDirectoryW` 取得，不读环境变量。
+  - CI 的 Windows 任务以管理员身份实际写入并删除规则一次（`the_rules_are_written_and_removed_on_windows`，`--ignored`），
     核对只删除带本程序注释的规则、并清除按 GUID 保存的连接后缀。
   - 网卡 GUID `{4E3C5B8A-7D21-4F0B-9A6E-1C2D3E4F5A6B}` 抄自内核 `platform-windows` 的 `tun::ADAPTER_GUID`（内核未导出）；
     单元测试 `the_adapter_guid_is_the_kernels` 核对其各段，内核钉版（根 `Cargo.toml` 的 `rev`）每次升级时必须对照新的
     `tun.rs` 重新核对。
   - 同一时间只加入一个网络，所有后缀对应同一组解析地址；以后允许同时加入多个网络时，须改为按网络分别对应。
-  网卡 GUID 全机唯一，而每个登录用户各运行一个窗口：
-  打开网卡前独占 `%ProgramData%` 数据目录下的 `tun-adapter.lock`，另一用户的窗口已占用时报 `tun_in_use`，不替换对方网卡。
-  启动失败时组网页按系统错误码给出提示（拒绝访问为 `permission_denied`，上述占用为 `tun_in_use`，其余为通用失败，
-  不按错误文本猜测），并按 5、10、20、40 秒、之后每 60 秒重试；网络变化时立即重试；
-  引擎自行退出也按此重试。窗口退出、注销、关机或重启时显式停止该引擎并撤下网卡与路由；注销被取消时恢复。崩溃时网卡随进程
-  移除，下次启动按同一 GUID 替换。
-- Windows 防火墙（需求 R5）：窗口的引擎（TUN 模式的代理引擎或只开组网的引擎）运行已加入的网络期间，对每个网络持有内核
+  网卡 GUID 全机唯一，由服务这一个进程持有，因此没有跨用户的网卡锁。窗口不负责重试：启动失败、引擎自行退出由服务按上面的间隔重试，
+  网络变化时（保存、加入、退出、移除）立即重试。服务停止时显式停止该引擎并撤下网卡与路由；崩溃时网卡随进程移除，下次启动按同一 GUID 替换。
+  CI（`windows-native` 任务的 `MeshOnlyTests`）经真实服务在代理关闭时保存并加入网络，核对只开组网的引擎运行且不带默认路由，退出网络后网卡消失。
+  已知缺口：组网页尚未显示 `network.local_dns` 的几条提示（名称解析规则写入失败、仅 IPv6 解析地址、组策略接管、入站防火墙未生效、后缀被拒）：
+  服务已在 `mesh_status` 的 `network.local_dns` 里给出这些项（`mesh_only::with_local_issues`），共用界面（`client-view` 的 `view.mesh_notices`）与字符串表尚未读取它们。
+- Windows 防火墙（需求 R5）：核心的引擎（TUN 模式的代理引擎或只开组网的引擎，由监督线程按 `Backend::mesh_adapter_up` 同步）运行已加入的网络期间，对每个网络持有内核
   `platform_windows::mesh_host` 的防火墙守卫：放行该网络 `node.listen` 各端口的入站（TCP 与 UDP），并拦截经组网网卡
   （`AnixOps Net`）到达本程序的入站流量，使组网成员够不到窗口的其他服务（代理监听、控制端口）。网络退出、被移除或引擎停止时
-  放下守卫，由内核在后台线程删除规则；窗口退出时（两个引擎都停止之后）最多等待 10 秒让删除完成，超时写入警告日志，残留规则由下次启动的
+  放下守卫，由内核在后台线程删除规则；服务停止时（两个引擎都停止之后）最多等待 10 秒让删除完成，超时写入警告日志，残留规则由下次启动的
   `recover_mesh_host` 清理（卸载 `--purge` 同样调用）。同一主机上只有一个进程可持有此类改动：另一进程（组网节点服务）已持有时，
-  客户端不添加规则，记录一次日志，并在组网页提示「入站保护未生效」（`network.local_dns` 的 `inbound_unprotected`，持有者在时 detail 为 `busy`；规则添加失败包括 `AlreadyExists` 同样提示）；每次更新都重新尝试恢复，只开组网的引擎的路由监视与代理引擎的恢复监视器也约每 30 秒同步一次，持有者退出后自动补上规则。窗口退出时先停止全部引擎再放下守卫并等待删除；会话结束时不放下守卫也不等待（进程随会话结束，规则由下次启动恢复，期间组网网卡的拦截规则仍然生效）。完整卸载时窗口仍持有主机改动，`--purge` 把它记为错误行。非 TUN 模式的代理引擎没有组网网卡，不添加规则。客户端尚未通告子网，因此不开转发、不做地址转换（NAT）；规则一律由内核写入，不使用 `netsh`。
+  客户端不添加规则，记录一次日志，并在组网页提示「入站保护未生效」（`network.local_dns` 的 `inbound_unprotected`，持有者在时 detail 为 `busy`；规则添加失败包括 `AlreadyExists` 同样提示）；每次更新都重新尝试恢复，只开组网的引擎的路由监视与代理引擎的恢复监视器也约每 30 秒同步一次，持有者退出后自动补上规则。服务停止时先停止全部引擎再放下守卫并等待删除；会话结束时不放下守卫也不等待（进程随会话结束，规则由下次启动恢复，期间组网网卡的拦截规则仍然生效）。完整卸载时 `--purge` 由清理程序移除这些主机改动（NRPT 规则与防火墙规则）。非 TUN 模式的代理引擎没有组网网卡，不添加规则。客户端尚未通告子网，因此不开转发、不做地址转换（NAT）；规则一律由内核写入，不使用 `netsh`。
 - 组网路由的范围（所有平台，`client-core` `mesh::too_wide`，Apple `MeshTunnel.tooWide`）：隧道不承载宽于 IPv4 /8、
   IPv6 /7 的组网路由，包括默认路由及其两半（`0.0.0.0/1`、`128.0.0.0/1`、`::/1`、`8000::/1`），无论引擎给出什么，
   与内核规范 intranet-mesh §15.4（U2）一致。被拒的路由写入日志。

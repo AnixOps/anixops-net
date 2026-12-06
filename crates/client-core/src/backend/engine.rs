@@ -431,23 +431,52 @@ pub fn activity_request(request: &serde_json::Value) -> Result<Vec<u8>, String> 
     serde_json::to_vec(request).map_err(|error| error.to_string())
 }
 
-/// The engine that runs for the mesh alone on the kept TUN descriptor while the proxy is off (Android's VPN,
-/// mesh-status.md, 只开组网). Apart from [`Engine`], so that nothing that asks whether the proxy is connected sees it.
+/// The engine that runs for the mesh alone while the proxy is off (mesh-status.md, 只开组网): on Android's kept TUN
+/// descriptor, on Windows on an adapter of its own that routes only the mesh. Apart from [`Engine`], so that nothing
+/// that asks whether the proxy is connected sees it.
 #[derive(Default)]
 pub struct MeshOnly {
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
     tunnel: Option<TunEngine>,
+    /// The name resolution rules for the internal domain names while the engine runs ([`super::mesh_dns`]).
+    #[cfg(windows)]
+    dns: super::mesh_dns::MeshDns,
+    /// The engine's mesh routes the adapter does not carry ([`mesh_routes`]), so that each change is logged once.
+    #[cfg(windows)]
+    left_out_routes: Vec<String>,
+    /// Where it logs.
+    #[cfg(windows)]
+    log: Option<std::path::PathBuf>,
+    /// The failure code of the last start that failed (`network.failure.code`), `None` after one that worked.
+    #[cfg(windows)]
+    failure: Option<&'static str>,
 }
 
 impl MeshOnly {
-    /// Starts `envelope` (`mesh::only_profile`) on the kept descriptor, after stopping one that runs.
+    /// Starts `envelope` (`mesh::only_profile`) on the kept descriptor (Windows: on a new adapter that routes
+    /// nothing yet), after stopping one that runs.
     #[cfg(any(target_os = "android", target_os = "linux", windows))]
     pub fn start(&mut self, envelope: &str) -> Result<(), String> {
         // A refused start still stops the one that runs: no stale engine stays behind the error.
         self.stop();
         // The client's own gate, then the engine's: `allow_mesh` is the release gate in every envelope it gets.
         let envelope = super::mesh::start_envelope(envelope)?;
-        self.tunnel = Some(TunEngine::start(&envelope).map_err(super::mesh::map_kernel_refusal)?);
+        #[cfg(windows)]
+        let tunnel = {
+            // Rules a crash left for the internal domain names go before anything runs on the adapter.
+            let log = self.log.clone();
+            super::mesh_dns::clear_leftovers(&|message| {
+                write_log(&log, app_log::Level::Warn, message)
+            });
+            self.failure = None;
+            TunEngine::start_mesh_only(&envelope).map_err(|error| {
+                self.failure = Some(error.code);
+                super::mesh::map_kernel_refusal(error.message)
+            })
+        };
+        #[cfg(not(windows))]
+        let tunnel = TunEngine::start(&envelope).map_err(super::mesh::map_kernel_refusal);
+        self.tunnel = Some(tunnel?);
         Ok(())
     }
 
@@ -456,8 +485,11 @@ impl MeshOnly {
         Err("this platform has no tunnel for the mesh alone".to_string())
     }
 
-    /// Stops it; the descriptor stays. Answers whether it ran.
+    /// Stops it; the descriptor stays. Answers whether it ran. On Windows the name resolution rules go first, while
+    /// the adapter is still there to find, and the adapter goes with it.
     pub fn stop(&mut self) -> bool {
+        #[cfg(windows)]
+        self.remove_name_rules();
         #[cfg(any(target_os = "android", target_os = "linux", windows))]
         if let Some(mut tunnel) = self.tunnel.take() {
             tunnel.stop();
@@ -492,6 +524,150 @@ impl MeshOnly {
         let _ = request;
         Err("the engine is not running".to_string())
     }
+}
+
+#[cfg(windows)]
+impl MeshOnly {
+    /// Where the engine logs what happens to its adapter, routes and rules (`app.log`).
+    pub fn set_log(&mut self, path: std::path::PathBuf) {
+        self.log = Some(path);
+    }
+
+    /// The code of why the last start failed, for the page (`network.failure.code`).
+    pub fn failure_code(&self) -> &'static str {
+        self.failure.unwrap_or("other")
+    }
+
+    /// Rebuilds its connections after a network change or a wake, as the proxy's engine does
+    /// ([`Engine::reset_network`]); nothing while it is stopped.
+    pub fn reset_network(&self, reset: network_watch::Reset) {
+        if let Some(tunnel) = self.running_tunnel() {
+            let _ = tunnel.control_json(&reset.request());
+        }
+    }
+
+    /// Whether it was started and has since ended by itself.
+    pub fn ended(&self) -> bool {
+        self.tunnel
+            .as_ref()
+            .is_some_and(|tunnel| !tunnel.is_running())
+    }
+
+    /// What keeps the internal domain names from resolving while it runs, for the 组网 page
+    /// ([`super::mesh_dns::issues`]).
+    pub fn dns_issues(&self) -> Vec<serde_json::Value> {
+        if self.running_tunnel().is_none() {
+            return Vec::new();
+        }
+        self.dns.issues()
+    }
+
+    fn remove_name_rules(&mut self) {
+        self.left_out_routes.clear();
+        let dns = std::mem::take(&mut self.dns);
+        if !dns.in_place() {
+            return;
+        }
+        let interface = self.tunnel.as_ref().and_then(TunEngine::interface_index);
+        if let Err(error) = super::mesh_dns::apply(None, interface) {
+            write_log(&self.log, app_log::Level::Warn, &error);
+        }
+    }
+
+    /// Reads the mesh's routes from the engine (`mesh_status`'s `tunnel`) and puts them on its adapter when they
+    /// changed, with the name resolution rules for the internal domain names: the mesh's suffixes and the reverse
+    /// zones the engine names go to the mesh's DNS server, every other name keeps the device's DNS
+    /// ([`super::mesh_dns`]). Answers how many routes it carries after a change, `None` when nothing changed.
+    pub fn apply_routes(&mut self) -> Result<Option<usize>, String> {
+        let Some(running) = self.running_tunnel() else {
+            return Ok(None);
+        };
+        let answer = running.control_json(br#"{"cmd":"mesh_status"}"#)?;
+        let status: serde_json::Value =
+            serde_json::from_slice(&answer).map_err(|error| error.to_string())?;
+        let tunnel = super::mesh::Tunnel::from_status(&status);
+        let (routes, servers) = super::mesh::Tunnel::routes_and_dns(tunnel.as_ref());
+        let domains = tunnel
+            .as_ref()
+            .map(|tunnel| tunnel.match_domains.clone())
+            .unwrap_or_default();
+        let own_domain = status
+            .get("self")
+            .and_then(|own| own.get("domain"))
+            .and_then(serde_json::Value::as_str);
+        let log = self.log.clone();
+        let say = |message: &str| write_log(&log, app_log::Level::Warn, message);
+        let (dns, dns_left_out) = super::mesh_dns::plan(&domains, &servers, own_domain);
+        if dns_left_out != self.dns.left_out {
+            if !dns_left_out.suffixes.is_empty() {
+                say(&format!(
+                    "internal domain names left out (neither a mesh's namespace under internal nor a reverse zone): {}",
+                    dns_left_out.suffixes.join(", ")
+                ));
+            }
+            self.dns.left_out = dns_left_out;
+        }
+        let interface = self.tunnel.as_ref().and_then(TunEngine::interface_index);
+        let ipv6_unavailable = dns.as_ref().is_some_and(|plan| {
+            super::mesh_dns::ipv6_only_unreachable(plan, super::mesh_dns::reachable)
+        });
+        if ipv6_unavailable && !self.dns.ipv6_unavailable {
+            say("the mesh's DNS servers are IPv6 only and this device reaches none of them");
+        }
+        self.dns.ipv6_unavailable = ipv6_unavailable;
+        self.dns.update(
+            dns,
+            std::time::Instant::now(),
+            |plan| super::mesh_dns::apply(plan, interface),
+            &say,
+        );
+        let (routes, mut left_out) = mesh_routes(&routes);
+        if let Some(tunnel) = &tunnel {
+            left_out.extend(tunnel.refused.iter().cloned());
+        }
+        if left_out != self.left_out_routes {
+            if !left_out.is_empty() {
+                say(&format!(
+                    "routes left out (unreadable, or wider than IPv4 /8 or IPv6 /7): {}",
+                    left_out.join(", ")
+                ));
+            }
+            self.left_out_routes = left_out;
+        }
+        let Some(tun) = self.tunnel.as_mut() else {
+            return Ok(None);
+        };
+        if tun.routes() == routes {
+            return Ok(None);
+        }
+        tun.set_routes(&routes)?;
+        Ok(Some(routes.len()))
+    }
+}
+
+/// Writes one line to the app log, if there is one.
+#[cfg(windows)]
+fn write_log(path: &Option<std::path::PathBuf>, level: app_log::Level, message: &str) {
+    if let Some(path) = path {
+        let _ = app_log::append(path, level, &format!("mesh only: {message}"));
+    }
+}
+
+/// The engine's mesh routes (CIDR text, or a bare address for one host) as adapter routes, and those left out: what
+/// cannot be read, and any range wider than a mesh carries ([`super::mesh::too_wide`]: a default route, its halves
+/// and anything wider than IPv4 /8 or IPv6 /7; `mesh::Tunnel` already leaves those out, and the adapter for the mesh
+/// alone, the device's only tunnel besides the proxy's, checks again).
+#[cfg(windows)]
+pub fn mesh_routes(routes: &[String]) -> (Vec<platform_windows::tun::CaptureRoute>, Vec<String>) {
+    let mut carried = Vec::new();
+    let mut left_out = Vec::new();
+    for route in routes {
+        match platform_windows::tun::CaptureRoute::parse(route) {
+            Some(parsed) if !super::mesh::too_wide(route) => carried.push(parsed),
+            _ => left_out.push(route.clone()),
+        }
+    }
+    (carried, left_out)
 }
 
 /// The running engine, if any: a local proxy on the desktop, the VPN's TUN interface on Android, and on the Linux
@@ -879,6 +1055,65 @@ pub fn fastest_node(nodes: &[NodeDescriptor], url: &str) -> Option<(String, Dura
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn the_engine_names_the_mesh_routes_the_adapter_carries() {
+        use platform_windows::tun::CaptureRoute;
+        let (routes, left_out) = mesh_routes(&[
+            "10.144.144.0/24".to_string(),
+            "198.18.0.2".to_string(),
+            "not a route".to_string(),
+            "10.0.0.0/8".to_string(),
+            "fc00::/7".to_string(),
+        ]);
+        assert_eq!(
+            routes,
+            [
+                CaptureRoute::V4("10.144.144.0".parse().unwrap(), 24),
+                CaptureRoute::V4("198.18.0.2".parse().unwrap(), 32),
+                CaptureRoute::V4("10.0.0.0".parse().unwrap(), 8),
+                CaptureRoute::V6("fc00::".parse().unwrap(), 7),
+            ]
+        );
+        assert_eq!(left_out, ["not a route"]);
+    }
+
+    /// Whatever the engine names, the adapter for the mesh alone never takes the machine's traffic: no default
+    /// route, none of its halves, nothing wider than a mesh.
+    #[cfg(windows)]
+    #[test]
+    fn the_adapter_for_the_mesh_alone_never_carries_a_default_route_or_its_halves() {
+        let wide = [
+            "0.0.0.0/0",
+            "0.0.0.0/1",
+            "128.0.0.0/1",
+            "0.0.0.0/7",
+            "::/0",
+            "::/1",
+            "8000::/1",
+            "2000::/3",
+            "fc00::/6",
+        ]
+        .map(String::from);
+        let (routes, left_out) = mesh_routes(&wide);
+        assert!(routes.is_empty(), "{routes:?}");
+        assert_eq!(left_out, wide);
+    }
+
+    /// An engine for the mesh alone that was never started answers nothing, changes nothing and has nothing to stop.
+    #[cfg(windows)]
+    #[test]
+    fn a_mesh_only_engine_that_never_ran_does_nothing() {
+        let mut mesh_only = MeshOnly::default();
+        assert!(!mesh_only.is_running());
+        assert!(!mesh_only.ended());
+        assert!(mesh_only.dns_issues().is_empty());
+        assert_eq!(mesh_only.apply_routes(), Ok(None));
+        assert!(mesh_only.request(&json!({ "cmd": "mesh_status" })).is_err());
+        assert!(!mesh_only.stop());
+        assert_eq!(mesh_only.failure_code(), "other");
+    }
 
     #[test]
     fn the_network_request_carries_what_is_known() {

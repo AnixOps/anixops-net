@@ -1705,6 +1705,14 @@ jobs:
           ANIXOPS_NET_TUN_TESTS: "1"
         run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TunModeTests" --logger "console;verbosity=normal"
 
+      # 组网 with the proxy off: saving and joining a network starts an engine for the mesh alone (it answers
+      # with its tunnel, its adapter is up, the default route is untouched) and leaving the network stops it.
+      # A step of its own because it makes the Wintun adapter.
+      - name: Mesh alone through the service
+        env:
+          ANIXOPS_NET_TUN_TESTS: "1"
+        run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~MeshOnlyTests" --logger "console;verbosity=normal"
+
       # Pass mark 3, HTTPS decryption part: the root is trusted in the user's own store (no administrator
       # rights), Windows accepts it, and what the removal does takes the trust away. A step of its own
       # because Windows may show its confirmation on the desktop, which the test then answers.
