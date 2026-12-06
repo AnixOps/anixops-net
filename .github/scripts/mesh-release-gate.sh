@@ -157,7 +157,10 @@ required=(
 )
 for entry in "${required[@]}"; do
     IFS='|' read -r pattern file what <<< "${entry}"
-    if [ ! -f "${file}" ] || ! lex "${file}" | grep -qF -- "${pattern}"; then
+    # Read into a variable first: `grep -q` closing the pipe early would fail `lex` under pipefail.
+    text=""
+    [ -f "${file}" ] && text=$(lex "${file}")
+    if ! printf '%s\n' "${text}" | grep -qF -- "${pattern}"; then
         echo "::error file=${file}::${what} must be open in every build: ${file} lacks '${pattern}'."
         found=1
     fi
