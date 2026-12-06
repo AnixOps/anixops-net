@@ -210,6 +210,9 @@ def main():
             if getattr(args, "main_file", None):
                 return load(Path(args.main_file).read_text(encoding="utf-8"))
             if getattr(args, "main_rev", None):
+                # An unresolvable ref must fail, not read as "main withholds nothing" (audit N-1).
+                subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{args.main_rev}^{{commit}}"],
+                               check=True, capture_output=True)
                 try:
                     text = show(str(POLICY), args.main_rev)
                 except subprocess.CalledProcessError:

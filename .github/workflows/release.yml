@@ -1692,7 +1692,7 @@ jobs:
             # Notes-only release: nothing is attached, so no download table and no SHA256SUMS.
             unattached="- 未附带的桌面平台（${WITHHELD_PLATFORMS:-无}）：${WITHHELD_REASON}"
             android_line="- Android：本版本线仅作测试分发，GitHub Release 不附带安装包。"
-            apple_line="- iOS、macOS：通过 TestFlight 与单独的签名发布流程分发，不在此处提供。"
+            apple_line="- iOS：ANX 版通过 TestFlight 分发；macOS：ANX 版在服务商面板下载。两者都不在此处提供。"
             cat >> release-body.md <<EOF
 
           ## 下载
