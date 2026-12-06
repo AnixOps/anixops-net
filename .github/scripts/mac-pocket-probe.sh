@@ -2,7 +2,7 @@
 # Diagnostic (not a gate): opens the debug macOS app on a dark 组网 page behind the same flat backdrop as
 # mac-screenshots.sh, then watches the window for a long time with mac-pocket-probe.py, to find out when and why the
 # title bar effects (the sidebar's strip, the subtitle's brightness) change by themselves.
-# Usage: mac-pocket-probe.sh <path to AnixOps Net.app> <output directory> <variant: control|hidden> <seconds>
+# Usage: mac-pocket-probe.sh <path to AnixOps Net.app> <output directory> <variant: control|prefs-off> <seconds>
 set -euo pipefail
 
 app="$1"
@@ -107,14 +107,39 @@ rm -rf "${HOME}/Library/Saved Application State/${bundle}.savedState" \
     "${HOME}/Library/Containers/${bundle}/Data/Library/Saved Application State/${bundle}.savedState"
 ready="${out}/.ready.json"
 rm -f "${ready}"
-extra=()
-if [ "${variant}" = hidden ]; then
-    extra=(-AnixOpsHideScrollEdge YES)
+boot_epoch="$(sysctl -n kern.boottime | sed -n 's/.*sec = \([0-9]*\).*/\1/p')"
+{ echo "boottime: $(sysctl -n kern.boottime) epoch=${boot_epoch}"; } >> "${out}/system-once.txt"
+cat > "${out}/a11y.swift" <<'SWIFT'
+import AppKit
+let w = NSWorkspace.shared
+print("reduceTransparency=\(w.accessibilityDisplayShouldReduceTransparency) reduceMotion=\(w.accessibilityDisplayShouldReduceMotion)")
+SWIFT
+swiftc -O -o "${out}/a11y" "${out}/a11y.swift"
+{
+    echo "--- accessibility before (variant ${variant})"
+    defaults read com.apple.universalaccess reduceTransparency 2>&1 || true
+    defaults read com.apple.universalaccess reduceMotion 2>&1 || true
+    "${out}/a11y"
+} >> "${out}/system-once.txt" 2>&1
+if [ "${variant}" = prefs-off ]; then
+    defaults write com.apple.universalaccess reduceTransparency -bool false
+    defaults write com.apple.universalaccess reduceMotion -bool false
+    killall cfprefsd || true
+    sleep 2
+    {
+        echo "--- accessibility after the write"
+        defaults read com.apple.universalaccess reduceTransparency 2>&1 || true
+        defaults read com.apple.universalaccess reduceMotion 2>&1 || true
+        "${out}/a11y"
+    } >> "${out}/system-once.txt" 2>&1
+    if ! "${out}/a11y" | grep -q 'reduceTransparency=false'; then
+        echo "::warning::NSWorkspace still reports Reduce Transparency on after the write; the variant tests nothing"
+    fi
 fi
 launched="$(date +%s)"
 # The launch arguments of mac-screenshots.sh for the shot mesh-overview-dark.
 open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsGeometry mesh-overview-dark -AnixOpsGeometryForm NO -AnixOpsGeometrySheet NO -AnixOpsMode proxy -AnixOpsSection mesh -AnixOpsSettingsTab none -appearance dark \
-    -AnixOpsPalette NO -AnixOpsImport NO -AnixOpsMesh overview -AnixOpsSubpage overview -AnixOpsMeshVariant "" -AnixOpsMeshSelect "" -AppleLanguages "(zh-Hans)" -terms-accepted-version "${terms}" ${extra[@]+"${extra[@]}"}
+    -AnixOpsPalette NO -AnixOpsImport NO -AnixOpsMesh overview -AnixOpsSubpage overview -AnixOpsMeshVariant "" -AnixOpsMeshSelect "" -AppleLanguages "(zh-Hans)" -terms-accepted-version "${terms}"
 id=""
 for _ in $(seq 1 10); do
     sleep 2
@@ -128,5 +153,5 @@ for _ in $(seq 1 60); do
 done
 cat "${ready}" > "${out}/ready.json" 2>/dev/null || echo "::warning::no ready file"
 echo "window ${id}, variant ${variant}, watching for ${seconds} s"
-"${SCREENSHOT_PYTHON:?SCREENSHOT_PYTHON must point to Python with Pillow}" "$(dirname "$0")/mac-pocket-probe.py" "${id}" "${out}" "${seconds}" "${job_start}" "${launched}"
+"${SCREENSHOT_PYTHON:?SCREENSHOT_PYTHON must point to Python with Pillow}" "$(dirname "$0")/mac-pocket-probe.py" "${id}" "${out}" "${seconds}" "${job_start}" "${launched}" "${boot_epoch}"
 { echo "--- assertions (end)"; pmset -g assertions || true; } >> "${out}/system-once.txt" 2>&1

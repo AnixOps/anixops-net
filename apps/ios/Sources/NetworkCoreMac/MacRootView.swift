@@ -54,7 +54,6 @@ struct MacRootView: View {
                             .accessibilityElement(children: .contain)
                             .accessibilityLabel("内容")
                             .navigationTitle(windowTitle)
-                            .pocketProbeHidden()
                     }
                     // The overview shows notices in its own place; every other page, and all of debug mode, which
                     // has no overview, shows them above the page, so a failure is told where it happened (the
@@ -334,7 +333,6 @@ struct MacRootView: View {
             }
         }
         .listStyle(.sidebar)
-        .pocketProbeHidden()
         .accessibilityLabel("页面")
         // Going to a folder by the palette, a menu or a link opens it, so the chosen page is in view.
         .onChange(of: state.section, initial: true) { _, section in

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Watches one macOS window for a long time and logs when its title bar effects change (diagnostic, not a gate).
 
-Usage: mac-pocket-probe.py <window id> <output directory> <seconds> <job start epoch> <launch epoch>
+Usage: mac-pocket-probe.py <window id> <output directory> <seconds> <job start epoch> <launch epoch> <boot epoch>
 Every second it captures the window, reads the sidebar strip pixel (100, 20) and the sum of the red channel over the
 subtitle region (x 246-272, y 27-41), and appends one CSV row. A frame is saved when either value changes, or when
 any pixel of the window changes (capped). Every 10 s it appends the window server's log of the last 10 s.
@@ -14,12 +14,13 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 window, out, seconds, job_start, launch = sys.argv[1], Path(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4]), float(sys.argv[5])
+boot = float(sys.argv[6])
 frames = out / "frames"
 frames.mkdir(parents=True, exist_ok=True)
 current = out / "current.png"
 csv = (out / "samples.csv").open("w", buffering=1)
 events = (out / "system-events.log").open("a", buffering=1)
-csv.write("t_job,t_launch,strip_r,strip_g,strip_b,subtitle_sum,changed_bbox,note\n")
+csv.write("t_job,t_launch,t_boot,strip_r,strip_g,strip_b,subtitle_sum,changed_bbox,note\n")
 
 predicate = 'process == "WindowServer" OR process == "Dock" OR process == "WallpaperAgent" OR subsystem CONTAINS "WindowServer"'
 started = time.time()
@@ -50,7 +51,7 @@ while time.time() - started < seconds:
         with Image.open(current) as image:
             frame = image.convert("RGB")
     except Exception as error:  # a failed capture is data too
-        csv.write(f"{int(tick - job_start)},{int(tick - launch)},,,,,,capture-failed {type(error).__name__}\n")
+        csv.write(f"{int(tick - job_start)},{int(tick - launch)},{int(tick - boot)},,,,,,capture-failed {type(error).__name__}\n")
         time.sleep(1)
         continue
     strip = frame.getpixel((100, 20))
@@ -71,7 +72,7 @@ while time.time() - started < seconds:
         save(frame, "pixels")
     last_key = key
     previous = frame
-    csv.write(f"{int(tick - job_start)},{int(tick - launch)},{strip[0]},{strip[1]},{strip[2]},{subtitle},{bbox if bbox else ''},{note}\n")
+    csv.write(f"{int(tick - job_start)},{int(tick - launch)},{int(tick - boot)},{strip[0]},{strip[1]},{strip[2]},{subtitle},{bbox if bbox else ''},{note}\n")
     time.sleep(max(0, 1 - (time.time() - tick)))
 
 save(previous, "last")

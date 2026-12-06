@@ -5,8 +5,9 @@ name: Mac pocket probe
 # after the job starts, with identical view trees. This workflow opens one window on a dark 组网 page behind the flat
 # backdrop of mac-screenshots.sh and watches it for 12 minutes (one capture a second), logging when the effects
 # change and what the window server logged around it. Two variants run side by side: `control` is the app as it is,
-# `hidden` launches it with `-AnixOpsHideScrollEdge YES` (debug builds only), which hides the scroll-edge effect at the
-# top of the sidebar list and the detail content. It changes no screenshot, baseline or comparison.
+# `prefs-off` first writes reduceTransparency and reduceMotion false into com.apple.universalaccess (the runner image
+# has both on, and universalaccessd seems to apply them only about 7 minutes after boot). It changes no screenshot,
+# baseline or comparison.
 #
 # A workflow file can only be dispatched from the default branch, so a pull request that changes this file runs it
 # too (the `paths` filter), besides `workflow_dispatch` once it is on main.
@@ -142,7 +143,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [control, hidden]
+        variant: [control, prefs-off]
     steps:
       - name: Note the start of the job
         shell: bash
