@@ -329,7 +329,7 @@
 - Apple：`MeshSupport.enabled` 与 `MeshSupport.v04Enabled` 恒为 `true`；入口由 `MeshSupport.available`（闸门且引擎回答 `capabilities.mesh`）决定。
 - 1.3 的功能（自定义路径编辑、选路策略、内核 0.5）没有编译闸门，不得为它们加编译或构建开关：1.3 手机端保留自定义路径编辑。是否显示由内核在
   运行时声明：运行时编辑控件只在引擎说它运行该命令时出现（见「运行时编辑命令的能力」）。
-- `.github/scripts/mesh-release-gate.sh` 在 `release.yml`、`ios-testflight.yml`、`play-bundle.yml` 与 `ci.yml` 中运行，检查的是新的不变量：
+- `.github/scripts/mesh-release-gate.sh` 在 `release.yml`、`play-bundle.yml` 与 `ci.yml` 中运行，检查的是新的不变量：
   闸门常量必须是打开的写法（`pub const ENABLED: bool = true;`、`pub const V04_ENABLED: bool = ENABLED;`、Swift 的 `enabled = true`、`v04Enabled = enabled`）；
   源码不得再用构建变量或编译条件（`option_env!("ANIXOPS_MESH…_PREVIEW")`、`#if MESH_PREVIEW`）开关闸门，也不得出现 1.3 的编译闸门符号；
   运行环境或发布构建读取的文件（其余 workflow、composite action、`.github/scripts`、`.cargo`、各 `build.rs`、Apple 工程与 Package、Android 构建脚本）

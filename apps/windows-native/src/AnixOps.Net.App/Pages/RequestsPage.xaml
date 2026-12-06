@@ -61,23 +61,23 @@
             BorderThickness="0,0,0,1"
             ColumnSpacing="12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="64" />
-                <ColumnDefinition Width="72" />
+                <ColumnDefinition Width="48" />
+                <ColumnDefinition Width="60" />
+                <ColumnDefinition Width="48" />
+                <ColumnDefinition Width="112" />
+                <ColumnDefinition MinWidth="120" Width="*" />
                 <ColumnDefinition Width="56" />
-                <ColumnDefinition Width="200" />
-                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="64" />
-                <ColumnDefinition Width="80" />
-                <ColumnDefinition Width="80" />
+                <ColumnDefinition Width="64" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="SeqHeader" Grid.Column="0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="MethodHeader" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="StatusHeader" Grid.Column="2" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="HostHeader" Grid.Column="3" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="PathHeader" Grid.Column="4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="TypeHeader" Grid.Column="5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="SizeHeader" Grid.Column="6" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="DurationHeader" Grid.Column="7" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+            <TextBlock x:Name="SeqHeader" Grid.Column="0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+            <TextBlock x:Name="MethodHeader" Grid.Column="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+            <TextBlock x:Name="StatusHeader" Grid.Column="2" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+            <TextBlock x:Name="HostHeader" Grid.Column="3" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+            <TextBlock x:Name="PathHeader" AutomationProperties.AutomationId="Requests.PathHeader" Grid.Column="4" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+            <TextBlock x:Name="TypeHeader" Grid.Column="5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+            <TextBlock x:Name="SizeHeader" Grid.Column="6" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+            <TextBlock x:Name="DurationHeader" Grid.Column="7" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
         </Grid>
 
         <ListView
@@ -105,14 +105,14 @@
                 <DataTemplate x:DataType="p:RequestRow">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="64" />
-                            <ColumnDefinition Width="72" />
+                            <ColumnDefinition Width="48" />
+                            <ColumnDefinition Width="60" />
+                            <ColumnDefinition Width="48" />
+                            <ColumnDefinition Width="112" />
+                            <ColumnDefinition MinWidth="120" Width="*" />
                             <ColumnDefinition Width="56" />
-                            <ColumnDefinition Width="200" />
-                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="64" />
-                            <ColumnDefinition Width="80" />
-                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="64" />
                         </Grid.ColumnDefinitions>
                         <TextBlock TextLineBounds="Tight" Grid.Column="0" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind SeqText}" />
                         <TextBlock TextLineBounds="Tight" Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind Method}" />
