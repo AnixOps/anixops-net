@@ -1,0 +1,203 @@
+name: Mac pocket probe
+
+# Diagnostic, not a gate. The Mac screenshot comparison sometimes reports a few pixels of the dark 组网 pages' window
+# subtitle: the sidebar's title bar strip and the subtitle's brightness change together, once per job, a few minutes
+# after the job starts, with identical view trees. This workflow opens one window on a dark 组网 page behind the flat
+# backdrop of mac-screenshots.sh and watches it for 12 minutes (one capture a second), logging when the effects
+# change and what the window server logged around it. Two variants run side by side: `control` is the app as it is,
+# `hidden` launches it with `-AnixOpsHideScrollEdge YES` (debug builds only), which hides the scroll-edge effect at the
+# top of the sidebar list and the detail content. It changes no screenshot, baseline or comparison.
+#
+# A workflow file can only be dispatched from the default branch, so a pull request that changes this file runs it
+# too (the `paths` filter), besides `workflow_dispatch` once it is on main.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/mac-pocket-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-pocket-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    name: Runtime library (${{ matrix.target }})
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - aarch64-apple-darwin
+          - x86_64-apple-darwin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ios-runtime-${{ matrix.target }}
+          save-if: false
+
+      - name: Build the embedded runtime library
+        shell: bash
+        run: bash .github/scripts/build-ios-runtime-xcframework.sh build-target "${{ matrix.target }}" "${RUNNER_TEMP}/ios-runtime"
+
+      - name: Upload the runtime library
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-runtime-${{ matrix.target }}
+          path: ${{ runner.temp }}/ios-runtime
+          retention-days: 1
+          if-no-files-found: error
+
+  build:
+    name: macOS app build
+    runs-on: macos-26
+    timeout-minutes: 60
+    needs: runtime
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ios-runtime
+          cache-targets: false
+          save-if: false
+
+      - name: Download the embedded runtime libraries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: probe-runtime-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/ios-runtime
+
+      - name: Build the embedded runtime XCFramework
+        shell: bash
+        env:
+          NETWORKCORE_RUNTIME_PREBUILT_DIR: ${{ runner.temp }}/ios-runtime
+          NETWORKCORE_MCP_PREBUILT_DIR: ${{ runner.temp }}/ios-runtime
+        run: bash .github/scripts/build-ios-runtime-xcframework.sh macos
+
+      - name: Install XcodeGen
+        shell: bash
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        shell: bash
+        working-directory: apps/ios
+        run: xcodegen generate --spec project.yml
+
+      # The same command as the Xcode build job of ci.yml, minus the tests' build.
+      - name: Build the macOS app without signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project apps/ios/NetworkCore.xcodeproj \
+            -scheme NetworkCoreMac \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath apps/ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Pack the app
+        shell: bash
+        run: tar -C apps/ios/build/Build/Products/Debug -czf "${RUNNER_TEMP}/probe-app.tgz" "AnixOps Net.app"
+
+      - name: Upload the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-app
+          path: ${{ runner.temp }}/probe-app.tgz
+          retention-days: 1
+          if-no-files-found: error
+
+  probe:
+    name: Probe (${{ matrix.variant }})
+    runs-on: macos-26
+    timeout-minutes: 40
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [control, hidden]
+    steps:
+      - name: Note the start of the job
+        shell: bash
+        run: echo "PROBE_JOB_START=$(date +%s)" >> "${GITHUB_ENV}"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: probe-app
+          path: ${{ runner.temp }}
+
+      - name: Unpack the app
+        shell: bash
+        run: |
+          mkdir -p "${RUNNER_TEMP}/probe-products"
+          tar -C "${RUNNER_TEMP}/probe-products" -xzf "${RUNNER_TEMP}/probe-app.tgz"
+
+      - name: Prepare the image decoder
+        shell: bash
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/probe-venv"
+          "${RUNNER_TEMP}/probe-venv/bin/python" -m pip install --quiet --disable-pip-version-check "pillow==11.3.0"
+
+      - name: Watch one dark 组网 window for 12 minutes
+        shell: bash
+        env:
+          SCREENSHOT_PYTHON: ${{ runner.temp }}/probe-venv/bin/python
+        run: .github/scripts/mac-pocket-probe.sh "${RUNNER_TEMP}/probe-products/AnixOps Net.app" "${RUNNER_TEMP}/mac-pocket-probe" "${{ matrix.variant }}" 720
+
+      - name: Summarise the samples
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          f="${RUNNER_TEMP}/mac-pocket-probe/samples.csv"
+          [ -f "${f}" ] || exit 0
+          {
+            echo "## Mac pocket probe: ${{ matrix.variant }}"
+            echo
+            echo "Rows where the strip pixel or the subtitle sum changed (t_job, t_launch in seconds):"
+            echo
+            echo '```'
+            head -1 "${f}"
+            grep -E 'state-change|first|capture-failed' "${f}" || true
+            echo '```'
+            echo "$(($(wc -l < "${f}") - 1)) samples, $(grep -c pixels-changed "${f}" || true) with other pixel changes."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload the probe
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-pocket-probe-${{ matrix.variant }}
+          path: ${{ runner.temp }}/mac-pocket-probe
+          retention-days: 7
+          if-no-files-found: warn
