@@ -1,0 +1,5172 @@
+{
+ "schema": 1,
+ "description": "1.0.4（Tauri）全部用户可见功能在各平台发布包里必须有的界面入口。status：pass 为检查器已确认；unverified 为按盘点已实现但检查器尚未确认；fail 为缺失。规则见 docs/release-gate-parity.md，判定见 .github/scripts/parity_gate.py。",
+ "baseline_release": "1.0.4",
+ "placeholders": {
+  "ids": [
+   "page.unfinished",
+   "requests.demo"
+  ],
+  "automation_ids": [
+   "Page.Unfinished"
+  ],
+  "texts": [
+   "原生版预览：本页尚未完成。",
+   "原生版預覽：本頁尚未完成。",
+   "Native preview: this page is not finished.",
+   "演示数据：这些请求不是真实流量。",
+   "示範資料：這些請求不是真實流量。",
+   "Demo data: these requests are not real traffic."
+  ]
+ },
+ "known_placeholder_sites": [
+  {
+   "file": "apps/linux-native/src/mesh.rs",
+   "id": "page.unfinished"
+  },
+  {
+   "file": "apps/linux-native/src/window.rs",
+   "id": "page.unfinished"
+  },
+  {
+   "file": "apps/windows-native/src/AnixOps.Net.App/MainWindow.xaml.cs",
+   "id": "page.unfinished"
+  },
+  {
+   "file": "apps/windows-native/src/AnixOps.Net.App/Pages/RequestsPage.xaml.cs",
+   "id": "page.unfinished"
+  },
+  {
+   "file": "apps/windows-native/src/AnixOps.Net.App/Pages/RequestsPage.xaml.cs",
+   "id": "requests.demo"
+  },
+  {
+   "file": "apps/windows-native/src/AnixOps.Net.App/Pages/SectionPage.xaml",
+   "id": "Page.Unfinished"
+  },
+  {
+   "file": "crates/client-strings/catalogue.json",
+   "id": "page.unfinished"
+  },
+  {
+   "file": "crates/client-strings/catalogue.json",
+   "id": "requests.demo"
+  }
+ ],
+ "features": [
+  {
+   "id": "H1",
+   "title": "连接/断开开关",
+   "core_commands": [
+    "connect",
+    "disconnect"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.Connect",
+      "kind": "button",
+      "page": "overview",
+      "needs": [
+       "direct_egress"
+      ],
+      "enabled": "conditional",
+      "ack": {
+       "type": "watch",
+       "target": "Overview.State",
+       "expect_after": "overview.state.connected"
+      },
+      "status": "pass"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.connect",
+      "alt": [
+       "overview.disconnect"
+      ],
+      "kind": "button",
+      "page": "overview",
+      "needs": [
+       "direct_egress"
+      ],
+      "enabled": "conditional",
+      "ack": {
+       "type": "watch",
+       "expect_after": "overview.state.connected"
+      },
+      "status": "pass"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H2",
+   "title": "连接状态与失败原因",
+   "core_commands": [
+    "runtime_snapshot"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.State",
+      "kind": "text",
+      "page": "overview",
+      "status": "pass"
+     },
+     {
+      "locator": "Overview.Detail",
+      "kind": "text",
+      "page": "overview",
+      "status": "pass"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.state.disconnected",
+      "alt": [
+       "overview.state.connecting",
+       "overview.state.connected",
+       "overview.state.disconnecting",
+       "overview.state.failed",
+       "overview.state.core_error"
+      ],
+      "kind": "text",
+      "page": "overview",
+      "status": "pass"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H3",
+   "title": "全局快捷键 Ctrl+Shift+C",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.Connect",
+      "kind": "shortcut",
+      "page": "overview",
+      "needs": [
+       "direct_egress"
+      ],
+      "enabled": "conditional",
+      "accelerator": "Ctrl+Shift+C",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.connect",
+      "kind": "shortcut",
+      "page": "overview",
+      "needs": [
+       "direct_egress"
+      ],
+      "enabled": "conditional",
+      "accelerator": "Ctrl+Shift+C",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H4",
+   "title": "切换节点",
+   "core_commands": [
+    "switch_node"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.List",
+      "kind": "list",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "pass"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.list",
+      "kind": "list",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "pass"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H5",
+   "title": "分流模式：规则/全局/直连",
+   "core_commands": [
+    "set_routing_mode"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.RoutingMode",
+      "kind": "choice",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "Rules.RoutingMode",
+      "kind": "choice",
+      "page": "rules",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.routing_mode",
+      "kind": "choice",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "rules.routing_mode",
+      "kind": "choice",
+      "page": "rules",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H6",
+   "title": "实时流量速率与累计",
+   "core_commands": [
+    "runtime_control"
+   ],
+   "inventory_1_0_4": {
+    "windows": "partial",
+    "linux": "partial"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.DownloadRate",
+      "kind": "text",
+      "page": "overview",
+      "status": "pass"
+     },
+     {
+      "locator": "Overview.UploadRate",
+      "kind": "text",
+      "page": "overview",
+      "status": "pass"
+     },
+     {
+      "locator": "Overview.DownloadTotal",
+      "kind": "text",
+      "page": "overview",
+      "status": "pass"
+     },
+     {
+      "locator": "Overview.UploadTotal",
+      "kind": "text",
+      "page": "overview",
+      "status": "pass"
+     },
+     {
+      "locator": "Overview.TrafficPeak",
+      "kind": "text",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "Overview.TrafficChart",
+      "kind": "view",
+      "page": "overview",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.download",
+      "kind": "text",
+      "page": "overview",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.upload",
+      "kind": "text",
+      "page": "overview",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.traffic_peak",
+      "kind": "text",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "overview.traffic_chart",
+      "kind": "view",
+      "page": "overview",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H7",
+   "title": "订阅概况：剩余流量、到期、上次更新、更新按钮",
+   "core_commands": [
+    "list_subscriptions",
+    "update_subscription"
+   ],
+   "inventory_1_0_4": {
+    "windows": "partial",
+    "linux": "partial"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.Subscription",
+      "kind": "view",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "Overview.SubscriptionUpdate",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.subscription",
+      "kind": "view",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "overview.subscription_update",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H8",
+   "title": "延迟面板：固定站点测速、重新测试",
+   "core_commands": [
+    "test_node_delays"
+   ],
+   "inventory_1_0_4": {
+    "windows": "partial",
+    "linux": "partial"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.Delay",
+      "kind": "list",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "Overview.DelayRetest",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.delay",
+      "kind": "list",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "overview.delay_retest",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H9",
+   "title": "出口 IP 与直连探测",
+   "core_commands": [
+    "network_probe"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.EgressIp",
+      "kind": "text",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "Overview.DirectProbe",
+      "kind": "text",
+      "page": "overview",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.egress_ip",
+      "kind": "text",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "overview.direct_probe",
+      "kind": "text",
+      "page": "overview",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H10",
+   "title": "流量排行、正在联网的程序、出口分布、最近连接",
+   "core_commands": [
+    "connections"
+   ],
+   "inventory_1_0_4": {
+    "windows": "partial",
+    "linux": "partial"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.TopTraffic",
+      "kind": "list",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "Overview.TopApps",
+      "kind": "list",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "Overview.EgressSplit",
+      "kind": "view",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "Overview.Recent",
+      "kind": "list",
+      "page": "overview",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.top_traffic",
+      "kind": "list",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "overview.top_apps",
+      "kind": "list",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "overview.egress_split",
+      "kind": "view",
+      "page": "overview",
+      "status": "fail"
+     },
+     {
+      "locator": "overview.recent",
+      "kind": "list",
+      "page": "overview",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H11",
+   "title": "策略组查看与选择",
+   "core_commands": [
+    "native_groups",
+    "select_native_group_outbound"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.Groups",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "pass"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.groups",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "pass"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H12",
+   "title": "TUN 模式开关",
+   "core_commands": [
+    "set_tun_mode"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.Tun",
+      "kind": "switch",
+      "page": "overview",
+      "enabled": "conditional",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     },
+     {
+      "locator": "Settings.Tun",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.tun",
+      "kind": "switch",
+      "page": "overview",
+      "enabled": "conditional",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     },
+     {
+      "locator": "settings.tun",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "H13",
+   "title": "HTTPS 解密开关",
+   "core_commands": [
+    "disable_https_mitm",
+    "enable_https_mitm"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.Decrypt",
+      "kind": "switch",
+      "page": "overview",
+      "ack": {
+       "type": "none",
+       "reason": "turning it on asks for the terms first (G3)"
+      },
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.Decrypt",
+      "kind": "switch",
+      "page": "extensions",
+      "ack": {
+       "type": "none",
+       "reason": "turning it on asks for the terms first (G3)"
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.decrypt",
+      "kind": "switch",
+      "page": "overview",
+      "ack": {
+       "type": "none",
+       "reason": "turning it on asks for the terms first (G3)"
+      },
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.decrypt",
+      "kind": "switch",
+      "page": "extensions",
+      "ack": {
+       "type": "none",
+       "reason": "turning it on asks for the terms first (G3)"
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P1",
+   "title": "出口：直连或经节点（仅调试模式）",
+   "core_commands": [
+    "set_direct_egress"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.DirectEgress",
+      "kind": "switch",
+      "page": "proxies",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.direct_egress",
+      "kind": "switch",
+      "page": "proxies",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P2",
+   "title": "节点搜索",
+   "core_commands": [
+    "list_nodes"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.Search",
+      "kind": "field",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "pass"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.search",
+      "kind": "field",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "pass"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P3",
+   "title": "按协议筛选",
+   "core_commands": [
+    "list_nodes"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.ProtocolFilter",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.protocol_filter",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P4",
+   "title": "节点排序：默认、名称、延迟",
+   "core_commands": [
+    "list_nodes"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.Sort",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.sort",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P5",
+   "title": "选择最快节点",
+   "core_commands": [
+    "select_fastest_node"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.SelectFastest",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.select_fastest",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P6",
+   "title": "全部测速、单节点测速",
+   "core_commands": [
+    "test_node_delay",
+    "test_node_delays"
+   ],
+   "inventory_1_0_4": {
+    "windows": "partial",
+    "linux": "partial"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.Test",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "pass"
+     },
+     {
+      "locator": "Proxies.TestOne",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.test",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     },
+     {
+      "locator": "proxies.test_one",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P7",
+   "title": "复制节点分享链接",
+   "core_commands": [
+    "node_share_link"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Node.Copy",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "Proxies.Details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.copy",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "node.details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P8",
+   "title": "编辑节点：名称、服务器、端口",
+   "core_commands": [
+    "edit_node",
+    "node_form"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Node.Name",
+      "kind": "field",
+      "page": "proxies",
+      "open": [
+       "Proxies.Details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "Node.Server",
+      "kind": "field",
+      "page": "proxies",
+      "open": [
+       "Proxies.Details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "Node.Port",
+      "kind": "field",
+      "page": "proxies",
+      "open": [
+       "Proxies.Details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "Node.Save",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "Proxies.Details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.name",
+      "kind": "field",
+      "page": "proxies",
+      "open": [
+       "node.details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "node.server",
+      "kind": "field",
+      "page": "proxies",
+      "open": [
+       "node.details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "node.port",
+      "kind": "field",
+      "page": "proxies",
+      "open": [
+       "node.details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "action.save",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "node.details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P9",
+   "title": "删除节点",
+   "core_commands": [
+    "remove_node"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Node.Remove",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "Proxies.Details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.remove",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "node.details"
+      ],
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P10",
+   "title": "导入订阅：链接或配置文本",
+   "core_commands": [
+    "import_subscription",
+    "import_subscription_text"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.Link",
+      "kind": "field",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "pass"
+     },
+     {
+      "locator": "Proxies.Import",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "pass"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.import.link",
+      "kind": "field",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "pass"
+     },
+     {
+      "locator": "proxies.import",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P11",
+   "title": "检查配置",
+   "core_commands": [
+    "check_profile_runtime"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.CheckProfile",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.check_profile",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P12",
+   "title": "更新当前订阅",
+   "core_commands": [
+    "update_subscription"
+   ],
+   "inventory_1_0_4": {
+    "windows": "partial",
+    "linux": "partial"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.UpdateCurrent",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.update_current",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P13",
+   "title": "订阅列表：更新、重命名、删除",
+   "core_commands": [
+    "remove_subscription",
+    "rename_subscription",
+    "update_subscription_source"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Proxies.Subscriptions",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "pass"
+     },
+     {
+      "locator": "Subscriptions.Update",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "Proxies.Subscriptions"
+      ],
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     },
+     {
+      "locator": "Subscriptions.Rename",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "Proxies.Subscriptions"
+      ],
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     },
+     {
+      "locator": "Subscriptions.Remove",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "Proxies.Subscriptions"
+      ],
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.subscriptions",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "status": "pass"
+     },
+     {
+      "locator": "subscriptions.update",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     },
+     {
+      "locator": "subscriptions.rename",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     },
+     {
+      "locator": "subscriptions.remove",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P14",
+   "title": "切换使用中的订阅（使用）",
+   "core_commands": [
+    "select_subscription"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Subscriptions.Use",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "Proxies.Subscriptions"
+      ],
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.use",
+      "kind": "button",
+      "page": "proxies",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P15",
+   "title": "订阅自动更新间隔",
+   "core_commands": [
+    "set_subscription_interval"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Subscriptions.Interval",
+      "kind": "choice",
+      "page": "proxies",
+      "open": [
+       "Proxies.Subscriptions"
+      ],
+      "needs": [
+       "subscription"
+      ],
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.interval",
+      "kind": "choice",
+      "page": "proxies",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "needs": [
+       "subscription"
+      ],
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "P16",
+   "title": "需重新导入的旧订阅提示",
+   "core_commands": [
+    "list_subscriptions"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Subscriptions.NeedsReimport",
+      "kind": "text",
+      "page": "proxies",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.needs_reimport",
+      "kind": "text",
+      "page": "proxies",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "R1",
+   "title": "我的规则：编辑、保存、还原",
+   "core_commands": [
+    "my_rules",
+    "save_my_rules"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Rules.MyRules",
+      "kind": "field",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "Rules.MySave",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "Rules.MyRevert",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.my_rules",
+      "kind": "field",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "rules.my_save",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "rules.my_revert",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "R2",
+   "title": "规则测试：域名、IP、端口、协议、程序名",
+   "core_commands": [
+    "test_route"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Rules.TestInput",
+      "kind": "field",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "Rules.TestRun",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "Rules.TestResult",
+      "kind": "text",
+      "page": "rules",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.test_input",
+      "kind": "field",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "rules.test_run",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "rules.test_result",
+      "kind": "text",
+      "page": "rules",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "R3",
+   "title": "规则命中统计与清零",
+   "core_commands": [
+    "clear_rule_hits",
+    "rule_hits"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Rules.Hits",
+      "kind": "list",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "Rules.HitsClear",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.hits",
+      "kind": "list",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "rules.hits_clear",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "R4",
+   "title": "规则集列表与更新远程规则集",
+   "core_commands": [
+    "rule_sets",
+    "update_rule_sets"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Rules.RuleSets",
+      "kind": "list",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "Rules.RuleSetsUpdate",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.rule_sets",
+      "kind": "list",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "rules.rule_sets_update",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "R5",
+   "title": "导入时跳过的规则提示",
+   "core_commands": [
+    "routing_warnings"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Rules.ImportWarnings",
+      "kind": "text",
+      "page": "rules",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.import_warnings",
+      "kind": "text",
+      "page": "rules",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "R6",
+   "title": "GeoIP 与 ASN 数据列表",
+   "core_commands": [
+    "data_sources",
+    "remove_data_source",
+    "save_data_source"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Rules.DataLists",
+      "kind": "list",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "Rules.DataListAdd",
+      "kind": "button",
+      "page": "rules",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.data_lists",
+      "kind": "list",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "rules.data_list_add",
+      "kind": "button",
+      "page": "rules",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "R7",
+   "title": "设备名（DEVICE-NAME 规则）。注：原生已有的 devices 命令属于组网，不是此功能",
+   "core_commands": [
+    "remove_device",
+    "save_device"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Rules.DeviceNames",
+      "kind": "list",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "Rules.DeviceAdd",
+      "kind": "button",
+      "page": "rules",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.device_names",
+      "kind": "list",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "rules.device_add",
+      "kind": "button",
+      "page": "rules",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "R8",
+   "title": "DNS 预设：系统、加密、自定义",
+   "core_commands": [
+    "set_dns_preset"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Rules.DnsPreset",
+      "kind": "choice",
+      "page": "rules",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.dns_preset",
+      "kind": "choice",
+      "page": "rules",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "R9",
+   "title": "自定义 DNS 编辑与 Fake-IP 开关",
+   "core_commands": [
+    "custom_dns",
+    "save_custom_dns"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Rules.CustomDns",
+      "kind": "field",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "Rules.CustomDnsSave",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "Rules.FakeIp",
+      "kind": "switch",
+      "page": "rules",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.custom_dns",
+      "kind": "field",
+      "page": "rules",
+      "status": "fail"
+     },
+     {
+      "locator": "rules.custom_dns_save",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "rules.fake_ip",
+      "kind": "switch",
+      "page": "rules",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E1",
+   "title": "根证书：状态、信任、移除信任",
+   "core_commands": [
+    "mitm_root_status",
+    "open_mitm_root",
+    "remove_mitm_root_trust"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.RootStatus",
+      "kind": "text",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.RootTrust",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.RootRemove",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.root_status",
+      "kind": "text",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.root_trust",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.root_remove",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E2",
+   "title": "解密域名列表：增删改、启停、排除",
+   "core_commands": [
+    "add_decrypt_host",
+    "edit_decrypt_host",
+    "list_decrypt_domains",
+    "remove_decrypt_host",
+    "set_decrypt_host_enabled"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.DecryptHosts",
+      "kind": "list",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.DecryptHostAdd",
+      "kind": "button",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_hosts",
+      "kind": "list",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.decrypt_host_add",
+      "kind": "button",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E3",
+   "title": "解密结果与失败诊断",
+   "core_commands": [
+    "clear_mitm_hosts",
+    "mitm_hosts"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.DecryptResults",
+      "kind": "list",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.DecryptResultsClear",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_results",
+      "kind": "list",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.decrypt_results_clear",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E4",
+   "title": "插件：从网址、文件、粘贴导入，查看、启停、删除",
+   "core_commands": [
+    "import_mitm_plugin",
+    "import_mitm_plugin_text",
+    "list_mitm_plugins",
+    "mitm_plugin_details",
+    "remove_mitm_plugin",
+    "set_mitm_plugin_enabled"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.Plugins",
+      "kind": "list",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.PluginImport",
+      "kind": "button",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.plugins",
+      "kind": "list",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.plugin_import",
+      "kind": "button",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E5",
+   "title": "映射：Map Local、Map Remote",
+   "core_commands": [
+    "list_debug_mappings",
+    "remove_debug_mapping",
+    "save_debug_mapping"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.Mappings",
+      "kind": "list",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.MappingAdd",
+      "kind": "button",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.mappings",
+      "kind": "list",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.mapping_add",
+      "kind": "button",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E6",
+   "title": "流量重定向",
+   "core_commands": [
+    "add_traffic_redirect",
+    "save_traffic_redirects",
+    "traffic_redirects"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.Redirects",
+      "kind": "list",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.RedirectAdd",
+      "kind": "button",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.redirects",
+      "kind": "list",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.redirect_add",
+      "kind": "button",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E7",
+   "title": "手机抓包：局域网共享开关与端口",
+   "core_commands": [
+    "lan_share",
+    "start_lan_share",
+    "stop_lan_share"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.LanShare",
+      "kind": "switch",
+      "page": "extensions",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.LanPort",
+      "kind": "field",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.lan_share",
+      "kind": "switch",
+      "page": "extensions",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.lan_port",
+      "kind": "field",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E8",
+   "title": "手机抓包：代理用户名与密码（显示、复制、重新生成、要求密码）",
+   "core_commands": [
+    "lan_share_auth",
+    "regenerate_lan_share_auth",
+    "set_lan_share_auth_required"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.LanAuthUser",
+      "kind": "text",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.LanAuthPassword",
+      "kind": "text",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.LanAuthCopy",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.LanAuthRegenerate",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.LanAuthRequired",
+      "kind": "switch",
+      "page": "extensions",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.lan_auth_user",
+      "kind": "text",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.lan_auth_password",
+      "kind": "text",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.lan_auth_copy",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.lan_auth_regenerate",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.lan_auth_required",
+      "kind": "switch",
+      "page": "extensions",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E9",
+   "title": "手机设置页二维码",
+   "core_commands": [
+    "phone_qr_code"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.PhoneQr",
+      "kind": "view",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.phone_qr",
+      "kind": "view",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E10",
+   "title": "自定义根证书：导入团队 CA（PEM），显示指纹",
+   "core_commands": [
+    "import_mitm_root",
+    "mitm_root_fingerprint"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.CustomRootImport",
+      "kind": "button",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.CustomRootFingerprint",
+      "kind": "text",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.custom_root_import",
+      "kind": "button",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "extensions.custom_root_fingerprint",
+      "kind": "text",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E11",
+   "title": "证书 PEM 安装与移除（Windows 证书窗口）",
+   "core_commands": [
+    "install_certificate",
+    "remove_certificate"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.CertInstall",
+      "kind": "button",
+      "page": "extensions",
+      "status": "fail"
+     },
+     {
+      "locator": "Extensions.CertRemove",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "applicable": false,
+    "reason": "1.0.4 had it on Windows only: install_certificate and remove_certificate are in client-core WINDOWS_ONLY"
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "E12",
+   "title": "调试模式的 HTTPS 准备步骤（信任根证书、开启解密、开始抓包）",
+   "core_commands": [
+    "capture",
+    "enable_https_mitm",
+    "mitm_root_status"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.DebugSetup",
+      "kind": "view",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.debug_setup",
+      "kind": "view",
+      "page": "extensions",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A1",
+   "title": "当前会话状态：运行状态、最近错误、配置校验、订阅自动更新",
+   "core_commands": [
+    "runtime_snapshot"
+   ],
+   "inventory_1_0_4": {
+    "windows": "partial",
+    "linux": "partial"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Activity.Session",
+      "kind": "text",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "Activity.LastError",
+      "kind": "text",
+      "page": "activity",
+      "verify": "static",
+      "status": "fail"
+     },
+     {
+      "locator": "Activity.ConfigCheck",
+      "kind": "text",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.session",
+      "kind": "text",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "activity.last_error",
+      "kind": "text",
+      "page": "activity",
+      "verify": "static",
+      "status": "fail"
+     },
+     {
+      "locator": "activity.config_check",
+      "kind": "text",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A2",
+   "title": "诊断报告生成",
+   "core_commands": [
+    "create_diagnostics"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Activity.Diagnostics",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.diagnostics",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A3",
+   "title": "连接列表与搜索",
+   "core_commands": [
+    "connections"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Overview.OpenConnections",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "status": "pass"
+     },
+     {
+      "locator": "Connections.Search",
+      "kind": "field",
+      "page": "overview",
+      "open": [
+       "Overview.OpenConnections"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "Connections.List",
+      "kind": "list",
+      "page": "overview",
+      "open": [
+       "Overview.OpenConnections"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.connections.open",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "status": "unverified"
+     },
+     {
+      "locator": "connections.search",
+      "kind": "field",
+      "page": "overview",
+      "open": [
+       "overview.connections.open"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A4",
+   "title": "断开单条连接、全部断开",
+   "core_commands": [
+    "close_all",
+    "close_connection"
+   ],
+   "inventory_1_0_4": {
+    "windows": "done",
+    "linux": "done"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Connections.Close",
+      "kind": "button",
+      "page": "overview",
+      "open": [
+       "Overview.OpenConnections"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "enabled": "conditional",
+      "verify": "static",
+      "status": "unverified"
+     },
+     {
+      "locator": "Connections.CloseAll",
+      "kind": "button",
+      "page": "overview",
+      "open": [
+       "Overview.OpenConnections"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "connections.close",
+      "kind": "button",
+      "page": "overview",
+      "open": [
+       "overview.connections.open"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "enabled": "conditional",
+      "verify": "static",
+      "status": "unverified"
+     },
+     {
+      "locator": "connections.close_all",
+      "kind": "button",
+      "page": "overview",
+      "open": [
+       "overview.connections.open"
+      ],
+      "needs": [
+       "connected"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A5",
+   "title": "实时抓包开关",
+   "core_commands": [
+    "capture",
+    "set_capture"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Activity.Capture",
+      "kind": "switch",
+      "page": "activity",
+      "ack": {
+       "type": "toggle",
+       "persist": false
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.capture",
+      "kind": "switch",
+      "page": "activity",
+      "ack": {
+       "type": "toggle",
+       "persist": false
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A6",
+   "title": "清空抓包",
+   "core_commands": [
+    "clear_capture"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Activity.CaptureClear",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.capture_clear",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A7",
+   "title": "请求列表：表格、排序、筛选、快速筛选、键盘导航",
+   "core_commands": [
+    "capture_requests"
+   ],
+   "inventory_1_0_4": {
+    "windows": "partial",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Requests.Table",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "Requests.Filter",
+      "kind": "field",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "Requests.Count",
+      "kind": "text",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "Requests.QuickFilter",
+      "kind": "choice",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.table",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "requests.filter",
+      "kind": "field",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "requests.count",
+      "kind": "text",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "requests.quick_filter",
+      "kind": "choice",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A8",
+   "title": "请求检查器",
+   "core_commands": [
+    "capture_exchange"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Requests.Inspector",
+      "kind": "view",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "Requests.InspectorTabs",
+      "kind": "choice",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.inspector",
+      "kind": "view",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "requests.inspector_tabs",
+      "kind": "choice",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A9",
+   "title": "WebSocket 与 SSE 消息查看",
+   "core_commands": [
+    "capture_exchange"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Requests.Messages",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.messages",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A10",
+   "title": "HTTP/2 帧查看",
+   "core_commands": [
+    "capture_h2_frames"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Requests.Frames",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.frames",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A11",
+   "title": "请求时间线与同连接请求",
+   "core_commands": [
+    "capture_exchange"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Requests.Timeline",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.timeline",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A12",
+   "title": "正文查看器：树、格式化、预览、表格、原文、十六进制；保存、打开、解压",
+   "core_commands": [
+    "decode_body",
+    "open_body",
+    "save_body"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Requests.Body",
+      "kind": "view",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "Requests.BodySave",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.body",
+      "kind": "view",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "requests.body_save",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A13",
+   "title": "连接抓包详情：原始字节、HTTP 列表、解密此域名",
+   "core_commands": [
+    "add_decrypt_host",
+    "capture_connection"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Requests.ConnectionRaw",
+      "kind": "view",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "Requests.DecryptHost",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.connection_raw",
+      "kind": "view",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "requests.decrypt_host",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A14",
+   "title": "导出抓包：pcapng、HAR、zip、代码",
+   "core_commands": [
+    "export_capture"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Activity.Export",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.export",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A15",
+   "title": "已保存抓包会话：保存、载入、删除",
+   "core_commands": [
+    "capture_session"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Activity.Sessions",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "Activity.SessionSave",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.sessions",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "activity.session_save",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A16",
+   "title": "重放请求",
+   "core_commands": [
+    "replay_request"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Requests.Replay",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.replay",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A17",
+   "title": "应用日志：级别、模块、筛选、复制、清空",
+   "core_commands": [
+    "app_logs"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Activity.Logs",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "Activity.LogLevel",
+      "kind": "choice",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "Activity.LogsClear",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.logs",
+      "kind": "list",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "activity.log_level",
+      "kind": "choice",
+      "page": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "activity.logs_clear",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "A18",
+   "title": "流量统计：今天、7 天，按小时、天、主机",
+   "core_commands": [
+    "traffic_stats"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Activity.TrafficStats",
+      "kind": "view",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.traffic_stats",
+      "kind": "view",
+      "page": "activity",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S1",
+   "title": "使用方式：调试网络或代理",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.Mode",
+      "kind": "choice",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.mode",
+      "kind": "choice",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S2",
+   "title": "外观：浅色、深色、跟随系统",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.Appearance",
+      "kind": "choice",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.appearance",
+      "kind": "choice",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S3",
+   "title": "界面语言切换",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.Language",
+      "kind": "choice",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.language",
+      "kind": "choice",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S4",
+   "title": "登录后启动",
+   "core_commands": [
+    "save_preferences"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.StartAfterLogin",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.start_after_login",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S5",
+   "title": "启动后自动连接；每小时自动更新订阅",
+   "core_commands": [
+    "save_preferences"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.AutoConnect",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     },
+     {
+      "locator": "Settings.AutoUpdateSubscriptions",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.auto_connect",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     },
+     {
+      "locator": "settings.auto_update_subscriptions",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S6",
+   "title": "内核意外退出时自动恢复；每 30 分钟自动选最快节点",
+   "core_commands": [
+    "save_preferences"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.AutoRecover",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     },
+     {
+      "locator": "Settings.AutoFastest",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.auto_recover",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     },
+     {
+      "locator": "settings.auto_fastest",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S7",
+   "title": "内核与系统代理状态",
+   "core_commands": [
+    "runtime_snapshot"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.CoreStatus",
+      "kind": "text",
+      "page": "settings",
+      "status": "fail"
+     },
+     {
+      "locator": "Settings.SystemProxyStatus",
+      "kind": "text",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.core_status",
+      "kind": "text",
+      "page": "settings",
+      "status": "fail"
+     },
+     {
+      "locator": "settings.system_proxy_status",
+      "kind": "text",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S8",
+   "title": "校验配置",
+   "core_commands": [
+    "validate_configuration"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.Validate",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.validate",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S9",
+   "title": "重启内核",
+   "core_commands": [
+    "restart_service"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.RestartCore",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.restart_core",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S10",
+   "title": "恢复网络设置",
+   "core_commands": [
+    "restore_network_settings"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.RestoreNetwork",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.restore_network",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S11",
+   "title": "通知开关",
+   "core_commands": [
+    "notification_settings"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.Notifications",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.notifications",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S12",
+   "title": "崩溃报告开关",
+   "core_commands": [
+    "health_status",
+    "set_crash_reports"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.CrashReports",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.crash_reports",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S13",
+   "title": "安装完整性与启动耗时",
+   "core_commands": [
+    "health_status"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.Integrity",
+      "kind": "text",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.integrity",
+      "kind": "text",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S14",
+   "title": "Prometheus 指标开关",
+   "core_commands": [
+    "set_metrics"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.Metrics",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.metrics",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S15",
+   "title": "驱动 INF 安装与移除",
+   "core_commands": [
+    "install_driver",
+    "remove_driver"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.DriverInstall",
+      "kind": "button",
+      "page": "settings",
+      "status": "fail"
+     },
+     {
+      "locator": "Settings.DriverRemove",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "applicable": false,
+    "reason": "1.0.4 had it on Windows only: install_driver and remove_driver are in client-core WINDOWS_ONLY"
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S16",
+   "title": "屏蔽 QUIC",
+   "core_commands": [
+    "set_block_quic"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.BlockQuic",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.block_quic",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S17",
+   "title": "Wi-Fi 规则：按网络自动连接或断开",
+   "core_commands": [
+    "current_network",
+    "on_demand_settings"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.OnDemand",
+      "kind": "list",
+      "page": "settings",
+      "status": "fail"
+     },
+     {
+      "locator": "Settings.OnDemandAdd",
+      "kind": "button",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.on_demand",
+      "kind": "list",
+      "page": "settings",
+      "status": "fail"
+     },
+     {
+      "locator": "settings.on_demand_add",
+      "kind": "button",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "S18",
+   "title": "查看用户协议与隐私政策",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Settings.Terms",
+      "kind": "link",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.terms",
+      "kind": "link",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "G1",
+   "title": "主要用途选择：调试网络或代理",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "FirstRun.ModeChoice",
+      "kind": "choice",
+      "page": "first-run",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "first_run.mode_choice",
+      "kind": "choice",
+      "page": "first-run",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "G2",
+   "title": "用户协议首次同意",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "FirstRun.Terms",
+      "kind": "view",
+      "page": "first-run",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "first_run.terms",
+      "kind": "view",
+      "page": "first-run",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "G3",
+   "title": "开启 HTTPS 解密前的确认",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Extensions.DecryptConsent",
+      "kind": "view",
+      "page": "extensions",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_consent",
+      "kind": "view",
+      "page": "extensions",
+      "verify": "static",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "G4",
+   "title": "anixops:// 深链接：connect、disconnect、toggle、mode、select、selectMember、import",
+   "core_commands": [
+    "take_app_links"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "anixops://",
+      "kind": "protocol",
+      "page": "system",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "x-scheme-handler/anixops",
+      "kind": "protocol",
+      "page": "system",
+      "scheme_marker": "x-scheme-handler/anixops",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  },
+  {
+   "id": "G5",
+   "title": "键盘操作：Ctrl+R 重放，j/k 切换条目",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "Requests.Replay",
+      "kind": "shortcut",
+      "page": "activity",
+      "enabled": "conditional",
+      "accelerator": "Ctrl+R",
+      "status": "fail"
+     },
+     {
+      "locator": "Requests.Table",
+      "kind": "shortcut",
+      "page": "activity",
+      "accelerator": "j,k",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.replay",
+      "kind": "shortcut",
+      "page": "activity",
+      "enabled": "conditional",
+      "accelerator": "Ctrl+R",
+      "status": "fail"
+     },
+     {
+      "locator": "requests.table",
+      "kind": "shortcut",
+      "page": "activity",
+      "accelerator": "j,k",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
+  }
+ ]
+}

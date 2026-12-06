@@ -5,6 +5,10 @@ name: Release
 # workflow_dispatch from main only builds and attests.
 # Tags on the 1.2 and 1.3 release lines publish desktop assets and keep Android artifacts for testing.
 # iOS signing and TestFlight upload happen only in the private anx repository. Kernel CLI releases stay in AnixOps/networkcore_anixops.
+# Each desktop package must pass the feature-parity gate (docs/release-gate-parity.md) before it is uploaded: every feature of
+# the last final release is in the installed package and no placeholder page is in it. A failing gate fails the package job,
+# so nothing is attested or published. The only way to release without a desktop package is to leave it out on purpose
+# (desktop_platforms, below); there is no way to publish one that failed.
 
 on:
   push:
@@ -24,11 +28,22 @@ on:
       - installer/linux/**
       - installer/windows-native/**
       - .github/scripts/stable-core-pin.py
+      - .github/scripts/parity_gate.py
+      - .github/scripts/parity-gate-linux.py
+      - docs/parity/**
   workflow_dispatch:
     inputs:
       version:
         description: Release version, for example v0.3.0-beta.1
         required: true
+        type: string
+      desktop_platforms:
+        description: >-
+          Desktop packages this release contains: windows, linux (comma separated) or none. A package that is left out is
+          neither built nor published; a package that is built must pass the feature-parity gate or the release fails.
+          Use it to release the other platforms while a desktop platform is not at parity yet (docs/release-gate-parity.md).
+        required: false
+        default: windows,linux
         type: string
 
 permissions:
@@ -58,6 +73,8 @@ jobs:
       release_kind: ${{ steps.policy.outputs.release_kind }}
       android_distribution: ${{ steps.policy.outputs.android_distribution }}
       publish_android: ${{ steps.policy.outputs.publish_android }}
+      publish_windows: ${{ steps.policy.outputs.publish_windows }}
+      publish_linux: ${{ steps.policy.outputs.publish_linux }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,6 +98,8 @@ jobs:
           RELEASE_EVENT: ${{ github.event_name }}
           RELEASE_REF_TYPE: ${{ github.ref_type }}
           RELEASE_REF_NAME: ${{ github.ref_name }}
+          # Only a manual run can leave a desktop package out; a pushed tag always builds and gates both.
+          DESKTOP_PLATFORMS: ${{ github.event_name == 'workflow_dispatch' && inputs.desktop_platforms || 'windows,linux' }}
         run: |
           set -euo pipefail
           if [ "${RELEASE_EVENT}" = "pull_request" ]; then
@@ -92,6 +111,8 @@ jobs:
             echo "android_distribution=${android_distribution}" >> "${GITHUB_OUTPUT}"
             echo "is_tag_release=false" >> "${GITHUB_OUTPUT}"
             echo "publish_android=false" >> "${GITHUB_OUTPUT}"
+            echo "publish_windows=true" >> "${GITHUB_OUTPUT}"
+            echo "publish_linux=true" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
           version_pattern='^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[1-9][0-9]*)?$'
@@ -159,12 +180,36 @@ jobs:
             test) ;;
             *) echo "::error::Unknown Android distribution policy."; exit 1 ;;
           esac
+          # The desktop packages in this release. "none" leaves both out; anything that is built is gated.
+          desktop_platforms="${DESKTOP_PLATFORMS//[[:space:]]/}"
+          publish_windows=false
+          publish_linux=false
+          if [ "${desktop_platforms}" != none ]; then
+            IFS=, read -r -a requested <<< "${desktop_platforms}"
+            for platform in "${requested[@]}"; do
+              case "${platform}" in
+                windows) publish_windows=true ;;
+                linux) publish_linux=true ;;
+                *) echo "::error::desktop_platforms takes windows, linux (comma separated) or none, not '${platform}'."; exit 1 ;;
+              esac
+            done
+            if [ "${publish_windows}" = false ] && [ "${publish_linux}" = false ]; then
+              echo "::error::desktop_platforms is empty; write none to leave the desktop packages out."
+              exit 1
+            fi
+          fi
+          if [ "${publish_windows}" = false ] && [ "${publish_linux}" = false ] && [ "${publish_android}" != true ]; then
+            echo "::error::Nothing would be published: no desktop package is included and the Android APK is not published for ${RELEASE_VERSION}."
+            exit 1
+          fi
           {
             echo "version=${RELEASE_VERSION}"
             echo "is_tag_release=${is_tag_release}"
             echo "release_kind=${release_kind}"
             echo "android_distribution=${android_distribution}"
             echo "publish_android=${publish_android}"
+            echo "publish_windows=${publish_windows}"
+            echo "publish_linux=${publish_linux}"
           } >> "${GITHUB_OUTPUT}"
           {
             echo "### Release Policy"
@@ -178,6 +223,8 @@ jobs:
             echo "| Release kind | ${release_kind} |"
             echo "| Android distribution | ${android_distribution} |"
             echo "| Publish Android APK | ${publish_android} |"
+            echo "| Windows package (feature-parity gate) | ${publish_windows} |"
+            echo "| Linux package (feature-parity gate) | ${publish_linux} |"
           } >> "${GITHUB_STEP_SUMMARY}"
 
       # Every artifact takes its version from the source (Cargo.toml's workspace version and its checked copies,
@@ -414,7 +461,7 @@ jobs:
 
   package-linux-gui:
     name: Package Linux desktop client
-    if: ${{ !cancelled() && needs.release-policy.result == 'success' && needs.third-party-notices.result == 'success' && (github.event_name == 'pull_request' || needs.release-ci-gate.result == 'success') }}
+    if: ${{ !cancelled() && needs.release-policy.result == 'success' && needs.release-policy.outputs.publish_linux == 'true' && needs.third-party-notices.result == 'success' && (github.event_name == 'pull_request' || needs.release-ci-gate.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs:
@@ -672,6 +719,68 @@ jobs:
             echo "| Debian package sha256 | ${deb_checksum_value} |"
           } >> "${GITHUB_STEP_SUMMARY}"
 
+      # The feature-parity gate (docs/release-gate-parity.md) on what is about to be released: the placeholder wording of an
+      # unfinished page must not be in the deb or the tarball, and the window and daemon the packages install (the deb's, which
+      # must be the tarball's) are driven through the accessibility interface to find every feature of the last final release
+      # (docs/parity/features.json). On a release, anything missing fails this job: the bundle below is not uploaded, so
+      # nothing is attested or published. A pull request that touches the release only reports.
+      - name: Install the tools the parity gate drives the window with
+        shell: bash
+        run: |
+          bash .github/scripts/apt-install.sh xvfb xauth dbus at-spi2-core gir1.2-atspi-2.0 python3-gi adwaita-icon-theme fonts-noto-cjk
+
+      - name: Feature-parity gate on the packaged Linux client
+        shell: bash
+        env:
+          GSK_RENDERER: cairo
+          VERSION: ${{ needs.release-policy.outputs.version }}
+          ENFORCE: ${{ github.event_name != 'pull_request' }}
+          OUTPUT_DIR: ${{ steps.package.outputs.output_dir }}
+          ARCHIVE_NAME: ${{ steps.package.outputs.archive_name }}
+          DEB_NAME: ${{ steps.package.outputs.deb_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/parity-linux"
+          mkdir -p "${out}/deb" "${out}/tar"
+          dpkg-deb --extract "${OUTPUT_DIR}/${DEB_NAME}" "${out}/deb"
+          tar -xzf "${OUTPUT_DIR}/${ARCHIVE_NAME}" -C "${out}/tar"
+          root="$(find "${out}/tar" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          for binary in anixops-net anixops-netd; do
+            cmp "${out}/deb/usr/bin/${binary}" "${root}/bin/${binary}"
+          done
+          mode=pr
+          if [ "${ENFORCE}" = true ]; then mode=release; fi
+          python3 -I .github/scripts/parity_gate.py scan --manifest docs/parity/features.json --platform linux \
+            --catalogue crates/client-strings/catalogue.json --report "${out}/linux-scan.json" "${out}/deb" "${root}"
+          # The daemon only answers users who are signed in at the machine (a login record or a runtime folder). A
+          # runner's job is not a login session, so the runtime folder is made here as the login manager would have.
+          uid=$(id -u)
+          if [[ ! -e "/run/systemd/users/${uid}" && ! -e "/run/user/${uid}" ]]; then
+            sudo install -d -m 0700 -o "${uid}" "/run/user/${uid}"
+          fi
+          xvfb-run -a --server-args="-screen 0 1280x800x24" dbus-run-session -- \
+            python3 .github/scripts/parity-gate-linux.py "${out}/deb/usr/bin/anixops-net" "${out}/deb/usr/bin/anixops-netd" \
+            crates/client-strings/catalogue.json docs/parity/features.json "${out}/linux-report.json"
+          baseline=()
+          if [ "${mode}" = pr ] && [ -n "${BASE_REF}" ]; then
+            git fetch --no-tags --depth=1 origin "${BASE_REF}"
+            python3 -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out "${out}/base-features.json"
+            if [ -f "${out}/base-features.json" ]; then baseline=(--baseline "${out}/base-features.json"); fi
+          fi
+          python3 -I .github/scripts/parity_gate.py evaluate --manifest docs/parity/features.json --platform linux --mode "${mode}" \
+            --report "${out}/linux-report.json" --scan "${out}/linux-scan.json" --version "${VERSION}" \
+            --summary "${GITHUB_STEP_SUMMARY}" "${baseline[@]}"
+
+      - name: Upload the Linux parity report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-linux-${{ needs.release-policy.outputs.version }}
+          path: ${{ runner.temp }}/parity-linux/*.json
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload Linux desktop release bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -682,7 +791,7 @@ jobs:
 
   package-windows:
     name: Package Windows managed client
-    if: ${{ !cancelled() && needs.release-policy.result == 'success' && needs.third-party-notices.result == 'success' && (github.event_name == 'pull_request' || needs.release-ci-gate.result == 'success') }}
+    if: ${{ !cancelled() && needs.release-policy.result == 'success' && needs.release-policy.outputs.publish_windows == 'true' && needs.third-party-notices.result == 'success' && (github.event_name == 'pull_request' || needs.release-ci-gate.result == 'success') }}
     runs-on: windows-latest
     timeout-minutes: 45
     needs:
@@ -1124,6 +1233,79 @@ jobs:
             "| System mutation policy | foreground-core-and-user-session |"
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
 
+      # The feature-parity gate (docs/release-gate-parity.md) on what is about to be released. First the package as files (an
+      # administrative image of the MSI, and the ZIP): the placeholder wording of an unfinished page must not be in either.
+      # Then the MSI is installed for real, with its service, and the checker walks every feature of the last final release
+      # (docs/parity/features.json) in the installed window. On a release, anything missing fails this job: the bundle below
+      # is not uploaded, so nothing is attested or published. A pull request that touches the release only reports.
+      - name: Feature-parity gate on the packaged Windows client
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.release-policy.outputs.version }}
+          ENFORCE: ${{ github.event_name != 'pull_request' }}
+          MSI: ${{ steps.package.outputs.artifact_path }}
+          ZIP: ${{ steps.package.outputs.portable_artifact_path }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:RUNNER_TEMP "parity-windows"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $mode = if ($env:ENFORCE -eq "true") { "release" } else { "pr" }
+          $manifest = (Resolve-Path docs/parity/features.json).Path
+          $catalogue = (Resolve-Path crates/client-strings/catalogue.json).Path
+          $msi = (Resolve-Path $env:MSI).Path
+          $zip = (Resolve-Path $env:ZIP).Path
+
+          $image = Join-Path $out "msi-image"
+          $admin = Start-Process -FilePath msiexec.exe -Wait -PassThru -ArgumentList @("/a", "`"$msi`"", "/qn", "TARGETDIR=`"$image`"")
+          if ($admin.ExitCode -ne 0) { throw "Administrative image of the MSI failed ($($admin.ExitCode))." }
+          python -I .github/scripts/parity_gate.py scan --manifest $manifest --platform windows --catalogue $catalogue `
+            --report (Join-Path $out "windows-scan.json") $image $zip
+          if ($LASTEXITCODE -ne 0) { throw "The scan of the Windows package failed." }
+
+          $install = Start-Process -FilePath msiexec.exe -Wait -PassThru -ArgumentList @("/i", "`"$msi`"", "/qn", "/norestart", "/l*v", "`"$out\install.log`"")
+          if ($install.ExitCode -ne 0) { throw "Installing the MSI failed ($($install.ExitCode)); see install.log." }
+          try {
+            $deadline = (Get-Date).AddSeconds(90)
+            while ((Get-CimInstance Win32_Service -Filter "Name='AnixOpsNetCore'").State -ne "Running") {
+              if ((Get-Date) -gt $deadline) { throw "The installed service does not run." }
+              Start-Sleep -Seconds 2
+            }
+            dotnet build apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release
+            if ($LASTEXITCODE -ne 0) { throw "The parity checker did not build." }
+            $env:ANIXOPS_NET_APP_EXE = Join-Path $env:ProgramFiles "AnixOps\Net\AnixOpsNet.exe"
+            $env:ANIXOPS_NET_INSTALLED = "1"
+            $env:ANIXOPS_NET_PARITY_MANIFEST = $manifest
+            $env:ANIXOPS_NET_PARITY_REPORT = Join-Path $out "windows-report.json"
+            dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build `
+              --filter "FullyQualifiedName~ParityGateTests" --logger "console;verbosity=normal"
+            if ($LASTEXITCODE -ne 0) { throw "The parity checker did not run." }
+          } finally {
+            Start-Process -FilePath msiexec.exe -Wait -ArgumentList @("/x", "`"$msi`"", "/qn", "/norestart") | Out-Null
+          }
+
+          $baseline = @()
+          if ($mode -eq "pr" -and $env:BASE_REF) {
+            git fetch --no-tags --depth=1 origin $env:BASE_REF
+            python -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out (Join-Path $out "base-features.json")
+            $baseline = @("--baseline", (Join-Path $out "base-features.json"))
+          }
+          python -I .github/scripts/parity_gate.py evaluate --manifest $manifest --platform windows --mode $mode `
+            --report (Join-Path $out "windows-report.json") --scan (Join-Path $out "windows-scan.json") `
+            --version $env:VERSION --summary $env:GITHUB_STEP_SUMMARY @baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload the Windows parity report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-windows-${{ needs.release-policy.outputs.version }}
+          path: |
+            ${{ runner.temp }}/parity-windows/*.json
+            ${{ runner.temp }}/parity-windows/install.log
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload Windows release bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1141,7 +1323,7 @@ jobs:
           if-no-files-found: error
 
   attest-linux-gui:
-    if: github.event_name != 'pull_request'
+    if: ${{ github.event_name != 'pull_request' && needs.release-policy.outputs.publish_linux == 'true' }}
     name: Attest Linux desktop client bundle
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1182,7 +1364,7 @@ jobs:
         run: echo "attestation_status=attested" >> "${GITHUB_OUTPUT}"
 
   attest-windows:
-    if: github.event_name != 'pull_request'
+    if: ${{ github.event_name != 'pull_request' && needs.release-policy.outputs.publish_windows == 'true' }}
     name: Attest Windows managed client bundle
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1476,7 +1658,17 @@ jobs:
       - attest-linux-gui
       - attest-windows
       - sign-android
-    if: ${{ needs.release-policy.outputs.is_tag_release == 'true' && github.ref_type == 'tag' }}
+    # A desktop package that was left out on purpose (desktop_platforms) is skipped; one that is included must have passed its
+    # feature-parity gate (the package job fails otherwise) and been attested. No skipped or failed job lets a desktop package through.
+    if: >-
+      ${{ !cancelled()
+      && needs.release-policy.outputs.is_tag_release == 'true' && github.ref_type == 'tag'
+      && needs.release-policy.result == 'success' && needs.release-ci-gate.result == 'success'
+      && needs.sign-android.result == 'success'
+      && (needs.release-policy.outputs.publish_windows != 'true'
+        || (needs.package-windows.result == 'success' && needs.attest-windows.result == 'success'))
+      && (needs.release-policy.outputs.publish_linux != 'true'
+        || (needs.package-linux-gui.result == 'success' && needs.attest-linux-gui.result == 'success')) }}
     permissions:
       contents: write
       actions: write
@@ -1485,12 +1677,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Download Linux desktop release bundle
+        if: ${{ needs.release-policy.outputs.publish_linux == 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.package-linux-gui.outputs.bundle_name }}
           path: dist/release
 
       - name: Download Windows release bundle
+        if: ${{ needs.release-policy.outputs.publish_windows == 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.package-windows.outputs.bundle_name }}
@@ -1518,33 +1712,61 @@ jobs:
           LINUX_TARBALL: ${{ needs.package-linux-gui.outputs.archive_name }}
           LINUX_DEB: ${{ needs.package-linux-gui.outputs.deb_name }}
           PUBLISH_ANDROID: ${{ needs.release-policy.outputs.publish_android }}
+          PUBLISH_WINDOWS: ${{ needs.release-policy.outputs.publish_windows }}
+          PUBLISH_LINUX: ${{ needs.release-policy.outputs.publish_linux }}
           ANDROID_APK: anixops-net-${{ needs.release-policy.outputs.version }}-android-arm64.apk
           ANDROID_SIGNING: ${{ needs.sign-android.outputs.signing_kind }}
           KERNEL_REV_SOURCE: Cargo.toml
         run: |
           set -euo pipefail
-          test "${LINUX_GUI_ATTESTATION_STATUS}" = "attested"
-          test "${WINDOWS_ATTESTATION_STATUS}" = "attested"
-          test "$(find dist/release -maxdepth 1 -type f | wc -l | tr -d ' ')" = "16"
-          (
-            cd dist/release
-            sha256sum -c ./*.sha256
-          )
+          desktop_files=0
+          if [ "${PUBLISH_LINUX}" = true ]; then
+            test "${LINUX_GUI_ATTESTATION_STATUS}" = "attested"
+            desktop_files=$((desktop_files + 8))
+          fi
+          if [ "${PUBLISH_WINDOWS}" = true ]; then
+            test "${WINDOWS_ATTESTATION_STATUS}" = "attested"
+            desktop_files=$((desktop_files + 8))
+          fi
+          if [ "${desktop_files}" -gt 0 ]; then
+            test "$(find dist/release -maxdepth 1 -type f | wc -l | tr -d ' ')" = "${desktop_files}"
+            (
+              cd dist/release
+              sha256sum -c ./*.sha256
+            )
+          fi
           if gh release view "${VERSION}" >/dev/null 2>&1; then
             echo "::error::Release ${VERSION} already exists. Asset overwrite is forbidden."
             exit 1
           fi
 
-          # Publish the four desktop packages, the Android package when enabled, and one
-          # SHA256SUMS. Manifests and per-file .sha256 stay in the workflow artifacts; the
+          # Publish the desktop packages that are part of this release (two per platform), the Android package when
+          # enabled, and one SHA256SUMS. Manifests and per-file .sha256 stay in the workflow artifacts; the
           # attestations are bound to the file digests, so renaming keeps them verifiable.
           publish_dir=dist/publish
           mkdir -p "${publish_dir}"
-          cp "dist/release/${WINDOWS_MSI}" "${publish_dir}/anixops-net-${VERSION}-windows-x64.msi"
-          cp "dist/release/${WINDOWS_ZIP}" "${publish_dir}/anixops-net-${VERSION}-windows-x64-portable.zip"
-          cp "dist/release/${LINUX_DEB}" "${publish_dir}/anixops-net-${VERSION}-linux-amd64.deb"
-          cp "dist/release/${LINUX_TARBALL}" "${publish_dir}/anixops-net-${VERSION}-linux-x64.tar.gz"
-          expected_assets=5
+          expected_assets=1
+          windows_rows=""
+          linux_rows=""
+          desktop_notes=""
+          if [ "${PUBLISH_WINDOWS}" = true ]; then
+            cp "dist/release/${WINDOWS_MSI}" "${publish_dir}/anixops-net-${VERSION}-windows-x64.msi"
+            cp "dist/release/${WINDOWS_ZIP}" "${publish_dir}/anixops-net-${VERSION}-windows-x64-portable.zip"
+            expected_assets=$((expected_assets + 2))
+            windows_rows="| Windows 10/11 | \`anixops-net-${VERSION}-windows-x64.msi\` | 安装版（推荐） |
+          | Windows 10/11 | \`anixops-net-${VERSION}-windows-x64-portable.zip\` | 便携版，按 README 以管理员权限启动核心，再打开界面 |"
+            desktop_notes="${desktop_notes}- Windows 安装包未做 Authenticode 代码签名，安装前应先完成上述两项校验。两项均通过后，如出现 SmartScreen 提示，可选择「更多信息 → 仍要运行」。镜像、转发或企业重新分发时，应在分发前完成同样的校验。
+          "
+          fi
+          if [ "${PUBLISH_LINUX}" = true ]; then
+            cp "dist/release/${LINUX_DEB}" "${publish_dir}/anixops-net-${VERSION}-linux-amd64.deb"
+            cp "dist/release/${LINUX_TARBALL}" "${publish_dir}/anixops-net-${VERSION}-linux-x64.tar.gz"
+            expected_assets=$((expected_assets + 2))
+            linux_rows="| Debian / Ubuntu | \`anixops-net-${VERSION}-linux-amd64.deb\` | \`sudo apt install ./<文件名>\` |
+          | 其他 Linux | \`anixops-net-${VERSION}-linux-x64.tar.gz\` | 解压后按 INSTALL.md 配置服务，再运行 \`bin/anixops-net\` |"
+            desktop_notes="- Linux 版需要 GTK 4.14、libadwaita 1.5 与 systemd（例如 Ubuntu 24.04 或 Debian 13）。
+          ${desktop_notes}"
+          fi
           android_row=""
           android_notice=""
           case "${PUBLISH_ANDROID}" in
@@ -1555,7 +1777,7 @@ jobs:
               fi
               (cd dist/android && sha256sum -c -- "${ANDROID_APK}.sha256")
               cp "dist/android/${ANDROID_APK}" "${publish_dir}/${ANDROID_APK}"
-              expected_assets=6
+              expected_assets=$((expected_assets + 1))
               android_row="| 安卓 | \`${ANDROID_APK}\` | 安卓 8.0 及以上（arm64），下载后直接安装。 |"
               ;;
             false)
@@ -1579,25 +1801,26 @@ jobs:
           # The notes (checked in release-policy) go first; their own top-level heading is dropped because the
           # release title already names the version.
           sed '1{/^# /d}' "docs/release-notes/${VERSION}.md" > release-body.md
+          table_rows=""
+          newline=$'\n'
+          for row in "${windows_rows}" "${linux_rows}" "${android_row}"; do
+            if [ -n "${row}" ]; then
+              table_rows="${table_rows:+${table_rows}${newline}}${row}"
+            fi
+          done
           cat >> release-body.md <<EOF
 
           ## 下载
 
           | 平台 | 文件 | 说明 |
           | --- | --- | --- |
-          | Windows 10/11 | \`anixops-net-${VERSION}-windows-x64.msi\` | 安装版（推荐） |
-          | Windows 10/11 | \`anixops-net-${VERSION}-windows-x64-portable.zip\` | 便携版，按 README 以管理员权限启动核心，再打开界面 |
-          | Debian / Ubuntu | \`anixops-net-${VERSION}-linux-amd64.deb\` | \`sudo apt install ./<文件名>\` |
-          | 其他 Linux | \`anixops-net-${VERSION}-linux-x64.tar.gz\` | 解压后按 INSTALL.md 配置服务，再运行 \`bin/anixops-net\` |
-          ${android_row}
+          ${table_rows}
 
           ${android_notice}
           这是开源版，只含公开协议。需要 ANX 协议的用户请在服务商面板里下载 ANX 版（iOS 只有 ANX 版，通过 TestFlight 分发）。
           所有平台的最新版下载链接汇总在 [下载页](https://anixops.github.io/anixops-net/)。
 
-          - Linux 版需要 GTK 4.14、libadwaita 1.5 与 systemd（例如 Ubuntu 24.04 或 Debian 13）。
-          - 校验：\`sha256sum -c SHA256SUMS\`（Windows 用 \`Get-FileHash <文件> -Algorithm SHA256\` 与 SHA256SUMS 比对）；来源证明：\`gh attestation verify <文件> --repo ${GH_REPO}\`。
-          - Windows 安装包未做 Authenticode 代码签名，安装前应先完成上述两项校验。两项均通过后，如出现 SmartScreen 提示，可选择「更多信息 → 仍要运行」。镜像、转发或企业重新分发时，应在分发前完成同样的校验。
+          ${desktop_notes}- 校验：\`sha256sum -c SHA256SUMS\`（Windows 用 \`Get-FileHash <文件> -Algorithm SHA256\` 与 SHA256SUMS 比对）；来源证明：\`gh attestation verify <文件> --repo ${GH_REPO}\`。
 
           <sub>内核 [networkcore_anixops@${kernel_rev:0:7}](https://github.com/AnixOps/networkcore_anixops/commit/${kernel_rev}) · [CI](${CI_RUN_URL})</sub>
           EOF

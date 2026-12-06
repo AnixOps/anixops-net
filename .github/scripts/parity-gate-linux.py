@@ -1,0 +1,413 @@
+#!/usr/bin/env python3
+"""The feature-parity gate on Linux (docs/release-gate-parity.md), the way a screen reader sees the window.
+
+    xvfb-run -a dbus-run-session -- python3 parity-gate-linux.py <anixops-net> <anixops-netd> <catalogue.json> \
+        <features.json> <report.json>
+
+Starts the real daemon on a socket of its own and the real window against it (the programs a package installs:
+bin/ of the tarball, usr/bin of the deb), and walks every entry that docs/parity/features.json lists for the "linux"
+platform: the control with that accessible name is on the page, it is enabled and reachable by the keyboard or through
+the accessibility interface, and for a switch the daemon really took the command (the state comes back from the daemon,
+also after the window is started again). The result is a JSON report that parity_gate.py judges; this script never
+fails on a missing entry, because a missing entry is what the report is for. It exits non-zero only when it cannot run.
+
+Needs at-spi2-core, gir1.2-atspi-2.0 and python3-gi, as linux-native-a11y.py does, which it borrows its helpers from.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location("linux_native_a11y", os.path.join(HERE, "linux-native-a11y.py"))
+a11y = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(a11y)  # type: ignore[union-attr]
+Atspi = a11y.Atspi
+GLib = a11y.GLib
+
+SETTLE = 8.0
+CORE_WAIT = 60.0
+FIRST_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.9:11111#Test"
+SECOND_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.10:11111#Second"
+PAGES = {"overview", "proxies", "rules", "extensions", "activity", "settings"}
+
+
+def wait_for(probe, timeout: float):
+    """The first truthy answer of probe within the timeout, or None. The tree changes under a question: ask again."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            found = probe()
+            if found:
+                return found
+        except GLib.Error:
+            pass
+        if time.monotonic() > deadline:
+            return None
+        time.sleep(0.25)
+
+
+def showing(node) -> bool:
+    return node.get_state_set().contains(Atspi.StateType.SHOWING)
+
+
+def snapshot(app) -> dict[str, list]:
+    """Every showing node with a name, by name; one walk of the tree, which costs a round trip per node."""
+    found: dict[str, list] = {}
+    for node, _ in a11y.walk(app):
+        try:
+            name = node.get_name() or ""
+            if name and showing(node):
+                found.setdefault(name, []).append(node)
+        except GLib.Error:
+            continue
+    return found
+
+
+def reachable(node) -> bool:
+    if node.get_state_set().contains(Atspi.StateType.FOCUSABLE):
+        return True
+    try:
+        action = node.get_action_iface()
+        if action is not None and action.get_n_actions() > 0:
+            return True
+        if node.get_editable_text_iface() is not None:
+            return True
+    except GLib.Error:
+        pass
+    for child, _ in a11y.walk(node):
+        try:
+            if child.get_state_set().contains(Atspi.StateType.FOCUSABLE):
+                return True
+        except GLib.Error:
+            continue
+    return False
+
+
+def press(node) -> bool:
+    action = node.get_action_iface()
+    return action is not None and bool(action.do_action(0))
+
+
+def checked(node) -> bool:
+    return node.get_state_set().contains(Atspi.StateType.CHECKED)
+
+
+class Entry:
+    def __init__(self, feature: str, raw: dict):
+        self.feature = feature
+        self.locator = raw["locator"]
+        self.alt = raw.get("alt", [])
+        self.kind = raw["kind"]
+        self.page = raw["page"]
+        self.enabled = raw.get("enabled", "yes")
+        self.verify = raw.get("verify", "runtime")
+        self.accelerator = raw.get("accelerator", "")
+        self.open = raw.get("open", [])
+        self.needs = raw.get("needs", [])
+        self.ack = raw.get("ack") or {"type": "none"}
+
+    @property
+    def group(self) -> tuple:
+        return (self.page, tuple(self.open), tuple(sorted(self.needs)))
+
+
+def read_entries(manifest: dict) -> list[Entry]:
+    found = []
+    for feature in manifest["features"]:
+        block = feature.get("linux") or {}
+        if block.get("applicable", True) is False:
+            continue
+        for raw in block.get("entries", []):
+            found.append(Entry(feature["id"], raw))
+    return found
+
+
+def subscription_server():
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            body = (FIRST_NODE + "\n" + SECOND_NODE).encode()
+            self.send_response(200)
+            self.send_header("content-type", "text/plain; charset=utf-8")
+            self.send_header("content-length", str(len(body)))
+            self.send_header("subscription-userinfo", "upload=100; download=900; total=5000; expire=1999999999")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}/nodes"
+
+
+class Gate:
+    def __init__(self, binary: str, daemon: str, wording: dict, manifest: dict):
+        self.binary = binary
+        self.daemon_binary = daemon
+        self.wording = wording
+        self.markers = [
+            text
+            for text in manifest["placeholders"]["texts"]
+            if len(text) > 8
+        ]
+        self.outcomes: list[tuple[Entry, list[str]]] = []
+        self.hits: list[dict] = []
+        self.folder = tempfile.mkdtemp(prefix="anixops-net-parity-")
+        self.endpoint = os.path.join(self.folder, "run", "core.sock")
+        self.daemon: subprocess.Popen | None = None
+        before, after = self.text("core.connected").split("{0}")
+        self.core_line = (before, after)
+
+    def text(self, wording_id: str) -> str:
+        return self.wording[wording_id]["en"]
+
+    def names(self, entry: Entry) -> list[str]:
+        found = []
+        for wording_id in [entry.locator] + entry.alt:
+            if wording_id in self.wording:
+                found.append(self.text(wording_id))
+        return found
+
+    # ---- the daemon and the window
+
+    def start_daemon(self) -> None:
+        self.daemon = subprocess.Popen(
+            [self.daemon_binary, "--dir", os.path.join(self.folder, "data"), "--socket", self.endpoint]
+        )
+
+    def start_window(self, page: str) -> subprocess.Popen:
+        page = page if page in PAGES else "overview"
+        window = subprocess.Popen(
+            [self.binary, "--language", "en", "--theme", "light", "--page", page, "--socket", self.endpoint]
+        )
+        return window
+
+    def ready(self, window: subprocess.Popen):
+        """The window on the accessibility bus, once it says which core service answers."""
+        app = wait_for(lambda: a11y.application(window.pid), CORE_WAIT)
+        if app is None:
+            raise RuntimeError("the window never appeared on the accessibility bus")
+        before, after = self.core_line
+
+        def connected():
+            for node, _ in a11y.walk(app):
+                if a11y.role(node) == "label":
+                    name = node.get_name() or ""
+                    if name.startswith(before) and name.endswith(after) and len(name) > len(before) + len(after):
+                        return True
+            return False
+
+        if not wait_for(connected, CORE_WAIT):
+            raise RuntimeError("the window never found the daemon")
+        return app
+
+    def ask(self, command: str, args: dict | None = None):
+        try:
+            return a11y.core_ask(self.endpoint, command, args or {})
+        except SystemExit as stop:  # core_ask reports a refusal by exiting
+            raise RuntimeError(str(stop)) from None
+
+    # ---- one group of entries: the same page, steps and data
+
+    def check_group(self, entries: list[Entry]) -> None:
+        first = entries[0]
+        window = self.start_window(first.page)
+        server = None
+        try:
+            app = self.ready(window)
+            if "direct_egress" in first.needs or "connected" in first.needs:
+                self.ask("set_direct_egress", {"enabled": True})
+            if "nodes" in first.needs:
+                self.ask("import_subscription", {"location": FIRST_NODE + "\n" + SECOND_NODE})
+            if "subscription" in first.needs:
+                server, link = subscription_server()
+                self.ask("import_subscription", {"location": link})
+            if "connected" in first.needs:
+                self.ask("connect")
+                if not wait_for(lambda: self.text("overview.state.connected") in snapshot(app), CORE_WAIT):
+                    raise RuntimeError("the daemon did not connect")
+
+            for wording_id in first.open:
+                name = self.text(wording_id)
+                button = wait_for(lambda: next(iter(snapshot(app).get(name, [])), None), 20.0)
+                if button is None or not press(button):
+                    raise RuntimeError(f"the step '{wording_id}' that opens the entries could not be taken")
+                time.sleep(0.8)
+
+            wanted = {name for entry in entries for name in self.names(entry)[:1]}
+            deadline = time.monotonic() + SETTLE
+            seen = snapshot(app)
+            while not wanted <= set(seen) and time.monotonic() < deadline:
+                time.sleep(0.5)
+                seen = snapshot(app)
+
+            on_page = [m for m in self.markers if any(m in name for name in seen)]
+            for marker in on_page:
+                self.hits.append({"file": f"window:{first.page}", "marker": marker})
+
+            acked = []
+            for entry in entries:
+                problems = self.probe(entry, seen)
+                if on_page and not first.open:
+                    problems.append(f"the page shows a placeholder ({on_page[0]!r})")
+                self.outcomes.append((entry, problems))
+                if not problems and entry.ack.get("type") in ("toggle", "watch"):
+                    acked.append(entry)
+            for entry in acked:
+                problem = self.ack_watch(app, entry) if entry.ack["type"] == "watch" else self.ack_toggle(first, entry)
+                if problem:
+                    next(problems for done, problems in self.outcomes if done is entry).append(problem)
+        finally:
+            if "connected" in first.needs or "direct_egress" in first.needs:
+                try:
+                    self.ask("disconnect")
+                except RuntimeError:
+                    pass
+            if server is not None:
+                server.shutdown()
+            a11y.stop(window)
+
+    def probe(self, entry: Entry, seen: dict[str, list]) -> list[str]:
+        names = self.names(entry)
+        if not names:
+            return [f"'{entry.locator}' has no wording in the catalogue, so no control can carry that name"]
+        node = next((n for name in names for n in seen.get(name, [])), None)
+        if node is None:
+            return [f"no control named {names} on the '{entry.page}' page"]
+        problems = []
+        try:
+            enabled = node.get_state_set().contains(Atspi.StateType.SENSITIVE)
+            operable = entry.kind in ("button", "switch", "field", "choice", "link", "list", "shortcut")
+            if not enabled:
+                if entry.enabled != "conditional":
+                    problems.append("it is disabled")
+            elif operable and not reachable(node):
+                problems.append("it cannot be reached with the keyboard or through the accessibility interface")
+            if entry.kind == "switch" and node.get_action_iface() is None:
+                problems.append("a switch must offer an action")
+            if entry.kind == "shortcut":
+                description = node.get_description() or ""
+                for key in [k.strip() for k in entry.accelerator.replace("/", ",").split(",") if k.strip()]:
+                    if key.lower() not in description.lower():
+                        problems.append(f"its description {description!r} does not name {key!r}")
+        except GLib.Error as error:
+            problems.append(f"the control went away while it was checked: {error.message}")
+        return problems
+
+    # ---- the daemon's receipt
+
+    def ack_watch(self, app, entry: Entry) -> str | None:
+        expected = self.text(entry.ack["expect_after"])
+        names = self.names(entry)
+
+        def control():
+            seen = snapshot(app)
+            return next((n for name in names for n in seen.get(name, []) if n.get_state_set().contains(Atspi.StateType.SENSITIVE)), None)
+
+        node = wait_for(control, CORE_WAIT)
+        if node is None or not press(node):
+            return "it cannot be pressed through the accessibility interface"
+        if not wait_for(lambda: expected in snapshot(app), CORE_WAIT):
+            return f"the daemon did not answer the command: the window never said {expected!r}"
+        again = wait_for(control, 20.0)
+        if again is not None:
+            press(again)
+        return None
+
+    def ack_toggle(self, first: Entry, entry: Entry) -> str | None:
+        name = self.names(entry)[0]
+        window = self.start_window(first.page)
+        try:
+            app = self.ready(window)
+
+            def node(current):
+                return next(iter(snapshot(current).get(name, [])), None)
+
+            control = wait_for(lambda: node(app), 20.0)
+            if control is None:
+                return "the switch went away"
+            before = checked(control)
+            if not press(control):
+                return "the switch cannot be switched through the accessibility interface"
+            if not wait_for(lambda: (lambda n: n is not None and checked(n) != before)(node(app)), 30.0):
+                return "the switch did not change its state when it was switched"
+            if entry.ack.get("persist"):
+                a11y.stop(window)
+                window = self.start_window(first.page)
+                app = self.ready(window)
+                kept = wait_for(lambda: node(app), 20.0)
+                if kept is None or checked(kept) == before:
+                    if kept is not None:
+                        press(kept)
+                    return "the daemon did not keep the state: a window started again reads the old one"
+            back = wait_for(lambda: node(app), 20.0)
+            if back is None or not press(back):
+                return "the switch could not be put back"
+            if not wait_for(lambda: (lambda n: n is not None and checked(n) == before)(node(app)), 30.0):
+                return "the switch could not be put back"
+            return None
+        except RuntimeError as problem:
+            return f"the switch could not be checked: {problem}"
+        finally:
+            a11y.stop(window)
+
+
+def main() -> None:
+    if len(sys.argv) != 6:
+        sys.exit("usage: parity-gate-linux.py <anixops-net> <anixops-netd> <catalogue.json> <features.json> <report.json>")
+    binary, daemon, catalogue, manifest_path, report_path = sys.argv[1:]
+    with open(catalogue, encoding="utf-8") as file:
+        wording = json.load(file)
+    with open(manifest_path, encoding="utf-8") as file:
+        manifest = json.load(file)
+    Atspi.init()
+    a11y.enable_accessibility()
+
+    gate = Gate(binary, daemon, wording, manifest)
+    harness = None
+    try:
+        gate.start_daemon()
+        entries = [e for e in read_entries(manifest) if e.verify == "runtime" and e.kind != "protocol"]
+        groups: dict[tuple, list[Entry]] = {}
+        for entry in entries:
+            groups.setdefault(entry.group, []).append(entry)
+        for members in groups.values():
+            try:
+                gate.check_group(members)
+            except (RuntimeError, GLib.Error, SystemExit, OSError) as problem:
+                for entry in members:
+                    if all(done is not entry for done, _ in gate.outcomes):
+                        gate.outcomes.append((entry, [f"the check stopped: {problem}"]))
+    except (RuntimeError, OSError) as problem:
+        harness = str(problem)
+    finally:
+        a11y.stop(gate.daemon)
+
+    report = {
+        "platform": "linux",
+        "results": [
+            {"feature": e.feature, "locator": e.locator, "result": "fail" if problems else "pass", "problems": problems}
+            for e, problems in gate.outcomes
+        ],
+        "placeholder_hits": gate.hits,
+        "harness_error": harness,
+    }
+    os.makedirs(os.path.dirname(os.path.abspath(report_path)), exist_ok=True)
+    with open(report_path, "w", encoding="utf-8") as file:
+        json.dump(report, file, ensure_ascii=False, indent=1)
+    passed = sum(1 for _, problems in gate.outcomes if not problems)
+    print(f"parity-gate-linux: {passed} of {len(gate.outcomes)} entries found; report in {report_path}")
+
+
+if __name__ == "__main__":
+    main()

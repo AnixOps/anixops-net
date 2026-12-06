@@ -18,6 +18,13 @@ on:
         required: false
         default: ""
         type: string
+      desktop_platforms:
+        description: >-
+          Desktop packages this release contains: windows, linux (comma separated) or none. Each one that is included must pass the
+          feature-parity gate (docs/release-gate-parity.md) or the release fails; leave a platform out to release the others without it.
+        required: false
+        default: windows,linux
+        type: string
       dry_run:
         description: Verify the candidate without creating a tag or starting a release
         type: boolean
@@ -65,6 +72,7 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_REF: ${{ github.ref }}
           ANDROID_RELEASE_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+          DESKTOP_PLATFORMS: ${{ inputs.desktop_platforms }}
         run: |
           set -euo pipefail
           if [ "${RUN_REF}" != "refs/heads/main" ]; then
@@ -102,6 +110,20 @@ jobs:
           # tag's version, as release.yml checks on the tag.
           python3 -I .github/scripts/version.py check --tag "${VERSION}" --rev "${target}"
           python3 -I .github/scripts/stable-core-pin.py --tag "${VERSION}" --rev "${target}"
+
+          # The desktop packages named for this release must already pass the feature-parity gate on the tagged commit: every
+          # feature of the last final release confirmed present in docs/parity/features.json, no placeholder wording in the
+          # catalogue. release.yml checks the real packages again; this stops a tag that is certain to fail it.
+          platforms="${DESKTOP_PLATFORMS//[[:space:]]/}"
+          if [ -z "${platforms}" ]; then
+            echo "::error::desktop_platforms is empty; write none to leave the desktop packages out."
+            exit 1
+          fi
+          if [ "${platforms}" = none ]; then platforms=""; fi
+          git show "${target}:docs/parity/features.json" > "${RUNNER_TEMP}/features.json"
+          git show "${target}:crates/client-strings/catalogue.json" > "${RUNNER_TEMP}/catalogue.json"
+          python3 -I .github/scripts/parity_gate.py pretag --manifest "${RUNNER_TEMP}/features.json" \
+            --catalogue "${RUNNER_TEMP}/catalogue.json" --version "${VERSION}" --platforms "${platforms}"
 
           # Old workflows may classify a restricted line as publishable. Do not tag those candidates.
           android_distribution="$(bash .github/scripts/android-release-policy.sh tag "${VERSION}" "${target}" refs/remotes/origin/main)"
@@ -190,6 +212,7 @@ jobs:
             echo "| Dry run | ${DRY_RUN} |"
             echo "| Exact approval | \`${VERSION}@${target}\` |"
             echo "| Android distribution | ${android_distribution} |"
+            echo "| Desktop packages | ${platforms:-none} |"
             echo "${android_summary}"
             if [ -n "${published_prerelease}" ]; then
               echo "| Published prerelease | [${published_prerelease}](https://github.com/${REPO}/releases/tag/${published_prerelease}) |"
@@ -246,8 +269,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
           REPO: ${{ github.repository }}
+          DESKTOP_PLATFORMS: ${{ inputs.desktop_platforms }}
         run: |
           set -euo pipefail
           gh api --method POST "repos/${REPO}/actions/workflows/release.yml/dispatches" \
-            -f ref="${VERSION}" -f "inputs[version]=${VERSION}"
+            -f ref="${VERSION}" -f "inputs[version]=${VERSION}" -f "inputs[desktop_platforms]=${DESKTOP_PLATFORMS}"
           echo "Started release.yml on ${VERSION}: https://github.com/${REPO}/actions/workflows/release.yml" >> "${GITHUB_STEP_SUMMARY}"
