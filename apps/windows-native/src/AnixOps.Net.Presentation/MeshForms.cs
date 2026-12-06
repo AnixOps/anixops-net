@@ -215,7 +215,8 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
 /// <param name="Policy">`latency` or `hops`.</param>
 /// <param name="DeviceManaged">The network follows device configuration (<c>deviceManaged</c>; missing is false): the routing is shown, not chosen.</param>
 /// <param name="NotSaved">The network runs from the user's own profile and is not saved here (<c>savedHere</c> is false): the routing is shown, not chosen.</param>
-public sealed record MeshSettings(string Network, string Name, bool? DnsEnabled, string? Suffix, string? Policy, bool DeviceManaged = false, bool NotSaved = false)
+/// <param name="EngineRunning">False for the core's placeholder snapshot (<c>engineRunning: false</c>): no engine runs, so nothing can be changed.</param>
+public sealed record MeshSettings(string Network, string Name, bool? DnsEnabled, string? Suffix, string? Policy, bool DeviceManaged = false, bool NotSaved = false, bool EngineRunning = true)
 {
     /// <summary>The suffix a network has when it says none.</summary>
     public const string DefaultSuffix = "mesh.internal";
@@ -238,7 +239,8 @@ public sealed record MeshSettings(string Network, string Name, bool? DnsEnabled,
             MeshJson.Text(network, "dnsSuffix"),
             MeshJson.Text(network, "routingPolicy"),
             MeshJson.Member(network, "deviceManaged") is { ValueKind: JsonValueKind.True },
-            MeshJson.Member(network, "savedHere") is { ValueKind: JsonValueKind.False });
+            MeshJson.Member(network, "savedHere") is { ValueKind: JsonValueKind.False },
+            MeshJson.Member(network, "engineRunning") is not { ValueKind: JsonValueKind.False });
     }
 
     /// <summary>Whether a suffix is one the core takes: at least two labels, the last of them `internal`, at most 172 bytes.</summary>

@@ -106,6 +106,7 @@ if [[ -n "${daemon}" ]]; then
   # The same page while the network is being joined and has no members yet: skeleton rows in place of the table.
   for theme in "${themes[@]}"; do
     shoot "${out}/mesh-members-loading-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant joining --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-offline-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant offline --socket "${core}/run/core.sock"
   done
 fi
 

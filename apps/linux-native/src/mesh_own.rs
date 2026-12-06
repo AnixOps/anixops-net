@@ -525,6 +525,9 @@ pub struct Settings {
     /// The network runs from the user's own profile and is not saved here (`savedHere` is `false`): the routing is
     /// shown, not chosen, as for a device-managed one.
     pub not_saved: bool,
+    /// `false` for the core's placeholder snapshot (`engineRunning: false`): no engine runs, so nothing can be
+    /// changed yet. Missing means running.
+    pub engine_running: bool,
 }
 
 impl Settings {
@@ -542,6 +545,7 @@ impl Settings {
             policy: text(network, "routingPolicy"),
             device_managed: flag(network, "deviceManaged") == Some(true),
             not_saved: flag(network, "savedHere") == Some(false),
+            engine_running: flag(network, "engineRunning") != Some(false),
         })
     }
 
@@ -1733,9 +1737,12 @@ mod tests {
                 suffix: None,
                 policy: None,
                 device_managed: false,
-                not_saved: false
+                not_saved: false,
+                engine_running: true
             }
         );
+        let offline = Settings::read(&json!({"network": {"id": "x", "engineRunning": false}}));
+        assert!(!offline.unwrap().engine_running);
         let managed =
             Settings::read(&json!({"network": {"routingPolicy": "hops", "deviceManaged": true}}));
         assert!(managed.unwrap().device_managed);
