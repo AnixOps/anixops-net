@@ -483,7 +483,7 @@ public sealed class MeshTests
             Assert.Equal(MeshTone.Neutral, shown.Header.StatusTone);
             Assert.Equal(strings["mesh.offline"], Assert.Single(shown.Notices).Text);
         }
-        Assert.Equal("组网未运行：连接后才会加入网络。", Network(Chinese, answers).Notices[0].Text);
+        Assert.Equal("组网尚未运行，启动后会自动加入网络。", Network(Chinese, answers).Notices[0].Text);
         // A live answer that is still joining keeps the skeleton and has no such notice.
         var joining = Answers("\"oc\"") with { Status = MeshStatus.Read(JsonDocument.Parse("""{"network": {"id": "home", "state": "joining"}}""").RootElement) };
         var live = Network(English, joining with { Members = MeshMembers.Read(JsonDocument.Parse("{}").RootElement) });

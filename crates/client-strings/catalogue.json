@@ -258,7 +258,7 @@
   "mesh.notice.region_rejected": { "zh": "变更地区的申请已被拒绝。", "zh-Hant": "變更地區的申請已被拒絕。", "en": "The region change request was rejected." },
   "mesh.notice.region_rejected_reason": { "zh": "变更地区的申请已被拒绝。原因：{0}", "zh-Hant": "變更地區的申請已被拒絕。原因：{0}", "en": "The region change request was rejected. Reason: {0}" },
   "mesh.notice.region_suggestion": { "zh": "至{0}的延迟持续较低，可申请变更至{0}。", "zh-Hant": "至{0}的延遲持續較低，可申請變更至{0}。", "en": "Latency to {0} is consistently lower. A change to {0} can be requested." },
-  "mesh.offline": { "zh": "组网未运行：连接后才会加入网络。", "zh-Hant": "組網未執行：連線後才會加入網路。", "en": "Mesh networking is not running. The network is joined when the connection starts." },
+  "mesh.offline": { "zh": "组网尚未运行，启动后会自动加入网络。", "zh-Hant": "組網尚未執行，啟動後會自動加入網路。", "en": "Mesh networking is not running yet. The network is joined once it starts." },
   "mesh.own.advertised": { "zh": "通告子网", "zh-Hant": "通告子網", "en": "Advertised subnets" },
   "mesh.own.identity": { "zh": "身份", "zh-Hant": "身分", "en": "Identity" },
   "mesh.own.none": { "zh": "加入网络后显示本机身份。", "zh-Hant": "加入網路後顯示本機身分。", "en": "The identity of this device appears after joining a network." },
