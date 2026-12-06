@@ -64,6 +64,7 @@ struct MeshRegionRows: View {
             if hasRows {
                 layout(
                     tone: tone(state: state, suggestion: suggestion != nil),
+                    hasActions: (canRequest && state != "pending") || (canWithdraw && state == "pending"),
                     status: VStack(alignment: .leading, spacing: statusSpacing) {
                         if state == "pending" {
                             line(MeshText.regionPending(region.object("request")?.string("regionName") ?? ""))
@@ -125,10 +126,13 @@ struct MeshRegionRows: View {
         return ("info.circle.fill", brand.info)
     }
 
-    /// iOS: the status leading, the action trailing, both centred. The Mac: one row, the icon centred on the status and the reason, the
-    /// actions trailing and centred too, so the row lines up with the key-value rows around it.
+    /// iOS: the status, then the one action as a row of its own (a full-height touch target that keeps each row's
+    /// padding symmetric and its text on one baseline). The Mac: one row, the icon centred on the status and the
+    /// reason, the actions trailing and centred too, so the row lines up with the key-value rows around it.
     @ViewBuilder
-    private func layout(tone: (symbol: String, color: Color), status: some View, actions: some View) -> some View {
+    private func layout(
+        tone: (symbol: String, color: Color), hasActions: Bool, status: some View, actions: some View
+    ) -> some View {
         #if os(macOS)
         HStack(alignment: .center, spacing: 8) {
             Image(systemName: tone.symbol)
@@ -142,15 +146,13 @@ struct MeshRegionRows: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("row-region-status")
         #else
-        // The status leading and the one action trailing, both centred: the action's touch target is 44 pt tall
-        // (MeshActionButtons), and stacked under the status it left more space below the text than above it.
-        HStack(alignment: .center, spacing: 12) {
-            status
-                .frame(maxWidth: .infinity, alignment: .leading)
+        status
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 2)
+        if hasActions {
             actions
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 2)
         #endif
     }
 
