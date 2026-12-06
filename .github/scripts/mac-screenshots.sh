@@ -77,7 +77,7 @@ reset_state() {
 
 shoot() {
     # A fourth argument opens the command palette (`palette`) or the import sheet (`import`) over the page and
-    # names the picture after it.
+    # names the picture after it; `home-empty` is the overview with nothing configured (`home-empty-light`).
     # For the section `settings`, the fifth argument is a tab of the Settings window (`general`, `connection`,
     # `appearance`, `notifications`, `privacy`, `advanced`; none means `general`). It opens beside the main window
     # (`-AnixOpsSettingsTab`) and the picture is of that window. Otherwise a fifth argument opens a page of 组网 (`overview`, `members`,
@@ -98,7 +98,7 @@ shoot() {
     if [ -n "${variant}" ]; then
         file="${out}/${section}-${subpage}-${variant}-${appearance}.png"
     fi
-    local show_palette=NO show_import=NO sheet=NO
+    local show_palette=NO show_import=NO sheet=NO demo_variant=""
     # The Settings window is not a section of the main window: the main window opens on the overview and the
     # window finder looks for the narrow Settings window instead.
     local section_arg="${section}" settings_tab=none window=main
@@ -113,6 +113,8 @@ shoot() {
     case "${overlay}" in
         palette) show_palette=YES ;;
         import) show_import=YES ;;
+        # The overview with nothing configured (`-AnixOpsDemoVariant unconfigured`): the empty state, no subscription.
+        home-empty) demo_variant=unconfigured ;;
     esac
     # The row 成员 and 子网 select at launch, so the picture shows the inspector (docs/mesh-ui.md); so does the
     # path `lon-host` of 路径 (the `edit` variant, which opens its editor in the inspector).
@@ -150,7 +152,7 @@ shoot() {
     local launched
     launched="$(date +%s)"
     open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsGeometry "${shot}" -AnixOpsGeometryForm "${geo_form}" -AnixOpsGeometrySheet "${geo_sheet}" -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
-        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
+        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AnixOpsDemoVariant "${demo_variant}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     export ANIXOPS_WINDOW="${window}"
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -447,6 +449,10 @@ shoot settings light debug
 shoot home light choose
 # The command palette (⌘K) over the overview.
 shoot home light proxy palette
+# The overview with nothing configured: the system empty state (暂无节点 / 导入节点) and the status bar without a
+# subscription.
+shoot home light proxy home-empty
+shoot home dark proxy home-empty
 # The import sheet over the overview: in dark mode a sheet must stand apart from the black window behind it.
 shoot home light proxy import
 shoot home dark proxy import

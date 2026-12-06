@@ -548,6 +548,7 @@ struct MacHomePage: View {
             if let group = tunnel.subscriptions.active {
                 Text(verbatim: group.name)
                     .lineLimit(1)
+                    .layoutPriority(-1)
                 allowance(group)
                 Text(verbatim: "·")
                 if let expire = group.userInfo?.expire {
@@ -564,6 +565,8 @@ struct MacHomePage: View {
                 Text("\(group.library.nodes.count) 个节点")
                 Text(verbatim: "·")
                 Text("更新于 \(AgeText.coarse(since: group.library.updatedAt))前")
+                    .lineLimit(1)
+                    .layoutPriority(-1)
                 if updating {
                     ProgressView()
                         .controlSize(.small)
@@ -573,6 +576,8 @@ struct MacHomePage: View {
                         updateSubscription()
                     }
                     .buttonStyle(.link)
+                    .fixedSize()
+                    .layoutPriority(1)
                 }
             } else {
                 Text("暂无订阅。导入后节点显示在“代理”页。")

@@ -3555,7 +3555,22 @@ extension TunnelController {
     /// When the demo subscription expires: a fixed day, for the same reason.
     static let demoExpiry = Date(timeIntervalSince1970: 1_796_731_200)
 
+    /// `-AnixOpsDemoVariant unconfigured`: nothing is configured (no subscription, no node, disconnected), so the
+    /// overview shows its empty state (screenshot `home-empty-*`, UI test audit "proxy home empty").
+    static var demoIsUnconfigured: Bool {
+        UserDefaults.standard.string(forKey: "AnixOpsDemoVariant") == "unconfigured"
+    }
+
     func loadDemo() {
+        if Self.demoIsUnconfigured {
+            connection = .disconnected
+            vpnConnection = .disconnected
+            let demoMode = UserDefaults.standard.string(forKey: "AnixOpsMode") ?? ""
+            appMode = AppMode(rawValue: demoMode) ?? .proxy
+            subscriptionsRead = true
+            loaded = true
+            return
+        }
         let credentials = "YWVzLTI1Ni1nY206ZGVtby1wYXNzd29yZA"
         let names = [("hk1", "香港 01"), ("hk2", "香港 02"), ("jp1", "日本 01"), ("sg1", "新加坡 01"), ("us1", "美国 01"), ("de1", "德国 01")]
         let links = names.map { host, name in
