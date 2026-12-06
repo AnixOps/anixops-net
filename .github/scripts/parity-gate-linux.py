@@ -16,6 +16,7 @@ Needs at-spi2-core, gir1.2-atspi-2.0 and python3-gi, as linux-native-a11y.py doe
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import os
@@ -185,6 +186,12 @@ class Gate:
     # ---- the daemon and the window
 
     def start_daemon(self) -> None:
+        """A daemon with an empty data directory of its own: every group starts from the state linux-native-a11y.py
+        starts from. A daemon shared between groups keeps the subscriptions of the earlier ones, and the selected
+        one then decides which nodes are the daemon's own (the dialog of another source's node is refused)."""
+        a11y.stop(self.daemon)
+        self.folder = tempfile.mkdtemp(prefix="anixops-net-parity-")
+        self.endpoint = os.path.join(self.folder, "run", "core.sock")
         self.daemon = subprocess.Popen(
             [self.daemon_binary, "--dir", os.path.join(self.folder, "data"), "--socket", self.endpoint]
         )
@@ -225,6 +232,7 @@ class Gate:
 
     def check_group(self, entries: list[Entry]) -> None:
         first = entries[0]
+        self.start_daemon()
         window = self.start_window(first.page)
         server = None
         try:
@@ -292,6 +300,7 @@ class Gate:
             if server is not None:
                 server.shutdown()
             a11y.stop(window)
+            a11y.stop(self.daemon)
 
     def open_node_dialog(self, app):
         """Opens the details dialog of the node 'Test' with the button of its row, as linux-native-a11y.py does, and
@@ -379,7 +388,14 @@ class Gate:
 
         found = wait_for(dialog, 30.0)
         if found is None:
-            a11y.dump(app)  # what the window did show, for the log
+            try:
+                labels = sorted(n["label"] for s in self.ask("proxies")["sections"] for n in s["nodes"])
+            except (RuntimeError, KeyError, OSError) as problem:
+                labels = f"unknown ({problem})"
+            print(f"[parity] daemon nodes: {labels}", file=sys.stderr, flush=True)
+            with contextlib.redirect_stdout(sys.stderr):
+                a11y.dump(app)  # what the window did show, for the log
+            sys.stderr.flush()
             raise RuntimeError(f"the dialog of the node '{row_name}' never showed its name and a save button")
         time.sleep(0.5)
         return found
@@ -484,7 +500,6 @@ def main() -> None:
     gate = Gate(binary, daemon, wording, manifest)
     harness = None
     try:
-        gate.start_daemon()
         entries = [e for e in read_entries(manifest) if e.verify == "runtime" and e.kind != "protocol"]
         groups: dict[tuple, list[Entry]] = {}
         for entry in entries:
