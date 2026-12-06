@@ -3336,7 +3336,7 @@ mod tests {
         );
         assert_eq!(
             page.refusal.as_deref(),
-            Some("Join failed: the secret does not match. Check the network name and secret.")
+            Some("Join failed: the network name or network secret differs from the peer's.")
         );
         assert_eq!(failure(&en(), Some("nonsense")), "Operation not completed.");
         assert_eq!(failure(&en(), None), "Operation not completed.");
