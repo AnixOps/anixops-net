@@ -117,15 +117,31 @@ final class EntryInvariantTests: XCTestCase {
         return app
     }
 
-    /// Scrolls the row into view and returns it; a row that never shows fails the case.
+    /// Scrolls the row fully into the free area of the page (below the navigation bar, above the floating tab bar) and
+    /// returns it. The list is lazy: a row below the fold is not in the accessibility tree until it is scrolled near,
+    /// so the page is swiped until the row exists, not waited on. A row half under the tab bar would also fail the
+    /// audit's hit area check, which is why "hittable" alone is not enough. A row that never shows fails the case.
     @discardableResult
     private func revealMeshRow(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
         let row = elements(identifier, in: app).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 30), "Missing Mesh row: \(identifier)")
-        for _ in 0..<4 where !row.isHittable {
-            app.swipeUp()
+        let tabBar = app.tabBars.firstMatch
+        let navigationBar = app.navigationBars.firstMatch
+        func clear() -> Bool {
+            guard row.exists, row.isHittable else {
+                return false
+            }
+            let top = navigationBar.exists ? navigationBar.frame.maxY : 0
+            let bottom = tabBar.exists ? tabBar.frame.minY : app.frame.maxY
+            return row.frame.minY >= top && row.frame.maxY <= bottom
         }
-        XCTAssertTrue(row.isHittable, "Mesh row not visible: \(identifier)")
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 30), "The Mesh page did not open")
+        var swipes = 0
+        while !clear(), swipes < 10 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(row.exists, "Missing Mesh row: \(identifier)")
+        XCTAssertTrue(clear(), "Mesh row not fully visible: \(identifier)")
         return row
     }
 
