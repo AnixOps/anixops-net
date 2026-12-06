@@ -4308,7 +4308,10 @@ mod tests {
     #[test]
     fn the_paths_are_editable_only_when_the_engine_runs_the_command() {
         let can_edit = |region: Option<crate::mesh_own::Region>| {
-            let answers = demo_answers(Some("paths"), region);
+            let mut answers = demo_answers(Some("paths"), region);
+            answers.paths = Some(Paths::read(
+                &json!({"policy": "latency", "links": [], "custom": []}),
+            ));
             demo_page(Language::English, &answers)
                 .paths
                 .expect("the paths")
