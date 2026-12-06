@@ -126,6 +126,12 @@ jobs:
             echo "::error::${notes} still has placeholders."
             exit 1
           fi
+          # Platforms the tag withholds (.github/release-platforms.json at the tagged commit); their notes must say so.
+          # The candidate may not withhold fewer platforms than protected main's policy (release.yml takes the union).
+          python3 -I .github/scripts/release-platforms.py compare --tag "${VERSION}" --rev "${target}" --main-rev refs/remotes/origin/main
+          python3 -I .github/scripts/release-platforms.py notes --tag "${VERSION}" --rev "${target}" --main-rev refs/remotes/origin/main
+          withheld_platforms="$(python3 -I .github/scripts/release-platforms.py resolve --tag "${VERSION}" --rev "${target}" --main-rev refs/remotes/origin/main \
+            | sed -n 's/^withheld_platforms=//p')"
           android_summary="$(python3 -I .github/scripts/version.py android-code --tag "${VERSION}" --rev "${target}")"
           published_prerelease="$(python3 -I .github/scripts/version.py published-prerelease --tag "${VERSION}" --rev "${target}")"
 
@@ -190,6 +196,7 @@ jobs:
             echo "| Dry run | ${DRY_RUN} |"
             echo "| Exact approval | \`${VERSION}@${target}\` |"
             echo "| Android distribution | ${android_distribution} |"
+            echo "| Withheld platforms | ${withheld_platforms:-none} |"
             echo "${android_summary}"
             if [ -n "${published_prerelease}" ]; then
               echo "| Published prerelease | [${published_prerelease}](https://github.com/${REPO}/releases/tag/${published_prerelease}) |"

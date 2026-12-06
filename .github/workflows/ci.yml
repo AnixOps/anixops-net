@@ -307,6 +307,11 @@ jobs:
           python3 -I .github/scripts/ui_rules.py --self-test
           python3 -I .github/scripts/ui_rules.py --check
 
+      # The macOS UI tests run as parallel shards; every test method must be in exactly one of them, so a new test
+      # cannot silently stop running (.github/scripts/mac-ui-shards.txt).
+      - name: Mac UI tests are all assigned to a shard
+        run: .github/scripts/mac-ui-shards.sh check
+
   rust-deps:
     name: Rust dependency advisories and licenses
     runs-on: ubuntu-latest
@@ -487,6 +492,15 @@ jobs:
       - name: Test
         shell: bash
         run: cargo test --locked --workspace --all-targets
+
+      # 组网 name resolution rules (docs/architecture/mesh-client.md): writes and removes real NRPT rules and the
+      # connection suffix kept for the adapter's GUID, as administrator (the runner is one). The test cleans up after
+      # itself, also when it fails.
+      - name: Mesh name resolution rules on Windows
+        shell: bash
+        run: |
+          cargo test --locked -p client-core --lib -- \
+            --ignored --exact backend::mesh_dns::tests::the_rules_are_written_and_removed_on_windows
 
   swift:
     name: Swift package build, test and manifest validation
@@ -924,14 +938,28 @@ jobs:
               build
           done
 
+  # The tests run as parallel shards (the split is .github/scripts/mac-ui-shards.txt; ui-rules fails when a test
+  # is in no shard or in two). The job id stays the same: CI summary reads the matrix result, which is a failure when
+  # any shard fails and success only when all of them passed. Shard 3 also runs the audit repro app and the colour
+  # contrast tests, which must run once.
   apple-mac-ui-tests:
-    name: macOS UI tests and accessibility audit
+    name: macOS UI tests and accessibility audit (shard ${{ matrix.shard }})
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
       contents: read
     needs: [changes, ios-xcode-build]
     if: ${{ needs.changes.outputs.apple == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 1
+            once: false
+          - shard: 2
+            once: false
+          - shard: 3
+            once: true
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -952,16 +980,28 @@ jobs:
       # of both modes, and a failure on the page the user is on. A failure here fails the build.
       - name: Run the macOS UI tests
         shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+          ONCE: ${{ matrix.once }}
         run: |
           set -uo pipefail
+          # The tests of this shard; a test in no shard fails the "Interface rules are covered" job.
+          tests=()
+          while IFS= read -r test; do tests+=("${test}"); done < <(.github/scripts/mac-ui-shards.sh tests "${SHARD}")
+          if [ "${#tests[@]}" -eq 0 ]; then
+            echo "::error::shard ${SHARD} has no tests"
+            exit 1
+          fi
           status=0
-          .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-ui-tests.xcresult" || status=$?
-          # The minimal repro app (AuditRepro, issue #377, docs/ui-ux.md rule 7): it asserts that the registered system
-          # defect still reproduces and that the negative controls stay clean, so its result counts.
+          .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-ui-tests.xcresult" "${tests[@]}" || status=$?
           repro_status=0
-          .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-audit-repro.xcresult" AuditReproUITests/AuditReproTests \
-            > "${RUNNER_TEMP}/mac-audit-repro.log" 2>&1 || repro_status=$?
-          grep -E 'AUDIT-REPRO|error:|Test Suite|Executed' "${RUNNER_TEMP}/mac-audit-repro.log" || true
+          if [ "${ONCE}" = true ]; then
+            # The minimal repro app (AuditRepro, issue #377, docs/ui-ux.md rule 7): it asserts that the registered system
+            # defect still reproduces and that the negative controls stay clean, so its result counts.
+            .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-audit-repro.xcresult" AuditReproUITests/AuditReproTests \
+              > "${RUNNER_TEMP}/mac-audit-repro.log" 2>&1 || repro_status=$?
+            grep -E 'AUDIT-REPRO|error:|Test Suite|Executed' "${RUNNER_TEMP}/mac-audit-repro.log" || true
+          fi
           if [ "${status}" -ne 0 ]; then
             exit "${status}"
           fi
@@ -970,7 +1010,7 @@ jobs:
       # The system label colours under Increase Contrast (docs/ui-ux.md, 颜色对比度): macOS has it as a system setting,
       # so it is turned on for this one invocation, after the tests above, and turned off again whatever the result.
       - name: Run the macOS colour contrast tests with Increase Contrast on
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.once }}
         shell: bash
         run: .github/scripts/mac-contrast-tests.sh apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-contrast-tests.xcresult"
 
@@ -980,7 +1020,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mac-ui-tests-${{ github.sha }}-${{ github.run_attempt }}
+          name: mac-ui-tests-${{ github.sha }}-${{ github.run_attempt }}-shard${{ matrix.shard }}
           path: |
             ${{ runner.temp }}/mac-ui-tests.xcresult
             ${{ runner.temp }}/mac-ui-tests-attachments
@@ -1705,6 +1745,14 @@ jobs:
           ANIXOPS_NET_TUN_TESTS: "1"
         run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TunModeTests" --logger "console;verbosity=normal"
 
+      # 组网 with the proxy off: saving and joining a network starts an engine for the mesh alone (it answers
+      # with its tunnel, its adapter is up, the network's subnet is routed to it, no default route is added) and
+      # leaving the network stops it. A step of its own because it makes the Wintun adapter.
+      - name: Mesh alone through the service
+        env:
+          ANIXOPS_NET_TUN_TESTS: "1"
+        run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~MeshOnlyTests" --logger "console;verbosity=normal"
+
       # Pass mark 3, HTTPS decryption part: the root is trusted in the user's own store (no administrator
       # rights), Windows accepts it, and what the removal does takes the trust away. A step of its own
       # because Windows may show its confirmation on the desktop, which the test then answers.
@@ -1736,12 +1784,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "WiX was not installed" }
           wix extension add -g WixToolset.Util.wixext/5.0.2
           if ($LASTEXITCODE -ne 0) { throw "the WiX utility extension was not installed" }
+          wix extension add -g WixToolset.UI.wixext/5.0.2
+          if ($LASTEXITCODE -ne 0) { throw "the WiX UI extension was not installed" }
           $out = Join-Path $env:RUNNER_TEMP "native-msi"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           foreach ($version in @("0.3.0", "0.3.1")) {
             wix build installer/windows-native/Package.wxs `
               -arch x64 `
               -ext WixToolset.Util.wixext `
+              -ext WixToolset.UI.wixext `
               -d "ProductVersion=$version" `
               -d "AppDir=$app" `
               -d "ServiceExe=$env:ANIXOPS_NET_SERVICE_EXE" `
@@ -1755,6 +1806,8 @@ jobs:
           wix msi validate -sice ICE03 (Join-Path $out "anixops-net-0.3.0.msi")
           if ($LASTEXITCODE -ne 0) { throw "the installer did not pass validation" }
           & .github/scripts/check-windows-icons.ps1 -Msi (Join-Path $out "anixops-net-0.3.0.msi") -Exe @((Join-Path $app "AnixOpsNet.exe"))
+          # An MSI without the installer wizard flashes and does nothing visible when double-clicked.
+          & .github/scripts/check-msi-ui.ps1 -Msi (Join-Path $out "anixops-net-0.3.0.msi")
           $size = (Get-Item (Join-Path $out "anixops-net-0.3.0.msi")).Length
           Write-Host ("installer size: {0:N1} MB" -f ($size / 1MB))
 
@@ -1773,6 +1826,12 @@ jobs:
             -SecondVersion "0.3.1" `
             -TestProject apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj `
             -SessionTestProject apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj
+
+      # The release runs this on the MSI it publishes; here it runs on a CI-built one so that a change to the
+      # script or the installer is caught before a release depends on it.
+      - name: Release install smoke test
+        shell: pwsh
+        run: .github/scripts/msi-install-smoke.ps1 -Msi (Join-Path $env:RUNNER_TEMP "native-msi\anixops-net-0.3.1.msi")
 
       # The second layer of docs/ui-ux.md: the UI tests ask the window for the layout of every picture they take
       # (LayoutDump.cs: the XAML visual tree with the roles of UiGeometry, as <name>.layout.json beside the PNG), and
