@@ -1529,23 +1529,11 @@ impl SimpleComponent for Shell {
                     NetworkChange::Routing(_) => shown.routing_enabled,
                     NetworkChange::Tun(_) => shown.tun_enabled,
                 };
-                eprintln!(
-                    "anixops-net: network change {change:?}: {} (enabled {}, busy {}, core answers {}, network known {})",
-                    if allowed { "sent" } else { "dropped" },
-                    match change {
-                        NetworkChange::Routing(_) => shown.routing_enabled,
-                        NetworkChange::Tun(_) => shown.tun_enabled,
-                    },
-                    self.network_busy,
-                    self.core_answers(),
-                    self.network.is_some(),
-                );
                 if allowed {
                     self.change_network(change, &sender);
                 }
             }
             Show::NetworkDone(answer) => {
-                eprintln!("anixops-net: network change answered: {answer:?}");
                 self.network_busy = false;
                 self.network_failure = answer.err();
                 // The state as it is after this, whether the daemon took the change or not.
