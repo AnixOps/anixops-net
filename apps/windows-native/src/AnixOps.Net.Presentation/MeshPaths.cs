@@ -25,9 +25,16 @@ public sealed record MeshCustomRow(string Id, string TargetKind, string TargetLa
 /// <summary>The path view (<c>view.mesh_paths</c>). <c>Links</c> is null when the core reports none (a single region),
 /// <c>Custom</c> is null before custom paths exist: both are shown as an empty section. <c>DeviceManaged</c> is
 /// <c>network.deviceManaged</c> (missing is false): the network follows device configuration, so the page shows the
-/// policy and the custom paths and changes none of them.</summary>
-public sealed record MeshPaths(string Policy, IReadOnlyList<MeshLinkRow>? Links, IReadOnlyList<MeshCustomRow>? Custom, bool DeviceManaged = false)
+/// policy and the custom paths and changes none of them. <c>NotSaved</c> is <c>notSaved</c> (missing is false): the
+/// network runs from the user's own profile and is not saved here, so an edit would not last and the page changes none
+/// of it either.</summary>
+public sealed record MeshPaths(string Policy, IReadOnlyList<MeshLinkRow>? Links, IReadOnlyList<MeshCustomRow>? Custom, bool DeviceManaged = false, bool NotSaved = false)
 {
+    /// <summary>The catalogue key of the sentence a read-only page or dialog shows (device configuration first), or null
+    /// when the network can be changed.</summary>
+    public static string? ReadOnlyNote(bool deviceManaged, bool notSaved) =>
+        deviceManaged ? "mesh.paths.managed" : notSaved ? "mesh.paths.not_saved" : null;
+
     /// <summary>The shared question; the arguments are those of <see cref="MeshEntry.Args"/>.</summary>
     public const string Command = "view.mesh_paths";
 
@@ -59,7 +66,8 @@ public sealed record MeshPaths(string Policy, IReadOnlyList<MeshLinkRow>? Links,
                 .ToList()
             : null;
         var managed = MeshJson.Member(answer, "deviceManaged") is { ValueKind: JsonValueKind.True };
-        return new MeshPaths(MeshJson.Text(answer, "policy") ?? "latency", links, custom, managed);
+        var notSaved = MeshJson.Member(answer, "notSaved") is { ValueKind: JsonValueKind.True };
+        return new MeshPaths(MeshJson.Text(answer, "policy") ?? "latency", links, custom, managed, notSaved);
     }
 
     private static List<string> Texts(JsonElement value, string name) =>
@@ -94,15 +102,15 @@ public sealed record MeshCustomShown(string Id, string Target, bool Mono, string
 /// <param name="LinksEmpty">Why there are none, or null.</param>
 /// <param name="Custom">The custom paths.</param>
 /// <param name="CustomEmpty">Why there are none, or null.</param>
-/// <param name="DeviceManaged">The network follows device configuration: nothing here is added, edited or removed.</param>
-/// <param name="ManagedNote">The one sentence that says why, on a device-managed network; else null.</param>
+/// <param name="ReadOnly">The network follows device configuration or is not saved here: nothing here is added, edited or removed.</param>
+/// <param name="ManagedNote">The one sentence that says why, on a read-only page; else null.</param>
 public sealed record MeshPathsShown(
     string Policy,
     IReadOnlyList<MeshLinkShown> Links,
     string? LinksEmpty,
     IReadOnlyList<MeshCustomShown> Custom,
     string? CustomEmpty,
-    bool DeviceManaged = false,
+    bool ReadOnly = false,
     string? ManagedNote = null,
     bool CanEdit = false)
 {
@@ -139,13 +147,14 @@ public sealed record MeshPathsShown(
                 fallen ? MeshTone.Warning : MeshTone.Good,
                 fallen && path.Unreachable is { } member ? strings.Format("mesh.path.unreachable", member) : null);
         }).ToList();
+        var noteKey = MeshPaths.ReadOnlyNote(paths.DeviceManaged, paths.NotSaved);
         return new MeshPathsShown(
             PolicyText(strings, paths.Policy),
             links,
             links.Count == 0 ? strings["mesh.paths.links_none"] : null,
             custom,
             custom.Count == 0 ? strings["mesh.paths.custom_none"] : null,
-            paths.DeviceManaged,
-            paths.DeviceManaged ? strings["mesh.paths.managed"] : null);
+            noteKey is not null,
+            noteKey is { } key ? strings[key] : null);
     }
 }

@@ -881,8 +881,8 @@ private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPat
     val canEditPaths = page.region?.canEditPaths == true
     // A label and a choice between two are a control, not a row of a card (alignment.md G5, G7).
     FormGroup(stringResource(R.string.mesh_default_routing)) {
-      if (paths.deviceManaged) {
-        // Device-managed: the value as plain text and the one sentence that says why it is not a choice.
+      if (paths.readOnly) {
+        // Device-managed or not saved here: the value as plain text and the one sentence that says why it is not a choice.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = BrandSpacing.md),
             verticalAlignment = Alignment.CenterVertically,
@@ -895,7 +895,7 @@ private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPat
                 color = LocalBrandPalette.current.text2,
             )
         }
-        Note(stringResource(R.string.mesh_paths_managed))
+        Note(stringResource(if (paths.deviceManaged) R.string.mesh_paths_managed else R.string.mesh_paths_not_saved))
       } else {
         Text(stringResource(R.string.mesh_policy), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = BrandSpacing.md))
         if (!canSetPolicy) {
@@ -936,9 +936,9 @@ private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPat
             if (custom.isEmpty()) Note(stringResource(R.string.mesh_no_custom_paths))
             custom.forEachIndexed { index, path ->
                 if (index > 0) RowDivider()
-                CustomPathRow(path, !state.busy, if (canEditPaths && !paths.deviceManaged) ({ actions.removePath(path.id) }) else null)
+                CustomPathRow(path, !state.busy, if (canEditPaths && !paths.readOnly) ({ actions.removePath(path.id) }) else null)
             }
-            if (canEditPaths && !paths.deviceManaged && state.removedPaths != null) {
+            if (canEditPaths && !paths.readOnly && state.removedPaths != null) {
                 RowDivider()
                 Row(
                     Modifier
@@ -957,7 +957,7 @@ private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPat
                     }
                 }
             }
-            if (canEditPaths && !paths.deviceManaged) {
+            if (canEditPaths && !paths.readOnly) {
                 RowDivider()
                 ActionRow(stringResource(R.string.mesh_add_path), LocalBrandPalette.current.primary, MESH_ADD_PATH_TAG, addPath)
             }
@@ -1236,6 +1236,8 @@ private fun failureText(code: String?): String = stringResource(
         "native_keys_pending" -> R.string.mesh_failure_keys_pending
         "unsupported" -> R.string.mesh_failure_unsupported
         "managed_owner_conflict" -> R.string.mesh_paths_managed
+        "routing_not_restored" -> R.string.mesh_failure_routing_not_restored
+        "routing_not_saved" -> R.string.mesh_failure_routing_not_saved
         "invalid_argument" -> R.string.mesh_failure_invalid
         "not_found" -> R.string.mesh_failure_not_found
         WITHDRAW_NOT_FOUND -> R.string.mesh_failure_withdraw_not_found

@@ -16,6 +16,20 @@ public struct MeshRoutingPath: Equatable {
         self.via = via
     }
 
+    /// The entry from the saved configuration's `routing.paths` (the form `json` makes); nil for any other shape.
+    public init?(json: Any) {
+        guard let entry = json as? [String: Any], let via = entry["via"] as? [String] else {
+            return nil
+        }
+        if let address = entry["to_peer"] as? String {
+            self.init(target: .peer(address), via: via)
+        } else if let cidr = entry["to_subnet"] as? String {
+            self.init(target: .subnet(cidr), via: via)
+        } else {
+            return nil
+        }
+    }
+
     /// The entry as `mesh_set_paths` takes it.
     public var json: [String: Any] {
         switch target {

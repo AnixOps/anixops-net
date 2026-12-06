@@ -1114,12 +1114,17 @@ pub fn region_with_capabilities(status: &Value, capability_reply: Option<&Value>
     })
 }
 
-/// The path view (`mesh-ui.md`, 路径): `{ policy, links, custom, deviceManaged }`. `links` is `null` when
+/// The path view (`mesh-ui.md`, 路径): `{ policy, links, custom, deviceManaged, notSaved, note }`. `links` is `null` when
 /// the kernel reports none (a single region), `custom` is `null` before custom paths exist.
 /// `deviceManaged` is `network.deviceManaged` (missing is `false`, as on kernels before it existed): the
 /// network follows device configuration, so the page shows the policy and the custom paths read-only
 /// and offers no way to change them (the kernel refuses with `managed_owner_conflict`). It is not
 /// `network.kind == "managed"`, which is forward secrecy.
+/// `notSaved` is `network.savedHere == false`, which the client adds to the snapshot: the network runs from the
+/// user's own profile and is not one of the saved networks, so an edit has nowhere to be kept across a restart.
+/// Missing is `false` (saved). `note` is `managed` or `not_saved` when the page is read-only for that reason
+/// (`deviceManaged` first), else `null`: the page shows the policy and the custom paths without a way to change
+/// them, with the sentence `mesh.paths.<note>`.
 pub fn paths(status: &Value) -> Value {
     let members = all_members(status);
     let names = |ids: &[Value]| -> Vec<String> {
@@ -1195,11 +1200,15 @@ pub fn paths(status: &Value) -> Value {
             .collect::<Vec<_>>()
     });
     let network = status.get("network").unwrap_or(&Value::Null);
+    let device_managed = network.get("deviceManaged").and_then(Value::as_bool) == Some(true);
+    let not_saved = network.get("savedHere").and_then(Value::as_bool) == Some(false);
     json!({
         "policy": opt_text(network, "routingPolicy").unwrap_or("latency"),
         "links": links,
         "custom": custom,
-        "deviceManaged": network.get("deviceManaged").and_then(Value::as_bool) == Some(true),
+        "deviceManaged": device_managed,
+        "notSaved": not_saved,
+        "note": if device_managed { json!("managed") } else if not_saved { json!("not_saved") } else { Value::Null },
     })
 }
 
@@ -1632,6 +1641,33 @@ mod tests {
         // `kind == "managed"` is forward secrecy and has nothing to do with it.
         let secrecy = json!({ "network": { "kind": "managed" } });
         assert_eq!(paths(&secrecy)["deviceManaged"], false);
+    }
+
+    #[test]
+    fn a_network_that_is_not_saved_shows_its_paths_read_only() {
+        let shown = |network: Value| paths(&json!({ "network": network }));
+        let not_saved = shown(json!({ "savedHere": false }));
+        assert_eq!(not_saved["notSaved"], true);
+        assert_eq!(not_saved["deviceManaged"], false);
+        assert_eq!(not_saved["note"], "not_saved");
+        // Saved, missing (a status the client did not mark) and anything but a boolean: editable.
+        for network in [
+            json!({ "savedHere": true }),
+            json!({}),
+            json!({ "savedHere": "false" }),
+        ] {
+            let answer = shown(network);
+            assert_eq!(answer["notSaved"], false);
+            assert_eq!(answer["note"], Value::Null);
+        }
+        // Device-managed and not saved stay apart; the note follows `deviceManaged`.
+        let both = shown(json!({ "deviceManaged": true, "savedHere": false }));
+        assert_eq!(
+            (both["deviceManaged"].clone(), both["notSaved"].clone()),
+            (json!(true), json!(true))
+        );
+        assert_eq!(both["note"], "managed");
+        assert_eq!(shown(json!({ "deviceManaged": true }))["note"], "managed");
     }
 
     #[test]

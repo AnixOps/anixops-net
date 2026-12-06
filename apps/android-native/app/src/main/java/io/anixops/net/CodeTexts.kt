@@ -140,6 +140,7 @@ class CodeTexts(private val context: Context) : CoreTexts {
             "error.vpn_off" to R.string.code_error_vpn_off,
             "error.rules_rejected" to R.string.code_error_rules_rejected,
             "error.mesh_gated" to R.string.code_error_mesh_gated,
+            "error.invalid_routing" to R.string.code_error_invalid_routing,
             "config.core.routing_import.rule_skipped" to R.string.code_config_core_routing_import_rule_skipped,
             "config.core.routing_import.group_skipped" to R.string.code_config_core_routing_import_group_skipped,
             "config.core.routing_import.member_skipped" to R.string.code_config_core_routing_import_member_skipped,
