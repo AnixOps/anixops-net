@@ -1028,8 +1028,7 @@ struct MeshPage: View {
                 Button {
                     addingPath = true
                 } label: {
-                    Label("添加路径", systemImage: "plus")
-                        .font(.body)
+                    MeshAddRowLabel("添加路径")
                 }
                 .disabled(model.busy)
                 .accessibilityIdentifier("mesh-path-add")
@@ -2109,5 +2108,28 @@ struct MeshCustomPathRow: View {
             }
         }
         return parts
+    }
+}
+
+/// The label of an add row ("+ 添加…"): the symbol and a plain `Text` in an `HStack` instead of a `Label`. The
+/// accessibility audit reported the `Label` form of these rows as text that cannot change size (the row's merged node)
+/// and, in a `Menu` inside a form, as clipped; the `Text` buttons beside them pass. The text wraps rather than clips.
+struct MeshAddRowLabel: View {
+    private let title: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey) {
+        self.title = title
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "plus")
+                .accessibilityHidden(true)
+            Text(title)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
