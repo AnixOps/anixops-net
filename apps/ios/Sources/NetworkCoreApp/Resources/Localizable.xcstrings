@@ -24133,18 +24133,34 @@
         }
       }
     },
-    "密钥": {
+    "网络名称": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Secret"
+            "value": "Network name"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "金鑰"
+            "value": "網路名稱"
+          }
+        }
+      }
+    },
+    "网络密钥": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network secret"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網路金鑰"
           }
         }
       }
@@ -24293,34 +24309,34 @@
         }
       }
     },
-    "名称须为 1–64 个字符，不含斜杠。": {
+    "网络名称须为 1–64 个字符，不含斜杠。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The name must be 1–64 characters without slashes."
+            "value": "The network name must be 1–64 characters without a slash."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "名稱須為 1–64 個字元，不含斜線。"
+            "value": "網路名稱須為 1–64 個字元，不含斜線。"
           }
         }
       }
     },
-    "缺少密钥。": {
+    "缺少网络密钥。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Secret is missing."
+            "value": "The network secret is missing."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "缺少金鑰。"
+            "value": "缺少網路金鑰。"
           }
         }
       }

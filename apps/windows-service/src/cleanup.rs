@@ -6,8 +6,10 @@
 //! - `--close-windows` (upgrade): ends the windows that are still open, so that their files can be replaced.
 //! - `--purge` (removal): the same, and then removes the entry that starts the window after login from every
 //!   signed-in user's settings, the HTTPS decryption roots those users trusted out of their own certificate
-//!   stores, and the TUN mode's driver (Wintun) from the machine unless another program
-//!   still uses it. The client's data under `%ProgramData%` is kept, as the user's own.
+//!   stores, the changes the mesh left in the machine (the name resolution rules for its internal domain names
+//!   and the inbound firewall rules of its networks, which only a crash leaves behind), and the TUN mode's driver
+//!   (Wintun) from the machine unless another program still uses it. The client's data under `%ProgramData%`
+//!   is kept, as the user's own.
 //!
 //! The service has stopped by then and, while stopping, has had the open window put the user's proxy
 //! settings back; only after that are the windows ended.
@@ -106,6 +108,23 @@ fn remove_login_entries(users: &[String], folder: &Path, problems: &mut Vec<Stri
     }
 }
 
+/// Takes what the mesh changed in the machine out of it: the name resolution rules that send its internal domain
+/// names to its DNS server (only the ones with this program's comment, and the connection suffix kept for its
+/// adapter), and the inbound firewall rules of its networks. The service stops them itself when it stops; a crash
+/// leaves them for the next start, which a removal does not get.
+fn remove_mesh_host_changes(problems: &mut Vec<String>) {
+    use client_core::backend::{mesh_dns, mesh_firewall};
+
+    if let Err(error) = mesh_dns::remove_rules() {
+        problems.push(error);
+    }
+    if let Err(error) = mesh_firewall::recover(&|_| {}) {
+        problems.push(format!(
+            "the mesh's firewall rules could not be removed: {error}"
+        ));
+    }
+}
+
 /// Takes the TUN mode's driver out of the machine. Wintun itself leaves it in place while any adapter of
 /// any program still uses it, which is then not a problem of this removal. Without `wintun.dll` in `folder`
 /// there is nothing to ask.
@@ -181,6 +200,7 @@ pub fn run(cleanup: Cleanup, data: &Path) -> Vec<String> {
     if cleanup == Cleanup::Purge {
         let users = signed_in_users(&mut problems);
         remove_trusted_roots(&users, data, &mut problems);
+        remove_mesh_host_changes(&mut problems);
         match std::env::current_exe() {
             Ok(program) => {
                 if let Some(folder) = program.parent() {

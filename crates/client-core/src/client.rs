@@ -10,7 +10,11 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "android", target_os = "linux"))]
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
+#[cfg(any(target_os = "android", target_os = "linux", windows))]
+use std::sync::atomic::Ordering;
+#[cfg(windows)]
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -29,6 +33,11 @@ use subscription_meta::ResponseMeta;
 use crate::backend::engine;
 use crate::backend::engine::NetworkFacts;
 use crate::backend::mesh;
+#[cfg(windows)]
+use crate::backend::mesh_dns;
+#[cfg(windows)]
+use crate::backend::mesh_firewall;
+use crate::backend::mesh_only;
 use crate::backend::session::{LocalSession, UserSession};
 use crate::backend::state::{RoutingMode, Store};
 use crate::backend::system_proxy::Desktop;
@@ -59,7 +68,7 @@ const NOT_UPDATABLE: &str = "error.not_updatable";
 const NO_DOWNLOADS: &str = "this platform has no shared Downloads folder";
 
 /// How often the engine for the mesh alone is asked for its routes (R23: 2 s).
-#[cfg(any(target_os = "android", target_os = "linux"))]
+#[cfg(any(target_os = "android", target_os = "linux", windows))]
 const MESH_ROUTES_POLL: Duration = Duration::from_secs(2);
 /// The least time between two applications of new routes.
 #[cfg(any(target_os = "android", target_os = "linux"))]
@@ -114,10 +123,35 @@ impl TunnelInterface {
     }
 }
 
+/// How a platform runs the engine for the mesh alone (组网 while the proxy is off, mesh-status.md 只开组网).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeshOnlyHost {
+    /// It does not: saving or joining a network starts nothing.
+    None,
+    /// The system VPN, kept open for the mesh alone with only the mesh's routes (Android).
+    SystemVpn,
+    /// An adapter of the engine's own, made by the core where it runs with the rights for that (the Windows
+    /// service, on a Wintun adapter). The proxy and the mesh alone take turns on it.
+    OwnAdapter,
+}
+
 /// What the platform does for the client. The defaults are a desktop without a system VPN, a key store or a
 /// network reader; every method may be called from any thread.
 pub trait Platform: Send + Sync + 'static {
-    /// Whether traffic goes through a system VPN ([`Platform::open_tunnel`]) instead of a local proxy.
+    /// How the engine for the mesh alone runs here ([`MeshOnlyHost`]). The system VPN is the platform's own; on
+    /// Windows the core makes the adapter itself, which only the platform that runs in the service says
+    /// ([`MeshOnlyHost::OwnAdapter`]: a platform that does not (a test's) must never make a Wintun adapter); elsewhere
+    /// there is none yet (the Linux desktop has no TUN device of its own to run it on).
+    fn mesh_only_host(&self) -> MeshOnlyHost {
+        if self.has_system_vpn() {
+            MeshOnlyHost::SystemVpn
+        } else {
+            MeshOnlyHost::None
+        }
+    }
+
+    /// Whether traffic goes through a system VPN ([`Platform::open_tunnel`]) instead of a local proxy. Not whether the
+    /// mesh runs without the proxy: that is [`Platform::mesh_only_host`].
     fn has_system_vpn(&self) -> bool {
         false
     }
@@ -232,6 +266,13 @@ pub struct Client {
     /// ([`Client::watch_mesh_routes`]).
     #[cfg(any(target_os = "android", target_os = "linux"))]
     mesh_watch: Arc<AtomicU64>,
+    /// Connects in flight (Windows): the engine for the mesh alone is not started meanwhile, since the proxy's
+    /// engine is about to take its adapter ([`Client::settle_mesh`]).
+    #[cfg(windows)]
+    mesh_connecting: AtomicUsize,
+    /// The service is stopping (Windows): the engine for the mesh alone is not started again.
+    #[cfg(windows)]
+    mesh_ending: AtomicBool,
 }
 
 /// The wait before the Wi-Fi rules try a connect again after its `failures`-th failure in a row, or `None` to stop:
@@ -245,6 +286,81 @@ fn on_demand_retry_wait(error: &str, failures: u32) -> Option<Duration> {
 
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A connect in flight, counted for as long as it is held (Windows; [`Client::settle_mesh`]).
+#[cfg(windows)]
+struct Connecting<'a>(&'a AtomicUsize);
+
+#[cfg(windows)]
+impl<'a> Connecting<'a> {
+    fn enter(counter: &'a AtomicUsize) -> Self {
+        counter.fetch_add(1, Ordering::AcqRel);
+        Self(counter)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Connecting<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// What the supervisor last told the firewall rules (Windows), so that the kernel's slow calls run when an engine on
+/// the mesh adapter starts or stops, when the joined networks or their ports change, and about every 30 s while
+/// rules are missing ([`mesh_firewall::retry_due`]).
+#[cfg(windows)]
+#[derive(Default)]
+struct MeshFirewallSync {
+    up: bool,
+    /// The joined networks could not be read the last time, and it was logged.
+    read_failed: bool,
+    ports: Vec<(String, Vec<u16>)>,
+    polls: u32,
+}
+
+#[cfg(windows)]
+impl MeshFirewallSync {
+    fn sync(&mut self, client: &Client, up: bool, log_path: &Path) {
+        if client.mesh_ending.load(Ordering::Acquire) {
+            return;
+        }
+        let log = |message: &str| {
+            let _ = app_log::append(log_path, app_log::Level::Info, &format!("mesh: {message}"));
+        };
+        if !up {
+            if self.up {
+                mesh_firewall::clear(&log);
+                self.up = false;
+                self.ports.clear();
+            }
+            self.polls = 0;
+            return;
+        }
+        let retry = mesh_firewall::retry_due(&mut self.polls);
+        let ports = match client.backend().mesh_listen_ports() {
+            Ok(ports) => ports,
+            Err(error) => {
+                // A read that fails now says nothing about what is joined: the rules in place (the inbound block
+                // above all) stay, and the networks are asked again at the next poll.
+                if retry || !self.read_failed {
+                    log(&format!(
+                        "firewall rules: the networks are unreadable, the rules stay as they are: {error}"
+                    ));
+                }
+                self.read_failed = true;
+                return;
+            }
+        };
+        self.read_failed = false;
+        if self.up && !retry && ports == self.ports {
+            return;
+        }
+        self.up = true;
+        self.ports = ports;
+        mesh_firewall::update(&self.ports, mesh_dns::ADAPTER_NAME, &log);
+    }
 }
 
 impl Client {
@@ -326,6 +442,10 @@ impl Client {
             shared_service,
             #[cfg(any(target_os = "android", target_os = "linux"))]
             mesh_watch: Arc::new(AtomicU64::new(0)),
+            #[cfg(windows)]
+            mesh_connecting: AtomicUsize::new(0),
+            #[cfg(windows)]
+            mesh_ending: AtomicBool::new(false),
         });
         if auto_connect && !client.platform.has_system_vpn() {
             let starting = client.clone();
@@ -344,6 +464,7 @@ impl Client {
         self.start_subscription_updates();
         self.start_on_demand();
         self.start_monitor();
+        self.start_mesh_host();
     }
 
     /// Call when the user's session becomes reachable after the client was opened (a window connected to
@@ -352,9 +473,15 @@ impl Client {
         self.backend().session_arrived();
     }
 
-    /// Puts the desktop's proxy settings back; call when the app exits.
+    /// Puts the desktop's proxy settings back; call when the app exits. On Windows the engine for the mesh alone
+    /// goes too, with its adapter, routes and name resolution rules, and then the firewall rules of the joined
+    /// networks (the service stops them last: while an engine runs they keep mesh members from its other services).
     pub fn shutdown(&self) {
+        #[cfg(windows)]
+        self.mesh_ending.store(true, Ordering::Release);
         self.backend().shutdown();
+        #[cfg(windows)]
+        self.drop_mesh_firewall();
     }
 
     /// Keeps the `anixops://` links among `urls` for the interface; answers whether there were any, so the
@@ -427,6 +554,7 @@ impl Client {
         if engine::tunnel_attached() {
             return Ok(());
         }
+        self.clear_mesh_leftovers();
         self.backend().stop_engine();
         engine::attach_tunnel();
         Ok(())
@@ -475,6 +603,8 @@ impl Client {
         } else if self.backend().tun_mode() {
             self.backend().stop_engine();
         }
+        // Windows: the proxy is off, so a joined network runs on the engine for the mesh alone.
+        self.settle_mesh(true);
     }
 
     /// Lets go of the system VPN's descriptor and closes the VPN; while the Wi-Fi rules are on, the platform keeps
@@ -511,37 +641,198 @@ impl Client {
         started
     }
 
-    /// Windows has no system VPN ([`Platform::has_system_vpn`]): nothing runs for the mesh alone there yet.
+    /// Windows opens no system VPN ([`Platform::has_system_vpn`]): the engine for the mesh alone makes its own
+    /// adapter ([`Client::settle_mesh`]).
     #[cfg(not(any(target_os = "android", target_os = "linux")))]
     fn open_mesh_only(&self) -> Result<(), String> {
         Err("this platform has no system VPN".to_string())
     }
 
-    /// After a network was saved, joined, left or removed: where the platform has a system VPN, the engine for
-    /// the mesh alone starts when the proxy is off and a network is now joined, and stops, closing the VPN, when
-    /// none is. A start that failed is answered as the engine's refusal, in place of `answer`.
+    /// After a network was saved, joined, left or removed: where the platform runs the engine for the mesh alone
+    /// ([`Platform::mesh_only_host`]), it starts when the proxy is off and a network is now joined, and stops when
+    /// none is.
     fn mesh_changed(&self, answer: Value) -> Value {
-        if !self.platform.has_system_vpn() {
-            return answer;
+        match self.platform.mesh_only_host() {
+            MeshOnlyHost::None => answer,
+            MeshOnlyHost::SystemVpn => self.mesh_changed_in_vpn(answer),
+            // A start that fails is not the answer to this command: the network is saved and joined, and the page
+            // shows that the engine does not run (`network.failure`) while it is tried again.
+            MeshOnlyHost::OwnAdapter => {
+                self.settle_mesh(true);
+                answer
+            }
         }
+    }
+
+    /// [`Client::mesh_changed`] where the mesh alone runs in the system VPN: opened and closed with the engine. A
+    /// start that failed is answered as the engine's refusal, in place of `answer`.
+    fn mesh_changed_in_vpn(&self, answer: Value) -> Value {
         let (wants, running) = {
             let backend = self.backend();
             (backend.wants_mesh_only(), backend.mesh_only_running())
         };
-        if wants == running {
-            return answer;
-        }
-        if !wants {
-            self.close_tunnel();
-            return answer;
-        }
-        match self.open_mesh_only() {
-            Ok(()) => answer,
-            Err(error) => {
-                self.release_system_tunnel();
-                serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
+        match mesh_only::step(wants, running) {
+            mesh_only::Step::Idle => answer,
+            mesh_only::Step::Stop => {
+                self.close_tunnel();
+                answer
             }
+            mesh_only::Step::Start => match self.open_mesh_only() {
+                Ok(()) => answer,
+                Err(error) => {
+                    self.release_system_tunnel();
+                    serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
+                }
+            },
         }
+    }
+
+    /// Brings the engine for the mesh alone in line with the rest where the core makes its adapter itself
+    /// ([`MeshOnlyHost::OwnAdapter`], Windows): it runs while the proxy is off and a network is joined, and stops
+    /// otherwise; `force` (a network was saved, joined, left or removed, or the proxy went off) tries a start at once
+    /// instead of after the wait that follows a failed one ([`Backend::settle_mesh_only`]). Nothing while a connect is in
+    /// flight, which takes the adapter, and then settles by itself when it fails, nor once the service is stopping.
+    #[cfg(windows)]
+    fn settle_mesh(&self, force: bool) {
+        if self.platform.mesh_only_host() != MeshOnlyHost::OwnAdapter
+            || self.mesh_ending.load(Ordering::Acquire)
+            || self.mesh_connecting.load(Ordering::Acquire) > 0
+        {
+            return;
+        }
+        // A start is coming: the rules a crash left go first, with the backend let go (a PowerShell).
+        if mesh_dns::leftovers_pending() && self.backend().wants_mesh_only() {
+            self.clear_mesh_leftovers();
+        }
+        self.backend().settle_mesh_only(force);
+    }
+
+    /// Removes the name resolution rules and the connection suffix a crash left (once; again after a failed removal)
+    /// while no engine runs on the mesh adapter, with the backend let go: a PowerShell is bounded but slow, and what
+    /// waits for the backend meanwhile is every window. Called before any engine on the adapter starts, the proxy's
+    /// in TUN mode included, since the connection suffix kept for the adapter's GUID would pass to its adapter.
+    #[cfg(windows)]
+    fn clear_mesh_leftovers(&self) {
+        if !mesh_dns::leftovers_pending() {
+            return;
+        }
+        let path = {
+            let backend = self.backend();
+            if backend.mesh_adapter_up() {
+                // The engine that runs removes its own rules when it stops.
+                return;
+            }
+            backend.log_path()
+        };
+        mesh_dns::clear_leftovers(&|message| {
+            let _ = app_log::append(
+                &path,
+                app_log::Level::Warn,
+                &format!("mesh only: {message}"),
+            );
+        });
+    }
+
+    #[cfg(not(windows))]
+    fn settle_mesh(&self, _force: bool) {}
+
+    /// Windows: what keeps the joined networks running beside the engines, every [`MESH_ROUTES_POLL`]. It settles
+    /// the engine for the mesh alone (start at boot and after a failed one, stop when it was left), puts the engine's
+    /// mesh routes and the name resolution rules for the internal domain names on its adapter, and keeps the
+    /// inbound firewall rules of the joined networks in line with the engines that run them ([`mesh_firewall`]). It
+    /// does nothing where the core does not make its own adapter.
+    #[cfg(windows)]
+    fn start_mesh_host(self: &Arc<Self>) {
+        if self.platform.mesh_only_host() != MeshOnlyHost::OwnAdapter {
+            return;
+        }
+        let client = self.clone();
+        let spawned = thread::Builder::new()
+            .name("mesh-host".into())
+            .spawn(move || {
+                let mut firewall = MeshFirewallSync::default();
+                loop {
+                    // At the service's start, before anything runs on the adapter, and again after a removal that
+                    // failed: rules and the connection suffix a crash left, whatever is joined.
+                    client.clear_mesh_leftovers();
+                    client.settle_mesh(false);
+                    if client.mesh_ending.load(Ordering::Acquire) {
+                        return;
+                    }
+                    // Routes while the engine for the mesh alone runs: put on the adapter with the backend held (a
+                    // native call). The name resolution rules are a PowerShell, written with it let go, and recorded
+                    // under it again, so that a connect, a window or the stop of the service never waits for one.
+                    let work = {
+                        let mut backend = client.backend();
+                        if client.mesh_connecting.load(Ordering::Acquire) == 0 {
+                            match backend.apply_mesh_routes() {
+                                Ok(done) => {
+                                    if let Some(count) = done.applied {
+                                        backend.log(
+                                            app_log::Level::Info,
+                                            &format!("mesh only: {count} routes applied"),
+                                        );
+                                    }
+                                    done.dns
+                                }
+                                Err(error) => {
+                                    backend.log(
+                                        app_log::Level::Error,
+                                        &format!(
+                                            "mesh only: the routes could not be applied: {error}"
+                                        ),
+                                    );
+                                    None
+                                }
+                            }
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(work) = work {
+                        let result = work.apply();
+                        let stale = client.backend().finish_mesh_dns(work, result);
+                        if stale {
+                            // The engine stopped or started again while the rules were written: they are out of
+                            // date. Removed here, on the one thread that writes, before any newer write.
+                            if let Err(error) = mesh_dns::remove_rules() {
+                                mesh_dns::leftovers_possible();
+                                client
+                                    .backend()
+                                    .log(app_log::Level::Warn, &format!("mesh only: {error}"));
+                            }
+                        }
+                    }
+                    let (up, log_path) = {
+                        let backend = client.backend();
+                        (backend.mesh_adapter_up(), backend.log_path())
+                    };
+                    // The firewall's calls are slow, so the backend is not held for them.
+                    firewall.sync(&client, up, &log_path);
+                    thread::sleep(MESH_ROUTES_POLL);
+                }
+            });
+        if let Err(error) = spawned {
+            self.backend().log(
+                app_log::Level::Error,
+                &format!("mesh only: the supervisor did not start: {error}"),
+            );
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn start_mesh_host(self: &Arc<Self>) {}
+
+    /// The service stops: drops the inbound firewall rules of the joined networks, once every engine has stopped, and
+    /// waits for the kernel to remove them ([`mesh_firewall::EXIT_WAIT`]); what is left is removed by the next start.
+    #[cfg(windows)]
+    fn drop_mesh_firewall(&self) {
+        let path = self.backend().log_path();
+        let log = move |message: &str| {
+            let _ = app_log::append(&path, app_log::Level::Info, &format!("mesh: {message}"));
+        };
+        mesh_firewall::clear(&log);
+        mesh_firewall::finish(mesh_firewall::EXIT_WAIT, &log);
     }
 
     /// Re-applies the VPN's routes and DNS while the engine runs for the mesh alone: reads the engine's `tunnel`
@@ -616,11 +907,17 @@ impl Client {
 
     /// Connects, through the system VPN where the platform has one; a failed start closes that VPN again.
     fn connect_through_tunnel(&self) -> Result<OperationResult, String> {
-        if let Err(error) = self.open_tunnel() {
-            self.backend().record_error(&error);
-            return Err(error);
-        }
-        let result = self.backend().connect();
+        let result = {
+            // The proxy's engine takes the adapter of the one for the mesh alone: it is not started again meanwhile
+            // ([`Client::settle_mesh`]); a failed connect settles it below, once this is let go.
+            #[cfg(windows)]
+            let _connecting = Connecting::enter(&self.mesh_connecting);
+            if let Err(error) = self.open_tunnel() {
+                self.backend().record_error(&error);
+                return Err(error);
+            }
+            self.backend().connect()
+        };
         if result.is_err() {
             self.close_tunnel();
         }
@@ -2677,6 +2974,70 @@ mod tests {
     struct NoPlatform;
 
     impl Platform for NoPlatform {}
+
+    /// A platform with a system VPN, as Android's.
+    struct Vpn;
+
+    impl Platform for Vpn {
+        fn has_system_vpn(&self) -> bool {
+            true
+        }
+    }
+
+    /// A platform that makes the adapter for the mesh alone itself, as the Windows service does.
+    struct OwnAdapter;
+
+    impl Platform for OwnAdapter {
+        fn mesh_only_host(&self) -> MeshOnlyHost {
+            MeshOnlyHost::OwnAdapter
+        }
+    }
+
+    #[test]
+    fn the_platform_says_how_the_mesh_alone_runs() {
+        // The VPN is the platform's own: Android runs the mesh alone in it, and nothing else changes for it.
+        assert_eq!(Vpn.mesh_only_host(), MeshOnlyHost::SystemVpn);
+        // Windows makes the adapter itself, without having a system VPN, where its platform says so; no other desktop
+        // runs the mesh alone yet.
+        assert!(!NoPlatform.has_system_vpn());
+        // Windows' platform in the service says `OwnAdapter` itself (client-service `WindowPlatform`): a platform that
+        // says nothing never makes an adapter.
+        assert_eq!(NoPlatform.mesh_only_host(), MeshOnlyHost::None);
+        // Having an adapter of its own does not make traffic go through a system VPN: the proxy, the Wi-Fi rules and
+        // the diagnostics report keep asking [`Platform::has_system_vpn`].
+        assert!(!OwnAdapter.has_system_vpn());
+    }
+
+    /// A network saved, joined, left or removed answers what the engine answered, whatever the platform does about
+    /// the mesh alone; with no network joined there is nothing to start or to stop.
+    #[test]
+    fn a_mesh_change_answers_what_the_engine_answered() {
+        let answer = serde_json::json!({ "ok": true });
+        for (number, platform) in [
+            Arc::new(NoPlatform) as Arc<dyn Platform>,
+            Arc::new(OwnAdapter),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dir = std::env::temp_dir().join(format!(
+                "anixops-net-mesh-change-{}-{}-{number}",
+                std::process::id(),
+                unix_seconds()
+            ));
+            let client = Client::open(
+                Config {
+                    dir: dir.clone(),
+                    executable: dir.join("anixops-net"),
+                    shared_service: false,
+                },
+                platform,
+            );
+            assert_eq!(client.mesh_changed(answer.clone()), answer);
+            assert!(!client.backend().mesh_only_running());
+            let _ = fs::remove_dir_all(dir);
+        }
+    }
 
     #[test]
     fn commands_answer_by_name() {
