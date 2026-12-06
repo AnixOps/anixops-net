@@ -404,17 +404,24 @@ pub const ACTIVITY_COMMANDS: [&str; 33] = [
     "mesh_join_credential",
 ];
 
+/// Whether the mesh gates refuse `command`: any `mesh_*` while the 组网 gate is closed, the kernel 0.4 commands while
+/// the 0.4 gate is. The gates are values so that a test sees the closed behaviour in a build that has them open.
+fn mesh_command_gated(command: &str, enabled: bool, v04_enabled: bool) -> bool {
+    command.starts_with("mesh_")
+        && (!enabled || !v04_enabled && crate::backend::mesh::V04_COMMANDS.contains(&command))
+}
+
 /// The request bytes for an activity page command, or why it is refused.
 pub fn activity_request(request: &serde_json::Value) -> Result<Vec<u8>, String> {
     let command = request
         .get("cmd")
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
-    let gated = command.starts_with("mesh_")
-        && (!crate::backend::mesh::ENABLED
-            || !crate::backend::mesh::V04_ENABLED
-                && crate::backend::mesh::V04_COMMANDS.contains(&command));
-    if gated
+    if mesh_command_gated(
+        command,
+        crate::backend::mesh::ENABLED,
+        crate::backend::mesh::V04_ENABLED,
+    )
         || !ACTIVITY_COMMANDS.contains(&command)
             && !desktop_mitm::phone::CONTROL_COMMANDS.contains(&command)
     {
@@ -1000,7 +1007,17 @@ mod tests {
                 .is_ok()
         );
         assert!(activity_request(&serde_json::json!({"cmd": "select", "group": "a"})).is_err());
-        // 组网 only in a build that turns it on (`mesh::ENABLED`).
+        // The mesh gates, closed: nothing `mesh_*` with the 组网 gate closed, the 0.4 commands alone with the 0.4 gate.
+        assert!(mesh_command_gated("mesh_status", false, false));
+        assert!(mesh_command_gated("mesh_join", false, true));
+        assert!(!mesh_command_gated("mesh_status", true, false));
+        assert!(!mesh_command_gated("mesh_set_paths", true, false));
+        assert!(!mesh_command_gated("traffic", false, false));
+        for command in crate::backend::mesh::V04_COMMANDS {
+            assert!(mesh_command_gated(command, true, false), "{command}");
+            assert!(!mesh_command_gated(command, true, true), "{command}");
+        }
+        // 组网 as the build has it (`mesh::ENABLED`).
         assert_eq!(
             activity_request(&serde_json::json!({"cmd": "mesh_status"})).is_ok(),
             crate::backend::mesh::ENABLED

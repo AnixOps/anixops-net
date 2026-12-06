@@ -123,24 +123,19 @@ public enum MeshSupport {
         return answer
     }
 
-    /// Whether this build offers 组网 at all. Off until kernel 0.3 is complete and audited, whatever the engine
-    /// runs: the release gate, not a capability (the same as client-core's `mesh::ENABLED`). A build with the
-    /// `MESH_PREVIEW` compilation condition turns it on for testing.
-    #if MESH_PREVIEW
+    /// Whether this build offers 组网 at all. Open in every build since client 1.2.0 (kernel 0.3 is complete and
+    /// audited): the gate stays as a constant so that every start path still passes it, and the closed behaviour is
+    /// tested through the value-taking helpers (`available(enabled:)`, `gatedProfileValue(_:enabled:)`, ...). Whether
+    /// the entry shows is still the engine's answer (`available`, `capabilities.mesh`). The same as client-core's
+    /// `mesh::ENABLED`.
     public static let enabled = true
-    #else
-    public static let enabled = false
-    #endif
 
     /// Whether this build shows the kernel 0.4 parts of 组网 (regions, host groups, external networks, advertising,
-    /// relay and host switches). A second gate behind `enabled`, off until kernel 0.4 is complete and audited (the
-    /// same as client-core's `mesh::V04_ENABLED`); the `MESH04_PREVIEW` compilation condition turns it on for
-    /// testing. While it is off the app reads the snapshot through `MeshView.stripV04`.
-    #if MESH04_PREVIEW
+    /// relay and host switches). A second gate behind `enabled`, open in every build since client 1.2.0 (kernel 0.4
+    /// is complete and audited; the same as client-core's `mesh::V04_ENABLED`). While it is off the app reads the
+    /// snapshot through `MeshView.stripV04`. The kernel 0.5 parts (custom paths, client 1.3) have no gate of their
+    /// own: they follow the kernel's snapshot.
     public static let v04Enabled = enabled
-    #else
-    public static let v04Enabled = false
-    #endif
 
     public static var available: Bool {
         available(enabled: enabled)

@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
-# 组网 stays out of every release until kernel 0.3 is complete and audited, and its client 1.2 parts (regions, host
-# groups, external networks) until kernel 0.4 is (docs/architecture/mesh-client.md, 发布闸门): the release gates are
-# client-core's `ANIXOPS_MESH_PREVIEW=1` and `ANIXOPS_MESH04_PREVIEW=1` build variables and the Apple `MESH_PREVIEW` and
-# `MESH04_PREVIEW` compilation conditions, and only the CI test steps (ci.yml) may open them. This fails when anything a
-# release build reads sets any of them, or when a variable is set in the environment that runs it.
+# 组网 release gates (docs/architecture/mesh-client.md, 发布闸门). Since client 1.2.0 the 1.1 gate (kernel 0.3) and the
+# 1.2 gate (kernel 0.4) are open in every build, release builds included: client-core's `mesh::ENABLED` and
+# `mesh::V04_ENABLED` and the Apple `MeshSupport.enabled` and `MeshSupport.v04Enabled` are constants, no longer opened
+# by a build variable or compilation condition. Whether the entry shows is the engine's `capabilities.mesh`. The 1.3-only
+# parts (custom paths, kernel 0.5) have no gate of their own and follow the kernel's snapshot; should a gate for them
+# be added it must be a `MESH05_PREVIEW` switch (client-core `ANIXOPS_MESH05_PREVIEW`, Apple `MESH05_PREVIEW`) that
+# stays closed in every release.
+# This fails when
+#   - a gate constant is not open, or is made to depend on a build variable or compilation condition again;
+#   - anything a release build reads sets one of the old preview switches (`ANIXOPS_MESH_PREVIEW`,
+#     `ANIXOPS_MESH04_PREVIEW`, `MESH_PREVIEW`, `MESH04_PREVIEW`) or the 1.3 one (`MESH05_PREVIEW`), or one is set in the
+#     environment that runs this;
+#   - an engine start path loses its gate call, or `allow_mesh` is written as a literal `true` (below).
 # Usage: mesh-release-gate.sh   (from the repository root)
 set -euo pipefail
 
 # The names are split so that this file does not match its own search.
-flags=("MESH_""PREVIEW" "MESH04_""PREVIEW")
-if [ -n "${ANIXOPS_MESH_PREVIEW:-}" ] || [ -n "${ANIXOPS_MESH04_PREVIEW:-}" ]; then
-    echo "::error::ANIXOPS_${flags[0]} or ANIXOPS_${flags[1]} is set in the release environment; 组网 must stay closed in releases."
+flags=("MESH_""PREVIEW" "MESH04_""PREVIEW" "MESH05_""PREVIEW")
+if [ -n "${ANIXOPS_MESH_PREVIEW:-}" ] || [ -n "${ANIXOPS_MESH04_PREVIEW:-}" ] || [ -n "${ANIXOPS_MESH05_PREVIEW:-}" ]; then
+    echo "::error::ANIXOPS_${flags[0]}, ANIXOPS_${flags[1]} or ANIXOPS_${flags[2]} is set in the release environment; the 1.1/1.2 gates no longer have a switch and the 1.3 one must stay closed."
     exit 1
 fi
 
@@ -138,6 +146,33 @@ code_of() {
         }
     '
 }
+
+# The gates themselves: open as constants (1.1 and 1.2), never switched by the environment, no 1.3 switch in source.
+# pattern|file|what: `grep -E` over the file with comments removed by `lex`.
+required=(
+    "pub const ENABLED: bool = true;|crates/client-core/src/backend/mesh.rs|mesh::ENABLED (1.1)"
+    "pub const V04_ENABLED: bool = ENABLED;|crates/client-core/src/backend/mesh.rs|mesh::V04_ENABLED (1.2)"
+    "public static let enabled = true|apps/ios/Sources/NetworkCoreBridge/MeshTunnel.swift|MeshSupport.enabled (1.1)"
+    "public static let v04Enabled = enabled|apps/ios/Sources/NetworkCoreBridge/MeshTunnel.swift|MeshSupport.v04Enabled (1.2)"
+)
+for entry in "${required[@]}"; do
+    IFS='|' read -r pattern file what <<< "${entry}"
+    if [ ! -f "${file}" ] || ! lex "${file}" | grep -qF -- "${pattern}"; then
+        echo "::error file=${file}::${what} must be open in every build: ${file} lacks '${pattern}'."
+        found=1
+    fi
+done
+# No build variable or compilation condition may switch a gate (or a 1.3 one) in source; `option_env!`/`#if` on the
+# preview names is how the closed default used to be opened.
+while IFS= read -r file; do
+    case "${file}" in
+        */Tests/* | */test/* | */tests/* | */androidTest/* | */node_modules/*) continue ;;
+    esac
+    if lex "${file}" | grep -En "ANIXOPS_MESH[0-9]*_PREVIEW|(^|[^[:alnum:]_])MESH[0-9]*_PREVIEW|[Mm]esh0?5(Enabled|_ENABLED)|V05_ENABLED|v05Enabled"; then
+        echo "::error file=${file}::${file} reads a 组网 preview switch or a 1.3 gate; 1.1/1.2 are constants and a 1.3 gate needs this script updated after review."
+        found=1
+    fi
+done < <(find crates apps -type f \( -name '*.rs' -o -name '*.swift' -o -name '*.kt' -o -name '*.ts' -o -name '*.cs' \) -not -path '*/target/*' -not -path '*/node_modules/*')
 
 # The gate that refuses a profile with a mesh outbound while it is closed must still be called by every start path:
 # a deleted call leaves the flags closed and the engine (mesh compiled in) starting it. And every envelope handed to an

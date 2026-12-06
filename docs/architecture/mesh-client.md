@@ -299,15 +299,23 @@
 
 ## 发布闸门
 
-组网在内核 0.3 完成并通过审计之前不进入发布版：
+客户端 1.2.0 起，组网的 1.1 闸门（内核 0.3）与 1.2 闸门（内核 0.4）在所有构建里（含发布版）打开；内核 0.3、0.4 均已完成并通过审计
+（内核固定在 `release/0.4`）。闸门保留为常量，不再由构建变量或编译条件打开：每个启动入口仍然经过它，关闭时的行为通过带取值的助手测试
+（Rust 的 `gate_for`、`refuse_outbounds(false, …)`、`prepared_start(…, false)`、`mesh_command_gated(…, false, …)`，Swift 的
+`available(enabled:)`、`gatedProfileValue(_:enabled:)` 等）。组网入口是否显示由引擎回答（`capabilities.mesh`），不是由闸门决定：
 
-- `client-core`：`mesh::ENABLED` 由构建变量 `ANIXOPS_MESH_PREVIEW=1` 打开。关闭时 `mesh::supported()` 为假（入口不显示），
-  `mesh_*` 控制命令被拒绝，保存或加入网络返回 `mesh.disabled`，配置不带组网出站；退出和移除网络不受限制。
-- Apple：`MeshSupport.enabled` 由编译条件 `MESH_PREVIEW` 打开；关闭时入口不显示，隧道配置不带已加入的网络，也不取密钥。
-- CI 只在测试步骤里打开（`ci.yml`）。`.github/scripts/mesh-release-gate.sh` 在 `release.yml`、`ios-testflight.yml`、
-  `play-bundle.yml` 与 `ci.yml` 中运行：运行环境设了该变量，或发布构建读取的文件（其余 workflow、composite action、
-  `.github/scripts`、`.cargo`、各 `build.rs`、Tauri 配置、Apple 工程与 Package、Android 构建脚本）在非注释行打开闸门时失败。
-- 发布门关闭时，客户端拒绝启动包含 `"type":"mesh"` 出站的配置（含用户手写或导入的配置），因为内核默认编入组网且没有运行时开关。
+- `client-core`：`mesh::ENABLED` 与 `mesh::V04_ENABLED` 恒为 `true`。入口仍由 `mesh::supported()` 决定（引擎能否构建仅组网配置）。
+  闸门关闭时（测试里传 `false`）：`mesh_*` 控制命令被拒绝，保存或加入网络返回 `mesh.disabled`，配置不带组网出站；退出和移除网络不受限制。
+- Apple：`MeshSupport.enabled` 与 `MeshSupport.v04Enabled` 恒为 `true`；入口由 `MeshSupport.available`（闸门且引擎回答 `capabilities.mesh`）决定。
+- 1.3 的功能（自定义路径，内核 0.5）没有自己的闸门：客户端各端按内核快照降级（`view.mesh_paths` 的 `custom` 在内核 0.5 之前为空，界面不显示该部分；
+  `mesh_set_paths`、`mesh_set_policy` 不在 0.4 命令名单里，内核不认时答 `unsupported`）。若将来要为 1.3 加闸门，必须用 `MESH05_PREVIEW`
+  类的开关（client-core 的 `ANIXOPS_MESH05_PREVIEW`、Apple 的 `MESH05_PREVIEW`），发布构建里保持关闭，并同时更新 `mesh-release-gate.sh`。
+- `.github/scripts/mesh-release-gate.sh` 在 `release.yml`、`ios-testflight.yml`、`play-bundle.yml` 与 `ci.yml` 中运行，检查的是新的不变量：
+  闸门常量必须是打开的写法（`pub const ENABLED: bool = true;`、`pub const V04_ENABLED: bool = ENABLED;`、Swift 的 `enabled = true`、`v04Enabled = enabled`）；
+  源码不得再用构建变量或编译条件（`option_env!("ANIXOPS_MESH…_PREVIEW")`、`#if MESH_PREVIEW`）开关闸门，也不得出现 1.3 的闸门符号；
+  运行环境或发布构建读取的文件（其余 workflow、composite action、`.github/scripts`、`.cargo`、各 `build.rs`、Apple 工程与 Package、Android 构建脚本）
+  不得设置旧的预览开关（`MESH_PREVIEW`、`MESH04_PREVIEW`）或 1.3 的 `MESH05_PREVIEW`。CI 不再有「打开预览」的测试步骤：常规测试步骤已经跑在打开的闸门上。
+- 发布门关闭时（现在只在测试里以带取值的助手出现），客户端拒绝启动包含 `"type":"mesh"` 出站的配置（含用户手写或导入的配置），因为内核默认编入组网且没有运行时开关。
   检测口径与内核构建出站的位置一致，共三处：顶层 `outbound`；`routing.outbounds` 的每个条目（对象或数组形式）；以及前两者的内联
   `via` 对象（递归）。拒绝不删除（规则可能引用该 tag），错误码固定为 `error.mesh_gated`，各端自行用本地语言措辞，不含配置内容。
   每个启动入口都调用同一道门：client-core 的 `Engine::start` 与 `MeshOnly::start`（安卓、Linux、Windows 原生）、Windows 桌面端的
@@ -344,17 +352,15 @@
   client-core 与引擎同进程，`mesh::supported()` 用同一份配置解析探测（带发布门 `allow_mesh` 的仅组网配置能否被引擎构建）。
 - 发布门关闭时，Apple 扩展的控制通道拒绝除 `mesh_engine_stop` 以外的所有 `mesh_*` 命令，请求含 `mesh_` 而无法解析时同样拒绝，答
   `error.mesh_gated`；client-core 的窗口请求在 `activity_request` 中同样拒绝所有 `mesh_*`。
-- 解除闸门：内核线程确认内核 0.3 完成并通过审计后，随下一次内核固定一起修改。
+- 闸门已在客户端 1.2.0 打开（2026-11-25 的计划：内核完整且通过审计后同时打开 1.1 与 1.2 两道）。
 
-客户端 1.2 的界面另有一道闸门，在内核 0.4 完成并通过审计之前不进入发布版（先开上一道闸门，这一道才有意义）：
+客户端 1.2 的界面另有一道闸门（`V04_ENABLED` / `v04Enabled`，在 1.1 闸门之内），同样自 1.2.0 起恒为打开：
 
-- `client-core`：`mesh::V04_ENABLED` 由构建变量 `ANIXOPS_MESH04_PREVIEW=1` 打开；Apple 为编译条件 `MESH04_PREVIEW`。
-- 关闭时 `mesh_status` 的回答在交给界面前去掉内核 0.4 的字段（`regions`、`links`、`regionRequests`、`externalBridge`，
+- 关闭时（测试里的 `strip_v04`、`mesh_command_gated(…, false)`）`mesh_status` 的回答在交给界面前去掉内核 0.4 的字段（`regions`、`links`、`regionRequests`、`externalBridge`，
   `self` 的 `region`、`regionBasis`、`regionState`、`regionRequest`、`regionSuggestion`、`backbone`、`hostMode`，
   成员的 `region`、`vms`、`externalBridge`、`bridgesExternal`，子网的 `region`、`kind`、`hostGroup`、`bridge`、`name`），界面按 0.3 降级；
   `mesh_set_relay`、`mesh_set_host_mode`、`mesh_advertise`、`mesh_withdraw`、`mesh_request_region`、`mesh_withdraw_region_request`
   被拒绝（`unsupported`）。
-- `mesh-release-gate.sh` 对两个变量做同样的检查；CI 测试步骤两道都打开。
 
 ## 共用的界面逻辑
 

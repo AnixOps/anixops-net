@@ -914,9 +914,9 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 - [ ] 内核 `v0.4.0` 正式发布后，在一个 PR 里把 `Cargo.toml` 的六个内核依赖和 `Cargo.lock` 改为该 tag 指向的提交，
   并写好 `docs/release-notes/v1.2.0-rc.1.md`（预发布 tag 也要求同名版本说明）。`stable-core-pin.py` 对 `v1.2.x` 的
   beta / RC / 正式 tag 一律要求 `v0.4.0` 是已发布的正式版（非预发布、非草稿），所以内核 `v0.4.0` 先于任何 1.2.0 预发布版。
-- [ ] 打开组网发布闸门：`mesh-release-gate.sh` 目前禁止发布构建打开 `ANIXOPS_MESH_PREVIEW` / `ANIXOPS_MESH04_PREVIEW`
-  与 Apple 的 `MESH_PREVIEW` / `MESH04_PREVIEW`；1.2.0 要在发布构建里打开它们，并同步修改闸门脚本与
-  `docs/architecture/mesh-client.md`「发布闸门」一节。
+- [x] 打开组网发布闸门：1.1 与 1.2 两道闸门已在所有构建里打开（常量，不再有预览开关），`mesh-release-gate.sh` 改为检查「闸门打开、旧预览开关
+  不得出现、1.3 闸门不得打开」，见 `docs/architecture/mesh-client.md`「发布闸门」。1.3（自定义路径，内核 0.5）没有自己的闸门，按内核能力降级；
+  发布 1.3 前再决定是否需要 `MESH05_PREVIEW` 类的闸门。
 - [ ] 先用 `release-tag.yml` 打 `v1.2.0-rc.1`（或 beta）并公开发布为预发布版，再发 `v1.2.0`；`v1.2.0` 的 `versionCode`
   须高于预发布版（`version.py android-code` 检查）。
 - [ ] 执行[组网验收](mesh-1.1-acceptance.md)的真机项，并按 1.2 范围补充地区、骨干、宿主组、地址分配、外部网络的真机记录。

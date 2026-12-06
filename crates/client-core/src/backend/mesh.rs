@@ -246,7 +246,12 @@ fn took_effect(answer: &Value) -> bool {
 /// commands, the engine requests and the platform shells alike); leaving and removing stay open so a device can always
 /// clean up.
 fn gate() -> Result<(), String> {
-    if ENABLED {
+    gate_for(ENABLED)
+}
+
+/// [`gate`] with the release gate as a value, for tests.
+fn gate_for(open: bool) -> Result<(), String> {
+    if open {
         Ok(())
     } else {
         Err(crate::refusal::coded(
@@ -880,25 +885,19 @@ pub fn only_profile(outbounds: &Map<String, Value>) -> Option<Value> {
     }))
 }
 
-/// Whether this build offers 组网 at all. Off until kernel 0.3 is complete and audited, whatever the engine runs:
-/// the release gate (requirements, 2026-11-25), not a capability. A build made with `ANIXOPS_MESH_PREVIEW=1` in the
-/// environment turns it on for testing. While off, no window sees `mesh_*` ([`super::engine::activity_request`]),
-/// no engine runs for the mesh alone and no saved network joins a profile.
-pub const ENABLED: bool = match option_env!("ANIXOPS_MESH_PREVIEW") {
-    Some(value) => matches!(value.as_bytes(), [b'1']),
-    None => false,
-};
+/// Whether this build offers 组网 at all. Open in every build since client 1.2.0 (kernel 0.3 is complete and audited,
+/// requirements 2026-11-25; docs/architecture/mesh-client.md, 发布闸门): the gate stays as a constant so that every
+/// start path still passes it, and the closed behaviour is tested through the value-taking helpers. Whether the entry
+/// shows is still the engine's answer ([`supported`], `capabilities.mesh`). While off, no window sees `mesh_*`
+/// ([`super::engine::activity_request`]), no engine runs for the mesh alone and no saved network joins a profile.
+pub const ENABLED: bool = true;
 
 /// Whether this build offers the kernel 0.4 parts of 组网 (regions, host groups, external networks, advertising,
-/// relaying and host mode; client 1.2), a second release gate behind [`ENABLED`] that stays closed until kernel 0.4
-/// is complete and audited. A build made with `ANIXOPS_MESH04_PREVIEW=1` in the environment turns it on for testing.
-/// While off, a `mesh_status` answer loses the 0.4 fields ([`strip_v04`]) and [`V04_COMMANDS`] are refused
-/// ([`super::engine::activity_request`]).
-pub const V04_ENABLED: bool = ENABLED
-    && match option_env!("ANIXOPS_MESH04_PREVIEW") {
-        Some(value) => matches!(value.as_bytes(), [b'1']),
-        None => false,
-    };
+/// relaying and host mode; client 1.2), a second gate behind [`ENABLED`]. Open in every build since client 1.2.0
+/// (kernel 0.4 is complete and audited). While off, a `mesh_status` answer loses the 0.4 fields ([`strip_v04`]) and
+/// [`V04_COMMANDS`] are refused ([`super::engine::activity_request`]). The kernel 0.5 parts (custom paths, client
+/// 1.3) have no gate of their own: they follow the kernel's snapshot (`custom` is absent before kernel 0.5).
+pub const V04_ENABLED: bool = ENABLED;
 
 // The 0.4 gate never opens without the 组网 gate.
 const _: () = assert!(!V04_ENABLED || ENABLED);
@@ -1351,9 +1350,6 @@ mod tests {
 
     #[test]
     fn saving_keeps_one_instance_id_in_every_network() {
-        if !ENABLED {
-            return;
-        }
         let dir = std::env::temp_dir().join(format!("mesh-iid-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let mut foreign = config("a", "s");
@@ -1380,9 +1376,6 @@ mod tests {
 
     #[test]
     fn saving_and_joining_store_one_key_per_network() {
-        if !ENABLED {
-            return;
-        }
         let dir = std::env::temp_dir().join(format!("mesh-key-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         save_network(&dir, config("a", "s"), |_| None).unwrap();
@@ -1561,9 +1554,6 @@ mod tests {
 
     #[test]
     fn saving_joining_and_removing_keep_the_file_and_tell_a_running_engine() {
-        if !ENABLED {
-            return;
-        }
         let dir = std::env::temp_dir().join(format!("mesh-change-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let mut sent = Vec::new();
@@ -1631,11 +1621,12 @@ mod tests {
     }
 
     #[test]
-    fn the_release_gate_keeps_mesh_out_unless_the_build_turns_it_on() {
-        if ENABLED {
-            return;
-        }
-        assert!(!supported());
+    fn the_closed_release_gate_keeps_mesh_out() {
+        // Every release build has the gate open (client 1.2.0); the closed behaviour is what the value-taking
+        // helpers do with `false`, which is what a closed build would have passed.
+        assert!(ENABLED && V04_ENABLED);
+        assert!(gate_for(true).is_ok());
+        assert!(gate_for(false).unwrap_err().starts_with("mesh.disabled"));
         let dir = std::env::temp_dir().join(format!("mesh-gate-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         store(
@@ -1648,30 +1639,9 @@ mod tests {
         )
         .unwrap();
         let envelope = json!({ "schema_version": 1, "outbound": { "type": "direct" } }).to_string();
-        assert_eq!(with_joined(&dir, envelope.clone()), (envelope, None));
-        // Saving and joining are refused for every caller, without asking an engine; leaving and removing stay
-        // open.
-        let mut asked = false;
-        assert!(save_network(&dir, config("b", "s"), |_| {
-            asked = true;
-            None
-        })
-        .unwrap_err()
-        .starts_with("mesh.disabled"));
-        assert!(set_joined(&dir, "a", true, |_| {
-            asked = true;
-            None
-        })
-        .unwrap_err()
-        .starts_with("mesh.disabled"));
-        assert!(!asked);
         assert_eq!(
-            set_joined(&dir, "a", false, |_| None).unwrap(),
-            json!({ "ok": true })
-        );
-        assert_eq!(
-            remove_network(&dir, "a", |_| None).unwrap(),
-            json!({ "ok": true })
+            joined_into(&dir, envelope.clone(), false),
+            (envelope, None)
         );
         fs::remove_dir_all(&dir).unwrap();
     }
@@ -1704,9 +1674,6 @@ mod tests {
 
     #[test]
     fn joined_networks_join_the_envelope() {
-        if !ENABLED {
-            return;
-        }
         let dir = std::env::temp_dir().join(format!("mesh-envelope-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let envelope = json!({ "schema_version": 1, "outbound": { "type": "direct" } }).to_string();
@@ -1887,6 +1854,11 @@ mod tests {
         let mut status = json!({ "regions": [], "members": [{ "id": "b", "vms": [] }] });
         gate_status(&mut status);
         assert_eq!(status.get("regions").is_some(), V04_ENABLED);
+        // Closed, the page reads as it did on kernel 0.3 (the value-taking `strip_v04` is what `gate_status` calls).
+        let mut closed = json!({ "regions": [], "members": [{ "id": "b", "vms": [] }] });
+        strip_v04(&mut closed);
+        assert!(closed.get("regions").is_none());
+        assert!(closed["members"][0].get("vms").is_none());
     }
 
     #[test]
@@ -1925,25 +1897,21 @@ mod tests {
         assert_eq!(refuse_gated_envelope("not json"), Ok(()));
     }
 
-    /// Both starts refuse a mesh profile before anything runs, so that removing the call fails here (a build with
-    /// the gate open has nothing to refuse).
+    /// Both starts refuse a mesh profile before anything runs, so that removing the call fails here (with the gate
+    /// value `false`, as a closed build passes it).
     #[test]
     fn engine_and_mesh_only_starts_are_gated() {
-        if ENABLED {
-            return;
-        }
         let envelope = r#"{"outbound":{"type":"mesh"}}"#;
-        let error = super::super::engine::Engine::default()
-            .start(envelope, "node", 0)
-            .unwrap_err();
-        assert!(is_gated_refusal(&error), "{error}");
-        #[cfg(any(target_os = "android", target_os = "linux", windows))]
+        #[cfg(not(target_os = "android"))]
         {
-            let error = super::super::engine::MeshOnly::default()
-                .start(envelope)
+            let error = super::super::engine::Engine::default()
+                .start_gated(envelope, "node", 0, false)
                 .unwrap_err();
             assert!(is_gated_refusal(&error), "{error}");
         }
+        // `MeshOnly::start` takes its envelope from `prepared_start`, which refuses the same way.
+        let error = prepared_start(envelope, false).unwrap_err();
+        assert!(is_gated_refusal(&error), "{error}");
     }
 
     /// A refused start stops the engine that ran before it (no stale engine behind the error). Moving the check back
@@ -1952,16 +1920,13 @@ mod tests {
     #[cfg(not(target_os = "android"))]
     #[test]
     fn a_refused_start_stops_the_engine_that_ran() {
-        if ENABLED {
-            return;
-        }
         let mut engine = super::super::engine::Engine::default();
         engine
             .start(&super::super::engine::direct_envelope(), "direct", 0)
             .unwrap();
         assert!(engine.is_running());
         let error = engine
-            .start(r#"{"outbound":{"type":"mesh"}}"#, "node", 0)
+            .start_gated(r#"{"outbound":{"type":"mesh"}}"#, "node", 0, false)
             .unwrap_err();
         assert!(is_gated_refusal(&error), "{error}");
         assert!(!engine.is_running());
