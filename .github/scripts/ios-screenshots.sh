@@ -79,6 +79,55 @@ start_host_sampler() {
     sampler_pid=$!
 }
 
+# Evidence from the first CI run (4 shards, ~2.5 min of simulator boot): the host process with the largest summed CPU in
+# every shard was the host `diagnosticd` (top 15 in 11-14 of 12-15 samples, ~35-49% each), ahead of diskimagesiod and
+# the simulator's own first-boot work; before the simulator existed it was not in the top list. diagnosticd works hard
+# when a client streams or collects logs, and this script runs no `log stream`. So record who its clients are.
+# Diagnostic only: everything is bounded and `|| true`, nothing here can fail the run.
+diag_file="${out}/diagnosticd.txt"
+diag_ps() {
+    ps -Ao pid,ppid,etime,%cpu,command 2> /dev/null |
+        grep -E 'diagnosticd|logd|log stream|log collect|\blog\b|xcodebuild|simctl|spindump|sysdiagnose|provjobd' |
+        grep -v 'grep -E' | cut -c1-300 || true
+}
+# diagnosticd_report <label> [full]: the ps filter only (before boot), or with "full" the whole picture (end of setup).
+diagnosticd_report() {
+    local label="$1" full="${2:-}" pid
+    {
+        echo "=== ${label} $(date -u +%H:%M:%S)Z load $(sysctl -n vm.loadavg 2> /dev/null | tr -d '{}')"
+        echo "--- ps (diagnosticd|logd|log|xcodebuild|simctl|spindump|sysdiagnose|provjobd)"
+        diag_ps
+        if [ "${full}" = "full" ]; then
+            echo "--- parent chain of log processes"
+            ps -Ao pid,ppid,command 2> /dev/null | awk '
+                { pid=$1; ppid=$2; $1=""; $2=""; sub(/^ +/, ""); cmd[pid]=$0; par[pid]=ppid }
+                END { for (p in cmd) if (cmd[p] ~ / log / || cmd[p] ~ /^log / || cmd[p] ~ /^\/usr\/bin\/log/) {
+                    line=""; q=p; n=0
+                    while (q != "" && q in cmd && n < 8) { line=line substr(q " " cmd[q], 1, 200) "  <-  "; q=par[q]; n++ }
+                    print line } }' || true
+            pid="$(pgrep -x diagnosticd 2> /dev/null | head -1 || true)"
+            echo "--- diagnosticd pid: ${pid:-none}"
+            if [ -n "${pid}" ]; then
+                bounded 20 sample "${pid}" 3 -file "${out}/diagnosticd-sample.txt" 2>&1 | tail -3 || true
+            fi
+            echo "--- log config --status"
+            bounded 10 log config --status 2>&1 || true
+            echo "--- sudo -n log config --status"
+            bounded 10 sudo -n log config --status 2>&1 || true
+            echo "--- simctl spawn log config --status"
+            bounded 10 xcrun simctl spawn "${device}" log config --status 2>&1 || true
+            if [ -n "${pid}" ]; then
+                echo "--- lsof -p ${pid}: open files"
+                bounded 15 lsof -p "${pid}" 2> /dev/null | wc -l || true
+                echo "--- lsof -p ${pid} -a -U (first 40)"
+                bounded 15 lsof -p "${pid}" -a -U 2>&1 | head -40 || true
+            fi
+        fi
+    } >> "${diag_file}" 2>&1 || true
+    echo "diagnosticd diagnostics (${label}); full output in diagnosticd.txt:"
+    tail -n 40 "${diag_file}" 2> /dev/null | cut -c1-200 || true
+}
+
 # host_summary <label>: from host-samples.txt, per process name (basename) the number of samples where it was among
 # the 15 busiest and its max %cpu, the 20 with the largest summed %cpu first. Never fails.
 host_summary() {
@@ -243,6 +292,7 @@ trap cleanup EXIT
 # Anything that goes wrong from here leaves pictures that cannot be compared.
 trap 'touch "${out}/.incomplete"' ERR
 
+diagnosticd_report "before simulator boot" || true
 start_host_sampler
 log "setup: booting ${device} (${type})"
 TMO_STDOUT=/dev/stdout tmo 450 "simctl bootstatus -b (boot of the simulator)" xcrun simctl bootstatus "${device}" -b
@@ -255,6 +305,7 @@ tmo 120 "simctl get_app_container" xcrun simctl get_app_container "${device}" "$
 data="${TMO_OUT}"
 log "setup: done"
 host_summary "end of setup" || true
+diagnosticd_report "end of setup" full || true
 
 # True while the app's process is running on the simulator.
 app_running() {
