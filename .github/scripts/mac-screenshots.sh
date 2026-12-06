@@ -295,6 +295,94 @@ PY
     sleep 1
 }
 
+# What the window server has BEHIND the app window is part of the picture: the macOS 26 sidebar and toolbar are
+# Liquid Glass (NSContainerConcentricGlassEffectView, CABackdropLayer with a variable blur, the scroll pocket under
+# the title bar), and they composite the desktop wallpaper and every other window behind the app window. Nothing in
+# the runner's setup controls those (the wallpaper may be dynamic or still loading, the Finder draws the desktop), so
+# the sidebar's top band came out gray 30 in one run and gray 20 in the next with identical view and layer trees.
+# The helper below puts one borderless, opaque, solid window over every screen, behind everything, for the whole run:
+# the backdrop of the glass is then always the same flat colour. It needs no automation permission (no System
+# Events, no wallpaper change). The colour is a neutral mid gray, NSColor(calibratedWhite: 0.5): neither a light nor a
+# dark pick favours one appearance, so light and dark glass both stay clearly different from their window and the
+# result does not depend on a colour space conversion of an extreme value. The helper is a process of its own named
+# `anixops-backdrop`, so window-id.swift (which matches the owner name "${name}") never returns its windows.
+backdrop_dir="$(mktemp -d "${TMPDIR:-/tmp}/anixops-backdrop.XXXXXX")"
+backdrop_pid=""
+stop_backdrop() {
+    if [ -n "${backdrop_pid}" ]; then
+        kill "${backdrop_pid}" 2>/dev/null || true
+    fi
+    rm -rf "${backdrop_dir}"
+}
+trap stop_backdrop EXIT
+cat > "${backdrop_dir}/backdrop.swift" <<'SWIFT'
+import AppKit
+import CoreGraphics
+
+// Usage: anixops-backdrop <ready file>. Writes "ready <windows>" to the file once a window of this process is on
+// screen for every screen, and runs until it is killed.
+let readyFile = CommandLine.arguments[1]
+let application = NSApplication.shared
+application.setActivationPolicy(.accessory)
+
+var windows: [NSWindow] = []
+for screen in NSScreen.screens {
+    let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false, screen: screen)
+    window.setFrame(screen.frame, display: true)
+    window.isReleasedWhenClosed = false
+    window.level = .normal
+    window.isOpaque = true
+    window.hasShadow = false
+    window.backgroundColor = NSColor(calibratedWhite: 0.5, alpha: 1)
+    window.ignoresMouseEvents = true
+    window.hidesOnDeactivate = false
+    window.canHide = false
+    window.collectionBehavior = [.canJoinAllSpaces, .stationary]
+    window.orderBack(nil)
+    windows.append(window)
+}
+
+// The window server lists the windows only after a run-loop turn: check that every one of them is on screen before
+// saying so.
+let numbers = Set(windows.map { Int($0.windowNumber) })
+var attempts = 0
+Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { timer in
+    attempts += 1
+    let listed = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    let visible = Set(listed.compactMap { $0[kCGWindowNumber as String] as? Int })
+    if !windows.isEmpty && numbers.isSubset(of: visible) {
+        timer.invalidate()
+        try? "ready \(windows.count)\n".write(toFile: readyFile, atomically: true, encoding: .utf8)
+    } else if attempts > 100 {
+        FileHandle.standardError.write(Data("backdrop windows never came on screen (\(windows.count) windows)\n".utf8))
+        exit(1)
+    }
+}
+application.run()
+SWIFT
+if ! swiftc -O -o "${backdrop_dir}/anixops-backdrop" "${backdrop_dir}/backdrop.swift"; then
+    echo "::error::the backdrop helper did not compile; the pictures would show whatever the desktop behind the window is" >&2
+    exit 1
+fi
+"${backdrop_dir}/anixops-backdrop" "${backdrop_dir}/ready" &
+backdrop_pid=$!
+for _ in $(seq 1 60); do
+    [ -s "${backdrop_dir}/ready" ] && break
+    kill -0 "${backdrop_pid}" 2>/dev/null || break
+    sleep 0.5
+done
+if ! [ -s "${backdrop_dir}/ready" ] || ! kill -0 "${backdrop_pid}" 2>/dev/null; then
+    echo "::error::the backdrop window did not come up within 30 s (or the helper exited); not taking pictures over a desktop that is not under control" >&2
+    exit 1
+fi
+echo "backdrop: $(cat "${backdrop_dir}/ready") (solid gray 0.5 behind every window, pid ${backdrop_pid})" >&2
+# A picture of the whole desktop with the backdrop up and the app not yet launched, for comparing runs. It goes into
+# capture-diagnostics/ (uploaded with the pictures): screenshot-compare.sh and screenshot-complete.sh read only the
+# *.png directly in the output directory, so it is not compared.
+mkdir -p "${out}/capture-diagnostics"
+sleep 1
+screencapture -x "${out}/capture-diagnostics/desktop-before-app.png" || echo "::warning::could not save the desktop diagnostic" >&2
+
 # A throw-away first launch: the first window on a fresh machine is laid out before the screen has settled
 # (home-light came out 1024x677 once where every other run gives 1024x674). Its picture is deleted.
 shoot home light
