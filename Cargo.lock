@@ -74,7 +74,7 @@ checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
 
 [[package]]
 name = "anixops-net-android"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "app-notifications",
  "client-core",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "anixops-net-native"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "client-session",
  "client-strings",
@@ -98,7 +98,7 @@ dependencies = [
 
 [[package]]
 name = "anixops-net-service"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "client-core",
  "client-ipc",
@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "anixops-netd"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "client-core",
  "client-ipc",
@@ -139,7 +139,7 @@ checksum = "940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000"
 
 [[package]]
 name = "anx-license"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "ring",
  "windows-data",
@@ -147,14 +147,14 @@ dependencies = [
 
 [[package]]
 name = "app-log"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "app-notifications"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "app-log",
  "serde",
@@ -531,7 +531,7 @@ dependencies = [
 
 [[package]]
 name = "client-core"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "anx-license",
  "app-log",
@@ -564,7 +564,7 @@ dependencies = [
 
 [[package]]
 name = "client-health"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "serde_json",
  "sha2",
@@ -572,7 +572,7 @@ dependencies = [
 
 [[package]]
 name = "client-ipc"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "libc",
  "serde",
@@ -582,7 +582,7 @@ dependencies = [
 
 [[package]]
 name = "client-mcp"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "client-ipc",
@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "client-service"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "app-notifications",
  "client-core",
@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "client-session"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "platform-windows",
  "serde",
@@ -614,14 +614,14 @@ dependencies = [
 
 [[package]]
 name = "client-strings"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "client-view"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "serde_json",
  "url",
@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "client-window"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "client-ipc",
  "client-session",
@@ -835,7 +835,7 @@ checksum = "7cd812cc2bc1d69d4764bd80df88b4317eaef9e773c75226407d9bc0876b211c"
 
 [[package]]
 name = "desktop-dns"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -844,7 +844,7 @@ dependencies = [
 
 [[package]]
 name = "desktop-mitm"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "engine-embedded",
@@ -2286,7 +2286,7 @@ dependencies = [
 
 [[package]]
 name = "network-watch"
-version = "1.0.4"
+version = "1.2.0"
 
 [[package]]
 name = "nix"
@@ -2302,7 +2302,7 @@ dependencies = [
 
 [[package]]
 name = "node-edits"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "control-domain",
  "serde",
@@ -2381,7 +2381,7 @@ dependencies = [
 
 [[package]]
 name = "on-demand"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3397,7 +3397,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "subscription-meta"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "serde",
 ]
@@ -3793,7 +3793,7 @@ dependencies = [
 
 [[package]]
 name = "traffic-stats"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4085,7 +4085,7 @@ dependencies = [
 
 [[package]]
 name = "windows-data"
-version = "1.0.4"
+version = "1.2.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
