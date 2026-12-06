@@ -438,6 +438,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
             &routes,
             &states,
             editing,
+            paths.can_edit,
         ));
     }
     table.append(&list);

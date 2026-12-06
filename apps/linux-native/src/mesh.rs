@@ -638,7 +638,6 @@ impl MembersShown {
             empty: None,
             loading: false,
             failure: Some(text),
-            can_edit: false,
         }
     }
 }
@@ -967,7 +966,6 @@ fn members_shown(words: &Words, members: &Members, query: &Query) -> MembersShow
         empty,
         loading: false,
         failure: None,
-        can_edit: false,
     }
 }
 
@@ -1760,6 +1758,7 @@ impl PathsShown {
             custom_empty: None,
             loading: false,
             failure: Some(text),
+            can_edit: false,
         }
     }
 }
@@ -1864,6 +1863,7 @@ fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
         custom,
         loading: false,
         failure: None,
+        can_edit: false,
     }
 }
 
