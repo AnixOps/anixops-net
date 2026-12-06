@@ -1070,10 +1070,6 @@ struct MeshPage: View {
                 Text("自定义路径")
                     .foregroundStyle(brand.text2)
             }
-            // FORENSIC (#470): temporary, not for merge — measures whether a prominent header scales.
-            #if os(iOS)
-            .headerProminence(.increased)
-            #endif
         }
     }
 }
@@ -1150,10 +1146,25 @@ struct MeshActionButtons: ViewModifier {
         #else
         content
             .font(.subheadline.weight(.semibold))
-            .buttonStyle(.borderless)
+            .buttonStyle(MeshActionTargetStyle())
         #endif
     }
 }
+
+#if os(iOS)
+/// The borderless text button of a mesh row, its touch target at least 44 pt tall (Apple's minimum; the
+/// accessibility audit's hit-area check): the label keeps its size and the row grows around it.
+private struct MeshActionTargetStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) {
+            configuration.label
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+    }
+}
+#endif
 
 // MARK: - Rows
 
