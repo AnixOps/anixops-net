@@ -218,7 +218,7 @@ impl Dump<'_> {
         if width <= 0.0 || height <= 0.0 {
             return None;
         }
-        let allocated = text.allocated_baseline();
+        let allocated = text.baseline();
         let y = if allocated >= 0 {
             frame[1] + f64::from(allocated) * self.scale - ascent
         } else {
