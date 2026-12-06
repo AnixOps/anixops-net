@@ -1976,6 +1976,7 @@ jobs:
               sudo ip link del "${device}"
             done
             echo "--- daemon log"; cat "${log}" 2>/dev/null
+            echo "--- daemon app log (connect / switch outcomes)"; sudo tail -n 80 "${run}/data/logs/app.log" 2>/dev/null
             sudo rm -rf "${run}"
           }
           trap cleanup EXIT
