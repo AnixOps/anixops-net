@@ -27973,22 +27973,6 @@
         }
       }
     },
-    "撤回变更地区的申请？": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Withdraw the region change request?"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "撤回變更地區的申請？"
-          }
-        }
-      }
-    },
     "放弃更改？": {
       "localizations": {
         "en": {

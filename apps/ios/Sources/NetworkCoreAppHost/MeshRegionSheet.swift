@@ -278,7 +278,6 @@ struct MeshRegionSheet: View {
     @State private var chosen: String?
     @State private var reason = ""
     @State private var sending = false
-    @State private var confirmingWithdraw = false
 
     private var targets: [MeshObject] {
         model.region.objects("targets")
@@ -311,69 +310,85 @@ struct MeshRegionSheet: View {
         #endif
     }
 
+    /// A request is waiting for the administrator: the page is 撤回申请 and nothing else (V1).
+    private var pending: Bool {
+        model.region.object("request")?.string("state") == "pending"
+    }
+
     private var phoneBody: some View {
         NavigationStack {
             Form {
-                if model.region.object("request")?.string("state") == "pending", model.region.bool("canWithdraw") {
+                if pending {
+                    // V1: while a request is pending the page offers 撤回申请 only; no target, reason or 提交申请.
+                    // T0: it withdraws at once, no confirmation, and can be requested again (docs/mesh-ui.md, 地区).
                     Section {
-                        Button(role: .destructive) {
-                            confirmingWithdraw = true
-                        } label: {
-                            Text("撤回申请")
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .disabled(sending || model.busy)
-                        .accessibilityIdentifier("mesh-region-withdraw-confirm")
-                        .confirmationDialog("撤回变更地区的申请？", isPresented: $confirmingWithdraw, titleVisibility: .visible) {
-                            Button("撤回申请", role: .destructive) {
+                        if model.region.bool("canWithdraw") {
+                            Button {
                                 withdraw()
+                            } label: {
+                                // V3: the progress is on the control itself while the withdrawal is sent.
+                                HStack(spacing: 8) {
+                                    Text("撤回申请")
+                                    if sending {
+                                        ProgressView()
+                                            .accessibilityLabel("正在提交")
+                                            .accessibilityIdentifier("mesh-sheet-progress")
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            Button("取消", role: .cancel) {}
+                            .disabled(sending || model.busy)
+                            .accessibilityIdentifier("mesh-region-withdraw-button")
+                            #if DEBUG && os(iOS)
+                            .uiGeometry(role: .button, name: "mesh-region-withdraw-button")
+                            #endif
+                            .listRowBackground(brand.surface)
                         }
-                        .listRowBackground(brand.surface)
                     } footer: {
                         Text(MeshText.regionPending(model.region.object("request")?.string("regionName") ?? ""))
                     }
-                }
-                Section("目标地区") {
-                    ForEach(Array(targets.enumerated()), id: \.offset) { _, target in
-                        let code = target.string("code") ?? ""
-                        Button {
-                            chosen = code
-                        } label: {
-                            HStack(spacing: 8) {
-                                Text(MeshText.region(target.string("name") ?? code))
-                                    .foregroundStyle(brand.text)
-                                Spacer(minLength: 8)
-                                if let latency = target.int("latencyMs") {
-                                    Text(MeshText.latency(latency))
-                                        .font(.footnote.monospacedDigit())
-                                        .foregroundStyle(brand.text2)
+                } else {
+                    Section("目标地区") {
+                        ForEach(Array(targets.enumerated()), id: \.offset) { _, target in
+                            let code = target.string("code") ?? ""
+                            Button {
+                                chosen = code
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(MeshText.region(target.string("name") ?? code))
+                                        .foregroundStyle(brand.text)
+                                    Spacer(minLength: 8)
+                                    if let latency = target.int("latencyMs") {
+                                        Text(MeshText.latency(latency))
+                                            .font(.footnote.monospacedDigit())
+                                            .foregroundStyle(brand.text2)
+                                    }
+                                    Image(systemName: "checkmark")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(brand.primary)
+                                        .opacity(code == current ? 1 : 0)
+                                        .accessibilityHidden(true)
                                 }
-                                Image(systemName: "checkmark")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(brand.primary)
-                                    .opacity(code == current ? 1 : 0)
-                                    .accessibilityHidden(true)
+                                .contentShape(Rectangle())
                             }
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(code == current ? .isSelected : [])
+                            .listRowBackground(brand.surface)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(code == current ? .isSelected : [])
-                        .listRowBackground(brand.surface)
                     }
-                }
-                Section("申请理由（可选）") {
-                    TextField("申请理由（可选）", text: $reason, axis: .vertical)
-                        .lineLimit(3...6)
-                        .labelsHidden()
-                        .onChange(of: reason) { _, value in
-                            if value.count > MeshRegionRequest.maximumReasonLength {
-                                reason = String(value.prefix(MeshRegionRequest.maximumReasonLength))
+                    Section("申请理由（可选）") {
+                        TextField("申请理由（可选）", text: $reason, axis: .vertical)
+                            .lineLimit(3...6)
+                            .labelsHidden()
+                            .onChange(of: reason) { _, value in
+                                if value.count > MeshRegionRequest.maximumReasonLength {
+                                    reason = String(value.prefix(MeshRegionRequest.maximumReasonLength))
+                                }
                             }
-                        }
-                        .accessibilityIdentifier("mesh-region-reason")
-                        .listRowBackground(brand.surface)
+                            .accessibilityIdentifier("mesh-region-reason")
+                            .listRowBackground(brand.surface)
+                    }
                 }
                 if let refusal = model.refusal {
                     Section {
@@ -387,27 +402,29 @@ struct MeshRegionSheet: View {
             .scrollContentBackground(.hidden)
             .background(brand.bg.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 8) {
-                    Text("变更地区后虚拟地址改变，使用原地址的连接中断。")
-                        .font(.footnote)
-                        .foregroundStyle(brand.text2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button {
-                        submit()
-                    } label: {
-                        Text("提交申请")
-                            .frame(maxWidth: .infinity)
+                if !pending {
+                    VStack(spacing: 8) {
+                        Text("变更地区后虚拟地址改变，使用原地址的连接中断。")
+                            .font(.footnote)
+                            .foregroundStyle(brand.text2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            submit()
+                        } label: {
+                            Text("提交申请")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(BrandButtonStyle())
+                        .disabled(sending || model.busy || current == nil)
+                        .accessibilityIdentifier("mesh-region-submit")
+                        #if DEBUG && os(iOS)
+                        .uiGeometry(role: .button, name: "mesh-region-submit")
+                        #endif
                     }
-                    .buttonStyle(BrandButtonStyle())
-                    .disabled(sending || model.busy || current == nil)
-                    .accessibilityIdentifier("mesh-region-submit")
-                    #if DEBUG && os(iOS)
-                    .uiGeometry(role: .button, name: "mesh-region-submit")
-                    #endif
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(brand.bg)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(brand.bg)
             }
             .navigationTitle("申请变更")
             .inlineNavigationTitle()
@@ -500,8 +517,7 @@ struct MeshRegionSheet: View {
     }
     #endif
 
-    /// 撤回申请 from the page a pending request opens, after the system confirmation (moved here from the iOS region
-    /// card). Success closes the page and the region row shows the new state; a refusal stays on the page as a notice.
+    /// 撤回申请 from the page a pending request opens: at once, no confirmation (T0, like the Mac). Success closes the page and the region row shows the new state; a refusal stays on the page as a notice.
     private func withdraw() {
         sending = true
         Task {
