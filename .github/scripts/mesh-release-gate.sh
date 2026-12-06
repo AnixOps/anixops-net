@@ -148,7 +148,7 @@ code_of() {
 }
 
 # The gates themselves: open as constants (1.1 and 1.2), never switched by the environment, no 1.3 switch in source.
-# pattern|file|what: `grep -E` over the file with comments removed by `lex`.
+# pattern|file|what: the whole line (`grep -x`), leading space allowed; `.` and `;` in the patterns are literal enough.
 required=(
     "pub const ENABLED: bool = true;|crates/client-core/src/backend/mesh.rs|mesh::ENABLED (1.1)"
     "pub const V04_ENABLED: bool = ENABLED;|crates/client-core/src/backend/mesh.rs|mesh::V04_ENABLED (1.2)"
@@ -157,10 +157,8 @@ required=(
 )
 for entry in "${required[@]}"; do
     IFS='|' read -r pattern file what <<< "${entry}"
-    # Read into a variable first: `grep -q` closing the pipe early would fail `lex` under pipefail.
-    text=""
-    [ -f "${file}" ] && text=$(lex "${file}")
-    if ! printf '%s\n' "${text}" | grep -qF -- "${pattern}"; then
+    # The declaration must be a whole line of its own, so a comment that quotes it does not count.
+    if [ ! -f "${file}" ] || ! grep -qxE "[[:space:]]*${pattern}" "${file}"; then
         echo "::error file=${file}::${what} must be open in every build: ${file} lacks '${pattern}'."
         found=1
     fi
