@@ -33,8 +33,8 @@ extension MeshModel {
     }
 }
 
-/// What goes under the 地区 row: the pending request with 撤回申请, the refused one with the administrator's reason,
-/// or the suggested move, and 申请变更 where a request can be made. Nothing without kernel 0.4 or while a request
+/// What goes under the 地区 row: the pending request, the refused one with the administrator's reason, or the
+/// suggested move; the Mac adds 申请变更 / 撤回申请 buttons, on iOS the row itself opens the request page. Nothing without kernel 0.4 or while a request
 /// cannot be made or withdrawn.
 struct MeshRegionRows: View {
     var tunnel: TunnelController
@@ -62,25 +62,26 @@ struct MeshRegionRows: View {
             let canWithdraw = region.bool("canWithdraw")
             let suggestion = region.object("suggestion")
             if hasRows {
+                let statusBlock = VStack(alignment: .leading, spacing: statusSpacing) {
+                    if state == "pending" {
+                        line(MeshText.regionPending(region.object("request")?.string("regionName") ?? ""))
+                    } else if state == "rejected" {
+                        line(String(localized: "变更地区的申请已被拒绝。"))
+                        if let reason = region.object("request")?.string("rejectReason") {
+                            Text("原因：\(reason)")
+                                .font(reasonFont)
+                                .foregroundStyle(brand.text2)
+                                .textSelection(.enabled)
+                                .uiGeometry(role: .text, name: "reason", style: reasonStyle)
+                        }
+                    } else if let suggestion {
+                        line(MeshText.regionSuggestion(suggestion.string("regionName") ?? ""))
+                    }
+                }
+                #if os(macOS)
                 layout(
                     tone: tone(state: state, suggestion: suggestion != nil),
-                    hasActions: (canRequest && state != "pending") || (canWithdraw && state == "pending"),
-                    status: VStack(alignment: .leading, spacing: statusSpacing) {
-                        if state == "pending" {
-                            line(MeshText.regionPending(region.object("request")?.string("regionName") ?? ""))
-                        } else if state == "rejected" {
-                            line(String(localized: "变更地区的申请已被拒绝。"))
-                            if let reason = region.object("request")?.string("rejectReason") {
-                                Text("原因：\(reason)")
-                                    .font(reasonFont)
-                                    .foregroundStyle(brand.text2)
-                                    .textSelection(.enabled)
-                                    .uiGeometry(role: .text, name: "reason", style: reasonStyle)
-                            }
-                        } else if let suggestion {
-                            line(MeshText.regionSuggestion(suggestion.string("regionName") ?? ""))
-                        }
-                    },
+                    status: statusBlock,
                     actions: HStack(spacing: actionSpacing) {
                         if canRequest, state != "pending" {
                             Button {
@@ -110,6 +111,20 @@ struct MeshRegionRows: View {
                     .modifier(MeshActionButtons())
                 )
                 .listRowBackground(brand.surface)
+                #else
+                // iOS: the status row is the action (docs/mesh-ui.md, 地区). A request that can be made opens the
+                // request page; a pending one opens the same page, which carries 撤回申请.
+                let opens = (canRequest && state != "pending") || (canWithdraw && state == "pending")
+                let target = state == "pending"
+                    ? region.object("request")?.string("region")
+                    : suggestion?.string("region") ?? region.object("request")?.string("region")
+                layout(
+                    status: statusBlock,
+                    label: statusSentence(state: state, region: region, suggestion: suggestion),
+                    open: opens ? { request(target) } : nil,
+                    pending: state == "pending"
+                )
+                #endif
             }
         }
     }
@@ -126,14 +141,12 @@ struct MeshRegionRows: View {
         return ("info.circle.fill", brand.info)
     }
 
-    /// iOS: the status, then the one action as a row of its own (a full-height touch target that keeps each row's
-    /// padding symmetric and its text on one baseline). The Mac: one row, the icon centred on the status and the
-    /// reason, the actions trailing and centred too, so the row lines up with the key-value rows around it.
-    @ViewBuilder
+    #if os(macOS)
+    /// The Mac: one row, the icon centred on the status and the reason, the actions trailing and centred too, so
+    /// the row lines up with the key-value rows around it.
     private func layout(
-        tone: (symbol: String, color: Color), hasActions: Bool, status: some View, actions: some View
+        tone: (symbol: String, color: Color), status: some View, actions: some View
     ) -> some View {
-        #if os(macOS)
         HStack(alignment: .center, spacing: 8) {
             Image(systemName: tone.symbol)
                 .font(.body)
@@ -145,16 +158,55 @@ struct MeshRegionRows: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("row-region-status")
-        #else
-        status
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 2)
-        if hasActions {
-            actions
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        #endif
     }
+    #else
+    /// iOS: the status row is the action, one text block in one row. With `open` the whole row is a button (a
+    /// pending request opens the same page as a new one, which carries 撤回申请) and ends in the disclosure
+    /// chevron; without it the row is plain text.
+    @ViewBuilder
+    private func layout(status: some View, label: String, open: (() -> Void)?, pending: Bool) -> some View {
+        if let open {
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    status
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(brand.text2)
+                        .accessibilityHidden(true)
+                }
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.busy)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityHint(Text("申请变更"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier(pending ? "mesh-region-withdraw" : "mesh-region-request")
+        } else {
+            status
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 2)
+        }
+    }
+
+    /// The status sentence and the reason, for the row's accessibility label.
+    private func statusSentence(state: String?, region: MeshObject, suggestion: MeshObject?) -> String {
+        if state == "pending" {
+            return MeshText.regionPending(region.object("request")?.string("regionName") ?? "")
+        }
+        if state == "rejected" {
+            let sentence = String(localized: "变更地区的申请已被拒绝。")
+            if let reason = region.object("request")?.string("rejectReason") {
+                return sentence + String(localized: "原因：\(reason)")
+            }
+            return sentence
+        }
+        return MeshText.regionSuggestion(suggestion?.string("regionName") ?? "")
+    }
+    #endif
 
     private func line(_ text: String) -> some View {
         Text(text)
@@ -174,13 +226,9 @@ struct MeshRegionRows: View {
         #endif
     }
 
-    private var actionSpacing: CGFloat {
-        #if os(macOS)
-        8
-        #else
-        16
-        #endif
-    }
+    #if os(macOS)
+    private var actionSpacing: CGFloat { 8 }
+    #endif
 
     /// The refusal's reason: the Mac's is as large as the status line (the smallest text there is 12 pt, N6);
     /// iOS keeps its footnote.
@@ -265,6 +313,21 @@ struct MeshRegionSheet: View {
     private var phoneBody: some View {
         NavigationStack {
             Form {
+                if model.region.object("request")?.string("state") == "pending", model.region.bool("canWithdraw") {
+                    Section {
+                        Button(role: .destructive) {
+                            withdraw()
+                        } label: {
+                            Text("撤回申请")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .disabled(sending || model.busy)
+                        .accessibilityIdentifier("mesh-region-withdraw-confirm")
+                        .listRowBackground(brand.surface)
+                    } footer: {
+                        Text(MeshText.regionPending(model.region.object("request")?.string("regionName") ?? ""))
+                    }
+                }
                 Section("目标地区") {
                     ForEach(Array(targets.enumerated()), id: \.offset) { _, target in
                         let code = target.string("code") ?? ""
@@ -429,6 +492,18 @@ struct MeshRegionSheet: View {
         .accessibilityIdentifier("row-region-target-\(code)")
     }
     #endif
+
+    /// 撤回申请 from the page a pending request opens: immediate, then the page closes (T0, no confirmation).
+    private func withdraw() {
+        sending = true
+        Task {
+            await model.withdrawRegionRequest(tunnel: tunnel)
+            sending = false
+            if model.refusal == nil {
+                dismiss()
+            }
+        }
+    }
 
     private func submit() {
         guard let region = current else {
