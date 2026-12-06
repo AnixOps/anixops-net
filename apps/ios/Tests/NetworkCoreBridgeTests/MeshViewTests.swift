@@ -179,6 +179,19 @@ final class MeshViewTests: XCTestCase {
         )
     }
 
+    func testDeviceManagedNetworksShowTheirPathsReadOnly() {
+        func managed(_ network: [String: Any]) -> Bool? {
+            MeshView.paths(status: ["network": network])["deviceManaged"] as? Bool
+        }
+        XCTAssertEqual(managed(["deviceManaged": true]), true)
+        XCTAssertEqual(managed(["deviceManaged": false]), false)
+        // Missing (an engine before the field) and a non-boolean are not managed.
+        XCTAssertEqual(managed([:]), false)
+        XCTAssertEqual(managed(["deviceManaged": "true"]), false)
+        // `kind == "managed"` is forward secrecy and has nothing to do with it.
+        XCTAssertEqual(managed(["kind": "managed"]), false)
+    }
+
     func testWithoutNamesTheDuplicateMarkComesFromDuplicateOfOnly() throws {
         let status: [String: Any] = [
             "members": [["id": "m-1", "name": "nas", "duplicateOf": ["m-2"]], ["id": "m-2", "name": "nas"]],

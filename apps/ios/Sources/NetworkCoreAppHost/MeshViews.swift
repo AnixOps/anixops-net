@@ -937,7 +937,19 @@ struct MeshPage: View {
     @ViewBuilder
     private var pathSections: some View {
         let answer = MeshObject(MeshView.paths(status: model.status))
+        let managed = answer.bool("deviceManaged")
         Section("默认选路") {
+          if managed {
+            // Device-managed: the value as plain text and the one note; the kernel refuses a change.
+            LabeledContent("选路策略") {
+                Text(MeshText.policy(answer.string("policy")))
+            }
+            .listRowBackground(brand.surface)
+            Text("此网络由设备配置管理，选路方式与自定义路径只能在管理端修改。")
+                .font(.subheadline)
+                .foregroundStyle(brand.text2)
+                .listRowBackground(brand.surface)
+          } else {
             Picker("选路策略", selection: Binding(
                 get: { answer.string("policy") == "hops" ? "hops" : "latency" },
                 set: { policy in
@@ -955,6 +967,7 @@ struct MeshPage: View {
             .pickerStyle(.segmented)
             .disabled(model.busy)
             .listRowBackground(brand.surface)
+          }
         }
         if answer.raw["links"] is [Any] {
             Section("跨区链路") {
@@ -980,6 +993,12 @@ struct MeshPage: View {
                         .foregroundStyle(brand.text2)
                         .listRowBackground(brand.surface)
                 }
+                if managed {
+                    ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
+                        MeshCustomPathRow(path: path)
+                            .listRowBackground(brand.surface)
+                    }
+                } else {
                 ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
                     MeshCustomPathRow(path: path)
                         .listRowBackground(brand.surface)
@@ -1023,6 +1042,7 @@ struct MeshPage: View {
                 }
                 .disabled(model.busy)
                 .listRowBackground(brand.surface)
+                }
             }
         }
     }
