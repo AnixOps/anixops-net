@@ -10,6 +10,11 @@ It installs beside the web client (AnixOps NetworkCore): its own upgrade code, i
 
 What it does:
 
+- Shows an installer wizard in English (WiX UI extension, `WixToolset.UI.wixext`): welcome, install folder,
+  ready, progress, finish; the last page offers to start AnixOps Net (ticked by default, new installations
+  only). Started again on an installed machine it offers Repair and Remove. There is no licence page: the
+  client asks for consent to `TERMS.md` itself on first run. Silent installs (`/qn`) show nothing.
+
 - Installs the window `AnixOpsNet.exe` with its runtime and a Start menu shortcut. The window runs as the
   signed-in user and never asks for administrator rights.
 - Installs `anixops-net-service.exe` as the service `AnixOpsNetCore`: LocalSystem, starts with Windows, and is
@@ -35,6 +40,11 @@ HTTPS decryption: the installer trusts no certificate. When a user asks for it, 
 the client's root to the user's own certificate store (Windows asks to confirm), and the service notes its
 thumbprint in `trusted-roots.txt` in its data folder. On removal `anixops-net-service --purge` takes the
 noted roots out of the signed-in users' stores again.
+
+Two gates keep the wizard and the install honest: `.github/scripts/check-msi-ui.ps1` fails a built MSI without
+the wizard dialogs (or with the licence page), in CI and in the release; `.github/scripts/msi-install-smoke.ps1`
+installs the released MSI silently in the release workflow, checks the service runs and the files and shortcut
+are there, then removes it.
 
 The release workflow builds this MSI and a portable ZIP, with checksums and GitHub build attestations.
 Both include the licence and third-party notices. The MSI uses the AnixOps Net app icon.

@@ -879,6 +879,9 @@ jobs:
           $ErrorActionPreference = "Stop"
           dotnet tool install --global wix --version $env:WIX_VERSION
           wix extension add -g "WixToolset.Util.wixext/$env:WIX_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "The WiX utility extension was not installed." }
+          wix extension add -g "WixToolset.UI.wixext/$env:WIX_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "The WiX UI extension was not installed." }
           wix --version
 
       - name: Build, validate, checksum, and manifest Windows managed client
@@ -996,6 +999,7 @@ jobs:
           $wintunLicensePath = Join-Path (Split-Path $wintunPath) "wintun-LICENSE.txt"
           wix build installer/windows-native/Package.wxs `
             -ext WixToolset.Util.wixext `
+            -ext WixToolset.UI.wixext `
             -arch x64 `
             -d "ProductVersion=$productVersion" `
             -d "AppDir=$appDir" `
@@ -1007,6 +1011,8 @@ jobs:
           wix msi validate -sice ICE03 $archivePath
           if ($LASTEXITCODE -ne 0) { throw "$archivePath did not validate." }
           & .github/scripts/check-windows-icons.ps1 -Msi $archivePath -Exe @($guiPath)
+          # An MSI without the installer wizard flashes and does nothing visible when double-clicked.
+          & .github/scripts/check-msi-ui.ps1 -Msi $archivePath
           # The MSI carries the license notices: an administrative image lists the files it installs.
           $msiImage = Join-Path $env:RUNNER_TEMP "msi-image"
           Remove-Item -Recurse -Force $msiImage -ErrorAction SilentlyContinue
@@ -1018,6 +1024,8 @@ jobs:
             if ($found.Count -ne 1) { throw "The MSI does not install $notice." }
           }
           Remove-Item -Recurse -Force $msiImage
+          # The released MSI really installs: service running, files and shortcut in place, then removed cleanly.
+          & .github/scripts/msi-install-smoke.ps1 -Msi $archivePath
           # WiX emits a .wixpdb beside the MSI; it is a build symbol, not a release asset.
           $wixPdbPath = [System.IO.Path]::ChangeExtension($archivePath, ".wixpdb")
           Remove-Item -Force $wixPdbPath -ErrorAction SilentlyContinue

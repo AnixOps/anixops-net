@@ -1230,6 +1230,8 @@ pub fn offline_status(networks: &[SavedNetwork]) -> Value {
             // Joined while the engine is down: the VPN is on its way up for it.
             "state": if network.joined { "joining" } else { "not_joined" },
             "security": security,
+            // No engine is behind this snapshot: it is the saved record, not a live answer.
+            "engineRunning": false,
         }
     })
 }
@@ -2251,6 +2253,7 @@ mod tests {
         assert_eq!(status["network"]["id"], "b");
         assert_eq!(status["network"]["state"], "joining");
         assert_eq!(status["network"]["security"], "forward_secrecy");
+        assert_eq!(status["network"]["engineRunning"], false);
         assert!(status.get("members").is_none());
         assert_eq!(
             offline_status(&networks[..1])["network"]["state"],
