@@ -1292,6 +1292,23 @@ def self_test() -> int:
     expect("G12 ideographs stacked with room", stack(12, "\u6982\u89c8", "\u5df2\u8fde\u63a5"), set())
     expect("G12 frames that intersect", stack(-12, "Overview", "Connected"), {"G12"})
 
+    # An entry row with a value: the small title above, the typed text under it. The dump writes the typed text as
+    # the layout it draws (a frame the height of the whole entry would be drawn over the title), and writes one of the
+    # two title labels of the row, the one that is drawn (both at one place would be two texts on each other).
+    def entry(typed_frame, hidden_title: bool = False) -> set[str]:
+        nodes = [Node("a", None, "text", "title", "Suffix", (326, 322, 45, 17), 11.1, 334.9, None, 1),
+                 Node("b", None, "text", "value", "mesh.internal", typed_frame, 13.3, None, None, 1)]
+        if hidden_title:
+            nodes.append(Node("c", None, "text", "title", "Suffix", (326, 322, 46, 17), 13.3, 337.5, None, 1))
+        page = Page(name="entry", platform="linux", page="p", theme="light", scale=1.0, size=(800, 600), form=False,
+                    nodes=nodes, image=None, empty="")  # type: ignore
+        found, _ = check_page_nodes(page)
+        return {v.rule for v in found}
+
+    expect("G12 typed text drawn under its title", entry((326, 340, 90, 18)), set())
+    expect("G12 typed text given the frame of the whole entry", entry((326, 315, 388, 50)), {"G12"})
+    expect("G12 both titles of an entry row dumped", entry((326, 340, 90, 18), hidden_title=True), {"G12"})
+
     # A page without nodes passes nothing: it needs a declared reason, and a reason is only for a page without nodes.
     def load_error(**options) -> str:
         with tempfile.TemporaryDirectory() as folder:
