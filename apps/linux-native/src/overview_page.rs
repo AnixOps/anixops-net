@@ -88,9 +88,6 @@ impl KeyValue {
         // The glyphs of the name, and the value on its baseline, are centred in the row.
         // The box spans the whole content height, so its middle is the row's middle.
         let centred = crate::optical::OpticalBox::new(&line, &name);
-        // The value is part of the row's text too: the span that is centred runs from the higher top of the
-        // two to their common baseline, as the geometry check reads it.
-        centred.count_also(&[&value]);
         centred.set_valign(gtk::Align::Fill);
         centred.set_vexpand(true);
         content.append(&centred);
