@@ -2711,7 +2711,14 @@ pub mod demo {
 
     /// The variants `--mesh-variant` takes: `paths` adds cross-region links and custom paths; `paths-empty`
     /// advertises custom paths without entries (the base snapshot omits the field).
-    pub const VARIANTS: [&str; 6] = ["pending", "rejected", "joining", "paths", "paths-empty", "offline"];
+    pub const VARIANTS: [&str; 6] = [
+        "pending",
+        "rejected",
+        "joining",
+        "paths",
+        "paths-empty",
+        "offline",
+    ];
 
     /// The snapshot, or for a variant the one whose region change request is pending or was refused with the
     /// administrator's reason (the same changes as the Apple clients and the Windows window make), or the one of
