@@ -312,6 +312,15 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 
 新增页面或状态时同时加进 `MacAccessibilityAuditTests` 和 `mac-screenshots.sh`。
 
+## iOS 无障碍审计门禁
+
+`EntryInvariantTests` 里的审计用例（演示数据，`-AnixOpsDemo YES`）共用一个审计函数，有任何问题就失败：
+
+1. **审计类型**：`XCUIAccessibilityAuditType.all.subtracting(.contrast)`。对比度由 `ui_contrast.py` 按颜色令牌判定；App 代码里已做的像素对比度修正保留。
+2. **导航栏按钮的动态字体问题可以过滤，且只能这一种**：条件是 `issue.element` 为按钮、祖先含 NavigationBar，且问题类型为 `.dynamicType`。导航栏由系统绘制，App 无法缩放其字号。只按元素身份判断（从元素 `debugDescription` 的路径读取祖先，XCUIElement 相等性跨查询不可靠），不按描述文字或 frame。同一按钮上的其他问题、内容区按钮的动态字体问题、没有元素的问题，一律失败。
+   **先证明可用再过滤**：对每个被过滤的按钮断言它存在、可点击、标签非空，并逐个打印 `AUDIT-NAVBAR-DYNAMICTYPE <标签>`。
+3. **App 自己拥有的元素不过滤，改根因**：列表行、面板内的按钮等内容区元素的动态字体、截断、点击区域等问题，修改代码，不加豁免。
+
 ## 自动检查
 
 UI/UX 问题不靠人截图指出。下面三层按顺序拦截，前两层是 CI 门槛，第三层每天自动跑。查出的现有问题直接修，不加豁免、不加白名单；规范确实不适用时先改 anixops-design 的规范，再改检查。
@@ -452,7 +461,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 |---|---|---|
 | 桌面端（Windows、Linux 共用的界面） | `UI screenshots` 工作流的 “Draw and check the screenshots”：`screenshots/render.cjs` 每画一张就调 `screenshots/audit.cjs` | axe（WCAG 2.2 A/AA，serious、critical 为 0，含对比度）；文字被截断而没有省略号、文字出了窗口；对话框、菜单、弹出列表、提示、Toast 和下面的窗口分不开（截图上测：表面与外侧 ΔL* ≥ 4，或边缘 ΔL* ≥ 6）。结果和每个弹层的测量值在产物的 `after/audit.json` |
 | macOS | 阻断：“macOS UI tests and accessibility audit” job 里的 `apps/ios/UITests/NetworkCoreMac/MacAccessibilityAuditTests.swift`，对每一页跑 `performAccessibilityAudit`（见下文「macOS 无障碍审计门禁」） | 除对比度外的全部审计类型，任何一条问题都判失败；不设允许清单 |
-| iOS | 接入中：XCUITest 的 `performAccessibilityAudit`，两种模式的每一页 | 修完第一次运行列出的问题（元素说明、点击区域、动态字体、文字截断等；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算，因为毛玻璃和选中态下的像素取样不可靠）后，作为阻断检查接入 iOS 的 UI 测试 job；不设豁免，只排除系统自带的部分。手机的组网路径页（保留自定义路径编辑）已有完整审计用例：策略、自定义路径、添加路径面板各自独立启动，演示数据用 `-AnixOpsMesh paths -AnixOpsMeshVariant paths`；`MeshModel.refresh` 只在快照变化时才写回，页面不再每 2 秒整表重绘 |
+| iOS | 阻断检查：XCUITest 的 `performAccessibilityAudit`，规则见下文「iOS 无障碍审计门禁」；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算（毛玻璃和选中态下的像素取样不可靠）。现覆盖手机的组网路径页（保留自定义路径编辑）：策略、自定义路径、添加路径面板各自独立启动，共用一个审计函数，演示数据用 `-AnixOpsMesh paths -AnixOpsMeshVariant paths`；`MeshModel.refresh` 只在快照变化时才写回，页面不再每 2 秒整表重绘。其余页面按同一规则逐步纳入 |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
 | Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |

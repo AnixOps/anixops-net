@@ -76,37 +76,83 @@ final class EntryInvariantTests: XCTestCase {
         XCTAssertTrue(app.buttons["移除"].waitForExistence(timeout: 10), "A custom path has no removal action")
     }
 
-    /// The accessibility audits of the phone's paths page, unfiltered and in full, each in its own launch and its own
-    /// named activity (docs/ui-ux.md, 无障碍审计门禁): the policy and links, the custom paths with their add action, and
-    /// the sheet of a new path.
-    func testPhoneMeshPolicyViewportPassesFullAccessibilityAudit() throws {
+    /// The accessibility audits of the phone's paths page, each in its own launch and its own named activity
+    /// (docs/ui-ux.md, iOS 无障碍审计门禁): the policy and links, the custom paths with their add action, and the
+    /// sheet of a new path. All three go through `audit(_:named:)`.
+    func testPhoneMeshPolicyViewportPassesAccessibilityAudit() throws {
         let app = try launchMeshPathsDemo()
         defer { app.terminate() }
         _ = revealMeshRow("mesh-path-policy", in: app)
-        try XCTContext.runActivity(named: "Full audit: Mesh policy viewport") { _ in
-            try app.performAccessibilityAudit()
-        }
+        try audit(app, named: "Mesh policy viewport")
     }
 
-    func testPhoneMeshCustomPathViewportPassesFullAccessibilityAudit() throws {
+    func testPhoneMeshCustomPathViewportPassesAccessibilityAudit() throws {
         let app = try launchMeshPathsDemo()
         defer { app.terminate() }
         _ = revealMeshRow("mesh-custom-path-p-1", in: app)
         _ = revealMeshRow("mesh-path-add", in: app)
-        try XCTContext.runActivity(named: "Full audit: custom paths viewport") { _ in
-            try app.performAccessibilityAudit()
-        }
+        try audit(app, named: "custom paths viewport")
     }
 
-    func testPhoneMeshAddPathSheetPassesFullAccessibilityAudit() throws {
+    func testPhoneMeshAddPathSheetPassesAccessibilityAudit() throws {
         let app = try launchMeshPathsDemo()
         defer { app.terminate() }
         revealMeshRow("mesh-path-add", in: app).tap()
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["添加途经点"].waitForExistence(timeout: 10), "The add path sheet did not open")
-        try XCTContext.runActivity(named: "Full audit: add path sheet") { _ in
-            try app.performAccessibilityAudit()
+        try audit(app, named: "add path sheet")
+    }
+
+    /// The one audit of the iOS gate (docs/ui-ux.md, iOS 无障碍审计门禁). Every audit type runs except `.contrast`,
+    /// which the static colour-token check (`ui_contrast.py`) owns. The one thing dropped is the Dynamic Type issue of
+    /// a navigation-bar button, which the system draws at its own size and the app cannot scale; it is dropped only
+    /// by the identity of the element and only after the button is proved usable. Anything else, including any other
+    /// issue on that button, a Dynamic Type issue on a content button and any issue without an element, fails.
+    private func audit(_ app: XCUIApplication, named name: String) throws {
+        var navigationBarButtons: [XCUIElement] = []
+        try XCTContext.runActivity(named: "Audit: \(name)") { _ in
+            try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast)) { issue in
+                guard let element = issue.element else {
+                    return false
+                }
+                // Identity, not description or frame: the element is a button and a NavigationBar is among its
+                // ancestors. XCUIElement equality does not hold across queries (the Mac audit found the same), so the
+                // ancestry is read from the element's own path (`debugDescription`: Application first, the element
+                // last), the one place that reports it.
+                guard issue.auditType == .dynamicType, Self.isNavigationBarButton(element) else {
+                    return false
+                }
+                navigationBarButtons.append(element)
+                return true
+            }
         }
+        // Prove usable before filtering: each dropped button exists, can be hit and says what it is.
+        for button in navigationBarButtons {
+            XCTAssertTrue(button.exists, "Navigation bar button vanished: \(name)")
+            XCTAssertTrue(button.isHittable, "Navigation bar button not hittable: \(button.label)")
+            XCTAssertFalse(button.label.isEmpty, "Navigation bar button without a label: \(button.debugDescription)")
+            print("AUDIT-NAVBAR-DYNAMICTYPE \(button.label)")
+        }
+    }
+
+    /// Whether the element is a button inside a navigation bar, from the path in its `debugDescription`.
+    private static func isNavigationBarButton(_ element: XCUIElement) -> Bool {
+        let text = element.debugDescription
+        guard let start = text.range(of: "Path to element:\n") else {
+            return false
+        }
+        var path = String(text[start.upperBound...])
+        if let end = path.range(of: "Query chain") {
+            path = String(path[..<end.lowerBound])
+        }
+        let types = path.split(separator: "\n").map { line -> String in
+            let trimmed = line.trimmingCharacters(in: CharacterSet(charactersIn: " →↳"))
+            return (trimmed.split(separator: ",").first.map(String.init) ?? trimmed).components(separatedBy: " (").first ?? trimmed
+        }
+        guard types.count >= 2, types.last == "Button" else {
+            return false
+        }
+        return types.dropLast().contains("NavigationBar")
     }
 
     /// The paths page of the demo network (`-AnixOpsMeshVariant paths`: links and two custom paths), opened at launch.
