@@ -290,6 +290,11 @@ final class EntryInvariantTests: XCTestCase {
         var labelUnchanged: Bool
         var defaultHeight: CGFloat
         var ax3Height: CGFloat
+        var defaultWidth: CGFloat = 0
+        var ax3Width: CGFloat = 0
+        /// Height of a single-line reference text (the `mesh-paths-header` title) in the same two launches; 0 if absent.
+        var referenceDefaultHeight: CGFloat = 0
+        var referenceAx3Height: CGFloat = 0
         var issues: [RegisteredIssue]
         var fullLabel: String
         var ax3Label: String
@@ -298,10 +303,19 @@ final class EntryInvariantTests: XCTestCase {
         var top: CGFloat
         var bottom: CGFloat
         var ratio: CGFloat { defaultHeight > 0 ? ax3Height / defaultHeight : 0 }
+        var widthRatio: CGFloat { defaultWidth > 0 ? ax3Width / defaultWidth : 0 }
+        var referenceRatio: CGFloat { referenceDefaultHeight > 0 ? referenceAx3Height / referenceDefaultHeight : 0 }
         func covers(_ kind: RegisteredIssue) -> Bool { issues.contains(kind) }
-        /// dynamicType: the element grows to at least 1.5 times at AX3 with its text unchanged. textClipped
-        /// additionally: at AX3 it reads the full registered label and its frame lies inside the window, below the
-        /// navigation bar and above the tab bar (not truncated, not cut off).
+        /// dynamicType: the element grows to at least 1.5 times at AX3 with its text unchanged.
+        ///
+        /// textClipped additionally proves the text is drawn in full. The accessibility label is the whole string even
+        /// when the drawing is truncated, so it proves nothing; only frames do. Text that is not truncated scales with
+        /// the type size, truncated text does not. Pass if either:
+        ///  (a) single line, scaled fully: widthRatio >= 0.85 * heightRatio (a truncated "..." line is capped by the
+        ///      row width, so its width cannot follow the height), or
+        ///  (b) wrapped: heightRatio >= 1.8 * the height ratio of a single-line reference text (same run, same text
+        ///      style scale), i.e. more than one line's worth of growth, with the right edge inside the window.
+        /// In both cases the frame must also lie inside the window, below the navigation bar, above the tab bar.
         func passed(_ kind: RegisteredIssue) -> Bool {
             guard covers(kind), found, labelUnchanged, ratio >= 1.5 else {
                 return false
@@ -310,7 +324,10 @@ final class EntryInvariantTests: XCTestCase {
             case .dynamicType:
                 return true
             case .textClipped:
-                return ax3Label == fullLabel && window.contains(ax3Frame) && ax3Frame.minY >= top && ax3Frame.maxY <= bottom
+                let singleLine = widthRatio >= 0.85 * ratio
+                let wrapped = referenceRatio > 0 && ratio >= 1.8 * referenceRatio && ax3Frame.maxX <= window.maxX
+                return (singleLine || wrapped)
+                    && window.contains(ax3Frame) && ax3Frame.minY >= top && ax3Frame.maxY <= bottom
             }
         }
     }
@@ -321,6 +338,8 @@ final class EntryInvariantTests: XCTestCase {
         var proofs: [DynamicTypeProof] = []
         for registration in Self.registrations where registration.page == page {
             var heights: [CGFloat] = []
+            var widths: [CGFloat] = []
+            var referenceHeights: [CGFloat] = []
             var labels: [String] = []
             var found = true
             var ax3Frame = CGRect.null
@@ -334,6 +353,9 @@ final class EntryInvariantTests: XCTestCase {
                 revealMeshElement(element, named: registration.identifier, in: app, centred: true)
                 found = found && element.exists
                 heights.append(element.exists ? element.frame.height : 0)
+                widths.append(element.exists ? element.frame.width : 0)
+                let reference = app.descendants(matching: .any).matching(identifier: "mesh-paths-header").firstMatch
+                referenceHeights.append(reference.exists ? reference.frame.height : 0)
                 labels.append(element.exists ? element.label : "")
                 if !args.isEmpty, element.exists {
                     ax3Frame = element.frame
@@ -345,11 +367,14 @@ final class EntryInvariantTests: XCTestCase {
             }
             let proof = DynamicTypeProof(page: page, identifier: registration.identifier, found: found,
                                          labelUnchanged: labels[0] == labels[1] && labels[0].contains(registration.label),
-                                         defaultHeight: heights[0], ax3Height: heights[1], issues: registration.issues,
+                                         defaultHeight: heights[0], ax3Height: heights[1],
+                                         defaultWidth: widths[0], ax3Width: widths[1],
+                                         referenceDefaultHeight: referenceHeights[0], referenceAx3Height: referenceHeights[1],
+                                         issues: registration.issues,
                                          fullLabel: registration.label, ax3Label: labels[1], ax3Frame: ax3Frame,
                                          window: window, top: top, bottom: bottom)
             print("DT-PROOF page=\(page) id=\(registration.identifier) default=\(proof.defaultHeight) ax3=\(proof.ax3Height) "
-                + "ratio=\(proof.ratio) labels=\(labels) frame=\(ax3Frame) window=\(window) top=\(top) bottom=\(bottom) "
+                + "ratio=\(proof.ratio) widthRatio=\(proof.widthRatio) referenceRatio=\(proof.referenceRatio) labels=\(labels) frame=\(ax3Frame) window=\(window) top=\(top) bottom=\(bottom) "
                 + "passed=\(registration.issues.map { "\($0.rawValue)=\(proof.passed($0))" })")
             proofs.append(proof)
         }
