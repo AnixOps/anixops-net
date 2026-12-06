@@ -965,9 +965,10 @@
     <string name="mesh_stage_connecting">Connecting to peers</string>
     <string name="mesh_stage_address">Obtaining a virtual address</string>
     <string name="mesh_stage_regions">Measuring latency to determine the region</string>
-    <string name="mesh_failure_unencrypted">Join refused: the network is unencrypted. Allow it in the network settings first.</string>
-    <string name="mesh_failure_secret">Join failed: the secret does not match. Check the network name and secret.</string>
+    <string name="mesh_failure_unencrypted">The peer sent unencrypted data, which was refused.</string>
+    <string name="mesh_failure_secret">Join failed: the network name or network secret differs from the peer\'s.</string>
     <string name="mesh_failure_security">Join failed: the encryption mode differs from the network.</string>
+    <string name="mesh_failure_handshake">Join failed: the peer refused the handshake. The encryption mode or network secret may differ.</string>
     <string name="mesh_failure_port">Mesh cannot start: the listening port is in use.</string>
     <string name="mesh_failure_tun">Mesh cannot start: the virtual network interface is in use.</string>
     <string name="mesh_failure_route">Mesh cannot start: the virtual network overlaps an existing route.</string>
