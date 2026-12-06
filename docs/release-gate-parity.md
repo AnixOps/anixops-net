@@ -18,7 +18,7 @@
 | `id`、`title`、`core_commands` | 功能编号、名称、必须到达的核心命令 |
 | `windows`／`linux`.`since` | 该平台最早有此功能的正式版，1.0.4 的项都是 `1.0.4`；`since` 不大于被发布版本的入口都必须通过 |
 | `entries[].locator` | Windows 是 UIA `AutomationId`；Linux 是 AT-SPI 无障碍名称，取自 `crates/client-strings/catalogue.json` 的英文文案 id |
-| `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、已连接） |
+| `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接） |
 | `entries[].enabled` | `conditional` 表示该控件在没有数据时可以是禁用的，其余必须可用 |
 | `entries[].ack` | 核心收到命令的断言：`watch`（按下后某个读数变成核心回报的状态）、`toggle`（开关翻转，重启窗口后状态仍在，再翻回），`none` 须写明原因 |
 | `entries[].status` | 检查器上次在 main 上确认的结果：`pass`、`unverified`（盘点认为已实现，检查器尚未确认）、`fail` |
@@ -53,7 +53,7 @@
 | 发布（`release.yml`，tag、`release-tag.yml` 派发、手动触发；rc 与正式版相同） | 打包后的 MSI／ZIP／deb／tarball 经检查，**任何**必需入口缺失或包内有占位，对应打包任务失败；不上传、不证明、不发布 |
 | 创建 tag 前（`release-tag.yml` 的验证步骤） | 清单里该平台必需入口的 `status` 不全是 `pass`，或文案目录里还有占位 id，验证失败，不创建 tag |
 | 拉取请求（`ci.yml`） | 只阻断回退：main 的清单里为 `pass` 的入口不得不再通过；占位文案不得新增位置；清单不得删项、放宽或把 `pass` 改回别的值 |
-| 拉取请求改动 `release.yml` 或清单 | 额外对打包产物运行同一检查，只报告，不阻断 |
+| 拉取请求改动 `release.yml` 或清单 | 额外对打包产物运行同一检查，按拉取请求规则只阻断回退（见下） |
 
 拉取请求里入口已经通过而清单仍写 `fail`，摘要会提示改成 `pass`，不阻断。这样新功能合并后，闸门随之收紧。
 
@@ -64,7 +64,15 @@
 - 策略为该 tag 扣留的平台（`withhold`）不构建、不上传、不出现在发布说明的下载行里，因此也不要求它过闸门。
 - 策略没有扣留的桌面平台一定会构建，必须通过闸门：`release.yml` 的包级检查（打包产物与安装后的窗口）不通过则打包任务失败，不会被证明或发布；`release-tag.yml` 的打 tag 前清单检查读取同一份策略（`release-platforms.py resolve`，合入受保护的 main 策略），对未扣留的平台逐项检查清单与占位文案，不通过则不打 tag。
 - 没有任何输入、环境变量或标签可以跳过闸门；绕开它的唯一办法是在策略里扣留该平台，而这要改动受审的 `release-platforms.json`，扣留的平台不会发布。推送 tag 触发的发布与手动触发读取同一份策略。
-- pull request 与 main 上的手动验证仍构建全部平台（见 `release.yml`），闸门在 PR 里只阻断回退。
+- 闸门模式按事件决定（`release.yml` 的 `ENFORCE`，即 `github.event_name != 'pull_request'`）：tag 推送、`release-tag.yml` 派发和手动触发用发布模式，必需入口缺一项就失败；`pull_request` 只是验证打包本身，不上传到 Release、不发布，所以用拉取请求（回退）模式。这不是绕过：发布路径从不运行在 `pull_request` 事件上，当前尚未对等的桌面状态在发布模式下必然失败，这是正确的。
+
+## 拉取请求的基线
+
+回退以「基线」为准：基线是目标分支（PR 的 base）上已提交的 `docs/parity/features.json` 的状态。目标分支还没有清单时（例如叠在尚未合入的 #500 之上），基线就是本 PR 的清单本身：清单里写 `pass` 的入口，检查器必须真的验证通过；删掉入口、改坏控件或把名字改了，该入口检查不到，闸门阻断。清单里写 `pass` 却检查不到，不能靠改状态通过，只能修实现或修定位（locator）。
+
+定位依赖数据的入口要在 `needs` 里声明：例如策略组按钮只在使用中的订阅带策略组时才出现，`proxies.groups` 写了 `needs: ["groups"]`，检查器先导入带策略组的订阅再找按钮。
+
+控制台编码：`parity_gate.py` 在入口处把标准输出和标准错误重设为 UTF-8，避免 Windows 运行器的 cp1252 控制台在打印中文占位文案时崩溃；报告与摘要一律以 UTF-8 写入。
 
 ## 当前结果
 

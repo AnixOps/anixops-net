@@ -498,7 +498,17 @@ def base_manifest(ref: str, out: str) -> None:
     print(f"base manifest from {ref} written to {out}")
 
 
+def utf8_streams() -> None:
+    """The wording of the manifest and the catalogue is Chinese; a Windows runner's console is cp1252 and would
+    crash on the first message that names a marker. Output is UTF-8 everywhere, whatever the console says."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> None:
+    utf8_streams()
     if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
         self_test()
         return

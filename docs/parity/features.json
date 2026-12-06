@@ -384,13 +384,13 @@
       "locator": "overview.download",
       "kind": "text",
       "page": "overview",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "overview.upload",
       "kind": "text",
       "page": "overview",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "overview.traffic_peak",
@@ -692,7 +692,10 @@
       "kind": "button",
       "page": "proxies",
       "enabled": "conditional",
-      "status": "pass"
+      "status": "pass",
+      "needs": [
+       "groups"
+      ]
      }
     ]
    },
@@ -1136,7 +1139,7 @@
        "nodes"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "proxies.test_one",
@@ -1202,7 +1205,7 @@
        "nodes"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -1294,7 +1297,7 @@
       "needs": [
        "nodes"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "node.server",
@@ -1306,7 +1309,7 @@
       "needs": [
        "nodes"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "node.port",
@@ -1318,7 +1321,7 @@
       "needs": [
        "nodes"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "action.save",
@@ -1331,7 +1334,7 @@
        "nodes"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -1387,7 +1390,7 @@
        "nodes"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -1446,7 +1449,7 @@
       "kind": "button",
       "page": "proxies",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -1632,7 +1635,7 @@
        "subscription"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "subscriptions.rename",
@@ -1645,7 +1648,7 @@
        "subscription"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "subscriptions.remove",
@@ -1658,7 +1661,7 @@
        "subscription"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -3314,7 +3317,7 @@
       ],
       "enabled": "conditional",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "connections.close_all",

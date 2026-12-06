@@ -232,6 +232,10 @@ class Gate:
             if "subscription" in first.needs:
                 server, link = subscription_server()
                 self.ask("import_subscription", {"location": link})
+            if "groups" in first.needs:
+                # The button of the policy groups is only on the page when the subscription in use has groups.
+                server, link = a11y.routed_server()
+                self.ask("import_subscription", {"location": link})
             if "connected" in first.needs:
                 self.ask("connect")
                 if not wait_for(lambda: self.text("overview.state.connected") in snapshot(app), CORE_WAIT):
