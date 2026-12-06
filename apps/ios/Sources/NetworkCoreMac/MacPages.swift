@@ -167,15 +167,6 @@ struct MacHomePage: View {
                 column("出口 IP", index: 2) { exitValue }
                 column("连接", index: 3) { connectionsValue }
             }
-            if let group = tunnel.subscriptions.active {
-                GridRow {
-                    column("订阅", index: 0) { Text(verbatim: group.name) }
-                    column("到期", index: 1) { expiryValue(group) }
-                    column("上次更新", index: 2, combined: false) { updatedValue(group) }
-                    Color.clear
-                        .gridCellUnsizedAxes([.horizontal, .vertical])
-                }
-            }
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
@@ -206,33 +197,6 @@ struct MacHomePage: View {
         }
         // A control is not merged into its title: a merged element has no role ("Unknown role" in the audit).
         .accessibilityElement(children: combined ? .combine : .contain)
-    }
-
-    @ViewBuilder
-    private func expiryValue(_ group: SubscriptionGroup) -> some View {
-        if let expire = group.userInfo?.expire {
-            Text(expire, format: .dateTime.year().month().day())
-                .foregroundStyle(expire < LiveClock.now ? brand.danger : Color.primary)
-        } else {
-            Text("长期有效")
-        }
-    }
-
-    /// When the subscription was last fetched, with the update action beside it (the toolbar and the palette keep
-    /// theirs).
-    private func updatedValue(_ group: SubscriptionGroup) -> some View {
-        HStack(spacing: 8) {
-            Text(group.library.updatedAt, format: .relative(presentation: .named))
-            if updating {
-                ProgressView()
-                    .controlSize(.small)
-            } else if group.isUpdatable {
-                Button("更新") {
-                    updateSubscription()
-                }
-                .buttonStyle(.link)
-            }
-        }
     }
 
     /// The mode column holds a segmented control, unless the profile runs direct.
@@ -577,8 +541,8 @@ struct MacHomePage: View {
 
     // MARK: Status bar
 
-    /// The subscription in use (X8): its name, the used share of its allowance and the expiry. Update sits in the
-    /// toolbar, not here.
+    /// The subscription in use (X8): its name, the used share of its allowance, the expiry (with 已过期 in words,
+    /// not by colour alone), the node count, when it was last updated and a link to update it.
     private var statusBar: some View {
         MacStatusBar {
             if let group = tunnel.subscriptions.active {
@@ -598,6 +562,18 @@ struct MacHomePage: View {
                 }
                 Text(verbatim: "·")
                 Text("\(group.library.nodes.count) 个节点")
+                Text(verbatim: "·")
+                Text("更新于 \(AgeText.coarse(since: group.library.updatedAt))前")
+                if updating {
+                    ProgressView()
+                        .controlSize(.small)
+                } else if group.isUpdatable {
+                    // The toolbar and the palette keep the same action under the same name.
+                    Button("更新订阅") {
+                        updateSubscription()
+                    }
+                    .buttonStyle(.link)
+                }
             } else {
                 Text("暂无订阅。导入后节点显示在“代理”页。")
             }

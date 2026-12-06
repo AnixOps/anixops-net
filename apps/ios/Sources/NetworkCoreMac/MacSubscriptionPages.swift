@@ -1045,12 +1045,6 @@ private struct MacPolicyGroupsPage: View {
                 }
                 .disabled(testing)
                 Menu {
-                    Button {
-                        sortOrder = []
-                    } label: {
-                        Label("恢复订阅顺序", systemImage: "arrow.uturn.backward")
-                    }
-                    .disabled(sortOrder.isEmpty)
                     MacResetColumnsButton(stored: $columns)
                 } label: {
                     Label("更多", systemImage: "ellipsis.circle")
@@ -1061,7 +1055,7 @@ private struct MacPolicyGroupsPage: View {
             }
         }
         .macDetailsCommand(shown: $showsInspector)
-        .focusedSceneValue(\.macPageCommands, MacPageCommands(testLatency: testing ? nil : { testLatency() }, resetColumns: { columns = nil }, restoreOrder: sortOrder.isEmpty ? nil : { sortOrder = [] }))
+        .focusedSceneValue(\.macPageCommands, MacPageCommands(testLatency: testing ? nil : { testLatency() }, resetColumns: { columns = nil }))
         .onAppear {
             #if DEBUG
             // Screenshots: the first group is selected, so the inspector lists its candidates.
