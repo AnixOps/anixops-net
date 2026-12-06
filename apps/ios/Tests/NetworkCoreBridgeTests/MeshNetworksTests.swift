@@ -223,7 +223,9 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(MeshNetworkLibrary.gatedNetworks(fromProfileValue: value, enabled: false), [])
         XCTAssertEqual(MeshNetworkLibrary.gatedNetworks(fromProfileValue: value, enabled: true), [joined])
         // The build's own gate is open (client 1.2.0): the defaults carry the joined network.
-        XCTAssertEqual(MeshNetworkLibrary.gatedProfileValue([joined]), value)
+        // JSONEncoder's key order is not stable between runs, so compare what the value decodes to.
+        let defaultValue = try XCTUnwrap(MeshNetworkLibrary.gatedProfileValue([joined]))
+        XCTAssertEqual(MeshNetworkLibrary.fromProfileValue(defaultValue), [joined])
         XCTAssertEqual(MeshNetworkLibrary.gatedNetworks(fromProfileValue: value), [joined])
     }
 
