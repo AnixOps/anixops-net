@@ -87,12 +87,15 @@
                             Fill="{ThemeResource BrandSuccessBrush}"
                             Visibility="Collapsed" />
                     </Grid>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                        <!-- Full line bounds: Tight would cut the box at the baseline and the line below would be drawn
+                             into the descenders and the CJK glyphs. -->
                         <TextBlock
                             x:Name="ConnectionHeadline"
                             AutomationProperties.AutomationId="Shell.Connection.State"
                             FontWeight="SemiBold"
-                            Style="{StaticResource MacBodyTextStyle}" />
+                            Style="{StaticResource MacBodyTextStyle}"
+                            TextLineBounds="Full" />
                         <TextBlock
                             x:Name="ConnectionNode"
                             AutomationProperties.AutomationId="Shell.Connection.Node"

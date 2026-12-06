@@ -48,7 +48,9 @@
         <Setter Property="FontSize" Value="{StaticResource MacTypeTitleSize}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{ThemeResource MacTextBrush}" />
-        <Setter Property="TextLineBounds" Value="Tight" />
+        <!-- Full, not Tight: this line sits over a second one, and Tight cuts its box at the baseline, so the
+             descenders and the taller CJK glyphs would be drawn into the line below. -->
+        <Setter Property="TextLineBounds" Value="Full" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
     <Style x:Key="MacSecondaryTextStyle" TargetType="TextBlock">
@@ -166,11 +168,12 @@
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver" />
                                 <VisualState x:Name="Pressed" />
+                                <!-- Dimmed as a whole, not recoloured: a recolour of the track would fight the On state of the
+                                     other group (which wins depends on the order of the changes), and a switch that is on
+                                     but not yet enabled showed a grey track. -->
                                 <VisualState x:Name="Disabled">
                                     <VisualState.Setters>
-                                        <Setter Target="SwitchTrack.Background" Value="{ThemeResource MacFillBrush}" />
-                                        <Setter Target="SwitchKnob.Background" Value="{ThemeResource MacText3Brush}" />
-                                        <Setter Target="HeaderContentPresenter.Foreground" Value="{ThemeResource MacText3Brush}" />
+                                        <Setter Target="RootGrid.Opacity" Value="0.4" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>

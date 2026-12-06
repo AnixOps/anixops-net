@@ -24,7 +24,7 @@
 
         <!-- The toolbar: the page's title and, under it, the state in small letters. -->
         <Grid Grid.Row="0" Style="{StaticResource MacToolbarStyle}">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel VerticalAlignment="Center" Spacing="3">
                 <TextBlock
                     x:Name="Heading"
                     AutomationProperties.AutomationId="Page.Title"

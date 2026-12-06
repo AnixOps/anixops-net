@@ -55,7 +55,7 @@ Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类�
 - Windows 的样式在 `apps/windows-native/src/AnixOps.Net.App/Theme/`：`MacStyle.xaml`（全局：胶囊开关 38 × 22、旋钮 18，开 = 强调色，没有「开 / 关」文字；推送按钮 24 高、6 圆角；强调按钮；28 × 28 无边框工具按钮；文本框 24 高；胶囊搜索框 28 高；弹出按钮；分段控件；分组表单 10 圆角；工具栏 52、标题 15 半粗体加 11 的副标题；状态栏 24；检查器 300）、`MacSidebar.xaml`（只合并进 NavigationView：圆角 8 的强调色选中胶囊、白字白图标、无选中条、小号灰色分组标题）、`MacTable.xaml`（只合并进表格的 ListView：行高 26、选中胶囊、无斑马纹、列标题 11）。系统的 `DefaultButtonStyle`、`AccentButtonStyle` 键和隐式样式指向这里的样式，没有迁移的页面自动得到新外观。
 - 高对比度：Mac* 画刷换成系统颜色，侧栏和表格的字典没有高对比度条目，沿用系统的。需要「减少透明度」时 Mica 回退为纯色。
 - 已知的取舍：ComboBox 只换尺寸、圆角、填充和边框，下拉按钮的 ⌃⌄ 块需要复制整个系统模板，不做；侧栏不画内嵌圆角面板（NavigationView 的内容区在同一控件里），只有项是内嵌胶囊；分组标题用 label-2（不用 #8E8E93，对比度不够 4.5:1）；表格里次要文字用行的前景色（选中行里是白色），不做半透明；窗口标题栏保持系统的 32 高，页面自带 52 高的工具栏。
-- 门禁：ui_lint 的 U19–U22 阻断（上文）；U1、U2、U3、U11、U12 照旧读这三个文件；截图几何检查（G3、G4、G5、G6、G7、G8、G9、G11）、`ui_contrast.py`、`windows:UiTests` 照旧。Windows 的 `ui-ux#mac-style-windows` 是 PR 自查项；Linux 的 GTK 样式落地前，`ui_lint` 的 U10 对 GTK CSS 照旧阻断，Linux 的 `ui-ux#mac-style-linux` 是自查项。
+- 门禁：ui_lint 的 U19–U22 阻断（上文）；U1、U2、U3、U11、U12 照旧读这三个文件；截图几何检查（G3、G4、G5、G6、G7、G8、G9、G11，Windows 与 Linux 另有 G12）、`ui_contrast.py`、`windows:UiTests` 照旧。Windows 的 `ui-ux#mac-style-windows` 是 PR 自查项；Linux 的 GTK 样式落地前，`ui_lint` 的 U10 对 GTK CSS 照旧阻断，Linux 的 `ui-ux#mac-style-linux` 是自查项。
 - 已迁移：外壳（侧栏、连接开关、状态栏）、概览、代理。请求页、组网页、设置、对话框尚未迁移，它们通过全局样式自动得到按钮、开关和文本框的新外观；迁移时一并换成工具栏、表格和分组表单。
 
 ## 作用范围对应的位置
@@ -472,8 +472,8 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 | macOS | 阻断：“macOS UI tests and accessibility audit” job 里的 `apps/ios/UITests/NetworkCoreMac/MacAccessibilityAuditTests.swift`，对每一页跑 `performAccessibilityAudit`（见下文「macOS 无障碍审计门禁」） | 除对比度外的全部审计类型，任何一条问题都判失败；不设允许清单 |
 | iOS | 接入中：XCUITest 的 `performAccessibilityAudit`，两种模式的每一页 | 修完第一次运行列出的问题（元素说明、点击区域、动态字体、文字截断等；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算，因为毛玻璃和选中态下的像素取样不可靠）后，作为阻断检查接入 iOS 的 UI 测试 job；不设豁免，只排除系统自带的部分 |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
-| Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
-| Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
+| Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11；G12 文字不重叠（本仓库自有） |
+| Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11；G12 文字不重叠（本仓库自有） |
 | Android（几何） | `android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | iOS（几何） | “iOS screenshots (part 1/2)” job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | macOS（几何） | “macOS screenshots…” job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
@@ -504,6 +504,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 | G8 | 键值行左右两段文字的字号或基线不同 |
 | G9 | 图标、开关、状态点的竖直中心偏离同行文字块的中线 |
 | G11 | 一行里的徽标多于一个 |
+| G12 | 两个可见文字的字形框相交（两个方向都超过 1 px）：字形框是文字的框按字号和基线向上扩到大写字母 / 表意文字的高度、向下扩到下伸笔画的深度，所以 `TextLineBounds="Tight"`（框只到大写字母和基线）叠在另一行上方时也会被抓到。只检查 Windows 和 Linux 的布局文件（`G12_PLATFORMS`）；没有 `fontPx` / `baselinePx` 的文字按它的框算；私有区图标字形和空标签不参与；自检各有用例 |
 
 文字块：首行字形顶到末行基线。顶部取文字框内第一行覆盖度达到最深像素一半的像素行（大写字母、升部、表意文字的上沿；抗锯齿的淡边不算，与 Pango 报告的字形顶一致），底部取末行的基线（`baselinePx`；没有时取墨迹下沿，不计降部）；中线为二者的平均。上下留白相等（G6）即文字块中线与行中线偏差不超过 1 点。标签里没有字母和数字的文字（表示缺失值的破折号、分隔点）是占位符：它的字形没有大写字母的高度，墨迹不能说明文字行的位置，所以按「基线上的一个大写字母」计入文字块：顶为基线上方 0.7 倍字号，底为基线（布局文件没有写 `fontPx` 和 `baselinePx` 时仍按墨迹）。
 侧边栏（`navigation-sidebar`）是窗口外壳，布局文件里标 `chrome: true`，只对它的行适用 G6、G8、G9、G11，不适用 G3、G4、G5、G7。

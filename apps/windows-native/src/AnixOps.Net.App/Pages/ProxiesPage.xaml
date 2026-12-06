@@ -57,7 +57,7 @@
             <StackPanel
                 Grid.Column="0"
                 VerticalAlignment="Center"
-                Spacing="2">
+                Spacing="3">
                 <TextBlock
                     x:Name="Heading"
                     AutomationProperties.AutomationId="Page.Title"

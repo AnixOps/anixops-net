@@ -73,7 +73,7 @@ CHECKS = {
     "apple:MeshViewTests": APPLE_TESTS + "MeshViewTests.swift",
     "apple:MeshRegionRequestTests": APPLE_TESTS + "MeshRegionRequestTests.swift",
     # The shared screenshot geometry checker (Linux, Android, Windows native and the iOS screenshots; macOS follows).
-    **{f"ui_geometry:G{n}": SCRIPTS + "ui_geometry.py" for n in (1, 3, 4, 5, 6, 7, 8, 9, 11)},
+    **{f"ui_geometry:G{n}": SCRIPTS + "ui_geometry.py" for n in (1, 3, 4, 5, 6, 7, 8, 9, 11, 12)},
 }
 
 STATUSES = ("automated", "partial", "selfcheck", "not-applicable", "pending-kernel")
