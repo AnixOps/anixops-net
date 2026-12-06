@@ -131,16 +131,23 @@ enum MacScreenshotReady {
     /// traffic lights is drawn by one of them, and two runs of the same page drew it differently with the window key,
     /// main, in the same appearance and every scroll view at rest, so what the window reports (`keyWindow`,
     /// `mainWindow`) does not tell the two apart. Read only; at most 160 entries, deep enough to reach the views inside the sidebar list.
+    ///
+    /// For every view inside an `NSScrollPocket` and every view whose class name contains `Luminance`, `Backdrop` or
+    /// `Pocket` the line also carries the layer's filters (with the input values that read back), compositing filter,
+    /// background colour, whether it has contents and its sublayer count (`layerDetails`).
     private static func titlebarStrip(of window: NSWindow) -> [String] {
         guard let root = window.contentView?.superview ?? window.contentView else {
             return []
         }
         let top = window.frame.height
         var lines: [String] = []
-        func visit(_ view: NSView, depth: Int) {
+        func visit(_ view: NSView, depth: Int, inPocket: Bool) {
             guard lines.count < 160, depth <= 18 else {
                 return
             }
+            let className = String(describing: type(of: view))
+            let isPocket = className.contains("ScrollPocket")
+            let inPocket = inPocket || isPocket
             let rect = view.convert(view.bounds, to: nil)
             let y = top - rect.maxY
             if rect.minX < 280, y < 60, rect.width > 1, rect.height > 1 {
@@ -163,14 +170,64 @@ enum MacScreenshotReady {
                 if let scroll = view as? NSScrollView {
                     line += " insetTop=\(Int(scroll.contentInsets.top)) visibleY=\(Int(scroll.documentVisibleRect.minY)) drawsBackground=\(scroll.drawsBackground)"
                 }
+                let layerClass = view.layer.map { String(describing: type(of: $0)) } ?? ""
+                if inPocket || layerClass.contains("Backdrop") || ["Luminance", "Backdrop", "Pocket"].contains(where: { className.contains($0) }) {
+                    line += " " + layerDetails(of: view)
+                }
                 lines.append(line)
             }
             for sub in view.subviews {
-                visit(sub, depth: depth + 1)
+                visit(sub, depth: depth + 1, inPocket: inPocket)
             }
         }
-        visit(root, depth: 0)
+        visit(root, depth: 0, inPocket: false)
         return lines
+    }
+
+    /// Read-only dump of a view's layer for the pocket diagnostic. Defensive: only selectors the object responds to are
+    /// called, every value goes through `String(describing:)`, and the output is cut to a bounded length.
+    private static func layerDetails(of view: NSView) -> String {
+        guard let layer = view.layer else {
+            return "layer=none"
+        }
+        var parts: [String] = []
+        let layerClass = String(describing: type(of: layer))
+        parts.append("layerClass=\(layerClass)")
+        if layerClass.contains("Backdrop") {
+            for key in ["scale", "groupName", "enabled", "captureOnly"] where layer.responds(to: NSSelectorFromString(key)) {
+                parts.append("\(key)=\(layer.value(forKey: key).map { String(describing: $0) } ?? "nil")")
+            }
+        }
+        let filters = layer.filters ?? []
+        var filterTexts: [String] = []
+        for filter in filters.prefix(6) {
+            var text = String(describing: filter)
+            if let object = filter as? NSObject {
+                if object.responds(to: NSSelectorFromString("name")), let name = object.value(forKey: "name") {
+                    text = "\(name)"
+                }
+                let keysSelector = NSSelectorFromString("inputKeys")
+                if object.responds(to: keysSelector),
+                   let keys = object.perform(keysSelector)?.takeUnretainedValue() as? [String] {
+                    var inputs: [String] = []
+                    for key in keys.prefix(12) where object.responds(to: NSSelectorFromString(key)) {
+                        inputs.append("\(key)=\(object.value(forKey: key).map { String(describing: $0) } ?? "nil")")
+                    }
+                    text += "(" + inputs.joined(separator: ",") + ")"
+                }
+            }
+            filterTexts.append(text)
+        }
+        parts.append("filters=[\(filterTexts.joined(separator: "; "))]")
+        if let compositing = layer.compositingFilter {
+            parts.append("compositingFilter=\(String(describing: compositing))")
+        }
+        if let color = layer.backgroundColor {
+            parts.append("bg=\(color.components?.map { String(format: "%.3f", Double($0)) } ?? [])")
+        }
+        parts.append("contents=\(layer.contents != nil)")
+        parts.append("sublayers=\(layer.sublayers?.count ?? 0)")
+        return String(parts.joined(separator: " ").prefix(600))
     }
 
     static func run() async {

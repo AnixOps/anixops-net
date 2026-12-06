@@ -38,12 +38,12 @@ PR 只跑快速检查，macOS / iOS 任务在 GitHub 合并队列里跑，通过
 
 ## iOS 内部 TestFlight
 
-iOS 签名归档、导出和 TestFlight 上传只在私有仓库 AnixOps/anx 的 `anx-apple` runner 上执行（2026-12-05 决定）。
+iOS 签名归档、导出和 TestFlight 上传只在私有仓库 AnixOps/anx 的专用 Apple 构建机上执行（2026-12-05 决定）。
 本仓库已删除 `ios-testflight.yml`，不再持有 Apple 签名或 App Store Connect 凭据；公有仓库继续运行无签名编译、模拟器和界面检查。
 
 - [ ] 由机主在私有仓库配置环境 `apple-net-standard`、Apple 账号、签名证书、描述文件和 App Store Connect 授权，并批准要构建的精确客户端提交。参见 [私有归档说明](https://github.com/AnixOps/anx/blob/main/docs/standard-ios-archive.md)。
 - [ ] 由机主撤下本仓库原有 `ios-app-store-connect` 环境的签名与上传凭据，并撤下本仓库可读取的同用途仓库或组织密钥。历史工作流仍可能重跑。
-- [ ] 签名前确认 MacBook Air 保持唤醒且 `anx-apple` 在线。由机主启用内部 TestFlight 上传。仅授权已核实位于法国和中国大陆以外的内部测试者。
+- [ ] 签名前确认 MacBook Air 保持唤醒且私有仓库的专用 Apple 构建机在线。由机主启用内部 TestFlight 上传。仅授权已核实位于法国和中国大陆以外的内部测试者。
 - [ ] 每个构建分别回答出口合规问题，再加入内部测试组。维持 App Store 提审和公开分发关闭。
 
 
@@ -884,9 +884,9 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 - [ ] 内核 `v0.4.0` 正式发布后，在一个 PR 里把 `Cargo.toml` 的六个内核依赖和 `Cargo.lock` 改为该 tag 指向的提交，
   并写好 `docs/release-notes/v1.2.0-rc.1.md`（预发布 tag 也要求同名版本说明）。`stable-core-pin.py` 对 `v1.2.x` 的
   beta / RC / 正式 tag 一律要求 `v0.4.0` 是已发布的正式版（非预发布、非草稿），所以内核 `v0.4.0` 先于任何 1.2.0 预发布版。
-- [ ] 打开组网发布闸门：`mesh-release-gate.sh` 目前禁止发布构建打开 `ANIXOPS_MESH_PREVIEW` / `ANIXOPS_MESH04_PREVIEW`
-  与 Apple 的 `MESH_PREVIEW` / `MESH04_PREVIEW`；1.2.0 要在发布构建里打开它们，并同步修改闸门脚本与
-  `docs/architecture/mesh-client.md`「发布闸门」一节。
+- [x] 打开组网发布闸门：1.1 与 1.2 两道闸门已在所有构建里打开（常量，不再有预览开关），`mesh-release-gate.sh` 改为检查「闸门打开、旧预览开关
+  不得出现、不得有 1.3 编译闸门」，见 `docs/architecture/mesh-client.md`「发布闸门」。1.3（自定义路径，内核 0.5）没有编译闸门，1.3 手机端保留自定义路径编辑；
+  路径编辑、选路策略、中转、宿主模式、通告的控件按运行时能力 `capabilities.mesh_commands` 显示（内核 0.4 没有该字段，这些控件不出现），见「运行时编辑命令的能力」。
 - [ ] 先用 `release-tag.yml` 打 `v1.2.0-rc.1`（或 beta）并公开发布为预发布版，再发 `v1.2.0`；`v1.2.0` 的 `versionCode`
   须高于预发布版（`version.py android-code` 检查）。
 - [ ] 执行[组网验收](mesh-1.1-acceptance.md)的真机项，并按 1.2 范围补充地区、骨干、宿主组、地址分配、外部网络的真机记录。

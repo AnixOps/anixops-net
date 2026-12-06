@@ -101,19 +101,23 @@ pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Edi
         &links(words, paths, sorting),
         None,
     ));
-    let add = paths.custom_supported.then(|| {
-        let button = gtk::Button::with_label(words.get("mesh.path.add").as_str());
-        button.set_widget_name("mesh-paths-add");
-        button.add_css_class("mesh-row-button");
-        let add_path = Rc::clone(&editing.add);
-        button.connect_clicked(move |_| add_path());
-        button
+    // 添加路径 is drawn only when the engine reports custom paths, runs `mesh_set_paths` and the network is not
+    // device-managed; otherwise the paths are read-only.
+    let add = (paths.custom_supported && paths.can_edit && !paths.device_managed).then(|| {
+        let add = gtk::Button::with_label(words.get("mesh.path.add").as_str());
+        add.set_widget_name("mesh-paths-add");
+        add.add_css_class("mesh-row-button");
+        add.connect_clicked({
+            let add_path = Rc::clone(&editing.add);
+            move |_| add_path()
+        });
+        add
     });
     page.append(&section(
         &words.get("mesh.paths.custom"),
         "mesh-paths-custom",
         &custom(words, paths, sorting, editing),
-        add.as_ref().filter(|_| !paths.device_managed),
+        add.as_ref(),
     ));
     page
 }
@@ -421,7 +425,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
         true,
     ));
     // Room for the menu at the end of each row, so that the names stand over their columns.
-    if !paths.device_managed {
+    if paths.can_edit && !paths.device_managed {
         names.append(&spacer(TOOL));
     }
     table.append(&names);
@@ -445,7 +449,7 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
             &routes,
             &states,
             editing,
-            !paths.device_managed,
+            paths.can_edit && !paths.device_managed,
         ));
     }
     table.append(&list);
@@ -508,38 +512,38 @@ fn custom_row(
     row.append(&via);
     let (pair, word) = status(&path.state, path.state_tone);
     row.append(&pinned(states, &pair, STATE_CHARS, true));
-    // One menu for the row: edit, and under a line, remove. A device-managed network has none.
-    let more = menu_button(
-        &words.get("mesh.menu"),
-        &format!("mesh-custom-{}-menu", path.id),
-    );
-    more.update_property(&[gtk::accessible::Property::Description(path.target.as_str())]);
-    let id = path.id.clone();
-    fill_menu(
-        &more,
-        vec![
-            MenuItem {
-                label: words.get("action.edit"),
-                destructive: false,
-                separated: false,
-                press: {
-                    let edit = Rc::clone(&editing.edit);
-                    let id = id.clone();
-                    Rc::new(move || edit(id.as_str()))
-                },
-            },
-            MenuItem {
-                label: words.get("action.remove"),
-                destructive: true,
-                separated: true,
-                press: {
-                    let remove = Rc::clone(&editing.remove);
-                    Rc::new(move || remove(id.as_str()))
-                },
-            },
-        ],
-    );
     if editable {
+        // One menu for the row: edit, and under a line, remove.
+        let more = menu_button(
+            &words.get("mesh.menu"),
+            &format!("mesh-custom-{}-menu", path.id),
+        );
+        more.update_property(&[gtk::accessible::Property::Description(path.target.as_str())]);
+        let id = path.id.clone();
+        fill_menu(
+            &more,
+            vec![
+                MenuItem {
+                    label: words.get("action.edit"),
+                    destructive: false,
+                    separated: false,
+                    press: {
+                        let edit = Rc::clone(&editing.edit);
+                        let id = id.clone();
+                        Rc::new(move || edit(id.as_str()))
+                    },
+                },
+                MenuItem {
+                    label: words.get("action.remove"),
+                    destructive: true,
+                    separated: true,
+                    press: {
+                        let remove = Rc::clone(&editing.remove);
+                        Rc::new(move || remove(id.as_str()))
+                    },
+                },
+            ],
+        );
         row.append(&more);
     }
     let also = [&detail, &problem, &via, &word];

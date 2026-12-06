@@ -875,6 +875,10 @@ private fun SubnetRow(row: MeshSubnetRow, busy: Boolean, actions: MeshActions) {
 @Composable
 private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPath: () -> Unit) {
     val paths = page.paths
+    // The engine runs the edits only when it lists their commands (capabilities.mesh_commands); otherwise the
+    // policy and the custom paths are read-only.
+    val canSetPolicy = page.region?.canSetPolicy == true
+    val canEditPaths = page.region?.canEditPaths == true
     // A label and a choice between two are a control, not a row of a card (alignment.md G5, G7).
     FormGroup(stringResource(R.string.mesh_default_routing)) {
       if (paths.deviceManaged) {
@@ -894,7 +898,14 @@ private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPat
         Note(stringResource(R.string.mesh_paths_managed))
       } else {
         Text(stringResource(R.string.mesh_policy), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = BrandSpacing.md))
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        if (!canSetPolicy) {
+            Text(
+                stringResource(if (paths.policy == "hops") R.string.mesh_policy_hops else R.string.mesh_policy_latency),
+                style = MaterialTheme.typography.bodyMedium,
+                color = LocalBrandPalette.current.text2,
+                modifier = Modifier.padding(horizontal = BrandSpacing.md),
+            )
+        } else SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             val options = listOf(
                 "latency" to stringResource(R.string.mesh_policy_latency),
                 "hops" to stringResource(R.string.mesh_policy_hops),
@@ -925,9 +936,9 @@ private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPat
             if (custom.isEmpty()) Note(stringResource(R.string.mesh_no_custom_paths))
             custom.forEachIndexed { index, path ->
                 if (index > 0) RowDivider()
-                CustomPathRow(path, !state.busy, readOnly = paths.deviceManaged) { actions.removePath(path.id) }
+                CustomPathRow(path, !state.busy, if (canEditPaths && !paths.deviceManaged) ({ actions.removePath(path.id) }) else null)
             }
-            if (!paths.deviceManaged && state.removedPaths != null) {
+            if (canEditPaths && !paths.deviceManaged && state.removedPaths != null) {
                 RowDivider()
                 Row(
                     Modifier
@@ -946,7 +957,7 @@ private fun Paths(page: MeshPage, state: MeshState, actions: MeshActions, addPat
                     }
                 }
             }
-            if (!paths.deviceManaged) {
+            if (canEditPaths && !paths.deviceManaged) {
                 RowDivider()
                 ActionRow(stringResource(R.string.mesh_add_path), LocalBrandPalette.current.primary, MESH_ADD_PATH_TAG, addPath)
             }
@@ -987,7 +998,7 @@ private fun LinkRow(link: MeshLink) {
 }
 
 @Composable
-private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, readOnly: Boolean = false, remove: () -> Unit) {
+private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, remove: (() -> Unit)?) {
     val palette = LocalBrandPalette.current
     val parts = mutableListOf<String>()
     if (path.via.isNotEmpty()) parts += stringResource(R.string.mesh_via, path.via.joinToString(" → "))
@@ -1023,8 +1034,8 @@ private fun CustomPathRow(path: MeshCustomPath, enabled: Boolean, readOnly: Bool
                 style = MaterialTheme.typography.labelMedium,
                 color = if (path.state == "active" || path.state == "pending") palette.text2 else palette.amberText,
             )
-            val removeLabel = stringResource(R.string.mesh_remove_path, path.targetLabel)
-            if (!readOnly) {
+            if (remove != null) {
+                val removeLabel = stringResource(R.string.mesh_remove_path, path.targetLabel)
                 IconButton(onClick = remove, enabled = enabled, modifier = Modifier.semantics { contentDescription = removeLabel }) {
                     Icon(Icons.Filled.Close, contentDescription = null, tint = palette.text2)
                 }

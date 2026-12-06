@@ -988,6 +988,11 @@ pub fn subnets(status: &Value, query: &str) -> Value {
 ///   `null` while a request is pending.
 /// - `targets` lists the other regions with the median latency of the link to them, when there is one.
 /// - `canRequest` and `canWithdraw` require the live engine's corresponding capabilities.
+/// - `canEditPaths`, `canSetPolicy`, `canSetRelay`, `canSetHostMode` and `canAdvertise` are true only when the
+///   engine's `capabilities.mesh_commands` lists the commands behind them (`mesh_set_paths`, `mesh_set_policy`,
+///   `mesh_set_relay`, `mesh_set_host_mode`, `mesh_advertise` with `mesh_withdraw`). Without the field (kernel
+///   0.4) or without a capability reply they are all false: the page shows paths and policy read-only and
+///   hides the relay, host mode and advertise controls.
 /// - `backbone` is the kernel's `{ state, linksUp, linksTotal, failure }` of a border node, else `null`.
 pub fn region(status: &Value) -> Value {
     region_with_capabilities(status, None)
@@ -1076,6 +1081,16 @@ pub fn region_with_capabilities(status: &Value, capability_reply: Option<&Value>
         features
             .is_some_and(|features| features.iter().any(|value| value.as_str() == Some(feature)))
     };
+    // Runtime-edit commands: available only when the engine lists them in `mesh_commands`. An engine without
+    // the field (kernel 0.4) runs none of them.
+    let commands = capabilities
+        .and_then(|caps| caps.get("mesh_commands"))
+        .and_then(Value::as_array)
+        .filter(|commands| commands.iter().all(Value::is_string));
+    let has_command = |command: &str| {
+        commands
+            .is_some_and(|commands| commands.iter().any(|value| value.as_str() == Some(command)))
+    };
     let requests_supported = has_feature("mesh_region_requests");
     let active_region =
         matches!(text(network, "state"), "joined" | "partial") && opt_text(own, "region").is_some();
@@ -1090,6 +1105,11 @@ pub fn region_with_capabilities(status: &Value, capability_reply: Option<&Value>
         "suggestion": suggestion,
         "targets": targets,
         "canRequest": can_request,
+        "canEditPaths": has_command("mesh_set_paths"),
+        "canSetPolicy": has_command("mesh_set_policy"),
+        "canSetRelay": has_command("mesh_set_relay"),
+        "canSetHostMode": has_command("mesh_set_host_mode"),
+        "canAdvertise": has_command("mesh_advertise") && has_command("mesh_withdraw"),
         "backbone": own.get("backbone").filter(|backbone| backbone.is_object()),
     })
 }
@@ -1505,6 +1525,56 @@ mod tests {
         status["network"]["state"] = json!("partial");
         status["self"]["region"] = Value::Null;
         assert_eq!(actions(&status, &capabilities)["canWithdraw"], false);
+    }
+
+    #[test]
+    fn runtime_edit_controls_follow_the_commands_the_engine_lists() {
+        let status = json!({
+            "network": {"state": "joined"},
+            "self": {"region": "eu"},
+            "regions": [{"code": "eu", "local": true}],
+        });
+        let flags = [
+            "canEditPaths",
+            "canSetPolicy",
+            "canSetRelay",
+            "canSetHostMode",
+            "canAdvertise",
+        ];
+        let panel = |capabilities: Option<&Value>| region_with_capabilities(&status, capabilities);
+        let all_are =
+            |panel: &Value, want: bool| flags.iter().all(|flag| panel[*flag] == json!(want));
+
+        // No capability reply, or a kernel 0.4 reply without `mesh_commands`: none of them.
+        assert!(all_are(&panel(None), false));
+        let kernel_04 =
+            json!({"capabilities": {"mesh": true, "mesh_features": ["mesh_region_requests"]}});
+        assert!(all_are(&panel(Some(&kernel_04)), false));
+        let empty = json!({"capabilities": {"mesh": true, "mesh_commands": []}});
+        assert!(all_are(&panel(Some(&empty)), false));
+        // A malformed list counts as absent; so does a reply of an engine without mesh.
+        let malformed =
+            json!({"capabilities": {"mesh": true, "mesh_commands": ["mesh_set_paths", 1]}});
+        assert!(all_are(&panel(Some(&malformed)), false));
+        let no_mesh = json!({"capabilities": {"mesh": false, "mesh_commands": ["mesh_set_paths"]}});
+        assert!(all_are(&panel(Some(&no_mesh)), false));
+        let refused = json!({"ok": false, "capabilities": {"mesh": true, "mesh_commands": ["mesh_set_paths"]}});
+        assert!(all_are(&panel(Some(&refused)), false));
+
+        // Listed: exactly the listed ones.
+        let all = json!({"capabilities": {"mesh": true, "mesh_commands": [
+            "mesh_set_paths", "mesh_set_policy", "mesh_set_relay", "mesh_set_host_mode",
+            "mesh_advertise", "mesh_withdraw",
+        ]}});
+        assert!(all_are(&panel(Some(&all)), true));
+        let some = json!({"capabilities": {"mesh": true, "mesh_commands": ["mesh_set_paths", "mesh_advertise"]}});
+        let some = panel(Some(&some));
+        assert_eq!(some["canEditPaths"], true);
+        assert_eq!(some["canSetPolicy"], false);
+        assert_eq!(some["canSetRelay"], false);
+        assert_eq!(some["canSetHostMode"], false);
+        // Advertising needs the withdraw command as well.
+        assert_eq!(some["canAdvertise"], false);
     }
 
     #[test]

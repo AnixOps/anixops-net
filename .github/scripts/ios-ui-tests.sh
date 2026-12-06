@@ -68,7 +68,52 @@ cleanup() {
     bounded 30 xcrun simctl delete "${device}" > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
+# Run 47619273934: the app launched and idled, then the FIRST XCTest accessibility snapshot timed out after ~46 s. A
+# fresh simulator loads the app's accessibility runtime lazily on that first query, which under host load (load average
+# 500-690 on these runners) exceeds XCTest's snapshot timeout. These are the preferences accessibility harnesses
+# (Appium/idb simulator setup) set in com.apple.Accessibility: with them on, apps load the runtime at launch, so the
+# layout probe launch below warms it before any XCTest query.
+# They are written into the simulator's own preferences file BEFORE it boots, so its cfprefsd reads them at start-up.
+# Run 47634809813 wrote them with `simctl spawn defaults write` after boot instead: right after boot under that load the
+# first spawn did not return within 30 s. Writing the file needs no process in the simulator, so nothing waits on it.
+python3 -I - "${device}" <<'PY'
+import json, os, plistlib, subprocess, sys
+device = sys.argv[1]
+listing = json.loads(subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], check=True, capture_output=True,
+                                    timeout=120).stdout)
+data = next((d.get("dataPath") for ds in listing["devices"].values() for d in ds if d["udid"] == device), None)
+if not data:
+    print(f"::error::simctl list has no dataPath for simulator {device}; cannot enable its accessibility preferences")
+    sys.exit(1)
+path = os.path.join(data, "Library", "Preferences", "com.apple.Accessibility.plist")
+os.makedirs(os.path.dirname(path), exist_ok=True)
+prefs = {}
+if os.path.exists(path):
+    with open(path, "rb") as f:
+        prefs = plistlib.load(f)
+for key in ("ApplicationAccessibilityEnabled", "AccessibilityEnabled"):
+    prefs[key] = True
+with open(path, "wb") as f:
+    plistlib.dump(prefs, f, fmt=plistlib.FMT_BINARY)
+print(f"simulator accessibility: wrote {path}")
+PY
 xcrun simctl bootstatus "${device}" -b
+# Read the file back after boot: a booted simulator that reset the preferences would leave the snapshot cold again.
+python3 -I - "${device}" <<'PY'
+import json, os, plistlib, subprocess, sys
+device = sys.argv[1]
+listing = json.loads(subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], check=True, capture_output=True,
+                                    timeout=120).stdout)
+data = next(d["dataPath"] for ds in listing["devices"].values() for d in ds if d["udid"] == device)
+path = os.path.join(data, "Library", "Preferences", "com.apple.Accessibility.plist")
+with open(path, "rb") as f:
+    prefs = plistlib.load(f)
+for key in ("ApplicationAccessibilityEnabled", "AccessibilityEnabled"):
+    if prefs.get(key) is not True:
+        print(f"::error::{key} in {path} reads back as {prefs.get(key)!r} instead of true after boot")
+        sys.exit(1)
+    print(f"simulator accessibility: com.apple.Accessibility {key} = {prefs[key]}")
+PY
 # The test target has no target application (apps/ios/project.yml): the app built for this commit is installed
 # here and the tests launch it by bundle identifier.
 xcrun simctl install "${device}" "${app}"
@@ -144,6 +189,7 @@ sample_launches() {
 
 # The app's log and any crash report, after a failed run.
 capture_diagnostics() {
+    echo "time=$(date +%H%M%S) loadavg: $(sysctl -n vm.loadavg 2>&1)" > "${diagnostics}/host-loadavg-failure.txt" || true
     capture_executable_metadata failure || true
     bounded 30 xcrun simctl spawn "${device}" log show --last 15m --style compact \
         --predicate "processImagePath CONTAINS \"${exec_name}\" OR process == \"${exec_name}\"" \
@@ -234,18 +280,61 @@ if [ "${layout_ready}" != true ]; then
     exit 1
 fi
 echo "launch readiness: demo home layout ready after $((SECONDS - layout_started)) s"
-if ! bounded 22 python3 -I "${root}/.github/scripts/ios-stop-layout-probe.py" \
+if ! bounded 150 python3 -I "${root}/.github/scripts/ios-stop-layout-probe.py" \
     "${device}" "${bundle}" "${data_container}" "${app}/${exec_name}" "${launch_out}"; then
     capture_diagnostics
     echo "::error::could not terminate the layout probe before the XCTest warm-up"
     exit 1
 fi
 
+# Run 47584008481 (PR #467), WarmUpTests: the simulator and app were ready (simctl launch answered, demo home laid out
+# 7 s later, app not running when XCTest started), yet the Xcode-side launch did nothing for 58 s, logged
+# "IDELaunchParametersSnapshot: no debugger version" (DebuggerLLDB.DebuggerVersionStore.StoreError) at +58 s, and timed
+# out 30 s later. In passing runs the same line appears 2 s after "Launch" and the launch finishes in about 12 s. So the
+# time goes into the host's first use of the debugger (LLDB) after the runner started, not into the simulator. Do that
+# first use here, bounded and measured, so the XCTest launch finds it warm.
+warm_host_debugger() {
+    local started="${SECONDS}" status=0
+    echo "debugger readiness: load $(uptime | sed 's/.*load averages*: *//')"
+    bounded 120 xcrun lldb --batch -o 'version' > "${diagnostics}/debugger-warm.txt" 2>&1 || status=$?
+    echo "debugger readiness: lldb answered with status ${status} after $((SECONDS - started)) s"
+    if [ "${status}" -ne 0 ]; then
+        cat "${diagnostics}/debugger-warm.txt" || true
+        echo "::error::the host debugger (xcrun lldb) did not answer within 120 s (status ${status}); Xcode launches under XCTest depend on it"
+        return 1
+    fi
+}
+if ! warm_host_debugger; then
+    capture_diagnostics
+    exit 1
+fi
+
+# While the XCTest launch runs, sample the host side too. Run 47584008481 showed only an idle-looking gap in xcodebuild's
+# log; a stack of xcodebuild at +25 s and +55 s, plus the busiest host processes and the load, says what it waits on.
+sample_host() {
+    local at pid stamp
+    for at in 25 30; do
+        sleep "${at}"
+        pid="$(pgrep -f 'xcodebuild test-without-building' | head -n 1 || true)"
+        stamp="$(date +%H%M%S)"
+        {
+            echo "time=${stamp} uptime: $(uptime)"
+            ps -axo pid,ppid,pcpu,etime,comm -r | head -n 15
+        } > "${diagnostics}/host-load-${stamp}.txt" 2>&1 || true
+        if [ -n "${pid}" ]; then
+            sample "${pid}" 3 -file "${diagnostics}/sample-xcodebuild-${stamp}.txt" > /dev/null 2>&1 || true
+        fi
+    done
+}
+
 capture_executable_metadata before-xctest || true
+echo "time=$(date +%H%M%S) loadavg: $(sysctl -n vm.loadavg 2>&1)" > "${diagnostics}/host-loadavg-warm-up-start.txt" || true
 warm_up_started="$(date '+%Y-%m-%d %H:%M:%S')"
 sample_launches &
 sampler=$!
-trap 'kill "${sampler}" > /dev/null 2>&1 || true; cleanup' EXIT
+sample_host &
+host_sampler=$!
+trap 'kill "${sampler}" "${host_sampler}" > /dev/null 2>&1 || true; cleanup' EXIT
 if ! TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_BUNDLE="${bundle}" xcodebuild test-without-building \
     -xctestrun "${xctestrun}" \
     -destination "id=${device}" \
@@ -256,7 +345,7 @@ if ! TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_BUNDLE="${bundle}"
     echo "::error::the app cannot launch under XCTest on a fresh simulator (WarmUpTests failed); see ${warm_up_result} and ${diagnostics}"
     exit 1
 fi
-kill "${sampler}" > /dev/null 2>&1 || true
+kill "${sampler}" "${host_sampler}" > /dev/null 2>&1 || true
 
 if ! TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_BUNDLE="${bundle}" xcodebuild test-without-building \
     -xctestrun "${xctestrun}" \

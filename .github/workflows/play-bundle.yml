@@ -148,7 +148,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
-      - name: Mesh release gate stays closed
+      - name: Mesh release gate invariant
         run: bash .github/scripts/mesh-release-gate.sh
 
       - name: The upload key is configured

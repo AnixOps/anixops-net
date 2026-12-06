@@ -54,7 +54,9 @@ public struct MitmProfileBundle: Codable, Equatable {
     /// The profile value for this payload, without touching the Keychain.
     public func profileValue() throws -> Data {
         let packed = try packed()
-        return try JSONEncoder().encode(Reference(digest: Self.digest(packed), chunks: Self.chunks(of: packed).count))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(Reference(digest: Self.digest(packed), chunks: Self.chunks(of: packed).count))
     }
 
     /// Saves the payload to the Keychain and returns the profile value that points at it. Chunks left over from a

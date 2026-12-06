@@ -6,9 +6,15 @@
 # checkout with the kernel's own Cargo.lock (see kernel-root.sh).
 #
 # Usage: build-ios-runtime-xcframework.sh [device|macos|all]
+#        build-ios-runtime-xcframework.sh build-target <triple> <out-dir>
 #   device: iPhone slice only (archive and upload)
 #   macos:  universal macOS slice only (Developer ID archive)
 #   all:    iPhone, simulator and universal macOS slices (default, CI Xcode build)
+#   build-target: only cargo-builds engine-embedded for one target (same flags as above, no packaging) and copies
+#           libengine_embedded.a to <out-dir>/<triple>/release/. CI runs one leg per target in parallel (the
+#           apple-ios-runtime job) and the Xcode jobs package the downloaded libraries through
+#           NETWORKCORE_RUNTIME_PREBUILT_DIR; building the five targets serially in each of those jobs took
+#           26 min per job on a Rust cache miss (run 47646194170).
 #
 # NETWORKCORE_RUNTIME_PREBUILT_DIR (optional): skip the cargo build and package
 # <dir>/<target>/release/libengine_embedded.a instead. A downstream build uses it for a runtime
@@ -23,8 +29,12 @@ set -euo pipefail
 slices="${1:-all}"
 case "${slices}" in
   device | macos | all) ;;
+  build-target)
+    single_target="${2:?usage: build-ios-runtime-xcframework.sh build-target <triple> <out-dir>}"
+    single_out="${3:?usage: build-ios-runtime-xcframework.sh build-target <triple> <out-dir>}"
+    ;;
   *)
-    echo "::error::usage: build-ios-runtime-xcframework.sh [device|macos|all]"
+    echo "::error::usage: build-ios-runtime-xcframework.sh [device|macos|all|build-target <triple> <out-dir>]"
     exit 2
     ;;
 esac
@@ -45,6 +55,7 @@ case "${slices}" in
   device) targets=("${device_target}") ;;
   macos) targets=("${mac_targets[@]}") ;;
   all) targets=("${device_target}" "${sim_targets[@]}" "${mac_targets[@]}") ;;
+  build-target) targets=("${single_target}") ;;
 esac
 
 rustup target add "${targets[@]}"
@@ -56,11 +67,24 @@ export CARGO_PROFILE_RELEASE_LTO=thin
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 export CARGO_PROFILE_RELEASE_DEBUG=0
 # rquickjs (MITM scripts) ships no iOS bindings; bindgen generates them against the matching SDK.
-if [[ "${slices}" != macos ]]; then
+if [[ "${slices}" != macos && "${single_target:-}" != *-apple-darwin ]]; then
   export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios="-isysroot $(xcrun --sdk iphoneos --show-sdk-path)"
   simulator_sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
   export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim="-isysroot ${simulator_sdk}"
   export BINDGEN_EXTRA_CLANG_ARGS_x86_64_apple_ios="-isysroot ${simulator_sdk}"
+fi
+
+if [[ "${slices}" == build-target ]]; then
+  cargo build --locked --release --manifest-path "${kernel}/Cargo.toml" --target-dir "${target_dir}" \
+    -p engine-embedded --lib --target "${single_target}"
+  mkdir -p "${single_out}/${single_target}/release"
+  cp "${target_dir}/${single_target}/release/libengine_embedded.a" "${single_out}/${single_target}/release/"
+  ls -l "${single_out}/${single_target}/release/"
+  # The macOS legs also build the MCP program, so the Xcode jobs need no cargo build at all.
+  if [[ "${single_target}" == *-apple-darwin ]]; then
+    bash "${root}/.github/scripts/build-macos-mcp.sh" build-target "${single_target}" "${single_out}"
+  fi
+  exit 0
 fi
 
 if [[ -n "${NETWORKCORE_RUNTIME_PREBUILT_DIR:-}" ]]; then
@@ -138,5 +162,7 @@ package libengine_embedded.a NetworkCoreRuntime \
 
 # The macOS app also bundles the MCP program (docs/mcp-desktop.md).
 if [[ "${slices}" != device ]]; then
-  bash "${root}/.github/scripts/build-macos-mcp.sh"
+  # With prebuilt runtime libraries the prebuilt MCP binaries sit in the same directory.
+  NETWORKCORE_MCP_PREBUILT_DIR="${NETWORKCORE_MCP_PREBUILT_DIR:-${NETWORKCORE_RUNTIME_PREBUILT_DIR:-}}" \
+    bash "${root}/.github/scripts/build-macos-mcp.sh"
 fi
