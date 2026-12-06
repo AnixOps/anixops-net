@@ -1624,7 +1624,7 @@ mod tests {
     fn the_closed_release_gate_keeps_mesh_out() {
         // Every release build has the gate open (client 1.2.0); the closed behaviour is what the value-taking
         // helpers do with `false`, which is what a closed build would have passed.
-        assert!(ENABLED && V04_ENABLED);
+        const { assert!(ENABLED && V04_ENABLED) };
         assert!(gate_for(true).is_ok());
         assert!(gate_for(false).unwrap_err().starts_with("mesh.disabled"));
         let dir = std::env::temp_dir().join(format!("mesh-gate-{}", std::process::id()));
