@@ -96,7 +96,8 @@ public sealed record MeshPathsShown(
     IReadOnlyList<MeshLinkShown> Links,
     string? LinksEmpty,
     IReadOnlyList<MeshCustomShown> Custom,
-    string? CustomEmpty)
+    string? CustomEmpty,
+    bool CanEdit = false)
 {
     /// <summary>The arrow between waypoints.</summary>
     public const string Arrow = " → ";

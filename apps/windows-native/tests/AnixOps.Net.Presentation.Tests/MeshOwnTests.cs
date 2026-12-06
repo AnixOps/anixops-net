@@ -18,6 +18,10 @@ public sealed class MeshOwnTests
     private static MeshRegion Region(MeshRegionChange? request = null, MeshRegionSuggestion? suggestion = null, bool canRequest = true, bool canWithdraw = false) =>
         new("eu", request, suggestion, [new MeshRegionTarget("ap", 80), new MeshRegionTarget("na", null)], canRequest, canWithdraw);
 
+    // The answer of an engine that lists every mesh command it runs (capabilities.mesh_commands).
+    private static MeshRegion Commands() =>
+        new("eu", null, null, [], false, false, CanEditPaths: true, CanSetRelay: true, CanSetHostMode: true, CanAdvertise: true, CanSetPolicy: true);
+
     private static MeshOwnShown Own(Strings strings, string? variant = null, MeshRegion? region = null)
     {
         var status = MeshDemo.Status(strings, variant);
@@ -153,7 +157,7 @@ public sealed class MeshOwnTests
     [Fact]
     public void TheRolesAreWhatTheSnapshotSays()
     {
-        var roles = Own(English).Roles!;
+        var roles = Own(English, null, Commands()).Roles!;
         Assert.True(roles.Relay);
         Assert.False(roles.HostMode);
         var none = MeshOwnShown.From(English, MeshOwn.Read(Parse("""{"self": {"name": "a"}}""")), null, null)!;
@@ -161,11 +165,34 @@ public sealed class MeshOwnTests
     }
 
     [Fact]
+    public void TheRuntimeEditControlsAreDrawnOnlyForTheCommandsTheEngineRuns()
+    {
+        // Kernel 0.4 answers no mesh_commands: every flag is false, and so is a reply that is not there.
+        var absent = MeshRegion.Read(Parse("""{"code": "eu", "canRequest": true}"""));
+        Assert.False(absent.CanEditPaths || absent.CanSetPolicy || absent.CanSetRelay || absent.CanSetHostMode || absent.CanAdvertise);
+        var listed = MeshRegion.Read(Parse("""{"canEditPaths": true, "canSetPolicy": true, "canSetRelay": true, "canSetHostMode": true, "canAdvertise": true}"""));
+        Assert.True(listed.CanEditPaths && listed.CanSetPolicy && listed.CanSetRelay && listed.CanSetHostMode && listed.CanAdvertise);
+
+        foreach (MeshRegion? region in new MeshRegion?[] { null, absent })
+        {
+            var own = Own(English, null, region);
+            Assert.Null(own.Roles);
+            // The advertised range stays in the list without 停止通告; the suggestions are left out.
+            var row = Assert.Single(own.Advertising!);
+            Assert.Equal("192.168.50.0/24", row.Cidr);
+            Assert.Null(row.Action);
+        }
+        var relayOnly = Own(English, null, Commands() with { CanSetHostMode = false, CanAdvertise = false }).Roles!;
+        Assert.True(relayOnly.Relay);
+        Assert.Null(relayOnly.HostMode);
+    }
+
+    [Fact]
     public void AdvertisedRangesComeBeforeTheSuggestionsAndAPublicRangeHasNoButton()
     {
         foreach (var strings in Languages)
         {
-            var own = Own(strings);
+            var own = Own(strings, null, Commands());
             Assert.Equal(new[] { "192.168.50.0/24", "10.8.0.0/24", "203.0.113.0/24" }, own.Advertising!.Select(row => row.Cidr).ToArray());
             Assert.Equal("withdraw", own.Advertising![0].Action);
             Assert.Null(own.Advertising[0].Hint);
@@ -184,7 +211,7 @@ public sealed class MeshOwnTests
             {"self": {"name": "a", "advertised": [{"cidr": "10.8.0.0/24"}],
               "suggestedSubnets": [{"cidr": "10.8.0.0/24", "interface": "en0"}, {"cidr": "172.16.0.0/16"}]}}
             """));
-        var shown = MeshOwnShown.From(English, own, null, null)!;
+        var shown = MeshOwnShown.From(English, own, Commands(), null)!;
         Assert.Equal(new[] { "10.8.0.0/24", "172.16.0.0/16" }, shown.Advertising!.Select(row => row.Cidr).ToArray());
         Assert.Equal("withdraw", shown.Advertising![0].Action);
         Assert.Equal(English["mesh.advertise.suggested_plain"], shown.Advertising[1].Hint);

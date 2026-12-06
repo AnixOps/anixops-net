@@ -152,6 +152,11 @@ public sealed partial class MeshPage
             return;
         }
         var network = answers.Status.Network;
+        // The policy switch is offered only while the engine runs mesh_set_policy (capabilities.mesh_commands).
+        if (answers.Region is not { CanSetPolicy: true })
+        {
+            settings = settings with { Policy = null };
+        }
         await ShowDialogAsync(new MeshSettingsDialog(
             strings,
             settings,

@@ -937,7 +937,15 @@ struct MeshPage: View {
     @ViewBuilder
     private var pathSections: some View {
         let answer = MeshObject(MeshView.paths(status: model.status))
+        // The engine runs the edit commands only when it lists them (capabilities.mesh_commands); otherwise the
+        // paths and the policy are shown read-only.
+        let canEditPaths = model.region.bool("canEditPaths")
+        let canSetPolicy = model.region.bool("canSetPolicy")
         Section("默认选路") {
+            if !canSetPolicy {
+                LabeledContent("选路策略", value: answer.string("policy") == "hops" ? "跳数最低" : "延迟最低")
+                    .listRowBackground(brand.surface)
+            } else {
             Picker("选路策略", selection: Binding(
                 get: { answer.string("policy") == "hops" ? "hops" : "latency" },
                 set: { policy in
@@ -955,6 +963,7 @@ struct MeshPage: View {
             .pickerStyle(.segmented)
             .disabled(model.busy)
             .listRowBackground(brand.surface)
+            }
         }
         if answer.raw["links"] is [Any] {
             Section("跨区链路") {
@@ -985,23 +994,27 @@ struct MeshPage: View {
                         .listRowBackground(brand.surface)
                     #if os(iOS)
                         .swipeActions {
-                            Button("移除", role: .destructive) {
-                                Task {
-                                    await model.removePath(path.string("id") ?? "", tunnel: tunnel)
+                            if canEditPaths {
+                                Button("移除", role: .destructive) {
+                                    Task {
+                                        await model.removePath(path.string("id") ?? "", tunnel: tunnel)
+                                    }
                                 }
                             }
                         }
                     #else
                         .contextMenu {
-                            Button("移除", role: .destructive) {
-                                Task {
-                                    await model.removePath(path.string("id") ?? "", tunnel: tunnel)
+                            if canEditPaths {
+                                Button("移除", role: .destructive) {
+                                    Task {
+                                        await model.removePath(path.string("id") ?? "", tunnel: tunnel)
+                                    }
                                 }
                             }
                         }
                     #endif
                 }
-                if model.removedPaths != nil {
+                if canEditPaths, model.removedPaths != nil {
                     HStack {
                         Text("已移除路径。")
                             .font(.subheadline)
@@ -1016,13 +1029,15 @@ struct MeshPage: View {
                     }
                     .listRowBackground(brand.surface)
                 }
-                Button {
-                    addingPath = true
-                } label: {
-                    Label("添加路径", systemImage: "plus")
+                if canEditPaths {
+                    Button {
+                        addingPath = true
+                    } label: {
+                        Label("添加路径", systemImage: "plus")
+                    }
+                    .disabled(model.busy)
+                    .listRowBackground(brand.surface)
                 }
-                .disabled(model.busy)
-                .listRowBackground(brand.surface)
             }
         }
     }

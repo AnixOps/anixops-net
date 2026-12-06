@@ -1182,6 +1182,8 @@ struct MacMeshCustomPaths: View {
     let paths: [MeshObject]
     var showsAll = false
     var busy = false
+    /// False while the engine does not run `mesh_set_paths`: the list stays, without 编辑 and 移除.
+    var editable = true
     @Binding var selection: String?
     let remove: (String) -> Void
     @State private var sortOrder: [KeyPathComparator<MacMeshPathLine>] = []
@@ -1235,7 +1237,7 @@ struct MacMeshCustomPaths: View {
         .scrollContentBackground(.hidden)
         .frame(height: 32 + 28 * CGFloat(max(lines.count, 1)))
         .contextMenu(forSelectionType: String.self) { ids in
-            if let id = ids.first, ids.count == 1 {
+            if editable, let id = ids.first, ids.count == 1 {
                 Button("编辑") {
                     selection = id
                 }
@@ -1247,7 +1249,7 @@ struct MacMeshCustomPaths: View {
             }
         }
         .onDeleteCommand {
-            if let selection, !busy {
+            if editable, let selection, !busy {
                 remove(selection)
             }
         }

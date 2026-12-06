@@ -245,11 +245,6 @@ fn took_effect(answer: &Value) -> bool {
 /// Refuses saving and joining while the release gate is closed ([`ENABLED`]), for every caller (the windows'
 /// commands, the engine requests and the platform shells alike); leaving and removing stay open so a device can always
 /// clean up.
-fn gate() -> Result<(), String> {
-    gate_for(ENABLED)
-}
-
-/// [`gate`] with the release gate as a value, for tests.
 fn gate_for(open: bool) -> Result<(), String> {
     if open {
         Ok(())
@@ -275,9 +270,20 @@ fn not_found(name: &str) -> String {
 pub fn save_network(
     dir: &Path,
     config: Value,
+    request: impl FnMut(Value) -> Option<Value>,
+) -> Result<Value, String> {
+    save_network_gated(dir, config, ENABLED, request)
+}
+
+/// [`save_network`] with the release gate as a value, so that a test sees what a closed gate does: it refuses
+/// before it saves anything or asks the engine.
+fn save_network_gated(
+    dir: &Path,
+    config: Value,
+    open: bool,
     mut request: impl FnMut(Value) -> Option<Value>,
 ) -> Result<Value, String> {
-    gate()?;
+    gate_for(open)?;
     let name = validate(&config)?;
     let networks = load(dir)?;
     let before = networks
@@ -310,10 +316,21 @@ pub fn set_joined(
     dir: &Path,
     name: &str,
     joined: bool,
+    request: impl FnMut(Value) -> Option<Value>,
+) -> Result<Value, String> {
+    set_joined_gated(dir, name, joined, ENABLED, request)
+}
+
+/// [`set_joined`] with the release gate as a value: joining is refused while it is closed, leaving is not.
+fn set_joined_gated(
+    dir: &Path,
+    name: &str,
+    joined: bool,
+    open: bool,
     mut request: impl FnMut(Value) -> Option<Value>,
 ) -> Result<Value, String> {
     if joined {
-        gate()?;
+        gate_for(open)?;
     }
     let networks = load(dir)?;
     let mut next = self::joined(&networks, name, joined).ok_or_else(|| not_found(name))?;
@@ -896,7 +913,8 @@ pub const ENABLED: bool = true;
 /// relaying and host mode; client 1.2), a second gate behind [`ENABLED`]. Open in every build since client 1.2.0
 /// (kernel 0.4 is complete and audited). While off, a `mesh_status` answer loses the 0.4 fields ([`strip_v04`]) and
 /// [`V04_COMMANDS`] are refused ([`super::engine::activity_request`]). The kernel 0.5 parts (custom paths, client
-/// 1.3) have no gate of their own: they follow the kernel's snapshot (`custom` is absent before kernel 0.5).
+/// 1.3) have no compile gate either: the controls that edit at runtime show only when the engine lists the command in
+/// `capabilities.mesh_commands` (`view.mesh_region` `canEditPaths`, `canSetPolicy`, ...).
 pub const V04_ENABLED: bool = ENABLED;
 
 // The 0.4 gate never opens without the 组网 gate.
@@ -1640,6 +1658,40 @@ mod tests {
         .unwrap();
         let envelope = json!({ "schema_version": 1, "outbound": { "type": "direct" } }).to_string();
         assert_eq!(joined_into(&dir, envelope.clone(), false), (envelope, None));
+        // Saving and joining are refused for every caller, without asking an engine; leaving and removing stay
+        // open (the gate as a value is what a closed build passes the public functions).
+        let mut asked = false;
+        assert!(save_network_gated(&dir, config("b", "s"), false, |_| {
+            asked = true;
+            None
+        })
+        .unwrap_err()
+        .starts_with("mesh.disabled"));
+        assert!(set_joined_gated(&dir, "a", true, false, |_| {
+            asked = true;
+            None
+        })
+        .unwrap_err()
+        .starts_with("mesh.disabled"));
+        assert!(!asked);
+        // Nothing was saved by the refused calls.
+        assert_eq!(load(&dir).unwrap().len(), 1);
+        assert_eq!(
+            set_joined_gated(&dir, "a", false, false, |_| None).unwrap(),
+            json!({ "ok": true })
+        );
+        assert_eq!(
+            remove_network(&dir, "a", |_| None).unwrap(),
+            json!({ "ok": true })
+        );
+        // The same calls with the gate open reach the engine.
+        let mut open_asked = false;
+        save_network_gated(&dir, config("b", "s"), true, |_| {
+            open_asked = true;
+            None
+        })
+        .unwrap();
+        assert!(open_asked);
         fs::remove_dir_all(&dir).unwrap();
     }
 

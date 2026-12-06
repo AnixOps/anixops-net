@@ -570,7 +570,8 @@ public sealed record MeshShown(
             refusal is null ? null : MeshText.Failure(strings, refusal),
             MembersFor(strings, answers.Members, query, network.State == "joining"),
             answers.Subnets is { } subnets ? MeshSubnetsShown.From(strings, subnets, query) : null,
-            answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) : null,
+            // 添加路径, 编辑 and 移除 are drawn only while the engine runs mesh_set_paths (capabilities.mesh_commands).
+            answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) with { CanEdit = answers.Region is { CanEditPaths: true } } : null,
             MeshOwnShown.From(strings, MeshOwn.Read(status.Raw), answers.Region, answers.Members.OwnDomain));
     }
 
@@ -973,7 +974,7 @@ public static class MeshDemo
 
     /// <summary>Simulates both region actions for the demo. No commands are sent to the engine.</summary>
     public static JsonElement Capabilities { get; } = Parse(
-        """{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state"]}}""");
+        """{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state"],"mesh_commands":["mesh_set_paths","mesh_set_policy","mesh_set_relay","mesh_set_host_mode","mesh_advertise","mesh_withdraw"]}}""");
 
     /// <summary>The snapshot, or for a variant the one whose region change request is pending or was refused with the
     /// administrator's reason (the same changes as the Apple clients make).</summary>

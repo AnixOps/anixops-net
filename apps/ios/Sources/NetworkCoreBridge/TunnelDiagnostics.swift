@@ -136,10 +136,13 @@ public struct TunnelMeshStatus: Codable {
     public struct Capabilities: Decodable {
         private let mesh: Bool
         private let meshFeatures: [String]
+        /// The `mesh_*` commands the engine runs; nil when the field is absent (kernel 0.4: none of them).
+        private let meshCommands: [String]?
 
         private enum CodingKeys: String, CodingKey {
             case mesh
             case meshFeatures = "mesh_features"
+            case meshCommands = "mesh_commands"
         }
 
         private struct Answer: Decodable {
@@ -152,6 +155,13 @@ public struct TunnelMeshStatus: Codable {
             return answer.capabilities
         }
 
+        /// Whether the engine says it runs `command`: the field is present, the engine runs mesh, and it lists the command.
+        func runs(_ command: String) -> Bool { mesh && meshCommands?.contains(command) == true }
+        var canEditPaths: Bool { runs("mesh_set_paths") }
+        var canSetPolicy: Bool { runs("mesh_set_policy") }
+        var canSetRelay: Bool { runs("mesh_set_relay") }
+        var canSetHostMode: Bool { runs("mesh_set_host_mode") }
+        var canAdvertise: Bool { runs("mesh_advertise") && runs("mesh_withdraw") }
         var canRequestRegion: Bool { mesh && meshFeatures.contains("mesh_region_requests") }
         var canWithdrawRegionRequest: Bool { canRequestRegion && meshFeatures.contains("mesh_region_request_state") }
     }

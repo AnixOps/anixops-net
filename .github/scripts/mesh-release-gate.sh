@@ -2,14 +2,14 @@
 # 组网 release gates (docs/architecture/mesh-client.md, 发布闸门). Since client 1.2.0 the 1.1 gate (kernel 0.3) and the
 # 1.2 gate (kernel 0.4) are open in every build, release builds included: client-core's `mesh::ENABLED` and
 # `mesh::V04_ENABLED` and the Apple `MeshSupport.enabled` and `MeshSupport.v04Enabled` are constants, no longer opened
-# by a build variable or compilation condition. Whether the entry shows is the engine's `capabilities.mesh`. The 1.3-only
-# parts (custom paths, kernel 0.5) have no gate of their own and follow the kernel's snapshot; should a gate for them
-# be added it must be a `MESH05_PREVIEW` switch (client-core `ANIXOPS_MESH05_PREVIEW`, Apple `MESH05_PREVIEW`) that
-# stays closed in every release.
+# by a build variable or compilation condition. Whether the entry shows is the engine's `capabilities.mesh`. The 1.3 parts
+# (custom path editing, the policy switch; kernel 0.5) are NOT compile-gated: 1.3 phones keep custom path editing, and
+# the controls that run `mesh_*` edit commands are shown at runtime only when the engine lists the command in
+# `capabilities.mesh_commands` (view.mesh_region `canEditPaths`, `canSetPolicy`, ...). No `MESH05_PREVIEW` switch may be added.
 # This fails when
 #   - a gate constant is not open, or is made to depend on a build variable or compilation condition again;
 #   - anything a release build reads sets one of the old preview switches (`ANIXOPS_MESH_PREVIEW`,
-#     `ANIXOPS_MESH04_PREVIEW`, `MESH_PREVIEW`, `MESH04_PREVIEW`) or the 1.3 one (`MESH05_PREVIEW`), or one is set in the
+#     `ANIXOPS_MESH04_PREVIEW`, `MESH_PREVIEW`, `MESH04_PREVIEW`) or the retired 1.3 one (`MESH05_PREVIEW`), or one is set in the
 #     environment that runs this;
 #   - an engine start path loses its gate call, or `allow_mesh` is written as a literal `true` (below).
 # Usage: mesh-release-gate.sh   (from the repository root)
@@ -18,7 +18,7 @@ set -euo pipefail
 # The names are split so that this file does not match its own search.
 flags=("MESH_""PREVIEW" "MESH04_""PREVIEW" "MESH05_""PREVIEW")
 if [ -n "${ANIXOPS_MESH_PREVIEW:-}" ] || [ -n "${ANIXOPS_MESH04_PREVIEW:-}" ] || [ -n "${ANIXOPS_MESH05_PREVIEW:-}" ]; then
-    echo "::error::ANIXOPS_${flags[0]}, ANIXOPS_${flags[1]} or ANIXOPS_${flags[2]} is set in the release environment; the 1.1/1.2 gates no longer have a switch and the 1.3 one must stay closed."
+    echo "::error::ANIXOPS_${flags[0]}, ANIXOPS_${flags[1]} or ANIXOPS_${flags[2]} is set in the release environment; the 1.1/1.2 gates no longer have a switch and 1.3 has no compile gate (it is gated at runtime by capabilities.mesh_commands)."
     exit 1
 fi
 
@@ -170,7 +170,7 @@ while IFS= read -r file; do
         */Tests/* | */test/* | */tests/* | */androidTest/* | */node_modules/*) continue ;;
     esac
     if lex "${file}" | grep -En "ANIXOPS_MESH[0-9]*_PREVIEW|(^|[^[:alnum:]_])MESH[0-9]*_PREVIEW|[Mm]esh0?5(Enabled|_ENABLED)|V05_ENABLED|v05Enabled"; then
-        echo "::error file=${file}::${file} reads a 组网 preview switch or a 1.3 gate; 1.1/1.2 are constants and a 1.3 gate needs this script updated after review."
+        echo "::error file=${file}::${file} reads a 组网 preview switch or a 1.3 gate; 1.1/1.2 are constants and 1.3 is not compile-gated (runtime capabilities.mesh_commands decides)."
         found=1
     fi
 done < <(find crates apps -type f \( -name '*.rs' -o -name '*.swift' -o -name '*.kt' -o -name '*.ts' -o -name '*.cs' \) -not -path '*/target/*' -not -path '*/node_modules/*')
@@ -189,6 +189,10 @@ checks=(
     "crates/client-core/src/backend/engine.rs|through_temporary_proxy|through_proxy_gated(envelope, super::mesh::ENABLED, probe)|1"
     "crates/client-core/src/backend/engine.rs|through_proxy_gated|super::mesh::allow_mesh_text(envelope, open)|1"
     "crates/client-core/src/backend/mesh.rs|with_joined|joined_into(dir, envelope, ENABLED)|1"
+    "crates/client-core/src/backend/mesh.rs|save_network|save_network_gated(dir, config, ENABLED, request)|1"
+    "crates/client-core/src/backend/mesh.rs|set_joined|set_joined_gated(dir, name, joined, ENABLED, request)|1"
+    "crates/client-core/src/backend/mesh.rs|save_network_gated|gate_for(open)?|1"
+    "crates/client-core/src/backend/mesh.rs|set_joined_gated|gate_for(open)?|1"
     "crates/client-core/src/backend/mesh.rs|joined_into|set_allow_mesh(&mut meshed, open)|1"
     "crates/client-core/src/backend/mesh.rs|with_allow_mesh|set_allow_mesh(config, ENABLED)|1"
     "crates/client-core/src/backend/mesh.rs|with_allow_mesh_text|allow_mesh_text(envelope, ENABLED)|1"

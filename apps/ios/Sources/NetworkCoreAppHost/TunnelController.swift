@@ -2846,7 +2846,7 @@ final class TunnelController {
     func meshStatusWithCapabilities() async -> TunnelMeshStatus? {
         #if DEBUG
         if Self.isDemo {
-            let capabilities = #"{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state"]}}"#
+            let capabilities = #"{"capabilities":{"mesh":true,"mesh_features":["mesh_region_requests","mesh_region_request_state"],"mesh_commands":["mesh_set_paths","mesh_set_policy","mesh_set_relay","mesh_set_host_mode","mesh_advertise","mesh_withdraw"]}}"#
             return TunnelMeshStatus(status: Data(MeshDemo.status.utf8), capabilities: Data(capabilities.utf8))
         }
         #endif

@@ -1608,7 +1608,7 @@ public sealed partial class MeshPage : Page
         PathsPanel.Children.Clear();
         PathsPanel.Children.Add(Section(strings!["mesh.paths.default"], PolicyCard(paths)));
         PathsPanel.Children.Add(Section(strings["mesh.paths.links"], LinksCard(paths)));
-        PathsPanel.Children.Add(Section(strings["mesh.paths.custom"], CustomCard(paths), AddPathButton()));
+        PathsPanel.Children.Add(Section(strings["mesh.paths.custom"], CustomCard(paths), paths.CanEdit ? AddPathButton() : null));
     }
 
     // A heading above a card.
@@ -1775,7 +1775,10 @@ public sealed partial class MeshPage : Page
                 state.Children.Add(new TextBlock { Text = problem, Style = Look("MeshNote") });
             }
             line.Children.Add(At(state, 2));
-            line.Children.Add(At(PathTools(path), 3));
+            if (paths.CanEdit)
+            {
+                line.Children.Add(At(PathTools(path), 3));
+            }
             lines.Add(line);
         }
         if (paths.Custom.Count > PathsFolded)

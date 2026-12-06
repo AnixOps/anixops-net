@@ -133,7 +133,21 @@ class Core(
                 MeshRegionPanel.serializer(),
                 args("status" to status, "capabilities" to (capabilities ?: JsonNull)),
             )
-        }?.let { if (capabilities == null) it.copy(canRequest = false, canWithdraw = false) else it }
+        }?.let {
+            if (capabilities == null) {
+                it.copy(
+                    canRequest = false,
+                    canWithdraw = false,
+                    canEditPaths = false,
+                    canSetPolicy = false,
+                    canSetRelay = false,
+                    canSetHostMode = false,
+                    canAdvertise = false,
+                )
+            } else {
+                it
+            }
+        }
         val head = withContext(dispatcher) { decode(MeshStatusHead.serializer(), status, "mesh_status") }
         return MeshPage(status, head, entry, members, subnets, paths, notices, region)
     }

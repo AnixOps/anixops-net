@@ -297,6 +297,26 @@
   配置中不同的 `node.instance_id` 一律以设备的为准。该文件存在但内容不合格式时报错，不替换，以免面板看到的设备标识变化。
   `members[].id` 会随对端重启而变化，客户端不得以它作为任何持久化内容的键。
 
+## 运行时编辑命令的能力
+
+内核 0.4 的嵌入式引擎对 `mesh_set_relay`、`mesh_set_host_mode`、`mesh_advertise`、`mesh_withdraw`、`mesh_request_region`、
+`mesh_withdraw_region_request`、`mesh_set_policy`、`mesh_set_paths`、`mesh_join_credential` 一律答 `unsupported`。内核 0.5 起在
+`{"cmd":"capabilities"}` 的回答里加 `capabilities.mesh_commands: [str]`（与 `mesh`、`mesh_features` 同级），列出它运行的每条 `mesh_*` 命令。
+客户端的规则：一条命令可用，当且仅当 `mesh_commands` 存在、是字符串数组并且包含它；没有该字段（内核 0.4）就是这些命令都不可用。这只读取能力，
+客户端不推断内核行为。
+
+共用视图 `view.mesh_region`（带同一引擎的能力回答）输出这些标志，各端只读它们：
+
+| 标志 | 要求的命令 | 为假时 |
+|---|---|---|
+| `canEditPaths` | `mesh_set_paths` | 自定义路径只读列出：没有「添加路径」、编辑、移除、撤销 |
+| `canSetPolicy` | `mesh_set_policy` | 「默认选路」只读显示当前值；Windows 的网络设置里不提供该项 |
+| `canSetRelay` | `mesh_set_relay` | 不显示「为其他成员中转」开关 |
+| `canSetHostMode` | `mesh_set_host_mode` | 不显示「宿主模式」开关 |
+| `canAdvertise` | `mesh_advertise` 与 `mesh_withdraw` | 已通告的网段只读列出，不显示「通告」「停止通告」，也不列建议网段 |
+
+没有能力回答（引擎没有回答，或回答 `ok: false`、`mesh: false`）时，标志全为假。演示数据与截图按内核 0.5 的形态列出全部命令，以保留控件。
+
 ## 发布闸门
 
 客户端 1.2.0 起，组网的 1.1 闸门（内核 0.3）与 1.2 闸门（内核 0.4）在所有构建里（含发布版）打开；内核 0.3、0.4 均已完成并通过审计
@@ -307,14 +327,13 @@
 - `client-core`：`mesh::ENABLED` 与 `mesh::V04_ENABLED` 恒为 `true`。入口仍由 `mesh::supported()` 决定（引擎能否构建仅组网配置）。
   闸门关闭时（测试里传 `false`）：`mesh_*` 控制命令被拒绝，保存或加入网络返回 `mesh.disabled`，配置不带组网出站；退出和移除网络不受限制。
 - Apple：`MeshSupport.enabled` 与 `MeshSupport.v04Enabled` 恒为 `true`；入口由 `MeshSupport.available`（闸门且引擎回答 `capabilities.mesh`）决定。
-- 1.3 的功能（自定义路径，内核 0.5）没有自己的闸门：客户端各端按内核快照降级（`view.mesh_paths` 的 `custom` 在内核 0.5 之前为空，界面不显示该部分；
-  `mesh_set_paths`、`mesh_set_policy` 不在 0.4 命令名单里，内核不认时答 `unsupported`）。若将来要为 1.3 加闸门，必须用 `MESH05_PREVIEW`
-  类的开关（client-core 的 `ANIXOPS_MESH05_PREVIEW`、Apple 的 `MESH05_PREVIEW`），发布构建里保持关闭，并同时更新 `mesh-release-gate.sh`。
+- 1.3 的功能（自定义路径编辑、选路策略、内核 0.5）没有编译闸门，不得为它们加编译或构建开关：1.3 手机端保留自定义路径编辑。是否显示由内核在
+  运行时声明：运行时编辑控件只在引擎说它运行该命令时出现（见「运行时编辑命令的能力」）。
 - `.github/scripts/mesh-release-gate.sh` 在 `release.yml`、`ios-testflight.yml`、`play-bundle.yml` 与 `ci.yml` 中运行，检查的是新的不变量：
   闸门常量必须是打开的写法（`pub const ENABLED: bool = true;`、`pub const V04_ENABLED: bool = ENABLED;`、Swift 的 `enabled = true`、`v04Enabled = enabled`）；
-  源码不得再用构建变量或编译条件（`option_env!("ANIXOPS_MESH…_PREVIEW")`、`#if MESH_PREVIEW`）开关闸门，也不得出现 1.3 的闸门符号；
+  源码不得再用构建变量或编译条件（`option_env!("ANIXOPS_MESH…_PREVIEW")`、`#if MESH_PREVIEW`）开关闸门，也不得出现 1.3 的编译闸门符号；
   运行环境或发布构建读取的文件（其余 workflow、composite action、`.github/scripts`、`.cargo`、各 `build.rs`、Apple 工程与 Package、Android 构建脚本）
-  不得设置旧的预览开关（`MESH_PREVIEW`、`MESH04_PREVIEW`）或 1.3 的 `MESH05_PREVIEW`。CI 不再有「打开预览」的测试步骤：常规测试步骤已经跑在打开的闸门上。
+  不得设置旧的预览开关（`MESH_PREVIEW`、`MESH04_PREVIEW`），也不得出现 `MESH05_PREVIEW`（1.3 没有编译闸门）。CI 不再有「打开预览」的测试步骤：常规测试步骤已经跑在打开的闸门上。
 - 发布门关闭时（现在只在测试里以带取值的助手出现），客户端拒绝启动包含 `"type":"mesh"` 出站的配置（含用户手写或导入的配置），因为内核默认编入组网且没有运行时开关。
   检测口径与内核构建出站的位置一致，共三处：顶层 `outbound`；`routing.outbounds` 的每个条目（对象或数组形式）；以及前两者的内联
   `via` 对象（递归）。拒绝不删除（规则可能引用该 tag），错误码固定为 `error.mesh_gated`，各端自行用本地语言措辞，不含配置内容。
@@ -373,7 +392,7 @@
 | `view.mesh_subnets` | `status`、`query` | 子网行与标注；含 `kind`、`display`、`label`、`hostGroup`（`gateway`、`hasBackup`）、`bridge`、`vms`；界面不以成员 `id` 持久保存任何设置 |
 | `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |
-| `view.mesh_region` | `status` | 地区面板：本地区与归属依据、变更申请、迁区建议、可选目标地区（含延迟）、能否申请与撤回、骨干 |
+| `view.mesh_region` | `status`、`capabilities` | 地区面板：本地区与归属依据、变更申请、迁区建议、可选目标地区（含延迟）、能否申请与撤回、骨干，以及运行时编辑命令的能力标志（`canEditPaths` 等，见「运行时编辑命令的能力」） |
 | `view.mesh_latency_tone` | `latencyMs` | `fast`（< 120 ms）、`medium`（< 250 ms）、`slow`、`timeout` |
 
 macOS 的组网页在 `apps/ios/Sources/NetworkCoreMac/MacMeshPage.swift`：侧栏「组网」可展开，子页概览、成员、子网、路径、本机（`MacMeshSection`，

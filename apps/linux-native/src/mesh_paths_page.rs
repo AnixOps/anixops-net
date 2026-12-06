@@ -91,18 +91,22 @@ pub fn build(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Edi
         &links(words, paths, sorting),
         None,
     ));
-    let add = gtk::Button::with_label(words.get("mesh.path.add").as_str());
-    add.set_widget_name("mesh-paths-add");
-    add.add_css_class("mesh-row-button");
-    add.connect_clicked({
-        let add_path = Rc::clone(&editing.add);
-        move |_| add_path()
+    // 添加路径 is drawn only while the engine runs `mesh_set_paths`; otherwise the paths are read-only.
+    let add = paths.can_edit.then(|| {
+        let add = gtk::Button::with_label(words.get("mesh.path.add").as_str());
+        add.set_widget_name("mesh-paths-add");
+        add.add_css_class("mesh-row-button");
+        add.connect_clicked({
+            let add_path = Rc::clone(&editing.add);
+            move |_| add_path()
+        });
+        add
     });
     page.append(&section(
         &words.get("mesh.paths.custom"),
         "mesh-paths-custom",
         &custom(words, paths, sorting, editing),
-        Some(&add),
+        add.as_ref(),
     ));
     page
 }
@@ -410,7 +414,9 @@ fn custom(words: &Words, paths: &PathsShown, sorting: &Sorting, editing: &Editin
         true,
     ));
     // Room for the menu at the end of each row, so that the names stand over their columns.
-    names.append(&spacer(TOOL));
+    if paths.can_edit {
+        names.append(&spacer(TOOL));
+    }
     table.append(&names);
 
     let list = card("mesh-paths-custom-card", &words.get("mesh.paths.custom"));
@@ -463,6 +469,7 @@ fn custom_row(
     routes: &gtk::SizeGroup,
     states: &gtk::SizeGroup,
     editing: &Editing,
+    can_edit: bool,
 ) -> gtk::ListBoxRow {
     let row = line();
     let target = gtk::Label::new(Some(path.target.as_str()));
@@ -493,38 +500,40 @@ fn custom_row(
     row.append(&via);
     let (pair, word) = status(&path.state, path.state_tone);
     row.append(&pinned(states, &pair, STATE_CHARS, true));
-    // One menu for the row: edit, and under a line, remove.
-    let more = menu_button(
-        &words.get("mesh.menu"),
-        &format!("mesh-custom-{}-menu", path.id),
-    );
-    more.update_property(&[gtk::accessible::Property::Description(path.target.as_str())]);
-    let id = path.id.clone();
-    fill_menu(
-        &more,
-        vec![
-            MenuItem {
-                label: words.get("action.edit"),
-                destructive: false,
-                separated: false,
-                press: {
-                    let edit = Rc::clone(&editing.edit);
-                    let id = id.clone();
-                    Rc::new(move || edit(id.as_str()))
+    if can_edit {
+        // One menu for the row: edit, and under a line, remove.
+        let more = menu_button(
+            &words.get("mesh.menu"),
+            &format!("mesh-custom-{}-menu", path.id),
+        );
+        more.update_property(&[gtk::accessible::Property::Description(path.target.as_str())]);
+        let id = path.id.clone();
+        fill_menu(
+            &more,
+            vec![
+                MenuItem {
+                    label: words.get("action.edit"),
+                    destructive: false,
+                    separated: false,
+                    press: {
+                        let edit = Rc::clone(&editing.edit);
+                        let id = id.clone();
+                        Rc::new(move || edit(id.as_str()))
+                    },
                 },
-            },
-            MenuItem {
-                label: words.get("action.remove"),
-                destructive: true,
-                separated: true,
-                press: {
-                    let remove = Rc::clone(&editing.remove);
-                    Rc::new(move || remove(id.as_str()))
+                MenuItem {
+                    label: words.get("action.remove"),
+                    destructive: true,
+                    separated: true,
+                    press: {
+                        let remove = Rc::clone(&editing.remove);
+                        Rc::new(move || remove(id.as_str()))
+                    },
                 },
-            },
-        ],
-    );
-    row.append(&more);
+            ],
+        );
+        row.append(&more);
+    }
     let also = [&detail, &problem, &via, &word];
     let frame = frame_with(&row, &target, &also, separated, ROW_HEIGHT);
     frame.set_focusable(false);
