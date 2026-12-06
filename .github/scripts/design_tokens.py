@@ -583,17 +583,24 @@ button.flat:hover {{
    draws it, so the rules above do not change them. The header bar's buttons at its two ends are flat
    {m["icon_button"]}x{m["icon_button"]} icon buttons, radius {m["button_radius"]}. */
 windowcontrols > button {{
-  min-width: 24px;
-  min-height: 24px;
-  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 3px;
   border: none;
-  border-radius: 9999px;
-  background: @brand_raised;
-  color: @brand_text;
+  background: none;
   box-shadow: none;
 }}
 
-windowcontrols > button:hover {{
+/* The round fill sits on the icon, as libadwaita draws it: the button itself fills the header bar's height, so a
+   fill on the button would stretch into a tall capsule. */
+windowcontrols > button > image {{
+  padding: 4px;
+  border-radius: 9999px;
+  background: @brand_raised;
+  color: @brand_text;
+}}
+
+windowcontrols > button:hover > image {{
   background: @brand_border;
 }}
 
