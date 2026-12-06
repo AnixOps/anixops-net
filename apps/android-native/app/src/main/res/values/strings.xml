@@ -968,7 +968,7 @@
     <string name="mesh_failure_unencrypted">Unencrypted data from a peer was dropped.</string>
     <string name="mesh_failure_secret">Join failed: the network name or network secret differs from the peer\'s.</string>
     <string name="mesh_failure_security">Join failed: the encryption mode differs from the network.</string>
-    <string name="mesh_failure_handshake">Join failed: the handshake did not complete. The peer closed the connection or did not answer, usually because the encryption mode or network secret differs.</string>
+    <string name="mesh_failure_handshake">Join failed: the handshake did not complete. The encryption mode or network secret may differ from the peer\'s.</string>
     <string name="mesh_failure_port">Mesh cannot start: the listening port is in use.</string>
     <string name="mesh_failure_tun">Mesh cannot start: the virtual network interface is in use.</string>
     <string name="mesh_failure_route">Mesh cannot start: the virtual network overlaps an existing route.</string>

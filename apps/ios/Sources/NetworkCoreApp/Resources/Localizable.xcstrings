@@ -22398,7 +22398,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Join failed: the handshake did not complete. The peer closed the connection or did not answer, usually because the encryption mode or network secret differs."
+            "value": "Join failed: the handshake did not complete. The encryption mode or network secret may differ from the peer's."
           }
         },
         "zh-Hant": {

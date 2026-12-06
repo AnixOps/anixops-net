@@ -168,7 +168,7 @@
   "mesh.failure.demo_change": { "zh": "演示模式下无法更改。请连接核心服务后再试。", "zh-Hant": "示範模式下無法變更。請連線核心服務後再試。", "en": "Changes are not available in demo mode. Connect to the core service and try again." },
   "mesh.failure.engine_unavailable": { "zh": "操作未完成：组网引擎未运行。", "zh-Hant": "操作未完成：組網引擎未執行。", "en": "Operation not completed: the mesh engine is not running." },
   "mesh.failure.existing_program": { "zh": "无法启动组网：本机正在运行现有组网程序。", "zh-Hant": "無法啟動組網：本機正在執行現有組網程式。", "en": "Mesh cannot start: an existing mesh program is running on this device." },
-  "mesh.failure.handshake_refused": { "zh": "加入失败：握手未完成，对端关闭了连接或没有应答，常见原因是加密模式或网络密钥不一致。", "zh-Hant": "加入失敗：交握未完成，對端關閉了連線或沒有回應，常見原因是加密模式或網路金鑰不一致。", "en": "Join failed: the handshake did not complete. The peer closed the connection or did not answer, usually because the encryption mode or network secret differs." },
+  "mesh.failure.handshake_refused": { "zh": "加入失败：握手未完成，对端关闭了连接或没有应答，常见原因是加密模式或网络密钥不一致。", "zh-Hant": "加入失敗：交握未完成，對端關閉了連線或沒有回應，常見原因是加密模式或網路金鑰不一致。", "en": "Join failed: the handshake did not complete. The encryption mode or network secret may differ from the peer's." },
   "mesh.failure.identity_online": { "zh": "无法加入：本机身份已在其他设备上线。", "zh-Hant": "無法加入：本機身分已在其他裝置上線。", "en": "Cannot join: this device identity is online on another device." },
   "mesh.failure.instance_id_changed": { "zh": "无法加入：本机实例标识已变更，请重新加入。", "zh-Hant": "無法加入：本機實例識別碼已變更，請重新加入。", "en": "Cannot join: this device's instance ID changed. Join again." },
   "mesh.failure.invalid_argument": { "zh": "操作未完成：参数无效。", "zh-Hant": "操作未完成：參數無效。", "en": "Operation not completed: invalid argument." },
