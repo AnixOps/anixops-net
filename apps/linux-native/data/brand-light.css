@@ -336,7 +336,7 @@ columnview > header > row > button {
   min-height: 34px;
 }
 
-/* A key-value row draws its own divider and centres its content between equal margins: no padding or border of the
+/* A key-value row draws its own divider (an overlay separator) and centres its content between equal margins: no padding or border of the
    toolkit's row, which would take more room under the content than over it. */
 list.boxed-list > row.anx-keyvalue {
   padding: 0;
