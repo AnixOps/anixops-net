@@ -330,29 +330,56 @@ class Gate:
         field_name = self.text("node.name")
         save_name = self.text("action.save")
 
+        def holds(node):
+            """(the node holds the Name field showing the node's name, the node holds the Save button), by one walk
+            down from it. The dialog is found from the top, never by climbing from the field with get_parent(): the
+            parent of a widget inside an AdwDialog is not reliably the widget the walk down came through."""
+            try:
+                name = node.get_name() or ""
+                has_field = False
+                if name == field_name and showing(node):
+                    for candidate, _ in a11y.walk(node):
+                        try:
+                            writer = candidate.get_editable_text_iface()
+                        except GLib.Error:
+                            writer = None
+                        if writer is None:
+                            continue
+                        reader = candidate.get_text_iface()
+                        if reader is not None and Atspi.Text.get_text(
+                            reader, 0, Atspi.Text.get_character_count(reader)
+                        ) == row_name:
+                            has_field = True
+                            break
+                has_save = role_is_button(node) and name == save_name and showing(node)
+                count = node.get_child_count()
+            except GLib.Error:
+                return False, False, None
+            inside = None
+            for index in range(count):
+                try:
+                    child = node.get_child_at_index(index)
+                except GLib.Error:
+                    continue
+                if child is None:
+                    continue
+                field_in, save_in, smallest = holds(child)
+                has_field = has_field or field_in
+                has_save = has_save or save_in
+                if smallest is not None:
+                    inside = smallest
+            if inside is not None:
+                return True, True, inside
+            if has_field and has_save:
+                return True, True, node
+            return has_field, has_save, None
+
         def dialog():
-            for field, _ in a11y.walk(app):
-                if field.get_name() != field_name or not showing(field):
-                    continue
-                edit = next((c for c, _ in a11y.walk(field) if c.get_editable_text_iface() is not None), None)
-                if edit is None:
-                    continue
-                reader = edit.get_text_iface()
-                if reader is None or Atspi.Text.get_text(reader, 0, Atspi.Text.get_character_count(reader)) != row_name:
-                    continue
-                holder = field
-                for _ in range(16):
-                    holder = holder.get_parent()
-                    if holder is None:
-                        break
-                    if any(
-                        role_is_button(b) and b.get_name() == save_name and showing(b) for b, _ in a11y.walk(holder)
-                    ):
-                        return holder
-            return None
+            return holds(app)[2]
 
         found = wait_for(dialog, 30.0)
         if found is None:
+            a11y.dump(app)  # what the window did show, for the log
             raise RuntimeError(f"the dialog of the node '{row_name}' never showed its name and a save button")
         time.sleep(0.5)
         return found

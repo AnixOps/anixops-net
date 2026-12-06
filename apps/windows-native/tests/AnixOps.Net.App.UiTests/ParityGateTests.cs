@@ -242,32 +242,39 @@ public sealed class ParityGateTests
         var first = members[0];
         var strings = Strings.For(Strings.English);
         await using var run = new Run(pipe, first.Page);
-        var app = StartApp(run);
+        // "no_core": a pipe nobody listens on, so the page shows what it says when there is no service (Overview.Detail).
+        var noCore = first.Needs.Contains("no_core");
+        var run2 = noCore ? new Run("AnixOpsNet.Parity." + Guid.NewGuid().ToString("N"), first.Page) : run;
+        var app = StartApp(run2);
         run.App = app;
-        WaitUntil(() => Snapshot(app).TryGetValue("Core.Status", out var status)
-            && status.Current.Name.StartsWith(CoreTests.ConnectedPrefix(strings), StringComparison.Ordinal), CoreWait);
+        SecondWindow? second = null;
+        if (!noCore)
+        {
+            WaitUntil(() => Snapshot(app).TryGetValue("Core.Status", out var status)
+                && status.Current.Name.StartsWith(CoreTests.ConnectedPrefix(strings), StringComparison.Ordinal), CoreWait);
 
-        // Opened after the app, so that the service asks this window, not the app, to change the user's proxy settings.
-        var second = await SecondWindow.JoinAsync(pipe);
-        run.Second = second;
+            // Opened after the app, so that the service asks this window, not the app, to change the user's proxy settings.
+            second = await SecondWindow.JoinAsync(pipe);
+            run.Second = second;
+        }
         var needs = first.Needs;
         try
         {
-            if (needs.Contains("direct_egress") || needs.Contains("connected"))
+            if (second is not null && (needs.Contains("direct_egress") || needs.Contains("connected")))
             {
                 await second.AskAsync("set_direct_egress", """{ "enabled": true }""");
             }
-            if (needs.Contains("nodes"))
+            if (second is not null && needs.Contains("nodes"))
             {
                 await second.AskAsync("import_subscription", JsonSerializer.Serialize(new { location = FirstNode + "\n" + SecondNode }));
             }
-            if (needs.Contains("subscription"))
+            if (second is not null && needs.Contains("subscription"))
             {
                 var server = new SubscriptionServer(_ => FirstNode + "\n" + SecondNode);
                 run.Server = server;
                 await second.AskAsync("import_subscription", JsonSerializer.Serialize(new { location = server.Link }));
             }
-            if (needs.Contains("connected"))
+            if (second is not null && needs.Contains("connected"))
             {
                 await second.AskAsync("connect");
             }
@@ -328,7 +335,7 @@ public sealed class ParityGateTests
         }
         finally
         {
-            if (needs.Contains("connected") || needs.Contains("direct_egress"))
+            if (second is not null && (needs.Contains("connected") || needs.Contains("direct_egress")))
             {
                 try
                 {

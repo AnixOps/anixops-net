@@ -140,6 +140,9 @@
       "locator": "Overview.Detail",
       "kind": "text",
       "page": "overview",
+      "needs": [
+       "no_core"
+      ],
       "status": "pass"
      }
     ]
@@ -355,12 +358,18 @@
       "locator": "Overview.DownloadTotal",
       "kind": "text",
       "page": "overview",
+      "needs": [
+       "connected"
+      ],
       "status": "pass"
      },
      {
       "locator": "Overview.UploadTotal",
       "kind": "text",
       "page": "overview",
+      "needs": [
+       "connected"
+      ],
       "status": "pass"
      },
      {
