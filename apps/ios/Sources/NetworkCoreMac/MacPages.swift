@@ -576,6 +576,8 @@ struct MacHomePage: View {
                         updateSubscription()
                     }
                     .buttonStyle(.link)
+                    // The status bar draws its text secondary; a link keeps the accent colour so it reads as one.
+                    .foregroundStyle(.tint)
                     .fixedSize()
                     .layoutPriority(1)
                 }
