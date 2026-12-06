@@ -847,7 +847,14 @@ public enum MeshView {
         let network = object?["network"] as? [String: Any]
         let deviceManaged = (network?["deviceManaged"] as? Bool) == true
         let notSaved = (network?["savedHere"] as? Bool) == false
-        let note: Any = deviceManaged ? "managed" : (notSaved ? "not_saved" : NSNull())
+        let note: Any
+        if deviceManaged {
+            note = "managed"
+        } else if notSaved {
+            note = "not_saved"
+        } else {
+            note = NSNull()
+        }
         return [
             "policy": optText(object?["network"], "routingPolicy") ?? "latency",
             "links": links,
