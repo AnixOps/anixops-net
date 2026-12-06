@@ -57,6 +57,9 @@ extension DashboardCard {
     }
 }
 
+/// The id of the 上次连接 card: the demo (`-AnixOpsDemoSession last-session`) scrolls the home page to it.
+let lastSessionAnchor = "home-last-session"
+
 /// The dashboard cards in rows: wide cards alone, narrow cards in pairs of equal height.
 struct DashboardGrid: View {
     var tunnel: TunnelController
@@ -405,6 +408,7 @@ private struct UsageTile: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("activity.card.lastSession")
+        .id(lastSessionAnchor)
     }
 }
 
