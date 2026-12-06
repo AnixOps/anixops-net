@@ -196,36 +196,40 @@ impl Dump<'_> {
         Some(id)
     }
 
-    /// Where the typed text of an entry is drawn: its layout, inside the padding of the entry's text widget and
-    /// centred in what is left, instead of the whole widget (which includes the room the row keeps for its title).
+    /// Where the typed text of an entry is drawn: the text widget draws its layout with the baseline
+    /// the widget was allocated (the row places the widget so that it sits under the small title), so the layout's
+    /// top is that baseline minus the layout's own ascent. Without an allocated baseline the layout is centred in the
+    /// widget's content area, as the widget does.
     fn typed_frame(&self, text: &gtk::Text, frame: [f64; 4]) -> Option<[f64; 4]> {
         #[allow(deprecated)]
         let pad = text.style_context().padding();
         let layout = text.create_pango_layout(Some(text.text().as_str()));
         let (width, height) = layout.pixel_size();
-        let (width, height) = (
+        let ascent = f64::from(layout.baseline()) / f64::from(pango::SCALE);
+        let (width, height, ascent) = (
             f64::from(width) * self.scale,
             f64::from(height) * self.scale,
+            ascent * self.scale,
         );
-        let (left, right) = (
-            f64::from(pad.left()) * self.scale,
-            f64::from(pad.right()) * self.scale,
-        );
-        let (top, bottom) = (
-            f64::from(pad.top()) * self.scale,
-            f64::from(pad.bottom()) * self.scale,
-        );
-        let room = frame[3] - top - bottom;
-        if width <= 0.0 || height <= 0.0 || room <= 0.0 {
+        let left = f64::from(pad.left()) * self.scale;
+        let right = f64::from(pad.right()) * self.scale;
+        let top = f64::from(pad.top()) * self.scale;
+        let bottom = f64::from(pad.bottom()) * self.scale;
+        if width <= 0.0 || height <= 0.0 {
             return None;
         }
-        let y = frame[1] + top + ((room - height) / 2.0).max(0.0);
-        let x = frame[0] + left;
+        let allocated = text.allocated_baseline();
+        let y = if allocated >= 0 {
+            frame[1] + f64::from(allocated) * self.scale - ascent
+        } else {
+            let room = frame[3] - top - bottom;
+            frame[1] + top + ((room - height) / 2.0)
+        };
         Some([
-            x,
+            frame[0] + left,
             y,
             width.min(frame[2] - left - right).max(1.0),
-            height.min(room),
+            height,
         ])
     }
 
