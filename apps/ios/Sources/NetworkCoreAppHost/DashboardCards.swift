@@ -627,42 +627,51 @@ private struct TopHostsTile: View {
                 .font(.caption)
                 .foregroundStyle(brand.text2)
             ForEach(hosts) { host in
-                Button {
-                    var query = RequestQuery()
-                    query.add(RequestToken(.site, host.host))
-                    open(query)
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            Text(verbatim: host.host)
-                                .font(.subheadline)
-                                .foregroundStyle(brand.text)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer(minLength: 8)
-                            Text(TrafficFormat.bytes(host.bytes))
-                                .font(.footnote.monospacedDigit())
-                                .foregroundStyle(brand.text2)
-                        }
-                        GeometryReader { proxy in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(brand.raised)
-                                Capsule()
-                                    .fill(brand.text3)
-                                    .frame(width: max(4, proxy.size.width * Double(host.bytes) / peak))
-                            }
-                        }
-                        .frame(height: 6)
-                        .accessibilityHidden(true)
+                if opens {
+                    Button {
+                        var query = RequestQuery()
+                        query.add(RequestToken(.site, host.host))
+                        open(query)
+                    } label: {
+                        lastSessionHostRow(host, peak: peak)
+                            .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                } else {
+                    // Nothing to open: plain row, same layout, no disabled styling or button trait.
+                    lastSessionHostRow(host, peak: peak)
+                        .accessibilityElement(children: .combine)
                 }
-                .buttonStyle(.plain)
-                .disabled(!opens)
-                .accessibilityElement(children: .combine)
             }
         }
         .accessibilityIdentifier("activity.card.lastSessionHosts")
+    }
+
+    private func lastSessionHostRow(_ host: HostTraffic, peak: Double) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(verbatim: host.host)
+                    .font(.subheadline)
+                    .foregroundStyle(brand.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 8)
+                Text(TrafficFormat.bytes(host.bytes))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(brand.text2)
+            }
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(brand.raised)
+                    Capsule()
+                        .fill(brand.text3)
+                        .frame(width: max(4, proxy.size.width * Double(host.bytes) / peak))
+                }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
+        }
     }
 
     private func bars(_ rows: [TrafficStats.Share]) -> some View {
