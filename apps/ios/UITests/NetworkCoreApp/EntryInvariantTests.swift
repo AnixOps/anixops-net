@@ -228,9 +228,12 @@ final class EntryInvariantTests: XCTestCase {
             print("AUDIT-NAVBAR-DYNAMICTYPE \(button.label)")
         }
         if let proof = provenDynamicType, proof.passed {
-            XCTAssertGreaterThanOrEqual(provenIssues, 1,
-                                        "\(name): 审计不再报告 \(Self.pathsHeaderIdentifier)，系统已修好，删掉 docs/ui-ux.md 里 mesh-paths-header 的登记")
-            XCTAssertLessThanOrEqual(provenIssues, 1, "\(name): \(Self.pathsHeaderIdentifier) 被报告了 \(provenIssues) 次，只登记了 1 次")
+            // Exactly the one registered issue, as on the Mac: none fails too.
+            if provenIssues == 0 {
+                XCTFail("\(name): 登记的问题已不再出现，请删除这条登记（docs/ui-ux.md 和审计辅助）：\(Self.pathsHeaderIdentifier)")
+            } else if provenIssues > 1 {
+                XCTFail("\(name): \(Self.pathsHeaderIdentifier) 被报告了 \(provenIssues) 次，只登记了 1 次")
+            }
         }
     }
 
