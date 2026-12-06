@@ -5,7 +5,7 @@ import XCTest
 /// `TEST_RUNNER_ANIXOPS_BUNDLE` and the agreement's version as `TEST_RUNNER_ANIXOPS_TERMS`. The warm-up test and the
 /// entry tests share this, so the warm-up takes exactly the launch path the tests take.
 enum AppLaunch {
-    static func make(mode: String, page: String, notice: String? = nil, language: String = "(zh-Hans)") throws -> XCUIApplication {
+    static func make(mode: String, page: String, notice: String? = nil, language: String = "(zh-Hans)", session: String? = nil) throws -> XCUIApplication {
         let terms = try XCTUnwrap(
             ProcessInfo.processInfo.environment["ANIXOPS_TERMS"],
             "set TEST_RUNNER_ANIXOPS_TERMS to the user agreement's version"
@@ -24,6 +24,10 @@ enum AppLaunch {
         ]
         if let notice {
             arguments += ["-AnixOpsNotice", notice]
+        }
+        // `last-session`: the tunnel is off and the activity page shows the saved last session (as the screenshot does).
+        if let session {
+            arguments += ["-AnixOpsDemoSession", session]
         }
         app.launchArguments = arguments
         return app

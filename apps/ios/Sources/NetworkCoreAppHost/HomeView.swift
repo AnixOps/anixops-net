@@ -102,6 +102,8 @@ struct HomeView: View {
                 #if DEBUG
                 if TunnelController.isDemo, tunnel.connection == .connected {
                     dashboard.loadDemo()
+                } else if TunnelController.demoLastSession, TunnelController.isDemo {
+                    dashboard.loadDemoLastSession()
                 }
                 #endif
                 await dashboard.poll(tunnel)

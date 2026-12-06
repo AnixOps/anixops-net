@@ -3,7 +3,7 @@
 # one picture per tab.
 # Usage: ios-screenshots.sh <path to NetworkCoreApp.app> <output directory> [language, default zh-Hans]
 # Environment: IOS_SHOT_PART = all (default) | 1 | 2. CI shoots the two halves on two machines at once, because one
-# machine needs about 16 minutes for all 18 pictures. Part 1 is the proxy and debug pages, part 2 the 组网 pages and
+# machine needs about 16 minutes for all 19 pictures. Part 1 is the proxy and debug pages, part 2 the 组网 pages and
 # the dark pictures. Each part has its own simulator and writes its own `.complete`; ci.yml merges the two halves.
 #
 # The pictures are compared pixel by pixel (screenshot-compare.sh), so nothing in them may depend on when or
@@ -40,7 +40,7 @@ bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Info.pl
 # first minutes and is slow but correct, so each limit is max(3 x the largest duration seen in passing runs, 120 s):
 # bootstatus 143 s -> 450, status_bar 69 s -> 210, install 26 s -> 180 (kept), every other simctl command 120.
 shot_budget=600 # seconds one picture may take with up to 3 attempts, from its progress line to its terminate (one attempt takes 40-100 s)
-run_budget=1140 # seconds the whole script may take (19 min = 1.3 x the slowest passing script, 853 s; the step limit in ci.yml is 27 min = 1620 s: 1140 + one command 120 + diagnostics <= 145 + cleanup 120 = 1525)
+run_budget=1140 # seconds the whole script may take (19 min = 1.3 x the slowest passing script, 853 s for 9 pictures; one more picture adds about 95 s (853 / 9), so 10 pictures need about 950 s, which is 1.2 x under this limit, unchanged; the step limit in ci.yml is 27 min = 1620 s: 1140 + one command 120 + diagnostics <= 145 + cleanup 120 = 1525)
 run_start="${SECONDS}"
 shot_start="${SECONDS}"
 where="startup"
@@ -271,12 +271,12 @@ layout_wait_secs() {
 }
 
 # One launch and one settled picture of shoot's page; uses shoot's locals (file, name, form, layout, appearance, mode,
-# section, subpage, mesh, variant) by dynamic scope. Returns 1 with `reason` set when the app did not prove it
+# section, subpage, mesh, variant, session) by dynamic scope. Returns 1 with `reason` set when the app did not prove it
 # rendered the page; every other failure ends the run with `die` (explicitly: `set -e` does not act inside the caller's `if`).
 shoot_attempt() {
     rm -f "${layout}" "${file}"
     TMO_STDOUT=/dev/null tmo 120 "simctl launch of the app" xcrun simctl launch "${device}" "${bundle}" -AnixOpsGeometry "${name}" -AnixOpsGeometryForm "${form}" -AnixOpsDemo YES -AnixOpsMode "${mode}" -AnixOpsSection "${section}" \
-        -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}" \
+        -AnixOpsSettingsPage "${subpage}" -AnixOpsMesh "${mesh}" -AnixOpsMeshVariant "${variant}" -AnixOpsDemoSession "${session}" -AppleLanguages "(${language})" -terms-accepted-version "${terms}" \
         || die "simctl launch of the app failed"
     # The app is up; give the page time to lay out, load its demo data and finish its first transitions. A fixed
     # wait alone sometimes caught the white launch screen or a passing system banner, so the picture is taken again
@@ -353,7 +353,7 @@ shots_taken=0
 shoot() {
     # A fourth argument opens a settings sub-page (`advanced`, `privacy`) and names the picture after it; a fifth
     # pushes the 组网 page from the overview on one of its views (`members`, `subnets`, `paths`).
-    local section="$1" appearance="$2" mode="${3:-proxy}" subpage="${4:-}" mesh="${5:-}" variant="${6:-}"
+    local section="$1" appearance="$2" mode="${3:-proxy}" subpage="${4:-}" mesh="${5:-}" variant="${6:-}" session="${7:-}"
     local file="${out}/${section}-${appearance}.png"
     if [ "${mode}" != proxy ]; then
         file="${out}/${mode}-${section}-${appearance}.png"
@@ -367,6 +367,10 @@ shoot() {
     # A sixth argument is a demo variant of the 组网 page (`rejected`: the region change request was refused; `unmanaged`: a member's address is not managed).
     if [ -n "${mesh}" ] && [ -n "${variant}" ]; then
         file="${out}/mesh-${mesh}-${variant}-${appearance}.png"
+    fi
+    # A seventh argument is a demo variant of the activity page (`last-session`: the tunnel is off and the saved last session shows); the picture is `activity-<session>-<appearance>`.
+    if [ -n "${session}" ]; then
+        file="${out}/activity-${session}-${appearance}.png"
     fi
     shot_start="${SECONDS}"
     shots_taken=$((shots_taken + 1))
@@ -419,6 +423,8 @@ shoot() {
 # same order holds; part 2 holds all the dark pictures, so part 1 never needs the dark appearance.
 if [ "${part}" = all ] || [ "${part}" = 1 ]; then
     shoot home light
+    # The activity page disconnected, with the saved last session (cards 上次连接 and its busiest hosts).
+    shoot home light proxy "" "" "" last-session
     shoot proxies light
     shoot rules light
     shoot extensions light
