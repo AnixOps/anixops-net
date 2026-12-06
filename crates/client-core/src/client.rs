@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use app_log::Level as LogLevel;
 use app_notifications::{Notice, Settings as NotificationSettings};
 use client_health::Health;
 use desktop_mitm::mappings;
@@ -632,7 +633,21 @@ impl Client {
     /// adapter cannot be made, the password is refused), the switch goes back and the connection is opened
     /// again the way it was, and the refusal says why.
     pub fn set_tun_mode(&self, on: bool) -> Result<OperationResult, String> {
-        self.switch_tun_mode(on, &Client::open_tunnel)
+        // The app log says what was asked and how it ended, so a switch that did not take explains itself.
+        self.backend()
+            .log(LogLevel::Info, &format!("TUN mode switch to {on} asked"));
+        let result = self.switch_tun_mode(on, &Client::open_tunnel);
+        let outcome = match &result {
+            Ok(done) => format!("TUN mode switch to {on} done: {}", done.message),
+            Err(error) => format!("TUN mode switch to {on} refused: {error}"),
+        };
+        let level = if result.is_ok() {
+            LogLevel::Info
+        } else {
+            LogLevel::Error
+        };
+        self.backend().log(level, &outcome);
+        result
     }
 
     /// [`Client::set_tun_mode`] with the step that opens the TUN device as a value, so that a test makes it fail.

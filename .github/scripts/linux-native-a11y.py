@@ -1663,8 +1663,30 @@ def check_live_tun(binary: str, wording: dict, endpoint: str) -> None:
             now, _ = core_ask_raw(endpoint, "runtime_snapshot", {})
             return now
 
+        def dump(why: str) -> None:
+            # What the daemon and the window say at the moment a wait ran out, so the failure explains itself.
+            print(f"[tun] {why}; window alive: {window.poll() is None}", flush=True)
+            for command in ("runtime_snapshot", "overview"):
+                try:
+                    answer, _ = core_ask_raw(endpoint, command, {})
+                    print(f"[tun] {command}: {json.dumps(answer, ensure_ascii=False)[:3000]}", flush=True)
+                except Exception as error:  # noqa: BLE001 - a dump must not hide the failure it explains
+                    print(f"[tun] {command}: could not be read: {error}", flush=True)
+            print(f"[tun] TUN devices: {tun_devices()}", flush=True)
+            print(subprocess.run(["ip", "route", "show"], capture_output=True, text=True).stdout, flush=True)
+            switch = named("network.tun")
+            if switch is not None:
+                states = switch.get_state_set()
+                print("[tun] window switch: sensitive "
+                      f"{states.contains(Atspi.StateType.SENSITIVE)}, checked {states.contains(Atspi.StateType.CHECKED)}, "
+                      f"pressed {states.contains(Atspi.StateType.PRESSED)}", flush=True)
+
         def core_says_tun(wanted: bool) -> None:
-            until(f"the daemon to say TUN {wanted}", lambda: bool(snapshot()["tunModeEnabled"]) == wanted)
+            try:
+                until(f"the daemon to say TUN {wanted}", lambda: bool(snapshot()["tunModeEnabled"]) == wanted)
+            except SystemExit:
+                dump(f"the daemon did not say TUN {wanted}")
+                raise
 
         def still_connected(when: str) -> None:
             # The overview's own state word, read at the daemon, and the window's sentence.
@@ -1776,6 +1798,8 @@ def main() -> None:
         # <anixops-net> <catalogue.json> <socket of a daemon running as root>
         with open(sys.argv[3], encoding="utf-8") as file:
             wording = json.load(file)
+        # Unbuffered, so the step log shows what happened in the order it happened beside the window's stderr.
+        sys.stdout.reconfigure(line_buffering=True)
         Atspi.init()
         enable_accessibility()
         check_live_tun(sys.argv[2], wording, sys.argv[4])
