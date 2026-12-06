@@ -55,6 +55,61 @@ bounded() {
     perl -e 'alarm shift; exec @ARGV or exit 127' "${secs}" "$@"
 }
 
+# A time series of the host, for the boot of the simulator. On the 3 vCPU runners the load average climbs from ~50 to
+# 400+ while a fresh simulator boots and for minutes after (job 146060637144: `simctl bootstatus -b` took 153 s and the
+# first `simctl launch` did not return in 120 s), and the two "busiest:" samples we have do not say which processes
+# cause it. Every 10 s one block goes to host-samples.txt in the uploaded output directory: the UTC time, the load
+# and the 15 busiest processes with their full comm path (simulator processes are host processes, so the
+# CoreSimulator daemons show up too). Diagnostic only: it never fails the run, stops with the script (see `cleanup`)
+# and stops by itself after 30 minutes.
+host_samples="${out}/host-samples.txt"
+sampler_pid=""
+start_host_sampler() {
+    (
+        i=0
+        while [ "${i}" -lt 180 ]; do
+            {
+                echo "=== $(date -u +%H:%M:%S)Z load $(sysctl -n vm.loadavg 2> /dev/null | tr -d '{}')"
+                ps -Ao pid,%cpu,%mem,comm -r 2> /dev/null | head -16
+            } >> "${host_samples}" 2> /dev/null || true
+            i=$((i + 1))
+            sleep 10 || true
+        done
+    ) > /dev/null 2>&1 &
+    sampler_pid=$!
+}
+
+# host_summary <label>: from host-samples.txt, per process name (basename) the number of samples where it was among
+# the 15 busiest and its max %cpu, the 20 with the largest summed %cpu first. Never fails.
+host_summary() {
+    echo "::group::host samples: top processes over time (${1})"
+    if [ -s "${host_samples}" ]; then
+        awk '
+            /^===/ { blocks++; next }
+            $1 == "PID" { next }
+            NF >= 4 {
+                cpu = $2; name = $4
+                for (k = 5; k <= NF; k++) name = name " " $k
+                n = split(name, p, "/"); name = p[n]
+                sum[name] += cpu
+                if (cpu + 0 > max[name] + 0) max[name] = cpu
+                if (seen[name] != blocks) { seen[name] = blocks; count[name]++ }
+            }
+            END {
+                printf "samples: %d (every 10 s)\n", blocks
+                for (name in sum) printf "%s\t%d\t%.1f\t%.1f\n", name, count[name], max[name], sum[name]
+            }' "${host_samples}" 2> /dev/null | {
+            IFS= read -r head_line || true
+            echo "${head_line}"
+            echo "process / samples in top 15 / max %cpu / sum %cpu"
+            sort -t "$(printf '\t')" -k4,4 -nr | head -20 | awk -F '\t' '{printf "%-40s %4d %7.1f %9.1f\n", $1, $2, $3, $4}'
+        } || true
+    else
+        echo "(no samples yet)"
+    fi
+    echo "::endgroup::"
+}
+
 # One cheap look at the CPU: the 1-minute load, the summed %CPU of the simulator's own processes (the iOS runtime
 # and CoreSimulator, which includes launchd_sim) and the busiest processes by name (basename of the executable). It
 # is one `ps` call; the earlier version with several calls took minutes on a loaded VM and added to the load.
@@ -98,6 +153,7 @@ diagnostics() {
     echo "--- last 80 lines of the simulator log (2 minutes)"
     bounded 30 xcrun simctl spawn "${device:-booted}" log show --last 2m --style compact 2>&1 | tail -80 || true
     machine_snapshot "failure"
+    host_summary "failure at ${where}" || true
     echo "--- simulator-side processes"
     ps -axo pid,etime,pcpu,state,command 2>/dev/null | grep -i "simctl\|xctest\|NetworkCore\|CoreSimulator" | grep -v grep | cut -c1-200 | head -20 || true
     # A probe, not a retry of the shot: is the screenshot service stuck for good, or only slow? Its answer is only
@@ -149,6 +205,7 @@ tmo() {
     fi
     if [ $((SECONDS - began)) -ge 10 ]; then
         log "slow: ${what} took $((SECONDS - began))s of ${secs}s (status ${rc})"
+        host_summary "slow: ${what}" || true
     fi
     if [ "${rc}" -eq 142 ]; then
         die "waited ${secs}s for: ${what} ($*) and it did not finish"
@@ -178,6 +235,7 @@ fi
 tmo 120 "simctl create (${type})" xcrun simctl create anixops-screenshots "${type}"
 device="${TMO_OUT}"
 cleanup() {
+    if [ -n "${sampler_pid}" ]; then kill "${sampler_pid}" > /dev/null 2>&1 || true; fi
     bounded 60 xcrun simctl shutdown "${device}" > /dev/null 2>&1 || true
     bounded 60 xcrun simctl delete "${device}" > /dev/null 2>&1 || true
 }
@@ -185,6 +243,7 @@ trap cleanup EXIT
 # Anything that goes wrong from here leaves pictures that cannot be compared.
 trap 'touch "${out}/.incomplete"' ERR
 
+start_host_sampler
 log "setup: booting ${device} (${type})"
 TMO_STDOUT=/dev/stdout tmo 450 "simctl bootstatus -b (boot of the simulator)" xcrun simctl bootstatus "${device}" -b
 log "setup: booted; status bar and install"
@@ -195,6 +254,7 @@ tmo 180 "simctl install of the app" xcrun simctl install "${device}" "${app}"
 tmo 120 "simctl get_app_container" xcrun simctl get_app_container "${device}" "${bundle}" data
 data="${TMO_OUT}"
 log "setup: done"
+host_summary "end of setup" || true
 
 # True while the app's process is running on the simulator.
 app_running() {
