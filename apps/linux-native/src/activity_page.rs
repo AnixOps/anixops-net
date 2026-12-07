@@ -641,10 +641,15 @@ impl Inner {
                 ASK_PATIENCE,
             )
             .await;
-            if let Ok(answer) = control {
-                if inner.toggling.get() == 0 {
-                    inner.draw_capture(Status::read(&answer));
+            match control {
+                Ok(answer) => {
+                    if inner.toggling.get() == 0 {
+                        inner.draw_capture(Status::read(&answer));
+                    }
                 }
+                // Capture belongs to the running engine: with none, the daemon refuses and the switch waits for a
+                // connection.
+                Err(_) => inner.capture_unavailable(),
             }
             let tick = inner.ticks.get();
             inner.ticks.set(tick.wrapping_add(1));
@@ -691,6 +696,19 @@ impl Inner {
         self.subscription.value.set_label(&line);
         self.config_button.set_sensitive(!self.checking.get());
         self.diagnostics.set_sensitive(true);
+    }
+
+    fn capture_unavailable(&self) {
+        if self.toggling.get() != 0 {
+            return;
+        }
+        self.switch.set_sensitive(false);
+        self.capture_text
+            .set_label(self.text("activity.capture.idle"));
+        for button in [&self.clear, &self.save] {
+            button.set_sensitive(false);
+        }
+        self.export.set_sensitive(false);
     }
 
     fn draw_capture(&self, status: Status) {

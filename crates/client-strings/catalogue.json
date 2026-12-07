@@ -8,6 +8,7 @@
   "action.remove": { "zh": "移除", "zh-Hant": "移除", "en": "Remove" },
   "action.save": { "zh": "保存", "zh-Hant": "儲存", "en": "Save" },
   "activity.capture": { "zh": "实时抓包", "zh-Hant": "即時擷取", "en": "Live capture" },
+  "activity.capture.idle": { "zh": "连接后才能抓包。", "zh-Hant": "連線後才能擷取。", "en": "Connect to capture packets." },
   "activity.capture.off": { "zh": "抓包未开启。", "zh-Hant": "擷取未開啟。", "en": "Capture is off." },
   "activity.capture.state": { "zh": "已用 {0} / {1}，{2} 条连接", "zh-Hant": "已用 {0} / {1}，{2} 條連線", "en": "{0} of {1} used, {2} connections" },
   "activity.capture_clear": { "zh": "清空抓包", "zh-Hant": "清空擷取", "en": "Clear capture" },

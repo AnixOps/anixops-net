@@ -1344,6 +1344,8 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
     )
     try:
         app = until("the activity window on the accessibility bus", lambda: application(window.pid))
+        # Capture belongs to the running engine: the daemon refuses it while disconnected, and the switch waits.
+        core_ask(endpoint, "connect", {})
 
         def control(wording_id: str):
             def probe():
