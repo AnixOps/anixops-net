@@ -1385,7 +1385,22 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         denied = mcp_get_status()
         if denied.get("isError") is not True or "has not allowed access by AI tools" not in denied["content"][0]["text"]:
             fail(f"an AI tool was answered while the switch was off: {denied}")
-        until("the log to list the refused request", lambda: label(text("settings.agent_log.outcome.refused")))
+        try:
+            until("the log to list the refused request", lambda: label(text("settings.agent_log.outcome.refused")))
+        except SystemExit:
+            # Say what the log holds and what the daemon has recorded, so that the next run shows which side lacks it.
+            print(f"  the daemon's log: {core_ask(endpoint, 'agent_access_log', {})}", file=sys.stderr)
+            wanted = text("settings.agent_log.outcome.refused")
+            heading = text("settings.agent_log")
+            print(f"  looked for a label named {wanted!r}; nodes named like it or like {heading!r}, and the list rows:", file=sys.stderr)
+            for node, depth in walk(app):
+                name = node.get_name() or ""
+                if wanted in name or heading in name or role(node) == "list item":
+                    states = node.get_state_set()
+                    print(f"    {'  ' * 0}{role(node)!r} {name!r} depth={depth} "
+                          f"showing={states.contains(Atspi.StateType.SHOWING)} "
+                          f"children={[(role(c), c.get_name()) for c in children(node)]}", file=sys.stderr)
+            raise
         # The window's switch is what lets AI tools in: on, the tool reads the state; off, it is refused again.
         operate("settings.agent_access")
         until("the daemon to allow AI tools to read", lambda: agent_access()["read"] is True)
