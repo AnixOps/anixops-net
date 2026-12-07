@@ -1306,23 +1306,43 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
             fail(f"{program} does not exist")
         return program
 
-    def mcp_get_status() -> dict:
-        """What an AI tool gets from `get_status` while the daemon is the one the window talks to."""
+    def mcp_payload(name: str, arguments: dict) -> str:
         lines = [
             {"jsonrpc": "2.0", "id": 0, "method": "initialize",
              "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "ci", "version": "1"}}},
             {"jsonrpc": "2.0", "method": "notifications/initialized"},
-            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_status", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
         ]
-        done = subprocess.run([mcp_tool(), "--socket", endpoint], input="".join(json.dumps(line) + "\n" for line in lines),
-                              capture_output=True, text=True, timeout=120)
-        if done.returncode != 0:
-            fail(f"anixops-mcp ended with {done.returncode}: {done.stderr}")
-        for line in done.stdout.splitlines():
+        return "".join(json.dumps(line) + "\n" for line in lines)
+
+    def mcp_spawn(name: str, arguments: dict):
+        """An AI tool's call that may wait for the user: started, to be finished with `mcp_result`."""
+        process = subprocess.Popen([mcp_tool(), "--socket", endpoint], stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        process.stdin.write(mcp_payload(name, arguments))
+        process.stdin.close()
+        return process
+
+    def mcp_result(process, name: str) -> dict:
+        try:
+            out, err = process.communicate(timeout=120)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            fail(f"anixops-mcp did not answer {name}")
+        if process.returncode != 0:
+            fail(f"anixops-mcp ended with {process.returncode}: {err}")
+        for line in out.splitlines():
             message = json.loads(line)
             if message.get("id") == 1:
                 return message["result"]
-        fail(f"anixops-mcp gave no result for get_status: {done.stdout}")
+        fail(f"anixops-mcp gave no result for {name}: {out}")
+
+    def mcp_call(name: str, arguments: dict) -> dict:
+        return mcp_result(mcp_spawn(name, arguments), name)
+
+    def mcp_get_status() -> dict:
+        """What an AI tool gets from `get_status` while the daemon is the one the window talks to."""
+        return mcp_call("get_status", {})
 
     def advanced(app, text, named, ready, operate, flips, label):
         until("the core's state", lambda: label(text("settings.core_status")))
@@ -1354,6 +1374,49 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         if allowed.get("isError") is not False or '"connection"' not in allowed["content"][0]["text"]:
             fail(f"an AI tool was not answered after the window's switch was turned on: {allowed}")
         until("the log to list the answered request", lambda: label(text("settings.agent_log.outcome.allowed")))
+
+        # Actions: off until the switch of the window turns them on; then each one waits for the user in a dialog
+        # of the window. Allowing with the 15-minute box lets the next of its kind through; turning the switch
+        # off ends that; refusing leaves everything as it was.
+        def mode() -> str:
+            return json.loads(mcp_get_status()["content"][0]["text"])["mode"]
+
+        refused = mcp_call("set_mode", {"mode": "direct"})
+        if refused.get("isError") is not True or "has not allowed actions by AI tools" not in refused["content"][0]["text"]:
+            fail(f"an action was not refused while the action switch was off: {refused}")
+        operate("settings.agent_act")
+        until("the daemon to allow AI tools to ask for actions", lambda: agent_access()["act"] is True)
+        asked = mcp_spawn("set_mode", {"mode": "direct"})
+        until("the dialog that asks about the action", lambda: ready("agent_confirm.allow"))
+        until("the action in words", lambda: label(wording["agent_confirm.action.set_mode"][language].replace(
+            "{0}", wording["network.routing.direct"][language])))
+        until("the 15-minute box", lambda: ready("agent_confirm.grant", roles=("check box",)))
+        operate("agent_confirm.grant", roles=("check box",))
+        operate("agent_confirm.allow")
+        allowed_action = mcp_result(asked, "set_mode")
+        if allowed_action.get("isError") is not False or mode() != "direct":
+            fail(f"an allowed action was not taken: {allowed_action}")
+        # Under the 15-minute allowance the next action of its kind asks nobody.
+        under_grant = mcp_call("set_mode", {"mode": "global"})
+        if under_grant.get("isError") is not False or mode() != "global":
+            fail(f"an action under the 15-minute allowance was not taken: {under_grant}")
+        until("the log to list the action under the allowance", lambda: label(text("settings.agent_log.outcome.granted")))
+        # Turning the action switch off ends the allowance.
+        operate("settings.agent_act")
+        until("the daemon to refuse actions again", lambda: agent_access()["act"] is False)
+        operate("settings.agent_act")
+        until("the daemon to allow actions again", lambda: agent_access()["act"] is True)
+        declined = mcp_spawn("set_mode", {"mode": "rule"})
+        until("the dialog that asks about the next action", lambda: ready("agent_confirm.deny"))
+        operate("agent_confirm.deny")
+        declined = mcp_result(declined, "set_mode")
+        if declined.get("isError") is not True or mode() != "global":
+            fail(f"a refused action was taken or was not refused: {declined}")
+        until("the log to list the refused action", lambda: label(text("settings.agent_log.outcome.denied")))
+        operate("settings.agent_act")
+        until("the daemon to turn actions off", lambda: agent_access()["act"] is False)
+        core_ask(endpoint, "set_routing_mode", {"mode": "rule"})
+
         operate("settings.agent_access")
         until("the daemon to refuse AI tools again", lambda: agent_access()["read"] is False)
         again = mcp_get_status()

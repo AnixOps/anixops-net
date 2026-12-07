@@ -179,4 +179,71 @@ public sealed class SettingsTests
         using var again = JsonDocument.Parse(Settings.AgentConfiguration(odd));
         Assert.Equal(odd, again.RootElement.GetProperty("mcpServers").GetProperty("anixops-net").GetProperty("command").GetString());
     }
+
+    [Fact]
+    public void TheActionSwitchIsSentWithReadAndContent()
+    {
+        Assert.Equal("""{"read":true,"content":"headers","act":true}""", AgentAccess.Args(true, "headers", true).GetRawText());
+    }
+
+    [Fact]
+    public void EveryActionTheCoreSendsIsPutInWordsInEveryLanguage()
+    {
+        string[] actions =
+        [
+            """{ "action": "connect" }""",
+            """{ "action": "disconnect" }""",
+            """{ "action": "set_mode", "mode": "rule" }""",
+            """{ "action": "set_mode", "mode": "global" }""",
+            """{ "action": "set_mode", "mode": "direct" }""",
+            """{ "action": "select_node", "node": "HK 01" }""",
+            """{ "action": "select_node", "node": "HK 01", "group": "Home" }""",
+            """{ "action": "test_node_delays" }""",
+            """{ "action": "set_capture", "enabled": true }""",
+            """{ "action": "set_capture", "enabled": false }""",
+            """{ "action": "clear_capture" }""",
+            """{ "action": "close_connection", "id": 42 }""",
+        ];
+        foreach (var language in Strings.Languages)
+        {
+            var strings = Strings.For(language);
+            foreach (var action in actions)
+            {
+                var words = AgentActions.Describe(strings, Json(action));
+                Assert.False(string.IsNullOrEmpty(words), action);
+                Assert.DoesNotContain("{", words);
+            }
+        }
+    }
+
+    [Fact]
+    public void TheWordsNameWhatIsAsked()
+    {
+        Assert.Equal("Switch to Global mode", AgentActions.Describe(Strings.For(Strings.English), Json("""{ "action": "set_mode", "mode": "global" }""")));
+        Assert.Equal("切换到“直连”模式", AgentActions.Describe(Strings.For(Strings.Chinese), Json("""{ "action": "set_mode", "mode": "direct" }""")));
+        Assert.Equal("切换到订阅“Home”的节点“HK 01”", AgentActions.Describe(Strings.For(Strings.Chinese), Json("""{ "action": "select_node", "node": "HK 01", "group": "Home" }""")));
+        Assert.Equal("Close connection #7", AgentActions.Describe(Strings.For(Strings.English), Json("""{ "action": "close_connection", "id": 7 }""")));
+    }
+
+    [Fact]
+    public void AnActionTheWindowDoesNotKnowIsNotDescribedSoItIsRefused()
+    {
+        var strings = Strings.For(Strings.English);
+        Assert.Null(AgentActions.Describe(strings, Json("""{ "action": "format_disk" }""")));
+        Assert.Null(AgentActions.Describe(strings, Json("""{ "action": "set_mode", "mode": "x" }""")));
+        Assert.Null(AgentActions.Describe(strings, Json("""{ "action": "set_mode" }""")));
+        Assert.Null(AgentActions.Describe(strings, Json("""{ "action": "set_capture" }""")));
+        Assert.Null(AgentActions.Describe(strings, Json("null")));
+    }
+
+    [Fact]
+    public void TheAnswersAreTheOnesTheCoreTakes()
+    {
+        Assert.Equal("""{"answer":"allowed","for_kind":true}""", AgentActions.Answer(true, true).GetRawText());
+        Assert.Equal("""{"answer":"allowed","for_kind":false}""", AgentActions.Answer(true, false).GetRawText());
+        // A refusal never carries a 15-minute allowance, whatever the box said.
+        Assert.Equal("""{"answer":"denied","for_kind":false}""", AgentActions.Answer(false, true).GetRawText());
+        Assert.Equal("""{"answer":"no_answer","for_kind":false}""", AgentActions.NoAnswer.GetRawText());
+        Assert.Equal(60, AgentActions.PatienceSeconds);
+    }
 }

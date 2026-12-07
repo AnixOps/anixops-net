@@ -209,6 +209,7 @@ struct Widgets {
     metrics_address: gtk::Label,
     metrics_row: gtk::ListBoxRow,
     agent_read: gtk::Switch,
+    agent_act: gtk::Switch,
     agent_content: gtk::DropDown,
     agent_log: gtk::ListBox,
     /// Everything that needs the core.
@@ -489,13 +490,32 @@ impl SettingsWindow {
             .iter()
             .map(|level| t(settings::agent_content_wording(level)))
             .collect();
+        // Actions: each one is confirmed by the user in a dialog of this app (docs/mcp-desktop.md §6). Off by
+        // default, and only offered while reading is on.
+        let agent_act = switch(t("settings.agent_act"), "agent-act");
+        agent_act.set_sensitive(false);
+        let agent_act_row = row(
+            t("settings.group.agent_setup"),
+            t("settings.agent_act"),
+            &agent_act,
+            false,
+        );
+        agent_act_row.set_activatable(true);
+        agent_act_row.connect_activate({
+            let switch = agent_act.clone();
+            move |_| {
+                if switch.is_sensitive() {
+                    switch.set_active(!switch.is_active())
+                }
+            }
+        });
         let agent_content = popup(t("settings.agent_content"), "agent-content", &levels);
         agent_content.set_sensitive(false);
         let agent_content_row = row(
             t("settings.group.agent_setup"),
             t("settings.agent_content"),
             &agent_content,
-            false,
+            true,
         );
         let configuration = settings::agent_configuration(&settings::agent_tool_path());
         let copy_words = gtk::Label::new(Some(t("settings.agent_config.copy")));
@@ -538,8 +558,14 @@ impl SettingsWindow {
         let setup_heading = t("settings.group.agent_setup");
         let agent_setup_group = group(
             setup_heading,
-            &[&agent_content_row, &agent_copy_row, &agent_config_row],
+            &[
+                &agent_act_row,
+                &agent_content_row,
+                &agent_copy_row,
+                &agent_config_row,
+            ],
         );
+        let agent_act_note = note(t("settings.agent_act.note"));
         let agent_note = note(t("settings.agent_access.note"));
         let agent_log = gtk::ListBox::new();
         agent_log.set_widget_name("agent-log");
@@ -558,7 +584,7 @@ impl SettingsWindow {
             &core_section,
             &section(&metrics_group, Some(&metrics_note)),
             &section(&agent_group, Some(&agent_note)),
-            &section(&agent_setup_group, None),
+            &section(&agent_setup_group, Some(&agent_act_note)),
             &agent_log_section,
         ]);
 
@@ -732,6 +758,7 @@ impl SettingsWindow {
             metrics_address,
             metrics_row,
             agent_read,
+            agent_act,
             agent_content,
             agent_log,
             needs_core,
@@ -846,6 +873,13 @@ impl Inner {
             (
                 settings::SET_AGENT_ACCESS,
                 AgentAccess::args(on, &this.agent_now().content, None),
+            )
+        });
+        wire(&w.agent_act, |this, on| {
+            let now = this.agent_now();
+            (
+                settings::SET_AGENT_ACCESS,
+                AgentAccess::args(now.read, &now.content, Some(on)),
             )
         });
         wire(&w.notifications, |this, on| {
@@ -1022,11 +1056,11 @@ impl Inner {
             .unwrap_or_default()
     }
 
-    /// The content level is offered while reading is on and the core is there.
+    /// The content level and the action switch are offered while reading is on and the core is there.
     fn update_agent_content(&self, read: bool) {
-        self.widgets
-            .agent_content
-            .set_sensitive(read && !self.unreachable.get());
+        let offered = read && !self.unreachable.get();
+        self.widgets.agent_content.set_sensitive(offered);
+        self.widgets.agent_act.set_sensitive(offered);
     }
 
     fn say(&self, label: &gtk::Label, words: &str) {
@@ -1140,6 +1174,7 @@ impl Inner {
         set(&w.crash_reports, bundle.health.crash_reports);
         set(&w.metrics, bundle.health.metrics_enabled);
         set(&w.agent_read, bundle.agent.read);
+        set(&w.agent_act, bundle.agent.act);
         let level = bundle.agent.level_index();
         if w.agent_content.selected() != level {
             w.agent_content.set_selected(level);

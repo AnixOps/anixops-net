@@ -10,6 +10,23 @@ namespace AnixOps.Net.Session;
 public sealed record Notice(string Title, string Body, string? OpenUrl);
 
 /// <summary>
+/// What asks the user, in a window of the app, to confirm an action an AI tool asked for (docs/mcp-desktop.md section 6). The
+/// answer is <c>{ "answer": "allowed" | "denied" | "no_answer", "for_kind": false }</c>; the core takes anything but
+/// "allowed" as a refusal.
+/// </summary>
+public interface IActionConfirmer
+{
+    /// <summary>
+    /// Shows the action to the user and answers when the user chose, or when <paramref name="cancel"/> asks it to give up
+    /// (the user did not answer in time: close the question). A <see cref="RefusedException"/> says the question
+    /// cannot be asked now (another is open); the action is then not taken.
+    /// </summary>
+    /// <param name="action">The action as the core sent it, <c>{ "action": "select_node", "node": … }</c>.</param>
+    /// <param name="cancel">Cancelled after the time the user has to answer.</param>
+    Task<JsonElement> ConfirmAsync(JsonElement action, CancellationToken cancel);
+}
+
+/// <summary>
 /// The window's answers to the core. The core runs in a system service and cannot reach one user's
 /// settings, so it asks the window (crates/client-service: the <c>session.*</c> commands; the tests read
 /// that crate's samples).
@@ -24,6 +41,7 @@ public sealed class SessionHandler : IWindowHandler
     public const string RootTrusted = "session.root_trusted";
     public const string TrustRoot = "session.trust_root";
     public const string UntrustRoot = "session.untrust_root";
+    public const string ConfirmAction = "session.confirm_action";
     public const string NoticeEvent = "notice";
 
     private static readonly JsonElement Windows = JsonSerializer.SerializeToElement(new { desktop = "Windows" });
@@ -33,6 +51,11 @@ public sealed class SessionHandler : IWindowHandler
     private readonly ILoginEntry login;
     private readonly IRootStore? roots;
     private readonly object writing = new();
+
+    /// <summary>How long the user has to answer a confirmation before it counts as no answer.</summary>
+    public static readonly TimeSpan ConfirmPatience = TimeSpan.FromSeconds(60);
+
+    private static readonly JsonElement NoAnswer = JsonSerializer.SerializeToElement(new { answer = "no_answer", for_kind = false });
 
     /// <param name="proxy">The user's proxy settings.</param>
     /// <param name="login">The entry that starts the window after login.</param>
@@ -44,6 +67,14 @@ public sealed class SessionHandler : IWindowHandler
         this.roots = roots;
     }
 
+    /// <summary>
+    /// Asks the user about an action of an AI tool. Without it every action is refused: this window cannot ask.
+    /// </summary>
+    public IActionConfirmer? Confirmer { get; set; }
+
+    /// <summary>How long the user has to answer; the tests shorten it.</summary>
+    public TimeSpan Patience { get; init; } = ConfirmPatience;
+
     /// <summary>A notification arrived. Raised on a thread of the channel, not the interface's.</summary>
     public event Action<Notice>? Noticed;
 
@@ -52,6 +83,11 @@ public sealed class SessionHandler : IWindowHandler
 
     public Task<JsonElement> RequestAsync(string command, JsonElement args)
     {
+        if (command == ConfirmAction)
+        {
+            // Takes as long as the user does: off the channel's thread, so that the core's other questions are answered meanwhile.
+            return Task.Run(() => ConfirmAsync(args));
+        }
         if (command is TrustRoot or UntrustRoot)
         {
             // Windows asks the user to confirm, which takes as long as the user does: off the channel's
@@ -66,6 +102,24 @@ public sealed class SessionHandler : IWindowHandler
         catch (RefusedException problem)
         {
             return Task.FromException<JsonElement>(problem);
+        }
+    }
+
+    private async Task<JsonElement> ConfirmAsync(JsonElement args)
+    {
+        var confirmer = Confirmer ?? throw new RefusedException("this window cannot ask the user to confirm actions");
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty("action", out var action) || action.ValueKind != JsonValueKind.Object)
+        {
+            throw new RefusedException($"{ConfirmAction} needs the action");
+        }
+        using var patience = new CancellationTokenSource(Patience);
+        try
+        {
+            return await confirmer.ConfirmAsync(action.Clone(), patience.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (patience.IsCancellationRequested)
+        {
+            return NoAnswer;
         }
     }
 
