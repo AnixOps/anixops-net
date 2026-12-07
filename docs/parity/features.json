@@ -1442,7 +1442,7 @@
        "type": "none",
        "reason": "turning it on asks for the terms first (G3)"
       },
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.Decrypt",
@@ -1452,7 +1452,7 @@
        "type": "none",
        "reason": "turning it on asks for the terms first (G3)"
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -1467,7 +1467,7 @@
        "type": "none",
        "reason": "turning it on asks for the terms first (G3)"
       },
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.decrypt",
@@ -2123,7 +2123,7 @@
        "nodes"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -2219,7 +2219,7 @@
       "needs": [
        "nodes"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Node.Server",
@@ -2231,7 +2231,7 @@
       "needs": [
        "nodes"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Node.Port",
@@ -2243,7 +2243,7 @@
       "needs": [
        "nodes"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Node.Save",
@@ -2256,7 +2256,7 @@
        "nodes"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -2481,7 +2481,7 @@
        "nodes"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -2854,7 +2854,7 @@
        "subscription"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Subscriptions.Rename",
@@ -2867,7 +2867,7 @@
        "subscription"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Subscriptions.Remove",
@@ -2880,7 +2880,7 @@
        "subscription"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4518,21 +4518,21 @@
       "locator": "Extensions.RootStatus",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.RootTrust",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.RootRemove",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4543,21 +4543,21 @@
       "locator": "extensions.root_status",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.root_trust",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.root_remove",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4675,7 +4675,7 @@
       "locator": "Extensions.DecryptHostAdd",
       "kind": "button",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4686,7 +4686,7 @@
       "locator": "extensions.decrypt_hosts",
       "kind": "list",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.decrypt_host_add",
@@ -4779,7 +4779,7 @@
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4790,14 +4790,14 @@
       "locator": "extensions.decrypt_results",
       "kind": "list",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.decrypt_results_clear",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4890,7 +4890,7 @@
       "locator": "Extensions.PluginImport",
       "kind": "button",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4901,7 +4901,7 @@
       "locator": "extensions.plugins",
       "kind": "list",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.plugin_import",
@@ -4994,7 +4994,7 @@
       "locator": "Extensions.MappingAdd",
       "kind": "button",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5005,7 +5005,7 @@
       "locator": "extensions.mappings",
       "kind": "list",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.mapping_add",
@@ -5098,7 +5098,7 @@
       "locator": "Extensions.RedirectAdd",
       "kind": "button",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5109,7 +5109,7 @@
       "locator": "extensions.redirects",
       "kind": "list",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.redirect_add",
@@ -5298,27 +5298,27 @@
       "locator": "Extensions.LanAuthUser",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.LanAuthPassword",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.LanAuthCopy",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.LanAuthRegenerate",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.LanAuthRequired",
@@ -5328,7 +5328,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5339,27 +5339,27 @@
       "locator": "extensions.lan_auth_user",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.lan_auth_password",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.lan_auth_copy",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.lan_auth_regenerate",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.lan_auth_required",
@@ -5461,7 +5461,7 @@
       "locator": "Extensions.PhoneQr",
       "kind": "view",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5472,7 +5472,7 @@
       "locator": "extensions.phone_qr",
       "kind": "view",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5531,13 +5531,13 @@
       "locator": "Extensions.CustomRootImport",
       "kind": "button",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.CustomRootFingerprint",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5554,7 +5554,7 @@
       "locator": "extensions.custom_root_fingerprint",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5692,7 +5692,7 @@
       "locator": "Extensions.DebugSetup",
       "kind": "view",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5703,7 +5703,7 @@
       "locator": "extensions.debug_setup",
       "kind": "view",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -6133,7 +6133,7 @@
       ],
       "enabled": "conditional",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Connections.CloseAll",
@@ -6146,7 +6146,7 @@
        "connected"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7749,7 +7749,7 @@
       "open": [
        "Settings.Tab.appearance"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7763,7 +7763,7 @@
       "open": [
        "settings.tab.appearance"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7822,7 +7822,7 @@
       "open": [
        "Settings.Tab.appearance"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7836,7 +7836,7 @@
       "open": [
        "settings.tab.appearance"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7913,7 +7913,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7979,7 +7979,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Settings.AutoUpdateSubscriptions",
@@ -8004,7 +8004,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "settings.auto_update_subscriptions",
@@ -8258,7 +8258,7 @@
       "open": [
        "Settings.Tab.advanced"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Settings.SystemProxyStatus",
@@ -8267,7 +8267,7 @@
       "open": [
        "Settings.Tab.advanced"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8281,7 +8281,7 @@
       "open": [
        "settings.tab.advanced"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "settings.system_proxy_status",
@@ -8290,7 +8290,7 @@
       "open": [
        "settings.tab.advanced"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8373,7 +8373,7 @@
        "Settings.Tab.advanced"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8388,7 +8388,7 @@
        "settings.tab.advanced"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8453,7 +8453,7 @@
        "Settings.Tab.advanced"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8468,7 +8468,7 @@
        "settings.tab.advanced"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8534,7 +8534,7 @@
        "Settings.Tab.network"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8549,7 +8549,7 @@
        "settings.tab.network"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8615,7 +8615,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8633,7 +8633,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8711,7 +8711,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8729,7 +8729,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8802,7 +8802,7 @@
       "open": [
        "Settings.Tab.privacy"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8816,7 +8816,7 @@
       "open": [
        "settings.tab.privacy"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8881,7 +8881,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8899,7 +8899,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9039,7 +9039,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9057,7 +9057,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9140,7 +9140,7 @@
       "open": [
        "Settings.Tab.network"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9154,7 +9154,7 @@
       "open": [
        "settings.tab.network"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "settings.on_demand_add",
@@ -9163,7 +9163,7 @@
       "open": [
        "settings.tab.network"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9240,7 +9240,7 @@
       "locator": "Settings.Terms",
       "kind": "link",
       "page": "settings",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9251,7 +9251,7 @@
       "locator": "settings.terms",
       "kind": "link",
       "page": "settings",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9446,7 +9446,7 @@
       "kind": "view",
       "page": "extensions",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9458,7 +9458,7 @@
       "kind": "view",
       "page": "extensions",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },

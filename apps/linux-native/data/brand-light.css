@@ -351,6 +351,13 @@ list.boxed-list > row.anx-keyvalue {
   border-width: 0;
 }
 
+/* A row has exactly one divider: its own or the inset line below, never both. A key-value row, and any other row that draws its own
+   line (an overlay separator, class `anx-own-divider`, which keeps the row's padding), gets none from the stylesheet. */
+list.boxed-list > row.anx-keyvalue:not(:first-child),
+list.boxed-list > row.anx-own-divider:not(:first-child) {
+  background-image: none;
+}
+
 .boxed-list > row:not(:first-child):not(.anx-keyvalue) {
   border-top-color: transparent;
   background-image: linear-gradient(to right, transparent 12px, @brand_border 12px);
