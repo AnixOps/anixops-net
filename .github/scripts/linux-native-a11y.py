@@ -90,6 +90,25 @@ def walk(node: Atspi.Accessible, depth: int = 0):
         yield from walk(child, depth + 1)
 
 
+def operate_by_keyboard(node, label: str) -> None:
+    """Operate a control that exposes no accessibility action the way a keyboard user does.
+
+    GTK 4 gives a GtkCheckButton no AT-SPI action (it is not a GtkButton), so Action.do_action(0) fails with
+    "No action with index 0". The assistive route is: move the focus to it, wait until it reports FOCUSED, then
+    press the space bar through the accessibility bus. The caller proves the effect by waiting for CHECKED."""
+    component = node.get_component_iface()
+    if component is None or not component.grab_focus():
+        fail(f"the control {label!r} has no action and could not be focused to operate it by keyboard")
+    until(f"the control {label!r} to have the keyboard focus",
+          lambda: node.get_state_set().contains(Atspi.StateType.FOCUSED))
+    try:
+        ok = Atspi.generate_keyboard_event(0x20, None, Atspi.KeySynthType.SYM)  # the space bar
+    except GLib.GError as error:
+        fail(f"the space key could not be sent to the control {label!r}: {error.message}")
+    if not ok:
+        fail(f"the space key could not be sent to the control {label!r}")
+
+
 def until(what: str, probe):
     """Calls probe until it returns something, for at most WAIT seconds."""
     deadline = time.monotonic() + WAIT
@@ -1196,8 +1215,22 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
                     raise
 
             def operate(wording_id: str, **more) -> None:
-                action = ready(wording_id, **more).get_action_iface()
-                if action is None or not action.do_action(0):
+                node = ready(wording_id, **more)
+                try:
+                    action = node.get_action_iface()
+                    count = action.get_n_actions() if action is not None else 0
+                except GLib.GError:
+                    count = 0
+                if count == 0:
+                    # GTK 4 gives a check box no action: operate it by keyboard and prove the new state.
+                    if role(node) != "check box":
+                        fail(f"the control {wording_id!r} has no action to operate it with")
+                    was = node.get_state_set().contains(Atspi.StateType.CHECKED)
+                    operate_by_keyboard(node, wording_id)
+                    until(f"the check box {wording_id!r} to be {'unchecked' if was else 'checked'} after the space key",
+                          lambda: node.get_state_set().contains(Atspi.StateType.CHECKED) != was)
+                    return
+                if not action.do_action(0):
                     fail(f"the control {wording_id!r} could not be operated through the accessibility interface")
 
             def flips(wording_id: str, read) -> None:
