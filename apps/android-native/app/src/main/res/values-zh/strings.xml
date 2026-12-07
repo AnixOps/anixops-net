@@ -1079,6 +1079,8 @@
     <string name="frames_notable">仅重置和错误</string>
     <string name="frames_notable_hint">RST_STREAM、GOAWAY 和带错误码的帧</string>
     <string name="frames_empty">没有帧</string>
-    <string name="frames_limited">只列出最近 %1$d 帧；缩小范围可查看其他帧。</string>
+    <plurals name="frames_limited">
+        <item quantity="other">只列出最近 %1$d 帧；缩小范围可查看其他帧。</item>
+    </plurals>
     <string name="frames_note">整个连接的帧头，分本机一侧和服务器一侧。不保留帧的内容。</string>
 </resources>

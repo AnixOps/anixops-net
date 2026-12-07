@@ -295,7 +295,7 @@ internal fun FramesSection(opened: OpenedRequest, actions: RequestsActions) {
                 FrameLine(frame, locale)
             }
         }
-        if (shown.size > drawn.size) Note(stringResource(R.string.frames_limited, FRAMES_SHOWN))
+        if (shown.size > drawn.size) Note(pluralStringResource(R.plurals.frames_limited, FRAMES_SHOWN, FRAMES_SHOWN))
         Note(stringResource(R.string.frames_note))
     }
 }

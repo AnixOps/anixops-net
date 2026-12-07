@@ -1076,6 +1076,8 @@
     <string name="frames_notable">僅重設和錯誤</string>
     <string name="frames_notable_hint">RST_STREAM、GOAWAY 和帶錯誤碼的影格</string>
     <string name="frames_empty">沒有影格</string>
-    <string name="frames_limited">只列出最近 %1$d 個影格；縮小範圍可查看其他影格。</string>
+    <plurals name="frames_limited">
+        <item quantity="other">只列出最近 %1$d 個影格；縮小範圍可查看其他影格。</item>
+    </plurals>
     <string name="frames_note">整條連線的影格標頭，分本機一側和伺服器一側。不保留影格的內容。</string>
 </resources>

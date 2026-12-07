@@ -1128,6 +1128,9 @@
     <string name="frames_notable">Resets and errors only</string>
     <string name="frames_notable_hint">RST_STREAM, GOAWAY and frames with an error code</string>
     <string name="frames_empty">No frames</string>
-    <string name="frames_limited">Only the latest %1$d frames are listed; narrow the list to see others.</string>
+    <plurals name="frames_limited">
+        <item quantity="one">Only the latest frame is listed; narrow the list to see others.</item>
+        <item quantity="other">Only the latest %1$d frames are listed; narrow the list to see others.</item>
+    </plurals>
     <string name="frames_note">Frame headers of the whole connection, on the device side and the server side. Payloads are not kept.</string>
 </resources>
