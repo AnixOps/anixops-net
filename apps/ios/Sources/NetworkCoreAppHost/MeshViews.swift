@@ -1187,17 +1187,14 @@ struct MeshNoticeRow: View {
                     .uiGeometry(role: .icon, name: "notice-icon")
                     .accessibilityHidden(true)
                 Text(text)
+                    // On the text node itself, before any frame or geometry wrapper: the system audit reports this node (CI: no
+                    // identifier on the audited text when the identifier sat on the synthetic element or after the frame).
+                    .accessibilityIdentifier("mesh-notice-text")
                     .font(.meshSecondary(.subheadline))
                     .foregroundStyle(brand.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .uiGeometry(role: .text, name: "notice", style: .subheadline)
                     .modifier(MeshNoticeTextSelection())
-                    // One element that is the sentence: without this the identifier landed on an unlabelled wrapper
-                    // node (CI DT-PROOF-NODE type=other label="" value=""), so the audit's text and the named node differed.
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(text))
-                    .accessibilityAddTraits(.isStaticText)
-                    .accessibilityIdentifier("mesh-notice-text")
                 if let dismiss {
                     Button(action: dismiss) {
                         Image(systemName: "xmark")
@@ -2213,15 +2210,20 @@ struct MeshAddRowLabel: View {
         HStack(spacing: 8) {
             Image(systemName: "plus")
                 .accessibilityHidden(true)
-            Text(title)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-                // The text gets its natural width before the row's flexible space: without it SwiftUI gave 「添加路径」
-                // 67.67 pt of its ~68 pt, a third of a point short, and the system audit flagged it as clipped now and then.
-                .layoutPriority(1)
-                .modifier(OptionalAccessibilityIdentifier(identifier: textIdentifier))
+            // One line at its full natural width when it fits, wrapped otherwise: with a flexible width SwiftUI gave 「添加路径」
+            // 67.67 pt of its ~68 pt and the system audit flagged it as clipped (CI 2026-12-07, also with layoutPriority).
+            ViewThatFits(in: .horizontal) {
+                titleText.fixedSize(horizontal: true, vertical: false)
+                titleText.lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            }
+            .layoutPriority(1)
         }
         .font(.body)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .modifier(OptionalAccessibilityIdentifier(identifier: textIdentifier))
     }
 }
