@@ -1342,6 +1342,8 @@ def check_extensions(binary: str, endpoint: str, text, shots: str | None) -> str
     window = subprocess.Popen([binary, "--language", "zh", "--theme", "light", "--socket", endpoint, "--page", "extensions"])
     try:
         app = until("the extensions window on the accessibility bus", lambda: application(window.pid))
+        # The page's switches are the core's and are ready while the client is connected, as the overview's are.
+        core_ask(endpoint, "connect", {})
 
         def named(wording_id: str, roles=None):
             wanted = text(wording_id)
@@ -1433,6 +1435,7 @@ def check_extensions(binary: str, endpoint: str, text, shots: str | None) -> str
         operate("extensions.decrypt", ("toggle button", "switch", "check box"))
         holds("runtime_snapshot", {}, lambda now: not now.get("httpsDecryptionEnabled"))
         core_ask(endpoint, "remove_decrypt_host", {"host": "a11y.example.com"})
+        core_ask(endpoint, "disconnect", {})
         return "extensions page"
     finally:
         stop(window)
