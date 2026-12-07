@@ -9906,8 +9906,10 @@
   },
   {
    "id": "D4",
-   "title": "应用内更新（Android 为更新提示）",
-   "core_commands": [],
+   "title": "手动检查更新：显示新版本并打开下载页（不自动检查、不应用内下载）",
+   "core_commands": [
+    "check_update"
+   ],
    "inventory_1_0_4": {
     "windows": "new",
     "linux": "new"
@@ -9919,7 +9921,11 @@
       "locator": "Settings.UpdateCheck",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.general"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
      }
     ]
    },
@@ -9930,7 +9936,11 @@
       "locator": "settings.update_check",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.general"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
      }
     ]
    },

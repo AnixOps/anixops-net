@@ -50,6 +50,8 @@ ALLOWED = {
     "1.12.12.12": "连接后的 DNS",
     "dns.google": "连接后的 DNS",
     "dns.adguard-dns.com": "连接后的 DNS",
+    # The manual update check on Windows and Linux reads the download page's feed, only when the user presses the button.
+    "anixops.github.io": "Windows 与 Linux 手动检查更新",
     # Links the user opens in the browser (terms, project pages); the app itself never requests them.
     "github.com": "只在用户点开时打开的链接",
 }
