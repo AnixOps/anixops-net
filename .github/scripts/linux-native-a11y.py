@@ -1341,7 +1341,24 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         until("the access switch", lambda: ready("settings.agent_access"))
         if agent_access() != {"read": False, "act": False, "content": "summary"}:
             fail(f"AI tool access is not off by default: {agent_access()}")
-        content = until("the content level", lambda: dropdown("settings.agent_content"))
+        try:
+            content = until("the content level", lambda: dropdown("settings.agent_content"))
+        except SystemExit:
+            # Say what the tree holds, so that the next run shows the role and name the drop-down really has.
+            wanted = text("settings.agent_content")
+            print(f"  nodes named like {wanted!r}:", file=sys.stderr)
+            for node, depth in walk(app):
+                if wanted in (node.get_name() or ""):
+                    states = node.get_state_set()
+                    print(f"    {'  ' * 0}{role(node)!r} {node.get_name()!r} depth={depth} "
+                          f"showing={states.contains(Atspi.StateType.SHOWING)} "
+                          f"sensitive={states.contains(Atspi.StateType.SENSITIVE)} "
+                          f"children={[(role(c), c.get_name()) for c in children(node)]}", file=sys.stderr)
+            print("  the tree of the window, showing nodes only:", file=sys.stderr)
+            for node, depth in walk(app):
+                if node.get_state_set().contains(Atspi.StateType.SHOWING):
+                    print(f"    {'  ' * depth}{role(node)}: {node.get_name()!r}", file=sys.stderr)
+            raise
         if content.get_state_set().contains(Atspi.StateType.SENSITIVE):
             fail("the content level is offered while reading is off")
         core_ask(endpoint, "clear_agent_access_log", {})
