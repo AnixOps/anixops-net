@@ -1044,4 +1044,41 @@
     <plurals name="mesh_notice_partial">
         <item quantity="other">%1$d 台成员不可达：%2$s。</item>
     </plurals>
+    <string name="timeline">时间线</string>
+    <string name="timeline_started">开始</string>
+    <string name="timeline_ended">结束</string>
+    <string name="timeline_messages">收发消息数</string>
+    <string name="timeline_same_connection">同一连接上的请求</string>
+    <string name="timeline_same_connection_note">时间相对于本请求的开始。点按请求可打开。</string>
+    <string name="timeline_this_request">本请求</string>
+    <string name="messages_events">事件</string>
+    <string name="messages_websocket">WebSocket 消息</string>
+    <plurals name="messages_count">
+        <item quantity="other">%d 条消息</item>
+    </plurals>
+    <string name="messages_empty">暂无消息</string>
+    <plurals name="messages_missed">
+        <item quantity="other">更早的 %d 条消息未保留。</item>
+    </plurals>
+    <string name="messages_note">抓包为每个请求保留最近 512 条消息，每条保留前 4 KiB。点按一条可查看全文。WebSocket 消息只读，原样转发。</string>
+    <string name="messages_up">发出</string>
+    <string name="messages_down">收到</string>
+    <string name="messages_cut">这条消息只保留了开头部分。</string>
+    <string name="messages_kind_event">事件</string>
+    <string name="messages_kind_text">文本</string>
+    <string name="messages_kind_binary">二进制</string>
+    <string name="messages_kind_close">关闭</string>
+    <string name="messages_kind_close_code">关闭 %1$d</string>
+    <string name="frames">HTTP/2 帧</string>
+    <plurals name="frames_count">
+        <item quantity="other">%d 帧</item>
+    </plurals>
+    <string name="frames_link_all">全部</string>
+    <string name="frames_link_app">本机一侧</string>
+    <string name="frames_link_origin">服务器一侧</string>
+    <string name="frames_notable">仅重置和错误</string>
+    <string name="frames_notable_hint">RST_STREAM、GOAWAY 和带错误码的帧</string>
+    <string name="frames_empty">没有帧</string>
+    <string name="frames_limited">只列出最近 %1$d 帧；缩小范围可查看其他帧。</string>
+    <string name="frames_note">整个连接的帧头，分本机一侧和服务器一侧。不保留帧的内容。</string>
 </resources>

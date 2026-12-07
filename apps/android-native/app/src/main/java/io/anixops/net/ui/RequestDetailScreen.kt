@@ -76,8 +76,15 @@ fun RequestDetailScreen(opened: OpenedRequest, requests: RequestsState, actions:
                         onClick = { actions.openConnectionOf(opened.row) },
                     )
                 }
+                TimelineSection(opened, requests, actions)
+                if (exchange.messages != null || opened.row.messageCount != null) {
+                    val stream = opened.messages.messages.any { it.kind == "sse" } ||
+                        exchange.response.header("content-type")?.contains("text/event-stream", ignoreCase = true) == true
+                    MessagesSection(opened.messages, stream)
+                }
                 MessageSections(R.string.request_headers, R.string.request_body, exchange.request, opened.requestBody)
                 MessageSections(R.string.response_headers, R.string.response_body, exchange.response, opened.responseBody)
+                if (opened.row.httpVersion.contains('2')) FramesSection(opened, actions)
             }
             opened.gone -> Note(stringResource(R.string.request_gone))
             else -> Note(stringResource(R.string.request_loading))

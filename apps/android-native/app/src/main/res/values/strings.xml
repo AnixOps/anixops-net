@@ -1090,4 +1090,44 @@
         <item quantity="one">%1$d member unreachable: %2$s.</item>
         <item quantity="other">%1$d members unreachable: %2$s.</item>
     </plurals>
+    <string name="timeline">Timeline</string>
+    <string name="timeline_started">Started</string>
+    <string name="timeline_ended">Ended</string>
+    <string name="timeline_messages">Messages received and sent</string>
+    <string name="timeline_same_connection">Requests on this connection</string>
+    <string name="timeline_same_connection_note">Times are against the start of this request. Tap a request to open it.</string>
+    <string name="timeline_this_request">this request</string>
+    <string name="messages_events">Events</string>
+    <string name="messages_websocket">WebSocket messages</string>
+    <plurals name="messages_count">
+        <item quantity="one">%d message</item>
+        <item quantity="other">%d messages</item>
+    </plurals>
+    <string name="messages_empty">No messages yet</string>
+    <plurals name="messages_missed">
+        <item quantity="one">%d earlier message is not kept.</item>
+        <item quantity="other">%d earlier messages are not kept.</item>
+    </plurals>
+    <string name="messages_note">Capture keeps the latest 512 messages of a request, and the first 4 KiB of each. Tap one to read it. WebSocket messages are only read; they pass on unchanged.</string>
+    <string name="messages_up">Sent</string>
+    <string name="messages_down">Received</string>
+    <string name="messages_cut">Only the start of this message was kept.</string>
+    <string name="messages_kind_event">Event</string>
+    <string name="messages_kind_text">Text</string>
+    <string name="messages_kind_binary">Binary</string>
+    <string name="messages_kind_close">Close</string>
+    <string name="messages_kind_close_code">Close %1$d</string>
+    <string name="frames">HTTP/2 frames</string>
+    <plurals name="frames_count">
+        <item quantity="one">%d frame</item>
+        <item quantity="other">%d frames</item>
+    </plurals>
+    <string name="frames_link_all">Both</string>
+    <string name="frames_link_app">Device</string>
+    <string name="frames_link_origin">Server</string>
+    <string name="frames_notable">Resets and errors only</string>
+    <string name="frames_notable_hint">RST_STREAM, GOAWAY and frames with an error code</string>
+    <string name="frames_empty">No frames</string>
+    <string name="frames_limited">Only the latest %1$d frames are listed; narrow the list to see others.</string>
+    <string name="frames_note">Frame headers of the whole connection, on the device side and the server side. Payloads are not kept.</string>
 </resources>

@@ -378,6 +378,8 @@ fun AnixApp(
             openConnectionOf = requests::openConnectionOf,
             decryptConnectionHost = requests::decryptConnectionHost,
             exportConnection = { format -> storage { requests.exportConnection(format) } },
+            setFrameLink = requests::setFrameLink,
+            setFrameNotable = requests::setFrameNotable,
         ),
         proxiesState = proxiesState,
         proxies = ProxiesActions(
