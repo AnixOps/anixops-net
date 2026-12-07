@@ -292,6 +292,8 @@ impl Daemon {
             let Ok((pid, uid)) = peer_credentials(&stream) else {
                 continue;
             };
+            // Read now, not when polkit is asked: by then the id may belong to another process.
+            let start = polkit::process_start_time(pid);
             let Some(slot) = Slot::take(&self.connections, uid, &self.limits) else {
                 continue;
             };
@@ -302,7 +304,7 @@ impl Daemon {
                 .spawn(move || {
                     let _slot = slot;
                     // A window that breaks the channel only loses its own connection.
-                    let _ = daemon.serve(stream, pid, uid);
+                    let _ = daemon.serve(stream, pid, start, uid);
                 });
             if spawned.is_err() {
                 thread::sleep(accept_backoff(1));
@@ -310,7 +312,7 @@ impl Daemon {
         }
     }
 
-    fn serve(&self, stream: Stream, pid: u32, uid: u32) -> io::Result<()> {
+    fn serve(&self, stream: Stream, pid: u32, start: Option<u64>, uid: u32) -> io::Result<()> {
         // A connection that does not introduce itself in time is closed. The timeout belongs to the socket,
         // so it holds for the reading clone too.
         stream.set_read_timeout(Some(self.limits.greeting))?;
@@ -330,6 +332,7 @@ impl Daemon {
                 inner: self.client.clone(),
                 authority: Arc::clone(&self.authority),
                 pid,
+                start,
                 uid,
             });
             return self.windows.serve_greeted(commands, reader, writer);

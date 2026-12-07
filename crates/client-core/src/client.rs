@@ -9,9 +9,7 @@ pub mod agent;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-#[cfg(target_os = "android")]
 use std::sync::atomic::AtomicU64;
-#[cfg(any(target_os = "android", target_os = "linux", windows))]
 use std::sync::atomic::Ordering;
 #[cfg(any(target_os = "linux", windows))]
 use std::sync::atomic::{AtomicBool, AtomicUsize};
@@ -266,6 +264,9 @@ pub struct Client {
     shared_service: bool,
     /// Gateway mode (Windows, Linux): in memory only, off after every start and disconnect.
     gateway: Mutex<crate::backend::gateway::Gateway>,
+    /// Bumped, under the gateway's lock, by every [`Client::gateway_off`]: a switch-on that began before one (and was
+    /// checked against a connection that is going away) is refused instead of applying the gateway to a teardown.
+    gateway_generation: AtomicU64,
     /// Counts the starts of the engine for the mesh alone; a route watch ends once a newer start began
     /// ([`Client::watch_mesh_routes`]).
     #[cfg(target_os = "android")]
@@ -446,6 +447,7 @@ impl Client {
             agent: Mutex::new(agent::AgentMemory::default()),
             shared_service,
             gateway: Mutex::new(crate::backend::gateway::Gateway::new(gateway_dir)),
+            gateway_generation: AtomicU64::new(0),
             #[cfg(target_os = "android")]
             mesh_watch: Arc::new(AtomicU64::new(0)),
             #[cfg(any(target_os = "linux", windows))]
@@ -523,7 +525,12 @@ impl Client {
         let host = Self::gateway_host().ok_or_else(|| UNAVAILABLE.to_string())?;
         self.gateway_reconcile();
         let conditions = self.gateway_conditions();
-        let status = lock(&self.gateway).status(host.as_ref(), conditions);
+        // The firewall tools can take seconds: they run after the gateway's lock is let go.
+        let (mut status, ask) =
+            lock(&self.gateway).status_without_firewall(host.as_ref(), conditions);
+        if let Some((lans, tunnels)) = ask {
+            status.firewall = host.firewall(&lans, &tunnels);
+        }
         Ok(status.to_json())
     }
 
@@ -534,8 +541,18 @@ impl Client {
             LogLevel::Info,
             &format!("gateway mode switch to {on} asked"),
         );
+        let generation = self.gateway_generation.load(Ordering::Acquire);
         let result = if on {
-            match self.gateway_conditions().reason(host.privileged()) {
+            // Checked again with the gateway's lock held: a teardown (`gateway_off`) holds it while it bumps the
+            // generation, so either it ran before this check and the generation shows it, or it runs after the gateway
+            // is on and puts everything back.
+            let mut gateway = lock(&self.gateway);
+            let reason = if self.gateway_generation.load(Ordering::Acquire) != generation {
+                Some("not_connected")
+            } else {
+                self.gateway_conditions().reason(host.privileged())
+            };
+            match reason {
                 Some("not_connected") => Err(refusal::coded(
                     "error.gateway_not_connected",
                     "connect first: gateway mode needs a connection",
@@ -548,7 +565,7 @@ impl Client {
                     "error.gateway_no_privilege",
                     "this program may not change the forwarding settings",
                 )),
-                None => lock(&self.gateway).enable(host.as_ref()),
+                None => gateway.enable(host.as_ref()),
             }
         } else {
             lock(&self.gateway).disable(host.as_ref())
@@ -570,7 +587,11 @@ impl Client {
         let Some(host) = Self::gateway_host() else {
             return;
         };
-        let result = lock(&self.gateway).disable(host.as_ref());
+        let result = {
+            let mut gateway = lock(&self.gateway);
+            self.gateway_generation.fetch_add(1, Ordering::AcqRel);
+            gateway.disable(host.as_ref())
+        };
         if let Err(error) = result {
             self.backend().log(LogLevel::Error, &error);
         }
@@ -1839,6 +1860,8 @@ impl Client {
                     },
                     Some(OnDemandAction::Disconnect) => {
                         retry = None;
+                        // The gateway first: while the engine goes, nothing may be forwarded into a half-dead tunnel.
+                        client.gateway_off();
                         let _ = client.backend().disconnect();
                         client.close_tunnel();
                     }
@@ -1985,6 +2008,7 @@ fn handler(name: &str) -> Option<Handler> {
         "list_subscriptions" => |client, _| json(client.backend().subscriptions()),
         "connect" | "restart_service" => |client, _| json(client.connect_through_tunnel()?),
         "disconnect" => |client, _| {
+            client.gateway_off();
             let result = client.backend().disconnect();
             client.close_tunnel();
             json(result?)
