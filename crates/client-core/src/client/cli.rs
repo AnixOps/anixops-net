@@ -50,23 +50,23 @@ impl Client {
             wire::DISCONNECT => self.cli_disconnect(),
             wire::MODE => match cli_args::<ModeArgs>(args) {
                 Ok(ModeArgs { mode }) => self.cli_mode(mode.as_deref()),
-                Err(answer) => answer,
+                Err(answer) => *answer,
             },
             wire::NODES => match cli_args::<GroupArgs>(args) {
                 Ok(GroupArgs { group }) => self.cli_nodes(group.as_deref(), false),
-                Err(answer) => answer,
+                Err(answer) => *answer,
             },
             wire::TEST => match cli_args::<GroupArgs>(args) {
                 Ok(GroupArgs { group }) => self.cli_nodes(group.as_deref(), true),
-                Err(answer) => answer,
+                Err(answer) => *answer,
             },
             wire::SELECT => match cli_args::<SelectArgs>(args) {
                 Ok(SelectArgs { node, group }) => self.cli_select(&node, group.as_deref()),
-                Err(answer) => answer,
+                Err(answer) => *answer,
             },
             wire::IMPORT => match cli_args::<ImportArgs>(args) {
                 Ok(ImportArgs { text }) => self.cli_import(&text),
-                Err(answer) => answer,
+                Err(answer) => *answer,
             },
             _ => ControlResponse::failure(ErrorCode::Usage, BAD_ARGUMENTS),
         }
@@ -216,9 +216,9 @@ impl Client {
     }
 }
 
-fn cli_args<T: serde::de::DeserializeOwned>(args: Value) -> Result<T, ControlResponse> {
+fn cli_args<T: serde::de::DeserializeOwned>(args: Value) -> Result<T, Box<ControlResponse>> {
     serde_json::from_value(args)
-        .map_err(|_| ControlResponse::failure(ErrorCode::Usage, BAD_ARGUMENTS))
+        .map_err(|_| Box::new(ControlResponse::failure(ErrorCode::Usage, BAD_ARGUMENTS)))
 }
 
 fn lookup_failure(lookup: Lookup) -> ControlResponse {

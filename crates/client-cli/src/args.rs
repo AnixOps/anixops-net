@@ -197,6 +197,7 @@ pub fn parse(arguments: &[String]) -> Result<Invocation, UsageError> {
             "--json" => json = true,
             "-q" | "--quiet" => quiet = true,
             "-h" | "--help" => return Ok(Invocation::new(Action::Help)),
+            "-V" | "--version" => return Ok(Invocation::new(Action::Version)),
             "--group" | "-g" => group = Some(value(argument)?),
             "--timeout" => {
                 let seconds: f64 = value(argument)?
@@ -326,6 +327,7 @@ mod tests {
             Request::Mode(Some(Mode::Global))
         );
         assert_eq!(parsed(&["version"]).unwrap().action, Action::Version);
+        assert_eq!(parsed(&["--version"]).unwrap().action, Action::Version);
         assert_eq!(parsed(&["help"]).unwrap().action, Action::Help);
         assert_eq!(parsed(&["status", "-h"]).unwrap().action, Action::Help);
     }

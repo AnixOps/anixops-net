@@ -96,12 +96,12 @@ impl Backend {
                 node.source.as_deref() == Some(group) || node.group.as_deref() == Some(group)
             })
         };
-        if let Some(node) = nodes.iter().find(|node| node.id == name && in_group(*node)) {
+        if let Some(node) = nodes.iter().find(|node| node.id == name && in_group(node)) {
             return Ok(node.id.clone());
         }
         let mut found: Vec<_> = nodes
             .iter()
-            .filter(|node| node.label == name && in_group(*node))
+            .filter(|node| node.label == name && in_group(node))
             .collect();
         if found.len() > 1 && own_source.is_some() {
             let own: Vec<_> = found
