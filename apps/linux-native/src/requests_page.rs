@@ -32,7 +32,7 @@ const CELLS: [(&str, bool); 7] = [
     ("duration", true),
 ];
 /// The width of the inspector, in logical pixels.
-const INSPECTOR: i32 = 380;
+const INSPECTOR: i32 = 300;
 const TABS: [&str; 5] = ["overview", "request", "response", "timeline", "connection"];
 const SCOPES: [&str; 4] = ["all", "active", "ended", "failed"];
 /// The columns of the table that can order it, with the wording of their names.
@@ -409,6 +409,12 @@ impl RequestsPage {
             text("requests.inspector_tabs"),
             &tabs.iter().collect::<Vec<_>>(),
         );
+        // The tabs are wider than the inspector: they scroll sideways, so that they do not set the width of the page.
+        let tab_scroller = gtk::ScrolledWindow::new();
+        tab_scroller.set_hscrollbar_policy(gtk::PolicyType::Automatic);
+        tab_scroller.set_vscrollbar_policy(gtk::PolicyType::Never);
+        tab_scroller.set_propagate_natural_height(true);
+        tab_scroller.set_child(Some(&tab_box));
         let stack = gtk::Stack::new();
 
         let select = caption();
@@ -500,14 +506,20 @@ impl RequestsPage {
         inspector.update_property(&[gtk::accessible::Property::Label(text("requests.inspector"))]);
         inspector.append(&heading);
         inspector.append(&line);
-        inspector.append(&tab_box);
+        inspector.append(&tab_scroller);
         inspector.append(&stack);
 
-        let body = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        // Neither side sets the width of the page: a narrow window clips the inspector instead of widening the window.
+        let body = gtk::Paned::new(gtk::Orientation::Horizontal);
         body.set_vexpand(true);
-        body.append(&table);
-        body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-        body.append(&inspector);
+        body.set_wide_handle(true);
+        body.set_start_child(Some(&table));
+        body.set_end_child(Some(&inspector));
+        body.set_resize_start_child(true);
+        body.set_resize_end_child(false);
+        body.set_shrink_start_child(true);
+        body.set_shrink_end_child(true);
+        body.set_position(560);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
         root.set_margin_top(12);
         root.set_margin_bottom(12);
@@ -621,12 +633,12 @@ impl RequestsPage {
     /// The width of the column `column` of the table, for the header and for every row.
     fn size_column(widget: &impl IsA<gtk::Widget>, column: &str) {
         match column {
-            "seq" => widget.set_width_request(52),
-            "method" => widget.set_width_request(60),
-            "status" => widget.set_width_request(48),
-            "host" => widget.set_width_request(150),
+            "seq" => widget.set_width_request(44),
+            "method" => widget.set_width_request(52),
+            "status" => widget.set_width_request(44),
+            "host" => widget.set_width_request(100),
             "path" => widget.set_hexpand(true),
-            _ => widget.set_width_request(76),
+            _ => widget.set_width_request(64),
         }
     }
 
