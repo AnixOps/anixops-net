@@ -141,6 +141,9 @@ pub trait Host {
     }
 }
 
+/// The LAN interfaces and the TUN devices whose forwarding the firewall check asks about.
+pub type FirewallQuestion = (Vec<String>, Vec<String>);
+
 /// What the page needs to know about the gateway, as `gateway_status` answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
@@ -391,7 +394,7 @@ impl Gateway {
         &self,
         host: &dyn Host,
         conditions: Conditions,
-    ) -> (Status, Option<(Vec<String>, Vec<String>)>) {
+    ) -> (Status, Option<FirewallQuestion>) {
         let privileged = host.privileged();
         let reason = conditions.reason(privileged);
         let lans = host.lans();
@@ -416,7 +419,7 @@ impl Gateway {
             None => "off",
         };
         let ask = (self.applied.is_some() && !lan_names.is_empty() && !tunnels.is_empty())
-            .then(|| (lan_names, tunnels));
+            .then_some((lan_names, tunnels));
         let status = Status {
             on: self.applied.is_some(),
             reason,
