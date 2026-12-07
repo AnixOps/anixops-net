@@ -343,9 +343,6 @@ private struct SettingsTabHeight: ViewModifier {
                 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        // A tab taller than the limit scrolls; a legacy (always shown) scroller would take a gutter off the form's
-        // right inset (20pt -> 37pt), so the indicator is not shown and the grouped insets stay the system's.
-        .scrollIndicators(.hidden)
         .onPreferenceChange(SettingsTabHeightKey.self) { height in
             if height > 0 {
                 measured = height
