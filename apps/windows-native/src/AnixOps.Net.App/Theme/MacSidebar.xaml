@@ -1,0 +1,50 @@
+<!-- The sidebar of the macOS-like look (docs/ui-ux.md): merged into the resources of the NavigationView only, so that
+     the other controls keep their own. The pane shows the window's backdrop (Mica); an item is a rounded pill, the
+     chosen one the accent under white text and icon, with no selection bar. Light and dark; high contrast keeps the
+     system's own colours for the NavigationView (no HighContrast entry here). -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource MacClearColor}" />
+            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="{ThemeResource MacClearColor}" />
+            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="{ThemeResource MacContentColor}" />
+            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="{ThemeResource MacSeparatorColor}" />
+            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource MacClearColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForeground" Color="{ThemeResource MacTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="{ThemeResource MacTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundPressed" Color="{ThemeResource MacTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOver" Color="{ThemeResource MacFillColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundPressed" Color="{ThemeResource MacFill2Color}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="{ThemeResource MacAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="{ThemeResource MacAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="{ThemeResource MacAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="{ThemeResource MacOnAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="{ThemeResource MacOnAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPressed" Color="{ThemeResource MacOnAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemHeaderForeground" Color="{ThemeResource MacText2Color}" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource MacClearColor}" />
+            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="{ThemeResource MacClearColor}" />
+            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="{ThemeResource MacContentColor}" />
+            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="{ThemeResource MacSeparatorColor}" />
+            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource MacClearColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForeground" Color="{ThemeResource MacTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="{ThemeResource MacTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundPressed" Color="{ThemeResource MacTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOver" Color="{ThemeResource MacFillColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundPressed" Color="{ThemeResource MacFill2Color}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="{ThemeResource MacAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="{ThemeResource MacAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="{ThemeResource MacAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="{ThemeResource MacOnAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="{ThemeResource MacOnAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPressed" Color="{ThemeResource MacOnAccentColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemHeaderForeground" Color="{ThemeResource MacText2Color}" />
+        </ResourceDictionary>
+        <!-- High contrast: nothing here, so that the system's own resources apply. -->
+        <ResourceDictionary x:Key="HighContrast" />
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

@@ -188,6 +188,16 @@ public sealed record ProxyRow(int Section, string Heading, string Id, string Lab
 
     public bool IsFailed => Tone == DelayTone.Failed;
 
+    // The status dot beside the delay, once per tone (the table draws the dot, not a coloured number). The row that is in use
+    // is the chosen one, drawn on the accent: its dot is white there, so the tone dots show on the other rows only.
+    public bool ShowFastDot => Selected is false && Tone == DelayTone.Fast;
+
+    public bool ShowSlowDot => Selected is false && Tone == DelayTone.Slow;
+
+    public bool ShowFailedDot => Selected is false && Tone == DelayTone.Failed;
+
+    public bool ShowChosenDot => Selected && Delay.Length > 0;
+
     /// <summary>The row said in one breath, for a screen reader: the protocol, the delay, and whether it is in use.</summary>
     public string Description(Strings strings)
     {
