@@ -111,6 +111,8 @@ Tauri（过渡期）        ── 同进程调用                             P
    把打开文件数的软上限提到硬上限（单元里另设 `LimitNOFILE=524288`），因为引擎每条代理连接占两个描述符；`accept`
    遇到描述符暂时用完（`EMFILE`、`ENFILE`）、连接中途放弃之类的错误时退避（50 ms 起，最多 1 秒）后继续，只有监听
    套接字本身坏了才退出。
+   组网的只开组网（代理关闭时）已在守护进程里直接建 TUN 设备（`anxmeshN`）、路由、systemd-resolved 链路设置和 nftables 入站守卫，见
+   [`mesh-client.md`](mesh-client.md) 的「Linux 只开组网」。
    守护进程还没做的：TUN 模式现在仍走 `pkexec` 助手，守护进程里要改成直接打开设备；Linux Tauri 版放在用户目录下的
    数据搬到 `/var/lib/anixops-net`；deb / rpm 里装单元文件并启用。
    Windows 服务是 `apps/windows-service`（程序 `anixops-net-service.exe`，服务名 `AnixOpsNetCore`，以 LocalSystem 运行）：

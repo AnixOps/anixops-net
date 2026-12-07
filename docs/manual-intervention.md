@@ -549,6 +549,15 @@ CI 覆盖文本解析、`dns` 段生成和引擎校验；解析结果与 Fake-IP
 - [ ] 授权对话框点“取消”时提示“TUN mode was not allowed”，不会留下网卡；关闭 TUN 模式后连接回到系统代理方式。
 - [ ] tarball 版本（未装 polkit 规则）用通用的“以其他用户运行程序”授权，同样能连上。
 
+## Linux 只开组网真机验收（`docs/architecture/mesh-client.md`）
+
+CI 在 GitHub 托管 runner 上以 root 直接运行守护进程，覆盖设备、路由、nftables 守卫和清理；下面几项需要真实 systemd 单元与 systemd-resolved，CI 不覆盖。
+
+- [ ] 装 `.deb`，`systemctl start anixops-netd`，代理关闭时在窗口里保存并加入一个网络：组网页出现成员，`ip -o link` 有 `anxmesh0`，`ip route show dev anxmesh0` 有网络网段且没有 `default`；`journalctl -u anixops-netd` 没有 `resolvectl` 或 `nft` 的拒绝信息。
+- [ ] 网络开启内网域名时，`resolvectl status anxmesh0` 显示 `DNS Servers` 与 `~mesh.internal` 一类路由域，`resolvectl query <成员名>.mesh.internal` 解析到成员地址，其他域名（`resolvectl query example.com`）仍走本机原有 DNS；退出网络后 `anxmesh0` 与这些设置消失。
+- [ ] `sudo nft list table inet anixops_net_mesh` 有 `iifname "anxmesh*" drop`；`sudo systemctl kill -s KILL anixops-netd` 后设备消失，单元自动重启后网络在新设备上恢复，表被替换而不是叠加。
+- [ ] 在没有 systemd-resolved 的发行版（或停掉它）上加入带内网域名的网络：组网仍加入、路由可用，日志里有「internal domain names cannot be set」，不会静默。
+
 ## 苹果平台接管方式真机验收（`docs/system-proxy.md`）
 
 - [ ] iOS 默认“VPN + 系统代理”连接后，设置 > 无线局域网 > 当前网络 > 配置代理 不需要改动；Safari 打开网页，连接列表里能看到按域名（`CONNECT` 目标）走规则的连接；`URL-REGEX` 规则对明文 HTTP 生效。

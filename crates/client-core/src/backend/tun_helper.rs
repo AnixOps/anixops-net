@@ -94,7 +94,8 @@ fn protect_sockets(interface: String) {
     PROTECTING.store(true, Ordering::Release);
 }
 
-fn bind_to_device(socket: RawFd, interface: &str) -> io::Result<()> {
+/// Binds `socket` to the interface `interface` (`SO_BINDTODEVICE`).
+pub(super) fn bind_to_device(socket: RawFd, interface: &str) -> io::Result<()> {
     // SAFETY: the name is valid for its length; the socket is the engine's, open for this call.
     let result = unsafe {
         libc::setsockopt(
@@ -146,7 +147,7 @@ fn parse_default_interface(table: &str) -> Option<String> {
                 fields.get(6)?,
             );
             let default = *destination == "00000000" && *mask == "00000000";
-            (default && !name.starts_with("anxtun"))
+            (default && !name.starts_with("anxtun") && !name.starts_with("anxmesh"))
                 .then(|| (metric.parse::<u32>().unwrap_or(u32::MAX), name.to_string()))
         })
         .min()
@@ -192,20 +193,31 @@ fn helper(args: &[String]) -> Result<(), String> {
 }
 
 fn create_device() -> Result<(OwnedFd, String), String> {
+    open_device(DEVICE_PATTERN).map_err(|(what, error)| format!("{what}: {error}"))
+}
+
+/// Opens `/dev/net/tun` and makes a TUN device (no packet header) named after `pattern` (`%d` is the first free
+/// number). The error says which step failed besides the system's error, whose code tells a refused access
+/// (`EPERM`, `EACCES`) from the rest (the Linux mesh alone words it, `mesh_device`). The device is not persistent: it
+/// goes with the last descriptor.
+pub(super) fn open_device(pattern: &str) -> Result<(OwnedFd, String), (&'static str, io::Error)> {
     let path = CString::new("/dev/net/tun").expect("no NUL");
     // SAFETY: a valid path and flags.
     let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDWR | libc::O_CLOEXEC) };
     if fd < 0 {
-        return Err(format!("/dev/net/tun: {}", io::Error::last_os_error()));
+        return Err(("/dev/net/tun", io::Error::last_os_error()));
     }
     // SAFETY: `fd` was just opened and is owned here.
     let device = unsafe { OwnedFd::from_raw_fd(fd) };
     let mut request = InterfaceRequest::default();
-    request.name[..DEVICE_PATTERN.len()].copy_from_slice(DEVICE_PATTERN.as_bytes());
+    let wanted = pattern.as_bytes();
+    // One byte stays zero: the name is a C string.
+    let length = wanted.len().min(libc::IFNAMSIZ - 1);
+    request.name[..length].copy_from_slice(&wanted[..length]);
     request.flags = (libc::IFF_TUN | libc::IFF_NO_PI) as libc::c_short;
     // SAFETY: `request` is a properly sized `struct ifreq`.
     if unsafe { libc::ioctl(device.as_raw_fd(), TUNSETIFF, &mut request) } < 0 {
-        return Err(format!("TUNSETIFF: {}", io::Error::last_os_error()));
+        return Err(("TUNSETIFF", io::Error::last_os_error()));
     }
     let end = request
         .name
