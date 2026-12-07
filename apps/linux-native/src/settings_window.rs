@@ -23,9 +23,9 @@ use crate::overview_page::control_row;
 use crate::settings::{
     self, Action, Basics, Bundle, Edit, Health, Notifications, OnDemand, Rule, UiPrefs,
 };
+use crate::settings_cli;
 use crate::settings_gateway::Gateway;
 use crate::settings_gateway_page::GatewayGroup;
-use crate::settings_cli;
 use crate::settings_update::{self, Outcome, State as UpdateState};
 use crate::Language;
 
