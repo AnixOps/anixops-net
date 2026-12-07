@@ -44,8 +44,15 @@ final class TunnelController {
     /// The notice's text. Setting it shows a plain notice with no actions.
     private(set) var message: String? {
         get { notice?.text }
-        set { notice = newValue.map { AppNotice(text: $0) } }
+        set {
+            notice = newValue.map { AppNotice(text: $0) }
+            if let newValue {
+                logApp(newValue, level: .warning)
+            }
+        }
     }
+    /// The app's own event log (`AppLogStore`), shown with the tunnel's in the log view.
+    private(set) var appLog = AppLogStore()
     private(set) var runtimeStatus: String?
     /// Developer mode: the extension's diagnostics and the last stop error, kept after the message is replaced.
     private(set) var diagnostics: TunnelDiagnostics?
@@ -1147,7 +1154,7 @@ final class TunnelController {
 
     /// Stops a running tunnel and starts it again once it is down, so the extension reads the new profile and node
     /// list. Called after the profile is saved; a tunnel that is not running, or already stopping, is left alone.
-    private func restart() {
+    func restart() {
         switch manager?.connection.status ?? .invalid {
         case .connected, .connecting, .reasserting:
             restartAfterStop = true
@@ -2301,6 +2308,28 @@ final class TunnelController {
         }
     }
 
+    /// Whether a tunnel is running or coming up, so there is a core to restart.
+    var canRestartCore: Bool {
+        switch connection {
+        case .connected, .connecting, .reasserting:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// 重启内核 (清单 S9): stops the tunnel and starts it again on the saved configuration, in `profileWrites` so it
+    /// follows the writes before it. Capture, if on, comes back with it (`restart()`).
+    func restartCore() async {
+        guard canRestartCore else {
+            return
+        }
+        logApp(String(localized: "重启内核"))
+        await profileWrites.run {
+            restart()
+        }
+    }
+
     /// Connects unless the tunnel is up, coming up or still stopping: what "Retry" and `anixops://connect` ask for.
     /// Never a disconnect, unlike `toggle()`: a stop card's Retry tapped after On Demand reconnected leaves the
     /// tunnel up.
@@ -2315,6 +2344,7 @@ final class TunnelController {
     /// `profileWrites`, on the VPN configuration as saved when its turn comes.
     func toggle() {
         let connects = !isConnected
+        logApp(connects ? String(localized: "请求连接") : String(localized: "请求断开"))
         Task {
             await writing {
                 if connects {

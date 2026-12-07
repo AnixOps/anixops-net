@@ -278,6 +278,8 @@ private struct MacAdvancedSettings: View {
             TakeoverSection(tunnel: tunnel)
             MacGatewaySection(tunnel: tunnel)
             BlockQuicSection(tunnel: tunnel)
+            CoreMaintenanceSection(tunnel: tunnel)
+            ConfigCheckSection(tunnel: tunnel)
             MacCommandLineSection()
             MacAgentAccessSection()
             if let metrics = state.metrics {
