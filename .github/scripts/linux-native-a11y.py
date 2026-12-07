@@ -55,7 +55,7 @@ LANGUAGES = ("zh", "zh-Hant", "en")
 PAGES = (
     ("overview", "nav.overview", "overview.node"),
     ("proxies", "nav.proxies", "proxies.import.link"),
-    ("rules", "nav.rules", "page.rules.summary"),
+    ("rules", "nav.rules", "rules.unavailable"),
     ("extensions", "nav.extensions", "page.extensions.summary"),
     ("activity", "nav.activity", "page.activity.summary"),
 )
@@ -2110,6 +2110,94 @@ def check_live_tun(binary: str, wording: dict, endpoint: str) -> None:
         subprocess.run(["sudo", "-n", "ip", "link", "del", blocker], capture_output=True)
 
 
+def check_rules(binary: str, wording: dict) -> None:
+    """The rules page in demo mode (`--demo-rules`: made-up rules, hits and rule sets, nothing sent): its four tabs, the
+    table with its rows and hit counts, the rule sets, the data lists and device names, the DNS choice, and the forms
+    behind the toolbar's buttons. No core is needed, so the window is pointed at a socket nobody listens on."""
+    language = "zh"
+    text = lambda key: wording[key][language]  # noqa: E731
+    with tempfile.TemporaryDirectory(prefix="anixops-net-rules-") as folder:
+        window = subprocess.Popen(
+            [binary, "--language", language, "--theme", "light", "--page", "rules", "--demo-rules",
+             "--socket", os.path.join(folder, "none.sock")]
+        )
+        try:
+            app = until("the rules window on the accessibility bus", lambda: application(window.pid))
+            buttons = ("push button", "button", "toggle button", "radio button")
+
+            def showing(wanted: str, kinds: tuple[str, ...] | None = ("label",)):
+                """The node of this name that is on screen, not only in the tree (of any role when none is given)."""
+                for node, _ in walk(app):
+                    if (kinds is None or role(node) in kinds) and node.get_name() == wanted:
+                        if node.get_state_set().contains(Atspi.StateType.SHOWING):
+                            return node
+                return None
+
+            def press(wanted: str, kinds: tuple[str, ...] = buttons) -> None:
+                node = until(f"{wanted!r} to be shown", lambda: showing(wanted, kinds))
+                action = node.get_action_iface()
+                if action is None or not action.do_action(0):
+                    fail(f"{wanted!r} could not be pressed through the accessibility interface")
+
+            def rows(name: str) -> int:
+                lists = [node for node, _ in walk(app) if role(node) == "list" and node.get_name() == name
+                         and node.get_state_set().contains(Atspi.StateType.SHOWING)]
+                return len([item for item in children(lists[0]) if role(item) == "list item"]) if lists else -1
+
+            # My rules: the tabs by name, the seven rules of the demo and the busiest ones under them.
+            for tab in ("mine", "sets", "data", "dns"):
+                until(f"the tab {text('rules.tab.' + tab)!r}", lambda tab=tab: showing(text("rules." + "tab." + tab), buttons))
+            for tool in ("rules.add", "rules.test", "rules.my_edit", "rules.hits_clear", "rules.inspector"):
+                until(f"the button {text(tool)!r}", lambda tool=tool: showing(text(tool), buttons))
+            until("the seven rules of the demo", lambda: rows(text("rules.list")) == 7 or None)
+            until("the hit counts", lambda: rows(text("rules.hits")) > 0 or None)
+            until("what importing left out", lambda: showing(text("rules.import_warnings")))
+
+            # Choosing a rule shows its inspector with the fields named.
+            lists = [node for node, _ in walk(app) if role(node) == "list" and node.get_name() == text("rules.list")]
+            first = next(item for item in children(lists[0]) if role(item) == "list item")
+            selection = lists[0].get_selection_iface()
+            if selection is None or not selection.select_child(0):
+                fail("a rule of the table could not be chosen through the accessibility interface")
+            del first
+            for field in ("rules.field.kind", "rules.field.value", "rules.field.policy", "rules.field.no_resolve"):
+                until(f"the field {text(field)!r}", lambda field=field: showing(text(field), None))
+
+            # The forms behind the toolbar: a new rule, the rule text and the tester.
+            for tool, confirm in (("rules.add", "rules.add.confirm"), ("rules.my_edit", "rules.my_save"), ("rules.test", "rules.test_run")):
+                press(text(tool))
+                until(f"the form of {text(tool)!r}", lambda confirm=confirm: showing(text(confirm), buttons))
+                node = showing(text("action.cancel"), buttons) or showing(text("action.close"), buttons)
+                if node is not None and node.get_action_iface() is not None:
+                    node.get_action_iface().do_action(0)
+                else:
+                    # An adw dialog closes with Escape; the button above is only there when the form has one.
+                    Atspi.generate_keyboard_event(0xFF1B, None, Atspi.KeySynthType.SYM)
+                until(f"the form of {text(tool)!r} to be closed", lambda confirm=confirm: showing(text(confirm), buttons) is None or None)
+
+            # Rule sets.
+            press(text("rules.tab.sets"))
+            for name in ("geoip-cn", "lan-names"):
+                until(f"the rule set {name!r}", lambda name=name: showing(name))
+            until("the button that updates", lambda: showing(text("rules.rule_sets_update"), buttons))
+            # Data lists and device names.
+            press(text("rules.tab.data"))
+            for name in ("asn-64500", "Printer"):
+                until(f"{name!r} on the data tab", lambda name=name: showing(name))
+            for tool in ("rules.data_list_add", "rules.device_add"):
+                until(f"the button {text(tool)!r}", lambda tool=tool: showing(text(tool), buttons))
+            # DNS: the three choices, the custom text and the Fake-IP switch.
+            press(text("rules.tab.dns"))
+            for choice in ("rules.dns.system", "rules.dns.encrypted", "rules.dns.custom"):
+                until(f"the choice {text(choice)!r}", lambda choice=choice: showing(text(choice), buttons))
+            until("the Fake-IP switch", lambda: showing(text("rules.fake_ip"), None))
+            press(text("rules.dns.encrypted"))
+            until("the note of the encrypted choice", lambda: showing(text("rules.dns.encrypted.note")))
+            print("[rules] tabs, table, hit counts, inspector, forms, rule sets, data lists and DNS reached in demo mode")
+        finally:
+            stop(window)
+
+
 def main() -> None:
     if len(sys.argv) == 5 and sys.argv[1] == "--live-tun":
         # <anixops-net> <catalogue.json> <socket of a daemon running as root>
@@ -2132,6 +2220,7 @@ def main() -> None:
     enable_accessibility()
     for language in LANGUAGES:
         check(binary, wording, language)
+    check_rules(binary, wording)
     if daemon:
         check_core(binary, daemon, wording, shots)
         check_mesh(binary, daemon, wording)
