@@ -1220,6 +1220,8 @@ struct MeshNoticeRow: View {
             }
         }
         .listRowBackground(rowBackground)
+        // Contain, so the row's identifier does not replace the text's own "mesh-notice-text".
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("mesh-notice")
     }
 }
