@@ -209,5 +209,12 @@ if not (420 - MARGIN <= narrow[0] <= 420 and narrow[1] == height):
 doubled = sizes["scale2-overview-en-light.png"]
 if doubled != (2 * width, 2 * height):
     sys.exit(f"at twice the scale the picture is {doubled[0]}x{doubled[1]}, expected {2 * width}x{2 * height}")
+# The macOS-like style is reviewed on the overview and the proxies page, in both themes (the proxies page with its
+# nodes is drawn against the daemon by linux-native-a11y.py as core-proxies-zh-<theme>).
+for page in ("overview", "proxies"):
+    for theme in ("light", "dark"):
+        name = f"{page}-zh-{theme}.png"
+        if name not in sizes:
+            sys.exit(f"{name} is missing: the style is reviewed on the overview and the proxies page in both themes")
 print(f"{len(files)} screenshots, all different")
 PY
