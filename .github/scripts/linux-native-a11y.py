@@ -1275,7 +1275,8 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
             )
 
         until("the result of the check for a newer version", update_result)
-        if text("settings.update.available").split("{0}")[0] in (update_result().get_name() or ""):
+        # The start of the line, not any part of it: "已是最新版本 1.0" holds "新版本 " inside it.
+        if (update_result().get_name() or "").startswith(text("settings.update.available").split("{0}")[0]):
             ready("settings.update.open")
 
     def network(app, text, named, ready, operate, flips, label):
