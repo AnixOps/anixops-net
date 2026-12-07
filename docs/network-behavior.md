@@ -112,7 +112,16 @@ AnixOps Net 各平台客户端（iOS、macOS、Android、Windows、Linux，开�
 
 - 只有构建时配置了更新地址（`AnixOpsUpdateFeedURL`）的 macOS 版本才检查更新；**目前发布的版本都没有配置，不检查**。
   启用后也**默认不自动检查**：只有你点“检查更新”，或在“设置 › 软件更新”打开自动检查（之后每天最多一次）时，才请求签名的
-  更新信息，只带 `Accept: application/json` 和系统默认的 User-Agent。其他平台没有应用内更新检查。
+  更新信息，只带 `Accept: application/json` 和系统默认的 User-Agent。Android、iOS、Windows 与 Linux 没有应用内更新下载。
+
+## Windows 与 Linux 手动检查更新
+
+- 只有你在“设置 › 通用 › 关于”点“检查更新”时才发出，**没有自动检查，也没有后台连接**；Android 没有这个按钮。
+- **发往**：`https://anixops.github.io/anixops-net/latest.json`（项目下载页的版本信息）；当前是预发布版时再读同目录的
+  `latest-beta.json`。只带 `Accept: application/json`，没有 User-Agent，不带版本号、设备编号或任何标识。
+- **走哪条路**：直连，域名的 DNS 查询由系统解析器完成。30 秒超时，响应最多读 1 MiB。
+- **之后**：只比较版本号并显示结果。信息里的链接只接受项目在 GitHub 的发布页（`github.com/AnixOps/anixops-net/releases/`）
+  和下载页（`anixops.github.io/anixops-net/`），其他一律丢弃。点“打开下载页”才由系统浏览器打开，应用内不下载、不运行任何文件。
 
 ## 崩溃报告
 
