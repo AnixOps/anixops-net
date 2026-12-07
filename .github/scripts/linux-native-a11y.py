@@ -1364,8 +1364,9 @@ def check_extensions(binary: str, endpoint: str, text, shots: str | None) -> str
             if action is None or not action.do_action(0):
                 fail(f"the control {text(wording_id)!r} could not be operated through the accessibility interface")
 
-        def on(wording_id: str) -> bool:
-            return present(wording_id).get_state_set().contains(Atspi.StateType.CHECKED)
+        def on(wording_id: str, roles=None) -> bool:
+            node = until(f"the control {text(wording_id)!r}", lambda: named(wording_id, roles))
+            return node.get_state_set().contains(Atspi.StateType.CHECKED)
 
         def says(label: str):
             return until(f"the page to say {label!r}", lambda: next((n for n, _ in walk(app) if (n.get_name() or "") == label), None))
@@ -1422,7 +1423,7 @@ def check_extensions(binary: str, endpoint: str, text, shots: str | None) -> str
         until("the confirmation", lambda: named("extensions.consent.accept"))
         operate("extensions.consent.accept")
         holds("runtime_snapshot", {}, lambda now: bool(now.get("httpsDecryptionEnabled")))
-        until("the switch to show decryption", lambda: on("extensions.decrypt") or None)
+        until("the switch to show decryption", lambda: on("extensions.decrypt", ("toggle button", "switch", "check box")) or None)
         if shots:
             picture = os.path.join(shots, "extensions-zh-light.png")
             subprocess.run(
