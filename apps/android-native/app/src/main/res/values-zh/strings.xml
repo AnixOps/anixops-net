@@ -96,7 +96,7 @@
     <string name="subscription_import_link">链接</string>
     <string name="subscription_import_text">粘贴文本</string>
     <string name="subscription_text">配置内容或分享链接</string>
-    <string name="subscription_text_hint">粘贴订阅文件的内容，或每行一条分享链接。不会下载任何内容，所以之后无法更新这个来源。</string>
+    <string name="subscription_text_hint">粘贴订阅文件的内容，或每行一条分享链接。粘贴导入的来源无法更新。</string>
     <string name="subscription_text_name">粘贴的配置</string>
     <string name="proxies_check_profile">检查配置</string>
     <string name="proxies_choice">%1$s：%2$s</string>

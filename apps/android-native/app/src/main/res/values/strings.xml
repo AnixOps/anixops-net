@@ -106,7 +106,7 @@
     <string name="subscription_import_link">Link</string>
     <string name="subscription_import_text">Pasted text</string>
     <string name="subscription_text">Configuration or share links</string>
-    <string name="subscription_text_hint">Paste a subscription file\'s content, or share links one per line. Nothing is downloaded, so the source cannot be updated later.</string>
+    <string name="subscription_text_hint">Paste a subscription file\'s content, or share links one per line. A source imported this way cannot be updated.</string>
     <string name="subscription_text_name">Pasted configuration</string>
     <string name="proxies_check_profile">Check config</string>
     <string name="proxies_choice">%1$s: %2$s</string>
