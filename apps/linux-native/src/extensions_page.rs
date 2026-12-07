@@ -1767,9 +1767,7 @@ impl Inner {
         kind.set_selected(u32::from(
             domain.as_ref().is_some_and(|domain| domain.exclude),
         ));
-        kind.update_property(&[gtk::accessible::Property::Label(
-            self.t("extensions.domain.kind"),
-        )]);
+        crate::overview_page::name_dropdown(&kind, self.t("extensions.domain.kind"), None);
         body.append(&host_box);
         body.append(&kind);
         body.append(&note(self.t("extensions.domain.note")));
@@ -1827,9 +1825,7 @@ impl Inner {
                 .position(|kind| *kind == mapping.matching)
                 .unwrap_or(0) as u32,
         );
-        matching.update_property(&[gtk::accessible::Property::Label(
-            self.t("extensions.mapping.match"),
-        )]);
+        crate::overview_page::name_dropdown(&matching, self.t("extensions.mapping.match"), None);
         let (pattern_box, pattern) = field(
             self.language,
             self.t("extensions.mapping.pattern"),
@@ -1946,9 +1942,7 @@ impl Inner {
                 .position(|kind| Some(*kind) == draft.as_ref().map(|draft| draft.network.as_str()))
                 .unwrap_or(0) as u32,
         );
-        network.update_property(&[gtk::accessible::Property::Label(
-            self.t("extensions.redirect.network"),
-        )]);
+        crate::overview_page::name_dropdown(&network, self.t("extensions.redirect.network"), None);
         let (target_box, target) = field(
             self.language,
             self.t("extensions.redirect.target"),

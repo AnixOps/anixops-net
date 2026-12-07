@@ -80,7 +80,7 @@ fn open_link(url: &'static str, label: &str, title: &str, name: &str) -> gtk::Bu
 fn popup(title: &str, name: &str, items: &[&str]) -> gtk::DropDown {
     let popup = gtk::DropDown::from_strings(items);
     popup.set_widget_name(name);
-    popup.update_property(&[gtk::accessible::Property::Label(title)]);
+    crate::overview_page::name_dropdown(&popup, title, None);
     popup
 }
 
@@ -1397,7 +1397,7 @@ impl Inner {
             .map(|action| t(action.wording()))
             .collect();
         let action = gtk::DropDown::from_strings(&choices);
-        action.update_property(&[gtk::accessible::Property::Label(t("settings.on_demand"))]);
+        crate::overview_page::name_dropdown(&action, t("settings.on_demand"), None);
         let form = gtk::Box::new(gtk::Orientation::Vertical, 8);
         form.append(&entry);
         form.append(&action);
