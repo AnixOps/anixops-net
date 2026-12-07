@@ -1,4 +1,9 @@
 {
+  "v1.2.0-rc.2": {
+    "withhold": ["windows", "linux"],
+    "reason": "客户端 1.2.0 候选版只发布 iOS、macOS、Android。Windows 与 Linux 原生客户端在功能追平 1.0.4 之后，作为 1.2.x 另行发布。",
+    "notes_phrase": "Windows 与 Linux 桌面版随后以 1.2.x 发布"
+  },
   "v1.2.0": {
     "withhold": ["windows", "linux"],
     "reason": "客户端 1.2.0 正式版只发布 iOS、macOS、Android。Windows 与 Linux 原生客户端在功能追平 1.0.4 之后，作为 1.2.x 另行发布。",

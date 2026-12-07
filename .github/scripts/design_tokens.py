@@ -303,6 +303,70 @@ def xaml_color(value: str, where: str) -> str:
 XAML_MONO_SKIP = ("ui-monospace", "SF Mono", "Menlo", "monospace")
 
 
+# The macOS-like look of the Windows client (docs/ui-ux.md, "Windows / Linux 的 macOS 风格"; the approved design v2 of
+# 2026-12-06). Every measure, radius and surface colour the Mac*.xaml styles use is defined here and nowhere else; the
+# accent, the text colours and the status colours are the brand palette's. Sizes are effective pixels. The surfaces
+# are not AnixOps Design palette entries (they are the neutral greys of the macOS windows): light, dark.
+MAC_SURFACES = {
+    "window": ("#F6F6F8", "#1A1A1B"),
+    "content": ("#FFFFFF", "#1E1E1F"),
+    "sidebar": ("#EEEEF1", "#272729"),
+    "inspector": ("#F7F7F8", "#232325"),
+    "form": ("#EEEEF0", "#2D2D30"),
+    "separator": ("rgba(0, 0, 0, 0.09)", "rgba(255, 255, 255, 0.10)"),
+    "fill": ("rgba(0, 0, 0, 0.05)", "rgba(255, 255, 255, 0.08)"),
+    "fill2": ("rgba(0, 0, 0, 0.10)", "rgba(255, 255, 255, 0.15)"),
+    "button": ("#FFFFFF", "rgba(255, 255, 255, 0.12)"),
+    "button-border": ("rgba(0, 0, 0, 0.14)", "rgba(255, 255, 255, 0)"),
+    "switch-off": ("rgba(120, 120, 128, 0.19)", "rgba(120, 120, 128, 0.40)"),
+    "knob": ("#FFFFFF", "#FFFFFF"),
+    "clear": ("rgba(255, 255, 255, 0)", "rgba(0, 0, 0, 0)"),
+}
+# What each Mac brush is in high contrast: the system's own colours, so that nothing of the look overrides them.
+MAC_HIGH_CONTRAST = {
+    "window": "SystemColorWindowColor",
+    "content": "SystemColorWindowColor",
+    "sidebar": "SystemColorWindowColor",
+    "inspector": "SystemColorWindowColor",
+    "form": "SystemColorWindowColor",
+    "separator": "SystemColorWindowTextColor",
+    "fill": "SystemColorWindowColor",
+    "fill2": "SystemColorHighlightColor",
+    "button": "SystemColorButtonFaceColor",
+    "button-border": "SystemColorButtonTextColor",
+    "switch-off": "SystemColorGrayTextColor",
+    "knob": "SystemColorWindowTextColor",
+    "clear": "SystemColorWindowColor",
+    "text": "SystemColorWindowTextColor",
+    "text2": "SystemColorWindowTextColor",
+    "text3": "SystemColorGrayTextColor",
+    "accent": "SystemColorHighlightColor",
+    "on-accent": "SystemColorHighlightTextColor",
+}
+# Brand palette entries the Mac brushes follow, by Mac name.
+MAC_FROM_PALETTE = {"text": "text", "text2": "text2", "text3": "text3", "accent": "primaryFill", "on-accent": "onPrimary"}
+MAC_DOUBLES = {
+    "SidebarWidth": 220, "SidebarItemHeight": 28, "SidebarHeaderHeight": 44, "ConnectionHeight": 52,
+    "ToolbarHeight": 52, "ToolButtonSize": 28, "SearchHeight": 28, "SearchWidth": 210,
+    "StatusBarHeight": 24, "ControlHeight": 24, "FormRowHeight": 34, "TableRowHeight": 26, "TableHeaderHeight": 22,
+    "InspectorWidth": 300, "Gutter": 24, "SwitchWidth": 38, "SwitchHeight": 22, "SwitchKnob": 18, "SwitchTravel": 16,
+    "DotSize": 6, "ConnectionDotSize": 8, "HairlineWidth": 1,
+    # The type of the look, in effective pixels: the title of a toolbar, the body, the secondary line and the mono.
+    "TypeTitleSize": 15, "TypeBodySize": 13, "TypeSecondarySize": 11, "TypeMonoSize": 12,
+}
+# Column widths of the table, as lengths (a Grid column takes a GridLength, not a Double).
+MAC_LENGTHS = {"RowIconColumn": 16, "ColumnProtocol": 120, "ColumnDelay": 88, "ColumnAction": 36}
+MAC_RADII = {"Button": 6, "Control": 6, "Pill": 8, "Segment": 6, "Track": 8, "Form": 10, "Switch": 11, "Sidebar": 12, "Search": 14}
+MAC_THICKNESS = {
+    "SidebarItemMargin": "8,2,8,2", "SidebarItemPadding": "8,0,8,0", "ControlPadding": "12,0,12,0", "FieldPadding": "8,3,8,3",
+    # The table is inset by the gutter minus the cell padding, so that its text starts where the toolbar's does.
+    "TableCellPadding": "8,0,8,0", "TableMargin": "16,0,16,0", "FormRowPadding": "12,0,12,0",
+    "ToolbarPadding": "24,0,24,0", "StatusBarPadding": "24,0,24,0", "InspectorPadding": "24,12,24,12",
+    "PageMargin": "24,16,24,24", "SearchPadding": "12,5,12,5", "SegmentPadding": "14,0,14,0", "TrackPadding": "2,2,2,2",
+    "HeaderPadding": "24,6,8,0",
+}
+
+
 def pascal(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in re.split(r"[-_]", name))
 
@@ -311,8 +375,8 @@ def xaml(tokens: dict, upstream: dict, version: str) -> str:
     """A WinUI resource dictionary: Brand<Name>Color / Brand<Name>Brush per theme, radii, spacing, type sizes, the
     monospace stack and durations.
 
-    The app keeps the system's own type ramp and control styles; these are the colours, measures, type sizes and
-    the monospace stack on top.
+    The app keeps the system's own type ramp; these are the colours, measures, type sizes and the monospace stack
+    on top, with the surfaces, measures and radii of the macOS-like look that Theme/MacStyle.xaml draws with.
     """
     out = [
         f"<!-- {HEADER.format(version=version)} -->",
@@ -326,11 +390,25 @@ def xaml(tokens: dict, upstream: dict, version: str) -> str:
     ]
     for theme, key in (("light", "Light"), ("dark", "Default")):
         out.append(f'        <ResourceDictionary x:Key="{key}">')
-        for name, value in palette(tokens, upstream, theme).items():
+        colors = palette(tokens, upstream, theme)
+        for name, value in colors.items():
             color = xaml_color(value, f"{theme}.{name}")
             out.append(f'            <Color x:Key="Brand{pascal(name)}Color">{color}</Color>')
             out.append(f'            <SolidColorBrush x:Key="Brand{pascal(name)}Brush" Color="{color}" />')
+        out.append("            <!-- The macOS-like look: surfaces, and the brand's accent and text under the look's own names. -->")
+        index = THEMES.index(theme)
+        mac = {name: pair[index] for name, pair in MAC_SURFACES.items()}
+        mac.update({name: colors[key] for name, key in MAC_FROM_PALETTE.items()})
+        for name, value in mac.items():
+            color = xaml_color(value, f"mac.{name}")
+            out.append(f'            <Color x:Key="Mac{pascal(name)}Color">{color}</Color>')
+            out.append(f'            <SolidColorBrush x:Key="Mac{pascal(name)}Brush" Color="{color}" />')
         out.append("        </ResourceDictionary>")
+    out.append('        <ResourceDictionary x:Key="HighContrast">')
+    out.append("            <!-- High contrast: the system's colours for every brush of the look. -->")
+    for name, system in MAC_HIGH_CONTRAST.items():
+        out.append(f'            <SolidColorBrush x:Key="Mac{pascal(name)}Brush" Color="{{ThemeResource {system}}}" />')
+    out.append("        </ResourceDictionary>")
     out += ["    </ResourceDictionary.ThemeDictionaries>", ""]
 
     out.append("    <!-- Brand colours, the same in every theme. Brand moments only: never controls or body text. -->")
@@ -369,6 +447,17 @@ def xaml(tokens: dict, upstream: dict, version: str) -> str:
             if name not in XAML_MONO_SKIP]
     out.append("    <!-- The monospace stack (AnixOps Design app-mono) for addresses, keys and other identifiers. -->")
     out.append(f'    <FontFamily x:Key="BrandMonoFontFamily">{", ".join(mono)}</FontFamily>')
+    out.append("")
+
+    out.append("    <!-- The macOS-like look (docs/ui-ux.md): measures, radii and paddings of Theme/MacStyle.xaml. -->")
+    for name, value in MAC_DOUBLES.items():
+        out.append(f'    <x:Double x:Key="Mac{name}">{value}</x:Double>')
+    for name, value in MAC_LENGTHS.items():
+        out.append(f'    <GridLength x:Key="Mac{name}">{value}</GridLength>')
+    for name, value in MAC_RADII.items():
+        out.append(f'    <CornerRadius x:Key="Mac{name}Radius">{value}</CornerRadius>')
+    for name, value in MAC_THICKNESS.items():
+        out.append(f'    <Thickness x:Key="Mac{name}">{value}</Thickness>')
     out.append("")
 
     motion = tokens["motion"]

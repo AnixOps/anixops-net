@@ -9,7 +9,7 @@ import SwiftUI
 ///
 /// Which window and which pixels. The script's picture is the window itself (`screencapture -o -l <id>`: the whole
 /// window with its title bar and without its shadow), or, for the sheets it pictures over the window
-/// (`-AnixOpsGeometrySheet YES`: the import sheet, 添加网络, 添加路径), the window's rectangle on the screen, with the sheet
+/// (`-AnixOpsGeometrySheet YES`: the import sheet, 添加网络, 添加自定义路径), the window's rectangle on the screen, with the sheet
 /// lying over it. Either way the picture's origin is the top left of the main window's frame and its size is the
 /// frame's size times `backingScaleFactor`, so a view's frame is
 ///

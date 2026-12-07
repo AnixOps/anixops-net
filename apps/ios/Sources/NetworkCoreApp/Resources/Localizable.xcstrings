@@ -24805,18 +24805,18 @@
         }
       }
     },
-    "添加路径": {
+    "添加自定义路径": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add path"
+            "value": "Add custom path"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "新增路徑"
+            "value": "新增自訂路徑"
           }
         }
       }

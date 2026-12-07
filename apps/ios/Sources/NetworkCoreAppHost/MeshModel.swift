@@ -891,11 +891,26 @@ enum MeshDemo {
     /// the gateway, and `unmanaged-client` marks an access endpoint in a managed network.
     static var status: String {
         guard let variant = UserDefaults.standard.string(forKey: "AnixOpsMeshVariant"),
-              ["pending", "rejected", "unmanaged", "unmanaged-client"].contains(variant),
+              ["pending", "rejected", "unmanaged", "unmanaged-client", "paths"].contains(variant),
               var object = try? JSONSerialization.jsonObject(with: Data(base.utf8)) as? [String: Any],
               var own = object["self"] as? [String: Any]
         else {
             return base
+        }
+        if variant == "paths" {
+            // The custom paths page of the phone: the links between the regions and two custom paths, as the Mac's demo has.
+            object["links"] = [
+                ["from": "eu", "to": "ap", "via": NSNull(), "borders": ["m-1"], "latencyMs": 231, "loss": 0.012, "state": "ok", "reason": NSNull()],
+                ["from": "eu", "to": "cn", "via": NSNull(), "borders": ["m-1"], "latencyMs": NSNull(), "state": "down", "reason": NSNull()]
+            ]
+            object["paths"] = [
+                ["id": "p-1", "target": ["peer": "m-3"], "via": ["m-1"], "state": "active"],
+                ["id": "p-2", "target": ["subnet": "192.168.20.0/24"], "via": ["m-1"], "state": "active"]
+            ]
+            guard let data = try? JSONSerialization.data(withJSONObject: object), let text = String(data: data, encoding: .utf8) else {
+                return base
+            }
+            return text
         }
         if variant == "unmanaged" || variant == "unmanaged-client" {
             if variant == "unmanaged-client" {

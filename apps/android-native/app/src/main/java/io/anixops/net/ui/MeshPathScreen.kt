@@ -48,7 +48,7 @@ import kotlinx.serialization.json.contentOrNull
 internal const val MESH_PATH_SAVE_TAG = "mesh-path-save"
 
 /**
- * 添加路径 on phones (docs/mesh-ui.md, 路径; kernel 0.5): target kind, target, waypoints in order, and the path they
+ * 添加自定义路径 on phones (docs/mesh-ui.md, 路径; kernel 0.5): target kind, target, waypoints in order, and the path they
  * give. A path to a subnet names who advertises it. [save] answers false when a member on the path has no virtual
  * address.
  */
