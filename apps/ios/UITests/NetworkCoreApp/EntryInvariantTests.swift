@@ -247,7 +247,9 @@ final class EntryInvariantTests: XCTestCase {
             for kind in proof.issues where proof.passed(kind) {
                 // Exactly the registered count, as on the Mac: none fails too.
                 let count = provenIssues["\(proof.identifier)|\(kind.rawValue)", default: 0]
-                if count == 0 {
+                if count == 0 && proof.mayBeAbsent.contains(kind) {
+                    print("AUDIT-REGISTERED-NOT-REPORTED page=\(name) id=\(proof.identifier) issue=\(kind.rawValue)")
+                } else if count == 0 {
                     XCTFail("\(name): 登记的问题已不再出现，请删除这条登记（docs/ui-ux.md 和审计辅助）：\(proof.identifier) \(kind.rawValue)")
                 } else if count > 1 {
                     XCTFail("\(name): \(proof.identifier) \(kind.rawValue) 被报告了 \(count) 次，只登记了 1 次")
@@ -280,6 +282,10 @@ final class EntryInvariantTests: XCTestCase {
         /// The full label of the element: at AX3 it must read exactly this (no truncation).
         var label: String
         var issues: [RegisteredIssue] = [.dynamicType]
+        /// Issue types the system audit reports in some runs and not in others for an unchanged layout (user decision
+        /// 2026-12-07, docs/ui-ux.md). When reported, the same run's proof must pass, as for every registration; a run
+        /// without the report passes too. Only `mesh-path-add-label` textClipped is listed.
+        var mayBeAbsent: [RegisteredIssue] = []
     }
 
     /// The whole registry (docs/ui-ux.md). Each entry needs a passing proof measured in the same run; nothing else is
@@ -287,7 +293,8 @@ final class EntryInvariantTests: XCTestCase {
     private static let registrations: [Registration] = [
         Registration(page: policyViewport, identifier: "mesh-paths-header", label: "自定义路径"),
         Registration(page: customPathsViewport, identifier: "mesh-paths-header", label: "自定义路径"),
-        Registration(page: customPathsViewport, identifier: "mesh-path-add-label", label: "添加自定义路径"),
+        Registration(page: customPathsViewport, identifier: "mesh-path-add-label", label: "添加自定义路径",
+                     issues: [.dynamicType, .textClipped], mayBeAbsent: [.textClipped]),
         Registration(page: policyViewport, identifier: "mesh-region-status-text", label: "至亚太的延迟持续较低，可申请变更至亚太。"),
         Registration(page: policyViewport, identifier: "mesh-notice-text", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。"),
     ]
@@ -306,6 +313,7 @@ final class EntryInvariantTests: XCTestCase {
         var referenceDefaultHeight: CGFloat = 0
         var referenceAx3Height: CGFloat = 0
         var issues: [RegisteredIssue]
+        var mayBeAbsent: [RegisteredIssue] = []
         var fullLabel: String
         var ax3Label: String
         var ax3Frame: CGRect
@@ -385,7 +393,7 @@ final class EntryInvariantTests: XCTestCase {
                                          defaultHeight: heights[0], ax3Height: heights[1],
                                          defaultWidth: widths[0], ax3Width: widths[1],
                                          referenceDefaultHeight: referenceHeights[0], referenceAx3Height: referenceHeights[1],
-                                         issues: registration.issues,
+                                         issues: registration.issues, mayBeAbsent: registration.mayBeAbsent,
                                          fullLabel: registration.label, ax3Label: labels[1], ax3Frame: ax3Frame,
                                          window: window, top: top, bottom: bottom)
             print("DT-PROOF page=\(page) id=\(registration.identifier) default=\(proof.defaultHeight) ax3=\(proof.ax3Height) "
