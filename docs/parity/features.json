@@ -4530,7 +4530,7 @@
     "since": "1.0.4",
     "entries": [
      {
-      "locator": "settings.restart",
+      "locator": "settings.restart_core",
       "kind": "button",
       "page": "settings",
       "open": [

@@ -42,6 +42,12 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <!-- A tab: no frame of its own; the one that is open has the soft accent behind it (SettingsTabSelected). -->
+            <Style x:Key="SettingsTabButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+            </Style>
             <!-- What stands behind the tab that is open. -->
             <Style x:Key="SettingsTabSelected" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource BrandSoftBrush}" />

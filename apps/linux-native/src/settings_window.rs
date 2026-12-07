@@ -411,10 +411,10 @@ impl SettingsWindow {
         let validate_row = row(core_heading, t("settings.validate"), &validate, true);
         let restart = push(
             t("settings.restart.run"),
-            t("settings.restart"),
+            t("settings.restart_core"),
             "restart-core",
         );
-        let restart_row = row(core_heading, t("settings.restart"), &restart, true);
+        let restart_row = row(core_heading, t("settings.restart_core"), &restart, true);
         let core_group = group(
             core_heading,
             &[&core_row, &proxy_row, &validate_row, &restart_row],

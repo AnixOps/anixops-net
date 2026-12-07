@@ -1256,7 +1256,7 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         until("the system proxy's state", lambda: label(text("settings.system_proxy_status")))
         flips("settings.metrics", lambda: bool(health()["metricsEnabled"]))
         ready("settings.validate")
-        ready("settings.restart")
+        ready("settings.restart_core")
 
     for tab, body in (("general", general), ("network", network), ("appearance", appearance),
                       ("notifications", notifications), ("privacy", privacy), ("advanced", advanced)):

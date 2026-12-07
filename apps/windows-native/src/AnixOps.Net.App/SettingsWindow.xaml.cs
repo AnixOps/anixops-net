@@ -382,7 +382,7 @@ public sealed partial class SettingsWindow : Window
                 Row(s["settings.core_status"], coreStatus),
                 Row(s["settings.system_proxy_status"], systemProxy),
                 Row(s["settings.validate"], Push(validate, s["settings.validate.run"], s["settings.validate"], "Settings.Validate", ValidateConfiguration)),
-                Row(s["settings.restart"], Push(restart, s["settings.restart.run"], s["settings.restart"], "Settings.RestartCore", RestartCore))),
+                Row(s["settings.restart_core"], Push(restart, s["settings.restart.run"], s["settings.restart_core"], "Settings.RestartCore", RestartCore))),
             validateResult,
             restartDone,
             Heading(s["settings.group.metrics"]),
@@ -412,9 +412,7 @@ public sealed partial class SettingsWindow : Window
             var button = new Button
             {
                 Content = content,
-                Padding = new Thickness(0),
-                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
-                BorderThickness = new Thickness(0),
+                Style = (Style)Root.Resources["SettingsTabButton"],
             };
             Name(button, name, "Settings.Tab." + id);
             var chosen = id;

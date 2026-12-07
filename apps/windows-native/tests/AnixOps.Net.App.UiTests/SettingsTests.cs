@@ -55,7 +55,7 @@ public sealed class SettingsTests
         [SettingsTabs.Advanced] =
         [
             ("Settings.Validate", "settings.validate"),
-            ("Settings.RestartCore", "settings.restart"),
+            ("Settings.RestartCore", "settings.restart_core"),
             ("Settings.Metrics", "settings.metrics"),
         ],
     };
