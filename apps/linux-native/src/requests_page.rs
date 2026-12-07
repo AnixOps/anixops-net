@@ -290,8 +290,9 @@ impl RequestsPage {
         search.set_hexpand(true);
         search.set_placeholder_text(Some(text("requests.filter")));
         search.update_property(&[gtk::accessible::Property::Label(text("requests.filter"))]);
+        // The search and the tools are one row, the scope under it: together they were wider than a narrow window, and the
+        // widest page sets the minimum width of the page stack.
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        bar.append(&scope_box);
         bar.append(&search);
         bar.append(&replay);
         bar.append(&pause);
@@ -311,6 +312,10 @@ impl RequestsPage {
             button.add_css_class("pill");
             quick_box.append(button);
         }
+        // The pills scroll sideways in a window narrower than they are, rather than widening the page.
+        let quick_scroller = gtk::ScrolledWindow::new();
+        quick_scroller.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
+        quick_scroller.set_child(Some(&quick_box));
         let notice = caption();
         notice.set_selectable(true);
 
@@ -541,7 +546,9 @@ impl RequestsPage {
         root.set_margin_start(16);
         root.set_margin_end(16);
         root.append(&bar);
-        root.append(&quick_box);
+        scope_box.set_halign(gtk::Align::Start);
+        root.append(&scope_box);
+        root.append(&quick_scroller);
         root.append(&notice);
         root.append(&body);
 

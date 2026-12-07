@@ -104,6 +104,8 @@ pub(crate) fn control_row_named(
         let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
         separator.set_valign(gtk::Align::Start);
         separator.set_can_target(false);
+        // Inset by the section's padding, as the divider of a [`KeyValue`] row is.
+        separator.set_margin_start(12);
         outer.add_overlay(&separator);
     }
     let root = gtk::ListBoxRow::new();

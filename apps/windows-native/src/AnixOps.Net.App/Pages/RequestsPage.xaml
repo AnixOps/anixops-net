@@ -25,12 +25,19 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" ColumnSpacing="8">
+        <TextBlock
+            x:Name="Heading"
+            Grid.Row="0"
+            AutomationProperties.AutomationId="Page.Title"
+            AutomationProperties.HeadingLevel="Level1"
+            Style="{StaticResource TitleTextBlockStyle}" />
+
+        <Grid Grid.Row="1" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -38,18 +45,11 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="240" />
+                <ColumnDefinition MinWidth="140" Width="*" />
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                <TextBlock
-                    x:Name="Heading"
-                    AutomationProperties.AutomationId="Page.Title"
-                    AutomationProperties.HeadingLevel="Level1"
-                    Style="{StaticResource TitleTextBlockStyle}" />
-            </StackPanel>
             <SelectorBar
                 x:Name="Scope"
-                Grid.Column="1"
+                Grid.Column="0"
                 VerticalAlignment="Center"
                 AutomationProperties.AutomationId="Requests.Scope"
                 SelectionChanged="OnScopeChanged">
@@ -60,7 +60,7 @@
             </SelectorBar>
             <DropDownButton
                 x:Name="QuickButton"
-                Grid.Column="2"
+                Grid.Column="1"
                 Width="52"
                 Height="32"
                 Padding="0"
@@ -72,21 +72,21 @@
                     <MenuFlyout x:Name="QuickMenu" Placement="BottomEdgeAlignedRight" />
                 </DropDownButton.Flyout>
             </DropDownButton>
-            <Button x:Name="ReplayButton" Grid.Column="3" Style="{StaticResource ToolButton}" AutomationProperties.AutomationId="Requests.Replay" Click="OnReplay" IsEnabled="False">
+            <Button x:Name="ReplayButton" Grid.Column="2" Style="{StaticResource ToolButton}" AutomationProperties.AutomationId="Requests.Replay" Click="OnReplay" IsEnabled="False">
                 <Button.KeyboardAccelerators>
                     <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="OnReplayAccelerator" />
                 </Button.KeyboardAccelerators>
                 <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE72C;" />
             </Button>
-            <Button x:Name="PauseButton" Grid.Column="4" Style="{StaticResource ToolButton}" AutomationProperties.AutomationId="Requests.Pause" Click="OnPause" IsEnabled="False">
+            <Button x:Name="PauseButton" Grid.Column="3" Style="{StaticResource ToolButton}" AutomationProperties.AutomationId="Requests.Pause" Click="OnPause" IsEnabled="False">
                 <FontIcon x:Name="PauseIcon" FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE769;" />
             </Button>
-            <Button x:Name="ClearButton" Grid.Column="5" Style="{StaticResource ToolButton}" AutomationProperties.AutomationId="Requests.Clear" Click="OnClear">
+            <Button x:Name="ClearButton" Grid.Column="4" Style="{StaticResource ToolButton}" AutomationProperties.AutomationId="Requests.Clear" Click="OnClear">
                 <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE74D;" />
             </Button>
             <DropDownButton
                 x:Name="MoreButton"
-                Grid.Column="6"
+                Grid.Column="5"
                 Width="52"
                 Height="32"
                 Padding="0"
@@ -100,7 +100,7 @@
             </DropDownButton>
             <ToggleButton
                 x:Name="InspectorToggle"
-                Grid.Column="7"
+                Grid.Column="6"
                 Width="36"
                 Height="32"
                 Padding="0"
@@ -111,14 +111,16 @@
             </ToggleButton>
             <TextBox
                 x:Name="FilterBox"
-                Grid.Column="8"
+                MaxWidth="240"
+                HorizontalAlignment="Stretch"
+                Grid.Column="7"
                 AutomationProperties.AutomationId="Requests.Filter"
                 TextChanged="OnFilterChanged" />
         </Grid>
 
         <InfoBar
             x:Name="Notice"
-            Grid.Row="1"
+            Grid.Row="2"
             AutomationProperties.AutomationId="Requests.Notice"
             IsClosable="True"
             IsOpen="False"
@@ -126,7 +128,7 @@
 
         <TextBlock
             x:Name="CountText"
-            Grid.Row="2"
+            Grid.Row="3"
             AutomationProperties.AutomationId="Requests.Count"
             AutomationProperties.LiveSetting="Polite"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -134,7 +136,7 @@
 
         <!-- Brushes of the current theme, read by the code that colours rows and fields (a brush looked up in the application's resources
              follows the system theme, not the one the window is forced to). -->
-        <StackPanel Grid.Row="2" Visibility="Collapsed">
+        <StackPanel Grid.Row="3" Visibility="Collapsed">
             <TextBlock x:Name="ToneSuccess" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
             <TextBlock x:Name="ToneWarning" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
             <TextBlock x:Name="ToneDanger" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
@@ -142,11 +144,16 @@
             <TextBlock x:Name="ToneNormal" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
         </StackPanel>
 
-        <Grid Grid.Row="3" ColumnSpacing="16">
+        <!-- Beside the table when the page is wide enough for both, under it when it is not (OnPageSizeChanged). -->
+        <Grid x:Name="Body" Grid.Row="4" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition x:Name="InspectorColumn" Width="380" />
             </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition x:Name="InspectorRow" Height="0" />
+            </Grid.RowDefinitions>
 
             <Grid Grid.Column="0" RowSpacing="0">
                 <Grid.RowDefinitions>

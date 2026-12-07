@@ -58,6 +58,7 @@ public sealed partial class RequestsPage : Page
         InitializeComponent();
         timer.Tick += (_, _) => _ = PollAsync();
         Unloaded += (_, _) => timer.Stop();
+        SizeChanged += (_, _) => PlaceInspector();
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -518,11 +519,24 @@ public sealed partial class RequestsPage : Page
         }
     }
 
-    private void OnInspectorToggle(object sender, RoutedEventArgs e)
+    private void OnInspectorToggle(object sender, RoutedEventArgs e) => PlaceInspector();
+
+    // Width the table needs for its fixed columns, the path column's minimum and the row padding, and the inspector's own: the two sit
+    // side by side only when the page has both, otherwise the inspector goes under the table so that no column is pushed out of view.
+    private const double SideBySideWidth = 1100;
+    private const double InspectorHeight = 260;
+
+    private void PlaceInspector()
     {
         var on = InspectorToggle.IsChecked == true;
+        var beside = ActualWidth - 64 >= SideBySideWidth;
         Inspector.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        InspectorColumn.Width = on ? new GridLength(380) : new GridLength(0);
+        Body.RowSpacing = !beside && on ? 12 : 0;
+        Body.ColumnSpacing = beside && on ? 16 : 0;
+        Grid.SetRow(Inspector, beside ? 0 : 1);
+        Grid.SetColumn(Inspector, beside ? 1 : 0);
+        InspectorColumn.Width = beside && on ? new GridLength(380) : new GridLength(0);
+        InspectorRow.Height = !beside && on ? new GridLength(InspectorHeight) : new GridLength(0);
     }
 
     private async void OnExportCurl(object sender, RoutedEventArgs e)
