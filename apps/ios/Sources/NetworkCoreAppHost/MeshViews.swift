@@ -2210,18 +2210,20 @@ struct MeshAddRowLabel: View {
         HStack(spacing: 8) {
             Image(systemName: "plus")
                 .accessibilityHidden(true)
-            Text(title)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-                // SwiftUI's natural width of 「添加路径」 is 67.67 pt (unchanged with layoutPriority, a horizontal fixedSize or
-                // ViewThatFits, CI 2026-12-07); the system audit measures the string at about 68 pt and so reports it as
-                // clipped in most runs. One point of trailing room, with the identifier after it, gives the element room
-                // for that measurement; the label is left-aligned in a full-width row, so nothing visible changes.
-                .padding(.trailing, 1)
-                .layoutPriority(1)
-                .modifier(OptionalAccessibilityIdentifier(identifier: textIdentifier))
+            // One line at its full natural width when it fits, wrapped otherwise: with a flexible width SwiftUI gave 「添加路径」
+            // 67.67 pt of its ~68 pt and the system audit flagged it as clipped (CI 2026-12-07, also with layoutPriority).
+            ViewThatFits(in: .horizontal) {
+                titleText.fixedSize(horizontal: true, vertical: false)
+                titleText.lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            }
+            .layoutPriority(1)
         }
         .font(.body)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .modifier(OptionalAccessibilityIdentifier(identifier: textIdentifier))
     }
 }
