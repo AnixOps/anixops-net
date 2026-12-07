@@ -1043,9 +1043,9 @@ CI 检查工具清单、执行开关、操作的解析与拒绝、授权时长�
 
 ## 规则页（R1–R9）
 
-- Fake-IP 开关（R9，`save_custom_dns`）：核心在 Windows 和 Linux 上拒绝 `fake_ip=true`，开关按核心的原因退回；清单里 `Rules.FakeIp`
-  / `rules.fake_ip` 仍带 `ack: toggle persist`，所以在核心放开之前检查器的回执检查不会通过，该入口保持 `unverified`。需要核心在桌面平台支持
-  Fake-IP，或把这两个入口的 `ack` 改为不要求持久化（清单的守卫不允许在本 PR 里放宽）。
+- Fake-IP 开关（R9，`save_custom_dns`）：核心已在桌面平台接受 `fake_ip=true`（#542），开关旁的说明写明只在 TUN 模式下生效。清单里 `Rules.FakeIp`
+  / `rules.fake_ip` 保持 `unverified`，等 CI 检查报告里回执（切换并持久化）通过后再改。TUN 开、Fake-IP 开但系统 DNS 没有指向引擎时的“未生效”警告行：
+  `tun_helper::fake_ip_in_effect` 没有通过任何命令或快照暴露，需要另行新增核心命令后再接入 Windows 和 Linux 页面。
 - 规则页的 `pass` 要等 CI 检查报告里这些入口都被找到之后再改（命中列表、规则集、数据列表、设备名在没有规则和引擎的 CI 核心下是空状态，
   能否被检查器找到取决于空列表是否仍然显示，见报告）。
 - Windows 的 UIA 检查与截图（`RulesTests`）只在 Windows runner 上运行，本机没有验证过布局与对比度。
