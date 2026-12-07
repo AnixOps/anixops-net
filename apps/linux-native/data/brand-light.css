@@ -359,6 +359,15 @@ list.boxed-list > row.anx-keyvalue {
   background-repeat: no-repeat;
 }
 
+/* The tabs of the settings window: the chosen one is a soft grey rounded fill, no outline and no accent colour. */
+button.settings-tab {
+  border-radius: 8px;
+}
+
+button.settings-tab:checked {
+  background: alpha(currentColor, 0.10);
+}
+
 /* Header bar and toolbar in one: 52 high, the title 15 semibold with the subtitle 11 under it. */
 headerbar {
   min-height: 52px;

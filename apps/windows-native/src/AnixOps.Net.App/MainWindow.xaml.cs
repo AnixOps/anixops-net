@@ -5,10 +5,12 @@ using AnixOps.Net.App.Pages;
 using AnixOps.Net.Ipc;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Session;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
 
 namespace AnixOps.Net.App;
@@ -23,7 +25,10 @@ public sealed partial class MainWindow : Window
     private readonly Strings strings;
     private readonly Launch launch;
     private readonly CoreLink core;
+    private UiPrefs prefs;
+    private Appearance appearance;
     private IReadOnlyList<RequestRow>? demoRequests;
+    private SettingsWindow? settings;
 
     // The mesh entry of the sidebar: there only while the core has a mesh (asked every few seconds), or in demo mode.
     private static readonly TimeSpan MeshPatience = TimeSpan.FromSeconds(10);
@@ -52,8 +57,9 @@ public sealed partial class MainWindow : Window
     /// <summary>The tag of a subscription entry of the sidebar: the proxies page, with the nodes of that subscription.</summary>
     private sealed record SubscriptionTag(string Heading);
 
-    public MainWindow(Launch launch, Strings strings, CoreLink core)
+    public MainWindow(Launch launch, Strings strings, CoreLink core, UiPrefs prefs)
     {
+        this.prefs = prefs;
         this.strings = strings;
         this.launch = launch;
         this.core = core;
@@ -74,19 +80,8 @@ public sealed partial class MainWindow : Window
         // An unpackaged window does not take the program's icon on its own (title bar, Alt+Tab).
         AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "AnixOpsNet.ico"));
 
-        Root.RequestedTheme = launch.Appearance switch
-        {
-            Appearance.Light => ElementTheme.Light,
-            Appearance.Dark => ElementTheme.Dark,
-            _ => ElementTheme.Default,
-        };
-        // The caption buttons are drawn by the system and do not follow the content's theme on their own.
-        AppWindow.TitleBar.PreferredTheme = launch.Appearance switch
-        {
-            Appearance.Light => TitleBarTheme.Light,
-            Appearance.Dark => TitleBarTheme.Dark,
-            _ => TitleBarTheme.UseDefaultAppMode,
-        };
+        // What the command line names wins over what the user chose in the settings.
+        ApplyAppearance(launch.Appearance != Appearance.System ? launch.Appearance : prefs.Appearance);
 
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         // The window opens whole on the display it is on: no larger than the work area, and not placed across its edge.
@@ -138,7 +133,13 @@ public sealed partial class MainWindow : Window
         ApplyMesh();
         Navigation.SelectedItem = first ?? Navigation.MenuItems[0];
 
+        BuildMenu();
         Show(core.Status);
+        if (launch.Settings)
+        {
+            // Opened from the command line (screenshots, tests): once the window is on the screen.
+            Root.Loaded += (_, _) => OpenSettings(launch.SettingsTab);
+        }
         AutomationProperties.SetName(ConnectionSwitch, strings["overview.connect"]);
         DrawConnection();
         core.Changed += OnCoreChanged;
@@ -151,8 +152,83 @@ public sealed partial class MainWindow : Window
         {
             core.Changed -= OnCoreChanged;
             meshTimer.Stop();
+            // The settings are the main window's: they go with it.
+            settings?.Close();
             connectionTimer.Stop();
         };
+    }
+
+    private void ApplyAppearance(Appearance next)
+    {
+        appearance = next;
+        Root.RequestedTheme = next switch
+        {
+            Appearance.Light => ElementTheme.Light,
+            Appearance.Dark => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
+        // The caption buttons are drawn by the system and do not follow the content's theme on their own.
+        AppWindow.TitleBar.PreferredTheme = next switch
+        {
+            Appearance.Light => TitleBarTheme.Light,
+            Appearance.Dark => TitleBarTheme.Dark,
+            _ => TitleBarTheme.UseDefaultAppMode,
+        };
+    }
+
+    // The app menu and its shortcut: the settings are a window of their own, not a page.
+    private void BuildMenu()
+    {
+        AutomationProperties.SetName(MainMenu, strings["menu.main"]);
+        ToolTipService.SetToolTip(MainMenu, strings["menu.main"]);
+        var item = new MenuFlyoutItem { Text = strings["nav.settings"], Icon = new FontIcon { Glyph = "\uE713" } };
+        item.KeyboardAcceleratorTextOverride = "Ctrl+,";
+        AutomationProperties.SetAutomationId(item, "Menu.Settings");
+        item.Click += (_, _) => OpenSettings(null);
+        var menu = new MenuFlyout();
+        menu.Items.Add(item);
+        UiLanguage.Apply(menu, strings.Language);
+        MainMenu.Flyout = menu;
+        // Ctrl+, as a key handler: a KeyboardAccelerator on the root makes Microsoft.UI.Xaml fail fast (0xc000027b) while the window
+        // is shown. VK_OEM_COMMA.
+        Root.AddHandler(
+            UIElement.KeyDownEvent,
+            new KeyEventHandler((_, args) =>
+            {
+                if (args.Key == (Windows.System.VirtualKey)0xBC
+                    && InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+                {
+                    OpenSettings(null);
+                    args.Handled = true;
+                }
+            }),
+            true);
+    }
+
+    /// <summary>Opens the settings window, or brings the one that is open to the front.</summary>
+    public void OpenSettings(string? tab)
+    {
+        if (settings is not null)
+        {
+            settings.Open(tab);
+            return;
+        }
+        var opened = new SettingsWindow(strings, core, appearance, prefs, OnPrefsChanged, tab);
+        opened.Closed += (_, _) => settings = null;
+        settings = opened;
+        opened.Activate();
+    }
+
+    // The colour scheme takes effect at once, in both windows; the language at the next start.
+    private void OnPrefsChanged(UiPrefs next)
+    {
+        var scheme = next.Appearance != prefs.Appearance;
+        prefs = next;
+        if (scheme)
+        {
+            ApplyAppearance(next.Appearance);
+            settings?.ApplyAppearance(next.Appearance);
+        }
     }
 
     // Shows the mesh entry where it belongs: always in demo mode, otherwise while the core has a mesh. The page that is

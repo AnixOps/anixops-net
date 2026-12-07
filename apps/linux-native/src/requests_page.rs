@@ -397,7 +397,7 @@ impl RequestsPage {
         count.set_xalign(0.0);
         count.add_css_class("caption");
         count.add_css_class("mesh-quiet");
-        count.update_property(&[gtk::accessible::Property::Label(text("requests.count"))]);
+        // Its name is what it says ("12 / 40 requests"), as on the other platforms: no other name is set.
         let table = gtk::Box::new(gtk::Orientation::Vertical, 6);
         table.set_hexpand(true);
         // The header and the rows have columns of fixed widths, which together are wider than a narrow window: they

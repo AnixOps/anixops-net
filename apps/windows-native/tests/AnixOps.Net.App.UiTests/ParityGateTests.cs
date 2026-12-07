@@ -210,6 +210,9 @@ public sealed class ParityGateTests
 
         public AppSession? App { get; set; }
 
+        /// <summary>The steps that open the entries of the group (a tab of the settings window); taken again after the app is started again.</summary>
+        public string[] Open { get; set; } = [];
+
         public SecondWindow? Second { get; set; }
 
         public SubscriptionServer? Server { get; set; }
@@ -228,8 +231,32 @@ public sealed class ParityGateTests
     private static AppSession StartApp(Run run)
     {
         // The pages the app has no section for (first start, system) are looked at from the first page.
-        var page = Sections.Find(run.Page) is null ? Sections.Overview : run.Page;
+        // The settings are a window of their own: the app opens it over the main window for this page.
+        var page = run.Page == Sections.Settings || Sections.Find(run.Page) is not null ? run.Page : Sections.Overview;
         return AppSession.Start("--language", "en", "--page", page, "--pipe", run.Pipe);
+    }
+
+    /// <summary>Presses the buttons that open the entries of a group, one after the other.</summary>
+    private static void TakeSteps(AppSession app, string[] steps)
+    {
+        foreach (var step in steps)
+        {
+            var button = WaitForElement(app, step);
+            if (button is not null && button.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke))
+            {
+                ((InvokePattern)invoke).Invoke();
+            }
+            else if (button is not null && button.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var choose))
+            {
+                // A tab of a SelectorBar is chosen, not pressed.
+                ((SelectionItemPattern)choose).Select();
+            }
+            else
+            {
+                throw new InvalidOperationException($"the step '{step}' that opens the entries could not be taken");
+            }
+            Thread.Sleep(500);
+        }
     }
 
     private static async Task CheckGroupAsync(
@@ -258,6 +285,7 @@ public sealed class ParityGateTests
             run.Second = second;
         }
         var needs = first.Needs;
+        run.Open = first.Open;
         try
         {
             if (second is not null && (needs.Contains("direct_egress") || needs.Contains("connected")))
@@ -279,24 +307,7 @@ public sealed class ParityGateTests
                 await second.AskAsync("connect");
             }
 
-            foreach (var step in first.Open)
-            {
-                var button = WaitForElement(app, step);
-                if (button is not null && button.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke))
-                {
-                    ((InvokePattern)invoke).Invoke();
-                }
-                else if (button is not null && button.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var choose))
-                {
-                    // A tab of a SelectorBar is chosen, not pressed.
-                    ((SelectionItemPattern)choose).Select();
-                }
-                else
-                {
-                    throw new InvalidOperationException($"the step '{step}' that opens the entries could not be taken");
-                }
-                Thread.Sleep(500);
-            }
+            TakeSteps(app, first.Open);
 
             // Whatever has not appeared within the patience is missing.
             var wanted = members.Select(entry => entry.Locator).ToHashSet(StringComparer.Ordinal);
@@ -590,6 +601,7 @@ public sealed class ParityGateTests
                 var restarted = run.App!;
                 WaitUntil(() => Snapshot(restarted).TryGetValue("Core.Status", out var status)
                     && status.Current.Name.StartsWith(CoreTests.ConnectedPrefix(strings), StringComparison.Ordinal), CoreWait);
+                TakeSteps(restarted, run.Open);
                 if (StateOf(restarted, entry.Locator) == before)
                 {
                     Flip(restarted, entry.Locator);

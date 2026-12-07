@@ -25,10 +25,12 @@ pub const RULES: &str = "rules";
 pub const EXTENSIONS: &str = "extensions";
 pub const ACTIVITY: &str = "activity";
 pub const REQUESTS: &str = "requests";
+/// Not a section: settings is a window of its own (opened from the menu and with Ctrl+,), not a page of the sidebar.
+/// This is the id `--page` takes to open that window.
 pub const SETTINGS: &str = "settings";
 
 /// Every section, in the order of the sidebar.
-pub const ALL: [Section; 8] = [
+pub const ALL: [Section; 7] = [
     Section {
         id: OVERVIEW,
         title: "nav.overview",
@@ -77,13 +79,6 @@ pub const ALL: [Section; 8] = [
         summary: "page.requests.summary",
         icon: "view-list-bullet-symbolic",
         footer: false,
-    },
-    Section {
-        id: SETTINGS,
-        title: "nav.settings",
-        summary: "page.settings.summary",
-        icon: "emblem-system-symbolic",
-        footer: true,
     },
 ];
 
@@ -155,13 +150,13 @@ mod tests {
         assert!(is_visible(mesh, true, false, false));
         assert!(is_visible(mesh, false, true, false));
         assert!(is_visible(mesh, false, false, true));
-        // The other rows do not depend on it, and the seven of them are all there is without a mesh.
+        // The other rows do not depend on it, and the six of them are all there is without a mesh.
         let visible: Vec<_> = shown()
             .filter(|section| is_visible(section, false, false, false))
             .collect();
-        assert_eq!(visible.len(), 7);
+        assert_eq!(visible.len(), 6);
         assert!(visible.iter().all(|section| section.id != MESH));
-        assert_eq!(shown().count(), 8);
+        assert_eq!(shown().count(), 7);
     }
 
     #[test]
@@ -172,12 +167,10 @@ mod tests {
     }
 
     #[test]
-    fn settings_sits_at_the_bottom() {
-        let footers: Vec<_> = ALL.iter().filter(|section| section.footer).collect();
-        assert_eq!(footers.len(), 1);
-        assert_eq!(footers[0].id, SETTINGS);
-        assert_eq!(ALL[ALL.len() - 1].id, SETTINGS);
-        assert_eq!(shown().last().map(|section| section.id), Some(SETTINGS));
+    fn settings_is_a_window_and_not_a_page() {
+        assert!(ALL.iter().all(|section| section.id != SETTINGS));
+        assert_eq!(find(SETTINGS), None);
+        assert!(ALL.iter().all(|section| !section.footer));
     }
 
     #[test]

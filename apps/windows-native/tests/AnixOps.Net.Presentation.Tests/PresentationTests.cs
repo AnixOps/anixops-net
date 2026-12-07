@@ -111,11 +111,11 @@ public sealed class SectionsTests
     }
 
     [Fact]
-    public void SettingsSitsAtTheBottom()
+    public void SettingsIsAWindowAndNotAPage()
     {
-        var footer = Assert.Single(Sections.All, section => section.Footer);
-        Assert.Equal(Sections.Settings, footer.Id);
-        Assert.Same(footer, Sections.All[^1]);
+        Assert.DoesNotContain(Sections.All, section => section.Id == Sections.Settings);
+        Assert.Null(Sections.Find(Sections.Settings));
+        Assert.DoesNotContain(Sections.All, section => section.Footer);
     }
 
     [Fact]
@@ -146,7 +146,21 @@ public sealed class LaunchTests
     public void OptionsTakeAnEqualsSign()
     {
         var launch = Launch.Parse(["--language=zh", "--theme=light", "--page=settings"]);
-        Assert.Equal(new Launch(Strings.Chinese, Appearance.Light, Sections.Settings), launch);
+        // Settings is a window, not a page: the page stays the overview.
+        Assert.Equal(new Launch(Strings.Chinese, Appearance.Light, Sections.Overview, Settings: true), launch);
+    }
+
+    [Fact]
+    public void TheSettingsWindowAndItsTabAreOptions()
+    {
+        Assert.False(Launch.Parse([]).Settings);
+        var tab = Launch.Parse(["--settings-tab", "advanced"]);
+        Assert.True(tab.Settings);
+        Assert.Equal("advanced", tab.SettingsTab);
+        var page = Launch.Parse(["--page", "settings"]);
+        Assert.True(page.Settings);
+        Assert.Null(page.SettingsTab);
+        Assert.Equal(Launch.Parse([]), Launch.Parse(["--settings-tab", "elsewhere"]));
     }
 
     [Theory]

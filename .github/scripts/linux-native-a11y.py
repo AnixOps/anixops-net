@@ -50,8 +50,8 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, Gio, GLib  # noqa: E402
 
 LANGUAGES = ("zh", "zh-Hant", "en")
-# (id, title wording id, the wording id of a sentence only that page shows), in sidebar order; the last one
-# sits in the footer list.
+# (id, title wording id, the wording id of a sentence only that page shows), in sidebar order. Settings is not a
+# page: it is a window of its own (check_settings).
 PAGES = (
     ("overview", "nav.overview", "overview.node"),
     ("proxies", "nav.proxies", "proxies.import.link"),
@@ -59,7 +59,6 @@ PAGES = (
     ("extensions", "nav.extensions", "page.extensions.summary"),
     ("activity", "nav.activity", "activity.capture_section"),
     ("requests", "nav.requests", "requests.select"),
-    ("settings", "nav.settings", "page.settings.summary"),
 )
 WAIT = 20.0
 # The place of the mesh row in the sidebar's first list: right after the proxies. It is visible only while the core has
@@ -157,18 +156,18 @@ def check(binary: str, wording: dict, language: str) -> None:
         def lists():
             # The pages have lists of their own; the sidebar's two are the ones named for navigation.
             found = [node for node, _ in walk(app) if role(node) == "list" and node.get_name() == text("nav.label")]
-            return found if len(found) == 2 else None
+            return found if len(found) == 1 else None
 
-        pages, footer = until(f"the two lists of the sidebar, named {text('nav.label')!r}", lists)
+        (pages,) = until(f"the list of the sidebar, named {text('nav.label')!r}", lists)
 
         def names(sidebar):
             return [item.get_name() for item in children(sidebar) if role(item) == "list item"]
 
         expected = [text(title) for _, title, _ in PAGES]
-        found = names(pages) + names(footer)
-        if found != expected or len(names(footer)) != 1:
+        found = names(pages)
+        if found != expected:
             dump(app)
-            fail(f"[{language}] the sidebar offers {found}, expected {expected} with the last one at the bottom")
+            fail(f"[{language}] the sidebar offers {found}, expected {expected}")
 
         def shown(summary: str):
             # On screen, not only in the tree: the pages that are not chosen stay built.
@@ -190,9 +189,9 @@ def check(binary: str, wording: dict, language: str) -> None:
         for index in reversed(range(len(PAGES))):
             _, title, summary = PAGES[index]
             # Choosing a page can rebuild the sidebar: take the two lists again, after the wait, for every step.
-            pages, footer = until(f"the two lists of the sidebar, named {text('nav.label')!r}", lists)
-            sidebar, at = (footer, 0) if index == len(PAGES) - 1 else (pages, index)
-            if sidebar is pages and at >= MESH_AT:
+            (pages,) = until(f"the list of the sidebar, named {text('nav.label')!r}", lists)
+            sidebar, at = pages, index
+            if at >= MESH_AT:
                 # The mesh row sits in the list at MESH_AT but is hidden (the core has no mesh), so the tree does
                 # not list it while the selection interface counts every row of the list.
                 at += 1
@@ -203,11 +202,10 @@ def check(binary: str, wording: dict, language: str) -> None:
                 fail(f"[{language}] choosing {text(title)!r} was refused")
             until(f"[{language}] the page {text(title)!r}", lambda: shown(text(summary)))
             # Exactly one row of the two lists is the chosen one, read from the lists as they are now.
-            pages, footer = until(f"the two lists of the sidebar, named {text('nav.label')!r}", lists)
+            (pages,) = until(f"the list of the sidebar, named {text('nav.label')!r}", lists)
             chosen = [
                 item.get_name()
-                for part in (pages, footer)
-                for item in children(part)
+                for item in children(pages)
                 if item.get_state_set().contains(Atspi.StateType.SELECTED)
             ]
             if chosen != [text(title)]:
@@ -1158,6 +1156,157 @@ def ended(channel: socket.socket) -> bool:
         return True
 
 
+def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None) -> str:
+    """The settings window against the real daemon: opened as the main menu opens it (here by `--page settings`),
+    each tab has its controls, a switch changes what the daemon holds, and what the daemon holds shows on the switch."""
+    language = "zh"
+    text = lambda key: wording[key][language]  # noqa: E731
+    controls = ("toggle button", "radio button", "check box", "switch", "push button", "button", "combo box", "link")
+
+    def showing(node) -> bool:
+        return node.get_state_set().contains(Atspi.StateType.SHOWING)
+
+    def run_tab(tab: str, body) -> None:
+        window = subprocess.Popen(
+            [binary, "--language", language, "--theme", "light", "--page", "settings", "--settings-tab", tab,
+             "--socket", endpoint]
+        )
+        try:
+            app = until("the window on the accessibility bus", lambda: application(window.pid))
+
+            def named(wording_id: str, roles=controls, formatted: str | None = None):
+                wanted = formatted if formatted is not None else text(wording_id)
+                return next(
+                    (n for n, _ in walk(app) if (roles is None or role(n) in roles) and n.get_name() == wanted and showing(n)), None
+                )
+
+            def ready(wording_id: str, roles=controls, formatted: str | None = None):
+                try:
+                    return until(
+                        f"the control {wording_id!r} on the tab {tab!r} to be ready",
+                        lambda: (lambda found: found if found is not None and found.get_state_set().contains(Atspi.StateType.SENSITIVE) else None)(
+                            named(wording_id, roles, formatted)
+                        ),
+                    )
+                except SystemExit:
+                    # What the tree holds under that name, to say why it was not found.
+                    wanted = formatted if formatted is not None else text(wording_id)
+                    for node, _ in walk(app):
+                        if wanted in (node.get_name() or ""):
+                            print(f"  in the tree: {role(node)!r} {node.get_name()!r} showing={showing(node)}", file=sys.stderr)
+                    raise
+
+            def operate(wording_id: str, **more) -> None:
+                action = ready(wording_id, **more).get_action_iface()
+                if action is None or not action.do_action(0):
+                    fail(f"the control {wording_id!r} could not be operated through the accessibility interface")
+
+            def flips(wording_id: str, read) -> None:
+                """Switching it changes what the daemon holds, and switching it back puts that back."""
+                before = until(f"the daemon to answer for {wording_id!r}", lambda: (lambda value: (value,))(read()))[0]
+                operate(wording_id)
+                until(f"the daemon to take {wording_id!r}", lambda: read() != before)
+                until(f"the switch {wording_id!r} to show it",
+                      lambda: (lambda n: n is not None and n.get_state_set().contains(Atspi.StateType.CHECKED) == (not before))(named(wording_id)))
+                operate(wording_id)
+                until(f"the daemon to put {wording_id!r} back", lambda: read() == before)
+
+            def label(wanted: str):
+                return next(
+                    (n for n, _ in walk(app) if role(n) == "label" and (n.get_name() or "") == wanted and showing(n)), None
+                )
+
+            strip_names = {text(f"settings.tab.{t}") for t in ("general", "network", "appearance", "notifications", "privacy", "advanced")}
+            # The tab the window opened on is the checked one of the strip, and no other tab is.
+            until(
+                f"the tab {tab!r} to be the checked one of the strip",
+                lambda: (lambda tabs: tabs if tabs == [text(f"settings.tab.{tab}")] else None)(
+                    sorted(
+                        {
+                            n.get_name()
+                            for n, _ in walk(app)
+                            if role(n) == "toggle button"
+                            and n.get_name() in strip_names
+                            and showing(n)
+                            # GTK 4 reports a toggle button that is on as pressed (GTK_ACCESSIBLE_STATE_PRESSED).
+                            and (n.get_state_set().contains(Atspi.StateType.PRESSED)
+                                 or n.get_state_set().contains(Atspi.StateType.CHECKED))
+                        }
+                    )
+                ),
+            )
+            body(app, text, named, ready, operate, flips, label)
+            if shots:
+                picture = os.path.join(shots, f"settings-{tab}-zh-light.png")
+                subprocess.run(
+                    [binary, "--language", language, "--theme", "light", "--page", "settings", "--settings-tab", tab,
+                     "--socket", endpoint, "--screenshot", picture],
+                    check=True,
+                    timeout=60,
+                )
+                if not os.path.getsize(picture):
+                    fail(f"{picture} is empty")
+        finally:
+            stop(window)
+
+    def snapshot() -> dict:
+        return core_ask(endpoint, "runtime_snapshot", {})
+
+    def health() -> dict:
+        return core_ask(endpoint, "health_status", {})
+
+    def general(app, text, named, ready, operate, flips, label):
+        flips("settings.start_after_login", lambda: bool(snapshot()["startAfterLogin"]))
+        flips("settings.auto_connect", lambda: bool(snapshot()["autoConnect"]))
+        ready("settings.terms")
+        ready("settings.privacy_policy")
+        until("the version of the core", lambda: label(text("settings.version")))
+
+    def network(app, text, named, ready, operate, flips, label):
+        flips("settings.block_quic", lambda: bool(snapshot()["blockQuic"]))
+        flips("settings.on_demand.enabled", lambda: bool(core_ask(endpoint, "on_demand_settings", {})["enabled"]))
+        # A rule the daemon holds is listed, with the button that deletes it; deleting it changes the daemon.
+        core_ask(endpoint, "on_demand_settings", {"update": {
+            "enabled": False, "wifi": [{"ssid": "Home", "action": "connect"}],
+            "otherWifi": "connect", "cellular": "connect", "other": "connect"}})
+        operate("settings.on_demand.remove", formatted=wording["settings.on_demand.remove"][language].replace("{0}", "Home"))
+        until("the rule to be gone from the daemon",
+              lambda: core_ask(endpoint, "on_demand_settings", {})["wifi"] == [])
+        until("the line that says there are no rules", lambda: label(text("settings.on_demand.empty")))
+        ready("settings.on_demand_add")
+        ready("settings.on_demand", roles=("list",))
+        operate("settings.restore_network")
+        until("the window to say the network settings were restored", lambda: label(text("settings.restore.done")))
+
+    def appearance(app, text, named, ready, operate, flips, label):
+        ready("settings.appearance", roles=None)
+        ready("settings.language", roles=None)
+
+    def notifications(app, text, named, ready, operate, flips, label):
+        def any_on() -> bool:
+            now = core_ask(endpoint, "notification_settings", {"language": language})
+            return any(now.get(key, True) for key in ("scripts", "connection", "subscriptions"))
+
+        flips("settings.notifications", any_on)
+
+    def privacy(app, text, named, ready, operate, flips, label):
+        flips("settings.crash_reports", lambda: bool(health()["crashReports"]))
+        until("the install check", lambda: label(text("settings.integrity")))
+        until("the startup time", lambda: label(text("settings.cold_start")))
+
+    def advanced(app, text, named, ready, operate, flips, label):
+        until("the core's state", lambda: label(text("settings.core_status")))
+        until("the system proxy's state", lambda: label(text("settings.system_proxy_status")))
+        flips("settings.metrics", lambda: bool(health()["metricsEnabled"]))
+        ready("settings.validate")
+        ready("settings.restart_core")
+
+    for tab, body in (("general", general), ("network", network), ("appearance", appearance),
+                      ("notifications", notifications), ("privacy", privacy), ("advanced", advanced)):
+        run_tab(tab, body)
+    return "settings window (6 tabs)"
+
+
 def check_connections(app, binary: str, endpoint: str, text, press, shots: str | None) -> str:
     """The list of open connections against the real daemon, while it is connected: two connections held
     open through the engine are listed, searched, closed one by one and all at once."""
@@ -1440,10 +1589,25 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
             )
 
         for wording_id in (
-            "requests.table", "requests.filter", "requests.count", "requests.quick_filter", "requests.inspector",
+            "requests.table", "requests.filter", "requests.quick_filter", "requests.inspector",
             "requests.inspector_tabs", "requests.replay", "requests.clear", "requests.scope",
         ):
             named(wording_id)
+        # The count names itself by what it says: "N / M requests", with the two numbers of the sentence.
+        shown = re.compile("^" + re.escape(text("requests.shown")).replace(r"\{0\}", r"\d+").replace(r"\{1\}", r"\d+") + "$")
+        until(
+            "the count of the requests",
+            lambda: next(
+                (
+                    node
+                    for node, _ in walk(app)
+                    if role(node) == "label"
+                    and shown.match(node.get_name() or "")
+                    and node.get_state_set().contains(Atspi.StateType.SHOWING)
+                ),
+                None,
+            ),
+        )
         description = named("requests.table").get_description() or ""
         if "j" not in description or "k" not in description:
             fail(f"the request list does not name its keys: {description!r}")
@@ -1685,6 +1849,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             groups = check_groups(app, binary, endpoint, text, press, shots)
             subscriptions = check_subscriptions(app, binary, endpoint, text, press, shots)
             activity = check_activity(binary, endpoint, text, shots)
+            settings = check_settings(binary, endpoint, wording, shots)
             extensions = check_extensions(binary, endpoint, text, shots)
             stop(core)
             core = None
@@ -1693,7 +1858,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             found("after the daemon started again")
             print(f"[core] not running, found ({line!r}), connected ({', '.join(rates)}), "
                   f"{open_connections}, disconnected, "
-                  f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, {activity}, {extensions}, stopped, found again")
+                  f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, {activity}, {settings}, {extensions}, stopped, found again")
         finally:
             stop(window)
             stop(core)

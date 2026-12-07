@@ -23,6 +23,8 @@ public static class Sections
     public const string Extensions = "extensions";
     public const string Activity = "activity";
     public const string Requests = "requests";
+    /// <summary>Not a section: settings is a window of its own (the app menu and Ctrl+,), not a page of the sidebar. This is the id
+    /// <c>--page</c> takes to open that window.</summary>
     public const string Settings = "settings";
 
     public static IReadOnlyList<Section> All { get; } =
@@ -33,8 +35,6 @@ public static class Sections
         new(Rules, "nav.rules", "page.rules.summary", ""),
         new(Extensions, "nav.extensions", "page.extensions.summary", ""),
         new(Activity, "nav.activity", "page.activity.summary", ""),
-        new(Requests, "nav.requests", "page.requests.summary", ""),
-        new(Settings, "nav.settings", "page.settings.summary", "", Footer: true),
     ];
 
     /// <summary>The section with this id, or null.</summary>

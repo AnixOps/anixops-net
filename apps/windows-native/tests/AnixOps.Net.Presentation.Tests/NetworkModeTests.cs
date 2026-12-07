@@ -15,6 +15,24 @@ public sealed class NetworkModeTests
     private static JsonElement Snapshot(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
     [Fact]
+    public void TheTunRefusalCodesAreShownInTheInterfaceLanguageWithTheEnglishAsDetail()
+    {
+        const string detail = "TUN mode could not be turned on, the connection is as before: no device";
+        Assert.Equal("TUN 模式开启失败，连接保持原状。\n" + detail, NetworkMode.FailureText(Chinese, "error.tun_on_failed: " + detail));
+        Assert.Equal(
+            "TUN 模式關閉失敗，連線保持原狀。\nx",
+            NetworkMode.FailureText(Strings.For(Strings.TraditionalChinese), "error.tun_off_failed: x"));
+        Assert.Equal(
+            "TUN mode could not be switched and the connection did not come back. Connect again.\nx",
+            NetworkMode.FailureText(English, "error.tun_switch_lost: x"));
+        var shown = NetworkMode.Show(Chinese, true, new NetworkMode(RoutingMode.Rule, false), busy: false, failure: "error.tun_on_failed: " + detail);
+        Assert.StartsWith("TUN 模式开启失败", shown.Error);
+        // A code the window does not know, and a plain refusal, stay as the core wrote them.
+        Assert.Equal("error.other: x", NetworkMode.FailureText(Chinese, "error.other: x"));
+        Assert.Equal("no device", NetworkMode.FailureText(Chinese, "no device"));
+    }
+
+    [Fact]
     public void TheCoreSnapshotIsRead()
     {
         var read = NetworkMode.Read(Snapshot("""{ "routingMode": "global", "tunModeEnabled": true, "platform": "windows" }"""));
