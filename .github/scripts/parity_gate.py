@@ -4,9 +4,13 @@
 docs/parity/features.json lists every user-visible feature of the last final release (1.0.4) per platform, with the UI
 entry that must exist in the packaged app and the status the checkers last confirmed. This script holds the decisions;
 the checkers that drive the real apps (apps/windows-native/tests ... ParityGateTests.cs on Windows,
-.github/scripts/parity-gate-linux.py on Linux) only write a report of what they found.
+.github/scripts/parity-gate-linux.py on Linux, the XCUITest ParityGateTests of apps/ios/UITests on iOS and macOS, the
+instrumented ParityGateTest of apps/android-native on Android) only write a report of what they found. Every platform
+has entries (the controls to find) and, where a platform cannot or does not offer a feature, documented exceptions.
 
     parity_gate.py static   --manifest M [--base BASE] [--catalogue C] [--root DIR]
+    parity_gate.py plan     --manifest M --platform P --out PLAN      (what a runner of iOS, macOS or Android walks)
+    parity_gate.py collect  --platform P --from attachments|logcat --input PATH --out REPORT
     parity_gate.py scan     --manifest M --platform P --report OUT [--enforce] PATH...
     parity_gate.py evaluate --manifest M --platform P --mode release|pr --report R [--scan S] [--baseline BASE]
                             [--version vX.Y.Z] [--summary FILE]
@@ -17,6 +21,7 @@ the checkers that drive the real apps (apps/windows-native/tests ... ParityGateT
 Modes of `evaluate`:
   release  every required entry of the platform must pass, and the package must not contain a placeholder page.
   pr       an entry whose status in the base manifest (main) is `pass` must not stop passing; nothing else blocks.
+           For iOS, macOS and Android an entry the manifest calls `pass` must also pass in this report.
 
 There is no waiver: an entry leaves the gate only when the checker finds it working, or when its manifest entry is
 changed in a reviewed pull request, which `static` refuses unless the change keeps the entry required.
@@ -27,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import plistlib
 import re
 import subprocess
 import sys
@@ -35,6 +41,12 @@ import zipfile
 
 DESKTOP = ("windows", "linux")
 OTHER = ("ios", "macos", "android")
+PLATFORMS = DESKTOP + OTHER
+# What an exception may be: a limit of the system, a decision about the product, a feature the platform never had.
+EXCEPTION_CATEGORIES = {"platform-limit", "product-decision", "not-applicable"}
+MODES = {"proxy", "debug"}
+# The document every exception id must be written down in (the reason and the source are checked in the manifest).
+EXCEPTIONS_DOC = "docs/platform-parity.md"
 KINDS = {"button", "switch", "field", "choice", "list", "text", "link", "shortcut", "protocol", "view"}
 STATUSES = {"pass", "fail", "unverified"}
 VERIFY = {"runtime", "static"}
@@ -94,10 +106,7 @@ def validate(manifest: dict) -> list[str]:
         seen.add(fid)
         if not feature.get("title"):
             errors.append(f"{fid}: no title")
-        for platform in OTHER:
-            if feature.get(platform) != {"status": "not-checked-yet"}:
-                errors.append(f"{fid}: {platform} must be exactly {{\"status\": \"not-checked-yet\"}} until it is in scope")
-        for platform in DESKTOP:
+        for platform in PLATFORMS:
             block = feature.get(platform)
             if not isinstance(block, dict):
                 errors.append(f"{fid}: no {platform} block")
@@ -109,14 +118,30 @@ def validate(manifest: dict) -> list[str]:
                     errors.append(f"{fid}/{platform}: not applicable without a reason")
                 continue
             keys: set[str] = set()
-            if not block.get("entries"):
-                errors.append(f"{fid}/{platform}: no entries")
+            excepted: set[str] = set()
+            exceptions = block.get("exceptions", [])
+            if platform in DESKTOP and exceptions:
+                errors.append(f"{fid}/{platform}: exceptions are for iOS, macOS and Android; desktop uses applicable:false")
+            for exception in exceptions:
+                where = f"{fid}/{platform}/exception {exception.get('id')!r}"
+                if not exception.get("id"):
+                    errors.append(f"{where}: no id")
+                if exception.get("category") not in EXCEPTION_CATEGORIES:
+                    errors.append(f"{where}: category {exception.get('category')!r}")
+                if not exception.get("reason") or not exception.get("source"):
+                    errors.append(f"{where}: an exception needs a reason and a source (a document)")
+                if exception.get("scope"):
+                    excepted.add(exception["scope"])
+            if not block.get("entries") and not exceptions:
+                errors.append(f"{fid}/{platform}: no entries and no exception")
             for entry in block.get("entries", []):
                 key = entry.get("locator")
                 where = f"{fid}/{platform}/{key}"
                 if not key or key in keys:
                     errors.append(f"{where}: locator missing or repeated")
                 keys.add(key)
+                if key in excepted:
+                    errors.append(f"{where}: both an entry and an exception")
                 if entry.get("kind") not in KINDS:
                     errors.append(f"{where}: kind {entry.get('kind')!r}")
                 if entry.get("status") not in STATUSES:
@@ -125,9 +150,29 @@ def validate(manifest: dict) -> list[str]:
                     errors.append(f"{where}: page {entry.get('page')!r}")
                 if entry.get("verify", "runtime") not in VERIFY:
                     errors.append(f"{where}: verify {entry.get('verify')!r}")
+                if platform in OTHER and entry.get("mode", "proxy") not in MODES:
+                    errors.append(f"{where}: mode {entry.get('mode')!r}")
                 if entry.get("kind") == "switch" and entry.get("verify", "runtime") == "runtime" and "ack" not in entry:
                     errors.append(f"{where}: a switch must say how the core's receipt is checked (ack)")
+    ids: set[str] = set()
+    for item in manifest.get("platform_exceptions", []):
+        where = f"platform_exceptions/{item.get('id')!r}"
+        if not item.get("id") or item["id"] in ids:
+            errors.append(f"{where}: id missing or repeated")
+        ids.add(item.get("id"))
+        if not item.get("platforms") or any(p not in OTHER for p in item["platforms"]):
+            errors.append(f"{where}: platforms must be a non-empty list of ios, macos, android")
+        if item.get("category") not in EXCEPTION_CATEGORIES | {"pending-user"}:
+            errors.append(f"{where}: category {item.get('category')!r}")
+        if not item.get("title") or not item.get("reason") or not item.get("source"):
+            errors.append(f"{where}: title, reason and source are required")
+        if (item.get("category") == "pending-user") != (item.get("decision") == "pending-user"):
+            errors.append(f"{where}: category and decision must both be pending-user, or neither")
     return errors
+
+
+def _exception_key(exception: dict) -> tuple[str, str]:
+    return exception.get("id", ""), exception.get("scope", "")
 
 
 def guard(manifest: dict, base: dict) -> list[str]:
@@ -139,11 +184,17 @@ def guard(manifest: dict, base: dict) -> list[str]:
         if fid not in new:
             errors.append(f"{fid}: a feature of the manifest was removed")
             continue
-        for platform in DESKTOP:
+        for platform in PLATFORMS:
             before, after = old.get(platform) or {}, new[fid].get(platform) or {}
+            if before.get("entries") and set(map(_exception_key, after.get("exceptions", []))) - set(
+                map(_exception_key, before.get("exceptions", []))
+            ):
+                # Once a platform has entries to find, a feature leaves the gate by passing, not by a new exception.
+                errors.append(f"{fid}/{platform}: an exception was added to a platform that already has entries")
             if before.get("applicable", True) and not after.get("applicable", True):
                 errors.append(f"{fid}/{platform}: a platform was made not applicable")
-            if version_tuple(after.get("since", "9.9.9")) > version_tuple(before.get("since", "0.0.0")):
+            # A platform that was `not-checked-yet` has no `since` to raise: its first entries are not a relaxation.
+            if "since" in before and version_tuple(after.get("since", "9.9.9")) > version_tuple(before["since"]):
                 errors.append(f"{fid}/{platform}: since was raised")
             now = {e["locator"]: e for e in after.get("entries", [])}
             for entry in before.get("entries", []):
@@ -158,6 +209,12 @@ def guard(manifest: dict, base: dict) -> list[str]:
                     errors.append(f"{fid}/{platform}/{key}: status lowered from pass; fix the regression instead")
                 if entry.get("verify", "runtime") == "runtime" and now[key].get("verify", "runtime") == "static":
                     errors.append(f"{fid}/{platform}/{key}: verification weakened from runtime to static")
+    now_exceptions = {item["id"] for item in manifest.get("platform_exceptions", [])}
+    for item in base.get("platform_exceptions", []):
+        # A pending decision leaves the list when it is made (the same change turns it into entries or an exception);
+        # a recorded exception does not just disappear.
+        if item["id"] not in now_exceptions and item.get("decision") != "pending-user":
+            errors.append(f"platform_exceptions/{item['id']}: removed (a recorded exception is not dropped)")
     for marker in ("ids", "texts", "automation_ids"):
         lost = set(base.get("placeholders", {}).get(marker, [])) - set(manifest["placeholders"].get(marker, []))
         if lost:
@@ -201,6 +258,22 @@ def check_static(manifest: dict, base: dict | None, catalogue: dict | None, root
     known = {(s["file"], s["id"]) for s in manifest.get("known_placeholder_sites", [])}
     for site in sorted(source_sites(manifest, root) - known):
         errors.append(f"new placeholder use {site[1]!r} in {site[0]} (a placeholder page never reaches a release)")
+    # Every exception names a document that exists, and the exception's id is written down in EXCEPTIONS_DOC.
+    doc_path = os.path.join(root, EXCEPTIONS_DOC)
+    doc_text = open(doc_path, encoding="utf-8").read() if os.path.isfile(doc_path) else ""
+    cited: list[tuple[str, str, str]] = []
+    for feature in manifest["features"]:
+        for platform in OTHER:
+            for exception in feature[platform].get("exceptions", []):
+                cited.append((f"{feature['id']}/{platform}", exception["id"], exception["source"]))
+    for item in manifest.get("platform_exceptions", []):
+        cited.append(("platform_exceptions", item["id"], item["source"]))
+    for where, ident, source in cited:
+        document = source.split("#", 1)[0]
+        if not os.path.isfile(os.path.join(root, document)):
+            errors.append(f"{where}/{ident}: the source {source!r} is not a file of the repository")
+        if ident not in doc_text:
+            errors.append(f"{where}/{ident}: the exception is not written down in {EXCEPTIONS_DOC}")
     if catalogue is not None:
         for feature, block, entry in entries_of(manifest, "linux"):
             if entry["status"] == "pass" and entry.get("verify", "runtime") == "runtime":
@@ -269,6 +342,7 @@ def scan(manifest: dict, platform: str, paths: list[str], catalogue_path: str | 
     wanted_found: dict[tuple[str, str], bool] = {key: False for key in wanted}
     hits: list[dict] = []
     protocols: dict[str, bool] = {}
+    schemes: set[str] = set()  # URL schemes an Apple bundle's Info.plist registers (CFBundleURLTypes)
     markers = {
         entry["locator"]: entry["scheme_marker"].encode()
         for _, _, entry in entries_of(manifest, platform)
@@ -288,12 +362,22 @@ def scan(manifest: dict, platform: str, paths: list[str], catalogue_path: str | 
             for locator, marker in markers.items():
                 if marker in data:
                     protocols[locator] = True
+            if platform in ("ios", "macos") and name.endswith("Info.plist"):
+                try:
+                    for kind in plistlib.loads(data).get("CFBundleURLTypes", []):
+                        schemes.update(kind.get("CFBundleURLSchemes", []))
+                except (plistlib.InvalidFileException, ValueError, AttributeError):
+                    pass
     results = [
         {"feature": f, "locator": loc, "result": "pass" if found else "fail",
          "problems": [] if found else ["literal not in the package"]}
         for (f, loc), found in wanted_found.items()
     ]
     for feature, _, entry in entries_of(manifest, platform):
+        if platform in ("ios", "macos") and entry["kind"] == "protocol":
+            ok = entry.get("scheme_marker", entry["locator"]) in schemes
+            results.append({"feature": feature["id"], "locator": entry["locator"], "result": "pass" if ok else "fail",
+                            "problems": [] if ok else [f"the scheme {entry.get('scheme_marker')!r} is not in the Info.plist"]})
         if platform == "linux" and entry["locator"] in markers:
             ok = protocols.get(entry["locator"], False)
             results.append({"feature": feature["id"], "locator": entry["locator"], "result": "pass" if ok else "fail",
@@ -347,6 +431,9 @@ def evaluate(manifest: dict, platform: str, mode: str, report: dict, scanned: di
             was = base_status.get((feature["id"], entry["locator"]), entry["status"])
             if was == "pass" and verdict != "pass":
                 blocking.append(f"{label}: passed on main, now {'; '.join(problems) or 'missing'}")
+            elif platform in OTHER and entry["status"] == "pass" and verdict != "pass":
+                # iOS, macOS and Android: `pass` is only ever written from a report, never ahead of one.
+                blocking.append(f"{label}: the manifest says pass but the report says {'; '.join(problems) or 'missing'}")
             if verdict == "pass" and entry["status"] != "pass":
                 notes.append(f"{label}: passes now, set its status to pass in docs/parity/features.json")
     if mode == "release":
@@ -377,16 +464,87 @@ def evaluate(manifest: dict, platform: str, mode: str, report: dict, scanned: di
             lines.append(f"- ……另有 {len(blocking) - 300} 项，见 JSON 报告")
     if notes:
         lines += ["", "#### 可以更新状态", ""] + [f"- {text}" for text in notes[:100]]
+    excepted = [
+        f"{feature['id']} / {exception['id']}"
+        for feature in manifest["features"]
+        for exception in (feature.get(platform) or {}).get("exceptions", [])
+    ]
+    pending = pending_decisions(manifest, platform)
+    if excepted:
+        lines += ["", f"已记录的例外（不在闸门内，原因见 {EXCEPTIONS_DOC}）：{len(excepted)} 项。"]
+    if pending:
+        lines += ["", "#### 待用户决定（不阻断）", ""] + [f"- {text}" for text in pending]
     lines += ["", f"核心收到命令的自动断言：{sum(1 for r in rows if r[2].get('ack', {}).get('type', 'none') != 'none')} 个入口；"
               f"只检查入口、未断言核心收到命令的操作入口：{len(unverifiable)} 个。"]
     return not blocking, "\n".join(lines) + "\n"
+
+
+def pending_decisions(manifest: dict, platform: str) -> list[str]:
+    """Product questions the user has not answered yet (platform_exceptions with decision pending-user); they are listed,
+    never counted as a pass or a failure of the gate."""
+    return [
+        f"{item['id']} {item['title']}：{item['reason']}"
+        for item in manifest.get("platform_exceptions", [])
+        if item.get("decision") == "pending-user" and platform in item["platforms"]
+    ]
+
+
+def plan(manifest: dict, platform: str) -> dict:
+    """What the runner of iOS, macOS or Android walks: the entries a runner can drive (static entries and URL schemes
+    are decided by `scan`), in the order of the manifest, without the manifest's bookkeeping."""
+    keep = ("locator", "kind", "page", "route", "mode", "open", "needs", "enabled", "ack", "accelerator")
+    entries = []
+    for feature, _, entry in entries_of(manifest, platform):
+        # A URL scheme is read from the Info.plist by `scan` on Apple; on Android the runner asks the package manager.
+        if entry.get("verify", "runtime") != "runtime" or (entry["kind"] == "protocol" and platform != "android"):
+            continue
+        entries.append({"feature": feature["id"], **{key: entry[key] for key in keep if key in entry}})
+    return {"platform": platform, "entries": entries}
+
+
+def collect(platform: str, source: str, path: str) -> dict:
+    """The report a runner of iOS, macOS or Android printed or attached, back as the JSON `evaluate` reads. A runner
+    that left no report is reported as a harness error, so the gate fails instead of reading nothing as all clear.
+
+    attachments  the directory `xcrun xcresulttool export attachments` wrote: manifest.json names each attachment, and
+                 the one called parity-report.json is the report.
+    logcat       the output of `adb logcat -d -s AnixOpsParity:I`: lines `PARITY-REPORT <i>/<n> <base64>`."""
+    def missing(why: str) -> dict:
+        return {"platform": platform, "results": [], "placeholder_hits": [], "harness_error": why}
+
+    try:
+        if source == "attachments":
+            with open(os.path.join(path, "manifest.json"), encoding="utf-8") as file:
+                manifest = json.load(file)
+            for test in manifest:
+                for attachment in test.get("attachments", []):
+                    name = attachment.get("suggestedHumanReadableName", "")
+                    if name.startswith("parity-report"):
+                        with open(os.path.join(path, attachment["exportedFileName"]), encoding="utf-8") as file:
+                            return json.load(file)
+            return missing("the test attached no parity-report.json")
+        chunks: dict[int, str] = {}
+        total = 0
+        with open(path, encoding="utf-8", errors="replace") as file:
+            for line in file:
+                found = re.search(r"PARITY-REPORT (\d+)/(\d+) (\S+)", line)
+                if found:
+                    chunks[int(found.group(1))] = found.group(3)
+                    total = int(found.group(2))
+        if not total or sorted(chunks) != list(range(1, total + 1)):
+            return missing(f"the runner printed {len(chunks)} of {total or '?'} report chunks to logcat")
+        import base64
+
+        return json.loads(base64.b64decode("".join(chunks[i] for i in range(1, total + 1))).decode("utf-8"))
+    except (OSError, ValueError, KeyError) as problem:
+        return missing(f"the report could not be read: {problem}")
 
 
 def pretag(manifest: dict, catalogue: dict, version: str, platforms: list[str]) -> list[str]:
     errors = validate(manifest)
     release = version_tuple(version)
     for platform in platforms:
-        if platform not in DESKTOP:
+        if platform not in PLATFORMS:
             errors.append(f"unknown platform {platform}")
             continue
         missing = [
@@ -414,7 +572,7 @@ def _fixture() -> dict:
     def feature(fid, entries, **more):
         block = {"since": "1.0.4", "entries": entries}
         return {"id": fid, "title": fid, "windows": block, "linux": {"since": "1.0.4", "entries": [dict(e) for e in entries]},
-                **{p: {"status": "not-checked-yet"} for p in OTHER}, **more}
+                **{p: {"since": "1.0.4", "entries": [dict(e) for e in entries]} for p in OTHER}, **more}
 
     return {
         "schema": 1,
@@ -425,6 +583,8 @@ def _fixture() -> dict:
 
 
 def self_test() -> None:
+    import tempfile
+
     manifest = _fixture()
     assert not validate(manifest), validate(manifest)
     bad = json.loads(json.dumps(manifest))
@@ -446,6 +606,44 @@ def self_test() -> None:
     hit = {"placeholder_hits": [{"file": "x", "marker": "page.unfinished"}]}
     assert not evaluate(manifest, "windows", "release", {**both, **hit}, None, None, "v1.2.0")[0]
     assert not evaluate(manifest, "windows", "release", {**both, "harness_error": "no window"}, None, None, "v1.2.0")[0]
+    # iOS, macOS and Android are walked like the desktops; an exception is not an entry, and needs a document.
+    mobile = json.loads(json.dumps(manifest))
+    mobile["features"][1]["ios"] = {"since": "1.0.4", "entries": [], "exceptions": [
+        {"id": "X-one", "category": "platform-limit", "reason": "r", "source": "docs/platform-parity.md#x"}]}
+    assert not validate(mobile), validate(mobile)
+    assert evaluate(mobile, "ios", "release", {"results": [{"feature": "A", "locator": "A.One", "result": "pass"}]},
+                    None, None, "v1.2.0")[0]
+    assert not evaluate(mobile, "android", "release", {"results": [{"feature": "A", "locator": "A.One", "result": "pass"}]},
+                        None, None, "v1.2.0")[0]
+    no_reason = json.loads(json.dumps(mobile))
+    del no_reason["features"][1]["ios"]["exceptions"][0]["reason"]
+    assert validate(no_reason)
+    empty = json.loads(json.dumps(mobile))
+    empty["features"][1]["ios"] = {"since": "1.0.4", "entries": []}
+    assert validate(empty)
+    # An exception cannot replace entries once the platform has them.
+    swapped = json.loads(json.dumps(manifest))
+    swapped["features"][1]["ios"] = mobile["features"][1]["ios"]
+    assert guard(swapped, manifest)
+    pending = json.loads(json.dumps(manifest))
+    pending["platform_exceptions"] = [{"id": "D-x", "platforms": ["macos"], "category": "pending-user",
+                                       "decision": "pending-user", "title": "t", "reason": "r", "source": "docs/x.md"}]
+    assert not validate(pending), validate(pending)
+    assert pending_decisions(pending, "macos") and not pending_decisions(pending, "ios")
+    assert not guard(manifest, pending)
+    with tempfile.TemporaryDirectory() as folder:
+        import base64
+
+        body = base64.b64encode(json.dumps({"platform": "android", "results": []}).encode()).decode()
+        log = os.path.join(folder, "logcat.txt")
+        with open(log, "w", encoding="utf-8") as file:
+            file.write(f"I AnixOpsParity: PARITY-REPORT 2/2 {body[10:]}\nI AnixOpsParity: PARITY-REPORT 1/2 {body[:10]}\n")
+        assert collect("android", "logcat", log) == {"platform": "android", "results": []}
+        with open(log, "w", encoding="utf-8") as file:
+            file.write(f"I AnixOpsParity: PARITY-REPORT 2/2 {body}\n")
+        assert collect("android", "logcat", log)["harness_error"]
+        assert collect("ios", "attachments", folder)["harness_error"]
+    assert [e["locator"] for e in plan(manifest, "android")["entries"]] == ["A.One", "B.One"]
     # An entry required only since a later release does not block an earlier one.
     later = json.loads(json.dumps(manifest))
     later["features"][1]["windows"]["since"] = "1.3.0"
@@ -464,8 +662,6 @@ def self_test() -> None:
     assert not guard(manifest, manifest)
 
     # The scan finds the id, its sentence, and the UTF-16 spelling of a .NET string.
-    import tempfile
-
     with tempfile.TemporaryDirectory() as folder:
         with open(os.path.join(folder, "a.dll"), "wb") as file:
             file.write(b"xx" + "Page.Unfinished".encode("utf-16-le") + b"yy")
@@ -478,6 +674,7 @@ def self_test() -> None:
         assert len(scan(manifest, "windows", [folder])["placeholder_hits"]) == 2
 
     assert pretag(manifest, {}, "v1.2.0", ["windows"])
+    assert pretag(manifest, {}, "v1.2.0", ["android"]) and not pretag(mobile, {}, "v1.2.0", ["ios"]) == []
     assert not pretag({**manifest, "features": manifest["features"][:1]}, {}, "v1.2.0", ["windows", "linux"])
     assert pretag({**manifest, "features": manifest["features"][:1]}, {"page.unfinished": {}}, "v1.2.0", ["linux"])
     assert not pretag({**manifest, "features": manifest["features"][:1]}, {"page.unfinished": {}}, "v1.2.0", [])
@@ -527,6 +724,11 @@ def main() -> None:
     s.add_argument("--base")
     s.add_argument("--catalogue")
     s.add_argument("--root", default=".")
+    k = sub.add_parser("collect")
+    k.add_argument("--platform", choices=OTHER, required=True)
+    k.add_argument("--from", dest="source", choices=("attachments", "logcat"), required=True)
+    k.add_argument("--input", required=True)
+    k.add_argument("--out", required=True)
     c = sub.add_parser("scan")
     c.add_argument("--manifest", required=True)
     c.add_argument("--platform", choices=DESKTOP, required=True)
@@ -550,6 +752,14 @@ def main() -> None:
     p.add_argument("--platforms", default="")
     args = parser.parse_args()
 
+    if args.command == "collect":
+        found = collect(args.platform, args.source, args.input)
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+        with open(args.out, "w", encoding="utf-8") as file:
+            json.dump(found, file, ensure_ascii=False, indent=1)
+        print(f"{len(found.get('results', []))} results collected for {args.platform}; "
+              f"{'harness error: ' + str(found['harness_error']) if found.get('harness_error') else 'report in ' + args.out}")
+        return
     manifest = load(args.manifest)
     if args.command == "static":
         base = load(args.base) if args.base and os.path.isfile(args.base) else None

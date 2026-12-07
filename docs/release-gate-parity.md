@@ -1,7 +1,8 @@
-# 桌面功能对等闸门
+# 功能对等闸门
 
-状态：2026-12 起生效。范围：Windows（WinUI 3）和 Linux（GTK 4／libadwaita）。iOS、macOS、Android 在清单里登记为
-`not-checked-yet`，纳入时再写各自的检查器。
+状态：2026-12 起生效。范围：五个平台，Windows（WinUI 3）、Linux（GTK 4／libadwaita）、iOS 和 macOS（SwiftUI）、Android（Jetpack Compose）。
+Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、Android 的入口、检查器和发布规则在同一份清单里，规则与桌面一致，
+差别只写在「三个移动／苹果平台」一节。（本文件名沿用，不改链接。）
 
 ## 为什么有这道闸门
 
@@ -16,16 +17,20 @@
 | 字段 | 含义 |
 | --- | --- |
 | `id`、`title`、`core_commands` | 功能编号、名称、必须到达的核心命令 |
-| `windows`／`linux`.`since` | 该平台最早有此功能的正式版，1.0.4 的项都是 `1.0.4`；`since` 不大于被发布版本的入口都必须通过 |
-| `entries[].locator` | Windows 是 UIA `AutomationId`；Linux 是 AT-SPI 无障碍名称，取自 `crates/client-strings/catalogue.json` 的英文文案 id |
+| `windows`／`linux`／`ios`／`macos`／`android`.`since` | 该平台最早有此功能的正式版，1.0.4 的项都是 `1.0.4`；`since` 不大于被发布版本的入口都必须通过 |
+| `entries[].locator` | Windows 是 UIA `AutomationId`；Linux 是 AT-SPI 无障碍名称，取自 `crates/client-strings/catalogue.json` 的英文文案 id；iOS／macOS 是 `accessibilityIdentifier`；Android 是 `testTag`，或写成 `desc:<文字>` 时按 contentDescription 找 |
 | `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接） |
 | `entries[].enabled` | `conditional` 表示该控件在没有数据时可以是禁用的，其余必须可用 |
 | `entries[].ack` | 核心收到命令的断言：`watch`（按下后某个读数变成核心回报的状态）、`toggle`（开关翻转，重启窗口后状态仍在，再翻回），`none` 须写明原因 |
 | `entries[].status` | 检查器上次在 main 上确认的结果：`pass`、`unverified`（盘点认为已实现，检查器尚未确认）、`fail` |
-| `applicable: false` | 该平台在 1.0.4 就没有此功能，须写原因（目前只有 Windows 专属的 E11、S15） |
+| `applicable: false` | 仅桌面：该平台在 1.0.4 就没有此功能，须写原因（目前只有 Windows 专属的 E11、S15） |
+| `exceptions[]` | 仅 iOS／macOS／Android：该平台因平台限制、产品决定或不适用而不提供的功能，须写 `id`、`category`、`reason`、`source`（本仓库文档，见 [平台例外](platform-parity.md#平台例外)），可用 `scope` 只豁免某个入口；入口与例外不能同名 |
+| `platform_exceptions[]` | 不在 1.0.4 清单里的平台入口（小组件、菜单栏等）和「待用户决定」项（`decision: pending-user`），只登记和提示，不阻断 |
 | `placeholders`、`known_placeholder_sites` | 占位页面的文案 id、句子、控件 id，以及现有源码里还在使用的位置 |
 
-清单里没有任何豁免字段。入口只能因为检查器确认它可用而离开闸门。
+桌面（Windows、Linux）的清单里没有任何豁免字段，入口只能因为检查器确认它可用而离开闸门。iOS、macOS、Android 的例外必须有原因和文档出处，
+清单检查核对出处文件存在、编号写在 [平台例外](platform-parity.md#平台例外) 里；一个平台已经有入口之后，不能再为它新增例外来逃避检查
+（守卫拒绝），删入口同样被拒绝。
 
 ## 检查什么
 
@@ -44,6 +49,14 @@
   `SecondWindow`、`SubscriptionServer` 和 `ServiceProcess`。设置 `ANIXOPS_NET_PARITY_REPORT` 才运行；`ANIXOPS_NET_INSTALLED=1` 时
   对已安装的 MSI 和它注册的服务，否则对构建出的应用和自带的服务。
 - Linux：`.github/scripts/parity-gate-linux.py`，借用 `linux-native-a11y.py` 的 AT-SPI 工具函数，启动真实的 `anixops-netd` 和窗口。
+- iOS／macOS：XCUITest `ParityGateTests`（`apps/ios/UITests/NetworkCoreApp`、`NetworkCoreMac`，共用 `UITests/Shared/ParityGate.swift`），
+  对演示数据（`-AnixOpsDemo YES`）逐项找到 `accessibilityIdentifier`，核对存在、启用、可点、有名称；`ack` 为 `toggle` 时按下后状态翻转并翻回，
+  为 `watch` 时按下后目标元素读出预期状态。报告作为测试附件 `parity-report.json` 导出（`parity_gate.py collect`）。URL 协议项由
+  `parity_gate.py scan` 读 `Info.plist` 的 `CFBundleURLTypes`，只在运行时才出现的项（`verify: static`）只核对字面量在 App 里。
+  计划通过环境变量 `TEST_RUNNER_ANIXOPS_PARITY_PLAN` 交给测试（`parity_gate.py plan` 生成），测试不读写文件。
+- Android：设备测试 `apps/android-native/app/src/androidTest/.../ParityGateTest.kt`，在现有的模拟器冒烟任务里单独跑一次；按 `testTag` 找控件，
+  核对启用、可操作、有名称，`ack` 同上，`anixops://` 由包管理器解析。计划打进测试包的 assets（CI 生成，不入库），报告以 base64 分块打印到 logcat
+  （标签 `AnixOpsParity`），由 `parity_gate.py collect` 取回。模拟器上是真实的内核，但运行器暂不预置数据，`needs` 里要数据的入口找不到时报告会写明。
 - 判定：`.github/scripts/parity_gate.py`。检查器只写报告（JSON），由它读报告并决定是否阻断，同时输出 Markdown 摘要。
 
 ## 什么时候阻断
@@ -51,16 +64,29 @@
 | 场景 | 规则 |
 | --- | --- |
 | 发布（`release.yml`，tag、`release-tag.yml` 派发、手动触发；rc 与正式版相同） | 打包后的 MSI／ZIP／deb／tarball 经检查，**任何**必需入口缺失或包内有占位，对应打包任务失败；不上传、不证明、不发布 |
-| 创建 tag 前（`release-tag.yml` 的验证步骤） | 清单里该平台必需入口的 `status` 不全是 `pass`，或文案目录里还有占位 id，验证失败，不创建 tag |
-| 拉取请求（`ci.yml`） | 只阻断回退：main 的清单里为 `pass` 的入口不得不再通过；占位文案不得新增位置；清单不得删项、放宽或把 `pass` 改回别的值 |
+| 创建 tag 前（`release-tag.yml` 的验证步骤） | 清单里该平台必需入口的 `status` 不全是 `pass`，或文案目录里还有占位 id，验证失败，不创建 tag。iOS、macOS、Android 三个平台总是参与（策略只能扣留 Windows 和 Linux）；有例外的功能不要求入口，没有例外的必须全部 `pass`。「待用户决定」项只作为警告打印 |
+| 拉取请求（`ci.yml`） | 只阻断回退：main 的清单里为 `pass` 的入口不得不再通过；占位文案不得新增位置；清单不得删项、放宽或把 `pass` 改回别的值。Android 的检查在模拟器任务里随拉取请求运行；iOS、macOS 的检查是合并后的 Apple 任务（`apple-ios-parity`、`apple-mac-parity`，与其他 Apple UI 测试同一层：main 的 push、每天的 `schedule`、手动触发，拉取请求只在带 `ci:apple` 标签时运行），不进合并队列 |
 | 拉取请求改动 `release.yml` 或清单，且带 `ci:release` 标签 | 额外对打包产物运行同一检查，按拉取请求规则只阻断回退（见下）；没有该标签的 PR 不打包、不跑这一检查，由合并后的运行补上 |
 | main 的 push、每天的 `schedule`（`release.yml`） | 对打包产物运行同一检查，用拉取请求（回退）模式：对比推送前的提交（schedule 对比 head 的父提交），已通过的入口不得回退；尚未对等不算失败；不上传、不证明、不发布。失败自动开 `release-validation-failure` issue |
 
 拉取请求里入口已经通过而清单仍写 `fail`，摘要会提示改成 `pass`，不阻断。这样新功能合并后，闸门随之收紧。
 
+## 三个移动／苹果平台（iOS、macOS、Android）
+
+- **规则与桌面相同**：入口存在、可用、核心收到命令；占位页面和 `pass` 只来自 CI 报告；拉取请求只阻断回退。另外，这三个平台的清单里写 `pass` 的入口，
+  同一次报告里必须真的通过，否则阻断（不能抢在报告前手写 `pass`）。
+- **状态**：`fail` 是尚未实现（正在并行的 PR 里补）；`unverified` 是盘点认为已有、检查器还没确认。检查器第一次跑出的结果会让大部分入口读到「找不到控件」，
+  因为应用里还没有这些标识：给控件补 `accessibilityIdentifier`／`testTag`（用清单里的 `locator`）是实现各功能的 PR 的一部分，补完后由报告把 `status` 改成 `pass`。
+- **导航**：入口的 `mode`（`proxy`／`debug`，默认 `proxy`）和 `route` 告诉检查器去哪个页面。iOS／macOS 的 `route` 是启动参数 `-AnixOpsSection`
+  的值（macOS 可写 `页面:子页`，`settings` 表示用 ⌘, 打开设置窗口）；Android 的 `route` 是底部导航文案的字符串资源名（如 `nav_requests`）。
+  `open` 与桌面相同，是到达控件前要先按的入口。
+- **例外**：见 [平台例外](platform-parity.md#平台例外)。要把一个入口改成例外，必须在评审里说明原因并写文档出处，守卫不允许在平台已有入口之后新增例外。
+- **已知限制**：iOS／macOS 检查运行在演示数据上，`ack` 验证的是界面状态的变化，不是真实核心的回执；Android 在真实核心上跑，但不预置节点和订阅。
+  这两点收紧之前，`needs` 里要数据的入口可能因为缺数据而失败，报告会写明。
+
 ## 哪些平台要过闸门
 
-哪些桌面平台随某个 tag 发布，只由 `.github/release-platforms.json`（扣留策略，校验脚本 `.github/scripts/release-platforms.py`，见 `docs/manual-intervention.md`）决定，闸门不另设开关：
+iOS、macOS、Android 不能被扣留，每个 tag 都要过。哪些桌面平台随某个 tag 发布，只由 `.github/release-platforms.json`（扣留策略，校验脚本 `.github/scripts/release-platforms.py`，见 `docs/manual-intervention.md`）决定，闸门不另设开关：
 
 - 策略为该 tag 扣留的平台（`withhold`）不构建、不上传、不出现在发布说明的下载行里，因此也不要求它过闸门。
 - 策略没有扣留的桌面平台一定会构建，必须通过闸门：`release.yml` 的包级检查（打包产物与安装后的窗口）不通过则打包任务失败，不会被证明或发布；`release-tag.yml` 的打 tag 前清单检查读取同一份策略（`release-platforms.py resolve`，合入受保护的 main 策略），对未扣留的平台逐项检查清单与占位文案，不通过则不打 tag。
@@ -81,7 +107,8 @@
 
 ## 当前结果
 
-闸门的预期结果是失败：Windows 和 Linux 都有大量入口缺失，规则、扩展、设置三页仍是占位页，活动页是演示数据原型。
+闸门的预期结果是失败：Windows 和 Linux 都有大量入口缺失，规则、扩展、设置三页仍是占位页，活动页是演示数据原型；iOS、macOS、Android 的入口刚刚登记，
+全部是 `unverified` 或 `fail`，在应用里补上标识和报告确认之前，发布这三个平台的 tag 会在创建 tag 前被拒绝。
 桌面版 1.2.0 按维护者决定推迟到对等之后；补功能的每个 PR 把对应入口的 `status` 改成 `pass`，闸门随之收紧。
 
 ## 检查不到的

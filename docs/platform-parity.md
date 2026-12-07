@@ -5,8 +5,9 @@
 
 图例：✅ 已有 · ◐ 部分（见备注） · ❌ 缺，计划补齐 · ⛔ 系统限制或产品决定不做（见“系统限制”） · — 不适用
 
-桌面原生版是否补齐 1.0.4 的功能，以机器可读的 [`parity/features.json`](parity/features.json) 和发布闸门为准，见 [桌面功能对等闸门](release-gate-parity.md)；
-本表仍是历史记录。
+**五个平台（iOS、macOS、Windows、Linux、Android）是否补齐 1.0.4 的功能，以机器可读的 [`parity/features.json`](parity/features.json) 和发布闸门为准**，
+见 [功能对等闸门](release-gate-parity.md)：清单为每个功能在每个平台登记入口（控件的定位名）或已记录的例外，原因见下文
+[平台例外](#平台例外)，`pass` 只来自 CI 的检查报告。本表是切换前的历史记录，不再更新，与清单不一致时以清单为准。
 
 核对基准：2026-11-15，main `2731671`，内核 `e5e158a`；进行中的 PR 单独标出。
 
@@ -141,6 +142,56 @@ MSI 升级时旧服务随旧版本一起卸载；便携版注册过的服务由�
 - **macOS 指标端口与自有根证书**：端口由 App 自己在 127.0.0.1 上监听（沙盒加了 `network.server`），每次抓取时向系统扩展里的
   引擎要指标，所以 App 退出后端口关闭；为免意外开放端口默认关闭，Windows / Linux 同样默认关闭。引擎只用 ECDSA P-256 签发证书，
   所以自有根证书的私钥必须是 P-256。
+
+## 平台例外
+
+对等闸门（[`parity/features.json`](parity/features.json)，见 [桌面功能对等闸门](release-gate-parity.md)）对 iOS、macOS、Android 的做法：
+清单里每个功能在每个平台要么有入口（`entries`，由检查器逐项找到、按下、核对），要么有已记录的例外（`exceptions`）。
+例外只有三类：**平台限制**（系统不允许或没有对应物）、**产品决定**（按平台惯例选择不做或换一种做法）、**不适用**（该平台没有这个概念）。
+清单里每条例外都写 `reason` 和 `source`（本仓库的文档），例外的编号必须出现在本节；没有写在这里的例外，清单检查会失败。
+例外不是豁免失败：入口一旦存在就必须通过，不能因为没通过而改成例外（清单守卫拒绝这样的改动）。
+
+### 功能内的例外
+
+| 编号 | 类别 | 原因 |
+| --- | --- | --- |
+| `X-android-always-vpn` | platform-limit | Android 始终经 VpnService 接管全部流量，没有 TUN 开关，也不需要。 |
+| `X-android-auto-connect` | platform-limit | VpnService 第一次建立前要用户在系统对话框授权，应用不能在开机后自己连上；用户在系统设置里设为始终开启的 VPN 后由系统启动。 |
+| `X-android-metrics` | platform-limit | Android 本机任何 App 都能连回环端口，不提供本机 Prometheus 指标端口。 |
+| `X-android-recover-default` | product-decision | Android 内核意外退出后默认恢复，没有设置开关。 |
+| `X-android-root-system` | platform-limit | Android 用户证书只能在系统设置里安装和移除，应用不能导入自有根证书，也没有信任状态与移除信任的接口。 |
+| `X-apple-decrypt-per-domain` | product-decision | Apple 端的解密按域名列表开启，首次新增要解密的主机时先确认条款，没有全局解密开关。 |
+| `X-device-name-desktop` | platform-limit | DEVICE-NAME 规则和设备名只在作网关或局域网共享的桌面上有意义，iOS 和 Android 在规则页提示不生效。 |
+| `X-ios-metrics` | platform-limit | Packet Tunnel 扩展的监听端口对其他 App 不可见，iOS 用导出日志代替。 |
+| `X-ios-no-hotkey` | not-applicable | iOS 没有全局快捷键，也没有为手机提供键盘导航。 |
+| `X-ios-root-profile` | platform-limit | iOS 只信任用户通过描述文件安装并在证书信任设置里打开的根证书，导入自有根证书的流程与现有描述文件流程相同，不单独提供。 |
+| `X-ios-root-remove` | platform-limit | iOS 移除信任只能在系统设置里删除描述文件，应用内没有入口。 |
+| `X-no-hotkey-touch` | not-applicable | 触屏平台没有全局快捷键和键盘导航。 |
+| `X-no-login-item` | not-applicable | 没有登录项概念：iOS 由系统管理，Android 由系统的始终开启的 VPN 在开机时启动。 |
+| `X-no-system-proxy` | not-applicable | iOS 和 Android 没有可恢复的系统代理网络设置。 |
+| `X-phone-not-gateway` | platform-limit | 手机本身不是抓包网关，局域网共享、代理凭据和设置页二维码只在电脑上提供。 |
+| `X-process-name` | platform-limit | PROCESS-NAME 规则在 iOS 和 Android 不生效，规则测试没有程序名输入。 |
+| `X-signed-by-system` | not-applicable | 安装完整性由系统签名与公证保证，没有应用内的完整性与启动耗时展示。 |
+| `X-system-language` | product-decision | 界面语言跟随系统，Apple 和 Android 13 以上用系统的按应用设置语言，没有应用内切换。 |
+| `X-windows-only` | not-applicable | Windows 专有功能（证书窗口、驱动 INF），其他平台没有对应物。 |
+
+### 不在 1.0.4 清单里的平台入口与待决定项
+
+小组件、控制中心开关、实时活动、快捷指令、后台刷新（iOS），快捷设置磁贴、始终开启的 VPN（Android），菜单栏图标（macOS）是系统入口，
+各平台各用自己的，Windows 和 Linux 对应的入口是托盘。语言跟随系统。下表同时登记 macOS 独有、Windows 和 Linux 技术上能做的功能：
+「待用户决定」项还没有结论，闸门只在摘要里列出它们，不算通过也不算失败；有了结论后改成入口或例外。
+
+| 编号 | 平台 | 名称 | 类别 | 原因 |
+| --- | --- | --- | --- | --- |
+| `P-ios-system-entries` | ios | iOS 小组件、控制中心开关、实时活动、快捷指令、后台刷新 | product-decision | 这些是系统入口，各平台各用自己的；Windows 和 Linux 对应的入口是托盘。 |
+| `P-android-system-entries` | android | Android 快捷设置磁贴、始终开启的 VPN | product-decision | 系统入口，按平台惯例保留；Windows 和 Linux 对应的入口是托盘。 |
+| `P-macos-menu-bar` | macos | macOS 菜单栏图标 | product-decision | 系统入口，按平台惯例保留；Windows 和 Linux 对应的入口是托盘。 |
+| `P-qr-scan-phones` | ios、android | 扫码导入订阅和节点 | platform-limit | 只在有相机的手机上提供，桌面不需要。 |
+| `P-cellular-radio` | ios | CELLULAR-RADIO 规则 | platform-limit | 只有 iOS 隧道能上报蜂窝制式，其他平台在规则页提示不生效。 |
+| `D-macos-cli` | macos | 命令行工具 anixops | 待用户决定 | macOS 独有，Windows、Linux、Android 技术上能做，是否补齐待用户决定。 |
+| `D-macos-mcp` | macos | AI 代理访问（MCP） | 待用户决定 | macOS 独有，其他平台技术上能做，是否补齐待用户决定。 |
+| `D-macos-gateway` | macos | 网关模式（局域网设备把路由器设为本机） | 待用户决定 | macOS 独有，Windows 和 Linux 技术上能做，是否补齐待用户决定。 |
+| `D-in-app-update` | macos、android | 应用内更新 | 待用户决定 | macOS 已有，Android 没有入口，Windows 和 Linux 是否补齐待用户决定。 |
 
 ## 补齐计划
 

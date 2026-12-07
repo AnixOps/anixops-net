@@ -108,13 +108,67 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "connect-switch",
+      "kind": "button",
+      "page": "overview",
+      "needs": [
+       "direct_egress"
+      ],
+      "enabled": "conditional",
+      "ack": {
+       "type": "watch",
+       "target": "overview.state",
+       "expect_after": "connected"
+      },
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "connect-switch",
+      "kind": "button",
+      "page": "overview",
+      "needs": [
+       "direct_egress"
+      ],
+      "enabled": "conditional",
+      "ack": {
+       "type": "watch",
+       "target": "overview.state",
+       "expect_after": "connected"
+      },
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.connect",
+      "kind": "button",
+      "page": "overview",
+      "needs": [
+       "direct_egress"
+      ],
+      "enabled": "conditional",
+      "ack": {
+       "type": "watch",
+       "target": "overview.state",
+       "expect_after": "connected"
+      },
+      "route": "nav_home",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -166,13 +220,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.state",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.state",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.state",
+      "kind": "text",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -216,13 +297,45 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-ios-no-hotkey",
+      "category": "not-applicable",
+      "reason": "iOS 没有全局快捷键，也没有为手机提供键盘导航。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "connect-switch",
+      "kind": "shortcut",
+      "page": "overview",
+      "accelerator": "Ctrl+Shift+C",
+      "needs": [
+       "direct_egress"
+      ],
+      "enabled": "conditional",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-no-hotkey-touch",
+      "category": "not-applicable",
+      "reason": "触屏平台没有全局快捷键和键盘导航。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
    }
   },
   {
@@ -266,13 +379,52 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.list",
+      "kind": "list",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.list",
+      "kind": "list",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.list",
+      "kind": "list",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -320,13 +472,61 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.routing_mode",
+      "kind": "choice",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.routing_mode",
+      "kind": "choice",
+      "page": "rules",
+      "route": "rules",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.routing_mode",
+      "kind": "choice",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.routing_mode",
+      "kind": "choice",
+      "page": "rules",
+      "route": "rules:mine",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.routing_mode",
+      "kind": "choice",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.routing_mode",
+      "kind": "choice",
+      "page": "rules",
+      "route": "nav_rules",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -416,13 +616,103 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.download",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.upload",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.traffic_peak",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.traffic_chart",
+      "kind": "view",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.download",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.upload",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.traffic_peak",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.traffic_chart",
+      "kind": "view",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.download",
+      "kind": "text",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.upload",
+      "kind": "text",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.traffic_peak",
+      "kind": "text",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.traffic_chart",
+      "kind": "view",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -473,13 +763,64 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.subscription",
+      "kind": "view",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.subscription_update",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.subscription",
+      "kind": "view",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.subscription_update",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.subscription",
+      "kind": "view",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.subscription_update",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "route": "nav_home",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -529,13 +870,66 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.delay",
+      "kind": "list",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.delay_retest",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.delay",
+      "kind": "list",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.delay_retest",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.delay",
+      "kind": "list",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "fail",
+      "note": "无首页固定站点延迟面板，gaps.md 没有列入应补齐项，待确认"
+     },
+     {
+      "locator": "overview.delay_retest",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "route": "nav_home",
+      "status": "fail",
+      "note": "无首页固定站点延迟面板，gaps.md 没有列入应补齐项，待确认"
+     }
+    ]
    }
   },
   {
@@ -583,13 +977,61 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.egress_ip",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.direct_probe",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.egress_ip",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.direct_probe",
+      "kind": "text",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.egress_ip",
+      "kind": "text",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.direct_probe",
+      "kind": "text",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -661,13 +1103,103 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.top_traffic",
+      "kind": "list",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.top_apps",
+      "kind": "list",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.egress_split",
+      "kind": "view",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.recent",
+      "kind": "list",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.top_traffic",
+      "kind": "list",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.top_apps",
+      "kind": "list",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.egress_split",
+      "kind": "view",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "overview.recent",
+      "kind": "list",
+      "page": "overview",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.top_traffic",
+      "kind": "list",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "fail"
+     },
+     {
+      "locator": "overview.top_apps",
+      "kind": "list",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "fail"
+     },
+     {
+      "locator": "overview.egress_split",
+      "kind": "view",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "fail"
+     },
+     {
+      "locator": "overview.recent",
+      "kind": "list",
+      "page": "overview",
+      "route": "nav_home",
+      "status": "fail"
+     }
+    ]
    }
   },
   {
@@ -709,13 +1241,52 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.groups",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "groups"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.groups",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "groups"
+      ],
+      "enabled": "conditional",
+      "route": "proxies:groups",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.groups",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "groups"
+      ],
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -781,13 +1352,72 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.tun",
+      "kind": "switch",
+      "page": "overview",
+      "enabled": "conditional",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.tun",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.tun",
+      "kind": "switch",
+      "page": "overview",
+      "enabled": "conditional",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.tun",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-android-always-vpn",
+      "category": "platform-limit",
+      "reason": "Android 始终经 VpnService 接管全部流量，没有 TUN 开关，也不需要。",
+      "source": "docs/platform-parity.md#系统限制"
+     }
+    ]
    }
   },
   {
@@ -852,13 +1482,55 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-apple-decrypt-per-domain",
+      "category": "product-decision",
+      "reason": "Apple 端的解密按域名列表开启，首次新增要解密的主机时先确认条款，没有全局解密开关。",
+      "source": "docs/debug-mode.md"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-apple-decrypt-per-domain",
+      "category": "product-decision",
+      "reason": "Apple 端的解密按域名列表开启，首次新增要解密的主机时先确认条款，没有全局解密开关。",
+      "source": "docs/debug-mode.md"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.decrypt",
+      "kind": "switch",
+      "page": "overview",
+      "ack": {
+       "type": "none",
+       "reason": "turning it on asks for the terms first (G3)"
+      },
+      "route": "nav_home",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.decrypt",
+      "kind": "switch",
+      "page": "extensions",
+      "ack": {
+       "type": "none",
+       "reason": "turning it on asks for the terms first (G3)"
+      },
+      "route": "nav_extensions",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -902,13 +1574,55 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.direct_egress",
+      "kind": "switch",
+      "page": "proxies",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "exit",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.direct_egress",
+      "kind": "switch",
+      "page": "proxies",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "exit",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.direct_egress",
+      "kind": "switch",
+      "page": "proxies",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "nav_egress",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -946,13 +1660,43 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.search",
+      "kind": "field",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.search",
+      "kind": "field",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.search",
+      "kind": "field",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -994,13 +1738,49 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.protocol_filter",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "route": "proxies",
+      "status": "fail"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.protocol_filter",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "route": "proxies",
+      "status": "fail"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.protocol_filter",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "route": "nav_proxies",
+      "status": "fail"
+     }
+    ]
    }
   },
   {
@@ -1042,13 +1822,49 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.sort",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.sort",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.sort",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "route": "nav_proxies",
+      "status": "fail"
+     }
+    ]
    }
   },
   {
@@ -1092,13 +1908,52 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.select_fastest",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "fail"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.select_fastest",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "fail"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.select_fastest",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -1163,13 +2018,85 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.test",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "proxies.test_one",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.test",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "proxies.test_one",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.test",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "proxies.test_one",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes"
+      ],
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -1217,13 +2144,55 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.copy",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.copy",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.copy",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -1338,13 +2307,154 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.name",
+      "kind": "field",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "node.server",
+      "kind": "field",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "node.port",
+      "kind": "field",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "action.save",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.name",
+      "kind": "field",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "node.server",
+      "kind": "field",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "node.port",
+      "kind": "field",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "action.save",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.name",
+      "kind": "field",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "route": "nav_proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "node.server",
+      "kind": "field",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "route": "nav_proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "node.port",
+      "kind": "field",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "route": "nav_proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "action.save",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -1392,13 +2502,55 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.remove",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.remove",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "node.remove",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "nodes",
+       "node_dialog"
+      ],
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -1451,13 +2603,74 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.import.link",
+      "kind": "field",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "proxies.import",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.import.link",
+      "kind": "field",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "proxies.import",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.import.link",
+      "kind": "field",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "proxies.import",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "proxies.import.text",
+      "kind": "field",
+      "page": "proxies",
+      "route": "nav_proxies",
+      "status": "fail"
+     }
+    ]
    }
   },
   {
@@ -1495,13 +2708,43 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.check_profile",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "fail"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.check_profile",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "fail"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.check_profile",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "fail"
+     }
+    ]
    }
   },
   {
@@ -1539,13 +2782,43 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.update_current",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.update_current",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.update_current",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -1663,13 +2936,169 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.subscriptions",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "subscriptions.update",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "subscriptions.rename",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "subscriptions.remove",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.subscriptions",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "subscriptions.update",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "subscriptions.rename",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "subscriptions.remove",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "proxies.subscriptions",
+      "kind": "button",
+      "page": "proxies",
+      "enabled": "conditional",
+      "route": "nav_proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "subscriptions.update",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "nav_proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "subscriptions.rename",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "nav_proxies",
+      "status": "unverified"
+     },
+     {
+      "locator": "subscriptions.remove",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -1719,13 +3148,61 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.use",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.use",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.use",
+      "kind": "button",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -1773,13 +3250,58 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.interval",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.interval",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.interval",
+      "kind": "choice",
+      "page": "proxies",
+      "needs": [
+       "subscription"
+      ],
+      "open": [
+       "proxies.subscriptions"
+      ],
+      "route": "nav_proxies",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -1817,13 +3339,44 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.needs_reimport",
+      "kind": "text",
+      "page": "proxies",
+      "verify": "static",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.needs_reimport",
+      "kind": "text",
+      "page": "proxies",
+      "verify": "static",
+      "route": "proxies",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "subscriptions.needs_reimport",
+      "kind": "text",
+      "page": "proxies",
+      "verify": "static",
+      "route": "nav_proxies",
+      "status": "fail",
+      "note": "未见需重新导入的旧订阅提示，gaps.md 没有列入应补齐项，待确认"
+     }
+    ]
    }
   },
   {
@@ -1888,13 +3441,88 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.my_rules",
+      "kind": "field",
+      "page": "rules",
+      "route": "rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.my_save",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.my_revert",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.my_rules",
+      "kind": "field",
+      "page": "rules",
+      "route": "rules:mine",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.my_save",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules:mine",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.my_revert",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules:mine",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.my_rules",
+      "kind": "field",
+      "page": "rules",
+      "route": "nav_rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.my_save",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "nav_rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.my_revert",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "nav_rules",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -1956,13 +3584,110 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.test_input",
+      "kind": "field",
+      "page": "rules",
+      "route": "rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.test_run",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.test_result",
+      "kind": "text",
+      "page": "rules",
+      "route": "rules",
+      "status": "unverified"
+     }
+    ],
+    "exceptions": [
+     {
+      "id": "X-process-name",
+      "category": "platform-limit",
+      "reason": "PROCESS-NAME 规则在 iOS 和 Android 不生效，规则测试没有程序名输入。",
+      "source": "docs/platform-parity.md#代理与规则",
+      "scope": "process name input"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.test_input",
+      "kind": "field",
+      "page": "rules",
+      "route": "rules:tools",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.test_run",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules:tools",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.test_result",
+      "kind": "text",
+      "page": "rules",
+      "route": "rules:tools",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.test_process",
+      "kind": "field",
+      "page": "rules",
+      "route": "rules:tools",
+      "status": "fail"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.test_input",
+      "kind": "field",
+      "page": "rules",
+      "route": "nav_rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.test_run",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "nav_rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.test_result",
+      "kind": "text",
+      "page": "rules",
+      "route": "nav_rules",
+      "status": "unverified"
+     }
+    ],
+    "exceptions": [
+     {
+      "id": "X-process-name",
+      "category": "platform-limit",
+      "reason": "PROCESS-NAME 规则在 iOS 和 Android 不生效，规则测试没有程序名输入。",
+      "source": "docs/platform-parity.md#代理与规则",
+      "scope": "process name input"
+     }
+    ]
    }
   },
   {
@@ -2013,13 +3738,64 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.hits",
+      "kind": "list",
+      "page": "rules",
+      "route": "rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.hits_clear",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.hits",
+      "kind": "list",
+      "page": "rules",
+      "route": "rules:tools",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.hits_clear",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules:tools",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.hits",
+      "kind": "list",
+      "page": "rules",
+      "route": "nav_rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.hits_clear",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "nav_rules",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -2070,13 +3846,64 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.rule_sets",
+      "kind": "list",
+      "page": "rules",
+      "route": "rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.rule_sets_update",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.rule_sets",
+      "kind": "list",
+      "page": "rules",
+      "route": "rules:sets",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.rule_sets_update",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules:sets",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.rule_sets",
+      "kind": "list",
+      "page": "rules",
+      "route": "nav_rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.rule_sets_update",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "nav_rules",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -2114,13 +3941,43 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.import_warnings",
+      "kind": "text",
+      "page": "rules",
+      "verify": "static",
+      "route": "rules",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.import_warnings",
+      "kind": "text",
+      "page": "rules",
+      "verify": "static",
+      "route": "rules:mine",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.import_warnings",
+      "kind": "text",
+      "page": "rules",
+      "verify": "static",
+      "route": "nav_rules",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -2170,13 +4027,61 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.data_lists",
+      "kind": "list",
+      "page": "rules",
+      "route": "rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.data_list_add",
+      "kind": "button",
+      "page": "rules",
+      "route": "rules",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.data_lists",
+      "kind": "list",
+      "page": "rules",
+      "route": "rules:tools",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.data_list_add",
+      "kind": "button",
+      "page": "rules",
+      "route": "rules:tools",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.data_lists",
+      "kind": "list",
+      "page": "rules",
+      "route": "nav_rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.data_list_add",
+      "kind": "button",
+      "page": "rules",
+      "route": "nav_rules",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -2225,13 +4130,47 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-device-name-desktop",
+      "category": "platform-limit",
+      "reason": "DEVICE-NAME 规则和设备名只在作网关或局域网共享的桌面上有意义，iOS 和 Android 在规则页提示不生效。",
+      "source": "docs/platform-parity.md#代理与规则"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.device_names",
+      "kind": "list",
+      "page": "rules",
+      "route": "rules:tools",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.device_add",
+      "kind": "button",
+      "page": "rules",
+      "route": "rules:tools",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-device-name-desktop",
+      "category": "platform-limit",
+      "reason": "DEVICE-NAME 规则和设备名只在作网关或局域网共享的桌面上有意义，iOS 和 Android 在规则页提示不生效。",
+      "source": "docs/platform-parity.md#代理与规则"
+     }
+    ]
    }
   },
   {
@@ -2267,13 +4206,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.dns_preset",
+      "kind": "choice",
+      "page": "rules",
+      "route": "rules",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.dns_preset",
+      "kind": "choice",
+      "page": "rules",
+      "route": "rules:dns",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.dns_preset",
+      "kind": "choice",
+      "page": "rules",
+      "route": "nav_rules",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -2344,13 +4310,97 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.custom_dns",
+      "kind": "field",
+      "page": "rules",
+      "route": "rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.custom_dns_save",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.fake_ip",
+      "kind": "switch",
+      "page": "rules",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "rules",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.custom_dns",
+      "kind": "field",
+      "page": "rules",
+      "route": "rules:dns",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.custom_dns_save",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "rules:dns",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.fake_ip",
+      "kind": "switch",
+      "page": "rules",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "rules:dns",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "rules.custom_dns",
+      "kind": "field",
+      "page": "rules",
+      "route": "nav_rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.custom_dns_save",
+      "kind": "button",
+      "page": "rules",
+      "enabled": "conditional",
+      "route": "nav_rules",
+      "status": "unverified"
+     },
+     {
+      "locator": "rules.fake_ip",
+      "kind": "switch",
+      "page": "rules",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "nav_rules",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -2416,13 +4466,90 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.root_status",
+      "kind": "text",
+      "page": "extensions",
+      "route": "extensions",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.root_trust",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "route": "extensions",
+      "status": "unverified"
+     }
+    ],
+    "exceptions": [
+     {
+      "id": "X-ios-root-remove",
+      "category": "platform-limit",
+      "reason": "iOS 移除信任只能在系统设置里删除描述文件，应用内没有入口。",
+      "source": "docs/platform-parity.md#系统限制",
+      "scope": "extensions.root_remove"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.root_status",
+      "kind": "text",
+      "page": "extensions",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.root_trust",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.root_remove",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.root_trust",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "route": "nav_extensions",
+      "status": "unverified"
+     }
+    ],
+    "exceptions": [
+     {
+      "id": "X-android-root-system",
+      "category": "platform-limit",
+      "reason": "Android 用户证书只能在系统设置里安装和移除，应用不能导入自有根证书，也没有信任状态与移除信任的接口。",
+      "source": "docs/platform-parity.md#系统限制",
+      "scope": "extensions.root_status"
+     },
+     {
+      "id": "X-android-root-system",
+      "category": "platform-limit",
+      "reason": "Android 用户证书只能在系统设置里安装和移除，应用不能导入自有根证书，也没有信任状态与移除信任的接口。",
+      "source": "docs/platform-parity.md#系统限制",
+      "scope": "extensions.root_remove"
+     }
+    ]
    }
   },
   {
@@ -2474,13 +4601,61 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_hosts",
+      "kind": "list",
+      "page": "extensions",
+      "route": "extensions",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.decrypt_host_add",
+      "kind": "button",
+      "page": "extensions",
+      "route": "extensions",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_hosts",
+      "kind": "list",
+      "page": "extensions",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.decrypt_host_add",
+      "kind": "button",
+      "page": "extensions",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_hosts",
+      "kind": "list",
+      "page": "extensions",
+      "route": "nav_extensions",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.decrypt_host_add",
+      "kind": "button",
+      "page": "extensions",
+      "route": "nav_extensions",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -2531,13 +4706,64 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_results",
+      "kind": "list",
+      "page": "extensions",
+      "route": "extensions",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.decrypt_results_clear",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "route": "extensions",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_results",
+      "kind": "list",
+      "page": "extensions",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.decrypt_results_clear",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_results",
+      "kind": "list",
+      "page": "extensions",
+      "route": "nav_extensions",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.decrypt_results_clear",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "route": "nav_extensions",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -2590,13 +4816,61 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.plugins",
+      "kind": "list",
+      "page": "extensions",
+      "route": "extensions",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.plugin_import",
+      "kind": "button",
+      "page": "extensions",
+      "route": "extensions",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.plugins",
+      "kind": "list",
+      "page": "extensions",
+      "route": "extensions:plugin",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.plugin_import",
+      "kind": "button",
+      "page": "extensions",
+      "route": "extensions:plugin",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.plugins",
+      "kind": "list",
+      "page": "extensions",
+      "route": "nav_extensions",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.plugin_import",
+      "kind": "button",
+      "page": "extensions",
+      "route": "nav_extensions",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -2646,13 +4920,61 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.mappings",
+      "kind": "list",
+      "page": "extensions",
+      "route": "extensions",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.mapping_add",
+      "kind": "button",
+      "page": "extensions",
+      "route": "extensions",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.mappings",
+      "kind": "list",
+      "page": "extensions",
+      "route": "extensions:mappings",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.mapping_add",
+      "kind": "button",
+      "page": "extensions",
+      "route": "extensions:mappings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.mappings",
+      "kind": "list",
+      "page": "extensions",
+      "route": "nav_extensions",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.mapping_add",
+      "kind": "button",
+      "page": "extensions",
+      "route": "nav_extensions",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -2702,13 +5024,61 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.redirects",
+      "kind": "list",
+      "page": "extensions",
+      "route": "extensions",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.redirect_add",
+      "kind": "button",
+      "page": "extensions",
+      "route": "extensions",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.redirects",
+      "kind": "list",
+      "page": "extensions",
+      "route": "extensions:mappings",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.redirect_add",
+      "kind": "button",
+      "page": "extensions",
+      "route": "extensions:mappings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.redirects",
+      "kind": "list",
+      "page": "extensions",
+      "route": "nav_extensions",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.redirect_add",
+      "kind": "button",
+      "page": "extensions",
+      "route": "nav_extensions",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -2766,13 +5136,51 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-phone-not-gateway",
+      "category": "platform-limit",
+      "reason": "手机本身不是抓包网关，局域网共享、代理凭据和设置页二维码只在电脑上提供。",
+      "source": "docs/platform-parity.md#调试（网络调试客户端计划）"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.lan_share",
+      "kind": "switch",
+      "page": "extensions",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "extensions:decryption",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.lan_port",
+      "kind": "field",
+      "page": "extensions",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-phone-not-gateway",
+      "category": "platform-limit",
+      "reason": "手机本身不是抓包网关，局域网共享、代理凭据和设置页二维码只在电脑上提供。",
+      "source": "docs/platform-parity.md#调试（网络调试客户端计划）"
+     }
+    ]
    }
   },
   {
@@ -2870,13 +5278,74 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-phone-not-gateway",
+      "category": "platform-limit",
+      "reason": "手机本身不是抓包网关，局域网共享、代理凭据和设置页二维码只在电脑上提供。",
+      "source": "docs/platform-parity.md#调试（网络调试客户端计划）"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.lan_auth_user",
+      "kind": "text",
+      "page": "extensions",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.lan_auth_password",
+      "kind": "text",
+      "page": "extensions",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.lan_auth_copy",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.lan_auth_regenerate",
+      "kind": "button",
+      "page": "extensions",
+      "enabled": "conditional",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.lan_auth_required",
+      "kind": "switch",
+      "page": "extensions",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "extensions:decryption",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-phone-not-gateway",
+      "category": "platform-limit",
+      "reason": "手机本身不是抓包网关，局域网共享、代理凭据和设置页二维码只在电脑上提供。",
+      "source": "docs/platform-parity.md#调试（网络调试客户端计划）"
+     }
+    ]
    }
   },
   {
@@ -2912,13 +5381,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-phone-not-gateway",
+      "category": "platform-limit",
+      "reason": "手机本身不是抓包网关，局域网共享、代理凭据和设置页二维码只在电脑上提供。",
+      "source": "docs/platform-parity.md#调试（网络调试客户端计划）"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.phone_qr",
+      "kind": "view",
+      "page": "extensions",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-phone-not-gateway",
+      "category": "platform-limit",
+      "reason": "手机本身不是抓包网关，局域网共享、代理凭据和设置页二维码只在电脑上提供。",
+      "source": "docs/platform-parity.md#调试（网络调试客户端计划）"
+     }
+    ]
    }
   },
   {
@@ -2967,13 +5463,47 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-ios-root-profile",
+      "category": "platform-limit",
+      "reason": "iOS 只信任用户通过描述文件安装并在证书信任设置里打开的根证书，导入自有根证书的流程与现有描述文件流程相同，不单独提供。",
+      "source": "docs/platform-parity.md#系统限制"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.custom_root_import",
+      "kind": "button",
+      "page": "extensions",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     },
+     {
+      "locator": "extensions.custom_root_fingerprint",
+      "kind": "text",
+      "page": "extensions",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-android-root-system",
+      "category": "platform-limit",
+      "reason": "Android 用户证书只能在系统设置里安装和移除，应用不能导入自有根证书，也没有信任状态与移除信任的接口。",
+      "source": "docs/platform-parity.md#系统限制"
+     }
+    ]
    }
   },
   {
@@ -3011,13 +5541,40 @@
     "reason": "1.0.4 had it on Windows only: install_certificate and remove_certificate are in client-core WINDOWS_ONLY"
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-windows-only",
+      "category": "not-applicable",
+      "reason": "Windows 专有功能（证书窗口、驱动 INF），其他平台没有对应物。",
+      "source": "docs/release-gate-parity.md#清单"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-windows-only",
+      "category": "not-applicable",
+      "reason": "Windows 专有功能（证书窗口、驱动 INF），其他平台没有对应物。",
+      "source": "docs/release-gate-parity.md#清单"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-windows-only",
+      "category": "not-applicable",
+      "reason": "Windows 专有功能（证书窗口、驱动 INF），其他平台没有对应物。",
+      "source": "docs/release-gate-parity.md#清单"
+     }
+    ]
    }
   },
   {
@@ -3055,13 +5612,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.debug_setup",
+      "kind": "view",
+      "page": "extensions",
+      "route": "extensions",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.debug_setup",
+      "kind": "view",
+      "page": "extensions",
+      "route": "extensions:decryption",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.debug_setup",
+      "kind": "view",
+      "page": "extensions",
+      "route": "nav_extensions",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3123,13 +5707,85 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.session",
+      "kind": "text",
+      "page": "activity",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "activity.last_error",
+      "kind": "text",
+      "page": "activity",
+      "verify": "static",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "activity.config_check",
+      "kind": "text",
+      "page": "activity",
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.session",
+      "kind": "text",
+      "page": "activity",
+      "route": "requests",
+      "status": "unverified"
+     },
+     {
+      "locator": "activity.last_error",
+      "kind": "text",
+      "page": "activity",
+      "verify": "static",
+      "route": "requests",
+      "status": "unverified"
+     },
+     {
+      "locator": "activity.config_check",
+      "kind": "text",
+      "page": "activity",
+      "route": "requests",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.session",
+      "kind": "text",
+      "page": "activity",
+      "route": "nav_home",
+      "status": "unverified"
+     },
+     {
+      "locator": "activity.last_error",
+      "kind": "text",
+      "page": "activity",
+      "verify": "static",
+      "route": "nav_home",
+      "status": "unverified"
+     },
+     {
+      "locator": "activity.config_check",
+      "kind": "text",
+      "page": "activity",
+      "route": "nav_home",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3167,13 +5823,43 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.diagnostics",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.diagnostics",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "activity",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.diagnostics",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3247,13 +5933,82 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.connections.open",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "connections.search",
+      "kind": "field",
+      "page": "overview",
+      "needs": [
+       "connected"
+      ],
+      "open": [
+       "overview.connections.open"
+      ],
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.connections.open",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "route": "requests",
+      "status": "unverified"
+     },
+     {
+      "locator": "connections.search",
+      "kind": "field",
+      "page": "overview",
+      "needs": [
+       "connected"
+      ],
+      "open": [
+       "overview.connections.open"
+      ],
+      "route": "requests",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "overview.connections.open",
+      "kind": "button",
+      "page": "overview",
+      "enabled": "conditional",
+      "route": "nav_home",
+      "status": "unverified"
+     },
+     {
+      "locator": "connections.search",
+      "kind": "field",
+      "page": "overview",
+      "needs": [
+       "connected"
+      ],
+      "open": [
+       "overview.connections.open"
+      ],
+      "route": "nav_home",
+      "status": "fail"
+     }
+    ]
    }
   },
   {
@@ -3332,13 +6087,106 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "connections.close",
+      "kind": "button",
+      "page": "overview",
+      "needs": [
+       "connected"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "overview.connections.open"
+      ],
+      "verify": "static",
+      "route": "home",
+      "status": "unverified"
+     },
+     {
+      "locator": "connections.close_all",
+      "kind": "button",
+      "page": "overview",
+      "needs": [
+       "connected"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "overview.connections.open"
+      ],
+      "route": "home",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "connections.close",
+      "kind": "button",
+      "page": "overview",
+      "needs": [
+       "connected"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "overview.connections.open"
+      ],
+      "verify": "static",
+      "route": "requests",
+      "status": "unverified"
+     },
+     {
+      "locator": "connections.close_all",
+      "kind": "button",
+      "page": "overview",
+      "needs": [
+       "connected"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "overview.connections.open"
+      ],
+      "route": "requests",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "connections.close",
+      "kind": "button",
+      "page": "overview",
+      "needs": [
+       "connected"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "overview.connections.open"
+      ],
+      "verify": "static",
+      "route": "nav_home",
+      "status": "unverified"
+     },
+     {
+      "locator": "connections.close_all",
+      "kind": "button",
+      "page": "overview",
+      "needs": [
+       "connected"
+      ],
+      "enabled": "conditional",
+      "open": [
+       "overview.connections.open"
+      ],
+      "route": "nav_home",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3383,13 +6231,55 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.capture",
+      "kind": "switch",
+      "page": "activity",
+      "ack": {
+       "type": "toggle",
+       "persist": false
+      },
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.capture",
+      "kind": "switch",
+      "page": "activity",
+      "ack": {
+       "type": "toggle",
+       "persist": false
+      },
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.capture",
+      "kind": "switch",
+      "page": "activity",
+      "ack": {
+       "type": "toggle",
+       "persist": false
+      },
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3427,13 +6317,46 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.capture_clear",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.capture_clear",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.capture_clear",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3505,13 +6428,115 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.table",
+      "kind": "list",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.filter",
+      "kind": "field",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.count",
+      "kind": "text",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.quick_filter",
+      "kind": "choice",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.table",
+      "kind": "list",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.filter",
+      "kind": "field",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.count",
+      "kind": "text",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.quick_filter",
+      "kind": "choice",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.table",
+      "kind": "list",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.filter",
+      "kind": "field",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.count",
+      "kind": "text",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.quick_filter",
+      "kind": "choice",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3559,13 +6584,67 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.inspector",
+      "kind": "view",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.inspector_tabs",
+      "kind": "choice",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.inspector",
+      "kind": "view",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.inspector_tabs",
+      "kind": "choice",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.inspector",
+      "kind": "view",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.inspector_tabs",
+      "kind": "choice",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3601,13 +6680,43 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.messages",
+      "kind": "list",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.messages",
+      "kind": "list",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.messages",
+      "kind": "list",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "fail"
+     }
+    ]
    }
   },
   {
@@ -3643,13 +6752,43 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.frames",
+      "kind": "list",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.frames",
+      "kind": "list",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.frames",
+      "kind": "list",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "fail"
+     }
+    ]
    }
   },
   {
@@ -3685,13 +6824,43 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.timeline",
+      "kind": "list",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.timeline",
+      "kind": "list",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.timeline",
+      "kind": "list",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "fail"
+     }
+    ]
    }
   },
   {
@@ -3743,13 +6912,70 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.body",
+      "kind": "view",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.body_save",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.body",
+      "kind": "view",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.body_save",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.body",
+      "kind": "view",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.body_save",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3800,13 +7026,70 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.connection_raw",
+      "kind": "view",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.decrypt_host",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.connection_raw",
+      "kind": "view",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.decrypt_host",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.connection_raw",
+      "kind": "view",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.decrypt_host",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3844,13 +7127,46 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.export",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.export",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.export",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3900,13 +7216,70 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.sessions",
+      "kind": "list",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "activity.session_save",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.sessions",
+      "kind": "list",
+      "page": "activity",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "activity.session_save",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.sessions",
+      "kind": "list",
+      "page": "activity",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     },
+     {
+      "locator": "activity.session_save",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -3944,13 +7317,46 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.replay",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.replay",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.replay",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "nav_requests",
+      "mode": "debug",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4012,13 +7418,85 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.logs",
+      "kind": "list",
+      "page": "activity",
+      "route": "settings",
+      "status": "fail"
+     },
+     {
+      "locator": "activity.log_level",
+      "kind": "choice",
+      "page": "activity",
+      "route": "settings",
+      "status": "fail"
+     },
+     {
+      "locator": "activity.logs_clear",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "settings",
+      "status": "fail"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.logs",
+      "kind": "list",
+      "page": "activity",
+      "route": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "activity.log_level",
+      "kind": "choice",
+      "page": "activity",
+      "route": "activity",
+      "status": "fail"
+     },
+     {
+      "locator": "activity.logs_clear",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "activity",
+      "status": "fail"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.logs",
+      "kind": "list",
+      "page": "activity",
+      "route": "nav_settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "activity.log_level",
+      "kind": "choice",
+      "page": "activity",
+      "route": "nav_settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "activity.logs_clear",
+      "kind": "button",
+      "page": "activity",
+      "enabled": "conditional",
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4054,13 +7532,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.traffic_stats",
+      "kind": "view",
+      "page": "activity",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.traffic_stats",
+      "kind": "view",
+      "page": "activity",
+      "route": "activity",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "activity.traffic_stats",
+      "kind": "view",
+      "page": "activity",
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4094,13 +7599,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.mode",
+      "kind": "choice",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.mode",
+      "kind": "choice",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.mode",
+      "kind": "choice",
+      "page": "settings",
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4134,13 +7666,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.appearance",
+      "kind": "choice",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.appearance",
+      "kind": "choice",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.appearance",
+      "kind": "choice",
+      "page": "settings",
+      "route": "nav_settings",
+      "status": "fail"
+     }
+    ]
    }
   },
   {
@@ -4174,13 +7733,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-system-language",
+      "category": "product-decision",
+      "reason": "界面语言跟随系统，Apple 和 Android 13 以上用系统的按应用设置语言，没有应用内切换。",
+      "source": "docs/ui-ux.md#界面语言"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-system-language",
+      "category": "product-decision",
+      "reason": "界面语言跟随系统，Apple 和 Android 13 以上用系统的按应用设置语言，没有应用内切换。",
+      "source": "docs/ui-ux.md#界面语言"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-system-language",
+      "category": "product-decision",
+      "reason": "界面语言跟随系统，Apple 和 Android 13 以上用系统的按应用设置语言，没有应用内切换。",
+      "source": "docs/ui-ux.md#界面语言"
+     }
+    ]
    }
   },
   {
@@ -4224,13 +7810,44 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-no-login-item",
+      "category": "not-applicable",
+      "reason": "没有登录项概念：iOS 由系统管理，Android 由系统的始终开启的 VPN 在开机时启动。",
+      "source": "docs/platform-parity.md#系统限制"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.start_after_login",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-no-login-item",
+      "category": "not-applicable",
+      "reason": "没有登录项概念：iOS 由系统管理，Android 由系统的始终开启的 VPN 在开机时启动。",
+      "source": "docs/platform-parity.md#系统限制"
+     }
+    ]
    }
   },
   {
@@ -4294,13 +7911,83 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.auto_connect",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.auto_update_subscriptions",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.auto_connect",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.auto_update_subscriptions",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.auto_update_subscriptions",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ],
+    "exceptions": [
+     {
+      "id": "X-android-auto-connect",
+      "category": "platform-limit",
+      "reason": "VpnService 第一次建立前要用户在系统对话框授权，应用不能在开机后自己连上；用户在系统设置里设为始终开启的 VPN 后由系统启动。",
+      "source": "docs/platform-parity.md#系统限制",
+      "scope": "settings.auto_connect"
+     }
+    ]
    }
   },
   {
@@ -4364,13 +8051,83 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.auto_recover",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.auto_fastest",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "fail"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.auto_recover",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.auto_fastest",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "fail"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.auto_fastest",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "nav_settings",
+      "status": "fail"
+     }
+    ],
+    "exceptions": [
+     {
+      "id": "X-android-recover-default",
+      "category": "product-decision",
+      "reason": "Android 内核意外退出后默认恢复，没有设置开关。",
+      "source": "docs/platform-parity.md#平台例外",
+      "scope": "settings.auto_recover"
+     }
+    ]
    }
   },
   {
@@ -4418,13 +8175,61 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.core_status",
+      "kind": "text",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.system_proxy_status",
+      "kind": "text",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.core_status",
+      "kind": "text",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.system_proxy_status",
+      "kind": "text",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.core_status",
+      "kind": "text",
+      "page": "settings",
+      "route": "nav_settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.system_proxy_status",
+      "kind": "text",
+      "page": "settings",
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4462,13 +8267,43 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.validate",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "route": "settings",
+      "status": "fail"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.validate",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "route": "settings",
+      "status": "fail"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.validate",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "route": "nav_settings",
+      "status": "fail"
+     }
+    ]
    }
   },
   {
@@ -4506,13 +8341,44 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.restart_core",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "route": "settings",
+      "status": "fail",
+      "note": "gaps.md 只列 macOS 缺重启内核，iOS 是否需要待确认，先按缺处理"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.restart_core",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "route": "settings",
+      "status": "fail"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.restart_core",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4550,13 +8416,41 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-no-system-proxy",
+      "category": "not-applicable",
+      "reason": "iOS 和 Android 没有可恢复的系统代理网络设置。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.restore_network",
+      "kind": "button",
+      "page": "settings",
+      "enabled": "conditional",
+      "route": "settings",
+      "status": "fail"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-no-system-proxy",
+      "category": "not-applicable",
+      "reason": "iOS 和 Android 没有可恢复的系统代理网络设置。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
    }
   },
   {
@@ -4600,13 +8494,52 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.notifications",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.notifications",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.notifications",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4651,13 +8584,52 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.crash_reports",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.crash_reports",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.crash_reports",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4693,13 +8665,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-signed-by-system",
+      "category": "not-applicable",
+      "reason": "安装完整性由系统签名与公证保证，没有应用内的完整性与启动耗时展示。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-signed-by-system",
+      "category": "not-applicable",
+      "reason": "安装完整性由系统签名与公证保证，没有应用内的完整性与启动耗时展示。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.integrity",
+      "kind": "text",
+      "page": "settings",
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4743,13 +8742,44 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-ios-metrics",
+      "category": "platform-limit",
+      "reason": "Packet Tunnel 扩展的监听端口对其他 App 不可见，iOS 用导出日志代替。",
+      "source": "docs/platform-parity.md#系统限制"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.metrics",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-android-metrics",
+      "category": "platform-limit",
+      "reason": "Android 本机任何 App 都能连回环端口，不提供本机 Prometheus 指标端口。",
+      "source": "docs/platform-parity.md#系统限制"
+     }
+    ]
    }
   },
   {
@@ -4787,13 +8817,40 @@
     "reason": "1.0.4 had it on Windows only: install_driver and remove_driver are in client-core WINDOWS_ONLY"
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-windows-only",
+      "category": "not-applicable",
+      "reason": "Windows 专有功能（证书窗口、驱动 INF），其他平台没有对应物。",
+      "source": "docs/release-gate-parity.md#清单"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-windows-only",
+      "category": "not-applicable",
+      "reason": "Windows 专有功能（证书窗口、驱动 INF），其他平台没有对应物。",
+      "source": "docs/release-gate-parity.md#清单"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-windows-only",
+      "category": "not-applicable",
+      "reason": "Windows 专有功能（证书窗口、驱动 INF），其他平台没有对应物。",
+      "source": "docs/release-gate-parity.md#清单"
+     }
+    ]
    }
   },
   {
@@ -4837,13 +8894,52 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.block_quic",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.block_quic",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.block_quic",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4892,13 +8988,61 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.on_demand",
+      "kind": "list",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.on_demand_add",
+      "kind": "button",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.on_demand",
+      "kind": "list",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.on_demand_add",
+      "kind": "button",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.on_demand",
+      "kind": "list",
+      "page": "settings",
+      "route": "nav_settings",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.on_demand_add",
+      "kind": "button",
+      "page": "settings",
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4932,13 +9076,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.terms",
+      "kind": "link",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.terms",
+      "kind": "link",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "settings.terms",
+      "kind": "link",
+      "page": "settings",
+      "route": "nav_settings",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -4974,13 +9145,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "first_run.mode_choice",
+      "kind": "choice",
+      "page": "first-run",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "first_run.mode_choice",
+      "kind": "choice",
+      "page": "first-run",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "first_run.mode_choice",
+      "kind": "choice",
+      "page": "first-run",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -5016,13 +9214,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "first_run.terms",
+      "kind": "view",
+      "page": "first-run",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "first_run.terms",
+      "kind": "view",
+      "page": "first-run",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "first_run.terms",
+      "kind": "view",
+      "page": "first-run",
+      "verify": "static",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -5058,13 +9283,43 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_consent",
+      "kind": "view",
+      "page": "extensions",
+      "verify": "static",
+      "route": "extensions",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_consent",
+      "kind": "view",
+      "page": "extensions",
+      "verify": "static",
+      "route": "extensions:plugin",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "extensions.decrypt_consent",
+      "kind": "view",
+      "page": "extensions",
+      "verify": "static",
+      "route": "nav_extensions",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -5101,13 +9356,40 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "anixops",
+      "kind": "protocol",
+      "page": "system",
+      "scheme_marker": "anixops",
+      "status": "unverified"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "anixops",
+      "kind": "protocol",
+      "page": "system",
+      "scheme_marker": "anixops",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "anixops",
+      "kind": "protocol",
+      "page": "system",
+      "scheme_marker": "anixops",
+      "status": "unverified"
+     }
+    ]
    }
   },
   {
@@ -5159,14 +9441,149 @@
     ]
    },
    "ios": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-ios-no-hotkey",
+      "category": "not-applicable",
+      "reason": "iOS 没有全局快捷键，也没有为手机提供键盘导航。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
    },
    "macos": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [
+     {
+      "locator": "requests.replay",
+      "kind": "shortcut",
+      "page": "activity",
+      "accelerator": "Ctrl+R",
+      "enabled": "conditional",
+      "route": "activity",
+      "status": "unverified"
+     },
+     {
+      "locator": "requests.table",
+      "kind": "shortcut",
+      "page": "activity",
+      "accelerator": "j,k",
+      "route": "activity",
+      "status": "unverified"
+     }
+    ]
    },
    "android": {
-    "status": "not-checked-yet"
+    "since": "1.0.4",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-no-hotkey-touch",
+      "category": "not-applicable",
+      "reason": "触屏平台没有全局快捷键和键盘导航。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
    }
+  }
+ ],
+ "platform_exceptions": [
+  {
+   "id": "P-ios-system-entries",
+   "platforms": [
+    "ios"
+   ],
+   "category": "product-decision",
+   "title": "iOS 小组件、控制中心开关、实时活动、快捷指令、后台刷新",
+   "reason": "这些是系统入口，各平台各用自己的；Windows 和 Linux 对应的入口是托盘。",
+   "source": "docs/platform-parity.md#平台例外"
+  },
+  {
+   "id": "P-android-system-entries",
+   "platforms": [
+    "android"
+   ],
+   "category": "product-decision",
+   "title": "Android 快捷设置磁贴、始终开启的 VPN",
+   "reason": "系统入口，按平台惯例保留；Windows 和 Linux 对应的入口是托盘。",
+   "source": "docs/platform-parity.md#平台例外"
+  },
+  {
+   "id": "P-macos-menu-bar",
+   "platforms": [
+    "macos"
+   ],
+   "category": "product-decision",
+   "title": "macOS 菜单栏图标",
+   "reason": "系统入口，按平台惯例保留；Windows 和 Linux 对应的入口是托盘。",
+   "source": "docs/platform-parity.md#平台例外"
+  },
+  {
+   "id": "P-qr-scan-phones",
+   "platforms": [
+    "ios",
+    "android"
+   ],
+   "category": "platform-limit",
+   "title": "扫码导入订阅和节点",
+   "reason": "只在有相机的手机上提供，桌面不需要。",
+   "source": "docs/platform-parity.md#平台例外"
+  },
+  {
+   "id": "P-cellular-radio",
+   "platforms": [
+    "ios"
+   ],
+   "category": "platform-limit",
+   "title": "CELLULAR-RADIO 规则",
+   "reason": "只有 iOS 隧道能上报蜂窝制式，其他平台在规则页提示不生效。",
+   "source": "docs/platform-parity.md#平台例外"
+  },
+  {
+   "id": "D-macos-cli",
+   "platforms": [
+    "macos"
+   ],
+   "category": "pending-user",
+   "decision": "pending-user",
+   "title": "命令行工具 anixops",
+   "reason": "macOS 独有，Windows、Linux、Android 技术上能做，是否补齐待用户决定。",
+   "source": "docs/macos-cli.md"
+  },
+  {
+   "id": "D-macos-mcp",
+   "platforms": [
+    "macos"
+   ],
+   "category": "pending-user",
+   "decision": "pending-user",
+   "title": "AI 代理访问（MCP）",
+   "reason": "macOS 独有，其他平台技术上能做，是否补齐待用户决定。",
+   "source": "docs/mcp-desktop.md"
+  },
+  {
+   "id": "D-macos-gateway",
+   "platforms": [
+    "macos"
+   ],
+   "category": "pending-user",
+   "decision": "pending-user",
+   "title": "网关模式（局域网设备把路由器设为本机）",
+   "reason": "macOS 独有，Windows 和 Linux 技术上能做，是否补齐待用户决定。",
+   "source": "docs/system-proxy.md"
+  },
+  {
+   "id": "D-in-app-update",
+   "platforms": [
+    "macos",
+    "android"
+   ],
+   "category": "pending-user",
+   "decision": "pending-user",
+   "title": "应用内更新",
+   "reason": "macOS 已有，Android 没有入口，Windows 和 Linux 是否补齐待用户决定。",
+   "source": "docs/macos-updates.md"
   }
  ]
 }
