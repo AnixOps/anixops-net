@@ -412,10 +412,18 @@ impl OverviewPage {
             self.tun.is_active()
         );
         self.syncing.set(true);
+        // Only a change is written: GtkSwitch::set_active ends a toggle animation even when the value is the
+        // same, and a click toggles the switch only at the end of that animation, so writing the unchanged
+        // state on every refresh would swallow a click that lands during it.
         for (mode, button) in &self.routing {
-            button.set_active(Some(*mode) == network.routing);
+            let wanted = Some(*mode) == network.routing;
+            if button.is_active() != wanted {
+                button.set_active(wanted);
+            }
         }
-        self.tun.set_active(network.tun_on);
+        if self.tun.is_active() != network.tun_on {
+            self.tun.set_active(network.tun_on);
+        }
         self.syncing.set(false);
         self.routing_box.set_sensitive(network.routing_sensitive);
         self.tun_row.set_sensitive(network.tun_sensitive);
