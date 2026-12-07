@@ -24,6 +24,7 @@ use crate::settings::{
     self, Action, Basics, Bundle, Edit, Health, Notifications, OnDemand, Rule, UiPrefs,
 };
 use crate::settings_cli;
+use crate::settings_update::{self, Outcome, State as UpdateState};
 use crate::Language;
 
 /// The width of the window, in logical pixels.
@@ -35,6 +36,10 @@ const REFRESH_SECONDS: u32 = 2;
 /// How long the core gets to answer a read, and to take a change.
 const ASK: Duration = Duration::from_secs(10);
 const CHANGE: Duration = Duration::from_secs(120);
+/// How long the check for a newer version gets: the core's own limit is 30 seconds.
+const UPDATE_CHECK: Duration = Duration::from_secs(45);
+/// How long the copy button says that it copied.
+const COPIED_FOR: Duration = Duration::from_millis(1500);
 
 fn text(language: Language, id: &str) -> &'static str {
     client_strings::text(language, id)
@@ -184,6 +189,15 @@ struct Widgets {
     start_after_login: gtk::Switch,
     auto_connect: gtk::Switch,
     version: gtk::Label,
+    update_check: gtk::Button,
+    update_status: gtk::Label,
+    update_status_row: gtk::ListBoxRow,
+    update_open: gtk::Button,
+    update_open_row: gtk::ListBoxRow,
+    update_copy: gtk::Button,
+    update_copy_words: gtk::Label,
+    update_copy_row: gtk::ListBoxRow,
+    update_manual: gtk::Label,
     block_quic: gtk::Switch,
     on_demand_enabled: gtk::Switch,
     rules: gtk::ListBox,
@@ -226,6 +240,9 @@ struct Inner {
     /// The Wi-Fi rules as the list shows them.
     shown_rules: RefCell<Vec<Rule>>,
     prefs: Cell<UiPrefs>,
+    /// The check for a newer version, as the update group shows it, and whether this is a DEB installation.
+    update: RefCell<UpdateState>,
+    deb: bool,
 }
 
 /// The settings window, for the main window to open.
@@ -283,8 +300,45 @@ impl SettingsWindow {
             "privacy-policy",
         );
         let privacy_row = row(about, t("settings.privacy_policy"), &privacy, true);
-        let about_group = group(about, &[&version_row, &terms_row, &privacy_row]);
-        let general = page(&[&section(&startup_group, None), &section(&about_group, None)]);
+
+        // The check for a newer version: only when pressed, and it opens the download page (nothing is downloaded).
+        let update_check = push(
+            t("settings.update_check"),
+            t("settings.update_check"),
+            "update-check",
+        );
+        let update_row = row(about, t("settings.update"), &update_check, true);
+        let (update_status_row, update_status) =
+            value_row(about, t("settings.update.status"), true);
+        let update_open = push(
+            t("settings.update.open"),
+            t("settings.update.open"),
+            "update-open",
+        );
+        let update_open_row = row(about, t("settings.update.page"), &update_open, true);
+        let update_copy_words = gtk::Label::new(Some(t("settings.update.copy")));
+        let update_copy = push(
+            t("settings.update.copy"),
+            t("settings.update.copy"),
+            "update-copy",
+        );
+        update_copy.set_child(Some(&centred(&update_copy_words)));
+        let update_copy_row = row(about, t("settings.update.command"), &update_copy, true);
+        let about_group = group(
+            about,
+            &[
+                &version_row,
+                &update_row,
+                &update_status_row,
+                &update_open_row,
+                &update_copy_row,
+                &terms_row,
+                &privacy_row,
+            ],
+        );
+        let update_manual = note(t("settings.update.manual"));
+        let about_section = section(&about_group, Some(&update_manual));
+        let general = page(&[&section(&startup_group, None), &about_section]);
 
         // ---- 网络: QUIC, the rules by network, recovery.
         let traffic = t("settings.group.traffic");
@@ -624,6 +678,7 @@ impl SettingsWindow {
             other_wifi.clone().upcast(),
             other.clone().upcast(),
             restore.clone().upcast(),
+            update_check.clone().upcast(),
             notifications.clone().upcast(),
             crash_reports.clone().upcast(),
             validate.clone().upcast(),
@@ -636,6 +691,15 @@ impl SettingsWindow {
             start_after_login,
             auto_connect,
             version,
+            update_check,
+            update_status,
+            update_status_row,
+            update_open,
+            update_open_row,
+            update_copy,
+            update_copy_words,
+            update_copy_row,
+            update_manual,
             block_quic,
             on_demand_enabled,
             rules,
@@ -676,8 +740,11 @@ impl SettingsWindow {
             last: RefCell::new(None),
             shown_rules: RefCell::new(Vec::new()),
             prefs: Cell::new(prefs),
+            update: RefCell::new(UpdateState::Idle),
+            deb: settings_update::running_from_deb(),
         });
         Inner::connect(&inner);
+        inner.show_update(UpdateState::Idle);
         Inner::draw_rules(&inner, &[]);
         Inner::show_unreachable(&inner, true);
         inner.syncing.set(true);
@@ -834,6 +901,54 @@ impl Inner {
             }
         });
 
+        // The check for a newer version.
+        w.update_check.connect_clicked({
+            let weak = Rc::downgrade(this);
+            move |_| {
+                if let Some(this) = weak.upgrade() {
+                    Inner::check_update(&this);
+                }
+            }
+        });
+        w.update_open.connect_clicked({
+            let weak = Rc::downgrade(this);
+            move |button| {
+                let Some(this) = weak.upgrade() else { return };
+                let page = match &*this.update.borrow() {
+                    UpdateState::Done(Outcome::Available { page, .. }) => Some(page.clone()),
+                    _ => None,
+                };
+                if let Some(page) = page {
+                    let window = button.root().and_downcast::<gtk::Window>();
+                    gtk::UriLauncher::new(&page).launch(
+                        window.as_ref(),
+                        gtk::gio::Cancellable::NONE,
+                        |_| {},
+                    );
+                }
+            }
+        });
+        w.update_copy.connect_clicked({
+            let weak = Rc::downgrade(this);
+            move |button| {
+                let Some(this) = weak.upgrade() else { return };
+                let command = match &*this.update.borrow() {
+                    UpdateState::Done(Outcome::Available { command, .. }) => command.clone(),
+                    _ => None,
+                };
+                if let Some(command) = command {
+                    button.clipboard().set_text(&command);
+                    let words = this.widgets.update_copy_words.clone();
+                    words.set_label(this.t("settings.update.copied"));
+                    // The words come back after a moment, in the button's own place (no toast).
+                    let language = this.language;
+                    glib::timeout_add_local_once(COPIED_FOR, move || {
+                        words.set_label(text(language, "settings.update.copy"));
+                    });
+                }
+            }
+        });
+
         // The window's own settings.
         w.appearance.connect_selected_notify({
             let weak = Rc::downgrade(this);
@@ -902,6 +1017,47 @@ impl Inner {
                 _ => glib::ControlFlow::Break,
             }
         });
+    }
+
+    /// Asks the core for the newest version, on another thread, and shows what it says.
+    fn check_update(this: &Rc<Self>) {
+        if matches!(*this.update.borrow(), UpdateState::Checking) {
+            return;
+        }
+        this.show_update(UpdateState::Checking);
+        let link = Arc::clone(&this.link);
+        let task =
+            gio::spawn_blocking(move || link.ask(settings_update::CHECK, json!({}), UPDATE_CHECK));
+        let this = Rc::clone(this);
+        glib::spawn_future_local(async move {
+            let result = task
+                .await
+                .unwrap_or_else(|_| Err("update.unreachable: closed".to_owned()));
+            if !this.closed.get() {
+                this.show_update(settings_update::state_of(&result, this.deb));
+            }
+        });
+    }
+
+    /// Puts a state of the check on the update group: the line that says it, and the rows that belong to it.
+    fn show_update(&self, state: UpdateState) {
+        let w = &self.widgets;
+        let words = settings_update::status_words(self.language, &state);
+        if w.update_status.label().as_str() != words {
+            w.update_status.set_label(&words);
+        }
+        w.update_status_row.set_visible(!words.is_empty());
+        let available = match &state {
+            UpdateState::Done(Outcome::Available { command, .. }) => Some(command.is_some()),
+            _ => None,
+        };
+        w.update_open_row.set_visible(available.is_some());
+        w.update_copy_row.set_visible(available == Some(true));
+        w.update_manual
+            .set_visible(available == Some(false) && !self.deb);
+        w.update_check
+            .set_sensitive(!matches!(state, UpdateState::Checking));
+        *self.update.borrow_mut() = state;
     }
 
     /// The arguments of `on_demand_settings` that make `edit` to the rules as they are shown.

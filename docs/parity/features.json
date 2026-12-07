@@ -3387,8 +3387,8 @@
     "save_my_rules"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3397,21 +3397,30 @@
       "locator": "Rules.MyRules",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.MyEdit"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.MySave",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "Rules.MyEdit"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Rules.MyRevert",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "Rules.MyEdit"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3422,21 +3431,30 @@
       "locator": "rules.my_rules",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.my_edit"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.my_save",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "rules.my_edit"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "rules.my_revert",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "rules.my_edit"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3532,8 +3550,8 @@
     "test_route"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3542,20 +3560,29 @@
       "locator": "Rules.TestInput",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.Test"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.TestRun",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "Rules.Test"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Rules.TestResult",
       "kind": "text",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.Test"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -3566,20 +3593,29 @@
       "locator": "rules.test_input",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.test"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.test_run",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "rules.test"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "rules.test_result",
       "kind": "text",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.test"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -3698,8 +3734,8 @@
     "rule_hits"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3708,14 +3744,14 @@
       "locator": "Rules.Hits",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Rules.HitsClear",
       "kind": "button",
       "page": "rules",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3726,14 +3762,14 @@
       "locator": "rules.hits",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "rules.hits_clear",
       "kind": "button",
       "page": "rules",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3806,8 +3842,8 @@
     "update_rule_sets"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3816,14 +3852,20 @@
       "locator": "Rules.RuleSets",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabSets"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.RuleSetsUpdate",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "Rules.TabSets"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3834,14 +3876,20 @@
       "locator": "rules.rule_sets",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.sets"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.rule_sets_update",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "rules.tab.sets"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3913,8 +3961,8 @@
     "routing_warnings"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3924,7 +3972,7 @@
       "kind": "text",
       "page": "rules",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3936,7 +3984,7 @@
       "kind": "text",
       "page": "rules",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3989,8 +4037,8 @@
     "save_data_source"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3999,13 +4047,19 @@
       "locator": "Rules.DataLists",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabData"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.DataListAdd",
       "kind": "button",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabData"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4016,13 +4070,19 @@
       "locator": "rules.data_lists",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.data"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.data_list_add",
       "kind": "button",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.data"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4092,8 +4152,8 @@
     "save_device"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -4102,13 +4162,19 @@
       "locator": "Rules.DeviceNames",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabData"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.DeviceAdd",
       "kind": "button",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabData"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4119,13 +4185,19 @@
       "locator": "rules.device_names",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.data"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.device_add",
       "kind": "button",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.data"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4180,8 +4252,8 @@
     "set_dns_preset"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -4190,7 +4262,10 @@
       "locator": "Rules.DnsPreset",
       "kind": "choice",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabDns"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4201,7 +4276,10 @@
       "locator": "rules.dns_preset",
       "kind": "choice",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.dns"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4250,8 +4328,8 @@
     "save_custom_dns"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -4260,24 +4338,33 @@
       "locator": "Rules.CustomDns",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabDns"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.CustomDnsSave",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "Rules.TabDns"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Rules.FakeIp",
       "kind": "switch",
       "page": "rules",
+      "open": [
+       "Rules.TabDns"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4288,24 +4375,33 @@
       "locator": "rules.custom_dns",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.dns"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.custom_dns_save",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "rules.tab.dns"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "rules.fake_ip",
       "kind": "switch",
       "page": "rules",
+      "open": [
+       "rules.tab.dns"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -9807,8 +9903,10 @@
   },
   {
    "id": "D4",
-   "title": "应用内更新（Android 为更新提示）",
-   "core_commands": [],
+   "title": "手动检查更新：显示新版本并打开下载页（不自动检查、不应用内下载）",
+   "core_commands": [
+    "check_update"
+   ],
    "inventory_1_0_4": {
     "windows": "new",
     "linux": "new"
@@ -9820,7 +9918,11 @@
       "locator": "Settings.UpdateCheck",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.general"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
      }
     ]
    },
@@ -9831,7 +9933,11 @@
       "locator": "settings.update_check",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.general"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
      }
     ]
    },

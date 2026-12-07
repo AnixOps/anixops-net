@@ -30,6 +30,9 @@ public sealed partial class SettingsWindow : Window
 
     private static readonly TimeSpan AskPatience = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PressPatience = TimeSpan.FromSeconds(120);
+
+    // The core gives the download page 30 seconds.
+    private static readonly TimeSpan UpdatePatience = TimeSpan.FromSeconds(45);
     private static readonly JsonElement Empty = JsonSerializer.SerializeToElement(new { });
 
     private readonly Strings strings;
@@ -61,6 +64,12 @@ public sealed partial class SettingsWindow : Window
     private readonly TextBlock metricsAddress = ValueText("Settings.MetricsAddress");
     private readonly TextBlock cliLocation = ValueText("Settings.CliLocation");
     private readonly Button cliCopy = new();
+    private readonly TextBlock updateStatus = ValueText("Settings.UpdateStatus");
+    private readonly Button updateCheck = new();
+    private readonly HyperlinkButton updateOpen = new();
+    private readonly StackPanel updateStatusRow = new();
+    private readonly StackPanel updateOpenRow = new();
+    private readonly TextBlock updateUnsigned = Note("Settings.UpdateUnsigned");
     private readonly Button restore = new();
     private readonly Button validate = new();
     private readonly Button restart = new();
@@ -72,6 +81,7 @@ public sealed partial class SettingsWindow : Window
 
     private string cliTool = "";
     private bool cliOnPath;
+    private UpdateState updateState = new(UpdateKind.Idle);
     private Button? addRule;
     private OnDemandRules rules = OnDemandRules.Read(Empty);
     private UiPrefs prefs;
@@ -122,6 +132,7 @@ public sealed partial class SettingsWindow : Window
         restartDone.Visibility = Visibility.Collapsed;
         metricsRow = BuildPanels();
         metricsRow.Visibility = Visibility.Collapsed;
+        ShowUpdate(updateState);
         Select(tab is not null && SettingsTabs.All.Contains(tab) ? tab : SettingsTabs.General);
         DrawRules();
         Show();
@@ -318,6 +329,42 @@ public sealed partial class SettingsWindow : Window
         return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = column };
     }
 
+    /// <summary>A row with the hairline above it, so that the two show and hide together.</summary>
+    private StackPanel Hairlined(UIElement row)
+    {
+        var column = new StackPanel();
+        column.Children.Add(new Border { Style = (Style)Root.Resources["SettingsHairline"] });
+        column.Children.Add(row);
+        return column;
+    }
+
+    /// <summary>
+    /// The version, then the check for a newer version: only when the button is pressed, and a newer version is shown
+    /// with a link to the download page (nothing is downloaded). The rows of the result show once there is one.
+    /// </summary>
+    private Border AboutCard()
+    {
+        var s = strings;
+        updateOpen.Content = s["settings.update.open"];
+        updateOpen.VerticalAlignment = VerticalAlignment.Center;
+        updateOpen.MinHeight = 28;
+        updateOpen.Padding = new Thickness(0, 3, 0, 3);
+        Name(updateOpen, s["settings.update.open"], "Settings.UpdateOpen");
+        updateStatusRow.Children.Add(new Border { Style = (Style)Root.Resources["SettingsHairline"] });
+        updateStatusRow.Children.Add(Row(s["settings.update.status"], updateStatus));
+        updateOpenRow.Children.Add(new Border { Style = (Style)Root.Resources["SettingsHairline"] });
+        updateOpenRow.Children.Add(Row(s["settings.update.page"], updateOpen));
+        updateUnsigned.Text = s["settings.update.unsigned"];
+        var column = new StackPanel();
+        column.Children.Add(Row(s["settings.version"], version));
+        column.Children.Add(Hairlined(Row(s["settings.update"], Push(updateCheck, s["settings.update_check"], s["settings.update_check"], "Settings.UpdateCheck", CheckForUpdate))));
+        column.Children.Add(updateStatusRow);
+        column.Children.Add(updateOpenRow);
+        column.Children.Add(Hairlined(Row(s["settings.terms"], Link(Settings.TermsUrl, s["settings.terms"], "Settings.Terms"))));
+        column.Children.Add(Hairlined(Row(s["settings.privacy_policy"], Link(Settings.PrivacyUrl, s["settings.privacy_policy"], "Settings.PrivacyPolicy"))));
+        return new Border { Style = (Style)Root.Resources["SettingsCard"], Child = column };
+    }
+
     private UIElement BuildPanels()
     {
         var s = strings;
@@ -330,10 +377,8 @@ public sealed partial class SettingsWindow : Window
                 Row(s["settings.start_after_login"], Switch(startAfterLogin, s["settings.start_after_login"], "Settings.StartAfterLogin", _ => SavePreferences())),
                 Row(s["settings.auto_connect"], Switch(autoConnect, s["settings.auto_connect"], "Settings.AutoConnect", _ => SavePreferences()))),
             Heading(s["settings.group.about"]),
-            Card(
-                Row(s["settings.version"], version),
-                Row(s["settings.terms"], Link(Settings.TermsUrl, s["settings.terms"], "Settings.Terms")),
-                Row(s["settings.privacy_policy"], Link(Settings.PrivacyUrl, s["settings.privacy_policy"], "Settings.PrivacyPolicy"))));
+            AboutCard(),
+            updateUnsigned);
 
         // 网络
         var rulesCard = new Border { Style = (Style)Root.Resources["SettingsCard"], Child = ruleRows };
@@ -791,6 +836,43 @@ public sealed partial class SettingsWindow : Window
         asking = false;
         await RefreshAsync();
         return answer;
+    }
+
+    /// <summary>Asks the core for the newest version and shows what it says.</summary>
+    private async void CheckForUpdate()
+    {
+        if (updateState.Kind == UpdateKind.Checking || closed || !Connected)
+        {
+            return;
+        }
+        ShowUpdate(new UpdateState(UpdateKind.Checking));
+        UpdateState result;
+        try
+        {
+            result = UpdateCheck.Read(await core.AskAsync(UpdateCheck.Command, Empty, UpdatePatience));
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            result = new UpdateState(UpdateKind.Failed, Error: error is RefusedException ? error.Message : "update.unreachable");
+        }
+        if (!closed)
+        {
+            ShowUpdate(result);
+        }
+    }
+
+    /// <summary>Puts a state of the check on the update group: the line that says it, and the rows that belong to it.</summary>
+    private void ShowUpdate(UpdateState state)
+    {
+        updateState = state;
+        var words = UpdateCheck.Words(strings, state);
+        Put(updateStatus, words);
+        updateStatusRow.Visibility = words.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var available = state.Kind == UpdateKind.Available;
+        updateOpenRow.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        updateUnsigned.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        updateOpen.NavigateUri = available && UpdateCheck.AllowedPage(state.Page) ? new Uri(state.Page) : null;
+        updateCheck.IsEnabled = state.Kind != UpdateKind.Checking && Connected;
     }
 
     private async void RestoreNetwork()
