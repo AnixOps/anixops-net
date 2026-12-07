@@ -254,8 +254,17 @@ final class EntryInvariantTests: XCTestCase {
             print("AUDIT-NAVBAR-DYNAMICTYPE \(button.label)")
         }
         for proof in proofs {
-            for kind in proof.issues where proof.passed(kind) {
-                // Exactly the registered count, as on the Mac: none fails too.
+            for kind in proof.issues {
+                // A registration is only valid with a passing proof from this same run, whether or not the audit
+                // reported the issue: a failed proof or a missing element fails the run.
+                if !proof.found || !proof.passed(kind) {
+                    XCTFail("\(name): 登记的证明未通过（无论审计是否报告）：page=\(proof.page) id=\(proof.identifier) type=\(kind.rawValue) "
+                        + "found=\(proof.found) labelUnchanged=\(proof.labelUnchanged) default=\(proof.defaultHeight) ax3=\(proof.ax3Height) "
+                        + "heightRatio=\(proof.ratio) widthRatio=\(proof.widthRatio) referenceRatio=\(proof.referenceRatio) "
+                        + "ax3Frame=\(proof.ax3Frame) window=\(proof.window)")
+                    continue
+                }
+                // Exactly the registered count unless the entry may be absent: more than one always fails.
                 let count = provenIssues["\(proof.identifier)|\(kind.rawValue)", default: 0]
                 if count == 0 && proof.mayBeAbsent.contains(kind) {
                     print("AUDIT-REGISTERED-NOT-REPORTED page=\(name) id=\(proof.identifier) issue=\(kind.rawValue)")
@@ -304,13 +313,16 @@ final class EntryInvariantTests: XCTestCase {
     /// The whole registry (docs/ui-ux.md). Each entry needs a passing proof measured in the same run; nothing else is
     /// ever filtered by identifier.
     private static let registrations: [Registration] = [
-        Registration(page: policyViewport, identifier: "mesh-paths-header", label: "自定义路径"),
-        Registration(page: customPathsViewport, identifier: "mesh-paths-header", label: "自定义路径"),
+        Registration(page: policyViewport, identifier: "mesh-paths-header", label: "自定义路径",
+                     mayBeAbsent: [.dynamicType]),
+        Registration(page: customPathsViewport, identifier: "mesh-paths-header", label: "自定义路径",
+                     mayBeAbsent: [.dynamicType]),
         Registration(page: customPathsViewport, identifier: "mesh-path-add-label", label: "添加自定义路径",
-                     issues: [.dynamicType, .textClipped], mayBeAbsent: [.textClipped]),
+                     issues: [.dynamicType, .textClipped], mayBeAbsent: [.dynamicType, .textClipped]),
         Registration(page: policyViewport, identifier: "mesh-region-status-text", label: "至亚太的延迟持续较低，可申请变更至亚太。",
                      mayBeAbsent: [.dynamicType]),
-        Registration(page: policyViewport, identifier: "mesh-notice-text", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。"),
+        Registration(page: policyViewport, identifier: "mesh-notice-text", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。",
+                     mayBeAbsent: [.dynamicType]),
     ]
 
     /// What the same run measured of a registered element: its height by default and at AX3.
