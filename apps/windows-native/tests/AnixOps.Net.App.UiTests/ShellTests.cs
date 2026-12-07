@@ -105,8 +105,8 @@ public sealed class ShellTests
     public void TheRequestListNamesEverythingThatTakesTheKeyboard(string language)
     {
         var strings = Strings.For(language);
-        using var app = AppSession.Start("--language", language, "--page", Sections.Activity, "--demo-rows", "300");
-        app.WaitForName("Requests.Count", strings.Format("requests.count", 300, 300));
+        using var app = AppSession.Start("--language", language, "--page", Sections.Requests, "--demo-rows", "300");
+        app.WaitForName("Requests.Count", strings.Format("requests.shown", 300, 300));
         Assert.Equal(strings["requests.filter"], app.Find("Requests.Filter").Current.Name);
         Assert.Equal(strings["requests.table"], app.Find("Requests.Table").Current.Name);
         var unnamed = app.Elements()

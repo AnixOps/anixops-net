@@ -22,6 +22,7 @@ public static class Sections
     public const string Rules = "rules";
     public const string Extensions = "extensions";
     public const string Activity = "activity";
+    public const string Requests = "requests";
     public const string Settings = "settings";
 
     public static IReadOnlyList<Section> All { get; } =
@@ -32,6 +33,7 @@ public static class Sections
         new(Rules, "nav.rules", "page.rules.summary", ""),
         new(Extensions, "nav.extensions", "page.extensions.summary", ""),
         new(Activity, "nav.activity", "page.activity.summary", ""),
+        new(Requests, "nav.requests", "page.requests.summary", ""),
         new(Settings, "nav.settings", "page.settings.summary", "", Footer: true),
     ];
 

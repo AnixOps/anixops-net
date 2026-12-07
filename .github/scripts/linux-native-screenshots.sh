@@ -45,7 +45,7 @@ MESH_OWN_HEIGHT=1500
 # it room for; the window is 900px so that nothing of it is cut off.
 MESH_ADD_HEIGHT=900
 export MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
-pages=(overview proxies rules extensions activity settings)
+pages=(overview proxies rules extensions activity requests settings)
 languages=(zh zh-Hant en)
 themes=(light dark)
 
@@ -133,7 +133,7 @@ def size(path: Path) -> tuple[int, int]:
 
 
 files = sorted(out.glob("*.png"))
-# Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
+# Seven pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
 # each as the table and as the loading state, and the segments of the subnets and the paths and the pane of a
 # member's details, the segment of this device (as it is, with a request that waits and with one that was refused) and
 # the four forms over the page, and the page while no engine runs.
@@ -146,7 +146,7 @@ mesh = [
     for theme in ("light", "dark")
     if (out / f"mesh-{kind}-{theme}.png").exists()
 ]
-expected = 6 * 3 * 2 + 2 + len(mesh)
+expected = 7 * 3 * 2 + 2 + len(mesh)
 if len(files) != expected or len(mesh) not in (0, 26):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}

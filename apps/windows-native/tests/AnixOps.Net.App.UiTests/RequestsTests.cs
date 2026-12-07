@@ -27,16 +27,16 @@ public sealed class RequestsTests
     public void TheListSaysHowManyRequestsItShows()
     {
         var strings = Strings.For(Strings.English);
-        using var app = AppSession.Start("--language", "en", "--page", Sections.Activity, "--demo-rows", "5000");
-        app.WaitForName(Count, strings.Format("requests.count", 5000, 5000));
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Requests, "--demo-rows", "5000");
+        app.WaitForName(Count, strings.Format("requests.shown", 5000, 5000));
     }
 
     [Fact]
     public void WithoutRequestsTheListSaysSo()
     {
         var strings = Strings.For(Strings.English);
-        using var app = AppSession.Start("--language", "en", "--page", Sections.Activity);
-        app.WaitForName(Count, strings.Format("requests.count", 0, 0));
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Requests);
+        app.WaitForName(Count, strings.Format("requests.shown", 0, 0));
         app.WaitForName("Requests.Empty", strings["requests.empty"]);
     }
 
@@ -49,17 +49,17 @@ public sealed class RequestsTests
         const int Rows = 5000;
         var strings = Strings.For(Strings.English);
         var expected = RequestFilter.Apply(DemoRequests.Make(Rows), filter).Count;
-        using var app = AppSession.Start("--language", "en", "--page", Sections.Activity, "--demo-rows", "5000");
-        app.WaitForName(Count, strings.Format("requests.count", Rows, Rows));
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Requests, "--demo-rows", "5000");
+        app.WaitForName(Count, strings.Format("requests.shown", Rows, Rows));
         app.SetText("Requests.Filter", filter);
-        app.WaitForName(Count, strings.Format("requests.count", expected, Rows));
+        app.WaitForName(Count, strings.Format("requests.shown", expected, Rows));
         if (expected == 0)
         {
             app.WaitForName("Requests.Empty", strings["requests.none"]);
         }
         // Clearing the filter brings everything back.
         app.SetText("Requests.Filter", "");
-        app.WaitForName(Count, strings.Format("requests.count", Rows, Rows));
+        app.WaitForName(Count, strings.Format("requests.shown", Rows, Rows));
     }
 
     /// <summary>The Path column took the width the fixed columns left over, which was almost none: its header wrapped to
@@ -72,7 +72,7 @@ public sealed class RequestsTests
     {
         const double MinimumWidth = 96;
         const double SingleLineHeight = 20;
-        using var app = AppSession.Start("--language", language, "--page", Sections.Activity);
+        using var app = AppSession.Start("--language", language, "--page", Sections.Requests);
         var bounds = app.Find("Requests.PathHeader").Current.BoundingRectangle;
         Assert.True(bounds.Width >= MinimumWidth, $"the Path header is {bounds.Width} wide, less than {MinimumWidth}");
         Assert.True(bounds.Height <= SingleLineHeight, $"the Path header is {bounds.Height} tall, it wraps");
@@ -82,8 +82,8 @@ public sealed class RequestsTests
     public void RowsAreReadOutAsOneSentence()
     {
         var rows = DemoRequests.Make(200);
-        using var app = AppSession.Start("--language", "en", "--page", Sections.Activity, "--demo-rows", "200");
-        app.WaitForName(Count, Strings.For(Strings.English).Format("requests.count", 200, 200));
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Requests, "--demo-rows", "200");
+        app.WaitForName(Count, Strings.For(Strings.English).Format("requests.shown", 200, 200));
         var names = app.Elements()
             .Where(element => element.Current.ControlType == System.Windows.Automation.ControlType.ListItem)
             .Select(element => element.Current.Name)
@@ -99,7 +99,7 @@ public sealed class RequestsTests
         var file = Path.Combine(AppSession.KeepDirectory() ?? Path.GetTempPath(), "requests-measurement.json");
         File.Delete(file);
         using (var app = AppSession.Start(
-            "--language", "en", "--page", Sections.Activity, "--demo-rows", "50000", "--measure", file))
+            "--language", "en", "--page", Sections.Requests, "--demo-rows", "50000", "--measure", file))
         {
             app.WaitForExit(TimeSpan.FromMinutes(3));
         }

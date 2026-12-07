@@ -20,6 +20,7 @@ use gtk::{gdk, gio, glib};
 use relm4::{ComponentParts, ComponentSender, RelmApp, SimpleComponent};
 use serde_json::{json, Value};
 
+use crate::activity_page::ActivityPage;
 use crate::checkup;
 use crate::connection_list;
 use crate::connections;
@@ -36,6 +37,7 @@ use crate::overview::{self, Overview, Pending, Press};
 use crate::overview_page::OverviewPage;
 use crate::proxies::{self, Action, Busy, Proxies};
 use crate::proxies_page::{Asked, ProxiesPage};
+use crate::requests_page::RequestsPage;
 use crate::sections::{self, Section};
 use crate::subscriptions::{self, Change, Subscription};
 use crate::{Language, APP_ID};
@@ -302,6 +304,8 @@ struct ShellWidgets {
     overview: OverviewPage,
     proxies: ProxiesPage,
     mesh: MeshPage,
+    activity: ActivityPage,
+    requests: RequestsPage,
     /// The dot of the mesh row in the sidebar, shown while a notice stands.
     mesh_dot: gtk::Image,
     /// The value of [`Shell::imports`] at which the link's box was last emptied.
@@ -314,6 +318,8 @@ struct ShellWidgets {
 const OVERVIEW_PAGE: &str = "overview";
 const PROXIES_PAGE: &str = "proxies";
 const MESH_PAGE: &str = "mesh";
+const ACTIVITY_PAGE: &str = "activity";
+const REQUESTS_PAGE: &str = "requests";
 const PLACEHOLDER_PAGE: &str = "placeholder";
 
 impl Shell {
@@ -1254,12 +1260,16 @@ impl SimpleComponent for Shell {
         if let Some(dialog) = launch.mesh_dialog {
             mesh.open_dialog_on_show(dialog);
         }
+        let activity = ActivityPage::new(model.language, Arc::clone(&model.link));
+        let requests = RequestsPage::new(model.language, Arc::clone(&model.link));
         let status = adw::StatusPage::new();
         status.set_widget_name("page");
         let stack = gtk::Stack::new();
         stack.add_named(overview.widget(), Some(OVERVIEW_PAGE));
         stack.add_named(proxies.widget(), Some(PROXIES_PAGE));
         stack.add_named(mesh.widget(), Some(MESH_PAGE));
+        stack.add_named(activity.widget(), Some(ACTIVITY_PAGE));
+        stack.add_named(requests.widget(), Some(REQUESTS_PAGE));
         stack.add_named(&status, Some(PLACEHOLDER_PAGE));
         let content_view = adw::ToolbarView::new();
         content_view.add_top_bar(&adw::HeaderBar::new());
@@ -1306,6 +1316,8 @@ impl SimpleComponent for Shell {
             overview,
             proxies,
             mesh,
+            activity,
+            requests,
             mesh_dot,
             emptied: 0,
             status,
@@ -1890,6 +1902,8 @@ impl SimpleComponent for Shell {
             sections::OVERVIEW => OVERVIEW_PAGE,
             sections::PROXIES => PROXIES_PAGE,
             sections::MESH => MESH_PAGE,
+            sections::ACTIVITY => ACTIVITY_PAGE,
+            sections::REQUESTS => REQUESTS_PAGE,
             _ => PLACEHOLDER_PAGE,
         });
         widgets.status.set_icon_name(Some(section.icon));

@@ -38,7 +38,7 @@ OTHER = ("ios", "macos", "android")
 KINDS = {"button", "switch", "field", "choice", "list", "text", "link", "shortcut", "protocol", "view"}
 STATUSES = {"pass", "fail", "unverified"}
 VERIFY = {"runtime", "static"}
-PAGES = {"overview", "proxies", "rules", "extensions", "activity", "settings", "first-run", "system"}
+PAGES = {"overview", "proxies", "rules", "extensions", "activity", "requests", "settings", "first-run", "system"}
 # Where the placeholder wording may live in source; the catalogue is embedded in every build.
 SOURCE_DIRS = ("apps/windows-native/src", "apps/linux-native/src")
 SOURCE_FILES = ("crates/client-strings/catalogue.json",)

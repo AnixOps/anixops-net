@@ -1,0 +1,60 @@
+<UserControl
+    x:Class="AnixOps.Net.App.Pages.BodyViewer"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- One side's body: how it is shown (formatted, raw, hex), the text, and what can be done with the bytes. What stands
+         in it is decided in AnixOps.Net.Presentation.BodyText; this draws it. -->
+    <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <SelectorBar x:Name="Modes" Grid.Column="0" SelectionChanged="OnModeChanged">
+                <SelectorBarItem x:Name="PrettyMode" IsSelected="True" />
+                <SelectorBarItem x:Name="RawMode" />
+                <SelectorBarItem x:Name="HexMode" />
+            </SelectorBar>
+            <Button
+                x:Name="SaveButton"
+                Grid.Column="1"
+                Width="36"
+                Height="32"
+                Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                Click="OnSave"
+                IsEnabled="False">
+                <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE74E;" />
+            </Button>
+            <Button
+                x:Name="OpenButton"
+                Grid.Column="2"
+                Width="36"
+                Height="32"
+                Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                Click="OnOpen"
+                IsEnabled="False">
+                <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE8A7;" />
+            </Button>
+        </Grid>
+        <TextBlock
+            x:Name="Note"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            TextWrapping="Wrap"
+            Visibility="Collapsed" />
+        <TextBox
+            x:Name="Text"
+            MaxHeight="260"
+            AcceptsReturn="True"
+            FontFamily="{StaticResource BrandMonoFontFamily}"
+            IsReadOnly="True"
+            ScrollViewer.VerticalScrollBarVisibility="Auto"
+            TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

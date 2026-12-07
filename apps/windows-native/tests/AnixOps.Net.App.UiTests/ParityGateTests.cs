@@ -282,11 +282,19 @@ public sealed class ParityGateTests
             foreach (var step in first.Open)
             {
                 var button = WaitForElement(app, step);
-                if (button is null || !button.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke))
+                if (button is not null && button.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke))
+                {
+                    ((InvokePattern)invoke).Invoke();
+                }
+                else if (button is not null && button.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var choose))
+                {
+                    // A tab of a SelectorBar is chosen, not pressed.
+                    ((SelectionItemPattern)choose).Select();
+                }
+                else
                 {
                     throw new InvalidOperationException($"the step '{step}' that opens the entries could not be taken");
                 }
-                ((InvokePattern)invoke).Invoke();
                 Thread.Sleep(500);
             }
 

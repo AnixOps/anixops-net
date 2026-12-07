@@ -24,10 +24,11 @@ pub const MESH: &str = "mesh";
 pub const RULES: &str = "rules";
 pub const EXTENSIONS: &str = "extensions";
 pub const ACTIVITY: &str = "activity";
+pub const REQUESTS: &str = "requests";
 pub const SETTINGS: &str = "settings";
 
 /// Every section, in the order of the sidebar.
-pub const ALL: [Section; 7] = [
+pub const ALL: [Section; 8] = [
     Section {
         id: OVERVIEW,
         title: "nav.overview",
@@ -68,6 +69,13 @@ pub const ALL: [Section; 7] = [
         title: "nav.activity",
         summary: "page.activity.summary",
         icon: "network-transmit-receive-symbolic",
+        footer: false,
+    },
+    Section {
+        id: REQUESTS,
+        title: "nav.requests",
+        summary: "page.requests.summary",
+        icon: "view-list-bullet-symbolic",
         footer: false,
     },
     Section {
@@ -147,13 +155,13 @@ mod tests {
         assert!(is_visible(mesh, true, false, false));
         assert!(is_visible(mesh, false, true, false));
         assert!(is_visible(mesh, false, false, true));
-        // The other rows do not depend on it, and the six of them are all there is without a mesh.
+        // The other rows do not depend on it, and the seven of them are all there is without a mesh.
         let visible: Vec<_> = shown()
             .filter(|section| is_visible(section, false, false, false))
             .collect();
-        assert_eq!(visible.len(), 6);
+        assert_eq!(visible.len(), 7);
         assert!(visible.iter().all(|section| section.id != MESH));
-        assert_eq!(shown().count(), 7);
+        assert_eq!(shown().count(), 8);
     }
 
     #[test]

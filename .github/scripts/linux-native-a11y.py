@@ -56,7 +56,8 @@ PAGES = (
     ("proxies", "nav.proxies", "proxies.import.link"),
     ("rules", "nav.rules", "page.rules.summary"),
     ("extensions", "nav.extensions", "page.extensions.summary"),
-    ("activity", "nav.activity", "page.activity.summary"),
+    ("activity", "nav.activity", "activity.capture_section"),
+    ("requests", "nav.requests", "requests.select"),
     ("settings", "nav.settings", "page.settings.summary"),
 )
 WAIT = 20.0
@@ -1320,6 +1321,100 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
         listener.close()
 
 
+def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
+    """The activity and requests pages against the real daemon: every control of the page is there and named, the capture
+    switch reaches the daemon and comes back, and the clear button and the log controls can be pressed."""
+    window = subprocess.Popen(
+        [binary, "--language", "zh", "--theme", "light", "--page", "activity", "--socket", endpoint]
+    )
+    try:
+        app = until("the activity window on the accessibility bus", lambda: application(window.pid))
+
+        def control(wording_id: str):
+            def probe():
+                for node, _ in walk(app):
+                    if (
+                        node.get_name() == text(wording_id)
+                        and node.get_state_set().contains(Atspi.StateType.SHOWING)
+                        and role(node) != "label"
+                    ):
+                        return node
+                return None
+
+            return until(f"the control {text(wording_id)!r} on the activity page", probe)
+
+        def capturing() -> bool:
+            answer = core_ask(endpoint, "runtime_control", {"request": {"cmd": "capture"}})
+            return bool(answer.get("enabled"))
+
+        for wording_id in (
+            "activity.diagnostics", "activity.capture", "activity.capture_clear", "activity.export",
+            "activity.session_save", "activity.sessions", "activity.logs", "activity.log_level",
+            "activity.logs_clear", "activity.traffic_stats",
+        ):
+            control(wording_id)
+        switch = control("activity.capture")
+        action = switch.get_action_iface()
+        if action is None or not action.do_action(0):
+            fail("the capture switch could not be operated through the accessibility interface")
+        until("the daemon to capture after the switch was turned on", capturing)
+        until("the switch to say it is on", lambda: control("activity.capture").get_state_set().contains(Atspi.StateType.CHECKED))
+        if shots:
+            picture = os.path.join(shots, "activity-capture-zh-light.png")
+            subprocess.run(
+                [binary, "--language", "zh", "--theme", "light", "--page", "activity", "--socket", endpoint,
+                 "--screenshot", picture],
+                check=True,
+                timeout=60,
+            )
+        action = control("activity.capture").get_action_iface()
+        if action is None or not action.do_action(0):
+            fail("the capture switch could not be turned off through the accessibility interface")
+        until("the daemon to stop capturing after the switch was turned off", lambda: not capturing())
+    finally:
+        stop(window)
+    window = subprocess.Popen(
+        [binary, "--language", "zh", "--theme", "light", "--page", "requests", "--socket", endpoint]
+    )
+    try:
+        app = until("the requests window on the accessibility bus", lambda: application(window.pid))
+
+        def named(wording_id: str):
+            return until(
+                f"the control {text(wording_id)!r} on the requests page",
+                lambda: next(
+                    (
+                        node
+                        for node, _ in walk(app)
+                        if node.get_name() == text(wording_id)
+                        and node.get_state_set().contains(Atspi.StateType.SHOWING)
+                    ),
+                    None,
+                ),
+            )
+
+        for wording_id in (
+            "requests.table", "requests.filter", "requests.count", "requests.quick_filter", "requests.inspector",
+            "requests.inspector_tabs", "requests.replay", "requests.clear", "requests.scope",
+        ):
+            named(wording_id)
+        description = named("requests.table").get_description() or ""
+        if "j" not in description or "k" not in description:
+            fail(f"the request list does not name its keys: {description!r}")
+        if "Ctrl+R" not in (named("requests.replay").get_description() or ""):
+            fail("the replay button does not name Ctrl+R")
+        for tab, wording_id in (
+            ("timeline", "requests.messages"), ("response", "requests.body"), ("connection", "requests.connection_raw"),
+        ):
+            press_action = named(f"requests.tab.{tab}").get_action_iface()
+            if press_action is None or not press_action.do_action(0):
+                fail(f"the tab {tab!r} could not be chosen through the accessibility interface")
+            named(wording_id)
+    finally:
+        stop(window)
+    return "activity (capture switch) and requests (table, tabs, keys)"
+
+
 def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> None:
     """The window against a real daemon: away, found, connected, disconnected, away again, found again."""
     language = "zh"
@@ -1421,6 +1516,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             node = check_node(app, binary, endpoint, text, shots)
             groups = check_groups(app, binary, endpoint, text, press, shots)
             subscriptions = check_subscriptions(app, binary, endpoint, text, press, shots)
+            activity = check_activity(binary, endpoint, text, shots)
             stop(core)
             core = None
             away("after the daemon stopped")
@@ -1428,7 +1524,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             found("after the daemon started again")
             print(f"[core] not running, found ({line!r}), connected ({', '.join(rates)}), "
                   f"{open_connections}, disconnected, "
-                  f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, stopped, found again")
+                  f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, {activity}, stopped, found again")
         finally:
             stop(window)
             stop(core)
