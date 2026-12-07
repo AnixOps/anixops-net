@@ -214,6 +214,10 @@ def run(daemon: Daemon) -> None:
     # A strict filter, as many distributions have it, to see it made loose and put back.
     with open(rp_path, "w") as handle:
         handle.write("1")
+    # A new interface takes its forwarding from the global switch, which a runner may have on (containers, other jobs).
+    # The device starts as a plain local interface: forwarding off for it alone, the global switch untouched.
+    with open(fwd_path, "w") as handle:
+        handle.write("0")
     forward_before, rp_before = read(fwd_path), read(rp_path)
     if forward_before != "0":
         raise Failure(f"forwarding is on for {HOST_IF} before the test: {forward_before}")
