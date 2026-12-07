@@ -1,11 +1,13 @@
 # 安卓原生界面（Jetpack Compose）方案
 
-状态：方案已确认（2026-11-14，取舍见文末）。核对基准：main `439270c`。
+状态：已完成。原生安卓已切换，Tauri 安卓（`apps/android`）和 `vpn-plugin` 已删除（#367），1.0.4 是最后一个 Tauri 版。以下方案正文保留为历史记录，其中的 `apps/windows-gui`、`apps/linux-gui`、`bridge.ts`、Tauri 描述都指已删除的旧实现。
+
+原状态：方案已确认（2026-11-14，取舍见文末）。核对基准：main `439270c`。
 
 2026-11-14 用户决定：安卓界面改用原生 Kotlin + Jetpack Compose + Material 3，套 AnixOps 品牌色；内核与后端沿用现有 Rust
 和 VpnService；排在桌面端界面做精之后大规模动手。本页是设计与架构，页面实现按文末的 PR 顺序推进。
 
-## 现状
+## 迁移前现状（历史）
 
 ```text
 Tauri WebView（apps/windows-gui/ui，React，与 Windows / Linux 共用）
@@ -104,7 +106,7 @@ JNI 一次调用是微秒级，筛选在 Rust 里做不比 Kotlin 慢。`client-
 
 - 请求列表与详情、订阅与节点：手机上点开进入详情页；宽度 ≥ 840 dp 时用 Material 3 adaptive 的列表 + 详情双栏，
   对应桌面的常驻检查器。
-- 首次启动：用户协议 → 选择使用方式（代理 / 调试网络），与 Tauri 和 Apple 相同。
+- 首次启动：用户协议 → 选择使用方式（代理 / 调试网络），与 Apple 相同。
 - 按钮层级按 `docs/ui-ux.md`：E1 = `Button`（filled，每屏最多一个，首页是连接开关），E2 = `OutlinedButton` /
   `FilledTonalButton`，E3 = `TextButton` / `IconButton`，E4 = 溢出菜单里的红色项 + 写出对象名的确认对话框。
   即时开关用 `Switch`，二到四个互斥模式用 `SingleChoiceSegmentedButtonRow`。页面级操作放顶栏，行级操作放行尾。
@@ -182,7 +184,7 @@ CI 新 job `android-native`（GitHub 托管 runner，变更范围检测同现有
 
 ## 排期
 
-- 现在：本方案；确认后可以先做 PR 1（抽出 `client` 服务层，不改界面，Linux 与现有安卓行为不变）和 PR 2（工程骨架与 CI），
+- 当时：本方案；确认后可以先做 PR 1（抽出 `client` 服务层，不改界面，Linux 与现有安卓行为不变）和 PR 2（工程骨架与 CI），
   它们不碰桌面界面，与桌面做精的线程不冲突。
 - 桌面端做精完成后：PR 3–8 页面迁移和切换。页面的视觉细节（间距、动效、空状态）参照桌面做精线程定下的规则。
 

@@ -433,6 +433,30 @@ public enum MeshNetworkLibrary {
         enabled ? fromProfileValue(value) : []
     }
 
+    /// The `mesh_join` commands to send after each runtime start, one per network the start config carries as joined
+    /// (`networks` with a `routing.outbounds` entry in `outbounds`: those left out for a missing secret or key are
+    /// not joined), in name order. The engine's registry outlives a runtime in the same process and remembers a
+    /// network left earlier, so a network joined again while no engine ran would show `not_joined`; a network
+    /// already running ignores the command.
+    public static func rejoinCommands(
+        _ networks: [MeshNetwork],
+        outbounds: [String: [String: JSONValue]]
+    ) -> [RuntimeControl] {
+        networks
+            .filter { $0.joined && outbounds[$0.outboundKey] != nil }
+            .map(\.name)
+            .sorted()
+            .map { RuntimeControl.meshJoin(network: $0) }
+    }
+
+    /// Whether the engine took a `mesh_join` answer: only `{"ok":false,...}` or no answer is a refusal.
+    public static func rejoinRefused(answer: Data?) -> Bool {
+        guard let answer, let object = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any] else {
+            return true
+        }
+        return object["ok"] as? Bool == false
+    }
+
     /// The joined networks a profile names; empty when it names none or the value is malformed.
     public static func fromProfileValue(_ value: Data?) -> [MeshNetwork] {
         guard let value, let networks = try? JSONDecoder().decode([MeshNetwork].self, from: value) else {
