@@ -306,6 +306,8 @@ impl RequestsPage {
             .map(|id| toggle(text(&format!("requests.quick.{id}"))))
             .collect();
         let quick_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        // A plain box is a generic, unnamed node to assistive technology; as a group it carries its name.
+        quick_box.set_accessible_role(gtk::AccessibleRole::Group);
         quick_box.update_property(&[gtk::accessible::Property::Label(text(
             "requests.quick_filter",
         ))]);
