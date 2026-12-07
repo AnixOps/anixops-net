@@ -812,7 +812,7 @@
        "type": "none",
        "reason": "turning it on asks for the terms first (G3)"
       },
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.Decrypt",
@@ -822,7 +822,7 @@
        "type": "none",
        "reason": "turning it on asks for the terms first (G3)"
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -837,7 +837,7 @@
        "type": "none",
        "reason": "turning it on asks for the terms first (G3)"
       },
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.decrypt",
@@ -847,7 +847,7 @@
        "type": "none",
        "reason": "turning it on asks for the terms first (G3)"
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2468,21 +2468,21 @@
       "locator": "Extensions.RootStatus",
       "kind": "text",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.RootTrust",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.RootRemove",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2493,21 +2493,21 @@
       "locator": "extensions.root_status",
       "kind": "text",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.root_trust",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.root_remove",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2542,13 +2542,13 @@
       "locator": "Extensions.DecryptHosts",
       "kind": "list",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.DecryptHostAdd",
       "kind": "button",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2559,13 +2559,13 @@
       "locator": "extensions.decrypt_hosts",
       "kind": "list",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.decrypt_host_add",
       "kind": "button",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2597,14 +2597,14 @@
       "locator": "Extensions.DecryptResults",
       "kind": "list",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.DecryptResultsClear",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2615,14 +2615,14 @@
       "locator": "extensions.decrypt_results",
       "kind": "list",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.decrypt_results_clear",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2658,13 +2658,13 @@
       "locator": "Extensions.Plugins",
       "kind": "list",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.PluginImport",
       "kind": "button",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2675,13 +2675,13 @@
       "locator": "extensions.plugins",
       "kind": "list",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.plugin_import",
       "kind": "button",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2714,13 +2714,13 @@
       "locator": "Extensions.Mappings",
       "kind": "list",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.MappingAdd",
       "kind": "button",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2731,13 +2731,13 @@
       "locator": "extensions.mappings",
       "kind": "list",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.mapping_add",
       "kind": "button",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2770,13 +2770,13 @@
       "locator": "Extensions.Redirects",
       "kind": "list",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.RedirectAdd",
       "kind": "button",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2787,13 +2787,13 @@
       "locator": "extensions.redirects",
       "kind": "list",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.redirect_add",
       "kind": "button",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2890,27 +2890,27 @@
       "locator": "Extensions.LanAuthUser",
       "kind": "text",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.LanAuthPassword",
       "kind": "text",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.LanAuthCopy",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.LanAuthRegenerate",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.LanAuthRequired",
@@ -2920,7 +2920,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2931,27 +2931,27 @@
       "locator": "extensions.lan_auth_user",
       "kind": "text",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.lan_auth_password",
       "kind": "text",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.lan_auth_copy",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.lan_auth_regenerate",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.lan_auth_required",
@@ -2961,7 +2961,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -2992,7 +2992,7 @@
       "locator": "Extensions.PhoneQr",
       "kind": "view",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3003,7 +3003,7 @@
       "locator": "extensions.phone_qr",
       "kind": "view",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3035,13 +3035,13 @@
       "locator": "Extensions.CustomRootImport",
       "kind": "button",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Extensions.CustomRootFingerprint",
       "kind": "text",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3052,13 +3052,13 @@
       "locator": "extensions.custom_root_import",
       "kind": "button",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "extensions.custom_root_fingerprint",
       "kind": "text",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3135,7 +3135,7 @@
       "locator": "Extensions.DebugSetup",
       "kind": "view",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3146,7 +3146,7 @@
       "locator": "extensions.debug_setup",
       "kind": "view",
       "page": "extensions",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -5137,7 +5137,7 @@
       "kind": "view",
       "page": "extensions",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -5149,7 +5149,7 @@
       "kind": "view",
       "page": "extensions",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },

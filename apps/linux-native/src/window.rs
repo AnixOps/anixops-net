@@ -25,6 +25,7 @@ use serde_json::{json, Value};
 use crate::checkup;
 use crate::connection_list;
 use crate::connections;
+use crate::extensions_page::ExtensionsPage;
 use crate::groups::{self, Choice, Group};
 use crate::launch::{Appearance, Launch};
 use crate::layout_dump::{self, Meta};
@@ -81,8 +82,9 @@ static FAILED: AtomicBool = AtomicBool::new(false);
 /// Shows the window and returns when it is closed. `false` means a screenshot was asked for and not made.
 pub fn run(launch: Launch) -> bool {
     let mut flags = gio::ApplicationFlags::empty();
-    if launch.screenshot.is_some() {
-        // A screenshot is its own short-lived window, also while the user's window is open.
+    if launch.screenshot.is_some() || launch.page != crate::sections::OVERVIEW {
+        // A screenshot, or a window that opens on a page of its own choice (a test's), is its own window, also while
+        // the user's window is open.
         flags |= gio::ApplicationFlags::NON_UNIQUE;
     }
     let application = adw::Application::builder()
@@ -305,6 +307,7 @@ struct ShellWidgets {
     stack: gtk::Stack,
     overview: OverviewPage,
     proxies: ProxiesPage,
+    extensions: ExtensionsPage,
     mesh: MeshPage,
     rules: RulesPage,
     /// The dot of the mesh row in the sidebar, shown while a notice stands.
@@ -327,6 +330,7 @@ struct ShellWidgets {
 /// The names of the two things the page area shows.
 const OVERVIEW_PAGE: &str = "overview";
 const PROXIES_PAGE: &str = "proxies";
+const EXTENSIONS_PAGE: &str = "extensions";
 const MESH_PAGE: &str = "mesh";
 const RULES_PAGE: &str = "rules";
 const PLACEHOLDER_PAGE: &str = "placeholder";
@@ -1282,6 +1286,7 @@ impl SimpleComponent for Shell {
             let sender = sender.clone();
             move |asked| sender.input(Show::Ask(asked))
         });
+        let extensions = ExtensionsPage::new(model.language, Arc::clone(&model.link));
         let mesh = MeshPage::new(
             model.language,
             {
@@ -1319,6 +1324,7 @@ impl SimpleComponent for Shell {
         let stack = gtk::Stack::new();
         stack.add_named(overview.widget(), Some(OVERVIEW_PAGE));
         stack.add_named(proxies.widget(), Some(PROXIES_PAGE));
+        stack.add_named(extensions.widget(), Some(EXTENSIONS_PAGE));
         stack.add_named(mesh.widget(), Some(MESH_PAGE));
         stack.add_named(rules.widget(), Some(RULES_PAGE));
         stack.add_named(&status, Some(PLACEHOLDER_PAGE));
@@ -1383,6 +1389,7 @@ impl SimpleComponent for Shell {
             stack,
             overview,
             proxies,
+            extensions,
             mesh,
             rules,
             mesh_dot,
@@ -1663,7 +1670,7 @@ impl SimpleComponent for Shell {
                 let shown = self.network_shown();
                 let allowed = match change {
                     NetworkChange::Routing(_) => shown.routing_enabled,
-                    NetworkChange::Tun(_) => shown.tun_enabled,
+                    NetworkChange::Tun(_) | NetworkChange::Decrypt(_) => shown.tun_enabled,
                 };
                 if allowed {
                     crate::net_trace!("ask {:?}: sent", change);
@@ -1971,9 +1978,11 @@ impl SimpleComponent for Shell {
         if section.id == sections::MESH && mesh_shown.kind == mesh::PageKind::Network {
             self.waiting.store(false, Ordering::SeqCst);
         }
+        let was_extensions = widgets.stack.visible_child_name().as_deref() == Some(EXTENSIONS_PAGE);
         widgets.stack.set_visible_child_name(match section.id {
             sections::OVERVIEW => OVERVIEW_PAGE,
             sections::PROXIES => PROXIES_PAGE,
+            sections::EXTENSIONS => EXTENSIONS_PAGE,
             sections::MESH => MESH_PAGE,
             sections::RULES => RULES_PAGE,
             _ => PLACEHOLDER_PAGE,
@@ -1982,6 +1991,10 @@ impl SimpleComponent for Shell {
             .rules
             .toolbar()
             .set_visible(section.id == sections::RULES);
+        if section.id == sections::EXTENSIONS && !was_extensions {
+            // The page asks the daemon again each time it is shown.
+            widgets.extensions.refresh();
+        }
         widgets.status.set_icon_name(Some(section.icon));
         widgets.status.set_title(self.text(section.title));
         let description = format!(
