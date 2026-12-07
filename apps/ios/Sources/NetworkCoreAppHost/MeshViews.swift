@@ -1191,10 +1191,8 @@ struct MeshNoticeRow: View {
                     .foregroundStyle(brand.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .uiGeometry(role: .text, name: "notice", style: .subheadline)
-                    // On the text itself, before the selection wrapper: set after it, the identifier lands on a wrapper
-                    // node with an empty label, not on the text the audit reports (DT-PROOF labels=["", ""]).
                     .accessibilityIdentifier("mesh-notice-text")
-                    .textSelection(.enabled)
+                    .modifier(MeshNoticeTextSelection())
                 if let dismiss {
                     Button(action: dismiss) {
                         Image(systemName: "xmark")
@@ -1225,6 +1223,19 @@ struct MeshNoticeRow: View {
         // Contain, so the row's identifier does not replace the text's own "mesh-notice-text".
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("mesh-notice")
+    }
+}
+
+/// The notice sentence is selectable on the Mac only. On iOS `.textSelection` wraps the text in an unlabelled element
+/// that takes the identifier, so assistive technologies and the audit's proof see an empty node instead of the
+/// sentence (CI: DT-PROOF-NODE type=other label="" value=""); the technical details below stay selectable everywhere.
+private struct MeshNoticeTextSelection: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.textSelection(.enabled)
+        #else
+        content
+        #endif
     }
 }
 
