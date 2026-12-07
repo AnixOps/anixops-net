@@ -211,6 +211,33 @@ jobs:
             exit 1
           fi
 
+          # The parity report of every gated platform for the tagged commit, from that same CI run, judged in release
+          # mode: every required entry of the platform must pass in the report itself (not only in the manifest), and
+          # the package must hold no placeholder. A missing or expired artifact fails; rerun CI on main for the commit.
+          parity_dir="${RUNNER_TEMP}/parity-reports"
+          rm -rf "${parity_dir}"
+          IFS=',' read -r -a gated <<< "${platforms}"
+          for platform in "${gated[@]}"; do
+            [ -n "${platform}" ] || continue
+            report_dir="${parity_dir}/${platform}"
+            mkdir -p "${report_dir}"
+            if ! gh run download "${ci_id}" --repo "${REPO}" --name "parity-${platform}-${target}" --dir "${report_dir}"; then
+              echo "::error::CI run ${ci_url} has no parity report artifact parity-${platform}-${target} (missing or expired). Run the CI workflow manually on main for ${target}, then run this again."
+              exit 1
+            fi
+            report_file="$(find "${report_dir}" -name "${platform}-report.json" -type f | head -n 1)"
+            if [ -z "${report_file}" ]; then
+              echo "::error::The ${platform} parity artifact of ${ci_url} holds no ${platform}-report.json."
+              exit 1
+            fi
+            scan_args=()
+            scan_file="$(find "${report_dir}" -name "${platform}-scan.json" -type f | head -n 1)"
+            if [ -n "${scan_file}" ]; then scan_args=(--scan "${scan_file}"); fi
+            python3 -I .github/scripts/parity_gate.py evaluate --manifest "${RUNNER_TEMP}/features.json" --platform "${platform}" \
+              --mode release --version "${VERSION}" --report "${report_file}" ${scan_args[@]+"${scan_args[@]}"} \
+              --summary "${GITHUB_STEP_SUMMARY}"
+          done
+
           echo "target=${target}" >> "${GITHUB_OUTPUT}"
           {
             echo "### Release tag"

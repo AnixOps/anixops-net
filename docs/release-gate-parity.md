@@ -12,7 +12,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 
 ## 清单
 
-[`docs/parity/features.json`](parity/features.json) 是机器可读的唯一依据，按 1.0.4 功能盘点的编号（H1…G5，共 91 项）逐项登记：
+[`docs/parity/features.json`](parity/features.json) 是机器可读的唯一依据，按 1.0.4 功能盘点的编号（H1…G5，共 91 项）逐项登记，另加 1.2.0 起要求的 D1–D4（命令行工具、MCP、网关模式、应用内更新，共 95 项）：
 
 | 字段 | 含义 |
 | --- | --- |

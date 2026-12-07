@@ -160,14 +160,17 @@ MSI 升级时旧服务随旧版本一起卸载；便携版注册过的服务由�
 | `X-android-metrics` | platform-limit | Android 本机任何 App 都能连回环端口，不提供本机 Prometheus 指标端口。 |
 | `X-android-recover-default` | product-decision | Android 内核意外退出后默认恢复，没有设置开关。 |
 | `X-android-root-system` | platform-limit | Android 用户证书只能在系统设置里安装和移除，应用不能导入自有根证书，也没有信任状态与移除信任的接口。 |
-| `X-apple-decrypt-per-domain` | product-decision | Apple 端的解密按域名列表开启，首次新增要解密的主机时先确认条款，没有全局解密开关。 |
+| `X-apple-decrypt-per-domain` | product-decision | Apple 端的解密按域名列表开启，没有全局解密开关（H13）。理由：解密是对具体站点的操作，同意也应落在具体域名上；首次新增要解密的主机时先确认条款，之后只对列表里的域名解密，列表外的主机始终不解密。一个全局开关会让用户一次同意就覆盖所有现在和以后的域名，与逐域名确认的做法相反。解密的开启与关闭都由用户在列表里操作，核心照常收到命令，仍受“无人值守不能开启”的限制。 |
 | `X-device-name-desktop` | platform-limit | DEVICE-NAME 规则和设备名只在作网关或局域网共享的桌面上有意义，iOS 和 Android 在规则页提示不生效。 |
 | `X-ios-metrics` | platform-limit | Packet Tunnel 扩展的监听端口对其他 App 不可见，iOS 用导出日志代替。 |
 | `X-ios-no-hotkey` | not-applicable | iOS 没有全局快捷键，也没有为手机提供键盘导航。 |
 | `X-ios-root-profile` | platform-limit | iOS 只信任用户通过描述文件安装并在证书信任设置里打开的根证书，导入自有根证书的流程与现有描述文件流程相同，不单独提供。 |
 | `X-ios-root-remove` | platform-limit | iOS 移除信任只能在系统设置里删除描述文件，应用内没有入口。 |
+| `X-ios-store-update` | not-applicable | iOS 只能经 App Store 或 TestFlight 更新，应用内没有安装更新的入口。 |
 | `X-no-hotkey-touch` | not-applicable | 触屏平台没有全局快捷键和键盘导航。 |
+| `X-no-cli-mobile` | not-applicable | 手机没有终端，不提供命令行工具 anixops（D1）。 |
 | `X-no-login-item` | not-applicable | 没有登录项概念：iOS 由系统管理，Android 由系统的始终开启的 VPN 在开机时启动。 |
+| `X-no-mcp-mobile` | not-applicable | 手机上没有可调用 MCP 的宿主程序，也不应对外监听；手机的请求经手机抓包汇入电脑，由电脑的 MCP 读取（D2，见 [mcp-desktop.md](mcp-desktop.md) 1.1）。 |
 | `X-no-system-proxy` | not-applicable | iOS 和 Android 没有可恢复的系统代理网络设置。 |
 | `X-phone-not-gateway` | platform-limit | 手机本身不是抓包网关，局域网共享、代理凭据和设置页二维码只在电脑上提供。 |
 | `X-process-name` | platform-limit | PROCESS-NAME 规则在 iOS 和 Android 不生效，规则测试没有程序名输入。 |
@@ -178,8 +181,9 @@ MSI 升级时旧服务随旧版本一起卸载；便携版注册过的服务由�
 ### 不在 1.0.4 清单里的平台入口与待决定项
 
 小组件、控制中心开关、实时活动、快捷指令、后台刷新（iOS），快捷设置磁贴、始终开启的 VPN（Android），菜单栏图标（macOS）是系统入口，
-各平台各用自己的，Windows 和 Linux 对应的入口是托盘。语言跟随系统。下表同时登记 macOS 独有、Windows 和 Linux 技术上能做的功能：
-「待用户决定」项还没有结论，闸门只在摘要里列出它们，不算通过也不算失败；有了结论后改成入口或例外。
+各平台各用自己的，Windows 和 Linux 对应的入口是托盘。语言跟随系统。原先登记为「待用户决定」的四项（macOS 命令行工具、MCP、网关模式、应用内更新）已经决定补齐，
+改成功能 D1–D4（`features.json`）：macOS 已有；Windows 和 Linux 在做出来之前状态为 `fail`，闸门在发布时阻断；
+Android 只给更新提示（D4，同样为 `fail` 直到做出来），D1–D3 在手机上不适用（见上表 `X-no-cli-mobile`、`X-no-mcp-mobile`、`X-phone-not-gateway`）；iOS 的 D4 见 `X-ios-store-update`。
 
 | 编号 | 平台 | 名称 | 类别 | 原因 |
 | --- | --- | --- | --- | --- |
@@ -188,10 +192,6 @@ MSI 升级时旧服务随旧版本一起卸载；便携版注册过的服务由�
 | `P-macos-menu-bar` | macos | macOS 菜单栏图标 | product-decision | 系统入口，按平台惯例保留；Windows 和 Linux 对应的入口是托盘。 |
 | `P-qr-scan-phones` | ios、android | 扫码导入订阅和节点 | platform-limit | 只在有相机的手机上提供，桌面不需要。 |
 | `P-cellular-radio` | ios | CELLULAR-RADIO 规则 | platform-limit | 只有 iOS 隧道能上报蜂窝制式，其他平台在规则页提示不生效。 |
-| `D-macos-cli` | macos | 命令行工具 anixops | 待用户决定 | macOS 独有，Windows、Linux、Android 技术上能做，是否补齐待用户决定。 |
-| `D-macos-mcp` | macos | AI 代理访问（MCP） | 待用户决定 | macOS 独有，其他平台技术上能做，是否补齐待用户决定。 |
-| `D-macos-gateway` | macos | 网关模式（局域网设备把路由器设为本机） | 待用户决定 | macOS 独有，Windows 和 Linux 技术上能做，是否补齐待用户决定。 |
-| `D-in-app-update` | macos、android | 应用内更新 | 待用户决定 | macOS 已有，Android 没有入口，Windows 和 Linux 是否补齐待用户决定。 |
 
 ## 补齐计划
 

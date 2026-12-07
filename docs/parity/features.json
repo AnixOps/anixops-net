@@ -9486,6 +9486,301 @@
      }
     ]
    }
+  },
+  {
+   "id": "D1",
+   "title": "命令行工具 anixops：设置里的安装说明与复制命令",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "new",
+    "linux": "new"
+   },
+   "windows": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "Settings.CliCopy",
+      "kind": "button",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.cli_copy",
+      "kind": "button",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.2.0",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-no-cli-mobile",
+      "category": "not-applicable",
+      "reason": "手机没有终端，不提供命令行工具。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.cli.copy",
+      "kind": "button",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.2.0",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-no-cli-mobile",
+      "category": "not-applicable",
+      "reason": "手机没有终端，不提供命令行工具。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
+   }
+  },
+  {
+   "id": "D2",
+   "title": "AI 代理访问（MCP）：允许 AI 工具读取状态",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "new",
+    "linux": "new"
+   },
+   "windows": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "Settings.AgentAccess",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.agent_access",
+      "kind": "switch",
+      "page": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.2.0",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-no-mcp-mobile",
+      "category": "not-applicable",
+      "reason": "手机上没有可调用 MCP 的宿主程序，也不对外监听；手机的请求经手机抓包汇入电脑，由电脑的 MCP 读取。",
+      "source": "docs/mcp-desktop.md"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.mcp.read",
+      "kind": "switch",
+      "page": "settings",
+      "route": "settings",
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "unverified"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.2.0",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-no-mcp-mobile",
+      "category": "not-applicable",
+      "reason": "手机上没有可调用 MCP 的宿主程序，也不对外监听；手机的请求经手机抓包汇入电脑，由电脑的 MCP 读取。",
+      "source": "docs/mcp-desktop.md"
+     }
+    ]
+   }
+  },
+  {
+   "id": "D3",
+   "title": "网关模式：局域网设备把路由器设为本机",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "new",
+    "linux": "new"
+   },
+   "windows": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "Settings.Gateway",
+      "kind": "switch",
+      "page": "settings",
+      "enabled": "conditional",
+      "ack": {
+       "type": "toggle",
+       "persist": false
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.gateway",
+      "kind": "switch",
+      "page": "settings",
+      "enabled": "conditional",
+      "ack": {
+       "type": "toggle",
+       "persist": false
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.2.0",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-phone-not-gateway",
+      "category": "not-applicable",
+      "reason": "手机本身不是抓包网关，局域网共享、代理凭据和设置页二维码只在电脑上提供。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.gateway",
+      "kind": "switch",
+      "page": "settings",
+      "route": "settings",
+      "enabled": "conditional",
+      "ack": {
+       "type": "toggle",
+       "persist": false
+      },
+      "status": "unverified"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.2.0",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-phone-not-gateway",
+      "category": "not-applicable",
+      "reason": "手机本身不是抓包网关，局域网共享、代理凭据和设置页二维码只在电脑上提供。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
+   }
+  },
+  {
+   "id": "D4",
+   "title": "应用内更新（Android 为更新提示）",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "new",
+    "linux": "new"
+   },
+   "windows": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "Settings.UpdateCheck",
+      "kind": "button",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.update_check",
+      "kind": "button",
+      "page": "settings",
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "since": "1.2.0",
+    "entries": [],
+    "exceptions": [
+     {
+      "id": "X-ios-store-update",
+      "category": "not-applicable",
+      "reason": "iOS 只能经 App Store 或 TestFlight 更新，应用内没有安装更新的入口。",
+      "source": "docs/platform-parity.md#平台例外"
+     }
+    ]
+   },
+   "macos": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.update.check",
+      "kind": "button",
+      "page": "settings",
+      "route": "settings",
+      "status": "unverified"
+     }
+    ]
+   },
+   "android": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.update",
+      "kind": "text",
+      "page": "settings",
+      "route": "nav_settings",
+      "status": "fail"
+     }
+    ]
+   }
   }
  ],
  "platform_exceptions": [
@@ -9539,51 +9834,6 @@
    "title": "CELLULAR-RADIO 规则",
    "reason": "只有 iOS 隧道能上报蜂窝制式，其他平台在规则页提示不生效。",
    "source": "docs/platform-parity.md#平台例外"
-  },
-  {
-   "id": "D-macos-cli",
-   "platforms": [
-    "macos"
-   ],
-   "category": "pending-user",
-   "decision": "pending-user",
-   "title": "命令行工具 anixops",
-   "reason": "macOS 独有，Windows、Linux、Android 技术上能做，是否补齐待用户决定。",
-   "source": "docs/macos-cli.md"
-  },
-  {
-   "id": "D-macos-mcp",
-   "platforms": [
-    "macos"
-   ],
-   "category": "pending-user",
-   "decision": "pending-user",
-   "title": "AI 代理访问（MCP）",
-   "reason": "macOS 独有，其他平台技术上能做，是否补齐待用户决定。",
-   "source": "docs/mcp-desktop.md"
-  },
-  {
-   "id": "D-macos-gateway",
-   "platforms": [
-    "macos"
-   ],
-   "category": "pending-user",
-   "decision": "pending-user",
-   "title": "网关模式（局域网设备把路由器设为本机）",
-   "reason": "macOS 独有，Windows 和 Linux 技术上能做，是否补齐待用户决定。",
-   "source": "docs/system-proxy.md"
-  },
-  {
-   "id": "D-in-app-update",
-   "platforms": [
-    "macos",
-    "android"
-   ],
-   "category": "pending-user",
-   "decision": "pending-user",
-   "title": "应用内更新",
-   "reason": "macOS 已有，Android 没有入口，Windows 和 Linux 是否补齐待用户决定。",
-   "source": "docs/macos-updates.md"
   }
  ]
 }
