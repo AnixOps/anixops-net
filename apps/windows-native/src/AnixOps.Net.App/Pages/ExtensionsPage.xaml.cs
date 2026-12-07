@@ -287,6 +287,10 @@ public sealed partial class ExtensionsPage : Page
             heading.Tag = (title, actions);
             Cards.Children.Add(heading);
             Cards.Children.Add(card);
+            // What explains a card (a note, a picture) is under it, not in it: the card holds only its rows.
+            var footer = new StackPanel { Visibility = Visibility.Collapsed };
+            Cards.Children.Add(footer);
+            footers[key] = footer;
             cards[key] = inner;
             headings[key] = heading;
         }
@@ -294,6 +298,18 @@ public sealed partial class ExtensionsPage : Page
     }
 
     private readonly Dictionary<string, Grid> headings = [];
+    private readonly Dictionary<string, StackPanel> footers = [];
+
+    private void Foot(string key, params UIElement[] parts)
+    {
+        var footer = footers[key];
+        footer.Children.Clear();
+        foreach (var part in parts)
+        {
+            footer.Children.Add(part);
+        }
+        footer.Visibility = parts.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private bool Fresh(string key, params string?[] parts)
     {
@@ -548,7 +564,8 @@ public sealed partial class ExtensionsPage : Page
             TextWrapping = TextWrapping.Wrap,
         };
         Named(note, "Extensions.DecryptNote");
-        Fill("https", strings["extensions.decrypt.section"], [Row(Label(strings["extensions.decrypt"]), decryptSwitch), rootRow, customRow, note]);
+        Fill("https", strings["extensions.decrypt.section"], [Row(Label(strings["extensions.decrypt"]), decryptSwitch), rootRow, customRow]);
+        Foot("https", note);
     }
 
     private void DrawSetup()
@@ -662,14 +679,15 @@ public sealed partial class ExtensionsPage : Page
             Row(Label(strings["extensions.lan_auth_password"]), password),
         };
         var note = (credentials is { Required: false } ? strings["extensions.lan_auth.open"] : strings["extensions.phone.note"]);
-        rows.Add(new TextBlock
+        var noteText = new TextBlock
         {
             Text = note,
             Margin = new Thickness(16, 8, 16, 8),
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
             Style = (Style)Application.Current.Resources["OpticalCaptionTextStyle"],
             TextWrapping = TextWrapping.Wrap,
-        });
+        };
+        var foot = new List<UIElement> { noteText };
         var qr = new Microsoft.UI.Xaml.Controls.Image { Width = 160, Height = 160, HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Left, Margin = new Thickness(16, 8, 16, 12) };
         var idle = Label(strings["extensions.phone_qr.idle"], true, false);
         idle.Margin = new Thickness(16, 8, 16, 12);
@@ -678,16 +696,17 @@ public sealed partial class ExtensionsPage : Page
         if (svg is { ValueKind: JsonValueKind.String } text && text.GetString() is { Length: > 0 } markup && await TryShowAsync(qr, markup))
         {
             Named(qr, "Extensions.PhoneQr", strings["extensions.phone_qr"]);
-            rows.Add(qr);
+            foot.Add(qr);
         }
         else
         {
             Named(idle, "Extensions.PhoneQr");
-            rows.Add(idle);
+            foot.Add(idle);
         }
         Fill("phone", strings["extensions.phone"], rows.ToArray(),
             TextButton(strings["extensions.lan_auth_copy"], "Extensions.LanAuthCopy", () => CopyCredentials(), credentials is not null),
             TextButton(strings["extensions.lan_auth_regenerate"], "Extensions.LanAuthRegenerate", () => _ = RegenerateAsync(), Connected && credentials is not null));
+        Foot("phone", foot.ToArray());
     }
 
     private static async Task<bool> TryShowAsync(Microsoft.UI.Xaml.Controls.Image image, string svg)
