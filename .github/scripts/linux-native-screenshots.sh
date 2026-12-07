@@ -54,8 +54,11 @@ themes=(light dark)
 shoot() {
   local file=$1
   shift
-  if ! timeout 60 "${binary}" --screenshot "${file}" "$@"; then
-    echo "::error::no screenshot for: $*"
+  local status=0
+  timeout 60 "${binary}" --screenshot "${file}" "$@" || status=$?
+  if [[ "${status}" -ne 0 ]]; then
+    # 124 is the time limit, 134 an abort, 139 a crash: which of them says where to look.
+    echo "::error::no screenshot for: $* (exit status ${status}, picture $([[ -s "${file}" ]] && echo made || echo missing))"
     exit 1
   fi
   [[ -s "${file}" ]] || { echo "::error::${file} is missing or empty"; exit 1; }
