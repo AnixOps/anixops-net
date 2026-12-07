@@ -4,6 +4,11 @@
 
 pub mod agent;
 pub mod engine;
+pub mod gateway;
+#[cfg(target_os = "linux")]
+pub mod gateway_linux;
+#[cfg(windows)]
+pub mod gateway_windows;
 #[cfg(not(target_os = "android"))]
 pub mod lan_share_auth;
 pub mod legacy_windows;
@@ -2110,6 +2115,17 @@ impl Backend {
 
     pub fn on_demand_enabled(&self) -> bool {
         self.on_demand.enabled
+    }
+
+    /// Whether the proxy's engine runs on a TUN device: the gateway's precondition.
+    #[cfg(any(target_os = "linux", windows))]
+    pub fn tun_engine_up(&self) -> bool {
+        self.engine.is_running() && self.state.tun_mode && engine::tunnel_attached()
+    }
+
+    #[cfg(not(any(target_os = "linux", windows)))]
+    pub fn tun_engine_up(&self) -> bool {
+        false
     }
 
     /// Whether the engine runs, for the Wi-Fi rules to tell that a failed connect no longer needs a retry.

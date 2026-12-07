@@ -605,12 +605,12 @@ fn find_in(dirs: &[&str], name: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-fn program(name: &str) -> Result<PathBuf, String> {
+pub(super) fn program(name: &str) -> Result<PathBuf, String> {
     find_in(&PROGRAM_DIRS, name).ok_or_else(|| format!("{name} is not installed"))
 }
 
 /// What a program wrote, fit for a log line: one trimmed line's worth, at most 300 characters.
-fn text(bytes: &[u8]) -> String {
+pub(super) fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes)
         .trim()
         .chars()
@@ -632,7 +632,7 @@ fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> thread::JoinHandle<Vec<u8
 /// environment is empty but for the locale, so that a hostile `PATH` or library setting of whoever started the daemon
 /// reaches nothing; the output is collected on threads of its own, so that a program that fills a pipe cannot stall the
 /// wait.
-fn run(
+pub(super) fn run(
     program: &Path,
     args: &[&str],
     stdin: Option<&str>,

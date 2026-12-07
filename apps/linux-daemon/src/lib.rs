@@ -8,6 +8,7 @@
 #![cfg(target_os = "linux")]
 
 pub mod access;
+pub mod polkit;
 
 use std::collections::HashMap;
 use std::fs;
@@ -19,12 +20,13 @@ use std::thread;
 use std::time::Duration;
 
 use client_core::client::{Client, Config};
-use client_ipc::transport::{peer_uid, Listener, Stream, DEFAULT_ENDPOINT};
+use client_ipc::transport::{peer_credentials, Listener, Stream, DEFAULT_ENDPOINT};
 use client_ipc::{Connection, Handler, Peer, Role};
-use client_service::Windows;
+use client_service::{Commands, Windows};
 use serde_json::Value;
 
 pub use access::{Access, SignedIn};
+pub use polkit::{Authority, Pkcheck};
 
 /// Where the daemon keeps the client's data; the unit's `StateDirectory`.
 pub const DEFAULT_DIR: &str = "/var/lib/anixops-net";
@@ -213,6 +215,7 @@ pub struct Daemon {
     windows: Arc<Windows>,
     listener: Listener,
     access: Arc<dyn Access>,
+    authority: Arc<dyn Authority>,
     limits: Limits,
     connections: Arc<Mutex<Connections>>,
 }
@@ -229,6 +232,16 @@ impl Daemon {
         options: &Options,
         access: Arc<dyn Access>,
         limits: Limits,
+    ) -> io::Result<Arc<Self>> {
+        Self::start_full(options, access, limits, Arc::new(Pkcheck))
+    }
+
+    /// [`Daemon::start_with`] with another answerer of polkit questions, for tests.
+    pub fn start_full(
+        options: &Options,
+        access: Arc<dyn Access>,
+        limits: Limits,
+        authority: Arc<dyn Authority>,
     ) -> io::Result<Arc<Self>> {
         private_dir(&options.dir)?;
         socket_dir(&options.endpoint)?;
@@ -253,6 +266,7 @@ impl Daemon {
             windows,
             listener,
             access,
+            authority,
             limits,
             connections: Arc::default(),
         }))
@@ -275,7 +289,7 @@ impl Daemon {
             };
             failures = 0;
             // Who connected is read at once; a connection over the limits is closed before it costs a thread.
-            let Ok(uid) = peer_uid(&stream) else {
+            let Ok((pid, uid)) = peer_credentials(&stream) else {
                 continue;
             };
             let Some(slot) = Slot::take(&self.connections, uid, &self.limits) else {
@@ -288,7 +302,7 @@ impl Daemon {
                 .spawn(move || {
                     let _slot = slot;
                     // A window that breaks the channel only loses its own connection.
-                    let _ = daemon.serve(stream, uid);
+                    let _ = daemon.serve(stream, pid, uid);
                 });
             if spawned.is_err() {
                 thread::sleep(accept_backoff(1));
@@ -296,7 +310,7 @@ impl Daemon {
         }
     }
 
-    fn serve(&self, stream: Stream, uid: u32) -> io::Result<()> {
+    fn serve(&self, stream: Stream, pid: u32, uid: u32) -> io::Result<()> {
         // A connection that does not introduce itself in time is closed. The timeout belongs to the socket,
         // so it holds for the reading clone too.
         stream.set_read_timeout(Some(self.limits.greeting))?;
@@ -311,9 +325,14 @@ impl Daemon {
                 // Never one of the windows the core asks for this user's settings (docs/mcp-desktop.md).
                 return client_service::serve_agent(self.client.clone(), reader, writer);
             }
-            return self
-                .windows
-                .serve_greeted(self.client.clone(), reader, writer);
+            // What needs the administrator's say (gateway mode) is asked of polkit about this window's process.
+            let commands: Arc<dyn Commands> = Arc::new(polkit::Guarded {
+                inner: self.client.clone(),
+                authority: Arc::clone(&self.authority),
+                pid,
+                uid,
+            });
+            return self.windows.serve_greeted(commands, reader, writer);
         }
         // Greeted and then told why, so the window can show the reason instead of a dropped connection;
         // one that asks nothing for a while is closed, and it counts in the user's limit meanwhile.

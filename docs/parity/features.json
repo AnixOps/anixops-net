@@ -5251,6 +5251,63 @@
    "android": {
     "status": "not-checked-yet"
    }
+  },
+  {
+   "id": "D3",
+   "title": "网关模式：局域网设备经本机转发（仅 TUN 模式已连接时可用）",
+   "core_commands": [
+    "gateway_status",
+    "set_gateway"
+   ],
+   "inventory_1_0_4": {
+    "windows": "missing",
+    "linux": "missing"
+   },
+   "windows": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "Settings.Gateway",
+      "kind": "switch",
+      "page": "settings",
+      "open": [
+       "Settings.Tab.network"
+      ],
+      "enabled": "conditional",
+      "ack": {
+       "type": "none"
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.gateway",
+      "kind": "switch",
+      "page": "settings",
+      "open": [
+       "settings.tab.network"
+      ],
+      "enabled": "conditional",
+      "ack": {
+       "type": "none"
+      },
+      "status": "fail"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
   }
  ]
 }

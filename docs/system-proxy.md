@@ -62,6 +62,26 @@ fe80::/10
   订阅或 `wireguard://` 链接导入的 WireGuard 节点在内核的用户态协议栈里运行，不受这一限制。
 - 设置页会列出本机的私有 IPv4 地址（`en*` 优先）作为设备要填的路由器地址。
 
+## Windows / Linux 网关模式
+
+行为与 macOS 相同（只做路由、不做 NAT、仅 IPv4），设置 › 网络 › 「网关模式」；**只有已连接且 TUN 模式开启时可用**，
+否则开关灰掉并写明原因。不保存：断开连接、关闭 TUN、重启核心都会关掉并还原。设备把路由器填为本机私有 IPv4、DNS 填 `198.18.0.2`。
+没有密码保护，同一网络的任何设备都能这样使用你的节点。
+
+- **授权**：Linux 开启时守护进程向 polkit 询问动作 `io.anixops.net.gateway`（`auth_admin_keep`，需要管理员密码，与 TUN 并列，
+  包内 `io.anixops.net.gateway.policy`）；关闭不需要。Windows 与 TUN 一致，本机登录的任何用户可开。
+- **Linux**（守护进程，root）：按接口写 `/proc/sys/net/ipv4/conf/<局域网网卡>/forwarding` 与 `conf/anxtun*/forwarding`，不动全局 `ip_forward`；
+  这些接口上严格的 `rp_filter`（1）改为宽松（2）；自有 nft 表 `ip anixops_net_gateway` 只放行私有源地址（10/8、172.16/12、192.168/16）
+  从局域网网卡进入 TUN 设备、以及回包出到私有目的地址，其余丢弃，不做地址转换。数据目录的 `gateway-restore.json` 记录“改了什么、原来是什么”，
+  先写文件再改设置；关闭、断开、守护进程正常退出时还原，崩溃后下次启动按文件还原；某项已被别人改过则不覆盖。
+- **不改用户的防火墙**：检测到 ufw / firewalld / iptables / 其他 nft 表的 FORWARD 策略为 drop 时，设置页显示警告和可复制的放行命令。
+- **Windows**（服务，SYSTEM）：`Set-NetIPInterface -Forwarding Enabled`，按接口别名（局域网网卡与 `AnixOps Net` 适配器），
+  做法同 `mesh_dns.rs`（PowerShell，值走环境变量）；原值记入同一个恢复文件，关闭、断开、服务停止、崩溃后启动、卸载（`--purge`）时还原。
+  不改 Windows 防火墙、不改全局 `IPEnableRouter`；没有源地址过滤，真机清单见 `docs/manual-intervention.md`。
+- 命令：`gateway_status`（`on`、`available`、`reason`：`not_connected` / `needs_tun` / `no_privilege`、`lanAddresses`、`dns`、`forwarding`、`firewall`、`firewallHint`）、
+  `set_gateway {enabled}`；错误码 `error.gateway_not_connected`、`error.gateway_needs_tun`、`error.gateway_no_privilege`、`error.gateway_not_authorized`、
+  `error.gateway_no_lan`、`error.gateway_no_tunnel`、`error.gateway_failed`。
+
 ## 已知限制
 
 - 经代理的明文 HTTP 每个请求单独建一条上游连接（代理在转发时加 `Connection: close`，防止一条上游连接被复用到另一个主机），与 VPN 路径的长连接相比多一次握手。
