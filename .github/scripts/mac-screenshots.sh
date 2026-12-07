@@ -266,6 +266,13 @@ PY
     if { [ "${shot}" = mesh-overview-dark ] || [ "${shot}" = mesh-paths-dark ] || [ "${shot}" = mesh-paths-edit-dark ]; } && [ -n "${id}" ]; then
         # Opening the path inspector can leave the native dark toolbar in
         # transition after the layout is ready. Compare the settled full frame.
+        # Warm-up: the first capture by window number makes the window server render the Liquid Glass once more, a
+        # one-time step of 1-2 of 255 in the sidebar's shadow band (about 5,000 pixels) and of 3 edge pixels of the
+        # toolbar capsule, a few seconds after that capture (probe runs 47759146896, 47760264047, 47761861046: 36 of
+        # 42 launches changed, none after the fifth frame). One throw-away capture and a pause take most of it out
+        # before the frames that are compared (probe run 47763014252: 3 of 24 launches still changed, all settled).
+        screencapture -x -o -l "${id}" /dev/null || true
+        sleep 5
         if ! "${SCREENSHOT_PYTHON:?SCREENSHOT_PYTHON must point to Python with Pillow}" "$(dirname "$0")/mac-settle-capture.py" "${file}" -x -o -l "${id}"; then
             echo "::error::the capture of ${shot} did not settle; see capture-diagnostics for the last frames" >&2
             pkill -x "${name}" || true
