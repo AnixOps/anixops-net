@@ -56,6 +56,7 @@ pub mod overview_page;
 pub mod proxies_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod requests_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod rules_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod settings_window;
