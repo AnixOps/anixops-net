@@ -31,45 +31,64 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 12) {
-                    ConnectCard(tunnel: tunnel, phase: phase, importing: $importing, picking: $picking)
-                        .background(
-                            GeometryReader { proxy in
-                                Color.clear.preference(
-                                    key: HeroBottomKey.self,
-                                    value: proxy.frame(in: .named(Self.scrollSpace)).maxY
-                                )
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 12) {
+                        ConnectCard(tunnel: tunnel, phase: phase, importing: $importing, picking: $picking)
+                            .background(
+                                GeometryReader { proxy in
+                                    Color.clear.preference(
+                                        key: HeroBottomKey.self,
+                                        value: proxy.frame(in: .named(Self.scrollSpace)).maxY
+                                    )
+                                }
+                            )
+                        if let notice = tunnel.notice {
+                            NoticeCard(notice: notice, perform: perform) {
+                                tunnel.clearMessage()
                             }
+                        }
+                        // 组网: only when the engine has the mesh module (docs/mesh-ui.md, 入口与导航).
+                        if mesh.available {
+                            MeshEntryCard(tunnel: tunnel, model: mesh)
+                        }
+                        // Network, profile, mode, node and exit as plain values (live-data L6).
+                        ActivityContextLine(tunnel: tunnel, model: dashboard)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 4)
+                        DashboardGrid(
+                            tunnel: tunnel,
+                            model: dashboard,
+                            layout: DashboardLayout(storage: layoutStorage),
+                            showProxies: { tab = nodesTab },
+                            showRules: { tab = .rules }
                         )
-                    if let notice = tunnel.notice {
-                        NoticeCard(notice: notice, perform: perform) {
-                            tunnel.clearMessage()
+                    }
+                    // The content column, inside the 16 pt gutter: the frame the geometry check measures (G3).
+                    .uiGeometry(role: .pageContent, name: "home")
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 24)
+                }
+                .coordinateSpace(name: Self.scrollSpace)
+                .task(id: dashboard.lastSession?.endedAt) {
+                    #if DEBUG
+                    // `-AnixOpsDemoSession last-session`: the 上次连接 top hosts card (fifth) sits below the fold, so
+                    // the picture scrolls to the first card, so it sits just below the top bar and no card is half-hidden under
+                    // it (demo only; the real app never scrolls by itself).
+                    // The hero above the cards fills in after the first scroll (its exit row loads later), which pushes the
+                    // cards down again from a scroll that already happened; scroll again once it has settled, so the
+                    // picture does not depend on which came first. The screenshot waits until the page holds still.
+                    if TunnelController.isDemo, TunnelController.demoLastSession, dashboard.lastSession != nil {
+                        // At 0.4 s, 1.5 s and 3 s after the page appears.
+                        for pause in [400, 1100, 1500] {
+                            try? await Task.sleep(for: .milliseconds(pause))
+                            proxy.scrollTo(lastSessionScrollAnchor, anchor: .top)
                         }
                     }
-                    // 组网: only when the engine has the mesh module (docs/mesh-ui.md, 入口与导航).
-                    if mesh.available {
-                        MeshEntryCard(tunnel: tunnel, model: mesh)
-                    }
-                    // Network, profile, mode, node and exit as plain values (live-data L6).
-                    ActivityContextLine(tunnel: tunnel, model: dashboard)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 4)
-                    DashboardGrid(
-                        tunnel: tunnel,
-                        model: dashboard,
-                        layout: DashboardLayout(storage: layoutStorage),
-                        showProxies: { tab = nodesTab },
-                        showRules: { tab = .rules }
-                    )
+                    #endif
                 }
-                // The content column, inside the 16 pt gutter: the frame the geometry check measures (G3).
-                .uiGeometry(role: .pageContent, name: "home")
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 24)
             }
-            .coordinateSpace(name: Self.scrollSpace)
             .onPreferenceChange(HeroBottomKey.self) { bottom in
                 // The card counts as gone once its bottom edge passes under the top bar.
                 let visible = bottom > Self.headerHeight + 12
@@ -102,6 +121,8 @@ struct HomeView: View {
                 #if DEBUG
                 if TunnelController.isDemo, tunnel.connection == .connected {
                     dashboard.loadDemo()
+                } else if TunnelController.demoLastSession, TunnelController.isDemo {
+                    dashboard.loadDemoLastSession()
                 }
                 #endif
                 await dashboard.poll(tunnel)

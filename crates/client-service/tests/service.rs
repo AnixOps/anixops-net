@@ -567,3 +567,16 @@ fn an_ai_tool_reaches_only_its_own_requests() {
     near.shutdown(Shutdown::Both).unwrap();
     serving.join().unwrap().unwrap();
 }
+
+/// The Windows service and the Linux daemon run with the rights to make an adapter or a TUN device of their own, so
+/// their platform says the mesh alone may run on it with the proxy off; a system that has neither says it does not.
+#[test]
+fn the_platform_of_the_service_and_the_daemon_runs_the_mesh_alone_on_its_own_device() {
+    use client_core::client::MeshOnlyHost;
+    let expected = if cfg!(any(windows, target_os = "linux")) {
+        MeshOnlyHost::OwnAdapter
+    } else {
+        MeshOnlyHost::None
+    };
+    assert_eq!(Windows::new().platform().mesh_only_host(), expected);
+}

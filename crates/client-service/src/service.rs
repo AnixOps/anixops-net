@@ -8,7 +8,7 @@ use std::time::Duration;
 use app_notifications::Notice;
 use client_core::backend::session::UserSession;
 use client_core::backend::system_proxy::{Desktop, ProxyBackup};
-use client_core::client::{Client, Platform};
+use client_core::client::{Client, MeshOnlyHost, Platform};
 use client_ipc::{Connection, Handler, Peer, Role};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -298,6 +298,16 @@ impl UserSession for WindowSession {
 struct WindowPlatform(Arc<Windows>);
 
 impl Platform for WindowPlatform {
+    /// The Windows service runs as LocalSystem and the Linux daemon as root: each may make an adapter or device of its
+    /// own for the mesh alone. The other systems this platform is built for have none.
+    fn mesh_only_host(&self) -> MeshOnlyHost {
+        if cfg!(any(windows, target_os = "linux")) {
+            MeshOnlyHost::OwnAdapter
+        } else {
+            MeshOnlyHost::None
+        }
+    }
+
     fn confirm_action(
         &self,
         action: &client_mcp::Action,

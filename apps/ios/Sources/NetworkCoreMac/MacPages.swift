@@ -38,9 +38,13 @@ struct MacHomePage: View {
                 }
                 .padding(12)
             }
-            summary
-            Divider()
-            tables
+            if tunnel.phase == .unconfigured {
+                emptyState
+            } else {
+                summary
+                Divider()
+                tables
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             statusBar
@@ -130,6 +134,21 @@ struct MacHomePage: View {
         }
     }
 
+    /// No node yet: the system's empty state with the one action that fixes it.
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label("暂无节点", systemImage: "network")
+        } description: {
+            Text("导入第一个节点后即可连接")
+        } actions: {
+            Button("导入节点") {
+                state.importing = true
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     // MARK: Summary
 
     /// Two rows of four columns, the same four on each: what is connected, then what the network and the exit look
@@ -196,6 +215,13 @@ struct MacHomePage: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
+            } else if tunnel.phase == .on {
+                Text("安全隧道已建立")
+                    .foregroundStyle(.secondary)
+            } else if tunnel.phase == .off {
+                // What to do next: the reason the first connect is blocked, or how to connect.
+                Text(tunnel.offHint ?? String(localized: "打开开关连接，或按 ⇧⌘C"))
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -515,13 +541,14 @@ struct MacHomePage: View {
 
     // MARK: Status bar
 
-    /// The subscription in use (X8): its name, the used share of its allowance and the expiry. Update sits in the
-    /// toolbar, not here.
+    /// The subscription in use (X8): its name, the used share of its allowance, the expiry (with 已过期 in words,
+    /// not by colour alone), the node count, when it was last updated and a link to update it.
     private var statusBar: some View {
         MacStatusBar {
             if let group = tunnel.subscriptions.active {
                 Text(verbatim: group.name)
                     .lineLimit(1)
+                    .layoutPriority(-1)
                 allowance(group)
                 Text(verbatim: "·")
                 if let expire = group.userInfo?.expire {
@@ -536,6 +563,24 @@ struct MacHomePage: View {
                 }
                 Text(verbatim: "·")
                 Text("\(group.library.nodes.count) 个节点")
+                Text(verbatim: "·")
+                Text("更新于 \(AgeText.coarse(since: group.library.updatedAt))前")
+                    .lineLimit(1)
+                    .layoutPriority(-1)
+                if updating {
+                    ProgressView()
+                        .controlSize(.small)
+                } else if group.isUpdatable {
+                    // The toolbar and the palette keep the same action under the same name.
+                    Button("更新订阅") {
+                        updateSubscription()
+                    }
+                    .buttonStyle(.link)
+                    // The status bar draws its text secondary; a link keeps the accent colour so it reads as one.
+                    .foregroundStyle(.tint)
+                    .fixedSize()
+                    .layoutPriority(1)
+                }
             } else {
                 Text("暂无订阅。导入后节点显示在“代理”页。")
             }
@@ -683,6 +728,9 @@ struct MacDiagnosticsMenu: View {
     var body: some View {
         Menu {
             Text(tunnel.runtimeStatus ?? String(localized: "隧道未运行"))
+            if tunnel.outboundKind != nil {
+                Text("出站协议：\(ProtocolBadge.spokenName(for: tunnel.outboundKind))")
+            }
             Text("上次停止原因：\(tunnel.lastDisconnectError ?? String(localized: "无记录"))")
             Divider()
             Button("立即刷新") {

@@ -105,8 +105,9 @@
 | 字段 | 取值 |
 |---|---|
 | `network.state` | `joined`、`joining`、`partial`（部分不可达）、`not_joined`、`failed` |
+| `network.engineRunning` | 布尔，仅在无引擎运行时由客户端核心给出 `false`（`offline_status`：按已保存网络生成的占位快照，没有成员、本机、DNS 与策略）；引擎的真实回答不含此字段，缺失按运行中处理。`state` 在占位快照里仍可为 `joining`（VPN 正在启动的平台如此），客户端据此字段区分「正在加入」与「组网未运行」 |
 | `network.security` | `forward_secrecy`、`standard`（未启用前向保密）、`none`（未加密） |
-| `network.failure` | `{ "code": …, "detail": "…" }`；`code` 为 `secret_mismatch`、`security_mismatch`、`unencrypted_refused`、`port_in_use`（`detail` 为端口）、`tun_in_use`、`route_overlap`（`detail` 为网段）、`address_in_use`、`identity_online`、`permission_denied`、`unreachable_peers`、`peer_not_native`（managed 网络只接受 `network.native_keys` 中的静态公钥，对端非本系统节点时拒绝；`detail` 为对端节点 ID）、`native_keys_pending`（managed 网络的名单尚未列入本机公钥，网络暂缓，状态为 `not_joined`；`detail` 不显示），与安装器的冲突码一致。`failure` 不依赖 `state`：`unreachable_peers`、`peer_not_native` 出现时网络照常运行，提示仍按 `failure` 生成。`existing_program` 不由内核给出，桌面客户端或安装器检测到现有组网程序时自行填入 |
+| `network.failure` | `{ "code": …, "detail": "…" }`；`code` 为 `secret_mismatch`、`handshake_refused`、`security_mismatch`、`unencrypted_refused`（握手阶段被拒，`detail` 为对端的底层地址，只给人看；前三个只在网络没有邻居时给出，`unencrypted_refused` 可与邻居并存；见内核 `mesh-status.md`「握手阶段被拒的记录」）、`port_in_use`（`detail` 为端口）、`tun_in_use`、`route_overlap`（`detail` 为网段）、`address_in_use`、`identity_online`、`permission_denied`、`unreachable_peers`、`peer_not_native`（managed 网络只接受 `network.native_keys` 中的静态公钥，对端非本系统节点时拒绝；`detail` 为对端节点 ID）、`native_keys_pending`（managed 网络的名单尚未列入本机公钥，网络暂缓，状态为 `not_joined`；`detail` 不显示），与安装器的冲突码一致。`failure` 不依赖 `state`：`unreachable_peers`、`peer_not_native` 出现时网络照常运行，提示仍按 `failure` 生成。`existing_program` 不由内核给出，桌面客户端或安装器检测到现有组网程序时自行填入 |
 | `network.joining` | `{ "stage": "connecting" \| "assigning_address" \| "measuring_regions", "peersConnected": 2 }` |
 | `routingPolicy` | `latency`、`hops` |
 | `network.deviceManaged` | 布尔，新内核总是给出（AnixOps-core #578）；缺失（内核 0.4、0.5 的旧引擎）按 `false`。为 true 时网络由设备配置管理，内核以 `managed_owner_conflict` 拒绝 `mesh_set_paths` 与 `mesh_set_policy`，路径页只读。与 `network.kind` 为 `managed`（前向保密）无关 |
@@ -237,9 +238,42 @@
   没有按后缀的 DNS，此时所有域名由引擎解析，内网后缀走组网。代理连上时停掉只开组网的引擎，接口按代理重新打开；
   退出最后一个网络时关闭 VPN。未运行引擎时 `mesh_status` 由保存的网络作答（加入的网络，否则第一个，无成员），
   入口照常显示；引擎是否支持组网由能否接受只开组网的配置判断。断开时加入网络先取得 VPN 授权。
-- Windows 只开组网：代理断开而有网络已加入时，窗口在自己的虚拟网卡上启动只带组网出站的引擎（与代理共用固定 GUID，
-  两者不同时运行）。网卡起初没有路由，每 2 秒读一次 `mesh_status`，只在 `tunnel.routes` 变化时差量替换；网卡不向系统登记 DNS，
-  也不拦截外部 DNS；内网域名开启时，每个 `tunnel.dns.matchDomains` 后缀以名称解析策略表（NRPT）规则指向
+- Windows 只开组网：代理断开而有网络已加入时，由后台服务（`apps/windows-service`，LocalSystem，TUN 代理也在其中创建 Wintun 网卡）在
+  自己的虚拟网卡上启动只带组网出站的引擎（与代理共用固定 GUID，两者不同时运行）。窗口只经 IPC 发 `save_mesh_network`、
+  `set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰网卡。流程在 `client-core`：
+  - 谁决定：`Platform::mesh_only_host()`（`MeshOnlyHost`：`None`、`SystemVpn`、`OwnAdapter`）。安卓为 `SystemVpn`（沿用系统 VPN 的流程），
+    Windows 服务的平台（`client-service` 的 `WindowPlatform`）显式返回 `OwnAdapter`（核心自己建网卡，`has_system_vpn()` 仍为假：Wi-Fi 规则、诊断报告等只认系统 VPN），
+    `Platform` 的默认值与其他系统为 `None`，所以单元测试里的平台不会建 Wintun 网卡。
+    是否运行由 `mesh_only::step(wants, running)` 判定：代理断开、本构建的引擎能跑组网且有已加入的网络时启动，否则停止。
+  - 何时判定（`Client::settle_mesh` → `Backend::settle_mesh_only`，在同一次持锁内判定并启动）：保存、加入、退出、移除网络之后
+    （立即，不等重试间隔）、代理断开或连接失败之后（立即）、服务启动与此后每 2 秒（监督线程 `mesh-host`，兼管引擎自行退出、
+    代理引擎意外退出后的补启动）。连接进行中（`mesh_connecting`）和服务停止中（`mesh_ending`）不启动。服务停止的标记同时在后端锁内
+    设置（`Backend::shutdown`）与读取（`Backend::settle_mesh_only` 把它交给 `mesh_only::settle`）：监督线程在检查之后才拿到锁时，
+    不会在 `shutdown` 之后再启动引擎。已保存网络的读取（DPAPI 解封）按文件的修改时间与大小缓存（`mesh_only::JoinedCache`，不含密钥，
+    保存、加入、退出、移除时失效），每 2 秒不再解封一次；读取暂时失败时保持现状（不停运行中的引擎、不放下防火墙规则，只记一次日志）。
+  - 配置：`mesh::only_profile`（只含已加入网络的 `mesh-*` 出站，`rules` 为 `["FINAL,DIRECT"]`，不需要节点密钥），经
+    `mesh::start_envelope` 写入 `allow_mesh`（发布门），启动入口 `MeshOnly::start`；与代理引擎的差别只在网卡设置
+    （`tun_windows::mesh_only_settings`：路由列表为空而非捕获路由，不向系统登记 DNS，不拦截外部 DNS，不要求有物理默认路由，
+    因为服务在开机时网络可能尚未就绪）。引擎的套接字按网络变化跟随物理网卡（`physical_interface_handle`），没有物理出口时不绑定；
+    网络变化与唤醒时与代理引擎一样发 `reset_network`。
+  - 代理连上：`Backend::start` 先停掉只开组网的引擎（TUN 模式下代理引擎自己带已加入的网络并接手同一 GUID 的网卡；本地代理模式不带组网，
+    此时 `mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。服务停止时 `Client::shutdown` 先停全部引擎（规则先删，网卡随引擎移除），
+    再放下防火墙守卫并最多等 10 秒。服务崩溃时网卡随进程移除，名称解析规则与防火墙规则的残留由下次启动前的 `clear_leftovers`、
+    `recover_mesh_host` 清理，卸载（`--purge`）同样清理。
+  - 启动失败或引擎自行退出：停掉残留，按 5、10、20、40 秒、之后每 60 秒重试（`mesh_only::StartRetry`）。启动成功**不**清零：引擎崩溃循环
+    （启动后几秒就退出）会继续拉长等待，不会每 5 秒建删一次网卡；只有引擎稳定运行满 60 秒（`STABLE_AFTER`）、用户操作（保存、加入、退出、移除，
+    即 `force`）或没有要启动的网络（未加入网络、代理连上）时清零；
+    重试期间离线快照中已加入的网络为 `failed`，`failure.code` 为 `permission_denied`（系统错误码拒绝访问）或 `other`
+    （不按错误文本猜测；无 `tun_in_use`：服务是网卡的唯一持有者）。
+  - 代理引擎（TUN 模式）自行退出后接手：它的网卡（同一 GUID）和捕获路由 `0/1`、`128/1` 仍在，`settle_mesh_only` 在启动前先完整停止这个已结束的
+    引擎（`Engine::release_dead_tunnel`，不改变用户的 TUN 模式选择），网卡和路由释放后才建只开组网的网卡。
+  网卡起初没有路由，每 2 秒读一次 `mesh_status`，只在路由**集合**变化时差量替换（`MeshOnly::apply_routes`）：两边先规范化（主机位清零，
+  `10.144.144.5/24` 即 `10.144.144.0/24`）、排序、去重，网卡内部的顺序与引擎的顺序不同、列表里有重复项都不算变化，不会每 2 秒重复下发和写日志。
+  只有完整落在私有范围（10/8、172.16/12、192.168/16、100.64/10、fc00::/7，与反向区共用 `mesh_dns::private_prefix`）内的路由上网卡：
+  默认路由及其两半、更宽的网段、公网网段、本机局域网网段一律不上，写一条日志（只在集合变化时）；唯一的例外是引擎自己的隧道 DNS 地址
+  （`198.18.0.2`、`fd00::53`）的主机路由。DNS 服务器同样限于私有地址和隧道自己的 DNS 地址（`mesh_dns::dns_server_allowed`），公网地址的
+  DNS 服务器不写规则也不加主机路由，否则本机所有用户发往该地址的流量会进组网。路由下发失败（引擎不答复、某条路由加不上）只在错误变化时记一次
+  日志，之后按 5、10、20、40、60 秒的间隔重试（`mesh_only::ErrorBackoff`）。每一轮先下发路由，再写名称解析规则（首个查询能走到解析服务器）。网卡不向系统登记 DNS，也不拦截外部 DNS；内网域名开启时，每个 `tunnel.dns.matchDomains` 后缀以名称解析策略表（NRPT）规则指向
   `tunnel.dns.servers`（IPv4 地址在前；规则注释固定为 `AnixOps Net mesh`，其余域名仍用本机 DNS），引擎停止时删除。
   规则对整机所有用户和程序生效，因此：
   - 后缀须至少两段且以 `internal` 结尾（如 `mesh.internal`、`eu.mesh.internal`），并符合 core#370：ASCII 标签
@@ -259,29 +293,83 @@
     同一 GUID 的代理网卡不会继承。
   - 解析地址 IPv4 在前；只有 IPv6 解析地址而本机无法经 IPv6 到达时，组网页提示。
   - 每次写入或删除规则后清空 DNS 缓存。写入失败时按 5、10、20、40 秒、之后每 60 秒重试，组网页提示「内网域名暂不可用」。
+  - 每次 PowerShell 调用都有硬超时并在超时后终止进程（`system_programs::run`）：写入 30 秒，删除 10 秒，按失败处理。周期性写入不在后端锁内：
+    监督线程在锁内算出方案（`MeshOnly::apply_routes` 返回 `DnsWork`）并下发路由，锁外写规则，再拿锁记录结果（`finish_dns`）；引擎在写入期间
+    停止或重启过（代次不同）时结果作废，并由同一监督线程在写下一批之前删除这批规则。引擎停止、代理连接时的删除仍在锁内，
+    最长 10 秒；删除失败或超时记为「可能有残留」（`leftovers_possible`），由下一次 `clear_leftovers` 清理。
   - 组策略下发了名称解析策略表规则时（`HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig`
     下有规则），本机规则被系统忽略，组网页提示由组策略管理。
-  - 规则只在本进程持有下述网卡锁时改动：只开组网的引擎运行期间持锁；崩溃残留由首次 `settle` 在取得锁后清理，
-    另一用户的窗口占用网卡时不清理（规则属于对方），留待下次。卸载（MSI `--purge`）时同样按注释删除。
-  - PowerShell 与 rundll32 以系统目录下的绝对路径启动，系统目录由 `GetSystemDirectoryW` 取得，不读环境变量。
-  - CI 的 Windows 任务以管理员身份实际写入并删除规则一次（`the_rules_are_written_and_removed_on_windows`），
-    核对只删除带本程序注释的规则、并清除按 GUID 保存的连接后缀。
+  - 规则只由核心（服务，每台机器一个）改动：只开组网的引擎运行期间由它写入。崩溃残留（规则与按网卡 GUID 保存的连接后缀）由
+    `mesh_dns::clear_leftovers` 在**任何**引擎（只开组网的，或 TUN 模式的代理引擎）在组网网卡上启动之前清理，在后端锁外执行：监督线程
+    每一轮（服务启动后第一轮即是，不论是否加入了网络）、只开组网启动之前（有网络要启动时）、TUN 代理连接之前；组网网卡上已有引擎运行时不清理。
+    一次清理失败后 30 秒内不再试，失败标记保留到清理成功为止。卸载（MSI `--purge`）时同样按注释删除。
+  - PowerShell 以系统目录下的绝对路径启动，系统目录由 `GetSystemDirectoryW` 取得，不读环境变量。
+  - CI 的 Windows Rust 任务（`windows`，步骤「Mesh name resolution rules on Windows」）以管理员身份实际写入并删除规则一次
+    （`the_rules_are_written_and_removed_on_windows`，`--ignored`），核对只删除带本程序注释的规则、并清除按 GUID 保存的连接后缀。
   - 网卡 GUID `{4E3C5B8A-7D21-4F0B-9A6E-1C2D3E4F5A6B}` 抄自内核 `platform-windows` 的 `tun::ADAPTER_GUID`（内核未导出）；
     单元测试 `the_adapter_guid_is_the_kernels` 核对其各段，内核钉版（根 `Cargo.toml` 的 `rev`）每次升级时必须对照新的
     `tun.rs` 重新核对。
   - 同一时间只加入一个网络，所有后缀对应同一组解析地址；以后允许同时加入多个网络时，须改为按网络分别对应。
-  网卡 GUID 全机唯一，而每个登录用户各运行一个窗口：
-  打开网卡前独占 `%ProgramData%` 数据目录下的 `tun-adapter.lock`，另一用户的窗口已占用时报 `tun_in_use`，不替换对方网卡。
-  启动失败时组网页按系统错误码给出提示（拒绝访问为 `permission_denied`，上述占用为 `tun_in_use`，其余为通用失败，
-  不按错误文本猜测），并按 5、10、20、40 秒、之后每 60 秒重试；网络变化时立即重试；
-  引擎自行退出也按此重试。窗口退出、注销、关机或重启时显式停止该引擎并撤下网卡与路由；注销被取消时恢复。崩溃时网卡随进程
-  移除，下次启动按同一 GUID 替换。
-- Windows 防火墙（需求 R5）：窗口的引擎（TUN 模式的代理引擎或只开组网的引擎）运行已加入的网络期间，对每个网络持有内核
-  `platform_windows::mesh_host` 的防火墙守卫：放行该网络 `node.listen` 各端口的入站（TCP 与 UDP），并拦截经组网网卡
+  网卡 GUID 全机唯一，由服务这一个进程持有，因此没有跨用户的网卡锁。窗口不负责重试：启动失败、引擎自行退出由服务按上面的间隔重试，
+  网络变化时（保存、加入、退出、移除）立即重试。服务停止时显式停止该引擎并撤下网卡与路由；崩溃时网卡随进程移除，下次启动按同一 GUID 替换。
+  CI（`windows-native` 任务的 `MeshOnlyTests`）经真实服务在代理关闭时保存并加入一个 `legacy` 网络（`managed` 网络在没有成员名单时暂缓，不贡献路由），
+  核对只开组网的引擎运行、网卡 Up、网络的虚拟网段（`10.144.144.0/24`）出现在该网卡的路由里、没有默认路由或其两半，退出网络后网卡消失；
+  失败时在消息里附服务的 `app.log` 最后 60 行和最后一次 `mesh_status` 答复。尚未覆盖：代理 TUN 连接后接管、服务停止清理、崩溃恢复。
+  已知缺口：组网页尚未显示 `network.local_dns` 的几条提示（名称解析规则写入失败、仅 IPv6 解析地址、组策略接管、入站防火墙未生效、后缀被拒）：
+  服务已在 `mesh_status` 的 `network.local_dns` 里给出这些项（`mesh_only::with_local_issues`），共用界面（`client-view` 的 `view.mesh_notices`）与字符串表尚未读取它们。
+  同样不可见的还有：被拒的 DNS 服务器与路由（只写日志）、本地代理（非 TUN）模式下组网随代理连接而暂停（`mesh_*` 答 `unsupported`）：发布说明须写明后者。
+- Windows 防火墙（需求 R5）：核心的引擎（TUN 模式的代理引擎或只开组网的引擎，由监督线程按 `Backend::mesh_adapter_up` 同步）运行已加入的网络期间，对每个网络持有内核
+  `platform_windows::mesh_host` 的防火墙守卫：放行该网络 `node.listen` 各端口的入站（TCP 与 UDP；条目没有 `port` 时为内核默认的 11010，与引擎一致；
+  没有写 `node.listen` 的网络，内核的 `listen` 为空，引擎不监听，因此没有端口可放行，也不添加规则），并拦截经组网网卡
   （`AnixOps Net`）到达本程序的入站流量，使组网成员够不到窗口的其他服务（代理监听、控制端口）。网络退出、被移除或引擎停止时
-  放下守卫，由内核在后台线程删除规则；窗口退出时（两个引擎都停止之后）最多等待 10 秒让删除完成，超时写入警告日志，残留规则由下次启动的
+  放下守卫，由内核在后台线程删除规则；服务停止时（两个引擎都停止之后）最多等待 10 秒让删除完成，超时写入警告日志，残留规则由下次启动的
   `recover_mesh_host` 清理（卸载 `--purge` 同样调用）。同一主机上只有一个进程可持有此类改动：另一进程（组网节点服务）已持有时，
-  客户端不添加规则，记录一次日志，并在组网页提示「入站保护未生效」（`network.local_dns` 的 `inbound_unprotected`，持有者在时 detail 为 `busy`；规则添加失败包括 `AlreadyExists` 同样提示）；每次更新都重新尝试恢复，只开组网的引擎的路由监视与代理引擎的恢复监视器也约每 30 秒同步一次，持有者退出后自动补上规则。窗口退出时先停止全部引擎再放下守卫并等待删除；会话结束时不放下守卫也不等待（进程随会话结束，规则由下次启动恢复，期间组网网卡的拦截规则仍然生效）。完整卸载时窗口仍持有主机改动，`--purge` 把它记为错误行。非 TUN 模式的代理引擎没有组网网卡，不添加规则。客户端尚未通告子网，因此不开转发、不做地址转换（NAT）；规则一律由内核写入，不使用 `netsh`。
+  客户端不添加规则，记录一次日志，并在组网页提示「入站保护未生效」（`network.local_dns` 的 `inbound_unprotected`，持有者在时 detail 为 `busy`；规则添加失败包括 `AlreadyExists` 同样提示）；每次更新都重新尝试恢复，只开组网的引擎的路由监视与代理引擎的恢复监视器也约每 30 秒同步一次，持有者退出后自动补上规则。服务停止时先停止全部引擎再放下守卫并等待删除；会话结束时不放下守卫也不等待（进程随会话结束，规则由下次启动恢复，期间组网网卡的拦截规则仍然生效）。完整卸载时 `--purge` 由清理程序移除这些主机改动（NRPT 规则与防火墙规则）。非 TUN 模式的代理引擎没有组网网卡，不添加规则。客户端尚未通告子网，因此不开转发、不做地址转换（NAT）；规则一律由内核写入，不使用 `netsh`。
+- Linux 只开组网：代理断开而有网络已加入时，由后台守护进程（`apps/linux-daemon`，`anixops-netd`，systemd 单元以 root 运行，只留
+  `CAP_NET_ADMIN`、`CAP_NET_RAW`、`CAP_NET_BIND_SERVICE`）在自己创建的 TUN 设备 `anxmeshN` 上启动只带组网出站的引擎。窗口（`apps/linux-native`）
+  只经 Unix 套接字发 `save_mesh_network`、`set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰设备、路由和 DNS，也不需要 polkit
+  授权；界面没有改动：未运行时的占位快照、`failed` 与 `failure.code` 沿用共用投影（`engineRunning: false`、「组网未运行」）。
+  此前 `mesh_changed` 在 `!has_system_vpn()` 时直接返回，而只有安卓覆盖 `has_system_vpn`，Linux 的 `open_mesh_only` 是死代码：
+  保存的网络在代理关闭时永远显示占位的「正在加入」。现已删除这条死路径，改走与 Windows 相同的流程（`Platform::mesh_only_host()` 为
+  `OwnAdapter`，`client-service` 的 `WindowPlatform` 在 Linux 上同样返回它；是否运行仍由 `mesh_only::settle` 判定，保存、加入、退出、移除之后
+  立即判定，监督线程 `mesh-host` 每 2 秒判定一次并按 5、10、20、40、60 秒退避重试，页面显示 `failed`）。
+  - 设备（`backend::mesh_device`，TUN 引擎是 `backend::tun::TunEngine::start_mesh_only`）：打开 `/dev/net/tun`，`TUNSETIFF` 创建非持久设备
+    （名称 `anxmesh%d`），`ip` 设 MTU 1500、`198.18.0.1/32`（IPv6 `fd00:4e43::1/128`，失败不影响）并启动；起初没有路由。描述符归引擎，**不是**
+    `tun::attach` 保存的那一个，所以代理的 TUN 模式和本地代理模式（`tun::attached()`）看不到它。引擎停止时关闭描述符，设备、路由、
+    systemd-resolved 的链路设置随之消失；守护进程崩溃或被杀时同样（描述符随进程关闭）。设备创建失败按系统错误码给出
+    `permission_denied`（`EPERM`、`EACCES`：守护进程没有 `CAP_NET_ADMIN`）或 `other`（没有 `/dev/net/tun`、`ip` 不在等），不按文本猜。
+  - 路由：监督线程每 2 秒读一次引擎的 `mesh_status`，路由集合变化时差量下发（`ip route add` / `del`，先加后删）。进入设备的与 Windows 同一套规则
+    （`mesh_only::carried_routes`）：只有完整落在私有范围内的路由，加上引擎自己的隧道 DNS（`198.18.0.2`）的主机路由；默认路由及其两半、更宽的网段、
+    公网网段一律不上，写日志。路由一律带固定的高 metric 2000（IPv4 与 IPv6），所以即使与本机已有路由同前缀也排在后面，不会抢走本机局域网的流量；另外每次下发前读本机路由表，凡与非 `anxmesh*` 的已有路由相等或重叠的携带路由一律跳过、写日志，并在 `network.local_dns` 报 `route_overlap`（可见，不静默）。某条 `ip route add` 失败不会中止其余路由与删除，失败的按退避重试；设备没有 IPv6 时省略 IPv6 路由。重叠在每次下发时判定，被跳过的路由每 30 秒（`OVERLAP_RECHECK`）重新判定一次：本机那条路由消失后自动补上，仍重叠则继续跳过。已在设备上的路由也每 30 秒对照本机路由表一次：本机之后出现了与某条相等或落在其内的路由（如稍后连上的 VPN）时，该条保留（本机路由 metric 更低，覆盖的网段走本机），但同样报 `route_overlap`；比它更宽的本机路由不影响（更具体者优先），不报。期望路由缩小时，已不再需要的重叠/无 IPv6 记录随之清除，不再报告已不存在的网段。重新启动引擎时全部状态从零开始（含已记录的重叠日志）。
+  - 重新加入：内核的组网引擎是进程内唯一的一个，运行时撤销了的网络，换新的运行时后仍记为已退出（「配置再次载入不会加入用户退出的网络」）。退出后、引擎停止期间再加入，只改保存的状态，不会向引擎发命令，新引擎于是显示 `not_joined` 且没有路由。所以每次启动只开组网的引擎后，对每个保存为已加入的网络发一次 `mesh_join`（`mesh::join_saved`，已在运行的网络忽略它），被拒绝的写日志。这段逻辑是共用的，Windows 的只开组网路径同样受影响并同样修复。
+  - 内网域名：Linux 只支持 systemd-resolved。每个 `tunnel.dns.matchDomains` 后缀与反向区（同样的 `mesh_dns::plan`：至少两段且以 `internal` 结尾、
+    反向区限于私有范围）作为设备链路的路由域（`~mesh.internal`、`~144.144.10.in-addr.arpa`），本区后缀作为搜索域，服务器为 `tunnel.dns.servers`；
+    调用顺序为 `default-route no`、`llmnr no`、`mdns no`、`domain`、`dns`、`flush-caches`：先关默认路由再写域名与服务器，不存在查询泄漏窗口；任一步失败即 `resolvectl revert <dev>`，不留半成品。写入前后核对设备 ifindex，设备已被替换则放弃，避免把陈旧结果写到新设备上。其余域名仍走本机原有 DNS。链路不是默认路由，所以不改本机任何其他域名的解析。
+    没有 `resolvectl`、systemd-resolved 没运行或调用被拒时，写入失败，组网页的 `network.local_dns` 带 `write_failed`，按 5、10、20、40、60 秒重试；
+    不静默忽略。`resolvectl` 以绝对路径（`/usr/sbin`、`/sbin`、`/usr/bin`、`/bin`）启动，环境清空只留 `LC_ALL=C`，每次调用有超时并在超时后终止。
+    设备删除时链路设置随之消失，所以没有 Windows 那样的残留清理。
+  - 入站防火墙：设备启动后用 `nft -f -` 建 nftables 表 `inet anixops_net_mesh`（input 与 forward，优先级 -10）：从 `anxmesh*` 进来的包，除本机发出请求的回应
+    （`ct state established,related`）外一律丢弃，经设备转发的包也丢弃，所以组网成员够不到守护进程的控制端口和本机其他服务（与 Windows 防火墙守卫等价）。
+    引擎停止时删表；守护进程启动时（任何引擎启动之前）删除上次崩溃遗留的表，卸载不需要额外清理。守卫在创建设备**之前**建立（设备出现时已受保护），设备启动失败则撤销；已存在 `anxmesh*` 设备时不清理遗留表。规则以 `counter drop` 计数。`.deb` 声明 `Depends: nftables, iproute2`。没有 `nft` 或建表失败时不阻止组网，写日志，
+    `network.local_dns` 带 `inbound_unprotected`（`detail` 为 `guard`）。
+  - 引擎的套接字：每个套接字创建时按当时的默认路由接口 `SO_BINDTODEVICE`（`tun_helper::default_interface`，排除 `anxtun*`、`anxmesh*`），所以换网络
+    （Wi-Fi 与有线）不需要重启，没有默认路由（开机时网络未就绪）时不绑定、按路由表走，设备本身从不带默认路由。IPv4 与 IPv6 各按自己的默认路由接口绑定；仅按地址族区分，不按目标地址逐个查路由。网络变化与唤醒时与代理引擎一样发 `reset_network`。
+  - 代理连上：`Backend::start` 先停掉只开组网的引擎（本地代理模式不带组网，`mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。TUN 代理的
+    设备是另一个（`anxtun%d`，`tun_helper`），两者互不相干。**已知缺口**：TUN 代理（`anxtun*`）承载组网时没有入站守卫，因为守护进程尚未实现 TUN 代理，待实现时对 `anxtun*` 套用同一张表；代理引擎自行退出后，接手前先 `release_dead_tunnel`。
+  - 停止：守护进程收到 SIGTERM 时 `Client::shutdown` 设置停止标记（后端锁内读写，之后不再启动引擎），停引擎、关设备、删表。崩溃或 SIGKILL 时设备随进程消失，
+    遗留的表由下次启动清理。
+  - 权限：只有守护进程（root）做这些事；单元的 `CapabilityBoundingSet` 已含 `CAP_NET_ADMIN`，`AF_NETLINK`、`AF_UNIX` 在 `RestrictAddressFamilies` 内，不需要改单元。
+    没有守护进程就没有核心，窗口显示核心未运行；不是 root 的进程（单元测试里的 Client、手动以普通用户启动的守护进程）创建设备得到 `permission_denied`，页面显示 `failed`，
+    不会一直显示「正在加入」。
+  - 测试：`mesh_device`（命令参数、路由差量、resolved 域名与调用序列、nft 规则文本、错误码、程序查找与超时）、`engine`（路由范围）、`client` 的
+    `a_joined_network_with_the_proxy_off_runs_or_fails_visibly`（代理关闭、保存并加入的网络在不能建设备时显示 `failed` 与 `failure.code`，能建时引擎运行、移除后停止）、
+    `client-service` 的平台测试。e2e 另含：与本机路由同前缀（metric 600 的 dummy 设备）时组网设备不带该路由并报 `route_overlap`，经 veth 与网络命名空间验证守卫丢包计数增加，加入状态下 SIGTERM 清理设备与表。 CI 的 `linux-native` 任务有步骤「Mesh alone through the daemon」（`.github/scripts/linux-mesh-only-e2e.py`，以 root 运行真实守护进程）：
+    保存并加入一个 `legacy` 网络后引擎应答 `tunnel`、`anxmesh*` 设备在线、`10.144.144.0/24` 在设备路由里且没有默认路由或其两半、本机默认路由不变、nft 表存在且无
+    `inbound_unprotected`；退出网络后设备和表消失；加入后 `kill -9` 守护进程，设备随之消失，重启后网络在新设备上恢复；无网络时启动，遗留的表被清除。
+    失败时附守护进程 `app.log` 最后 60 行和最后一次 `mesh_status` 答复。尚未覆盖：真实 systemd 单元的加固下 `resolvectl` 是否被 systemd-resolved 接受（CI 不在
+    systemd 下运行守护进程）、内网域名的实际解析、网络变化后的套接字跟随、与代理 TUN 连接的接管。
+  - 已知缺口：同 Windows，组网页尚未显示 `network.local_dns` 的几条提示（`write_failed`、`inbound_unprotected` 等）；除 systemd-resolved 以外的解析方式
+    （NetworkManager 自带 dnsmasq、纯 `/etc/resolv.conf`）不支持，内网域名不可用，名称按 IP 访问不受影响。
 - 组网路由的范围（所有平台，`client-core` `mesh::too_wide`，Apple `MeshTunnel.tooWide`）：隧道不承载宽于 IPv4 /8、
   IPv6 /7 的组网路由，包括默认路由及其两半（`0.0.0.0/1`、`128.0.0.0/1`、`::/1`、`8000::/1`），无论引擎给出什么，
   与内核规范 intranet-mesh §15.4（U2）一致。被拒的路由写入日志。

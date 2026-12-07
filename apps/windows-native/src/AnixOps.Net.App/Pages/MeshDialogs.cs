@@ -207,9 +207,9 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         DefaultButton = ContentDialogButton.Primary;
         var column = MeshDialogs.Column(440);
 
-        var name = new TextBox { Header = strings["mesh.name"], IsSpellCheckEnabled = false };
+        var name = new TextBox { Header = strings["mesh.add.name"], IsSpellCheckEnabled = false };
         AutomationProperties.SetAutomationId(name, "Mesh.Add.Name");
-        AutomationProperties.SetName(name, strings["mesh.name"]);
+        AutomationProperties.SetName(name, strings["mesh.add.name"]);
         var secret = new PasswordBox { Header = strings["mesh.add.secret"] };
         AutomationProperties.SetAutomationId(secret, "Mesh.Add.Secret");
         AutomationProperties.SetName(secret, strings["mesh.add.secret"]);

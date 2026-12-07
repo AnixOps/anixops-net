@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import download_page  # noqa: E402
 
 
-def release(tag, prerelease=False, draft=False):
+def release(tag, prerelease=False, draft=False, windows=True):
     base = f"https://github.com/AnixOps/anixops-net/releases/download/{tag}/anixops-net-{tag[1:]}"
     return {
         "tag_name": tag,
@@ -23,9 +23,9 @@ def release(tag, prerelease=False, draft=False):
         "published_at": None if draft else "2026-11-20T00:00:00Z",
         "prerelease": prerelease,
         "draft": draft,
-        "assets": [
+        "assets": ([
             {"name": f"anixops-net-{tag[1:]}-windows-x64.msi", "size": 1048576,
-             "browser_download_url": f"{base}-windows-x64.msi"},
+             "browser_download_url": f"{base}-windows-x64.msi"}] if windows else []) + [
             {"name": f"anixops-net-{tag[1:]}-android-arm64.apk", "size": 2097152,
              "browser_download_url": f"{base}-android-arm64.apk"},
             {"name": "SHA256SUMS", "size": 100,
@@ -117,6 +117,46 @@ class BuildTest(unittest.TestCase):
         out = self.build([release("v1.0.0"), release("v0.3.0-beta.11", True)])
         self.assertEqual(self.read_json(os.path.join(out, "latest.json"))["version"], "v1.0.0")
         self.assertFalse(os.path.exists(os.path.join(out, "latest-beta.json")))
+
+    def test_stable_without_windows_falls_back_to_previous_stable(self):
+        out = self.build([release("v1.2.0", windows=False), release("v1.0.4")])
+        latest = self.read_json(os.path.join(out, "latest.json"))
+        self.assertEqual(latest["version"], "v1.2.0")
+        self.assertIn("/v1.0.4/", latest["assets"]["windows"])
+        self.assertIn("/v1.2.0/", latest["assets"]["android"])
+        self.assertEqual(latest["fallbacks"]["windows"]["version"], "v1.0.4")
+        self.assertIn("/v1.0.4/SHA256SUMS", latest["fallbacks"]["windows"]["sha256sums"])
+        self.assertNotIn("android", latest["fallbacks"])
+        self.assertIn("/v1.0.4/", self.read_text(os.path.join(out, "windows", "index.html")))
+        page = self.read_text(os.path.join(out, "index.html"))
+        self.assertIn("版本 1.0.4", page)
+        self.assertIn("/v1.0.4/SHA256SUMS", page)
+        self.assertNotIn("版本 1.2.0", page)
+
+    def test_prerelease_is_never_the_stable_fallback(self):
+        out = self.build([release("v1.2.0", windows=False), release("v1.3.0-beta.1", True),
+                          release("v1.1.0-rc.1", True), release("v1.0.4")])
+        latest = self.read_json(os.path.join(out, "latest.json"))
+        self.assertIn("/v1.0.4/", latest["assets"]["windows"])
+        out = self.build([release("v1.2.0", windows=False), release("v1.2.0-rc.1", True)])
+        self.assertFalse(os.path.exists(os.path.join(out, "windows")))
+        self.assertNotIn("fallbacks", self.read_json(os.path.join(out, "latest.json")))
+
+    def test_beta_channel_keeps_its_own_assets(self):
+        out = self.build([release("v1.3.0-beta.1", True), release("v1.2.0", windows=False), release("v1.0.4")])
+        beta = self.read_json(os.path.join(out, "latest-beta.json"))
+        self.assertIn("/v1.3.0-beta.1/", beta["assets"]["windows"])
+        self.assertNotIn("fallbacks", beta)
+        out = self.build([release("v1.3.0-beta.1", True, windows=False), release("v1.2.0"), release("v1.0.4")])
+        self.assertNotIn("windows", self.read_json(os.path.join(out, "latest-beta.json"))["assets"])
+
+    def test_no_release_has_the_asset_omits_the_card_link(self):
+        out = self.build([release("v1.2.0", windows=False), release("v1.0.4", windows=False)])
+        latest = self.read_json(os.path.join(out, "latest.json"))
+        self.assertNotIn("windows", latest["assets"])
+        self.assertNotIn("fallbacks", latest)
+        self.assertFalse(os.path.exists(os.path.join(out, "windows")))
+        self.assertIn("本版没有这个包", self.read_text(os.path.join(out, "index.html")))
 
 
 if __name__ == "__main__":

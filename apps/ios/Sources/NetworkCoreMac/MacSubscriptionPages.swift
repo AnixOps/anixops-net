@@ -241,7 +241,8 @@ private struct MacSubscriptionPage: View {
                 MacPageCommands(
                     testLatency: testing ? nil : { testLatency() },
                     updateSubscription: updating || !group.isUpdatable ? nil : { update(group) },
-                    resetColumns: { columns = nil }
+                    resetColumns: { columns = nil },
+                    restoreOrder: sortOrder.isEmpty ? nil : { sortOrder = [] }
                 )
             )
             .onAppear {
@@ -471,6 +472,12 @@ private struct MacSubscriptionPage: View {
                 Label("重命名", systemImage: "pencil")
             }
             Divider()
+            Button {
+                sortOrder = []
+            } label: {
+                Label("恢复订阅顺序", systemImage: "arrow.uturn.backward")
+            }
+            .disabled(sortOrder.isEmpty)
             MacResetColumnsButton(stored: $columns)
             Divider()
             nodeDeletion(group)
@@ -1111,7 +1118,7 @@ private struct MacPolicyGroupsPage: View {
 
 // MARK: - Rules
 
-/// 规则: the sidebar's choice among 我的规则, 规则集 and DNS, each full width.
+/// 规则: the sidebar's choice among 我的规则, 规则集, DNS and 规则工具, each full width.
 struct MacRulesPage: View {
     var tunnel: TunnelController
     @ObservedObject var state: MacAppState
@@ -1124,7 +1131,28 @@ struct MacRulesPage: View {
             MacRuleSetsPage(tunnel: tunnel)
         case .dns:
             DnsSettingsView(tunnel: tunnel)
+        case .tools:
+            MacRuleToolsPage(tunnel: tunnel)
         }
+    }
+}
+
+/// 规则工具: the rule test while connected, the hit counts, then the GEOIP / IP-ASN data lists and the device names,
+/// as grouped sections of one form (the shared views of the iOS page).
+private struct MacRuleToolsPage: View {
+    var tunnel: TunnelController
+
+    var body: some View {
+        Form {
+            if tunnel.connection == .connected {
+                RuleTestSection(tunnel: tunnel)
+            }
+            RuleHitsSection(tunnel: tunnel)
+            DataListsSection(tunnel: tunnel)
+            DeviceNamesSection(tunnel: tunnel)
+        }
+        .formStyle(.grouped)
+        .navigationTitle("规则工具")
     }
 }
 

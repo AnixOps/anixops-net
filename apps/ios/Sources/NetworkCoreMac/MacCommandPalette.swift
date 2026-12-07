@@ -403,6 +403,7 @@ struct MacCommandPalette: View {
             ("addMapping", String(localized: "添加映射…"), AppShortcut.addMapping, page?.addMapping),
             ("editRules", String(localized: "编辑规则文本…"), AppShortcut.editRules, page?.editRules),
             ("resetColumns", String(localized: "恢复默认列"), nil, page?.resetColumns),
+            ("restoreOrder", String(localized: "恢复订阅顺序"), nil, page?.restoreOrder),
         ]
         for command in pageCommands {
             if let action = command.action {

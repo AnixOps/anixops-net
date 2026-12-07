@@ -7,11 +7,12 @@ on:
   pull_request:
     # `ci:apple` must be on the pull request before a commit is pushed: a re-run reuses the original event
     # payload, so a label added later is not seen until the next push.
-  # The merge queue runs the full set (every macOS job) on the exact commit that will reach main.
+  # The merge queue runs the compile and unit-test jobs (layer 1) on the exact commit that will reach main. The Apple
+  # UI tests and screenshot comparisons (layer 2, "post-merge") run after the merge; see docs/release-strategy.md.
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
-  # Daily full run on main: refreshes the caches the Apple jobs (skipped on pushes the merge queue verified) save.
+  # Daily full run on main: refreshes the caches and re-runs the post-merge Apple jobs (UI tests, screenshots).
   schedule:
     - cron: "17 2 * * *"
 
@@ -32,13 +33,12 @@ jobs:
     name: Detect changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # actions: read for the push-to-main lookup of the merge queue run; GITHUB_TOKEN can read the public rules.
+    # GITHUB_TOKEN can read the public branch rules (merge queue probe).
     permissions:
       contents: read
-      actions: read
     outputs:
+      apple_post: ${{ steps.changes.outputs.apple_post }}
       apple_deferred: ${{ steps.changes.outputs.apple_deferred }}
-      verified_by_merge_queue: ${{ steps.changes.outputs.verified_by_merge_queue }}
       rust: ${{ steps.changes.outputs.rust }}
       windows: ${{ steps.changes.outputs.windows }}
       apple: ${{ steps.changes.outputs.apple }}
@@ -110,6 +110,10 @@ jobs:
       - name: Path classification maps every input to the jobs that read it
         run: bash .github/scripts/classify-changes.test.sh
 
+      # The release tag gate (release-tag.yml) needs every post-merge Apple job green on the commit; this pins the check.
+      - name: Post-merge job gate for release tags
+        run: bash .github/scripts/require-post-merge.test.sh
+
       # A screenshot baseline counts only with a valid `.complete` marker: a job the platform cancels midway must
       # not leave one that later pull requests compare with (screenshot-complete.sh, screenshot-compare.sh).
       - name: Screenshot baselines need a completeness marker
@@ -175,13 +179,18 @@ jobs:
       # documentation (root *.md other than TERMS.md and PRIVACY.md, docs/) runs nothing: no build reads those files. Its CI summary then has skipped jobs, which release.yml does not
       # accept, so such a commit is released only after a manual (full) run.
       #
-      # Merge queue: the queue run classifies base..head of the queued commit like a pull request, but nothing is
-      # deferred, so every macOS job runs there before the commit reaches main. A pull request defers the macOS
-      # jobs (apple=false, apple_deferred=true) only when the main ruleset has a merge_queue rule; if the rules
-      # cannot be read or have no such rule, macOS runs on the pull request as before (fail closed). The label
-      # `ci:apple` runs them on the pull request anyway. A push to main whose exact commit already passed CI in
-      # the merge queue skips only the macOS jobs; if that lookup fails the push is classified as before. A scheduled run
-      # (daily, main) runs everything like a manual run.
+      # Three layers (docs/release-strategy.md):
+      #   1. Blocking on pull requests and in the merge queue: compile and unit tests on every platform, including the
+      #      Apple compile jobs (`apple`), which a plain pull request defers to the merge queue (apple_deferred) as before; the
+      #      label `ci:apple` runs them on the pull request. Required through CI summary.
+      #   2. Post-merge (`apple_post`): the Apple UI tests and the screenshot comparisons. They run on push to main,
+      #      the daily schedule and manual dispatch, where CI summary requires them. A pull request and the merge
+      #      queue skip them (reported as "post-merge", not a failure); the label `ci:apple` runs them on the pull
+      #      request for early feedback, where their result is shown but not required.
+      #   3. A release tag requires the layer 2 jobs green on the exact commit (release-tag.yml,
+      #      .github/scripts/require-post-merge.sh).
+      # `apple_post` is therefore the same as `apple` on push, schedule and dispatch, false in the merge queue, and
+      # on a pull request true only with the label.
       - name: Classify changed paths
         id: changes
         shell: bash
@@ -189,7 +198,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
-          SHA: ${{ github.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
@@ -201,7 +209,7 @@ jobs:
           set -euo pipefail
           rust=false; windows=false; apple=false; android_native=false
           windows_native=false; linux_native=false
-          apple_deferred=false; verified_by_merge_queue=""
+          apple_post=false; apple_deferred=false
           all() { rust=true; windows=true; apple=true; android_native=true; windows_native=true; linux_native=true; }
           # Documentation no build, test or packaging step reads. TERMS.md and PRIVACY.md are not here: the apps
           # bundle them.
@@ -218,21 +226,6 @@ jobs:
               esac
             done
           }
-          # The run id of a successful merge queue CI run for this exact commit, whose CI summary succeeded.
-          # Prints nothing on any API error.
-          merge_queue_run() {
-            local runs id
-            runs="$(gh api --method GET "repos/${REPO}/actions/workflows/ci.yml/runs" \
-              -f head_sha="${SHA}" -f event=merge_group -f status=completed -f per_page=20 \
-              --jq '[.workflow_runs[] | select(.conclusion == "success" and .head_sha == "'"${SHA}"'")] | sort_by(.created_at) | reverse | .[].id')" || return 0
-            for id in ${runs}; do
-              if gh api --method GET "repos/${REPO}/actions/runs/${id}/jobs" -f filter=latest -f per_page=100 \
-                --jq '[.jobs[] | select(.name == "CI summary" and .conclusion == "success")] | length > 0' 2> /dev/null | grep -qx true; then
-                echo "${id}"
-                return 0
-              fi
-            done
-          }
           if [[ "${EVENT_NAME}" == push ]]; then
             # A new branch, or a force push whose old commit is gone, cannot be diffed: run everything.
             if [[ "${PUSH_BEFORE}" =~ ^0+$ ]] || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
@@ -245,34 +238,33 @@ jobs:
             else
               all
             fi
-            # The macOS jobs of a commit that already passed in the merge queue are not repeated (the other jobs
-            # still run: they refresh caches and baselines and are not runner-constrained). Any API error keeps them.
-            if [[ "${apple}" == true ]] && queue_run="$(merge_queue_run)" && [[ -n "${queue_run}" ]]; then
-              apple=false
-              verified_by_merge_queue="${queue_run}"
-              echo "Commit ${SHA} already passed the macOS jobs in merge queue run ${queue_run}; they are not repeated."
-              {
-                echo "### Verified by the merge queue"
-                echo
-                echo "Run ${queue_run}: ${GITHUB_SERVER_URL}/${REPO}/actions/runs/${queue_run}"
-              } >> "${GITHUB_STEP_SUMMARY}"
-            fi
+            # Post-merge layer: a push to main runs the Apple UI tests and screenshot comparisons itself. The merge
+            # queue no longer verifies them, so nothing is skipped as "already verified".
+            apple_post="${apple}"
           elif [[ "${EVENT_NAME}" == merge_group ]]; then
-            # Fails closed: a path the script does not name runs every job. Nothing is deferred here.
+            # Fails closed: a path the script does not name runs every job. The queue runs layer 1 only: the
+            # post-merge Apple jobs (apple_post=false) run on main after the merge.
             classified="$(git diff --name-only "${MG_BASE_SHA}" "${MG_HEAD_SHA}" | bash .github/scripts/classify-changes.sh)"
             eval "${classified}"
           elif [[ "${EVENT_NAME}" != pull_request ]]; then
+            # Manual and scheduled runs: everything, post-merge jobs included.
             all
+            apple_post="${apple}"
           else
             # Fails closed: a path the script does not name runs every job.
             classified="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" | bash .github/scripts/classify-changes.sh)"
             eval "${classified}"
-            if [[ "${apple}" == true ]] && ! jq -e 'index("ci:apple") != null' <<< "${PR_LABELS}" > /dev/null; then
-              # Fail closed: an API error or a missing rule leaves the macOS jobs on the pull request.
-              if gh api "repos/${REPO}/rules/branches/main" --jq '[.[] | select(.type == "merge_queue")] | length > 0' 2> /dev/null | grep -qx true; then
+            # The label ci:apple runs all Apple jobs on the pull request, the post-merge ones included (early
+            # feedback, not required). Without it a plain pull request stays off macOS: the Apple compile jobs
+            # wait for the merge queue (apple=false, apple_deferred=true) when main has a merge_queue rule; an API
+            # error or a missing rule leaves them on the pull request (fail closed).
+            if [[ "${apple}" == true ]]; then
+              if jq -e 'index("ci:apple") != null' <<< "${PR_LABELS}" > /dev/null; then
+                apple_post=true
+              elif gh api "repos/${REPO}/rules/branches/main" --jq '[.[] | select(.type == "merge_queue")] | length > 0' 2> /dev/null | grep -qx true; then
                 apple=false
                 apple_deferred=true
-                echo "The merge queue is active on main: the macOS jobs are deferred to the queue (label ci:apple runs them here)."
+                echo "The merge queue is active on main: the Apple jobs are deferred to the queue (label ci:apple runs them here)."
               fi
             fi
           fi
@@ -283,8 +275,8 @@ jobs:
             echo "android_native=${android_native}"
             echo "windows_native=${windows_native}"
             echo "linux_native=${linux_native}"
+            echo "apple_post=${apple_post}"
             echo "apple_deferred=${apple_deferred}"
-            echo "verified_by_merge_queue=${verified_by_merge_queue}"
           } | tee -a "$GITHUB_OUTPUT"
 
   # The interface rule registry. A separate job that no other job needs, so a registry problem does not skip the
@@ -306,6 +298,38 @@ jobs:
         run: |
           python3 -I .github/scripts/ui_rules.py --self-test
           python3 -I .github/scripts/ui_rules.py --check
+
+      # The macOS UI tests run as parallel shards; every test method must be in exactly one of them, so a new test
+      # cannot silently stop running (.github/scripts/mac-ui-shards.txt).
+      - name: Mac UI tests are all assigned to a shard
+        run: .github/scripts/mac-ui-shards.sh check
+
+  # The desktop feature-parity manifest (docs/release-gate-parity.md): well formed, nothing removed or relaxed compared with
+  # main, no new placeholder page. Fast and always run; the apps themselves are walked by the native jobs below.
+  parity-static:
+    name: Desktop parity manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Manifest, guard against main, placeholder ratchet
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          python3 -I .github/scripts/parity_gate.py --self-test
+          baseline=()
+          if [ "${EVENT_NAME}" = pull_request ]; then
+            git fetch --no-tags --depth=1 origin "${BASE_REF}"
+            python3 -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out "${RUNNER_TEMP}/base-features.json"
+            if [ -f "${RUNNER_TEMP}/base-features.json" ]; then baseline=(--base "${RUNNER_TEMP}/base-features.json"); fi
+          fi
+          python3 -I .github/scripts/parity_gate.py static --manifest docs/parity/features.json \
+            --catalogue crates/client-strings/catalogue.json "${baseline[@]}"
 
   rust-deps:
     name: Rust dependency advisories and licenses
@@ -333,7 +357,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: changes
-    # Not a macOS job: it still runs on a pull request whose Apple jobs are deferred to the merge queue.
     if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.android_native == 'true' || needs.changes.outputs.apple == 'true' || needs.changes.outputs.apple_deferred == 'true' }}
     steps:
       - name: Checkout
@@ -487,6 +510,15 @@ jobs:
       - name: Test
         shell: bash
         run: cargo test --locked --workspace --all-targets
+
+      # 组网 name resolution rules (docs/architecture/mesh-client.md): writes and removes real NRPT rules and the
+      # connection suffix kept for the adapter's GUID, as administrator (the runner is one). The test cleans up after
+      # itself, also when it fails.
+      - name: Mesh name resolution rules on Windows
+        shell: bash
+        run: |
+          cargo test --locked -p client-core --lib -- \
+            --ignored --exact backend::mesh_dns::tests::the_rules_are_written_and_removed_on_windows
 
   swift:
     name: Swift package build, test and manifest validation
@@ -924,14 +956,29 @@ jobs:
               build
           done
 
+  # The tests run as parallel shards (the split is .github/scripts/mac-ui-shards.txt; ui-rules fails when a test
+  # is in no shard or in two). The job id stays the same: CI summary reads the matrix result, which is a failure when
+  # any shard fails and success only when all of them passed. Shard 3 also runs the audit repro app and the colour
+  # contrast tests, which must run once.
   apple-mac-ui-tests:
-    name: macOS UI tests and accessibility audit
+    name: macOS UI tests and accessibility audit (shard ${{ matrix.shard }})
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
       contents: read
     needs: [changes, ios-xcode-build]
-    if: ${{ needs.changes.outputs.apple == 'true' }}
+    # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
+    if: ${{ needs.changes.outputs.apple_post == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 1
+            once: false
+          - shard: 2
+            once: false
+          - shard: 3
+            once: true
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -952,16 +999,28 @@ jobs:
       # of both modes, and a failure on the page the user is on. A failure here fails the build.
       - name: Run the macOS UI tests
         shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+          ONCE: ${{ matrix.once }}
         run: |
           set -uo pipefail
+          # The tests of this shard; a test in no shard fails the "Interface rules are covered" job.
+          tests=()
+          while IFS= read -r test; do tests+=("${test}"); done < <(.github/scripts/mac-ui-shards.sh tests "${SHARD}")
+          if [ "${#tests[@]}" -eq 0 ]; then
+            echo "::error::shard ${SHARD} has no tests"
+            exit 1
+          fi
           status=0
-          .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-ui-tests.xcresult" || status=$?
-          # The minimal repro app (AuditRepro, issue #377, docs/ui-ux.md rule 7): it asserts that the registered system
-          # defect still reproduces and that the negative controls stay clean, so its result counts.
+          .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-ui-tests.xcresult" "${tests[@]}" || status=$?
           repro_status=0
-          .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-audit-repro.xcresult" AuditReproUITests/AuditReproTests \
-            > "${RUNNER_TEMP}/mac-audit-repro.log" 2>&1 || repro_status=$?
-          grep -E 'AUDIT-REPRO|error:|Test Suite|Executed' "${RUNNER_TEMP}/mac-audit-repro.log" || true
+          if [ "${ONCE}" = true ]; then
+            # The minimal repro app (AuditRepro, issue #377, docs/ui-ux.md rule 7): it asserts that the registered system
+            # defect still reproduces and that the negative controls stay clean, so its result counts.
+            .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-audit-repro.xcresult" AuditReproUITests/AuditReproTests \
+              > "${RUNNER_TEMP}/mac-audit-repro.log" 2>&1 || repro_status=$?
+            grep -E 'AUDIT-REPRO|error:|Test Suite|Executed' "${RUNNER_TEMP}/mac-audit-repro.log" || true
+          fi
           if [ "${status}" -ne 0 ]; then
             exit "${status}"
           fi
@@ -970,7 +1029,7 @@ jobs:
       # The system label colours under Increase Contrast (docs/ui-ux.md, 颜色对比度): macOS has it as a system setting,
       # so it is turned on for this one invocation, after the tests above, and turned off again whatever the result.
       - name: Run the macOS colour contrast tests with Increase Contrast on
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.once }}
         shell: bash
         run: .github/scripts/mac-contrast-tests.sh apps/ios/build/Build/Products "${RUNNER_TEMP}/mac-contrast-tests.xcresult"
 
@@ -980,7 +1039,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mac-ui-tests-${{ github.sha }}-${{ github.run_attempt }}
+          name: mac-ui-tests-${{ github.sha }}-${{ github.run_attempt }}-shard${{ matrix.shard }}
           path: |
             ${{ runner.temp }}/mac-ui-tests.xcresult
             ${{ runner.temp }}/mac-ui-tests-attachments
@@ -999,7 +1058,8 @@ jobs:
       actions: read
       pull-requests: read
     needs: [changes, ios-xcode-build]
-    if: ${{ needs.changes.outputs.apple == 'true' }}
+    # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
+    if: ${{ needs.changes.outputs.apple_post == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1066,9 +1126,12 @@ jobs:
           # The gate fails a page without nodes (unless its layout says why) and prints the total of nodes of all pages.
           "${python}" .github/scripts/ui_geometry.py "${shots}" --out "${out}"
 
+      # A pull request (label ci:apple) is compared under its own number and base. After the merge, the run on main
+      # compares the commit with its parent and reads the description of the merged pull request, as strictly as a pull
+      # request does (post-merge-prs.sh); the baseline walk adds the pull requests of commits that have no baseline.
       - name: Find the pull requests of this run
         id: prs
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1076,31 +1139,31 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          MG_HEAD_REF: ${{ github.event.merge_group.head_ref }}
-          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           if [[ "${EVENT_NAME}" == pull_request ]]; then
             echo "prs=${PR_NUMBER}" >> "${GITHUB_OUTPUT}"
             echo "base=${PR_BASE_SHA}" >> "${GITHUB_OUTPUT}"
           else
-            # The queued commit carries every pull request of its group; their descriptions are all read.
-            echo "prs=$(bash .github/scripts/merge-group-prs.sh "${MG_HEAD_REF}" "${MG_BASE_SHA}" "${MG_HEAD_SHA}")" >> "${GITHUB_OUTPUT}"
-            echo "base=${MG_BASE_SHA}" >> "${GITHUB_OUTPUT}"
+            bash .github/scripts/post-merge-prs.sh "${SHA}" >> "${GITHUB_OUTPUT}"
           fi
 
-      # A pull request's pictures are compared with main's, shot by shot; a change the description does not
+      # The pictures are compared with main's, shot by shot (a pull request with ci:apple, or main after the merge,
+      # against the merged pull request's description); a change the description does not
       # acknowledge on a "界面变化：" line fails the job (docs/ui-ux.md). The demo data has a fixed clock, so two
       # runs of the same code give the same pixels.
       - name: Compare the macOS screenshots with main
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ steps.prs.outputs.prs }}
           BASE_SHA: ${{ steps.prs.outputs.base }}
+          # On main the pull request is read from the commit; a commit without one still compares (and fails on any change).
+          POST_MERGE: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
         run: .github/scripts/screenshot-compare.sh "${RUNNER_TEMP}/mac-screenshots" "${RUNNER_TEMP}/mac-screenshot-compare" mac macOS
 
       # The shooting script writes `.complete` as its last action, and only when every shot exists (a job the
@@ -1126,16 +1189,17 @@ jobs:
           echo "::error::the macOS screenshots are incomplete; the capture must complete"
           exit 1
 
-      # Main's pictures are the baseline later pull requests compare with, so they are kept longer.
+      # A candidate only: the baseline later runs compare with (`mac-screenshots-<sha>`) is made by the
+      # post-merge-baseline job, and only from a fully green run on main (no red commit becomes a baseline).
       - name: Upload the macOS screenshots
         if: ${{ !cancelled() && steps.mac-shots.outputs.complete == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mac-screenshots-${{ github.sha }}
+          name: mac-screenshots-candidate-${{ github.sha }}
           path: ${{ runner.temp }}/mac-screenshots
           include-hidden-files: true
           if-no-files-found: ignore
-          retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') && 30 || 3 }}
+          retention-days: 3
 
       # What a cancelled or failed job took, for diagnosis only: a different name that no comparison reads.
       - name: Upload the partial macOS screenshots
@@ -1158,7 +1222,7 @@ jobs:
           retention-days: 3
 
       - name: Upload the macOS screenshot comparison
-        if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac-screenshot-report-${{ github.sha }}
@@ -1177,7 +1241,8 @@ jobs:
       matrix:
         part: [1, 2]
     needs: [changes, ios-xcode-build]
-    if: ${{ needs.changes.outputs.apple == 'true' }}
+    # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
+    if: ${{ needs.changes.outputs.apple_post == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1266,7 +1331,8 @@ jobs:
       actions: read
       pull-requests: read
     needs: [changes, apple-ios-screenshots-shoot]
-    if: ${{ !cancelled() && needs.changes.outputs.apple == 'true' }}
+    # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
+    if: ${{ !cancelled() && needs.changes.outputs.apple_post == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1327,9 +1393,12 @@ jobs:
             touch "${out}/.incomplete"
           fi
 
+      # A pull request (label ci:apple) is compared under its own number and base. After the merge, the run on main
+      # compares the commit with its parent and reads the description of the merged pull request, as strictly as a pull
+      # request does (post-merge-prs.sh); the baseline walk adds the pull requests of commits that have no baseline.
       - name: Find the pull requests of this run
         id: prs
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1337,28 +1406,27 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          MG_HEAD_REF: ${{ github.event.merge_group.head_ref }}
-          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           if [[ "${EVENT_NAME}" == pull_request ]]; then
             echo "prs=${PR_NUMBER}" >> "${GITHUB_OUTPUT}"
             echo "base=${PR_BASE_SHA}" >> "${GITHUB_OUTPUT}"
           else
-            # The queued commit carries every pull request of its group; their descriptions are all read.
-            echo "prs=$(bash .github/scripts/merge-group-prs.sh "${MG_HEAD_REF}" "${MG_BASE_SHA}" "${MG_HEAD_SHA}")" >> "${GITHUB_OUTPUT}"
-            echo "base=${MG_BASE_SHA}" >> "${GITHUB_OUTPUT}"
+            bash .github/scripts/post-merge-prs.sh "${SHA}" >> "${GITHUB_OUTPUT}"
           fi
 
       - name: Compare the iOS screenshots with main
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ steps.prs.outputs.prs }}
           BASE_SHA: ${{ steps.prs.outputs.base }}
+          # On main the pull request is read from the commit; a commit without one still compares (and fails on any change).
+          POST_MERGE: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
         run: .github/scripts/screenshot-compare.sh "${RUNNER_TEMP}/ios-screenshots" "${RUNNER_TEMP}/ios-screenshot-compare" ios iOS
 
       # The shooting script writes `.complete` as its last action, and only when every shot exists (a job the
@@ -1376,16 +1444,16 @@ jobs:
             echo "::warning::the iOS screenshots are incomplete (${reason}); they are not uploaded as a baseline"
           fi
 
-      # Main's pictures are the baseline later pull requests compare with, so they are kept longer.
+      # A candidate only; see the macOS upload above (post-merge-baseline makes `ios-screenshots-<sha>`).
       - name: Upload the iOS screenshots
         if: ${{ !cancelled() && steps.ios-shots.outputs.complete == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-screenshots-${{ github.sha }}
+          name: ios-screenshots-candidate-${{ github.sha }}
           path: ${{ runner.temp }}/ios-screenshots
           include-hidden-files: true
           if-no-files-found: ignore
-          retention-days: ${{ (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule') && 30 || 3 }}
+          retention-days: 3
 
       # What a cancelled or failed job took, for diagnosis only: a different name that no comparison reads.
       - name: Upload the partial iOS screenshots
@@ -1399,7 +1467,7 @@ jobs:
           retention-days: 3
 
       - name: Upload the iOS screenshot comparison
-        if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-screenshot-report-${{ github.sha }}
@@ -1438,7 +1506,8 @@ jobs:
           - part: entry
             tests: NetworkCoreAppUITests/EntryInvariantTests NetworkCoreAppUITests/SystemColourContrastTests NetworkCoreAppUITests/MeshAddressTests
     needs: [changes, ios-xcode-build]
-    if: ${{ needs.changes.outputs.apple == 'true' }}
+    # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
+    if: ${{ needs.changes.outputs.apple_post == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1697,6 +1766,48 @@ jobs:
           $file = Join-Path $env:RUNNER_TEMP "windows-native-screenshots\requests-measurement.json"
           if (Test-Path $file) { Get-Content $file } else { Write-Host "no measurement was written" }
 
+      # The feature-parity gate (docs/release-gate-parity.md) against the app this job built and a service of its own: every feature
+      # of the last final release that docs/parity/features.json lists is looked for in the window. Here it blocks only a regression:
+      # an entry that passed on main must still pass. The release workflow runs the same checker on the installed MSI and blocks on
+      # anything missing. The step before the report is read does not fail on a missing feature, only the judgement does.
+      - name: Feature parity (regressions against main)
+        shell: pwsh
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:RUNNER_TEMP "parity-windows"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $manifest = (Resolve-Path docs/parity/features.json).Path
+          $env:ANIXOPS_NET_PARITY_MANIFEST = $manifest
+          $env:ANIXOPS_NET_PARITY_REPORT = Join-Path $out "windows-report.json"
+          dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build `
+            --filter "FullyQualifiedName~ParityGateTests" --logger "console;verbosity=normal"
+          if ($LASTEXITCODE -ne 0) { throw "The parity checker did not run." }
+          python -I .github/scripts/parity_gate.py scan --manifest $manifest --platform windows `
+            --catalogue crates/client-strings/catalogue.json --report (Join-Path $out "windows-scan.json") `
+            apps/windows-native/src/AnixOps.Net.App/bin/Release
+          if ($LASTEXITCODE -ne 0) { throw "The scan of the built app failed." }
+          $baseline = @()
+          if ($env:BASE_REF) {
+            git fetch --no-tags --depth=1 origin $env:BASE_REF
+            python -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out (Join-Path $out "base-features.json")
+            $baseline = @("--baseline", (Join-Path $out "base-features.json"))
+          }
+          python -I .github/scripts/parity_gate.py evaluate --manifest $manifest --platform windows --mode pr `
+            --report (Join-Path $out "windows-report.json") --scan (Join-Path $out "windows-scan.json") `
+            --summary $env:GITHUB_STEP_SUMMARY @baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload the parity report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-windows-${{ github.sha }}
+          path: ${{ runner.temp }}\parity-windows
+          if-no-files-found: warn
+          retention-days: 3
+
       # Pass mark 3, TUN part: the service (the window has no rights for it) makes the Wintun adapter, the
       # machine's traffic leaves through it and arrives, and disconnecting leaves no adapter. A step of
       # its own because it changes this machine's routes for a few seconds.
@@ -1704,6 +1815,23 @@ jobs:
         env:
           ANIXOPS_NET_TUN_TESTS: "1"
         run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TunModeTests" --logger "console;verbosity=normal"
+
+      # The window's TUN switch against the same service: turned on in the window while connected, the core
+      # reconnects and makes the adapter; turned off while connected, the adapter goes and the connection stays. A step of its own
+      # for the same reason: it changes this machine's routes for a few seconds.
+      - name: TUN switch in the window
+        env:
+          ANIXOPS_NET_TUN_TESTS: "1"
+          ANIXOPS_NET_SCREENSHOTS: ${{ runner.temp }}\windows-native-screenshots
+        run: dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TheTunSwitchMakesAndRemovesTheServicesAdapterWhileConnected" --logger "console;verbosity=normal"
+
+      # 组网 with the proxy off: saving and joining a network starts an engine for the mesh alone (it answers
+      # with its tunnel, its adapter is up, the network's subnet is routed to it, no default route is added) and
+      # leaving the network stops it. A step of its own because it makes the Wintun adapter.
+      - name: Mesh alone through the service
+        env:
+          ANIXOPS_NET_TUN_TESTS: "1"
+        run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~MeshOnlyTests" --logger "console;verbosity=normal"
 
       # Pass mark 3, HTTPS decryption part: the root is trusted in the user's own store (no administrator
       # rights), Windows accepts it, and what the removal does takes the trust away. A step of its own
@@ -1736,12 +1864,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "WiX was not installed" }
           wix extension add -g WixToolset.Util.wixext/5.0.2
           if ($LASTEXITCODE -ne 0) { throw "the WiX utility extension was not installed" }
+          wix extension add -g WixToolset.UI.wixext/5.0.2
+          if ($LASTEXITCODE -ne 0) { throw "the WiX UI extension was not installed" }
           $out = Join-Path $env:RUNNER_TEMP "native-msi"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           foreach ($version in @("0.3.0", "0.3.1")) {
             wix build installer/windows-native/Package.wxs `
               -arch x64 `
               -ext WixToolset.Util.wixext `
+              -ext WixToolset.UI.wixext `
               -d "ProductVersion=$version" `
               -d "AppDir=$app" `
               -d "ServiceExe=$env:ANIXOPS_NET_SERVICE_EXE" `
@@ -1755,6 +1886,8 @@ jobs:
           wix msi validate -sice ICE03 (Join-Path $out "anixops-net-0.3.0.msi")
           if ($LASTEXITCODE -ne 0) { throw "the installer did not pass validation" }
           & .github/scripts/check-windows-icons.ps1 -Msi (Join-Path $out "anixops-net-0.3.0.msi") -Exe @((Join-Path $app "AnixOpsNet.exe"))
+          # An MSI without the installer wizard flashes and does nothing visible when double-clicked.
+          & .github/scripts/check-msi-ui.ps1 -Msi (Join-Path $out "anixops-net-0.3.0.msi")
           $size = (Get-Item (Join-Path $out "anixops-net-0.3.0.msi")).Length
           Write-Host ("installer size: {0:N1} MB" -f ($size / 1MB))
 
@@ -1773,6 +1906,24 @@ jobs:
             -SecondVersion "0.3.1" `
             -TestProject apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj `
             -SessionTestProject apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj
+
+      # The release runs this on the MSI it publishes; here it runs on a CI-built one so that a change to the
+      # script or the installer is caught before a release depends on it.
+      - name: Release install smoke test
+        shell: pwsh
+        run: .github/scripts/msi-install-smoke.ps1 -Msi (Join-Path $env:RUNNER_TEMP "native-msi\anixops-net-0.3.1.msi")
+
+      # A test installer from main for hand acceptance between releases (release.yml withholds Windows from the
+      # 1.2 tags until the native app reaches parity). Same files as the release build; the version is the CI one,
+      # so an installed release must be removed first. Not a release: no signature, no attestation, kept 7 days.
+      - name: Upload the test installer
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-native-msi-test-${{ github.sha }}
+          path: ${{ runner.temp }}/native-msi/anixops-net-0.3.1.msi
+          if-no-files-found: error
+          retention-days: 7
 
       # The second layer of docs/ui-ux.md: the UI tests ask the window for the layout of every picture they take
       # (LayoutDump.cs: the XAML visual tree with the roles of UiGeometry, as <name>.layout.json beside the PNG), and
@@ -1915,6 +2066,8 @@ jobs:
         shell: bash
         env:
           GSK_RENDERER: cairo
+          # Opt-in trace of the routing and TUN controls (stderr), so a lost click explains itself.
+          ANIXOPS_NET_TRACE: network
         run: |
           set -euo pipefail
           # The daemon only answers users who are signed in at the machine (a login record or a runtime
@@ -1929,6 +2082,111 @@ jobs:
             crates/client-strings/catalogue.json target/release/anixops-netd \
             "${RUNNER_TEMP}/linux-native-screenshots"
 
+      # The live TUN switch, which the step above cannot check: its daemon runs as the runner's user and cannot
+      # make a device. Here the daemon runs as root, as the systemd unit runs it (packaging/anixops-netd.service),
+      # and the window is a user signed in at the machine (the runtime folder the login manager would keep). While
+      # connected, TUN on must make the device with its routes, off must remove it, and a device that cannot be
+      # configured must go back to off with the connection kept and a coded refusal. Strict: no outcome is
+      # tolerated. The device, the helper link and the daemon are removed on every exit.
+      - name: The TUN switch while connected, against the daemon as root
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        env:
+          GSK_RENDERER: cairo
+          # Opt-in trace of the routing and TUN controls (stderr), so a lost click explains itself.
+          ANIXOPS_NET_TRACE: network
+        run: |
+          set -euo pipefail
+          uid=$(id -u)
+          if [[ ! -e "/run/systemd/users/${uid}" && ! -e "/run/user/${uid}" ]]; then
+            sudo install -d -m 0700 -o "${uid}" "/run/user/${uid}"
+          fi
+          sudo modprobe tun || true
+          test -c /dev/net/tun || { echo "::error::/dev/net/tun is missing on this runner"; exit 1; }
+          run="${RUNNER_TEMP}/tun-live"
+          sudo rm -rf "${run}"
+          mkdir -p "${run}"
+          log="${run}/daemon.log"
+          pidfile="${run}/daemon.pid"
+          cleanup() {
+            set +e
+            if [[ -s "${pidfile}" ]]; then
+              sudo kill -TERM "$(cat "${pidfile}")" 2>/dev/null
+              for _ in $(seq 1 50); do
+                sudo kill -0 "$(cat "${pidfile}")" 2>/dev/null || break
+                sleep 0.2
+              done
+              sudo kill -KILL "$(cat "${pidfile}")" 2>/dev/null
+            fi
+            for device in $(ip -o link show | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -E '^(anxtun|anxblock)'); do
+              sudo ip link del "${device}"
+            done
+            echo "--- daemon log"; cat "${log}" 2>/dev/null
+            echo "--- daemon app log (connect / switch outcomes)"; sudo tail -n 80 "${run}/data/logs/app.log" 2>/dev/null
+            sudo rm -rf "${run}"
+          }
+          trap cleanup EXIT
+          endpoint="${run}/sock/core.sock"
+          sudo bash -c 'echo $$ > "$1"; exec "${@:2}"' _ "${pidfile}" \
+            "${PWD}/target/release/anixops-netd" --dir "${run}/data" --socket "${endpoint}" >"${log}" 2>&1 &
+          for _ in $(seq 1 100); do
+            [[ -S "${endpoint}" ]] && break
+            sleep 0.2
+          done
+          test -S "${endpoint}" || { echo "::error::the daemon did not start listening"; exit 1; }
+          xvfb-run -a --server-args="-screen 0 1280x800x24" dbus-run-session -- \
+            python3 .github/scripts/linux-native-a11y.py --live-tun target/release/anixops-net \
+            crates/client-strings/catalogue.json "${endpoint}"
+          # Nothing of the test is left once the daemon is stopped.
+          cleanup
+          trap - EXIT
+          if ip -o link show | grep -qE ': (anxtun|anxblock)'; then
+            echo "::error::a TUN device is left behind"
+            exit 1
+          fi
+
+      # The feature-parity gate (docs/release-gate-parity.md) against the window and daemon this job built: every feature of the last
+      # final release that docs/parity/features.json lists is looked for through the accessibility interface. Here it blocks only a
+      # regression (an entry that passed on main must still pass); the release workflow runs the same checker on the deb and the
+      # tarball and blocks on anything missing.
+      - name: Feature parity (regressions against main)
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        env:
+          GSK_RENDERER: cairo
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/parity-linux"
+          mkdir -p "${out}"
+          uid=$(id -u)
+          if [[ ! -e "/run/systemd/users/${uid}" && ! -e "/run/user/${uid}" ]]; then
+            sudo install -d -m 0700 -o "${uid}" "/run/user/${uid}"
+          fi
+          xvfb-run -a --server-args="-screen 0 1280x800x24" dbus-run-session -- \
+            python3 .github/scripts/parity-gate-linux.py target/release/anixops-net target/release/anixops-netd \
+            crates/client-strings/catalogue.json docs/parity/features.json "${out}/linux-report.json"
+          python3 -I .github/scripts/parity_gate.py scan --manifest docs/parity/features.json --platform linux \
+            --catalogue crates/client-strings/catalogue.json --report "${out}/linux-scan.json" target/release/anixops-net
+          baseline=()
+          if [ "${EVENT_NAME}" = pull_request ]; then
+            git fetch --no-tags --depth=1 origin "${BASE_REF}"
+            python3 -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out "${out}/base-features.json"
+            if [ -f "${out}/base-features.json" ]; then baseline=(--baseline "${out}/base-features.json"); fi
+          fi
+          python3 -I .github/scripts/parity_gate.py evaluate --manifest docs/parity/features.json --platform linux --mode pr \
+            --report "${out}/linux-report.json" --scan "${out}/linux-scan.json" --summary "${GITHUB_STEP_SUMMARY}" "${baseline[@]}"
+
+      - name: Upload the parity report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/parity-linux
+          if-no-files-found: warn
+          retention-days: 3
+
       # The MCP program for AI tools against the same daemon (docs/mcp-desktop.md §9): off until a window turns
       # it on, the state and nodes without addresses, no window command reached, "not running" once it stops.
       - name: anixops-mcp against the daemon
@@ -1938,6 +2196,19 @@ jobs:
           set -euo pipefail
           cargo build --locked -p client-mcp --bin anixops-mcp --release
           python3 .github/scripts/linux-mcp-e2e.py target/release/anixops-netd target/release/anixops-mcp
+
+      # 组网 with the proxy off, through the real daemon as root (docs/architecture/mesh-client.md): saving and joining a
+      # network starts an engine for the mesh alone on a TUN device of its own (it answers with its tunnel, the device is
+      # up, the network's subnet is routed to it, no default route is added, the inbound guard is in place) and leaving
+      # the network, or the daemon dying, takes the device away. A step of its own because it makes a TUN device and an
+      # nftables table on the runner for a few seconds.
+      - name: Mesh alone through the daemon
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/apt-install.sh nftables
+          sudo python3 .github/scripts/linux-mesh-only-e2e.py target/release/anixops-netd
 
       - name: Upload screenshots
         if: ${{ always() }}
@@ -2102,6 +2373,7 @@ jobs:
     needs:
       - changes
       - ui-rules
+      - parity-static
       - rust-deps
       - third-party-notices
       - rust-linux
@@ -2125,12 +2397,26 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
+          APPLE_POST: ${{ needs.changes.outputs.apple_post }}
           APPLE_DEFERRED: ${{ needs.changes.outputs.apple_deferred }}
-          VERIFIED_BY: ${{ needs.changes.outputs.verified_by_merge_queue }}
         run: |
           set -euo pipefail
+          # Layer 2 (post-merge): the Apple UI tests and screenshot comparisons.
+          post_jobs="apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests"
           echo "${RESULTS}" | jq -r 'to_entries[] | "\(.key)=\(.value.result)"' | tee "${RUNNER_TEMP}/results.txt"
-          if grep -Eq '=(failure|cancelled)$' "${RUNNER_TEMP}/results.txt"; then
+          # Layer 1 jobs must pass everywhere. The post-merge jobs are required on push to main, the schedule and
+          # manual runs; on a pull request (run there with the label ci:apple) a failure is shown, not required.
+          required="${RUNNER_TEMP}/required.txt"
+          cp "${RUNNER_TEMP}/results.txt" "${required}"
+          if [[ "${EVENT_NAME}" == pull_request ]]; then
+            for job in ${post_jobs}; do
+              if grep -Eqx "${job}=(failure|cancelled)" "${RUNNER_TEMP}/results.txt"; then
+                echo "::warning::${job} failed on this pull request (ci:apple); it is not required here and runs again after the merge"
+              fi
+              sed -i "/^${job}=/d" "${required}"
+            done
+          fi
+          if grep -Eq '=(failure|cancelled)$' "${required}"; then
             echo "::error::one or more CI jobs failed or were cancelled"
             exit 1
           fi
@@ -2139,21 +2425,118 @@ jobs:
             echo "::error::path classification did not succeed"
             exit 1
           fi
-          # A pull request whose macOS jobs wait for the merge queue: reported, not a failure. The queue run
-          # classifies without deferral, so every job it selects is required there and must pass.
+          # A plain pull request: the Apple compile jobs wait for the merge queue, where they are required.
           if [[ "${APPLE_DEFERRED}" == true ]]; then
-            for job in swift apple-ios-runtime ios-xcode-build apple-release-compile apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests; do
+            for job in swift apple-ios-runtime ios-xcode-build apple-release-compile; do
               if grep -qx "${job}=skipped" "${RUNNER_TEMP}/results.txt"; then
                 echo "${job}: deferred to merge queue"
                 echo "- ${job}: deferred to merge queue" >> "${GITHUB_STEP_SUMMARY}"
               fi
             done
           fi
-          if [[ -n "${VERIFIED_BY}" ]]; then
-            for job in swift apple-ios-runtime ios-xcode-build apple-release-compile apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests; do
-              if grep -qx "${job}=skipped" "${RUNNER_TEMP}/results.txt"; then
-                echo "${job}: verified in merge queue run ${VERIFIED_BY}"
-                echo "- ${job}: verified in merge queue run ${VERIFIED_BY}" >> "${GITHUB_STEP_SUMMARY}"
+          if [[ "${EVENT_NAME}" == pull_request || "${EVENT_NAME}" == merge_group ]]; then
+            # Not selected on a pull request without the label, nor in the merge queue: reported as post-merge, not a failure.
+            if [[ "${APPLE_POST}" != true ]]; then
+              for job in ${post_jobs}; do
+                if grep -qx "${job}=skipped" "${RUNNER_TEMP}/results.txt"; then
+                  echo "${job}: post-merge (runs on main after the merge)"
+                  echo "- ${job}: post-merge (runs on main after the merge)" >> "${GITHUB_STEP_SUMMARY}"
+                fi
+              done
+            fi
+          elif [[ "${APPLE_POST}" == true ]]; then
+            # Push to main, schedule, manual run: every post-merge job must have run and passed.
+            for job in ${post_jobs}; do
+              if ! grep -qx "${job}=success" "${RUNNER_TEMP}/results.txt"; then
+                echo "::error::post-merge job ${job} did not succeed ($(grep "^${job}=" "${RUNNER_TEMP}/results.txt" || echo missing))"
+                exit 1
               fi
             done
           fi
+
+  # Layer 2 baseline: the screenshots of a main commit become the baseline later runs compare with only when the
+  # whole run on main is green (CI summary succeeded, which on main requires every post-merge job). A red commit
+  # never advances it, so a regression cannot be absorbed into the baseline.
+  post-merge-baseline:
+    name: Screenshot baseline from a green main run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [changes, ci-summary]
+    if: ${{ always() && needs.ci-summary.result == 'success' && needs.changes.outputs.apple_post == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the macOS candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-screenshots-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/mac-baseline
+
+      - name: Download the iOS candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-screenshots-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-baseline
+
+      - name: The candidates are complete
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/screenshot-complete.sh check "${RUNNER_TEMP}/mac-baseline"
+          bash .github/scripts/screenshot-complete.sh check "${RUNNER_TEMP}/ios-baseline"
+
+      - name: Keep the macOS screenshots as the baseline
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-screenshots-${{ github.sha }}
+          path: ${{ runner.temp }}/mac-baseline
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+      - name: Keep the iOS screenshots as the baseline
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-screenshots-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-baseline
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+  # Layer 2 failures on main: one issue (label post-merge-failure) naming the pull request(s) merged since the last
+  # green run, rule "当天修根因"; a later green run comments and closes it (post-merge-issue.sh).
+  post-merge-issue:
+    name: Post-merge failure issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs:
+      - changes
+      - ci-summary
+      - apple-mac-ui-tests
+      - apple-mac-screenshots
+      - apple-ios-screenshots-shoot
+      - apple-ios-screenshots
+      - apple-ios-tests
+    if: ${{ always() && needs.changes.outputs.apple_post == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Open, update or close the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: bash .github/scripts/post-merge-issue.sh

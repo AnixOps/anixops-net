@@ -68,6 +68,9 @@ pub struct Network {
     pub joining_stage: Option<String>,
     /// While joining: the peers connected so far.
     pub peers_connected: Option<i64>,
+    /// `false` when the snapshot is the core's placeholder for "no engine runs" (`engineRunning: false`): the saved
+    /// network without members, not a live answer. Missing means running.
+    pub engine_running: bool,
 }
 
 /// This device in the snapshot.
@@ -140,6 +143,8 @@ impl Status {
                     security: text(found, "security"),
                     joining_stage: joining.and_then(|stage| text(stage, "stage")),
                     peers_connected: joining.and_then(|peers| int(peers, "peersConnected")),
+                    engine_running: found.get("engineRunning").and_then(Value::as_bool)
+                        != Some(false),
                 }
             });
         let own = member(answer, "self")
@@ -788,7 +793,8 @@ pub fn shown(
     let Some(network) = &status.network else {
         return plain(PageKind::NoNetwork, words.get("mesh.empty"), note);
     };
-    let notices = answers
+    let offline = !network.engine_running;
+    let mut notices: Vec<NoticeShown> = answers
         .notices
         .iter()
         .filter(|notice| !REGION_NOTICES.contains(&notice.id.as_str()))
@@ -799,6 +805,19 @@ pub fn shown(
             action: NoticeAction::read(notice.action.as_deref()),
         })
         .collect();
+    if offline {
+        // No engine is behind this snapshot: say so, first, instead of letting "joining" and an empty list pass
+        // for progress.
+        notices.insert(
+            0,
+            NoticeShown {
+                key: "mesh.offline".to_owned(),
+                text: words.get("mesh.offline"),
+                detail: None,
+                action: None,
+            },
+        );
+    }
     Shown {
         kind: PageKind::Network,
         message: String::new(),
@@ -815,12 +834,16 @@ pub fn shown(
         members: Some(if answers.failed.members {
             MembersShown::failed(words.get("mesh.error.members"))
         } else {
-            joining_members(network, members_shown(&words, &answers.members, query))
+            joining_members(
+                &words,
+                network,
+                members_shown(&words, &answers.members, query),
+            )
         }),
         subnets: match (&answers.subnets, answers.failed.subnets) {
             (Some(subnets), _) => {
                 let mut shown = subnets_shown(&words, subnets, query);
-                if network.state == "joining" && shown.rows.is_empty() {
+                if network.state == "joining" && !offline && shown.rows.is_empty() {
                     shown.loading = true;
                     shown.empty = None;
                 }
@@ -836,7 +859,11 @@ pub fn shown(
                     .region
                     .as_ref()
                     .is_some_and(|region| region.can_edit_paths);
-                if network.state == "joining" && shown.links.is_empty() && shown.custom.is_empty() {
+                if network.state == "joining"
+                    && !offline
+                    && shown.links.is_empty()
+                    && shown.custom.is_empty()
+                {
                     shown.loading = true;
                 }
                 Some(shown)
@@ -863,8 +890,13 @@ pub fn shown(
 }
 
 /// While the network is being joined and nothing is listed yet, the list is loading and not empty.
-fn joining_members(network: &Network, mut members: MembersShown) -> MembersShown {
-    if network.state == "joining" && members.groups.is_empty() {
+/// With no engine behind the snapshot nothing is loading: the list says that members wait for the engine.
+fn joining_members(words: &Words, network: &Network, mut members: MembersShown) -> MembersShown {
+    if !network.engine_running {
+        if members.groups.is_empty() {
+            members.empty = Some(words.get("mesh.members.offline"));
+        }
+    } else if network.state == "joining" && members.groups.is_empty() {
         members.loading = true;
         members.empty = None;
     }
@@ -898,7 +930,9 @@ fn header(
     let state = network.state.as_str();
     let joining = state == "joining";
     let word = state_word(words, state);
-    let line = if state == "joining"
+    let line = if !network.engine_running {
+        words.get("mesh.state.offline")
+    } else if state == "joining"
         && network.joining_stage.as_deref() == Some("connecting")
         && network.peers_connected.is_some()
     {
@@ -932,7 +966,11 @@ fn header(
     HeaderShown {
         name: network.name.clone(),
         status: line,
-        status_tone: state_tone(state),
+        status_tone: if network.engine_running {
+            state_tone(state)
+        } else {
+            Tone::Neutral
+        },
         security: security(words, network.security.as_deref()),
         security_tone: security_tone(network.security.as_deref()),
         // While the device is still joining it has neither: the dash of what is missing, not an old or a guessed value.
@@ -2668,7 +2706,7 @@ pub mod demo {
         include_str!("../../windows-native/src/AnixOps.Net.Presentation/mesh-demo.json");
 
     /// The variants `--mesh-variant` takes: `paths` adds cross-region links and custom paths.
-    pub const VARIANTS: [&str; 4] = ["pending", "rejected", "joining", "paths"];
+    pub const VARIANTS: [&str; 5] = ["pending", "rejected", "joining", "paths", "offline"];
 
     /// The snapshot, or for a variant the one whose region change request is pending or was refused with the
     /// administrator's reason (the same changes as the Apple clients and the Windows window make), or the one of
@@ -2677,7 +2715,7 @@ pub mod demo {
         let mut root: Value = serde_json::from_str(BASE).unwrap_or(Value::Null);
         // The two cross-region links every platform's demo shows: eu to ap reachable, eu to cn down. The shared
         // file lists none, as the Windows window injects them too; a network still being joined has none.
-        if variant != Some("joining") {
+        if !matches!(variant, Some("joining" | "offline")) {
             if let Some(root) = root.as_object_mut() {
                 root.insert(
                     "links".into(),
@@ -2691,10 +2729,15 @@ pub mod demo {
         let Some(variant) = variant.filter(|variant| VARIANTS.contains(variant)) else {
             return root;
         };
-        if variant == "joining" {
+        if variant == "joining" || variant == "offline" {
             if let Some(network) = root.get_mut("network").and_then(Value::as_object_mut) {
                 network.insert("state".into(), json!("joining"));
                 network.insert("joining".into(), json!({ "stage": "assigning_address" }));
+                if variant == "offline" {
+                    // The core's placeholder while no engine runs: the bare network, marked as having no engine.
+                    network.remove("joining");
+                    network.insert("engineRunning".into(), json!(false));
+                }
             }
             // Before the first member list the device has no address, no region and no members yet: the snapshot has
             // none of them, so that the page shows the dash and the skeleton rows (docs/mesh-ui.md, F5).
@@ -3277,7 +3320,7 @@ mod tests {
         );
         assert_eq!(
             page.refusal.as_deref(),
-            Some("Join failed: the secret does not match. Check the network name and secret.")
+            Some("Join failed: the network name or network secret differs from the peer's.")
         );
         assert_eq!(failure(&en(), Some("nonsense")), "Operation not completed.");
         assert_eq!(failure(&en(), None), "Operation not completed.");
@@ -3463,6 +3506,62 @@ mod tests {
     }
 
     #[test]
+    fn the_placeholder_with_no_engine_is_not_loading_and_says_so() {
+        let offline = demo::status(Language::English, Some("offline"));
+        let status = Status::read(&offline);
+        assert!(!status.network.as_ref().unwrap().engine_running);
+        let answers = Answers {
+            status,
+            entry: Entry::read(&json!({})),
+            members: Members::read(&json!({})),
+            notices: Vec::new(),
+            subnets: None,
+            paths: None,
+            region: None,
+            failed: Failed::default(),
+        };
+        for language in [Language::English, Language::Chinese] {
+            let words = Words(language);
+            let page = shown(
+                language,
+                Link::Connected,
+                false,
+                Some(&answers),
+                false,
+                &Query::default(),
+                None,
+            );
+            let members = page.members.unwrap();
+            assert!(!members.loading);
+            assert_eq!(members.empty, Some(words.get("mesh.members.offline")));
+            let header = page.header.unwrap();
+            assert_eq!(header.status, words.get("mesh.state.offline"));
+            assert_eq!(header.status_tone, Tone::Neutral);
+            assert_eq!(page.notices.len(), 1);
+            assert_eq!(page.notices[0].text, words.get("mesh.offline"));
+        }
+        // A live answer that is still joining keeps the skeleton and has no such notice.
+        let mut live = demo::status(Language::English, Some("joining"));
+        assert!(live["network"].get("engineRunning").is_none());
+        live["network"]["state"] = json!("joining");
+        let answers = Answers {
+            status: Status::read(&live),
+            ..answers
+        };
+        let page = shown(
+            Language::English,
+            Link::Connected,
+            false,
+            Some(&answers),
+            false,
+            &Query::default(),
+            None,
+        );
+        assert!(page.members.unwrap().loading);
+        assert!(page.notices.is_empty());
+    }
+
+    #[test]
     fn every_id_the_page_uses_has_wording_in_every_language() {
         let mut ids: Vec<String> = [
             "nav.mesh",
@@ -3493,6 +3592,10 @@ mod tests {
             "mesh.column.latency",
             "mesh.members.empty",
             "mesh.members.no_match",
+            "mesh.members.offline",
+            "mesh.offline",
+            "mesh.settings.offline",
+            "mesh.state.offline",
             "mesh.more",
             "mesh.count",
             "mesh.count.subnets",

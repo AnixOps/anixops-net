@@ -17,6 +17,11 @@ Output directory:
   latest-beta.json         same fields for a prerelease newer than the stable release (only when there is one)
   beta/<key>/index.html    fixed links to that prerelease's files (only when there is one)
 
+A platform package the newest stable release does not carry (for example desktop packages withheld by
+.github/release-platforms.json) falls back to the newest older published stable release that has it, never to a
+prerelease. Its card shows that release's own version and links that release's SHA256SUMS; the fixed link and
+latest.json point to the same file. The beta channel is not affected.
+
 Only the open-source edition is listed. The ANX edition (closed source) is never published here; the page
 points its users to the panel.
 The page states that the client is not offered in mainland China (TERMS.md section 1). GitHub Pages cannot
@@ -81,6 +86,24 @@ def find_assets(release):
     return found, sums
 
 
+def stable_fallbacks(releases, latest, found):
+    """Assets the stable latest release lacks, taken from the newest older published stable release that has them.
+
+    Returns {key: (asset, release, sums)}. Prereleases are never used; with no stable latest there is no fallback.
+    """
+    if latest is None or latest.get("prerelease"):
+        return {}
+    fallbacks = {}
+    for release in published_releases(releases):
+        if release is latest or release.get("prerelease"):
+            continue
+        older, sums = find_assets(release)
+        for key, asset in older.items():
+            if key not in found and key not in fallbacks:
+                fallbacks[key] = (asset, release, sums)
+    return fallbacks
+
+
 def size_text(size):
     return f"{size / (1024 * 1024):.1f} MB"
 
@@ -116,15 +139,27 @@ a{color:var(--accent)}
 """
 
 
-def cards_html(found, prefix=""):
+def cards_html(found, prefix="", fallbacks=None):
+    fallbacks = fallbacks or {}
     cards = []
     for key, _suffix, platform, label, note in ASSETS:
         asset = found.get(key)
         if asset:
             link = f"{prefix}{key}/"
+            origin = ""
+            if key in fallbacks:
+                _asset, source, source_sums = fallbacks[key]
+                version = html.escape(source["tag_name"].removeprefix("v"))
+                origin = (
+                    f"<div class=\"n\">版本 {version}：最新正式版暂未提供此平台的安装包，这是最近一个提供它的正式版"
+                    f"（<a href=\"{html.escape(source['html_url'], quote=True)}\">发布页</a>）。")
+                if source_sums:
+                    origin += f"校验文件：<a href=\"{html.escape(source_sums['browser_download_url'], quote=True)}\">该版本的 SHA256SUMS</a>。"
+                origin += "</div>"
             cards.append(
                 f"<div class=\"card\"><div class=\"p\">{html.escape(platform)} · {html.escape(label)}</div>"
                 f"<div class=\"n\">{html.escape(note)}<br><code>{html.escape(asset['name'])}</code> · {size_text(asset['size'])}</div>"
+                f"{origin}"
                 f"<a class=\"btn\" href=\"{html.escape(asset['browser_download_url'], quote=True)}\">下载</a>"
                 f"<div class=\"n\">固定链接：<a href=\"{link}\">{link}</a></div></div>"
             )
@@ -136,14 +171,14 @@ def cards_html(found, prefix=""):
     return "".join(cards)
 
 
-def page(release, found, sums, repo, beta=None, beta_found=None):
+def page(release, found, sums, repo, beta=None, beta_found=None, fallbacks=None):
     version = html.escape(release["tag_name"])
     release_url = html.escape(release["html_url"], quote=True)
     published = html.escape(release.get("published_at", "")[:10])
     # Before the first stable release the newest prerelease is "latest"; say so instead of calling it the
     # newest (stable) version.
     latest_label = "最新测试版" if release.get("prerelease") else "最新正式版"
-    cards = cards_html(found)
+    cards = cards_html(found, fallbacks=fallbacks)
     beta_section = ""
     if beta is not None and beta_found:
         beta_section = (
@@ -156,7 +191,7 @@ def page(release, found, sums, repo, beta=None, beta_found=None):
     sums_line = ""
     if sums:
         sums_line = (
-            f"校验：<a href=\"{html.escape(sums['browser_download_url'], quote=True)}\">SHA256SUMS</a>，"
+            f"校验（最新正式版）：<a href=\"{html.escape(sums['browser_download_url'], quote=True)}\">SHA256SUMS</a>，"
             "<code>sha256sum -c SHA256SUMS</code>（Windows：<code>Get-FileHash &lt;文件&gt; -Algorithm SHA256</code>）；"
             "来源证明：<code>gh attestation verify &lt;文件&gt; --repo "
             f"{html.escape(repo)}</code>。"
@@ -208,7 +243,7 @@ def write_redirects(out_dir, found):
             f.write(redirect_page(asset["browser_download_url"]))
 
 
-def release_json(release, found, sums, channel):
+def release_json(release, found, sums, channel, fallbacks=None):
     data = {
         "version": release["tag_name"],
         "url": release["html_url"],
@@ -219,6 +254,15 @@ def release_json(release, found, sums, channel):
     }
     if sums:
         data["assets"]["sha256sums"] = sums["browser_download_url"]
+    if fallbacks:
+        # Files that come from an older stable release, with that release's version and SHA256SUMS.
+        data["fallbacks"] = {
+            key: {
+                "version": source["tag_name"],
+                "sha256sums": sums_of["browser_download_url"] if sums_of else None,
+            }
+            for key, (_asset, source, sums_of) in fallbacks.items()
+        }
     return data
 
 
@@ -233,6 +277,8 @@ def build(releases, out_dir, repo):
     if release is None:
         sys.exit("no published release")
     found, sums = find_assets(release)
+    fallbacks = stable_fallbacks(releases, release, found)
+    found = {**found, **{key: asset for key, (asset, _release, _sums) in fallbacks.items()}}
     if not found:
         sys.exit(f"release {release['tag_name']} has none of the expected assets")
     beta = beta_release(releases)
@@ -240,14 +286,16 @@ def build(releases, out_dir, repo):
 
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
-        f.write(page(release, found, sums, repo, beta, beta_found))
+        f.write(page(release, found, sums, repo, beta, beta_found, fallbacks))
     write_redirects(out_dir, found)
     channel = "beta" if release.get("prerelease") else "stable"
-    write_json(os.path.join(out_dir, "latest.json"), release_json(release, found, sums, channel))
+    write_json(os.path.join(out_dir, "latest.json"), release_json(release, found, sums, channel, fallbacks))
     if beta is not None and beta_found:
         write_redirects(os.path.join(out_dir, "beta"), beta_found)
         write_json(os.path.join(out_dir, "latest-beta.json"), release_json(beta, beta_found, beta_sums, "beta"))
         print(f"beta channel {beta['tag_name']}: {sorted(beta_found)}")
+    if fallbacks:
+        print("fallback to older stable releases: " + ", ".join(f"{k}={r['tag_name']}" for k, (_a, r, _s) in sorted(fallbacks.items())))
     print(f"download page for {release['tag_name']} ({channel}): {sorted(found)}")
 
 

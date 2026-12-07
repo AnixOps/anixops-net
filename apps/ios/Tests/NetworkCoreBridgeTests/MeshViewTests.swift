@@ -204,6 +204,27 @@ final class MeshViewTests: XCTestCase {
         )
     }
 
+    func testRefusedHandshakesHaveTheirOwnNoticeAndAction() {
+        let cases: [(code: String, action: String?)] = [
+            ("secret_mismatch", "network_settings"),
+            ("handshake_refused", "network_settings"),
+            ("security_mismatch", "network_settings"),
+            ("unencrypted_refused", nil),
+        ]
+        for (code, action) in cases {
+            let status: [String: Any] = ["network": ["state": "joining", "failure": ["code": code, "detail": "203.0.113.7:11010"]]]
+            let notices = MeshView.notices(status: status)
+            XCTAssertEqual(notices.count, 1, code)
+            XCTAssertEqual(notices.first?["id"] as? String, "mesh.notice.\(code)", code)
+            XCTAssertEqual(notices.first?["key"] as? String, "failure:\(code)", code)
+            XCTAssertEqual(notices.first?["values"] as? [String], ["203.0.113.7:11010"], code)
+            XCTAssertEqual(notices.first?["action"] as? String, action, code)
+        }
+        // A code this client does not know still reads as a join failure.
+        let unknown: [String: Any] = ["network": ["state": "joining", "failure": ["code": "later_code"]]]
+        XCTAssertEqual(MeshView.notices(status: unknown).first?["id"] as? String, "mesh.notice.join_failed")
+    }
+
     func testDeviceManagedNetworksShowTheirPathsReadOnly() {
         func managed(_ network: [String: Any]) -> Bool? {
             MeshView.paths(status: ["network": network])["deviceManaged"] as? Bool

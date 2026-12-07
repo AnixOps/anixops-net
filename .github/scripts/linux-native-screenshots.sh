@@ -106,6 +106,7 @@ if [[ -n "${daemon}" ]]; then
   # The same page while the network is being joined and has no members yet: skeleton rows in place of the table.
   for theme in "${themes[@]}"; do
     shoot "${out}/mesh-members-loading-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant joining --socket "${core}/run/core.sock"
+    shoot "${out}/mesh-offline-${theme}.png" --language zh --theme "${theme}" --page mesh --demo-mesh --mesh-variant offline --socket "${core}/run/core.sock"
   done
 fi
 
@@ -135,18 +136,18 @@ files = sorted(out.glob("*.png"))
 # Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
 # each as the table and as the loading state, and the segments of the subnets and the paths and the pane of a
 # member's details, the segment of this device (as it is, with a request that waits and with one that was refused) and
-# the four forms over the page.
+# the four forms over the page, and the page while no engine runs.
 mesh = [
     f"mesh-{kind}-{theme}.png"
     for kind in (
         "members", "members-loading", "subnets", "paths", "detail",
-        "own", "own-rejected", "own-pending", "settings", "add", "path-edit", "remove",
+        "own", "own-rejected", "own-pending", "settings", "add", "path-edit", "remove", "offline",
     )
     for theme in ("light", "dark")
     if (out / f"mesh-{kind}-{theme}.png").exists()
 ]
 expected = 6 * 3 * 2 + 2 + len(mesh)
-if len(files) != expected or len(mesh) not in (0, 24):
+if len(files) != expected or len(mesh) not in (0, 26):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}
 sizes = {}

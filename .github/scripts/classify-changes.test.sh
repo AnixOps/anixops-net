@@ -39,8 +39,9 @@ expect .github/scripts/ui_geometry.py all
 expect .github/scripts/linux-native-a11y.py linux_native
 expect .github/scripts/linux-native-screenshots.sh linux_native
 expect .github/scripts/linux-mcp-e2e.py linux_native
+expect .github/scripts/linux-mesh-only-e2e.py linux_native
 expect .github/scripts/native-msi-lifecycle.ps1 windows_native
-for apple_script in mac-screenshots.sh mac-ui-tests.sh ios-screenshots.sh ios-ui-tests.sh merge-group-prs.sh \
+for apple_script in mac-screenshots.sh mac-ui-tests.sh mac-ui-shards.sh ios-screenshots.sh ios-ui-tests.sh merge-group-prs.sh \
   verify-ios-package-manifest.sh appcast-tamper-check.sh appcast-anixkit-interop.sh; do
   expect ".github/scripts/${apple_script}" apple
 done
@@ -69,7 +70,12 @@ expect apps/android-native/app/build.gradle.kts "rust android_native"
 expect apps/windows-native/src/App.cs windows_native
 expect TERMS.md "apple android_native"
 expect PRIVACY.md "apple android_native"
+# The parity manifest is read by the native jobs; its scripts are shared with the release workflow.
+expect docs/parity/features.json "windows_native linux_native"
+expect .github/scripts/parity_gate.py all
+expect .github/scripts/parity-gate-linux.py all
 # Documentation only.
+expect docs/release-gate-parity.md none
 expect docs/ui-ux.md none
 expect README.md none
 expect LICENSE none

@@ -7450,6 +7450,103 @@
     "id": "mesh.notice.unencrypted_refused",
     "key": "failure:unencrypted_refused",
     "values": [],
+    "action": null,
+    "notify": false
+   }
+  ]
+ },
+ {
+  "command": "view.mesh_notices",
+  "args": {
+   "status": {
+    "network": {
+     "state": "joining",
+     "failure": {
+      "code": "secret_mismatch",
+      "detail": "203.0.113.7:11010"
+     }
+    }
+   }
+  },
+  "answer": [
+   {
+    "id": "mesh.notice.secret_mismatch",
+    "key": "failure:secret_mismatch",
+    "values": [
+     "203.0.113.7:11010"
+    ],
+    "action": "network_settings",
+    "notify": false
+   }
+  ]
+ },
+ {
+  "command": "view.mesh_notices",
+  "args": {
+   "status": {
+    "network": {
+     "state": "joining",
+     "failure": {
+      "code": "handshake_refused",
+      "detail": "203.0.113.7:11010"
+     }
+    }
+   }
+  },
+  "answer": [
+   {
+    "id": "mesh.notice.handshake_refused",
+    "key": "failure:handshake_refused",
+    "values": [
+     "203.0.113.7:11010"
+    ],
+    "action": "network_settings",
+    "notify": false
+   }
+  ]
+ },
+ {
+  "command": "view.mesh_notices",
+  "args": {
+   "status": {
+    "network": {
+     "state": "joining",
+     "failure": {
+      "code": "security_mismatch",
+      "detail": "203.0.113.7:11010"
+     }
+    }
+   }
+  },
+  "answer": [
+   {
+    "id": "mesh.notice.security_mismatch",
+    "key": "failure:security_mismatch",
+    "values": [
+     "203.0.113.7:11010"
+    ],
+    "action": "network_settings",
+    "notify": false
+   }
+  ]
+ },
+ {
+  "command": "view.mesh_notices",
+  "args": {
+   "status": {
+    "network": {
+     "state": "joining",
+     "failure": {
+      "code": "handshake_refused"
+     }
+    }
+   }
+  },
+  "answer": [
+   {
+    "id": "mesh.notice.handshake_refused",
+    "key": "failure:handshake_refused",
+    "values": [],
     "action": "network_settings",
     "notify": false
    }

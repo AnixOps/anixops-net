@@ -462,6 +462,51 @@ public sealed class MeshTests
         Assert.Equal("No networks", noNetwork.Message);
     }
 
+    // The core's placeholder while no engine runs: the saved network, "joining", nothing else.
+    private static MeshAnswers Offline() => new(
+        MeshStatus.Read(JsonDocument.Parse("""{"network": {"id": "home", "name": "home", "state": "joining", "security": "standard", "engineRunning": false}}""").RootElement),
+        MeshEntry.Read(JsonDocument.Parse("""{"available": true}""").RootElement),
+        MeshMembers.Read(JsonDocument.Parse("{}").RootElement),
+        []);
+
+    [Fact]
+    public void ThePlaceholderWithNoEngineIsNotLoadingAndSaysSo()
+    {
+        var answers = Offline();
+        Assert.False(answers.Status.Network!.EngineRunning);
+        foreach (var strings in new[] { English, Chinese, Traditional })
+        {
+            var shown = Network(strings, answers);
+            Assert.False(shown.Members!.Loading);
+            Assert.Equal(strings["mesh.members.offline"], shown.Members.Empty);
+            Assert.Equal(strings["mesh.state.offline"], shown.Header!.Status);
+            Assert.Equal(MeshTone.Neutral, shown.Header.StatusTone);
+            Assert.Equal(strings["mesh.offline"], Assert.Single(shown.Notices).Text);
+        }
+        Assert.Equal("组网尚未运行，启动后会自动加入网络。", Network(Chinese, answers).Notices[0].Text);
+        // A live answer that is still joining keeps the skeleton and has no such notice.
+        var joining = Answers("\"oc\"") with { Status = MeshStatus.Read(JsonDocument.Parse("""{"network": {"id": "home", "state": "joining"}}""").RootElement) };
+        var live = Network(English, joining with { Members = MeshMembers.Read(JsonDocument.Parse("{}").RootElement) });
+        Assert.True(live.Members!.Loading);
+        Assert.DoesNotContain(live.Notices, notice => notice.Key == "mesh.offline");
+    }
+
+    [Fact]
+    public void TheSettingsOfThePlaceholderAreMarkedOffline()
+    {
+        var offline = MeshSettings.Read(JsonDocument.Parse("""{"network": {"id": "home", "state": "joining", "engineRunning": false}}""").RootElement)!;
+        Assert.False(offline.EngineRunning);
+        Assert.Null(offline.DnsEnabled);
+        Assert.Null(offline.Policy);
+        Assert.True(MeshSettings.Read(JsonDocument.Parse("""{"network": {"id": "home", "dnsEnabled": true}}""").RootElement)!.EngineRunning);
+        // Values left in a placeholder are not offered as settings while no engine runs.
+        var stale = MeshSettings.Read(JsonDocument.Parse("""{"network": {"id": "home", "dnsEnabled": true, "routingPolicy": "hops", "engineRunning": false}}""").RootElement)!;
+        Assert.Null(stale.DnsEnabled);
+        Assert.Null(stale.Policy);
+        Assert.Equal("组网运行后才能修改网络设置。", Chinese["mesh.settings.offline"]);
+        Assert.NotEqual(Chinese["mesh.failure.unsupported"], Chinese["mesh.settings.offline"]);
+    }
+
     [Fact]
     public void AnEmptyListSaysWhetherASearchIsToBlame()
     {

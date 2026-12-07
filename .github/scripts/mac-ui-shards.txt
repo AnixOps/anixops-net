@@ -1,0 +1,14 @@
+# Which parallel macOS UI-test job (apple-mac-ui-tests matrix, ci.yml) runs which test: "<shard> <Class>/<method>".
+# mac-ui-shards.sh check fails when a test method of apps/ios/UITests/NetworkCoreMac is in no shard or in two, or
+# when a line names a test that no longer exists, so a new test cannot silently stop running in CI.
+# SystemColourContrastTests is not listed: mac-contrast-tests.sh runs it on its own (Increase Contrast on).
+# Balance (seconds measured on the former single job, queue run 47678995037): 1 = 510, 2 = 474, 3 = 438
+# (+ the audit repro app and the colour contrast run, both pinned to shard 3 in ci.yml).
+1 MacAccessibilityAuditTests/testMainWindowPagesPassTheAccessibilityAudit
+2 MacAccessibilityAuditTests/testMeshPagesPassTheAccessibilityAudit
+2 MacEntryInvariantTests/testTheRequestsTableKeepsPolicyAndBytesInView
+3 MacAccessibilityAuditTests/testEmptyOverviewPassesTheAccessibilityAudit
+3 MacAccessibilityAuditTests/testSettingsAndOverlaysPassTheAccessibilityAudit
+3 MacEntryInvariantTests/testAFailureShowsOnEveryPage
+3 MacEntryInvariantTests/testEveryPageHasOneSidebarConnectionSwitch
+3 MacEntryInvariantTests/testSidebarListsTheObjects
