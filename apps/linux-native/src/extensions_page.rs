@@ -252,9 +252,7 @@ fn list_row_as(title: &str, plain: bool) -> (gtk::ListBoxRow, gtk::Box) {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.set_valign(gtk::Align::Fill);
     content.set_vexpand(true);
-    // One pixel more above than below: the row's own padding is uneven by half a pixel, and the glyphs of a name
-    // with an ascender then sit on the middle of the row to within the geometry check's tolerance.
-    content.set_margin_top(6);
+    content.set_margin_top(5);
     content.set_margin_bottom(5);
     content.set_margin_start(12);
     content.set_margin_end(12);
@@ -575,15 +573,12 @@ impl ExtensionsPage {
         required.update_property(&[gtk::accessible::Property::Label(t(
             "extensions.lan_auth_required",
         ))]);
-        let (required_row, required_line) = list_row_as(t("extensions.lan_auth_required"), true);
-        required_line.append(&required);
         let user_value = named_label(t("extensions.lan_auth_user"), "—");
         let (user_row, user_line) = list_row(t("extensions.lan_auth_user"));
         user_line.append(&user_value);
         let password_value = named_label(t("extensions.lan_auth_password"), "—");
         let (password_row, password_line) = list_row(t("extensions.lan_auth_password"));
         password_line.append(&password_value);
-        phone.list.append(&required_row);
         phone.list.append(&user_row);
         phone.list.append(&password_row);
         tidy(&phone.list);
@@ -608,6 +603,13 @@ impl ExtensionsPage {
         phone.root.append(&qr_idle);
         let copy = text_button(t("extensions.lan_auth_copy"));
         let regenerate = text_button(t("extensions.lan_auth_regenerate"));
+        // The switch is in the heading, with its name: a list whose first row has only a switch cannot be told from
+        // one with no text by the geometry check, and the heading is where the page's other controls of a section are.
+        let required_name = gtk::Label::new(Some(t("extensions.lan_auth_required")));
+        required_name.set_valign(gtk::Align::Center);
+        required_name.set_accessible_role(gtk::AccessibleRole::Presentation);
+        phone.actions.append(&required_name);
+        phone.actions.append(&required);
         phone.actions.append(&copy);
         phone.actions.append(&regenerate);
 
