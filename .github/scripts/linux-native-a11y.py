@@ -9,11 +9,12 @@ For every language the window is started for real and checked from the outside:
 - the window is named after the app;
 - the sidebar offers the six pages, in order, by their names in that language;
 - choosing each page through the accessibility interface shows that page;
+- the sidebar's foot has one connection switch, named for what it controls;
 - every control that can be operated has a name.
 
 With the daemon's program given, the window is also run against a real daemon on a socket of its own: it
 says that the core service is not running, finds the daemon when it starts, connects and disconnects with
-the overview's button (the daemon is first told to send traffic out directly, since it has no subscription),
+the overview's button, and the switch at the foot of the sidebar follows (the daemon is first told to send traffic out directly, since it has no subscription),
 shows the engine's counters while connected, chooses the routing mode and turns TUN mode on and off and sees what the daemon
 says change, lists, searches and closes connections held open through the
 engine, imports share links on the proxies page, searches the node
@@ -208,6 +209,17 @@ def check(binary: str, wording: dict, language: str) -> None:
             ]
             if chosen != [text(title)]:
                 fail(f"[{language}] after choosing {text(title)!r} the chosen rows are {chosen}")
+
+        # The foot of the sidebar has the connection switch, one of it on every page, named for what it controls.
+        switches = [
+            node for node, _ in walk(frame)
+            if role(node) in ("switch", "toggle button") and node.get_name() == text("connection.switch")
+            and node.get_state_set().contains(Atspi.StateType.SHOWING)
+        ]
+        if len(switches) != 1:
+            dump(app)
+            fail(f"[{language}] expected one connection switch named {text('connection.switch')!r} at the foot of the "
+                 f"sidebar, found {len(switches)}")
 
         # Every control that can be operated says what it is.
         operable = ("push button", "button", "toggle button", "check box", "radio button", "list item", "entry",
@@ -518,15 +530,18 @@ def check_proxies(app, binary: str, endpoint: str, text, button, press, sentence
     until("every node to say that its delay test got no answer", unanswered)
     button("proxies.test")
     if shots:
-        picture = os.path.join(shots, "core-proxies-zh-light.png")
-        subprocess.run(
-            [binary, "--language", "zh", "--theme", "light", "--socket", endpoint, "--page", "proxies",
-             "--screenshot", picture],
-            check=True,
-            timeout=60,
-        )
-        if not os.path.getsize(picture):
-            fail(f"{picture} is empty")
+        # The macOS-like table with its nodes, in both themes (the pictures of the pages without a daemon show the
+        # empty page).
+        for theme in ("light", "dark"):
+            picture = os.path.join(shots, f"core-proxies-zh-{theme}.png")
+            subprocess.run(
+                [binary, "--language", "zh", "--theme", theme, "--socket", endpoint, "--page", "proxies",
+                 "--screenshot", picture],
+                check=True,
+                timeout=60,
+            )
+            if not os.path.getsize(picture):
+                fail(f"{picture} is empty")
     return f"imported, {total} nodes, searched ({left}), chose {target!r}, tested"
 
 
@@ -1514,13 +1529,25 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             def sentence(wording_id: str) -> None:
                 until(f"the window to say {text(wording_id)!r}", lambda: says(lambda name: name == text(wording_id)))
 
+            def switch_is(on: bool):
+                """The connection switch at the foot of the sidebar is on (or off): it follows the daemon."""
+                found = next(
+                    (node for node, _ in walk(app)
+                     if role(node) in ("switch", "toggle button") and node.get_name() == text("connection.switch")
+                     and node.get_state_set().contains(Atspi.StateType.SHOWING)),
+                    None,
+                )
+                return found is not None and found.get_state_set().contains(Atspi.StateType.CHECKED) == on
+
             # A daemon that was never given a subscription has no node: nothing to connect through.
             sentence("overview.state.disconnected")
             sentence("overview.node.none")
             core_ask(endpoint, "set_direct_egress", {"enabled": True})
             sentence("overview.node.direct")
+            until("the connection switch to be off while not connected", lambda: switch_is(False))
             press("overview.connect")
             sentence("overview.state.connected")
+            until("the connection switch to be on once connected", lambda: switch_is(True))
             # The engine's counters: two rates, and the totals under them.
             rates = until(
                 "the two rates",
@@ -1534,17 +1561,19 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             )
             if shots:
                 # A second window, as short-lived as every screenshot: it finds the daemon by itself.
-                picture = os.path.join(shots, "core-connected-zh-light.png")
-                subprocess.run(
-                    [binary, "--language", language, "--theme", "light", "--socket", endpoint, "--screenshot", picture],
-                    check=True,
-                    timeout=60,
-                )
-                if not os.path.getsize(picture):
-                    fail(f"{picture} is empty")
+                for theme in ("light", "dark"):
+                    picture = os.path.join(shots, f"core-connected-zh-{theme}.png")
+                    subprocess.run(
+                        [binary, "--language", language, "--theme", theme, "--socket", endpoint, "--screenshot", picture],
+                        check=True,
+                        timeout=60,
+                    )
+                    if not os.path.getsize(picture):
+                        fail(f"{picture} is empty")
             open_connections = check_connections(app, binary, endpoint, text, press, shots)
             press("overview.disconnect")
             sentence("overview.state.disconnected")
+            until("the connection switch to be off again once disconnected", lambda: switch_is(False))
             button("overview.connect")
             network = check_network(app, binary, endpoint, text, button, press, sentence, shots)
             nodes = check_proxies(app, binary, endpoint, text, button, press, sentence, shots)
