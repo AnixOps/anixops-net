@@ -52,7 +52,7 @@ final class TunnelController {
         }
     }
     /// The app's own event log (`AppLogStore`), shown with the tunnel's in the log view.
-    private(set) var appLog = AppLogStore()
+    var appLog = AppLogStore()
     private(set) var runtimeStatus: String?
     /// Developer mode: the extension's diagnostics and the last stop error, kept after the message is replaced.
     private(set) var diagnostics: TunnelDiagnostics?
