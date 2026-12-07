@@ -312,6 +312,33 @@ jobs:
       - name: Mac UI tests are all assigned to a shard
         run: .github/scripts/mac-ui-shards.sh check
 
+  # The desktop feature-parity manifest (docs/release-gate-parity.md): well formed, nothing removed or relaxed compared with
+  # main, no new placeholder page. Fast and always run; the apps themselves are walked by the native jobs below.
+  parity-static:
+    name: Desktop parity manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Manifest, guard against main, placeholder ratchet
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          python3 -I .github/scripts/parity_gate.py --self-test
+          baseline=()
+          if [ "${EVENT_NAME}" = pull_request ]; then
+            git fetch --no-tags --depth=1 origin "${BASE_REF}"
+            python3 -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out "${RUNNER_TEMP}/base-features.json"
+            if [ -f "${RUNNER_TEMP}/base-features.json" ]; then baseline=(--base "${RUNNER_TEMP}/base-features.json"); fi
+          fi
+          python3 -I .github/scripts/parity_gate.py static --manifest docs/parity/features.json \
+            --catalogue crates/client-strings/catalogue.json "${baseline[@]}"
+
   rust-deps:
     name: Rust dependency advisories and licenses
     runs-on: ubuntu-latest
@@ -1737,6 +1764,48 @@ jobs:
           $file = Join-Path $env:RUNNER_TEMP "windows-native-screenshots\requests-measurement.json"
           if (Test-Path $file) { Get-Content $file } else { Write-Host "no measurement was written" }
 
+      # The feature-parity gate (docs/release-gate-parity.md) against the app this job built and a service of its own: every feature
+      # of the last final release that docs/parity/features.json lists is looked for in the window. Here it blocks only a regression:
+      # an entry that passed on main must still pass. The release workflow runs the same checker on the installed MSI and blocks on
+      # anything missing. The step before the report is read does not fail on a missing feature, only the judgement does.
+      - name: Feature parity (regressions against main)
+        shell: pwsh
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:RUNNER_TEMP "parity-windows"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $manifest = (Resolve-Path docs/parity/features.json).Path
+          $env:ANIXOPS_NET_PARITY_MANIFEST = $manifest
+          $env:ANIXOPS_NET_PARITY_REPORT = Join-Path $out "windows-report.json"
+          dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build `
+            --filter "FullyQualifiedName~ParityGateTests" --logger "console;verbosity=normal"
+          if ($LASTEXITCODE -ne 0) { throw "The parity checker did not run." }
+          python -I .github/scripts/parity_gate.py scan --manifest $manifest --platform windows `
+            --catalogue crates/client-strings/catalogue.json --report (Join-Path $out "windows-scan.json") `
+            apps/windows-native/src/AnixOps.Net.App/bin/Release
+          if ($LASTEXITCODE -ne 0) { throw "The scan of the built app failed." }
+          $baseline = @()
+          if ($env:BASE_REF) {
+            git fetch --no-tags --depth=1 origin $env:BASE_REF
+            python -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out (Join-Path $out "base-features.json")
+            $baseline = @("--baseline", (Join-Path $out "base-features.json"))
+          }
+          python -I .github/scripts/parity_gate.py evaluate --manifest $manifest --platform windows --mode pr `
+            --report (Join-Path $out "windows-report.json") --scan (Join-Path $out "windows-scan.json") `
+            --summary $env:GITHUB_STEP_SUMMARY @baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload the parity report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-windows-${{ github.sha }}
+          path: ${{ runner.temp }}\parity-windows
+          if-no-files-found: warn
+          retention-days: 3
+
       # Pass mark 3, TUN part: the service (the window has no rights for it) makes the Wintun adapter, the
       # machine's traffic leaves through it and arrives, and disconnecting leaves no adapter. A step of
       # its own because it changes this machine's routes for a few seconds.
@@ -1832,6 +1901,18 @@ jobs:
       - name: Release install smoke test
         shell: pwsh
         run: .github/scripts/msi-install-smoke.ps1 -Msi (Join-Path $env:RUNNER_TEMP "native-msi\anixops-net-0.3.1.msi")
+
+      # A test installer from main for hand acceptance between releases (release.yml withholds Windows from the
+      # 1.2 tags until the native app reaches parity). Same files as the release build; the version is the CI one,
+      # so an installed release must be removed first. Not a release: no signature, no attestation, kept 7 days.
+      - name: Upload the test installer
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-native-msi-test-${{ github.sha }}
+          path: ${{ runner.temp }}/native-msi/anixops-net-0.3.1.msi
+          if-no-files-found: error
+          retention-days: 7
 
       # The second layer of docs/ui-ux.md: the UI tests ask the window for the layout of every picture they take
       # (LayoutDump.cs: the XAML visual tree with the roles of UiGeometry, as <name>.layout.json beside the PNG), and
@@ -1987,6 +2068,48 @@ jobs:
             python3 .github/scripts/linux-native-a11y.py target/release/anixops-net \
             crates/client-strings/catalogue.json target/release/anixops-netd \
             "${RUNNER_TEMP}/linux-native-screenshots"
+
+      # The feature-parity gate (docs/release-gate-parity.md) against the window and daemon this job built: every feature of the last
+      # final release that docs/parity/features.json lists is looked for through the accessibility interface. Here it blocks only a
+      # regression (an entry that passed on main must still pass); the release workflow runs the same checker on the deb and the
+      # tarball and blocks on anything missing.
+      - name: Feature parity (regressions against main)
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        env:
+          GSK_RENDERER: cairo
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/parity-linux"
+          mkdir -p "${out}"
+          uid=$(id -u)
+          if [[ ! -e "/run/systemd/users/${uid}" && ! -e "/run/user/${uid}" ]]; then
+            sudo install -d -m 0700 -o "${uid}" "/run/user/${uid}"
+          fi
+          xvfb-run -a --server-args="-screen 0 1280x800x24" dbus-run-session -- \
+            python3 .github/scripts/parity-gate-linux.py target/release/anixops-net target/release/anixops-netd \
+            crates/client-strings/catalogue.json docs/parity/features.json "${out}/linux-report.json"
+          python3 -I .github/scripts/parity_gate.py scan --manifest docs/parity/features.json --platform linux \
+            --catalogue crates/client-strings/catalogue.json --report "${out}/linux-scan.json" target/release/anixops-net
+          baseline=()
+          if [ "${EVENT_NAME}" = pull_request ]; then
+            git fetch --no-tags --depth=1 origin "${BASE_REF}"
+            python3 -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out "${out}/base-features.json"
+            if [ -f "${out}/base-features.json" ]; then baseline=(--baseline "${out}/base-features.json"); fi
+          fi
+          python3 -I .github/scripts/parity_gate.py evaluate --manifest docs/parity/features.json --platform linux --mode pr \
+            --report "${out}/linux-report.json" --scan "${out}/linux-scan.json" --summary "${GITHUB_STEP_SUMMARY}" "${baseline[@]}"
+
+      - name: Upload the parity report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/parity-linux
+          if-no-files-found: warn
+          retention-days: 3
 
       # The MCP program for AI tools against the same daemon (docs/mcp-desktop.md §9): off until a window turns
       # it on, the state and nodes without addresses, no window command reached, "not running" once it stops.
@@ -2174,6 +2297,7 @@ jobs:
     needs:
       - changes
       - ui-rules
+      - parity-static
       - rust-deps
       - third-party-notices
       - rust-linux

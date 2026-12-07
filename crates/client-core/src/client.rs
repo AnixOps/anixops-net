@@ -3745,6 +3745,14 @@ mod tests {
                         MAX_SUBSCRIPTION_FILE_BYTES * 4
                     ),
                 };
+                // Close gracefully on every platform: closing a socket with unread received bytes or a pending
+                // send buffer makes Windows send RST, which discards body bytes the client has not read yet.
+                // So send FIN first, then wait for the client to finish and close its side.
+                let _ = stream.flush();
+                let _ = stream.shutdown(std::net::Shutdown::Write);
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+                let mut sink = [0u8; 4096];
+                while std::io::Read::read(&mut stream, &mut sink).is_ok_and(|read| read > 0) {}
             }
         });
         (url, mode)

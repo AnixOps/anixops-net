@@ -12339,6 +12339,22 @@
         }
       }
     },
+    "出站协议：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outbound protocol: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出站協定：%@"
+          }
+        }
+      }
+    },
     "上次停止原因：%@": {
       "localizations": {
         "en": {
@@ -22361,34 +22377,50 @@
         }
       }
     },
-    "已拒绝加入：网络未加密。在网络设置中允许后方可加入。": {
+    "已丢弃对端发来的未加密数据。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Join refused: the network is unencrypted. Allow it in the network settings first."
+            "value": "Unencrypted data from a peer was dropped."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已拒絕加入：網路未加密。在網路設定中允許後方可加入。"
+            "value": "已丟棄對端傳來的未加密資料。"
           }
         }
       }
     },
-    "加入失败：密钥不匹配。核对网络名称与密钥。": {
+    "加入失败：网络名称或网络密钥与对端不一致。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Join failed: the secret does not match. Check the network name and secret."
+            "value": "Join failed: the network name or network secret differs from the peer's."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "加入失敗：金鑰不相符。核對網路名稱與金鑰。"
+            "value": "加入失敗：網路名稱或網路金鑰與對端不一致。"
+          }
+        }
+      }
+    },
+    "加入失败：握手未完成，对端关闭了连接或没有应答，常见原因是加密模式或网络密钥不一致。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join failed: the handshake did not complete. The encryption mode or network secret may differ from the peer's."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入失敗：交握未完成，對端關閉了連線或沒有回應，常見原因是加密模式或網路金鑰不一致。"
           }
         }
       }

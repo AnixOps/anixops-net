@@ -287,7 +287,7 @@ final class MacAppState: ObservableObject {
         if let name = UserDefaults.standard.string(forKey: "AnixOpsSection"), let section = MacSection(rawValue: name) {
             self.section = section
         }
-        // … and a child of 代理 or 规则: `-AnixOpsSubpage groups|mine|sets|dns`.
+        // … and a child of 代理 or 规则: `-AnixOpsSubpage groups|mine|sets|dns|tools`.
         switch UserDefaults.standard.string(forKey: "AnixOpsSubpage") ?? "" {
         case "groups":
             proxiesItem = .policyGroups
@@ -297,6 +297,8 @@ final class MacAppState: ObservableObject {
             rulesItem = .sets
         case "dns":
             rulesItem = .dns
+        case "tools":
+            rulesItem = .tools
         case "plugin":
             extensionsItem = .plugins
         case "mappings":
@@ -443,6 +445,7 @@ enum MacRulesItem: String, CaseIterable, Identifiable, Hashable {
     case mine
     case sets
     case dns
+    case tools
 
     var id: String { rawValue }
 
@@ -454,6 +457,8 @@ enum MacRulesItem: String, CaseIterable, Identifiable, Hashable {
             return "规则集"
         case .dns:
             return "DNS"
+        case .tools:
+            return "规则工具"
         }
     }
 
@@ -466,6 +471,8 @@ enum MacRulesItem: String, CaseIterable, Identifiable, Hashable {
             return String(localized: "规则集")
         case .dns:
             return "DNS"
+        case .tools:
+            return String(localized: "规则工具")
         }
     }
 
@@ -477,6 +484,8 @@ enum MacRulesItem: String, CaseIterable, Identifiable, Hashable {
             return "tray.2"
         case .dns:
             return "network"
+        case .tools:
+            return "checkmark.shield"
         }
     }
 
@@ -667,6 +676,10 @@ struct MacCommands: Commands {
                 page?.resetColumns?()
             }
             .disabled(page?.resetColumns == nil)
+            Button("恢复订阅顺序") {
+                page?.restoreOrder?()
+            }
+            .disabled(page?.restoreOrder == nil)
             Divider()
         }
         CommandMenu("前往") {

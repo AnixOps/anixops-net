@@ -699,9 +699,11 @@ enum MeshText {
     static func failure(_ code: String?) -> String {
         switch code {
         case "unencrypted_refused":
-            return String(localized: "已拒绝加入：网络未加密。在网络设置中允许后方可加入。")
+            return String(localized: "已丢弃对端发来的未加密数据。")
         case "secret_mismatch":
-            return String(localized: "加入失败：密钥不匹配。核对网络名称与密钥。")
+            return String(localized: "加入失败：网络名称或网络密钥与对端不一致。")
+        case "handshake_refused":
+            return String(localized: "加入失败：握手未完成，对端关闭了连接或没有应答，常见原因是加密模式或网络密钥不一致。")
         case "security_mismatch":
             return String(localized: "加入失败：加密模式与网络不一致。")
         case "port_in_use":

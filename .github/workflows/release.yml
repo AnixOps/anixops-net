@@ -5,6 +5,10 @@ name: Release
 # workflow_dispatch from main only builds and attests.
 # Tags on the 1.2 and 1.3 release lines publish desktop assets and keep Android artifacts for testing.
 # iOS signing and TestFlight upload happen only in the private anx repository. Kernel CLI releases stay in AnixOps/networkcore_anixops.
+# Each desktop package must pass the feature-parity gate (docs/release-gate-parity.md) before it is uploaded: every feature of
+# the last final release is in the installed package and no placeholder page is in it. A failing gate fails the package job,
+# so nothing is attested or published. A desktop package is skipped only when .github/release-platforms.json withholds that
+# platform for the tag (release-platforms.py); every platform that is built is gated, and nothing bypasses the gate.
 
 on:
   push:
@@ -24,6 +28,9 @@ on:
       - installer/linux/**
       - installer/windows-native/**
       - .github/scripts/stable-core-pin.py
+      - .github/scripts/parity_gate.py
+      - .github/scripts/parity-gate-linux.py
+      - docs/parity/**
   workflow_dispatch:
     inputs:
       version:
@@ -721,6 +728,68 @@ jobs:
             echo "| Debian package sha256 | ${deb_checksum_value} |"
           } >> "${GITHUB_STEP_SUMMARY}"
 
+      # The feature-parity gate (docs/release-gate-parity.md) on what is about to be released: the placeholder wording of an
+      # unfinished page must not be in the deb or the tarball, and the window and daemon the packages install (the deb's, which
+      # must be the tarball's) are driven through the accessibility interface to find every feature of the last final release
+      # (docs/parity/features.json). On a release, anything missing fails this job: the bundle below is not uploaded, so
+      # nothing is attested or published. A pull request that touches the release only reports.
+      - name: Install the tools the parity gate drives the window with
+        shell: bash
+        run: |
+          bash .github/scripts/apt-install.sh xvfb xauth dbus at-spi2-core gir1.2-atspi-2.0 python3-gi adwaita-icon-theme fonts-noto-cjk
+
+      - name: Feature-parity gate on the packaged Linux client
+        shell: bash
+        env:
+          GSK_RENDERER: cairo
+          VERSION: ${{ needs.release-policy.outputs.version }}
+          ENFORCE: ${{ github.event_name != 'pull_request' }}
+          OUTPUT_DIR: ${{ steps.package.outputs.output_dir }}
+          ARCHIVE_NAME: ${{ steps.package.outputs.archive_name }}
+          DEB_NAME: ${{ steps.package.outputs.deb_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/parity-linux"
+          mkdir -p "${out}/deb" "${out}/tar"
+          dpkg-deb --extract "${OUTPUT_DIR}/${DEB_NAME}" "${out}/deb"
+          tar -xzf "${OUTPUT_DIR}/${ARCHIVE_NAME}" -C "${out}/tar"
+          root="$(find "${out}/tar" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          for binary in anixops-net anixops-netd; do
+            cmp "${out}/deb/usr/bin/${binary}" "${root}/bin/${binary}"
+          done
+          mode=pr
+          if [ "${ENFORCE}" = true ]; then mode=release; fi
+          python3 -I .github/scripts/parity_gate.py scan --manifest docs/parity/features.json --platform linux \
+            --catalogue crates/client-strings/catalogue.json --report "${out}/linux-scan.json" "${out}/deb" "${root}"
+          # The daemon only answers users who are signed in at the machine (a login record or a runtime folder). A
+          # runner's job is not a login session, so the runtime folder is made here as the login manager would have.
+          uid=$(id -u)
+          if [[ ! -e "/run/systemd/users/${uid}" && ! -e "/run/user/${uid}" ]]; then
+            sudo install -d -m 0700 -o "${uid}" "/run/user/${uid}"
+          fi
+          xvfb-run -a --server-args="-screen 0 1280x800x24" dbus-run-session -- \
+            python3 .github/scripts/parity-gate-linux.py "${out}/deb/usr/bin/anixops-net" "${out}/deb/usr/bin/anixops-netd" \
+            crates/client-strings/catalogue.json docs/parity/features.json "${out}/linux-report.json"
+          baseline=()
+          if [ "${mode}" = pr ] && [ -n "${BASE_REF}" ]; then
+            git fetch --no-tags --depth=1 origin "${BASE_REF}"
+            python3 -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out "${out}/base-features.json"
+            if [ -f "${out}/base-features.json" ]; then baseline=(--baseline "${out}/base-features.json"); fi
+          fi
+          python3 -I .github/scripts/parity_gate.py evaluate --manifest docs/parity/features.json --platform linux --mode "${mode}" \
+            --report "${out}/linux-report.json" --scan "${out}/linux-scan.json" --version "${VERSION}" \
+            --summary "${GITHUB_STEP_SUMMARY}" "${baseline[@]}"
+
+      - name: Upload the Linux parity report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-linux-${{ needs.release-policy.outputs.version }}
+          path: ${{ runner.temp }}/parity-linux/*.json
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload Linux desktop release bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1181,6 +1250,79 @@ jobs:
             "| System mutation policy | foreground-core-and-user-session |"
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
 
+      # The feature-parity gate (docs/release-gate-parity.md) on what is about to be released. First the package as files (an
+      # administrative image of the MSI, and the ZIP): the placeholder wording of an unfinished page must not be in either.
+      # Then the MSI is installed for real, with its service, and the checker walks every feature of the last final release
+      # (docs/parity/features.json) in the installed window. On a release, anything missing fails this job: the bundle below
+      # is not uploaded, so nothing is attested or published. A pull request that touches the release only reports.
+      - name: Feature-parity gate on the packaged Windows client
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.release-policy.outputs.version }}
+          ENFORCE: ${{ github.event_name != 'pull_request' }}
+          MSI: ${{ steps.package.outputs.artifact_path }}
+          ZIP: ${{ steps.package.outputs.portable_artifact_path }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:RUNNER_TEMP "parity-windows"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $mode = if ($env:ENFORCE -eq "true") { "release" } else { "pr" }
+          $manifest = (Resolve-Path docs/parity/features.json).Path
+          $catalogue = (Resolve-Path crates/client-strings/catalogue.json).Path
+          $msi = (Resolve-Path $env:MSI).Path
+          $zip = (Resolve-Path $env:ZIP).Path
+
+          $image = Join-Path $out "msi-image"
+          $admin = Start-Process -FilePath msiexec.exe -Wait -PassThru -ArgumentList @("/a", "`"$msi`"", "/qn", "TARGETDIR=`"$image`"")
+          if ($admin.ExitCode -ne 0) { throw "Administrative image of the MSI failed ($($admin.ExitCode))." }
+          python -I .github/scripts/parity_gate.py scan --manifest $manifest --platform windows --catalogue $catalogue `
+            --report (Join-Path $out "windows-scan.json") $image $zip
+          if ($LASTEXITCODE -ne 0) { throw "The scan of the Windows package failed." }
+
+          $install = Start-Process -FilePath msiexec.exe -Wait -PassThru -ArgumentList @("/i", "`"$msi`"", "/qn", "/norestart", "/l*v", "`"$out\install.log`"")
+          if ($install.ExitCode -ne 0) { throw "Installing the MSI failed ($($install.ExitCode)); see install.log." }
+          try {
+            $deadline = (Get-Date).AddSeconds(90)
+            while ((Get-CimInstance Win32_Service -Filter "Name='AnixOpsNetCore'").State -ne "Running") {
+              if ((Get-Date) -gt $deadline) { throw "The installed service does not run." }
+              Start-Sleep -Seconds 2
+            }
+            dotnet build apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release
+            if ($LASTEXITCODE -ne 0) { throw "The parity checker did not build." }
+            $env:ANIXOPS_NET_APP_EXE = Join-Path $env:ProgramFiles "AnixOps\Net\AnixOpsNet.exe"
+            $env:ANIXOPS_NET_INSTALLED = "1"
+            $env:ANIXOPS_NET_PARITY_MANIFEST = $manifest
+            $env:ANIXOPS_NET_PARITY_REPORT = Join-Path $out "windows-report.json"
+            dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build `
+              --filter "FullyQualifiedName~ParityGateTests" --logger "console;verbosity=normal"
+            if ($LASTEXITCODE -ne 0) { throw "The parity checker did not run." }
+          } finally {
+            Start-Process -FilePath msiexec.exe -Wait -ArgumentList @("/x", "`"$msi`"", "/qn", "/norestart") | Out-Null
+          }
+
+          $baseline = @()
+          if ($mode -eq "pr" -and $env:BASE_REF) {
+            git fetch --no-tags --depth=1 origin $env:BASE_REF
+            python -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out (Join-Path $out "base-features.json")
+            $baseline = @("--baseline", (Join-Path $out "base-features.json"))
+          }
+          python -I .github/scripts/parity_gate.py evaluate --manifest $manifest --platform windows --mode $mode `
+            --report (Join-Path $out "windows-report.json") --scan (Join-Path $out "windows-scan.json") `
+            --version $env:VERSION --summary $env:GITHUB_STEP_SUMMARY @baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload the Windows parity report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-windows-${{ needs.release-policy.outputs.version }}
+          path: |
+            ${{ runner.temp }}/parity-windows/*.json
+            ${{ runner.temp }}/parity-windows/install.log
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload Windows release bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1633,8 +1775,8 @@ jobs:
             exit 1
           fi
 
-          # Publish the four desktop packages, the Android package when enabled, and one
-          # SHA256SUMS. Manifests and per-file .sha256 stay in the workflow artifacts; the
+          # Publish the desktop packages that are part of this release (two per platform), the Android package when
+          # enabled, and one SHA256SUMS. Manifests and per-file .sha256 stay in the workflow artifacts; the
           # attestations are bound to the file digests, so renaming keeps them verifiable.
           publish_dir=dist/publish
           mkdir -p "${publish_dir}"
