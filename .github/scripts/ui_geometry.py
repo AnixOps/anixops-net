@@ -26,7 +26,8 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
   G3  gutter          page content or a section closer to the left or right edge of the picture than the gutter
   G4  rounded section a section corner without a radius (the 2 x 2 pixels at the corner are the colour of the
                       section's inside), or a section as wide as the picture (a full-width band)
-  G5  separators      the separators of one section start or end at different places. Separator nodes are used
+  G5  separators      the separators of one section start or end at different places, or two of them sit within 4 pt of
+                      each other (a row divider drawn twice). Separator nodes are used
                       when there are any; otherwise the section is scanned for lines of 1-2 pt that run across it
   G6  row centring    the vertical centre of a row's text block is not the row's vertical centre (equal space
                       above and below), or rows of one section with the same kind of children (same role
@@ -743,7 +744,7 @@ class Checker:
     def g5(self) -> None:
         for section in (n for n in self.page.nodes if n.role == "section" and not n.chrome):
             lines = [
-                (n.x0, n.x1, describe(n))
+                (n.x0, n.x1, describe(n), (n.y0 + n.y1) / 2)
                 for n in self.page.nodes
                 if n.role == "separator" and self.tree.section[n.id] is section
             ]
@@ -751,6 +752,7 @@ class Checker:
             if not lines:
                 lines = self.scan_lines(section)
                 source = "pixels"
+            self.g5_doubled(section, lines if source == "pixels" else self.scan_lines(section) or lines)
             if len(lines) < 2:
                 continue
             self.checked["G5"] += 1
@@ -761,7 +763,21 @@ class Checker:
                 self.fail("G5", section, worst, self.tol,
                           f"{len(lines)} separators from {source}, start spread {start:.1f}px, end spread {end:.1f}px")
 
-    def scan_lines(self, section: Node) -> list[tuple[float, float, str]]:
+    def g5_doubled(self, section: Node, lines: list[tuple[float, float, str, float]]) -> None:
+        """Two separate horizontal lines within 4 pt of each other that cover the same stretch of the section are a row
+        divider drawn twice (the row's own line and the list's, stacked): one inset line between rows is the rule. The
+        pixels decide when they show lines, because a line of the stylesheet is not a node."""
+        limit = 4 * self.page.scale
+        ordered = sorted(lines, key=lambda line: line[3])
+        for upper, lower in zip(ordered, ordered[1:]):
+            gap = lower[3] - upper[3]
+            overlap = min(upper[1], lower[1]) - max(upper[0], lower[0])
+            if 0.5 < gap <= limit and overlap > 0:
+                self.checked["G5"] += 1
+                self.fail("G5", section, gap, 0,
+                          f"two separators {gap:.1f}px apart ({upper[2]}, {lower[2]}): a row divider drawn twice")
+
+    def scan_lines(self, section: Node) -> list[tuple[float, float, str, float]]:
         """Lines across a section found in the pixels: 1-2 pt high, continuous over a quarter of its width."""
         edge = math.ceil(2 * self.page.scale) + 1
         box = pixel_box(self.page, section.x0, section.y0 + edge, section.x1, section.y1 - edge)
@@ -799,7 +815,7 @@ class Checker:
             if thickness <= max_thickness:
                 starts = [longest[i][0] for i in range(y, end)]
                 ends = [longest[i][1] for i in range(y, end)]
-                lines.append((box[0] + min(starts), box[0] + max(ends), f"line at y={box[1] + y}"))
+                lines.append((box[0] + min(starts), box[0] + max(ends), f"line at y={box[1] + y}", box[1] + (y + end) / 2))
             y = end
         return lines
 
@@ -1098,7 +1114,7 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
 
     Every option breaks one thing: margin (px between the picture's edge and the section), radius (corner, px),
     heights (row heights), row_names (each row's name), platform, system (the section's `system` field, and no page-content around it), ink_dy (offset of the text from a centred position, per row), top_pad, bottom_pad (section padding below the last row), gap_x
-    (start of each separator), chart ("over" or "away": a chart node over the separators or away from them), separator_nodes (False: the separators are only in the pixels), font_right,
+    (start of each separator), double_sep (the first separator is drawn a second time 4 px below it), chart ("over" or "away": a chart node over the separators or away from them), separator_nodes (False: the separators are only in the pixels), font_right,
     lines (the key's line count, per row), base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
     (in the first row), switch_px (adds a switch to the first row, this wide and high in px, centred on the text), style
     (the layout's `style`), section_name (the section's name), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
@@ -1204,6 +1220,12 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             boundary = y
             x0 = sep_x[index]
             draw.rectangle((x0, boundary - 1, width - margin - 32 - 1, boundary), fill=line)
+            if options.get("double_sep") and index == 0:
+                # The same divider drawn a second time 2 pt (4 px) below the first, as the row's own line and the list's can be.
+                draw.rectangle((x0, boundary + 3, width - margin - 32 - 1, boundary + 4), fill=line)
+                if options.get("separator_nodes", True):
+                    nodes.append({"id": "sepdouble", "parent": "s", "role": "separator", "name": "line",
+                                  "label": "", "frame": [x0, boundary + 3, width - margin - 32 - x0, 2]})
             if options.get("separator_nodes", True):
                 nodes.append({"id": f"sep{index}", "parent": "s", "role": "separator", "name": "line",
                               "label": "", "frame": [x0, boundary - 1, width - margin - 32 - x0, 2]})
@@ -1303,6 +1325,9 @@ def self_test() -> int:
     # G5, once from the separator nodes and once from the pixels
     expect("G5 separators start apart (nodes)", rules(sep_x=[80, 120]), {"G5"})
     expect("G5 separators start apart (pixels)", rules(sep_x=[80, 120], separator_nodes=False), {"G5"})
+    # G5: a divider drawn twice (two lines 2 pt apart) fails, from the nodes and from the pixels; one line per boundary passes
+    expect("G5 divider drawn twice (nodes)", rules(double_sep=True), {"G5"})
+    expect("G5 divider drawn twice (pixels)", rules(double_sep=True, separator_nodes=False), {"G5"})
     expect("G5 separators 1 pt apart", rules(sep_x=[80, 82]), set())
     # G5: lines inside a chart are the chart's, not separators; a real uneven separator outside it still fails
     expect("G5 lines only inside a chart", rules(separator_nodes=False, sep_x=[80, 120], chart="over"), set())

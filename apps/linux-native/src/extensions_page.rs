@@ -276,6 +276,8 @@ fn list_row_as(title: &str, plain: bool) -> (gtk::ListBoxRow, gtk::Box) {
     separator.set_can_target(false);
     outer.add_overlay(&separator);
     let row = gtk::ListBoxRow::new();
+    // The overlay's line is the row's only divider: the stylesheet draws none for it.
+    row.add_css_class("anx-keyvalue");
     row.set_activatable(false);
     row.set_height_request(50);
     row.update_property(&[gtk::accessible::Property::Label(title)]);
