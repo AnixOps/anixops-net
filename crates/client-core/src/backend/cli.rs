@@ -17,6 +17,18 @@ pub enum Lookup {
     Ambiguous(String),
 }
 
+/// The handle the tool is given for a node. The core's own id is made of the protocol, the server and the port
+/// (`ss-203-0-113-9-11111`), which the tool never learns; this one tells nothing and stays the same for the node
+/// (FNV-1a of the id).
+pub fn opaque_node_id(id: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in id.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("n{hash:016x}")
+}
+
 /// How a delay that did not come is told: from the test's own words when it ran just now.
 pub fn latency_word(error: Option<&str>) -> &'static str {
     match error {
@@ -37,7 +49,7 @@ impl Backend {
         let mut groups: Vec<(Option<String>, ControlGroup)> = Vec::new();
         for node in self.nodes() {
             let entry = ControlNode {
-                id: node.id.clone(),
+                id: opaque_node_id(&node.id),
                 name: node.label.clone(),
                 protocol: node.protocol.clone(),
                 selected: node.selected,
@@ -96,7 +108,10 @@ impl Backend {
                 node.source.as_deref() == Some(group) || node.group.as_deref() == Some(group)
             })
         };
-        if let Some(node) = nodes.iter().find(|node| node.id == name && in_group(node)) {
+        if let Some(node) = nodes
+            .iter()
+            .find(|node| opaque_node_id(&node.id) == name && in_group(node))
+        {
             return Ok(node.id.clone());
         }
         let mut found: Vec<_> = nodes

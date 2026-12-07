@@ -21,7 +21,7 @@ use client_mcp::ConnectionState;
 use serde_json::Value;
 
 use super::{engine, json, lock, node_delays, Client, RoutingMode, DELAY_URL};
-use crate::backend::cli::Lookup;
+use crate::backend::cli::{opaque_node_id, Lookup};
 use crate::refusal;
 
 const BAD_ARGUMENTS: &str = "The request's arguments are not valid.";
@@ -158,7 +158,8 @@ impl Client {
         let delays = lock(&self.delays).clone();
         let mut groups = self.backend().cli_groups(&delays, &errors);
         if group.is_some() {
-            groups.retain(|shown| shown.nodes.iter().any(|node| ids.contains(&node.id)));
+            let shown_ids: Vec<String> = ids.iter().map(|id| opaque_node_id(id)).collect();
+            groups.retain(|shown| shown.nodes.iter().any(|node| shown_ids.contains(&node.id)));
         }
         ControlResponse {
             ok: true,
