@@ -182,6 +182,29 @@ def drop_counter() -> int:
     return int(found.group(1))
 
 
+def path_report(tun: str) -> str:
+    """What decides whether a forwarded packet reaches the TUN device and comes back: for the failure message."""
+    lines = [f"--- the packet path (tun={tun})"]
+    for name in ("all", "default", HOST_IF, tun):
+        for key in ("forwarding", "rp_filter"):
+            try:
+                lines.append(f"conf/{name}/{key} = {read(f'{PROC}/conf/{name}/{key}')}")
+            except OSError as error:
+                lines.append(f"conf/{name}/{key}: {error}")
+    lines.append(f"ip_forward = {read(f'{PROC}/ip_forward')}")
+    for command in (
+        ("ip", "-s", "-o", "link", "show"),
+        ("ip", "-o", "addr", "show"),
+        ("ip", "route", "show", "table", "all"),
+        ("ip", "netns", "exec", NS, "ip", "route", "get", "198.18.0.2", "from", DEV_IP, "iif", DEV_IF),
+        ("ip", "route", "get", "198.18.0.2", "from", DEV_IP, "iif", HOST_IF),
+        ("nft", "list", "ruleset"),
+    ):
+        done = sh(*command)
+        lines.append(f"$ {' '.join(command)}\n{(done.stdout + done.stderr).strip()}")
+    return "\n".join(lines)
+
+
 def run(daemon: Daemon) -> None:
     if os.geteuid() != 0:
         raise Failure("run as root")
@@ -260,7 +283,10 @@ def run(daemon: Daemon) -> None:
     if not any(change["target"].endswith(f"{HOST_IF}/forwarding") and change["before"] == "0" for change in restore["changes"]):
         raise Failure(f"the restore file does not say what was changed: {restore}")
     if not dns_answered(wait=8):
-        raise Failure("the tunnel's DNS did not answer the device: its packets did not reach the engine through the TUN device")
+        raise daemon.failure(
+            "the tunnel's DNS did not answer the device: its packets did not reach the engine through the TUN device\n"
+            + path_report(tun)
+        )
     print("[gateway] on: per-interface forwarding, loose rp_filter, private-source table, the engine answers the device's DNS")
 
     # A public source address on the local network's interface is dropped by the filter.
