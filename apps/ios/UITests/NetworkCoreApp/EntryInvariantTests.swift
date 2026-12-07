@@ -141,7 +141,7 @@ final class EntryInvariantTests: XCTestCase {
             for header in headers {
                 // By label: the custom paths header carries the identifier mesh-paths-header, so the subscript would miss it.
                 let element = app.staticTexts.matching(NSPredicate(format: "label == %@", header)).firstMatch
-                revealMeshElement(element, named: header, in: app, centred: true)
+                revealMeshElement(element, named: header, in: app, centred: true, requireHittable: false)
                 let found = element.exists
                 let sample = Sample(size: size, element: header, label: found ? element.label : "", frame: found ? element.frame : .zero, found: found)
                 samples.append(sample)
@@ -361,7 +361,7 @@ final class EntryInvariantTests: XCTestCase {
             for args in sizes {
                 let app = try launchMeshPathsDemo(extraArguments: args)
                 let element = app.descendants(matching: .any).matching(identifier: registration.identifier).firstMatch
-                revealMeshElement(element, named: registration.identifier, in: app, centred: true)
+                revealMeshElement(element, named: registration.identifier, in: app, centred: true, requireHittable: false)
                 found = found && element.exists
                 heights.append(element.exists ? element.frame.height : 0)
                 widths.append(element.exists ? element.frame.width : 0)
@@ -435,17 +435,17 @@ final class EntryInvariantTests: XCTestCase {
         return row
     }
 
-    private func revealMeshElement(_ row: XCUIElement, named identifier: String, in app: XCUIApplication, centred: Bool = false) {
+    private func revealMeshElement(_ row: XCUIElement, named identifier: String, in app: XCUIApplication, centred: Bool = false,
+                                   requireHittable: Bool = true) {
         let tabBar = app.tabBars.firstMatch
         let navigationBar = app.navigationBars.firstMatch
         func area() -> (top: CGFloat, bottom: CGFloat) {
             (navigationBar.exists ? navigationBar.frame.maxY : 0, tabBar.exists ? tabBar.frame.minY : app.frame.maxY)
         }
         func clear() -> Bool {
-            // A row or control must also be hittable; a selectable text (`.textSelection`) is exposed as a plain
-            // element that is never hittable, so for it only the frame below counts.
-            let interactive = ![XCUIElement.ElementType.other, .staticText, .textView].contains(row.elementType)
-            guard row.exists, row.isHittable || !interactive else {
+            // Rows to tap or audit must be hittable. A measured text need not be: a selectable text (`.textSelection`)
+            // is exposed as an element that is never hittable, and a proof only needs it whole between the bars.
+            guard row.exists, row.isHittable || !requireHittable else {
                 return false
             }
             let (top, bottom) = area()
