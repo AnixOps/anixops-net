@@ -326,7 +326,7 @@ def run(daemon: Daemon) -> None:
     poll(lambda: daemon.gateway().get("available"), lambda: daemon.failure("not available again"))
     daemon.ask("set_gateway", {"enabled": True})
     sh("nft", "add", "table", "ip", "gwtestfw", check=True)
-    sh("nft", "add", "chain", "ip", "gwtestfw", "fwd", "{ type filter hook forward priority 0 ; policy drop ; }", check=True)
+    sh("nft", "add", "chain", "ip", "gwtestfw", "user_forward", "{ type filter hook forward priority 0 ; policy drop ; }", check=True)
     try:
         status = poll(lambda: (lambda s: s if s["firewall"] == "may_block" else None)(daemon.gateway()),
                       lambda: daemon.failure(f"a dropping forward chain was not reported: {daemon.gateway()}"), timeout=15)
