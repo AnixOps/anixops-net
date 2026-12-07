@@ -710,6 +710,23 @@ impl Backend {
         self.mesh_only.is_running()
     }
 
+    /// Tells a freshly started engine to join every network saved as joined ([`mesh::join_saved`]): the engine may be
+    /// the process's earlier one, which remembers a network the user left. A refusal is logged as a warning and never
+    /// fails the start; `context` names the start in the log.
+    fn rejoin_saved(
+        &self,
+        networks: &[mesh::SavedNetwork],
+        context: &str,
+        request: impl FnMut(Value) -> Option<Value>,
+    ) {
+        for refusal in mesh::join_saved(networks, request) {
+            self.log(
+                LogLevel::Warn,
+                &format!("{context}: the engine did not join {refusal}"),
+            );
+        }
+    }
+
     /// Starts the engine for the mesh alone: the joined networks' outbounds, everything else direct
     /// ([`mesh::only_profile`]), with the chosen DNS. On the kept TUN descriptor, which the caller opened (Android);
     /// on Windows on an adapter of its own that routes nothing until the engine names the mesh's routes
@@ -721,18 +738,11 @@ impl Backend {
         let envelope = desktop_dns::apply(&profile.to_string(), self.state.dns_preset)?;
         let started = self.mesh_only.start(&envelope);
         if started.is_ok() {
-            // The engine may be the process's earlier one, which remembers a network the user left: tell it to join.
-            let refused = mesh::join_saved(&networks, |request| {
+            self.rejoin_saved(&networks, "mesh only", |request| {
                 Some(self.mesh_only.request(&request).unwrap_or_else(|error| {
                     serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
                 }))
             });
-            for refusal in refused {
-                self.log(
-                    LogLevel::Warn,
-                    &format!("mesh only: the engine did not join {refusal}"),
-                );
-            }
         }
         match &started {
             Ok(()) => self.log(LogLevel::Info, "mesh only: started"),
@@ -1263,6 +1273,21 @@ impl Backend {
         let address = self
             .engine
             .start(&envelope, &node_id, self.state.listen_port)?;
+        // An engine on a TUN interface carries the joined networks; it may be the process's earlier one, which
+        // remembers a network the user left while it ran (the same as the engine for the mesh alone).
+        if mesh::supported() && self.engine.carries_mesh() {
+            match mesh::load(self.store.dir()) {
+                Ok(networks) => self.rejoin_saved(&networks, "proxy", |request| {
+                    Some(self.engine.request(&request).unwrap_or_else(|error| {
+                        serde_json::json!({ "ok": false, "error": { "code": "other", "detail": error } })
+                    }))
+                }),
+                Err(error) => self.log(
+                    LogLevel::Warn,
+                    &format!("proxy: the saved mesh networks could not be read to join them: {error}"),
+                ),
+            }
+        }
         let label = if self.state.direct_egress {
             "direct connections (debug mode)".to_string()
         } else if self.routed_profile.is_some() && self.state.routing_mode != RoutingMode::Direct {
@@ -3183,6 +3208,36 @@ mod tests {
             )),
         );
         (backend, dir)
+    }
+
+    /// Whatever engine starts carrying the mesh joins what is saved as joined, and a refusal is only a warning.
+    #[test]
+    fn a_started_engine_is_told_to_join_the_saved_networks_and_a_refusal_only_warns() {
+        let (backend, dir) = backend("rejoin-saved");
+        let config = serde_json::json!({
+            "config_version": 1,
+            "network": { "name": "a", "secret": "s", "kind": "managed", "secure_mode": true },
+            "node": { "role": "access" },
+            "peers": [{ "server": "203.0.113.10", "port": 11010, "transport": "tcp" }],
+        });
+        mesh::save_network(backend.store.dir(), config, |_| None).unwrap();
+        let networks = mesh::load(backend.store.dir()).unwrap();
+        let mut sent = Vec::new();
+        backend.rejoin_saved(&networks, "proxy", |request| {
+            sent.push((request["cmd"].clone(), request["network"].clone()));
+            Some(serde_json::json!({ "ok": false, "error": { "code": "mesh.join_failed" } }))
+        });
+        assert_eq!(
+            sent,
+            [(serde_json::json!("mesh_join"), serde_json::json!("a"))]
+        );
+        let logs = backend.logs(false).unwrap();
+        assert!(
+            logs.iter()
+                .any(|entry| entry.message.contains("proxy: the engine did not join a")),
+            "{logs:?}"
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
