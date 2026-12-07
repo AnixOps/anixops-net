@@ -1418,7 +1418,13 @@ impl SimpleComponent for Shell {
             let main_window = window.clone();
             let window = settings_window.clone().unwrap_or_else(|| window.clone());
             if settings_window.is_some() {
-                window.connect_destroy(move |_| main_window.destroy());
+                window.connect_destroy(move |_| {
+                    main_window.destroy();
+                    // The picture is done: the application ends with it, whatever else still holds a window.
+                    if let Some(application) = gio::Application::default() {
+                        application.quit();
+                    }
+                });
             }
             // What the picture's layout file says about it. The node's details are a dialog with a button
             // that saves them, a form; the pages are not.

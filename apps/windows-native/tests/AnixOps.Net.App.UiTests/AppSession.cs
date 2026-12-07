@@ -47,17 +47,42 @@ public sealed class AppSession : IDisposable
 
     /// <summary>Every top-level window of the app: the main window, and the settings window while it is open.</summary>
     public IReadOnlyList<AutomationElement> Windows() =>
-        AutomationElement.RootElement
-            .FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id))
-            .Cast<AutomationElement>()
-            .ToList();
+        SettingsWindow() is { } settings ? [Window, settings] : [Window];
 
-    /// <summary>The settings window, or null while it is not open.</summary>
-    public AutomationElement? SettingsWindow() =>
-        Windows().FirstOrDefault(window => window.Current.NativeWindowHandle != mainHandle);
+    /// <summary>The settings window, or null while it is not open: the app's other visible window.</summary>
+    public AutomationElement? SettingsWindow()
+    {
+        var found = IntPtr.Zero;
+        EnumWindows(
+            (candidate, _) =>
+            {
+                GetWindowThreadProcessId(candidate, out var owner);
+                if (owner != (uint)process.Id || candidate.ToInt32() == mainHandle || !IsWindowVisible(candidate))
+                {
+                    return true;
+                }
+                var kind = new System.Text.StringBuilder(256);
+                GetClassName(candidate, kind, kind.Capacity);
+                if (kind.ToString() == "WinUIDesktopWin32WindowClass")
+                {
+                    found = candidate;
+                    return false;
+                }
+                return true;
+            },
+            IntPtr.Zero);
+        return found == IntPtr.Zero ? null : AutomationElement.FromHandle(found);
+    }
 
-    /// <summary>The app's main window.</summary>
-    public AutomationElement Window { get; }
+    private delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr window);
 
     /// <summary>Starts the app and waits for its window.</summary>
     public static AppSession Start(params string[] arguments)
