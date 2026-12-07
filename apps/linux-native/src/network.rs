@@ -72,6 +72,52 @@ pub enum Change {
     Tun(bool),
 }
 
+/// Whether the opt-in trace of the routing and TUN controls is on: `ANIXOPS_NET_TRACE` holds `network` (or
+/// `all`, or `1`), read once. Off by default. The trace goes to stderr, one line per switch signal, ask,
+/// queueing and flush, so a click that never reaches the daemon says where it stopped.
+pub fn trace_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("ANIXOPS_NET_TRACE")
+            .map(|value| trace_wanted(&value))
+            .unwrap_or(false)
+    })
+}
+
+/// Whether a value of `ANIXOPS_NET_TRACE` asks for this trace (a comma-separated list of topics).
+pub fn trace_wanted(value: &str) -> bool {
+    value
+        .split(',')
+        .any(|topic| matches!(topic.trim(), "network" | "all" | "1"))
+}
+
+/// Writes one line of the trace to stderr when it is on.
+#[macro_export]
+macro_rules! net_trace {
+    ($($arg:tt)*) => {
+        if $crate::network::trace_on() {
+            eprintln!("[net-trace] {}", format_args!($($arg)*));
+        }
+    };
+}
+
+impl Change {
+    /// Puts the change on what the window shows, as the user chose it.
+    pub fn apply(self, network: &mut Network) {
+        match self {
+            Change::Routing(mode) => network.routing = mode,
+            Change::Tun(on) => network.tun = on,
+        }
+    }
+}
+
+/// Puts the changes that wait on what is shown, so a click that is kept stands on the controls until it is sent.
+pub fn overlay(network: &mut Network, waiting: &[Change]) {
+    for change in waiting {
+        change.apply(network);
+    }
+}
+
 /// Keeps a change the page could not take yet. A later change of the same control replaces the earlier one.
 pub fn queue(waiting: &mut Vec<Change>, change: Change) {
     let same = |other: &Change| {
@@ -102,12 +148,18 @@ pub struct Shown {
     pub choices: Vec<(Routing, String)>,
     /// The mode the core uses; `None` while it has not said.
     pub routing: Option<Routing>,
-    /// Whether the mode can be changed now.
+    /// Whether a change of the mode can be sent now (none is out). A click while it cannot is kept, not lost.
     pub routing_enabled: bool,
+    /// Whether the control takes clicks. It does whenever the core answers and has said its state: a change
+    /// that is out only makes later clicks wait, so the control is never greyed out under the user's hand (a
+    /// click on a control that has just gone insensitive is swallowed by the toolkit).
+    pub routing_sensitive: bool,
     pub tun_title: String,
     pub tun_on: bool,
-    /// Whether the switch can be turned now.
+    /// Whether a change of the switch can be sent now (none is out).
     pub tun_enabled: bool,
+    /// Whether the switch takes clicks; see `routing_sensitive`.
+    pub tun_sensitive: bool,
     /// What TUN mode does.
     pub tun_note: String,
     /// Why the user's last change did not work, in the core's words.
@@ -125,7 +177,8 @@ pub fn shown(
     failure: Option<&str>,
 ) -> Shown {
     let text = |id: &str| client_strings::text(language, id).to_owned();
-    let ready = core_answers && network.is_some() && !busy;
+    let known = core_answers && network.is_some();
+    let ready = known && !busy;
     Shown {
         routing_title: text("network.routing"),
         choices: Routing::ALL
@@ -134,9 +187,11 @@ pub fn shown(
             .collect(),
         routing: network.map(|network| network.routing),
         routing_enabled: ready,
+        routing_sensitive: known,
         tun_title: text("network.tun"),
         tun_on: network.is_some_and(|network| network.tun),
         tun_enabled: ready,
+        tun_sensitive: known,
         tun_note: text("network.tun.note"),
         error: failure.map(str::to_owned),
     }
@@ -160,6 +215,45 @@ mod tests {
             waiting,
             vec![Change::Routing(Routing::Global), Change::Tun(false)]
         );
+    }
+
+    #[test]
+    fn waiting_changes_stand_on_what_is_shown() {
+        let mut shown = network(Routing::Rule, true);
+        overlay(
+            &mut shown,
+            &[Change::Routing(Routing::Direct), Change::Tun(false)],
+        );
+        assert_eq!(shown, network(Routing::Direct, false));
+        overlay(&mut shown, &[]);
+        assert_eq!(shown, network(Routing::Direct, false));
+    }
+
+    #[test]
+    fn the_trace_is_asked_for_by_name() {
+        assert!(trace_wanted("network"));
+        assert!(trace_wanted("mesh, network"));
+        assert!(trace_wanted("all") && trace_wanted("1"));
+        assert!(!trace_wanted("") && !trace_wanted("mesh") && !trace_wanted("0"));
+    }
+
+    #[test]
+    fn the_controls_take_clicks_while_a_change_is_out() {
+        // Busy: nothing is sent now, but the control stays operable and the click waits.
+        let busy = shown(
+            Language::English,
+            true,
+            Some(&network(Routing::Rule, false)),
+            true,
+            None,
+        );
+        assert!(!busy.routing_enabled && !busy.tun_enabled);
+        assert!(busy.routing_sensitive && busy.tun_sensitive);
+        // Without an answer from the core there is nothing to click.
+        let silent = shown(Language::English, false, None, false, None);
+        assert!(!silent.routing_sensitive && !silent.tun_sensitive);
+        let unknown = shown(Language::English, true, None, false, None);
+        assert!(!unknown.routing_sensitive && !unknown.tun_sensitive);
     }
 
     #[test]

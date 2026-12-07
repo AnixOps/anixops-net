@@ -667,11 +667,23 @@ impl Shell {
 
     /// Sends the first change the user made while the page could not take it, if it can now.
     fn send_waiting_network(&mut self, sender: &ComponentSender<Self>) {
+        if self.network_waiting.is_empty() {
+            return;
+        }
         let shown = self.network_shown();
-        if self.network_waiting.is_empty() || !shown.routing_enabled {
+        if !shown.routing_enabled {
+            crate::net_trace!(
+                "flush: {} waiting, not yet (busy={} pending={:?} answers={} known={})",
+                self.network_waiting.len(),
+                self.network_busy,
+                self.pending != Pending::Nothing,
+                self.core_answers(),
+                self.network.is_some()
+            );
             return;
         }
         let change = self.network_waiting.remove(0);
+        crate::net_trace!("flush: sending {:?}", change);
         self.change_network(change, sender);
     }
 
@@ -681,18 +693,17 @@ impl Shell {
         self.network_busy = true;
         self.network_epoch += 1;
         self.network_failure = None;
+        crate::net_trace!("send {:?} (epoch {})", change, self.network_epoch);
         // What the user chose stands on the page until the daemon has answered.
         if let Some(network) = self.network.as_mut() {
-            match change {
-                NetworkChange::Routing(mode) => network.routing = mode,
-                NetworkChange::Tun(on) => network.tun = on,
-            }
+            change.apply(network);
         }
         let link = Arc::clone(&self.link);
         let input = sender.input_sender().clone();
         thread::spawn(move || {
             let (command, args) = change.request();
             let answer = link.ask(command, args, PRESS_PATIENCE).map(|_| ());
+            crate::net_trace!("answer to {:?}: {:?}", change, answer);
             let _ = input.send(Show::NetworkDone(answer));
         });
     }
@@ -1543,9 +1554,26 @@ impl SimpleComponent for Shell {
             // the change took), says nothing about now.
             // An answer asked before the last change was sent or answered is just as stale.
             Show::Network(epoch, _)
-                if !self.core_answers() || self.network_busy || epoch != self.network_epoch => {}
-            Show::Network(_, Ok(network)) => self.network = Some(network),
-            Show::Network(_, Err(_)) => self.network = None,
+                if !self.core_answers() || self.network_busy || epoch != self.network_epoch =>
+            {
+                crate::net_trace!(
+                    "ignored a stale answer (epoch {} now {}, busy={}, answers={})",
+                    epoch,
+                    self.network_epoch,
+                    self.network_busy,
+                    self.core_answers()
+                );
+            }
+            Show::Network(_, Ok(mut network)) => {
+                // A click that waits stands on the controls, or the daemon's older state would take it back.
+                net::overlay(&mut network, &self.network_waiting);
+                crate::net_trace!("daemon says {:?}", network);
+                self.network = Some(network);
+            }
+            Show::Network(_, Err(problem)) => {
+                crate::net_trace!("daemon's network state failed: {}", problem);
+                self.network = None;
+            }
             Show::NetworkAsk(change) => {
                 // One change at a time, and only what the page offers.
                 let shown = self.network_shown();
@@ -1554,11 +1582,28 @@ impl SimpleComponent for Shell {
                     NetworkChange::Tun(_) => shown.tun_enabled,
                 };
                 if allowed {
+                    crate::net_trace!("ask {:?}: sent", change);
                     self.change_network(change, &sender);
-                } else if self.core_answers() && self.network.is_some() {
-                    // The click came while a change or the connect button was still out (the control went
-                    // insensitive only after it): keep it and send it when that is done, never drop it.
-                    net::queue(&mut self.network_waiting, change);
+                } else {
+                    // The click came while a change or the connect button was still out, or before the core
+                    // said its state: keep it and send it as soon as it can be, never drop it. It stands on
+                    // the control meanwhile. (A daemon that is gone drops it with the rest of what was known.)
+                    crate::net_trace!(
+                        "ask {:?}: queued (busy={} pending={} answers={} known={})",
+                        change,
+                        self.network_busy,
+                        self.pending != Pending::Nothing,
+                        self.core_answers(),
+                        self.network.is_some()
+                    );
+                    if self.core_answers() {
+                        net::queue(&mut self.network_waiting, change);
+                        if let Some(network) = self.network.as_mut() {
+                            change.apply(network);
+                        }
+                    } else {
+                        crate::net_trace!("ask {:?}: dropped, the daemon does not answer", change);
+                    }
                 }
             }
             Show::NetworkDone(answer) => {
@@ -1751,6 +1796,9 @@ impl SimpleComponent for Shell {
                 self.refresh(&sender);
             }
         }
+        // Whatever the message was, a click that waits goes out as soon as the page can take it; it never
+        // depends on a particular answer coming.
+        self.send_waiting_network(&sender);
     }
 
     fn update_view(&self, widgets: &mut Self::Widgets, _sender: ComponentSender<Self>) {

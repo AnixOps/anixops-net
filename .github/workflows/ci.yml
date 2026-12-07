@@ -2052,6 +2052,8 @@ jobs:
         shell: bash
         env:
           GSK_RENDERER: cairo
+          # Opt-in trace of the routing and TUN controls (stderr), so a lost click explains itself.
+          ANIXOPS_NET_TRACE: network
         run: |
           set -euo pipefail
           # The daemon only answers users who are signed in at the machine (a login record or a runtime
@@ -2077,6 +2079,8 @@ jobs:
         shell: bash
         env:
           GSK_RENDERER: cairo
+          # Opt-in trace of the routing and TUN controls (stderr), so a lost click explains itself.
+          ANIXOPS_NET_TRACE: network
         run: |
           set -euo pipefail
           uid=$(id -u)

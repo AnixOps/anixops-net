@@ -228,6 +228,12 @@ impl OverviewPage {
                 let changed = std::rc::Rc::clone(&changed);
                 let syncing = std::rc::Rc::clone(&syncing);
                 move |button| {
+                    crate::net_trace!(
+                        "routing {} toggled: active={} syncing={}",
+                        mode.name(),
+                        button.is_active(),
+                        syncing.get()
+                    );
                     if button.is_active() && !syncing.get() {
                         changed(Change::Routing(mode));
                     }
@@ -252,6 +258,12 @@ impl OverviewPage {
             let changed = std::rc::Rc::clone(&changed);
             let syncing = std::rc::Rc::clone(&syncing);
             move |tun| {
+                crate::net_trace!(
+                    "tun switch notify::active: active={} syncing={} sensitive={}",
+                    tun.is_active(),
+                    syncing.get(),
+                    tun.is_sensitive()
+                );
                 if !syncing.get() {
                     changed(Change::Tun(tun.is_active()));
                 }
@@ -392,14 +404,21 @@ impl OverviewPage {
     /// Puts the routing mode and TUN mode on the controls. While a change is out the window shows what the user
     /// chose; the core's state is put back once it answers, which undoes a refused change.
     fn show_network(&self, network: &network::Shown) {
+        crate::net_trace!(
+            "show_network: routing={:?} tun_on={} sensitive={} (switch was active={})",
+            network.routing,
+            network.tun_on,
+            network.tun_sensitive,
+            self.tun.is_active()
+        );
         self.syncing.set(true);
         for (mode, button) in &self.routing {
             button.set_active(Some(*mode) == network.routing);
         }
         self.tun.set_active(network.tun_on);
         self.syncing.set(false);
-        self.routing_box.set_sensitive(network.routing_enabled);
-        self.tun_row.set_sensitive(network.tun_enabled);
+        self.routing_box.set_sensitive(network.routing_sensitive);
+        self.tun_row.set_sensitive(network.tun_sensitive);
         self.tun_note.set_label(&network.tun_note);
         self.network_error
             .set_label(network.error.as_deref().unwrap_or_default());
