@@ -1346,6 +1346,11 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
         app = until("the activity window on the accessibility bus", lambda: application(window.pid))
         # Capture belongs to the running engine: the daemon refuses it while disconnected, and the switch waits.
         core_ask(endpoint, "connect", {})
+        # The engine is running before the page is asked: the daemon answers capture only from a running engine.
+        until(
+            "the daemon to be connected before the activity page is used",
+            lambda: core_ask(endpoint, "runtime_snapshot", {}).get("connection") == "Connected",
+        )
 
         def control(wording_id: str):
             def probe():
@@ -1371,8 +1376,19 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
         ):
             control(wording_id)
         # The switch is enabled once the daemon has said whether it captures; a person waits for that too.
-        until("the capture switch to be enabled",
-              lambda: control("activity.capture").get_state_set().contains(Atspi.StateType.SENSITIVE))
+        def switch_enabled() -> bool:
+            return control("activity.capture").get_state_set().contains(Atspi.StateType.SENSITIVE)
+
+        deadline = time.monotonic() + WAIT
+        while not switch_enabled() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if not switch_enabled():
+            # What the page was told, for the log: the session and the capture the daemon answers now.
+            switch_node = control("activity.capture")
+            print(f"[activity] snapshot: {core_ask(endpoint, 'runtime_snapshot', {}).get('connection')!r}; "
+                  f"capture: {core_ask(endpoint, 'runtime_control', {'request': {'cmd': 'capture'}})!r}; "
+                  f"switch role {role(switch_node)!r} states {switch_node.get_state_set().get_states()!r}", flush=True)
+        until("the capture switch to be enabled", switch_enabled)
         switch = control("activity.capture")
         action = switch.get_action_iface()
         if action is None or not action.do_action(0):
