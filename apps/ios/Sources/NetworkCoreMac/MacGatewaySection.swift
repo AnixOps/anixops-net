@@ -26,6 +26,7 @@ struct MacGatewaySection: View {
                 )
             )
             .disabled(!tunnel.takeover.routesTraffic)
+            .accessibilityIdentifier("settings.gateway")
             if tunnel.gateway, tunnel.takeover.routesTraffic {
                 LabeledContent("设备的路由器填") {
                     Text(addresses.isEmpty ? String(localized: "没有连上局域网") : addresses.formatted(.list(type: .or)))
