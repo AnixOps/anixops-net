@@ -637,11 +637,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             session = try EmbeddedRuntimeSession(config: EngineBudget.encoded(config), packetFlow: packetFlow)
         } catch let failure as EmbeddedRuntimeSession.Failure {
             completionHandler(PacketTunnelFailure(
-                reason: "embedded runtime rejected the mesh networks (code \(failure.code))", fatal: true
+                reason: "\(EmbeddedRuntimeConfig.meshRejectedReason) (code \(failure.code))", fatal: true
             ))
             return
         } catch {
-            completionHandler(PacketTunnelFailure(reason: "embedded runtime rejected the mesh networks", fatal: true))
+            completionHandler(PacketTunnelFailure(reason: EmbeddedRuntimeConfig.meshRejectedReason, fatal: true))
             return
         }
         guard let settings = Self.networkSettings(

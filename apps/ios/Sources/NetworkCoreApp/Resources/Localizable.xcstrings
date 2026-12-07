@@ -24229,18 +24229,66 @@
         }
       }
     },
-    "自动分配": {
+    "须填写虚拟地址，格式如 10.144.144.5/24。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Assigned automatically"
+            "value": "A virtual address is required. Use a form such as 10.144.144.5/24."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "自動分配"
+            "value": "須填寫虛擬位址，格式如 10.144.144.5/24。"
+          }
+        }
+      }
+    },
+    "加入失败：握手未完成。若对端为标准模式的网络，请移除此网络，重新添加并选择“标准”加密模式。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join failed: the handshake did not complete. If the peer network uses standard mode, remove this network and add it again with the Standard encryption mode."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入失敗：交握未完成。若對端為標準模式的網路，請移除此網路，重新新增並選擇「標準」加密模式。"
+          }
+        }
+      }
+    },
+    "无法加入：未填写虚拟地址。请移除此网络，重新添加并填写虚拟地址。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot join: no virtual address is set. Remove this network, then add it again with a virtual address."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法加入：未填寫虛擬位址。請移除此網路，重新新增並填寫虛擬位址。"
+          }
+        }
+      }
+    },
+    "无法启动组网：网络配置被拒绝。请核对虚拟地址等设置，必要时移除后重新添加。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesh cannot start: the network configuration was rejected. Check the virtual address and other settings, or remove the network and add it again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法啟動組網：網路設定被拒絕。請核對虛擬位址等設定，必要時移除後重新新增。"
           }
         }
       }

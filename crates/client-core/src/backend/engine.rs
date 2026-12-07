@@ -490,7 +490,17 @@ impl MeshOnly {
             self.overlap_logged.clear();
             self.failure = None;
             TunEngine::start_mesh_only(&envelope).map_err(|error| {
-                self.failure = Some(error.code);
+                // A start that failed for no system reason while the engine refuses the configuration itself:
+                // the page words it as a rejected configuration, not as a join that has not finished.
+                self.failure = Some(
+                    if error.code == "other"
+                        && RuntimeConfig::from_json(envelope.as_bytes()).is_err()
+                    {
+                        "config_rejected"
+                    } else {
+                        error.code
+                    },
+                );
                 super::mesh::map_kernel_refusal(error.message)
             })
         };

@@ -17,7 +17,7 @@ class MeshNetworksTest {
         name: String = "office",
         secret: String = "s3cret",
         peers: String = "203.0.113.10:11010",
-        address: String = "",
+        address: String = "10.144.144.5/24",
     ) = MeshNetworkDraft(name, secret, peers, address)
 
     @Test
@@ -32,7 +32,12 @@ class MeshNetworksTest {
         assertEquals(MeshNetworkDraft.Problem.Peer("[2001:db8::1"), draft(peers = "[2001:db8::1").problem)
         assertEquals(MeshNetworkDraft.Problem.Peer("a:b:c"), draft(peers = "a:b:c").problem)
         assertEquals(MeshNetworkDraft.Problem.Peer("bad host"), draft(peers = "bad host").problem)
+        // The kernel gives no address to a network the device joins on its own: an empty one never starts.
+        assertEquals(MeshNetworkDraft.Problem.AddressMissing, draft(address = "").problem)
+        assertEquals(MeshNetworkDraft.Problem.AddressMissing, draft(address = "   ").problem)
         assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "10.144.144.5").problem)
+        assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "auto").problem)
+        assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "fd00::1/64").problem)
         assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "10.144.144.5/31").problem)
         assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "10.144.144.300/24").problem)
         assertNull(draft(address = "10.144.144.5/24").problem)
@@ -85,7 +90,8 @@ class MeshNetworksTest {
         val managed = draft().config()!!
         assertEquals("managed", managed["network"]!!.jsonObject["kind"]!!.jsonPrimitive.content)
         assertEquals(true, managed["network"]!!.jsonObject["secure_mode"]!!.jsonPrimitive.boolean)
-        assertNull(managed["node"]!!.jsonObject["address"])
+        assertEquals("10.144.144.5/24", managed["node"]!!.jsonObject["address"]!!.jsonPrimitive.content)
         assertNull(draft(secret = "").config())
+        assertNull(draft(address = "").config())
     }
 }

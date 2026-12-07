@@ -8,7 +8,7 @@ final class MeshNetworksTests: XCTestCase {
         name: String = "office",
         secret: String = "s3cret",
         peers: String = "203.0.113.10:11010",
-        address: String = ""
+        address: String = "10.144.144.5/24"
     ) -> MeshNetworkDraft {
         var draft = MeshNetworkDraft()
         draft.name = name
@@ -33,11 +33,29 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(draft(peers: "[2001:db8::1").problem, .peer("[2001:db8::1"))
         XCTAssertEqual(draft(peers: "a:b:c").problem, .peer("a:b:c"))
         XCTAssertEqual(draft(peers: "bad host").problem, .peer("bad host"))
+        // The kernel gives no address to a network the device joins on its own: an empty one never starts.
+        XCTAssertEqual(draft(address: "").problem, .addressMissing)
+        XCTAssertEqual(draft(address: "   ").problem, .addressMissing)
         XCTAssertEqual(draft(address: "10.144.144.5").problem, .address)
+        XCTAssertEqual(draft(address: "auto").problem, .address)
+        XCTAssertEqual(draft(address: "fd00::1/64").problem, .address)
         XCTAssertEqual(draft(address: "10.144.144.5/31").problem, .address)
         XCTAssertEqual(draft(address: "10.144.144.300/24").problem, .address)
         XCTAssertNil(draft(address: "10.144.144.5/24").problem)
         XCTAssertNil(draft(name: "办公室").problem)
+    }
+
+    func testASavedNetworkWithoutAnAddressIsMissingOne() {
+        func network(_ config: String) -> MeshNetwork {
+            MeshNetwork(name: "office", config: config, joined: true)
+        }
+        XCTAssertTrue(network(#"{"config_version":1,"network":{"name":"office"},"node":{"role":"access"}}"#).addressMissing)
+        XCTAssertTrue(network(#"{"config_version":1,"network":{"name":"office"},"node":{"role":"access","address":"  "}}"#).addressMissing)
+        XCTAssertTrue(network(#"{"config_version":1,"network":{"name":"office"}}"#).addressMissing)
+        XCTAssertFalse(network(#"{"config_version":1,"network":{"name":"office"},"node":{"address":"10.0.0.2/24"}}"#).addressMissing)
+        // A panel's allocations stand in for an address.
+        XCTAssertFalse(network(#"{"config_version":1,"network":{"name":"office","address_allocations":[{"address":"10.0.0.9/24"}]},"node":{}}"#).addressMissing)
+        XCTAssertFalse(network("not json").addressMissing)
     }
 
     func testPeerLines() throws {
@@ -91,10 +109,11 @@ final class MeshNetworksTests: XCTestCase {
         let managedNetwork = try XCTUnwrap(managed["network"] as? [String: Any])
         XCTAssertEqual(managedNetwork["kind"] as? String, "managed")
         XCTAssertEqual(managedNetwork["secure_mode"] as? Bool, true)
-        let auto = try XCTUnwrap(managed["node"] as? [String: Any])
-        XCTAssertNil(auto["address"])
+        let managedNode = try XCTUnwrap(managed["node"] as? [String: Any])
+        XCTAssertEqual(managedNode["address"] as? String, "10.144.144.5/24")
 
         XCTAssertNil(draft(secret: "").network())
+        XCTAssertNil(draft(address: "").network())
     }
 
     func testRuntimeConfigAddsTheSecret() throws {

@@ -224,7 +224,7 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         };
         AutomationProperties.SetAutomationId(peers, "Mesh.Add.Peers");
         AutomationProperties.SetName(peers, strings["mesh.add.peers"]);
-        var address = new TextBox { Header = strings["mesh.address"], PlaceholderText = strings["mesh.add.address_auto"], IsSpellCheckEnabled = false };
+        var address = new TextBox { Header = strings["mesh.address"], PlaceholderText = "10.144.144.5/24", IsSpellCheckEnabled = false };
         AutomationProperties.SetAutomationId(address, "Mesh.Add.Address");
         AutomationProperties.SetName(address, strings["mesh.address"]);
         var security = new ComboBox { Header = strings["mesh.security"], HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -255,6 +255,21 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         MeshNetworkForm Form() => new(name.Text, secret.Password, peers.Text, address.Text, security.SelectedIndex == 1);
         state = () => string.Join("\n", name.Text, secret.Password, peers.Text, address.Text, security.SelectedIndex);
         initial = state();
+
+        // Joining needs a form the kernel takes: the button stays off until every field is valid. The address is the last
+        // field of the form that can keep it off, so its problem is said at once; the others are said on pressing the button.
+        void Refresh()
+        {
+            var problem = Form().Problem;
+            IsPrimaryButtonEnabled = problem is null;
+            var addressProblem = problem is MeshFormProblem.Address or MeshFormProblem.AddressMissing;
+            MeshDialogs.Say(bar, addressProblem ? MeshNetworkForm.Text(strings, problem!.Value, null) : null);
+        }
+        name.TextChanged += (_, _) => Refresh();
+        secret.PasswordChanged += (_, _) => Refresh();
+        peers.TextChanged += (_, _) => Refresh();
+        address.TextChanged += (_, _) => Refresh();
+        Refresh();
 
         MeshDialogs.OnPrimary(
             this,

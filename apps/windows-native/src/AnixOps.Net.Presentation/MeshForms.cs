@@ -15,6 +15,7 @@ public enum MeshFormProblem
     Peers,
     Peer,
     Address,
+    AddressMissing,
 }
 
 /// <summary>A peer line read: `[tcp://|udp://]host[:port]`.</summary>
@@ -28,7 +29,7 @@ public sealed record MeshPeer(string Server, int Port, string Transport);
 /// <param name="Name">The network's name.</param>
 /// <param name="Secret">The network's secret.</param>
 /// <param name="Peers">One peer per line.</param>
-/// <param name="Address">The IPv4 virtual address with its prefix, or empty when the network assigns one.</param>
+/// <param name="Address">The IPv4 virtual address with its prefix. Required: the kernel gives none to a network the device joins on its own.</param>
 /// <param name="Standard">The network runs the older mode without forward secrecy.</param>
 public sealed record MeshNetworkForm(string Name, string Secret, string Peers, string Address, bool Standard)
 {
@@ -80,7 +81,11 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
             }
         }
         var address = Address.Trim();
-        if (address.Length > 0 && !ValidAddress(address))
+        if (address.Length == 0)
+        {
+            return MeshFormProblem.AddressMissing;
+        }
+        if (!ValidAddress(address))
         {
             return MeshFormProblem.Address;
         }
@@ -94,6 +99,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         MeshFormProblem.Secret => strings["mesh.add.problem_secret"],
         MeshFormProblem.Peers => strings["mesh.add.problem_peers"],
         MeshFormProblem.Peer => strings.Format("mesh.add.problem_peer", line ?? ""),
+        MeshFormProblem.AddressMissing => strings["mesh.add.problem_address_missing"],
         _ => strings["mesh.add.problem_address"],
     };
 
@@ -115,10 +121,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
             ["secure_mode"] = !Standard,
         };
         var node = new JsonObject { ["role"] = "access" };
-        if (Address.Trim() is { Length: > 0 } address)
-        {
-            node["address"] = address;
-        }
+        node["address"] = Address.Trim();
         var peers = new JsonArray();
         foreach (var line in PeerLines)
         {

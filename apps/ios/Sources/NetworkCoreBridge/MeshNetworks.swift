@@ -57,6 +57,25 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Whether the configuration leaves the node's virtual address to nobody: no `node.address`, and no
+    /// `address_allocations` a panel would fill in. Such a network never starts (the engine refuses it, code 6), so the page
+    /// says so instead of waiting for it (`address_missing`). Mirrors client-core's `mesh::address_missing`.
+    public var addressMissing: Bool {
+        guard let object = (try? JSONSerialization.jsonObject(with: Data(config.utf8))) as? [String: Any] else {
+            return false
+        }
+        let node = object["node"] as? [String: Any]
+        let fixed = (node?["address"] as? String).map { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? false
+        let parts: [[String: Any]?] = [object, object["network"] as? [String: Any], node]
+        let allocated = parts.contains { part in
+            guard let value = part?["address_allocations"] else {
+                return false
+            }
+            return !(value is NSNull)
+        }
+        return !fixed && !allocated
+    }
+
     /// The default path policy a configuration without `routing.policy` runs with.
     public static let defaultPolicy = "latency"
 
@@ -147,6 +166,8 @@ public struct MeshNetworkDraft: Equatable {
         case secret
         case peers
         case peer(String)
+        /// The address is empty: the kernel gives none to a network the device joins on its own.
+        case addressMissing
         case address
     }
 
@@ -157,7 +178,8 @@ public struct MeshNetworkDraft: Equatable {
     public var secret = ""
     /// One peer per line: `host:port`, `[v6]:port` or `host`, optionally with `tcp://` or `udp://` in front.
     public var peers = ""
-    /// The IPv4 virtual address with its prefix, such as `10.144.144.5/24`; empty when the network assigns one.
+    /// The IPv4 virtual address with its prefix, such as `10.144.144.5/24`. Required: the kernel gives none to a
+    /// network the device joins on its own (only a panel allocates addresses, to the networks it manages).
     public var address = ""
     public var security = Security.forwardSecrecy
 
@@ -179,11 +201,17 @@ public struct MeshNetworkDraft: Equatable {
         for line in lines where Self.peer(line) == nil {
             return .peer(line)
         }
+        return addressProblem
+    }
+
+    /// What is wrong with the virtual address alone: `.addressMissing` while it is empty, `.address` while it is not an
+    /// IPv4 address with a prefix of /8 to /30; nil when it is fine.
+    public var addressProblem: Problem? {
         let address = address.trimmingCharacters(in: .whitespaces)
-        if !address.isEmpty, !Self.validAddress(address) {
-            return .address
+        if address.isEmpty {
+            return .addressMissing
         }
-        return nil
+        return Self.validAddress(address) ? nil : .address
     }
 
     private var peerLines: [String] {
@@ -206,11 +234,7 @@ public struct MeshNetworkDraft: Equatable {
             network["kind"] = "legacy"
             network["secure_mode"] = false
         }
-        var node: [String: Any] = ["role": "access"]
-        let address = address.trimmingCharacters(in: .whitespaces)
-        if !address.isEmpty {
-            node["address"] = address
-        }
+        let node: [String: Any] = ["role": "access", "address": address.trimmingCharacters(in: .whitespaces)]
         let peers: [[String: Any]] = peerLines.compactMap(Self.peer).map { peer in
             ["server": peer.server, "port": Int(peer.port), "transport": peer.transport]
         }

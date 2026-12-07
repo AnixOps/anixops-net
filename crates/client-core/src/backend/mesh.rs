@@ -1231,8 +1231,28 @@ fn runs_mesh(open: bool) -> bool {
     })
 }
 
+/// Whether `config` leaves the node's virtual address to nobody: the kernel needs `node.address` of every network
+/// the device joins on its own, and only a network a panel manages is given one (`address_allocations`). Such a
+/// network never starts, whatever the engine says, so the page names it at once (`address_missing`).
+pub fn address_missing(config: &Value) -> bool {
+    let fixed = config
+        .get("node")
+        .and_then(|node| node.get("address"))
+        .and_then(Value::as_str)
+        .is_some_and(|address| !address.trim().is_empty());
+    let allocated = [Some(config), config.get("network"), config.get("node")]
+        .into_iter()
+        .flatten()
+        .any(|part| {
+            part.get("address_allocations")
+                .is_some_and(|value| !value.is_null())
+        });
+    !fixed && !allocated
+}
+
 /// The snapshot a window shows while no engine runs, on a build whose engine runs mesh networks: the joined
 /// network, else the first saved one, without members; `{}` with none saved. As the Apple clients' (`MeshModel`).
+/// A joined network whose configuration has no address is `failed` with `address_missing` ([`address_missing`]).
 pub fn offline_status(networks: &[SavedNetwork]) -> Value {
     let Some(network) = networks
         .iter()
@@ -1244,7 +1264,7 @@ pub fn offline_status(networks: &[SavedNetwork]) -> Value {
     let security = summaries(std::slice::from_ref(network))
         .first()
         .map(|summary| summary.security);
-    json!({
+    let mut status = json!({
         "network": {
             "id": network.name,
             "name": network.name,
@@ -1254,7 +1274,18 @@ pub fn offline_status(networks: &[SavedNetwork]) -> Value {
             // No engine is behind this snapshot: it is the saved record, not a live answer.
             "engineRunning": false,
         }
-    })
+    });
+    // A joined network without an address cannot start: say why instead of waiting for an engine that refuses it.
+    if network.joined && address_missing(&network.config) {
+        if let Some(shown) = status.get_mut("network").and_then(Value::as_object_mut) {
+            shown.insert("state".into(), json!("failed"));
+            shown.insert(
+                "failure".into(),
+                json!({ "code": "address_missing", "detail": null }),
+            );
+        }
+    }
+    status
 }
 
 /// The `tunnel` section of a `mesh_status` answer (mesh-status.md, 隧道生命周期): the networks the tunnel carries
@@ -2301,6 +2332,40 @@ mod tests {
         assert!(only_profile(&Map::new()).is_none());
     }
 
+    fn with_address(mut config: Value, address: &str) -> Value {
+        config["node"]["address"] = json!(address);
+        config
+    }
+
+    /// The kernel needs `node.address` of a network the device joins on its own: without one the engine refuses the
+    /// configuration, and the page said "joining" for ever. Only a panel's `address_allocations` stand in for it.
+    #[test]
+    fn a_joined_network_without_an_address_is_failed_with_its_reason() {
+        let saved = |config: Value, joined: bool| {
+            [SavedNetwork {
+                name: "a".to_string(),
+                joined,
+                config,
+            }]
+        };
+        let status = offline_status(&saved(config("a", "s"), true));
+        assert_eq!(status["network"]["state"], "failed");
+        assert_eq!(status["network"]["failure"]["code"], "address_missing");
+        // A blank address is none.
+        let blank = offline_status(&saved(with_address(config("a", "s"), "  "), true));
+        assert_eq!(blank["network"]["failure"]["code"], "address_missing");
+        // An address, or one a panel allocates, is not missing; a network that is not joined has not failed.
+        let fixed = offline_status(&saved(with_address(config("a", "s"), "10.0.0.2/24"), true));
+        assert_eq!(fixed["network"]["state"], "joining");
+        assert!(fixed["network"].get("failure").is_none());
+        let mut allocated = config("a", "s");
+        allocated["network"]["address_allocations"] =
+            json!([{ "instance_id": "x", "address": "10.0.0.9/24" }]);
+        assert!(!address_missing(&allocated));
+        let left = offline_status(&saved(config("a", "s"), false));
+        assert_eq!(left["network"]["state"], "not_joined");
+    }
+
     #[test]
     fn the_offline_status_names_the_joined_network() {
         assert_eq!(offline_status(&[]), json!({}));
@@ -2313,7 +2378,7 @@ mod tests {
             SavedNetwork {
                 name: "b".to_string(),
                 joined: true,
-                config: config("b", "s"),
+                config: with_address(config("b", "s"), "10.144.144.5/24"),
             },
         ];
         let status = offline_status(&networks);

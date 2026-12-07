@@ -29,7 +29,10 @@ data class MeshNetworkDraft(
     val secret: String = "",
     /** One peer per line: `host:port`, `[v6]:port` or `host`, optionally with `tcp://` or `udp://` in front. */
     val peers: String = "",
-    /** The IPv4 virtual address with its prefix, such as `10.144.144.5/24`; empty when the network assigns one. */
+    /**
+     * The IPv4 virtual address with its prefix, such as `10.144.144.5/24`. Required: the kernel gives none to a network
+     * the device joins on its own (only a panel allocates addresses, to the networks it manages).
+     */
     val address: String = "",
     /** The default: forward secrecy. Off is the older mode of a network in migration, still encrypted. */
     val forwardSecrecy: Boolean = true,
@@ -39,6 +42,8 @@ data class MeshNetworkDraft(
         data object Secret : Problem
         data object Peers : Problem
         data class Peer(val line: String) : Problem
+        /** The address is empty. */
+        data object AddressMissing : Problem
         data object Address : Problem
     }
 
@@ -61,7 +66,8 @@ data class MeshNetworkDraft(
             if (lines.isEmpty()) return Problem.Peers
             lines.firstOrNull { peer(it) == null }?.let { return Problem.Peer(it) }
             val address = address.trim()
-            if (address.isNotEmpty() && !validAddress(address)) return Problem.Address
+            if (address.isEmpty()) return Problem.AddressMissing
+            if (!validAddress(address)) return Problem.Address
             return null
         }
 
@@ -81,7 +87,7 @@ data class MeshNetworkDraft(
             }
             putJsonObject("node") {
                 put("role", "access")
-                address.trim().takeIf { it.isNotEmpty() }?.let { put("address", it) }
+                put("address", address.trim())
             }
             putJsonArray("peers") {
                 peerLines.mapNotNull(::peer).forEach { peer ->

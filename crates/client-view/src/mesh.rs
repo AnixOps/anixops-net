@@ -1224,6 +1224,7 @@ pub fn paths(status: &Value) -> Value {
 pub fn notices(status: &Value) -> Value {
     let members = all_members(status);
     let network = status.get("network").unwrap_or(&Value::Null);
+    let device_managed = network.get("deviceManaged").and_then(Value::as_bool) == Some(true);
     let mut notices = Vec::new();
     let mut push =
         |id: &str, key: String, values: Vec<Value>, action: Option<&str>, notify: bool| {
@@ -1249,7 +1250,23 @@ pub fn notices(status: &Value) -> Value {
         let (id, action) = match code {
             "unencrypted_refused" => ("mesh.notice.unencrypted_refused", None),
             "secret_mismatch" => ("mesh.notice.secret_mismatch", Some("network_settings")),
+            // A network of the original, standard mode refuses a peer that opens a forward-secrecy
+            // handshake (the default of the add form): the advice names the other mode. A network that
+            // device configuration manages has no mode to choose.
+            "handshake_refused"
+                if text(network, "security") == "forward_secrecy" && !device_managed =>
+            {
+                (
+                    "mesh.notice.handshake_refused_secrecy",
+                    Some("network_settings"),
+                )
+            }
             "handshake_refused" => ("mesh.notice.handshake_refused", Some("network_settings")),
+            // Not in the kernel's snapshot: the client puts these in while no engine answers. The saved
+            // configuration has no `node.address` (`address_missing`), or the engine refused the
+            // configuration at start (`config_rejected`).
+            "address_missing" => ("mesh.notice.address_missing", Some("network_settings")),
+            "config_rejected" => ("mesh.notice.config_rejected", Some("network_settings")),
             "security_mismatch" => ("mesh.notice.security_mismatch", Some("network_settings")),
             "port_in_use" => ("mesh.notice.port_in_use", None),
             "tun_in_use" => ("mesh.notice.tun_in_use", None),
@@ -1273,6 +1290,12 @@ pub fn notices(status: &Value) -> Value {
         // ID (a refused peer may claim a member's ID, so the name alone would point at the member).
         // Each peer has a notice key of its own, so that one closed notice does not hide the next
         // peer's.
+        // The variant of a failure has the code of its own sentence in the key.
+        let code = if id == "mesh.notice.handshake_refused_secrecy" {
+            "handshake_refused_secrecy"
+        } else {
+            code
+        };
         let peer = (code == "peer_not_native")
             .then(|| detail.as_str())
             .flatten();
@@ -1626,6 +1649,53 @@ mod tests {
         let unknown =
             json!({ "network": { "state": "joining", "failure": { "code": "later_code" } } });
         assert_eq!(notices(&unknown)[0]["id"], "mesh.notice.join_failed");
+    }
+
+    #[test]
+    fn a_refused_handshake_of_a_forward_secrecy_network_advises_the_standard_mode() {
+        let refused = |security: Value, managed: Value| {
+            json!({
+                "network": {
+                    "state": "joining",
+                    "security": security,
+                    "deviceManaged": managed,
+                    "failure": { "code": "handshake_refused" },
+                },
+            })
+        };
+        // The default mode of the add form: the advice names the other mode, under a key of its own.
+        let shown = notices(&refused(json!("forward_secrecy"), json!(false)));
+        assert_eq!(shown[0]["id"], "mesh.notice.handshake_refused_secrecy");
+        assert_eq!(shown[0]["key"], "failure:handshake_refused_secrecy");
+        assert_eq!(shown[0]["action"], "network_settings");
+        // The standard mode, an unknown mode and a network that device configuration manages keep the plain sentence.
+        for (security, managed) in [
+            (json!("standard"), json!(false)),
+            (json!(null), json!(false)),
+            (json!("forward_secrecy"), json!(true)),
+        ] {
+            let shown = notices(&refused(security, managed));
+            assert_eq!(shown[0]["id"], "mesh.notice.handshake_refused");
+            assert_eq!(shown[0]["key"], "failure:handshake_refused");
+        }
+    }
+
+    #[test]
+    fn a_configuration_the_engine_cannot_start_is_a_failure_with_a_reason() {
+        // The client puts these in while no engine answers: a saved network without `node.address`, and a
+        // configuration the engine refused at start.
+        for code in ["address_missing", "config_rejected"] {
+            let status = json!({
+                "network": { "state": "failed", "failure": { "code": code } },
+            });
+            let shown = notices(&status);
+            assert_eq!(shown.as_array().map(Vec::len), Some(1), "{code}");
+            assert_eq!(shown[0]["id"], format!("mesh.notice.{code}"), "{code}");
+            assert_eq!(shown[0]["key"], format!("failure:{code}"), "{code}");
+            assert_eq!(shown[0]["values"], json!([]), "{code}");
+            assert_eq!(shown[0]["action"], "network_settings", "{code}");
+            assert_eq!(shown[0]["notify"], false, "{code}");
+        }
     }
 
     #[test]
