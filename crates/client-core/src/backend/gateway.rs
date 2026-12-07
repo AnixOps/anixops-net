@@ -239,9 +239,8 @@ impl Gateway {
         write_restore(&self.restore_path(), &restore)?;
         let started = host
             .install_filter(&lan_names, &tunnels)
-            .and_then(|installed| {
+            .map(|installed| {
                 restore.filter = installed;
-                Ok(())
             })
             .and_then(|()| {
                 for change in &restore.changes {
