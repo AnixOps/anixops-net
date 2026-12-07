@@ -228,8 +228,9 @@ private struct MacNotificationSettings: View {
     }
 }
 
-/// 隐私: what is stored and sent. Debug mode, which has no overview with its usage card, also has the traffic
-/// statistics here, in a sheet.
+/// 隐私: what is stored and sent, and the diagnostics (restart the core, restore the network, check the
+/// configuration; 高级 is already at the height limit). Debug mode, which has no overview with its usage card, also
+/// has the traffic statistics here, in a sheet.
 private struct MacPrivacySettings: View {
     var tunnel: TunnelController
     @State private var showsStats = false
@@ -237,6 +238,8 @@ private struct MacPrivacySettings: View {
     var body: some View {
         Form {
             PrivacySettingsSection(tunnel: tunnel)
+            CoreMaintenanceSection(tunnel: tunnel)
+            ConfigCheckSection(tunnel: tunnel)
 
             if tunnel.appMode == .debug {
                 Section("诊断") {
@@ -278,8 +281,6 @@ private struct MacAdvancedSettings: View {
             TakeoverSection(tunnel: tunnel)
             MacGatewaySection(tunnel: tunnel)
             BlockQuicSection(tunnel: tunnel)
-            CoreMaintenanceSection(tunnel: tunnel)
-            ConfigCheckSection(tunnel: tunnel)
             MacCommandLineSection()
             MacAgentAccessSection()
             if let metrics = state.metrics {
