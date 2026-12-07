@@ -72,7 +72,7 @@ flowchart LR
 - **新增角色**：`client-ipc` 的 `Role` 增加 `agent`，打招呼时适配程序声明 `agent`，样例为 `fixtures/hello-agent.json`。
   窗口与核心之间的格式不变，`PROTOCOL` 保持 1，现有窗口无需改动；旧版核心不认识 `agent`，打招呼即失败，适配程序报告
   「未运行」。核心以 `greet_one_of` 同时接受窗口与 AI 工具：AI 工具的连接由 `client_service::serve_agent` 处理，只接受
-  `client_mcp::agent` 列出的五个请求（`agent.access`、`agent.status`、`agent.nodes`、`agent.logs`、`agent.engine`），
+  `client_mcp::agent` 列出的请求（`agent.access`、`agent.status`、`agent.nodes`、`agent.logs`、`agent.engine`），
   由 `Client::agent`（`crates/client-core/src/client/agent.rs`）检查读取开关并按 `policy.json` 放行引擎请求
   （`client_mcp::policy::engine_request`），从不进入 `Client::invoke`，也不会被当作用户会话询问系统代理等设置。
 - **macOS**：`ControlProtocol.version` 保持 1，新增 `agent` 命令，现有命令行命令与 `anixops` 工具不受影响。
@@ -182,6 +182,7 @@ sequenceDiagram
   （`WindowEnd::with_confirm` 未设置、Windows 原生版尚无确认框）时一律拒绝（“could not ask the user to confirm”）。
   授权与访问记录（窗口命令 `agent_access_log`、`clear_agent_access_log`，最多 200 条）保存在核心内存中，服务重启即清空；
   执行开关保存在 `SavedState.agent_access.act`，`set_agent_access` 不带 `act` 时保留原值，关闭读取同时关闭执行并结束授权。
+  适配程序在设置不允许时自己拒绝工具调用，并用 `agent.refused`（`{ "tool": 名称 }`）告知核心；核心再核对设置，确实不允许才记一条“已拒绝”，名称不是工具则不记，因此每个被拒绝的请求在访问记录里恰好一条。
   适配程序对 `agent.act` 只发一次（连接中断时不重试，避免重复询问或重复执行），最多等 150 秒。
 - macOS 实现：`apps/ios/Sources/NetworkCoreMac/MacAgentConfirmation.swift`（确认框），`MacControlService.act`（开关、解析、
   确认后调用与命令行和窗口相同的代码）。适配程序等待操作结果最多 150 秒（确认 60 秒加连接）。

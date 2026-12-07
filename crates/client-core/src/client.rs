@@ -3606,6 +3606,22 @@ mod tests {
             );
         }
 
+        // A tool the program refused itself while reading is off is in the access log once, as refused;
+        // a name that is no tool is not.
+        client.clear_agent_access_log();
+        assert_eq!(
+            client.agent(wire::REFUSED, serde_json::json!({ "tool": "get_status" })),
+            Ok(serde_json::json!({}))
+        );
+        assert!(client
+            .agent(wire::REFUSED, serde_json::json!({ "tool": "made up" }))
+            .is_err());
+        let log = client.agent_access_log();
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert_eq!(log[0].call, "get_status");
+        assert_eq!(log[0].outcome, agent::Outcome::Refused);
+        client.clear_agent_access_log();
+
         // Only a window turns it on; a level that does not exist is refused.
         assert!(client
             .invoke(
