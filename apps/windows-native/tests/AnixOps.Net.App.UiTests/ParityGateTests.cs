@@ -242,14 +242,14 @@ public sealed class ParityGateTests
         foreach (var step in steps)
         {
             var button = WaitForElement(app, step);
-            if (button is not null && button.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke))
+            if (button is not null && button.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selection))
+            {
+                // A tab of a selector bar is chosen, not pressed.
+                ((SelectionItemPattern)selection).Select();
+            }
+            else if (button is not null && button.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke))
             {
                 ((InvokePattern)invoke).Invoke();
-            }
-            else if (button is not null && button.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var choose))
-            {
-                // A tab of a SelectorBar is chosen, not pressed.
-                ((SelectionItemPattern)choose).Select();
             }
             else
             {
