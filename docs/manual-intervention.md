@@ -110,16 +110,6 @@ CI 只能编译和跑单元测试，以下需在 TestFlight 真机上确认：
 - 订阅启用 ANX 授权的面板：节点列表测速和节点体检对 ANX 节点给出延迟结果，不再全部显示“失败”。
 - 规则模式下在策略组里切换成员（不断开），然后在本地规则里加一条规则：状态显示规则已热重载，隧道不重连、下载不中断。
 
-## Windows 启动即管理员运行真机验收
-
-GUI 清单改为 `requireAdministrator`，登录后启动从 HKCU Run 改为按用户的提权计划任务 `\AnixOps\AnixOps Net <SID>`。CI 覆盖 MSI 安装/卸载和任务清理；以下需要在真机确认：
-
-- [ ] 双击 `networkcore-windows-gui.exe` 弹出 UAC，同意后正常进入界面；拒绝则不启动。
-- [ ] 设置里打开「登录后启动」，注销再登录，客户端自动以管理员启动且不弹 UAC。
-- [ ] 旧版本开过「登录后启动」的机器升级后首次启动，HKCU Run 里的 `AnixOpsNetworkCore` 被删除，计划任务已创建。
-- [ ] MSI 卸载后计划任务被删除，卸载不会因为这一步失败。
-- [ ] 以管理员身份运行后，系统代理仍写到当前登录用户（同一账户提权）；标准用户输入其他管理员账户凭据的情况不支持，需记录现象。
-
 ## Windows 桌面模式 HTTPS 解密真机验收
 
 桌面模式下 HTTPS 解密改由客户端进程自己运行（客户端已固定以管理员运行），不再需要 Windows 服务：
@@ -233,15 +223,14 @@ CI 只能跑规则与重建逻辑的单元测试（`OnDemandSettingsTests`、`Ne
   footprint）20 次后不持续增长。锁屏超过 1 分钟再解锁，应有 `wake: … closed …`。
 - [ ] S6 SSID 规则（iOS、macOS）：把家里 Wi-Fi 设为“断开”，加入该 Wi-Fi 后隧道在 300 ms 内断开（用系统 VPN 状态栏图标或
   `log stream --predicate 'subsystem == "com.apple.networkextension"'` 的时间戳计时），离开后自动连接。
-- [ ] S4 桌面（Windows、Linux，本机代理模式）：拔插网线或换 Wi-Fi、睡眠 2 分钟后唤醒，网页几秒内恢复；Windows 日志
-  （`tauri-gui`）里有 `network change: engine reset {...}` / `wake: engine reset {...}`。TUN 模式这一项不覆盖。
+- [ ] S4 桌面（Windows、Linux，本机代理模式）：拔插网线或换 Wi-Fi、睡眠 2 分钟后唤醒，网页几秒内恢复；TUN 模式这一项不覆盖。
 
 ## Windows 系统代理残留恢复真机验收
 
 CI 只跑归属记录、启动恢复、卸载恢复和断开步骤的单元测试（`owned_proxy`、`connection` 的测试），以下需要真机：
 
-- [ ] 连接后在任务管理器结束 `networkcore-windows-gui.exe`，再启动客户端（未开自动连接）：系统代理恢复为连接前的设置，
-  弹出“网络设置已恢复”通知，`gui.log`（`tauri-gui`）有 `its system proxy was restored`；`netsh winhttp show proxy`
+- [ ] 连接后在任务管理器结束客户端进程，再启动客户端（未开自动连接）：系统代理恢复为连接前的设置，
+  弹出“网络设置已恢复”通知，日志有 `its system proxy was restored`；`netsh winhttp show proxy`
   恢复为连接前的值。
 - [ ] 连接后结束进程，先在 Windows 设置里关掉“使用代理服务器”，再启动客户端：用户的新设置不被改动，
   但 `netsh winhttp show proxy` 恢复为连接前的值，日志有 `its system proxy was restored`。
@@ -401,11 +390,10 @@ Play 版是开源版（用户 2026-11-15 决定），包名 `io.anixops.net.andr
   旧密码失效。macOS 在钥匙串里能看到 `networkcore.lan-share-auth` 项；Windows 在 `%LOCALAPPDATA%\AnixOps Net\` 下有
   `lan-share-auth.dpapi`；Linux 在 Secret Service 里有 `AnixOps Net LAN share` 项（没有 Secret Service 时数据目录下有权限 600 的
   `lan-share-auth.json`）。
-- [ ] 截图基准：Windows / Linux「扩展」页的「手机抓包」卡片多了「需要密码」开关和用户名、密码两行（`apps/windows-gui/ui/screenshots`
-  的扩展页截图）；macOS「扩展」页的「手机抓包」分组同样变化。需要在 CI 里重新生成并人工确认后更新基准图。
+- [ ] 截图基准：Windows / Linux「扩展」页的「手机抓包」卡片多了「需要密码」开关和用户名、密码两行（原生窗口的截图基准）；macOS「扩展」页的「手机抓包」分组同样变化。需要在 CI 里重新生成并人工确认后更新基准图。
 
 
-## 抓包会话加密保存（Tauri，真机验收）
+## 抓包会话加密保存（真机验收）
 
 CI 只覆盖编译和会话请求、清理、密钥文件的单测；系统密钥库要在真机上确认：
 
@@ -414,7 +402,7 @@ CI 只覆盖编译和会话请求、清理、密钥文件的单测；系统密�
 - [ ] Linux（没有钥匙环的桌面）：`capture/session-key` 权限是 `0600`，界面说明写的是“密钥保存在只有你能读取的文件里”。
 - [ ] Android：保存、退出 App、重新连接后能载入；清除 App 数据后旧会话随之删除。
 
-## 自定义 DNS 与 Fake-IP（Tauri，真机验收）
+## 自定义 DNS 与 Fake-IP（真机验收）
 
 CI 覆盖文本解析、`dns` 段生成和引擎校验；解析结果与 Fake-IP 要在真机上看：
 
@@ -447,7 +435,7 @@ CI 覆盖文本解析、`dns` 段生成和引擎校验；解析结果与 Fake-IP
 - [ ] 数据目录被其他程序占用时仍能启动：开一个命令提示符 `cd /d C:\ProgramData\AnixOps\NetworkCore`（再开一个停在
   `C:\ProgramData\AnixOps`），保持窗口打开，分别在首次升级到 1.0 和之后的普通启动时打开客户端：都能正常启动，
   `icacls` 结果同上。CI 的单元测试覆盖同样情形（`crates/windows-data` 中占用目录和文件的测试）。
-- [ ] 数据目录无法收回时的启动失败提示目前只有英文（`apps/windows-gui/src/main.rs` 的 `secure_data_directory`）：这时数据目录
+- [ ] 数据目录无法收回时的启动失败提示目前只有英文：这时数据目录
   不可用，界面语言设置读不到，提示在界面目录加载前弹出。1.0 接受这一例外；后续把这条提示放进 `crates/client-strings`，
   按系统界面语言选择简体中文、繁体中文或英文。
 
@@ -585,7 +573,7 @@ CI 在 GitHub 托管 runner 上以 root 直接运行守护进程，覆盖设备�
 - [ ] Windows 请求列表的滚动手感（原生预览版发布后）：在请求页放入几万条请求，用触控板惯性滚动、鼠标滚轮快速滚动、
   拖动滚动条各试一次，确认没有空白行和明显掉帧。CI 只能量程序自己发起的移动（见架构文档“过关标准”第 1 项的量法），
   量不了合成线程上的惯性滚动。
-- [ ] Windows 旧版数据搬运的真机核对（原生预览版发布后、正式切换之前）：在一台用过 Tauri 版的 Windows 机器上装原生预览版，
+- [ ] Windows 旧版数据搬运的真机核对（原生预览版发布后、正式切换之前）：在一台用过旧 Tauri 版（1.0.4 及更早）的 Windows 机器上装原生预览版，
   核对订阅、选中的节点、分流模式、DNS、我的规则、插件和解密根证书都在，旧版程序仍能照常启动。CI 里的夹具是照着旧版的
   结构体写的，不是真机上取的文件，所以要这一步。
 - [ ] Windows 原生版 MSI 的真机核对（预览版发布后）：CI 的 runner 是管理员账号，测不到普通用户。在 Windows 10 和 11 上
@@ -595,7 +583,7 @@ CI 在 GitHub 托管 runner 上以 root 直接运行守护进程，覆盖设备�
 - [ ] Windows 原生版 TUN 模式的真机核对（设置页有开关之后）：标准用户账号下打开 TUN 模式并连接，不弹 UAC；“网络连接”里
   出现 AnixOps Net 网卡，不走系统代理的程序（命令行的 `curl`、游戏）也经节点出去；断开后网卡消失、网络正常；睡眠唤醒和
   切换 Wi-Fi 后仍然可用；卸载后网卡和 Wintun 驱动都不在（设备管理器、`pnputil /enum-drivers`）。CI 只测到分流模式为直连、
-  管理员账号的情况。Tauri 版和原生版用同一个网卡名，两个版本不要同时开 TUN 模式。
+  管理员账号的情况。旧 Tauri 版（1.0.4 及更早）和原生版用同一个网卡名，两个版本不要同时开 TUN 模式。
 - [ ] Windows 原生版 HTTPS 解密根证书的真机核对（扩展页有“信任根证书”之后）：标准用户账号下点信任，Windows 弹安全警告，
   选“是”后 Edge / Chrome 访问被解密的网站不报证书错误，选“否”时界面说明没有信任；同一台电脑的另一个用户不受影响
   （`certmgr.msc` 里没有这张证书）；卸载后当前用户的“受信任的根证书颁发机构”里没有 AnixOps Net HTTPS Decryption Root。
@@ -726,7 +714,6 @@ tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta
 
 - [ ] anx 仓库的 Cargo.lock 内核与本仓库 `Cargo.toml` 固定的内核（4870006）一致后，再触发 anx 的 ANX 构建和 `publish-client.yml`；
   这些 run 进 Environment `apple-anx` / `anx-release`，需要维护者在 Actions 页面批准。
-- [ ] 原生 Windows / Linux 窗口的连接列表（#212）还没有随安装包发布：桌面安装包仍是 Tauri 版。
 
 发布后真机验收（CI 只有单元测试、模拟器冒烟测试和截图对比）：
 
@@ -747,7 +734,6 @@ tag 由 Actions 的 “Release tag”（`release-tag.yml`）打，流程同 beta
 
 - [ ] anx 仓库的 Cargo.lock 内核与本仓库 `Cargo.toml` 固定的内核（becc3f6）一致后，再触发 anx 的 ANX 构建和 `publish-client.yml`；
   这些 run 进 Environment `apple-anx` / `anx-release`，需要维护者在 Actions 页面批准。
-- [ ] 原生 Windows / Linux 窗口的连接列表（#212）还没有随安装包发布：桌面安装包仍是 Tauri 版。
 
 发布后真机验收（CI 只有单元测试、模拟器冒烟测试和截图对比）：
 
@@ -859,7 +845,7 @@ iOS / macOS 的隧道扩展把整份 JSON 配置一次交给内核 `networkcore_
 
 CI 只跑单元测试和管理员账号下的端到端测试，以下需要人工或真机：
 
-- [ ] 已保存的抓包会话与解密域名（安卓、Linux Tauri）：抓包页“保存会话”后能在“已保存的会话”里列出、打开、删除；
+- [ ] 已保存的抓包会话与解密域名（安卓、Linux）：抓包页“保存会话”后能在“已保存的会话”里列出、打开、删除；
   开着解密访问几个网站后，解密域名页列出这些域名（失败的带原因），“清除”后列表变空。运行中保存“我的规则”提示
   “applied; open connections stay”，正在进行的下载不中断。
 - [ ] 安卓 ANX 设备授权：在要求设备授权的面板上刷新订阅后 ANX 节点能连接，面板能看到这台设备；授权目录在 App 数据
@@ -883,7 +869,7 @@ CI 只跑单元测试和管理员账号下的端到端测试，以下需要人�
 ### 版本号（单一来源）
 
 版本号的来源是 `Cargo.toml` 的 `[workspace.package] version`。其他构建系统读不了它，各自保留一份副本：`Cargo.lock` 里的
-各工作区成员、两份 `tauri.conf.json`、`apps/windows-gui/ui/package.json`、`apps/windows-native/Directory.Build.props`、
+各工作区成员、`apps/windows-native/Directory.Build.props`、
 `app.manifest`（四段式 `X.Y.Z.0`）、`apps/ios/project.yml` 的 `MARKETING_VERSION`、`build.gradle.kts` 的 versionName 默认值。
 `.github/scripts/version.py` 负责改写和检查：CI 每次检查所有副本等于来源；`release.yml`、`release-tag.yml`（读要打 tag 的那个
 提交里的文件）、`play-bundle.yml`（在 tag 上运行时）还检查来源等于 tag 去掉 `v` 和预发布后缀后的版本。
@@ -1006,7 +992,7 @@ CI 的 `Third-party notices` job 在每次相关改动时跑同一套生成，�
   （LGPL-2.1+）。请确认实际链接了哪些库；如有 LGPL 库静态链接，需要改为动态链接或换用不依赖它们的实现，并在
   `third_party/notices/` 补充相应声明。这一项不能由生成器自动判断。
 - [ ] macOS Developer ID 版和 ANX 版由 anx 仓库打包，需要在那边接入同一个 composite action（ANX 版还要并入 anx 自有依赖）。
-- [ ] 应用内「关于 › 开源许可」页面（Android、iOS / macOS、Tauri）尚未实现：目前声明文件随包附带但不在界面里显示。
+- [ ] 应用内「关于 › 开源许可」页面（Android、iOS / macOS、Windows、Linux）尚未实现：目前声明文件随包附带但不在界面里显示。
 - [ ] WiX 安装界面（`WixUI_InstallDir`）的许可协议页仍是 WiX 默认的占位文本，建议设置 `WixUILicenseRtf` 为本项目许可证，
   或换用不带许可协议页的对话框集。
 
