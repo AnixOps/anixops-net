@@ -342,6 +342,7 @@ fun AnixApp(
             closeConnection = { app.closeConnection(it) },
             closeAll = { app.closeAllConnections() },
             dismissNotice = app::clearNotice,
+            setConnectionQuery = app::setConnectionQuery,
             // An empty offer opens the import form on 代理 (or 出口), like an `anixops://import` link.
             openImport = { proxies.offerImport("") },
         ),
@@ -390,6 +391,10 @@ fun AnixApp(
             edit = proxies::edit,
             remove = proxies::remove,
             importSubscription = proxies::importSubscription,
+            importText = proxies::importSubscriptionText,
+            setProtocol = proxies::setProtocol,
+            setSort = proxies::setSort,
+            checkProfile = proxies::checkProfile,
             takeImport = proxies::takeImport,
             useSubscription = proxies::useSubscription,
             updateSubscription = proxies::updateSubscription,

@@ -76,6 +76,15 @@ class ScreenshotTest {
     fun homeConnectedPhoneDarkZh() = capture("home-connected-phone-dark-zh", PHONE, "zh-rCN", dark = true)
 
     @Test
+    fun homeSearchPhoneLightZh() = capture(
+        "home-search-phone-light-zh",
+        TALL_PHONE,
+        "zh-rCN",
+        dark = false,
+        state = connectedState.copy(connectionQuery = "example", matchedConnections = listOf(3L, 1L)),
+    )
+
+    @Test
     fun homeConnectedPhoneLightEn() = capture("home-connected-phone-light-en", PHONE, "en", dark = false)
 
     @Test

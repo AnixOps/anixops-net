@@ -6,18 +6,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -40,7 +43,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
+import io.anixops.net.core.ConnectionEntry
 import io.anixops.net.core.ConnectionSnapshot
+import io.anixops.net.core.exitDistribution
+import io.anixops.net.core.topTraffic
 import io.anixops.net.core.Overview
 import io.anixops.net.core.Traffic
 import io.anixops.net.ui.theme.Brand
@@ -48,6 +54,7 @@ import io.anixops.net.ui.theme.BrandPalette
 import io.anixops.net.ui.theme.BrandSpacing
 import io.anixops.net.ui.theme.LocalBrandPalette
 import java.net.URI
+import kotlin.math.roundToInt
 
 private val StatusDot = 10.dp
 
@@ -68,6 +75,8 @@ data class HomeActions(
     val dismissNotice: () -> Unit = {},
     /** Opens the import form on 代理, from the hero card while there is nothing to connect with. */
     val openImport: () -> Unit = {},
+    /** Searches the open connections (where they go, the rule, the route); blank shows them all. */
+    val setConnectionQuery: (String) -> Unit = {},
 )
 
 /** 首页: the connection switch on the brand hero card, live traffic, what the connection uses, open connections. */
@@ -110,7 +119,12 @@ fun HomeScreen(
                 divider = true,
             )
         }
-        if (overview?.state == "connected") ConnectionsSection(state.connections, actions)
+        if (overview?.state == "connected") {
+            TrafficRankingSection(state.connectionEntries)
+            ExitSplitSection(state.connectionEntries)
+            ConnectionsSearch(state, actions)
+            ConnectionsSection(state, actions)
+        }
     }
 }
 
@@ -250,32 +264,155 @@ private fun RoutingRow(mode: String?, enabled: Boolean, onChoose: (String) -> Un
     }
 }
 
+/** The search field over the connection list, there while there is something to search (or a search to clear). */
 @Composable
-private fun ConnectionsSection(connections: List<ConnectionSnapshot>, actions: HomeActions) {
+private fun ConnectionsSearch(state: UiState, actions: HomeActions) {
+    if (state.connections.isEmpty() && state.connectionQuery.isBlank()) return
+    OutlinedTextField(
+        value = state.connectionQuery,
+        onValueChange = actions.setConnectionQuery,
+        singleLine = true,
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        placeholder = { Text(stringResource(R.string.home_connections_search)) },
+        modifier = Modifier.fillMaxWidth().testTag(CONNECTION_SEARCH_TAG),
+    )
+}
+
+@Composable
+private fun ConnectionsSection(state: UiState, actions: HomeActions) {
+    val connections = visibleConnections(state.connections, state.matchedConnections)
+    val searching = state.matchedConnections != null
     Section(
-        title = stringResource(R.string.home_connections) + " · " +
-            pluralStringResource(R.plurals.home_connection_count, connections.size, connections.size),
+        title = stringResource(R.string.home_connections) + " · " + if (searching) {
+            stringResource(R.string.home_connections_found, connections.size, state.connections.size)
+        } else {
+            pluralStringResource(R.plurals.home_connection_count, connections.size, connections.size)
+        },
         action = {
-            if (connections.isNotEmpty()) {
+            if (state.connections.isNotEmpty()) {
                 TextButton(onClick = actions.closeAll) { Text(stringResource(R.string.home_close_all)) }
             }
         },
     ) {
         if (connections.isEmpty()) {
             Text(
-                stringResource(R.string.home_no_connections),
+                stringResource(if (searching) R.string.home_connections_none_found else R.string.home_no_connections),
                 style = MaterialTheme.typography.bodyMedium,
                 color = LocalBrandPalette.current.text2,
                 modifier = Modifier.padding(BrandSpacing.md),
             )
         }
         // Newest first.
-        connections.asReversed().take(ConnectionRows).forEachIndexed { index, connection ->
+        connections.take(ConnectionRows).forEachIndexed { index, connection ->
             if (index > 0) RowDivider()
             ConnectionRow(connection, onClose = { actions.closeConnection(connection.id) })
         }
     }
 }
+
+/** The destinations that moved the most over the open connections. */
+@Composable
+private fun TrafficRankingSection(entries: List<ConnectionEntry>) {
+    val ranking = topTraffic(entries)
+    if (ranking.isEmpty()) return
+    val palette = LocalBrandPalette.current
+    val top = ranking.first().bytes.toFloat()
+    Section(stringResource(R.string.home_ranking), modifier = Modifier.testTag(RANKING_TAG)) {
+        ranking.forEachIndexed { index, rank ->
+            if (index > 0) RowDivider()
+            Column(
+                modifier = Modifier
+                    .testTag(ROW_ITEM_TAG)
+                    .fillMaxWidth()
+                    .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+                    Text(
+                        rank.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(formatBytes(rank.bytes), style = MaterialTheme.typography.bodyMedium, color = palette.text2)
+                }
+                ShareBar(rank.bytes / top)
+            }
+        }
+    }
+}
+
+/** How the open connections spread over their exits. */
+@Composable
+private fun ExitSplitSection(entries: List<ConnectionEntry>) {
+    val unknown = stringResource(R.string.home_exit_unknown)
+    val split = exitDistribution(entries, unknown)
+    if (split.isEmpty()) return
+    val palette = LocalBrandPalette.current
+    Section(stringResource(R.string.home_exit_split), modifier = Modifier.testTag(EXIT_SPLIT_TAG)) {
+        split.forEachIndexed { index, exit ->
+            if (index > 0) RowDivider()
+            Column(
+                modifier = Modifier
+                    .testTag(ROW_ITEM_TAG)
+                    .fillMaxWidth()
+                    .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
+                    Text(
+                        exit.exit,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        pluralStringResource(R.plurals.home_connection_count, exit.connections, exit.connections) +
+                            " · " + percent(exit.share),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.text2,
+                    )
+                }
+                ShareBar(exit.share)
+            }
+        }
+    }
+}
+
+/** A thin bar filled to [fraction] (0 to 1); the figures next to it say the same, so it is no more than a picture. */
+@Composable
+private fun ShareBar(fraction: Float) {
+    val palette = LocalBrandPalette.current
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(ShareBarHeight)
+            .clip(CircleShape)
+            .background(palette.border),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .height(ShareBarHeight)
+                .clip(CircleShape)
+                .background(palette.primary),
+        )
+    }
+}
+
+private val ShareBarHeight = 4.dp
+
+/** A share as a whole percent, under 1 % as such. */
+internal fun percent(share: Float): String {
+    val value = share * 100
+    return if (value > 0 && value < 1) "<1%" else "${value.roundToInt()}%"
+}
+
+internal const val CONNECTION_SEARCH_TAG = "connection-search"
+internal const val RANKING_TAG = "traffic-ranking"
+internal const val EXIT_SPLIT_TAG = "exit-split"
 
 @Composable
 private fun ConnectionRow(connection: ConnectionSnapshot, onClose: () -> Unit) {
