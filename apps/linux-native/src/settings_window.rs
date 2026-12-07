@@ -494,12 +494,7 @@ impl SettingsWindow {
         // default, and only offered while reading is on.
         let agent_act = switch(t("settings.agent_act"), "agent-act");
         agent_act.set_sensitive(false);
-        let agent_act_row = row(
-            t("settings.group.agent_setup"),
-            t("settings.agent_act"),
-            &agent_act,
-            false,
-        );
+        let agent_act_row = row(agent_heading, t("settings.agent_act"), &agent_act, true);
         agent_act_row.set_activatable(true);
         agent_act_row.connect_activate({
             let switch = agent_act.clone();
@@ -512,7 +507,7 @@ impl SettingsWindow {
         let agent_content = popup(t("settings.agent_content"), "agent-content", &levels);
         agent_content.set_sensitive(false);
         let agent_content_row = row(
-            t("settings.group.agent_setup"),
+            agent_heading,
             t("settings.agent_content"),
             &agent_content,
             true,
@@ -536,12 +531,7 @@ impl SettingsWindow {
                 });
             }
         });
-        let agent_copy_row = row(
-            t("settings.group.agent_setup"),
-            t("settings.agent_config"),
-            &agent_copy,
-            true,
-        );
+        let agent_copy_row = row(agent_heading, t("settings.agent_config"), &agent_copy, true);
         let agent_config = gtk::Label::new(Some(&configuration));
         agent_config.set_widget_name("agent-config");
         agent_config.set_xalign(0.0);
@@ -551,16 +541,22 @@ impl SettingsWindow {
         agent_config.add_css_class("caption");
         // Under the group like the sentence of a group, not a row of it: a row measures its text block by the first
         // line of a text, which a configuration of several lines does not fit (G6, G7).
-        let agent_group = group(agent_heading, &[&agent_read_row]);
-        let setup_heading = t("settings.group.agent_setup");
-        let agent_setup_group = group(
-            setup_heading,
-            &[&agent_act_row, &agent_content_row, &agent_copy_row],
+        // One group, so that the page is no taller than it needs to be: a second group with its own heading would
+        // push the last rows under the edge of the window in the pictures, where a row is cut through.
+        let agent_group = group(
+            agent_heading,
+            &[
+                &agent_read_row,
+                &agent_act_row,
+                &agent_content_row,
+                &agent_copy_row,
+            ],
         );
-        let agent_act_note = note(t("settings.agent_act.note"));
-        let agent_setup_section = section(&agent_setup_group, Some(&agent_act_note));
-        agent_setup_section.append(&agent_config);
         let agent_note = note(t("settings.agent_access.note"));
+        let agent_act_note = note(t("settings.agent_act.note"));
+        let agent_section = section(&agent_group, Some(&agent_note));
+        agent_section.append(&agent_act_note);
+        agent_section.append(&agent_config);
         let agent_log = gtk::ListBox::new();
         agent_log.set_widget_name("agent-log");
         agent_log.set_selection_mode(gtk::SelectionMode::None);
@@ -577,8 +573,7 @@ impl SettingsWindow {
         let advanced = page(&[
             &core_section,
             &section(&metrics_group, Some(&metrics_note)),
-            &section(&agent_group, Some(&agent_note)),
-            &agent_setup_section,
+            &agent_section,
             &agent_log_section,
         ]);
 
