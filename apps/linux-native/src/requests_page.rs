@@ -658,10 +658,14 @@ impl RequestsPage {
                 }
             }
         });
+        // The timer owns the page's state: every signal handler holds it weakly, and `Self` keeps only the
+        // widget, so without this strong reference the state is dropped when `new` returns and no handler of the
+        // page does anything. The timer stops, and lets the state go, once the page's widget is gone.
         glib::timeout_add_seconds_local(1, {
             let root = root.downgrade();
+            let inner = Rc::clone(&inner);
             move || {
-                let (Some(root), Some(inner)) = (root.upgrade(), weak.upgrade()) else {
+                let Some(root) = root.upgrade() else {
                     return glib::ControlFlow::Break;
                 };
                 if root.is_mapped() {
