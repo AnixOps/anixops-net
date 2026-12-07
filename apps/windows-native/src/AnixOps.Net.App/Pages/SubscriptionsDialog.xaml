@@ -40,14 +40,14 @@
                             Grid.Column="0"
                             Margin="0,0,8,0"
                             VerticalAlignment="Center"
-                            Spacing="2">
+                            Spacing="{StaticResource BrandSpacingXs}">
                             <TextBlock
-                                Style="{StaticResource OpticalBodyStrongTextStyle}"
+                                Style="{StaticResource OpticalBodyStrongFullTextStyle}"
                                 Text="{x:Bind Title, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource OpticalCaptionTextStyle}"
+                                Style="{StaticResource OpticalCaptionFullTextStyle}"
                                 Text="{x:Bind Details, Mode=OneWay}"
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind HasDetails, Mode=OneWay}" />
@@ -55,7 +55,7 @@
                             <TextBlock
                                 Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                 IsTextSelectionEnabled="True"
-                                Style="{StaticResource OpticalCaptionTextStyle}"
+                                Style="{StaticResource OpticalCaptionFullTextStyle}"
                                 Text="{x:Bind Error, Mode=OneWay}"
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind HasError, Mode=OneWay}" />
@@ -81,7 +81,7 @@
                             Click="OnRename"
                             IsEnabled="{x:Bind Enabled, Mode=OneWay}"
                             ToolTipService.ToolTip="{x:Bind RenameSays}">
-                            <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE70F;" />
+                            <FontIcon Style="{StaticResource MacRowButtonIconStyle}" Glyph="&#xE70F;" />
                         </Button>
                         <Button
                             Grid.Column="3"
@@ -96,7 +96,7 @@
                             Click="OnRemove"
                             IsEnabled="{x:Bind Enabled, Mode=OneWay}"
                             ToolTipService.ToolTip="{x:Bind RemoveSays}">
-                            <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE74D;" />
+                            <FontIcon Style="{StaticResource MacRowButtonIconStyle}" Glyph="&#xE74D;" />
                         </Button>
                     </Grid>
                 </DataTemplate>
@@ -104,6 +104,7 @@
         </ListView>
 
         <TextBlock
+            TextLineBounds="Full"
             x:Name="EmptyText"
             Margin="0,48,0,0"
             HorizontalAlignment="Center"

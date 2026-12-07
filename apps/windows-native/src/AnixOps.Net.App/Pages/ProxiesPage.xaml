@@ -10,14 +10,11 @@
         <CollectionViewSource x:Name="Groups" IsSourceGrouped="True" />
     </Page.Resources>
 
-    <!-- Where a subscription is imported, the search, the delay test and the list of nodes, each with the
-         button that opens its details. What stands here
-         is decided in AnixOps.Net.Presentation.Proxies; this draws it. Only the rows near the viewport exist
-         as controls. The row that is selected is the node in use. -->
-    <Grid Margin="32,24,32,0" RowSpacing="12" ui:UiGeometry.Role="page-content">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" MaxWidth="960" />
-        </Grid.ColumnDefinitions>
+    <!-- The macOS-like look (docs/ui-ux.md): the toolbar with the title, the count and the search; where a subscription
+         is imported; the table of nodes beside the inspector of the chosen node. The subscriptions are entries of the
+         sidebar under Proxies. What stands here is decided in AnixOps.Net.Presentation.Proxies; this draws it. Only the
+         rows near the viewport exist as controls. The row that is selected is the node in use. -->
+    <Grid x:Name="PageRoot">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -26,15 +23,85 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
 
-        <TextBlock
-            x:Name="Heading"
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="WidthStates">
+                <VisualState x:Name="Narrow" />
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1000" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="InspectorColumn.Visibility" Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <!-- The toolbar: the title and the count on the left, the search and the delay test on the right. -->
+        <Grid
             Grid.Row="0"
-            AutomationProperties.AutomationId="Page.Title"
-            AutomationProperties.HeadingLevel="Level1"
-            Style="{StaticResource TitleTextBlockStyle}" />
+            Grid.Column="0"
+            Grid.ColumnSpan="2"
+            ColumnSpacing="8"
+            Style="{StaticResource MacToolbarStyle}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                Spacing="3">
+                <TextBlock
+                    x:Name="Heading"
+                    AutomationProperties.AutomationId="Page.Title"
+                    AutomationProperties.HeadingLevel="Level1"
+                    Style="{StaticResource MacToolbarTitleStyle}" />
+                <TextBlock
+                    x:Name="CountText"
+                    AutomationProperties.AutomationId="Proxies.Count"
+                    AutomationProperties.LiveSetting="Polite"
+                    Style="{StaticResource MacSecondaryTextStyle}" />
+            </StackPanel>
+            <TextBox
+                x:Name="SearchBox"
+                Grid.Column="1"
+                Width="{StaticResource MacSearchWidth}"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="Proxies.Search"
+                IsSpellCheckEnabled="False"
+                Style="{StaticResource MacSearchBoxStyle}"
+                TextChanged="OnSearchChanged" />
+            <!-- Only a picture: what it does is its name and its tooltip, set by the page from the wording. -->
+            <Button
+                x:Name="TestButton"
+                Grid.Column="2"
+                AutomationProperties.AutomationId="Proxies.Test"
+                Click="OnTest"
+                IsEnabled="False"
+                Style="{StaticResource MacToolButtonStyle}">
+                <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE945;" />
+            </Button>
+        </Grid>
+        <Border
+            Grid.Row="1"
+            Grid.Column="0"
+            Grid.ColumnSpan="2"
+            Style="{StaticResource MacHairlineStyle}" />
 
-        <Grid Grid.Row="1" ColumnSpacing="8">
+        <Grid
+            Grid.Row="2"
+            Grid.Column="0"
+            Margin="0,12,0,0"
+            Padding="{StaticResource MacToolbarPadding}"
+            ColumnSpacing="8"
+            ui:UiGeometry.Role="page-content">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -56,61 +123,34 @@
                 Style="{StaticResource AccentButtonStyle}" />
         </Grid>
 
-        <Grid Grid.Row="2" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBox
-                x:Name="SearchBox"
-                Grid.Column="0"
-                AutomationProperties.AutomationId="Proxies.Search"
-                IsSpellCheckEnabled="False"
-                TextChanged="OnSearchChanged" />
-            <Button
-                x:Name="TestButton"
-                Grid.Column="1"
-                MinWidth="96"
-                AutomationProperties.AutomationId="Proxies.Test"
-                Click="OnTest"
-                IsEnabled="False" />
-        </Grid>
-
-        <Grid Grid.Row="3" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock
-                x:Name="CountText"
-                Grid.Column="0"
-                VerticalAlignment="Center"
-                AutomationProperties.AutomationId="Proxies.Count"
-                AutomationProperties.LiveSetting="Polite"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Style="{StaticResource OpticalCaptionTextStyle}" />
-            <!-- Opens the policy groups of the subscription in use. Most subscriptions have none; the button is
-                 only there when there are some. -->
+        <!-- Opens the policy groups of the subscription in use (most subscriptions have none; the link is only there when
+             there are some) and the list of subscriptions, where one is updated, renamed or removed. -->
+        <StackPanel
+            Grid.Row="3"
+            Grid.Column="0"
+            Padding="{StaticResource MacToolbarPadding}"
+            HorizontalAlignment="Right"
+            Orientation="Horizontal"
+            Spacing="8">
             <HyperlinkButton
                 x:Name="GroupsButton"
-                Grid.Column="1"
                 AutomationProperties.AutomationId="Proxies.Groups"
                 Click="OnGroups"
                 Visibility="Collapsed" />
-            <!-- Opens the list of subscriptions, where one is updated, renamed or removed. -->
             <HyperlinkButton
                 x:Name="SubscriptionsButton"
-                Grid.Column="2"
                 AutomationProperties.AutomationId="Proxies.Subscriptions"
                 Click="OnSubscriptions"
                 IsEnabled="False" />
-        </Grid>
+        </StackPanel>
 
         <!-- Selectable, so that the reason can be copied into a message asking for help. -->
         <TextBlock
+            TextLineBounds="Full"
             x:Name="ErrorText"
             Grid.Row="4"
+            Grid.Column="0"
+            Margin="{StaticResource MacToolbarPadding}"
             AutomationProperties.AutomationId="Proxies.Error"
             AutomationProperties.LiveSetting="Polite"
             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
@@ -119,120 +159,288 @@
             TextWrapping="Wrap"
             Visibility="Collapsed" />
 
-        <!-- Arrow keys only move focus: a node is switched to by a click, Space or Enter, never by browsing. -->
-        <ListView
-            x:Name="NodeList"
+        <!-- The table: small column headings over the rows. -->
+        <Grid
             Grid.Row="5"
-            AutomationProperties.AutomationId="Proxies.List"
-            ContainerContentChanging="OnContainerContentChanging"
-            ItemsSource="{x:Bind Groups.View, Mode=OneWay}"
-            SelectionChanged="OnSelectionChanged"
-            SelectionMode="Single"
-            ShowsScrollingPlaceholders="False"
-            SingleSelectionFollowsFocus="False">
-            <ListView.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <ItemsStackPanel AreStickyGroupHeadersEnabled="True" CacheLength="2" />
-                </ItemsPanelTemplate>
-            </ListView.ItemsPanel>
-            <ListView.ItemContainerStyle>
-                <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
-                    <Setter Property="MinHeight" Value="52" />
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="ui:UiGeometry.Role" Value="row" />
-                </Style>
-            </ListView.ItemContainerStyle>
-            <ListView.GroupStyle>
-                <GroupStyle>
-                    <GroupStyle.HeaderTemplate>
-                        <!-- The name is written by the page when the heading gets its group: the group is a
-                             collection of the page's own, a type the XAML compiler stops on when it is named
-                             here. -->
-                        <DataTemplate>
-                            <TextBlock
-                                AutomationProperties.HeadingLevel="Level2"
-                                DataContextChanged="OnGroupHeading"
-                                Style="{StaticResource BodyStrongTextBlockStyle}"
-                                TextTrimming="CharacterEllipsis" />
-                        </DataTemplate>
-                    </GroupStyle.HeaderTemplate>
-                </GroupStyle>
-            </ListView.GroupStyle>
-            <ListView.ItemTemplate>
-                <DataTemplate x:DataType="p:ProxyRow">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <!-- The mark of the node in use. -->
-                        <FontIcon
-                            Grid.Column="0"
-                            VerticalAlignment="Center"
-                            FontSize="{StaticResource BrandTypeBodySize}"
-                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                            Glyph="&#xE73E;"
-                            Opacity="{x:Bind MarkOpacity}" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="{StaticResource BrandSpacingXs}">
-                            <TextBlock TextLineBounds="Tight" Text="{x:Bind Label}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource OpticalCaptionTextStyle}"
-                                Text="{x:Bind Protocol}"
-                                TextTrimming="CharacterEllipsis"
-                                Visibility="{x:Bind HasProtocol}" />
-                        </StackPanel>
-                        <!-- The delay, once per tone, so that each keeps its theme colour. -->
-                        <Grid Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock TextLineBounds="Tight" Text="{x:Bind Delay}" Visibility="{x:Bind IsPlain}" />
-                            <TextBlock
-                                TextLineBounds="Tight"
-                                Foreground="{ThemeResource SystemFillColorSuccessBrush}"
-                                Text="{x:Bind Delay}"
-                                Visibility="{x:Bind IsFast}" />
-                            <TextBlock
-                                TextLineBounds="Tight"
-                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                                Text="{x:Bind Delay}"
-                                Visibility="{x:Bind IsSlow}" />
-                            <TextBlock
-                                TextLineBounds="Tight"
-                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                Text="{x:Bind Delay}"
-                                Visibility="{x:Bind IsFailed}" />
-                        </Grid>
-                        <!-- Opens the node's dialog, where it is changed, removed or shared. Pressing it
-                             does not choose the node. -->
-                        <Button
-                            Grid.Column="3"
-                            Width="36"
-                            Height="32"
-                            Padding="0"
-                            VerticalAlignment="Center"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            AutomationProperties.AutomationId="Proxies.Details"
-                            Click="OnDetails"
-                            Loaded="OnDetailsLoaded">
-                            <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE712;" />
-                        </Button>
-                    </Grid>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
+            Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid
+                x:Name="TableHeader"
+                Grid.Row="0"
+                Height="{StaticResource MacTableHeaderHeight}"
+                Margin="{StaticResource MacTableMargin}"
+                Padding="{StaticResource MacTableCellPadding}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="{StaticResource MacRowIconColumn}" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="{StaticResource MacColumnProtocol}" />
+                    <ColumnDefinition Width="{StaticResource MacColumnDelay}" />
+                    <ColumnDefinition Width="{StaticResource MacColumnAction}" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="NameColumn"
+                    Grid.Column="1"
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource MacColumnHeaderTextStyle}" />
+                <TextBlock
+                    x:Name="ProtocolColumn"
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource MacColumnHeaderTextStyle}" />
+                <TextBlock
+                    x:Name="DelayColumn"
+                    Grid.Column="3"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource MacColumnHeaderTextStyle}" />
+            </Grid>
+            <Border
+                Grid.Row="0"
+                VerticalAlignment="Bottom"
+                Style="{StaticResource MacHairlineStyle}" />
 
-        <TextBlock
-            x:Name="NoticeText"
-            Grid.Row="5"
-            Margin="0,48,0,0"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Top"
-            AutomationProperties.AutomationId="Proxies.Notice"
-            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Style="{StaticResource OpticalBodyTextStyle}"
-            TextWrapping="Wrap"
-            Visibility="Collapsed" />
+            <!-- Arrow keys only move focus: a node is switched to by a click, Space or Enter, never by browsing. -->
+            <ListView
+                x:Name="NodeList"
+                Grid.Row="1"
+                AutomationProperties.AutomationId="Proxies.List"
+                ContainerContentChanging="OnContainerContentChanging"
+                ItemsSource="{x:Bind Groups.View, Mode=OneWay}"
+                SelectionChanged="OnSelectionChanged"
+                SelectionMode="Single"
+                ShowsScrollingPlaceholders="False"
+                SingleSelectionFollowsFocus="False">
+                <ListView.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.MergedDictionaries>
+                            <ResourceDictionary Source="ms-appx:///Theme/MacTable.xaml" />
+                        </ResourceDictionary.MergedDictionaries>
+                    </ResourceDictionary>
+                </ListView.Resources>
+                <ListView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <ItemsStackPanel AreStickyGroupHeadersEnabled="True" CacheLength="2" />
+                    </ItemsPanelTemplate>
+                </ListView.ItemsPanel>
+                <ListView.ItemContainerStyle>
+                    <Style BasedOn="{StaticResource MacTableRowStyle}" TargetType="ListViewItem">
+                        <Setter Property="ui:UiGeometry.Role" Value="row" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.GroupStyle>
+                    <GroupStyle>
+                        <GroupStyle.HeaderTemplate>
+                            <!-- The name is written by the page when the heading gets its group: the group is a
+                                 collection of the page's own, a type the XAML compiler stops on when it is named
+                                 here. -->
+                            <DataTemplate>
+                                <TextBlock
+                                    AutomationProperties.HeadingLevel="Level2"
+                                    DataContextChanged="OnGroupHeading"
+                                    FontWeight="SemiBold"
+                                    Style="{StaticResource MacSecondaryTextStyle}" />
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                    </GroupStyle>
+                </ListView.GroupStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="p:ProxyRow">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="{StaticResource MacRowIconColumn}" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="{StaticResource MacColumnProtocol}" />
+                                <ColumnDefinition Width="{StaticResource MacColumnDelay}" />
+                                <ColumnDefinition Width="{StaticResource MacColumnAction}" />
+                            </Grid.ColumnDefinitions>
+                            <!-- The mark of the node in use: the row's own foreground, white on the chosen row. -->
+                            <FontIcon
+                                Grid.Column="0"
+                                VerticalAlignment="Center"
+                                FontSize="{StaticResource BrandTypeBodySize}"
+                                Glyph="&#xE73E;"
+                                Opacity="{x:Bind MarkOpacity}" />
+                            <TextBlock
+                                Grid.Column="1"
+                                Margin="8,0,8,0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource MacRowTextStyle}"
+                                Text="{x:Bind Label}" />
+                            <TextBlock
+                                Grid.Column="2"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource MacRowSecondaryTextStyle}"
+                                Text="{x:Bind Protocol}" />
+                            <!-- The delay with its dot, once per tone, so that each keeps its theme colour. The chosen row
+                                 is on the accent: its dot is white. -->
+                            <StackPanel
+                                Grid.Column="3"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="6">
+                                <Grid
+                                    Width="{StaticResource MacDotSize}"
+                                    Height="{StaticResource MacDotSize}"
+                                    VerticalAlignment="Center">
+                                    <Ellipse
+                                        ui:UiGeometry.Role="icon"
+                                        Fill="{ThemeResource BrandSuccessBrush}"
+                                        Visibility="{x:Bind ShowFastDot}" />
+                                    <Ellipse
+                                        ui:UiGeometry.Role="icon"
+                                        Fill="{ThemeResource BrandWarningBrush}"
+                                        Visibility="{x:Bind ShowSlowDot}" />
+                                    <Ellipse
+                                        ui:UiGeometry.Role="icon"
+                                        Fill="{ThemeResource BrandDangerBrush}"
+                                        Visibility="{x:Bind ShowFailedDot}" />
+                                    <Ellipse
+                                        ui:UiGeometry.Role="icon"
+                                        Fill="{ThemeResource MacOnAccentBrush}"
+                                        Visibility="{x:Bind ShowChosenDot}" />
+                                </Grid>
+                                <TextBlock Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Delay}" />
+                            </StackPanel>
+                            <!-- Opens the node's dialog, where it is changed, removed or shared. Pressing it
+                                 does not choose the node. -->
+                            <Button
+                                Grid.Column="4"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="Proxies.Details"
+                                Click="OnDetails"
+                                Loaded="OnDetailsLoaded"
+                                Style="{StaticResource MacToolButtonStyle}">
+                                <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE712;" />
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <TextBlock
+                TextLineBounds="Full"
+                x:Name="NoticeText"
+                Grid.Row="1"
+                Margin="0,48,0,0"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                AutomationProperties.AutomationId="Proxies.Notice"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource OpticalBodyTextStyle}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+        </Grid>
+
+        <!-- The inspector of the chosen node, beside the table when the window is wide: a form of the node's facts. -->
+        <Border
+            x:Name="InspectorColumn"
+            Grid.Row="2"
+            Grid.RowSpan="4"
+            Grid.Column="1"
+            Style="{StaticResource MacInspectorStyle}"
+            Visibility="Collapsed">
+            <Border
+                x:Name="InspectorBody"
+                VerticalAlignment="Top"
+                ui:UiGeometry.Role="section"
+                Style="{StaticResource MacFormStyle}"
+                Visibility="Collapsed">
+                <StackPanel>
+                    <Grid
+                        Height="{StaticResource MacFormRowHeight}"
+                        Padding="{StaticResource MacFormRowPadding}"
+                        ColumnSpacing="12"
+                        ui:UiGeometry.Role="row">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="InspectorNameKey"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource MacBodyTextStyle}" />
+                        <TextBlock
+                            x:Name="InspectorName"
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource MacText2Brush}"
+                            Style="{StaticResource MacBodyTextStyle}" />
+                    </Grid>
+                    <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
+                    <Grid
+                        Height="{StaticResource MacFormRowHeight}"
+                        Padding="{StaticResource MacFormRowPadding}"
+                        ColumnSpacing="12"
+                        ui:UiGeometry.Role="row">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="InspectorProtocolKey"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource MacBodyTextStyle}" />
+                        <TextBlock
+                            x:Name="InspectorProtocol"
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource MacText2Brush}"
+                            Style="{StaticResource MacBodyTextStyle}" />
+                    </Grid>
+                    <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
+                    <Grid
+                        Height="{StaticResource MacFormRowHeight}"
+                        Padding="{StaticResource MacFormRowPadding}"
+                        ColumnSpacing="12"
+                        ui:UiGeometry.Role="row">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="InspectorDelayKey"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource MacBodyTextStyle}" />
+                        <TextBlock
+                            x:Name="InspectorDelay"
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource MacText2Brush}"
+                            Style="{StaticResource MacBodyTextStyle}" />
+                    </Grid>
+                    <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
+                    <Grid
+                        Height="{StaticResource MacFormRowHeight}"
+                        Padding="{StaticResource MacFormRowPadding}"
+                        ColumnSpacing="12"
+                        ui:UiGeometry.Role="row">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="InspectorSubscriptionKey"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource MacBodyTextStyle}" />
+                        <TextBlock
+                            x:Name="InspectorSubscription"
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource MacText2Brush}"
+                            Style="{StaticResource MacBodyTextStyle}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Border>
     </Grid>
 </Page>

@@ -61,7 +61,7 @@ public sealed partial class SettingsWindow : Window
     private readonly TextBlock restoreDone = Note("Settings.RestoreDone");
     private readonly TextBlock validateResult = Note("Settings.ValidateResult");
     private readonly TextBlock restartDone = Note("Settings.RestartDone");
-    private readonly ListView ruleRows = new();
+    private readonly StackPanel ruleRows = new();
     private readonly UIElement metricsRow;
 
     private Button? addRule;
@@ -161,7 +161,7 @@ public sealed partial class SettingsWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"],
+            Style = (Style)Application.Current.Resources["OpticalBodyFullTextStyle"],
             IsTextSelectionEnabled = true,
             TextWrapping = TextWrapping.Wrap,
         };
@@ -175,7 +175,7 @@ public sealed partial class SettingsWindow : Window
         {
             Text = text,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            Style = (Style)Application.Current.Resources["OpticalCaptionTextStyle"],
+            Style = (Style)Application.Current.Resources["OpticalCaptionFullTextStyle"],
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(4, 0, 4, 0),
         };
@@ -221,7 +221,7 @@ public sealed partial class SettingsWindow : Window
         {
             Text = title,
             VerticalAlignment = VerticalAlignment.Center,
-            Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"],
+            Style = (Style)Application.Current.Resources["OpticalBodyFullTextStyle"],
             TextWrapping = TextWrapping.Wrap,
         };
         Grid.SetColumn(control as FrameworkElement ?? throw new ArgumentException("not an element"), 1);
@@ -320,11 +320,6 @@ public sealed partial class SettingsWindow : Window
                 Row(s["settings.privacy_policy"], Link(Settings.PrivacyUrl, s["settings.privacy_policy"], "Settings.PrivacyPolicy"))));
 
         // 网络
-        ruleRows.SelectionMode = ListViewSelectionMode.None;
-        ruleRows.ItemContainerStyle = (Style)Root.Resources["SettingsRuleItem"];
-        ruleRows.Padding = new Thickness(0);
-        ScrollViewer.SetVerticalScrollBarVisibility(ruleRows, ScrollBarVisibility.Disabled);
-        ScrollViewer.SetVerticalScrollMode(ruleRows, ScrollMode.Disabled);
         var rulesCard = new Border { Style = (Style)Root.Resources["SettingsCard"], Child = ruleRows };
         AutomationProperties.SetAutomationId(ruleRows, "Settings.OnDemand");
         AutomationProperties.SetName(ruleRows, s["settings.on_demand"]);
@@ -630,7 +625,7 @@ public sealed partial class SettingsWindow : Window
         }
         rulesDrawn = true;
         shownRules = now;
-        ruleRows.Items.Clear();
+        ruleRows.Children.Clear();
         var actions = Settings.Actions.Select(action => strings[Settings.ActionWording(action)]).ToArray();
         if (now.Count == 0)
         {
@@ -692,12 +687,12 @@ public sealed partial class SettingsWindow : Window
     private void AddRule(UIElement row)
     {
         var item = new StackPanel();
-        if (ruleRows.Items.Count > 0)
+        if (ruleRows.Children.Count > 0)
         {
             item.Children.Add(new Border { Style = (Style)Root.Resources["SettingsHairline"] });
         }
         item.Children.Add(row);
-        ruleRows.Items.Add(item);
+        ruleRows.Children.Add(item);
     }
 
     private async Task AskForRule()

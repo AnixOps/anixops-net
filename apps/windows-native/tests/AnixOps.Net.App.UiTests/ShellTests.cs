@@ -50,6 +50,26 @@ public sealed class ShellTests
         }
     }
 
+    /// <summary>The macOS-like shell: the connection switch stands at the foot of the sidebar, named for assistive technology,
+    /// and says nothing but its state (no "On" and "Off" words); it is off and unavailable while the core is not there.</summary>
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void TheConnectionSwitchStandsAtTheFootOfTheSidebar(string language)
+    {
+        var strings = Strings.For(language);
+        using var app = AppSession.Start("--language", language, "--pipe", "anixops-net-no-such-core");
+        app.WaitForName(PageTitle, strings[Sections.All[0].Title]);
+        var toggle = app.Find("Shell.Connection");
+        Assert.Equal(strings["overview.connect"], toggle.Current.Name);
+        Assert.False(toggle.Current.IsEnabled);
+        Assert.True(toggle.TryGetCurrentPattern(TogglePattern.Pattern, out var pattern), "the switch has no toggle pattern");
+        Assert.Equal(ToggleState.Off, ((TogglePattern)pattern).Current.ToggleState);
+        Assert.DoesNotContain(
+            app.Elements(),
+            element => element.Current.ControlType == ControlType.Text && (element.Current.Name is "On" or "Off"));
+        app.WaitForName("Core.Status", strings["core.unavailable"]);
+    }
+
     [Fact]
     public void TheMeshEntryIsAbsentWithoutAMesh()
     {

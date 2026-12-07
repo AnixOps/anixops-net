@@ -102,8 +102,14 @@ struct Dump<'a> {
 
 impl Dump<'_> {
     fn walk(&mut self, widget: &gtk::Widget, parent: Option<&str>) {
-        if !widget.is_mapped() {
+        // A widget that is mapped but fully transparent draws nothing, and nor does what is inside it.
+        if !widget.is_mapped() || widget.opacity() < 0.01 {
             return;
+        }
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            if !entry_title_drawn(label) {
+                return;
+            }
         }
         let mut here = parent.map(str::to_owned);
         if let Some(role) = role_of(widget) {
@@ -126,7 +132,7 @@ impl Dump<'_> {
         parent: Option<&str>,
     ) -> Option<String> {
         let bounds = widget.compute_bounds(self.root)?;
-        let frame = [
+        let mut frame = [
             (f64::from(bounds.x()) + self.offset.0) * self.scale,
             (f64::from(bounds.y()) + self.offset.1) * self.scale,
             f64::from(bounds.width()) * self.scale,
@@ -134,6 +140,11 @@ impl Dump<'_> {
         ];
         if frame[2] <= 0.0 || frame[3] <= 0.0 {
             return None;
+        }
+        if let Some(text) = widget.downcast_ref::<gtk::Text>() {
+            if let Some(typed) = self.typed_frame(text, frame) {
+                frame = typed;
+            }
         }
         let id = format!("n{}", self.nodes.len());
         let mut node = json!({
@@ -186,6 +197,43 @@ impl Dump<'_> {
         }
         self.nodes.push(node);
         Some(id)
+    }
+
+    /// Where the typed text of an entry is drawn: the text widget draws its layout with the baseline
+    /// the widget was allocated (the row places the widget so that it sits under the small title), so the layout's
+    /// top is that baseline minus the layout's own ascent. Without an allocated baseline the layout is centred in the
+    /// widget's content area, as the widget does.
+    fn typed_frame(&self, text: &gtk::Text, frame: [f64; 4]) -> Option<[f64; 4]> {
+        #[allow(deprecated)]
+        let pad = text.style_context().padding();
+        let layout = text.create_pango_layout(Some(text.text().as_str()));
+        let (width, height) = layout.pixel_size();
+        let ascent = f64::from(layout.baseline()) / f64::from(pango::SCALE);
+        let (width, height, ascent) = (
+            f64::from(width) * self.scale,
+            f64::from(height) * self.scale,
+            ascent * self.scale,
+        );
+        let left = f64::from(pad.left()) * self.scale;
+        let right = f64::from(pad.right()) * self.scale;
+        let top = f64::from(pad.top()) * self.scale;
+        let bottom = f64::from(pad.bottom()) * self.scale;
+        if width <= 0.0 || height <= 0.0 {
+            return None;
+        }
+        let allocated = text.baseline();
+        let y = if allocated >= 0 {
+            frame[1] + f64::from(allocated) * self.scale - ascent
+        } else {
+            let room = frame[3] - top - bottom;
+            frame[1] + top + ((room - height) / 2.0)
+        };
+        Some([
+            frame[0] + left,
+            y,
+            width.min(frame[2] - left - right).max(1.0),
+            height,
+        ])
     }
 
     /// The size of the label's letters in picture pixels, and whether they are monospaced.
@@ -281,6 +329,53 @@ fn role_of(widget: &gtk::Widget) -> Option<&'static str> {
         || (widget.css_name() == "row" && widget.ancestor(gtk::ListBoxRow::static_type()).is_none())
     {
         return Some("row");
+    }
+    None
+}
+
+/// An entry row keeps two labels for its title: a large one that stands in the place of the text while the entry is
+/// empty, and a small one above the text once it has some (or has the focus). Only one is drawn; the other is
+/// hidden by the row's own styling, which the widget tree does not show.
+fn entry_title_drawn(label: &gtk::Label) -> bool {
+    let Some(row) = label
+        .ancestor(adw::EntryRow::static_type())
+        .and_then(|row| row.downcast::<adw::EntryRow>().ok())
+    else {
+        return true;
+    };
+    if label.text() != row.title() {
+        return true;
+    }
+    let Some(text) = find_text(row.upcast_ref()) else {
+        return true;
+    };
+    // Both sizes are read the same way, so their unit does not matter.
+    let size = |widget: &gtk::Widget| {
+        widget
+            .pango_context()
+            .font_description()
+            .map(|d| f64::from(d.size()) / f64::from(pango::SCALE))
+            .filter(|size| *size > 0.0)
+    };
+    let (Some(title), Some(typed)) = (size(label.upcast_ref()), size(text.upcast_ref())) else {
+        return true;
+    };
+    let small = title < typed * 0.97;
+    let floating =
+        !text.text().is_empty() || row.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
+    small == floating
+}
+
+fn find_text(widget: &gtk::Widget) -> Option<gtk::Text> {
+    if let Some(text) = widget.downcast_ref::<gtk::Text>() {
+        return Some(text.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(found) = find_text(&current) {
+            return Some(found);
+        }
+        child = current.next_sibling();
     }
     None
 }

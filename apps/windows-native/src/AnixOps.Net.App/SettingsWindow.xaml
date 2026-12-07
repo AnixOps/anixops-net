@@ -27,21 +27,6 @@
                 <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
                 <Setter Property="ui:UiGeometry.Role" Value="separator" />
             </Style>
-            <!-- An item of the list of Wi-Fi rules: the row itself, with nothing of the list's own around it. -->
-            <Style x:Key="SettingsRuleItem" TargetType="ListViewItem">
-                <Setter Property="Padding" Value="0" />
-                <Setter Property="MinHeight" Value="0" />
-                <Setter Property="Margin" Value="0" />
-                <Setter Property="IsTabStop" Value="False" />
-                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="ListViewItem">
-                            <ContentPresenter HorizontalContentAlignment="Stretch" />
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
             <!-- A tab: no frame of its own; the one that is open has the soft accent behind it (SettingsTabSelected). -->
             <Style x:Key="SettingsTabButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
                 <Setter Property="Background" Value="Transparent" />
@@ -80,7 +65,7 @@
             AutomationProperties.LiveSetting="Polite"
             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
             IsTextSelectionEnabled="True"
-            Style="{StaticResource OpticalBodyTextStyle}"
+            Style="{StaticResource OpticalBodyFullTextStyle}"
             TextWrapping="Wrap"
             Visibility="Collapsed" />
 
