@@ -506,6 +506,10 @@ public sealed partial class MainWindow : Window
         {
             PageFrame.Navigate(typeof(MeshPage), new MeshPage.Model(strings, core, launch.DemoMesh, launch.MeshVariant), transition);
         }
+        else if (section.Id == Sections.Rules)
+        {
+            PageFrame.Navigate(typeof(RulesPage), new RulesPage.Model(strings, core, launch.DemoRules, launch.RulesTab), transition);
+        }
         else
         {
             PageFrame.Navigate(

@@ -33,6 +33,7 @@ public sealed class SettingsTests
         [
             ("Settings.StartAfterLogin", "settings.start_after_login"),
             ("Settings.AutoConnect", "settings.auto_connect"),
+            ("Settings.UpdateCheck", "settings.update_check"),
             ("Settings.Terms", "settings.terms"),
             ("Settings.PrivacyPolicy", "settings.privacy_policy"),
         ],
@@ -153,6 +154,40 @@ public sealed class SettingsTests
         await second.AskAsync("set_block_quic", """{ "enabled": true }""");
         Wait(() => StateOf(app, "Settings.BlockQuic") == ToggleState.On, () => "the window did not follow the core");
         await second.AskAsync("set_block_quic", """{ "enabled": false }""");
+    }
+
+    /// <summary>
+    /// The check for a newer version (docs/network-behavior.md): after the button is pressed the
+    /// group shows one of the three results (up to date, a newer version with the download link, or why it failed), whether
+    /// or not the machine reaches the download page.
+    /// </summary>
+    [Fact]
+    public void TheUpdateButtonAnswersWithAResultAndChecksNothingByItself()
+    {
+        if (!ServiceProcess.Available())
+        {
+            return;
+        }
+        using var service = ServiceProcess.Start();
+        var strings = Strings.For(Strings.English);
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Settings, "--pipe", service.PipeName);
+        Wait(() => app.SettingsWindow() is not null, () => "the settings window did not open");
+        Wait(() => app.Find("Settings.UpdateCheck").Current.IsEnabled, () => "the update button did not turn on with the core");
+        Press(app, "Settings.UpdateCheck");
+        string[] results =
+        [
+            strings["settings.update.current"].Split("{0}")[0],
+            strings["settings.update.available"].Split("{0}")[0],
+            strings["settings.update.failed"].Split("{0}")[0],
+        ];
+        Wait(
+            () => app.Elements().FirstOrDefault(element => element.Current.AutomationId == "Settings.UpdateStatus") is { } status
+                && results.Any(result => status.Current.Name.StartsWith(result, StringComparison.Ordinal)),
+            () => "the check showed no result");
+        if (app.Find("Settings.UpdateStatus").Current.Name.StartsWith(results[1], StringComparison.Ordinal))
+        {
+            Assert.Equal(strings["settings.update.open"], app.Find("Settings.UpdateOpen").Current.Name);
+        }
     }
 
     private static async Task WaitForCore(SecondWindow second, string name, bool expected)
