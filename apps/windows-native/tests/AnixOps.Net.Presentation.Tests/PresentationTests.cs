@@ -292,9 +292,9 @@ public sealed class RequestsTests
     [Fact]
     public void ACountIsWrittenWithoutGrouping()
     {
-        Assert.Equal("1234 of 50000 requests", Strings.For(Strings.English).Format("requests.count", 1234, 50000));
-        Assert.Equal("1234 / 50000 条请求", Strings.For(Strings.Chinese).Format("requests.count", 1234, 50000));
-        Assert.Equal("1234 / 50000 筆請求", Strings.For(Strings.TraditionalChinese).Format("requests.count", 1234, 50000));
+        Assert.Equal("1234 of 50000 requests", Strings.For(Strings.English).Format("requests.shown", 1234, 50000));
+        Assert.Equal("1234 / 50000 条请求", Strings.For(Strings.Chinese).Format("requests.shown", 1234, 50000));
+        Assert.Equal("1234 / 50000 筆請求", Strings.For(Strings.TraditionalChinese).Format("requests.shown", 1234, 50000));
     }
 }
 

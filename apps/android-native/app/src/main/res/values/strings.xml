@@ -49,6 +49,9 @@
     <string name="mode_proxy_hint">Subscriptions, nodes and routing rules, for everyday browsing</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version</string>
+    <string name="settings_update">Software update</string>
+    <string name="settings_update_play">Through Google Play</string>
+    <string name="settings_update_download">Open download page</string>
 
     <string name="notification_channel_vpn">Connection status</string>
     <string name="notification_channel_notices">Notifications</string>
