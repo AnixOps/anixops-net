@@ -552,7 +552,7 @@ class Checker:
         block = self.block(row)
         if block is not None:
             return block
-        if self.tree.in_row(row, "text"):
+        if self.row_texts(row):
             return None
         buttons = self.tree.in_row(row, "button")
         if not buttons:

@@ -61,7 +61,11 @@ fn row(title: &str) -> adw::ActionRow {
 /// name and the control are in one box, which an [`crate::optical::OpticalBox`] centres by the glyphs of the
 /// name (a name with a descender, like "Routing mode", sits above the middle of a plain row). The control is
 /// centred in the box, which is the middle of the row.
-fn control_row(title: &str, control: &impl IsA<gtk::Widget>, separated: bool) -> gtk::ListBoxRow {
+pub(crate) fn control_row(
+    title: &str,
+    control: &impl IsA<gtk::Widget>,
+    separated: bool,
+) -> gtk::ListBoxRow {
     let name = gtk::Label::new(Some(title));
     name.set_xalign(0.0);
     name.set_hexpand(true);
@@ -88,9 +92,13 @@ fn control_row(title: &str, control: &impl IsA<gtk::Widget>, separated: bool) ->
         let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
         separator.set_valign(gtk::Align::Start);
         separator.set_can_target(false);
+        // The divider is inset by the section's padding, as the dividers of the key-value rows are.
+        separator.set_margin_start(12);
         outer.add_overlay(&separator);
     }
     let root = gtk::ListBoxRow::new();
+    // Its divider is the overlay's, not the stylesheet's inset line, and the row has no padding of the toolkit's.
+    root.add_css_class("anx-keyvalue");
     root.set_activatable(false);
     root.update_property(&[gtk::accessible::Property::Label(title)]);
     root.set_height_request(50);
@@ -102,16 +110,16 @@ fn control_row(title: &str, control: &impl IsA<gtk::Widget>, separated: bool) ->
 /// in one box and both sit on its baseline, so they stay on one line whatever fonts the two texts come from (a
 /// Chinese name falls back to another font than the number next to it). What the value adds (a total) goes
 /// under the name.
-struct KeyValue {
-    root: gtk::ListBoxRow,
+pub(crate) struct KeyValue {
+    pub(crate) root: gtk::ListBoxRow,
     line: gtk::Box,
-    value: gtk::Label,
+    pub(crate) value: gtk::Label,
     detail: gtk::Label,
 }
 
 impl KeyValue {
     /// `separated` puts a line above the row, which every row but the first of a group has.
-    fn new(title: &str, separated: bool) -> Self {
+    pub(crate) fn new(title: &str, separated: bool) -> Self {
         let name = gtk::Label::new(Some(title));
         name.set_xalign(0.0);
         name.set_hexpand(true);

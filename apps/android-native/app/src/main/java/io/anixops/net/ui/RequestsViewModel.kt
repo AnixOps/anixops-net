@@ -11,14 +11,18 @@ import io.anixops.net.core.Core
 import io.anixops.net.core.CoreException
 import io.anixops.net.core.DecryptHost
 import io.anixops.net.core.FilterError
+import io.anixops.net.core.FrameLog
 import io.anixops.net.core.HeaderField
 import io.anixops.net.core.MappingText
+import io.anixops.net.core.MessageLog
 import io.anixops.net.core.ReplayRequest
 import io.anixops.net.core.ReplayResponse
 import io.anixops.net.core.RequestFeed
 import io.anixops.net.core.RequestKey
 import io.anixops.net.core.RequestPage
 import io.anixops.net.core.RequestRow
+import io.anixops.net.core.TimelineEntry
+import io.anixops.net.core.connectionTimeline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -48,6 +52,16 @@ data class OpenedRequest(
     val gone: Boolean = false,
     val requestBody: BodyText? = null,
     val responseBody: BodyText? = null,
+    /** The event-stream events or WebSocket messages read so far (`since_message`). */
+    val messages: MessageLog = MessageLog(),
+    /** The HTTP/2 frames of its connection read so far; empty for a request that is not over HTTP/2. */
+    val frames: FrameLog = FrameLog(),
+    /** Which link's frames show: `app`, `origin`, or null for both. */
+    val frameLink: String? = null,
+    /** Only RST_STREAM, GOAWAY and frames with an error. */
+    val frameNotable: Boolean = false,
+    /** The requests of its connection against this one's start; null until read. */
+    val timeline: List<TimelineEntry>? = null,
 )
 
 /** The formats one request exports to, by id, with their names; the code formats are `code` in that language. */
@@ -277,6 +291,14 @@ class RequestsViewModel(private val core: Core) : ViewModel() {
     }
 
     fun close() = _state.update { it.copy(opened = null, replay = null) }
+
+    /** Shows the frames of one link (`app` or `origin`), or both with null. */
+    fun setFrameLink(link: String?) = editOpened { it.copy(frameLink = link) }
+
+    fun setFrameNotable(only: Boolean) = editOpened { it.copy(frameNotable = only) }
+
+    private fun editOpened(change: (OpenedRequest) -> OpenedRequest) =
+        _state.update { state -> state.copy(opened = state.opened?.let(change)) }
 
     fun setExportFormat(format: String) = _state.update { it.copy(exportFormat = format) }
 
@@ -531,17 +553,52 @@ class RequestsViewModel(private val core: Core) : ViewModel() {
     }
 
     private suspend fun readOpened(key: RequestKey) {
+        val before = _state.value.opened?.takeIf { it.row.key == key } ?: return
         val exchange = try {
-            core.captureExchange(key)
+            core.captureExchange(key, sinceMessage = before.messages.nextIndex)
         } catch (error: CoreException) {
             return
         }
-        val requestBody = exchange?.let { body(it.request) }
-        val responseBody = exchange?.let { body(it.response) }
+        // The counters start again below what was read when capture was cleared or the engine restarted: start over.
+        val restarted = exchange?.messages?.let { it.seen < before.messages.seen } == true
+        val fresh = if (restarted) {
+            try {
+                core.captureExchange(key, sinceMessage = 0) ?: exchange
+            } catch (error: CoreException) {
+                exchange
+            }
+        } else {
+            exchange
+        }
+        val requestBody = fresh?.let { body(it.request) }
+        val responseBody = fresh?.let { body(it.response) }
+        // The frames and the connection's other requests are asked for only while they can still change.
+        val over2 = before.row.httpVersion.contains('2')
+        val frames = if (fresh != null && over2) {
+            quiet { core.captureH2Frames(key.connection, since = if (restarted) 0 else before.frames.nextIndex) }
+        } else {
+            null
+        }
+        val timeline = if (fresh != null && (before.timeline == null || fresh.endedAtMs == null)) {
+            quiet { core.captureConnection(key.connection) }?.let { connectionTimeline(it.http, key.index) }
+        } else {
+            null
+        }
         _state.update { state ->
             val opened = state.opened?.takeIf { it.row.key == key } ?: return@update state
-            if (exchange == null) return@update state.copy(opened = opened.copy(gone = true))
-            state.copy(opened = opened.copy(exchange = exchange, requestBody = requestBody, responseBody = responseBody))
+            if (fresh == null) return@update state.copy(opened = opened.copy(gone = true))
+            val messages = fresh.messages?.let { (if (restarted) MessageLog() else opened.messages).apply(it) } ?: opened.messages
+            val log = frames?.let { (if (restarted) FrameLog() else opened.frames).apply(it) } ?: opened.frames
+            state.copy(
+                opened = opened.copy(
+                    exchange = fresh,
+                    requestBody = requestBody,
+                    responseBody = responseBody,
+                    messages = messages,
+                    frames = log,
+                    timeline = timeline ?: opened.timeline,
+                ),
+            )
         }
     }
 

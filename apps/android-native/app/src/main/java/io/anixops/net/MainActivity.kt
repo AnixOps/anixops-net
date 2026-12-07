@@ -1,10 +1,16 @@
 package io.anixops.net
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.anixops.net.ui.ActivityViewModel
 import io.anixops.net.ui.AnixApp
@@ -31,12 +37,24 @@ class MainActivity : ComponentActivity() {
         val app = application as AnixApplication
         val preferences = getSharedPreferences(AppViewModel.PREFERENCES, MODE_PRIVATE)
         setContent {
-            AnixTheme {
+            // The colours are the app's own choice (S2): the system's, or always light or dark, from the first frame.
+            val settings = viewModel { SettingsViewModel(app.core, preferences) }
+            val appearance by settings.state.collectAsStateWithLifecycle()
+            val dark = appearance.theme.dark(isSystemInDarkTheme())
+            // The bars' icons follow the colours the app shows, not the system's.
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+                )
+                onDispose {}
+            }
+            AnixTheme(dark) {
                 AnixApp(
                     app = viewModel { AppViewModel(app.core, preferences) },
                     proxies = viewModel { ProxiesViewModel(app.core) },
                     rules = viewModel { RulesViewModel(app.core) },
-                    settings = viewModel { SettingsViewModel(app.core) },
+                    settings = settings,
                     activity = viewModel { ActivityViewModel(app.core) },
                     extensions = viewModel { ExtensionsViewModel(app.core, preferences) },
                     requests = viewModel { RequestsViewModel(app.core) },
@@ -61,5 +79,9 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val LINK_SCHEME = "anixops"
+
+        /** The scrims `enableEdgeToEdge` puts behind the navigation bar by default. */
+        val LIGHT_SCRIM = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+        val DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 }

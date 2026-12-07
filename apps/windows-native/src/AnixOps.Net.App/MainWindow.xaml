@@ -61,53 +61,66 @@
             <!-- The connection at the foot of the sidebar: the state, the node in use and the switch. It does what the
                  connect button of the overview does, on every page. -->
             <NavigationView.PaneFooter>
-                <Grid
-                    Height="{StaticResource MacConnectionHeight}"
-                    Padding="{StaticResource MacFormRowPadding}"
-                    BorderBrush="{ThemeResource MacSeparatorBrush}"
-                    BorderThickness="0,1,0,0"
-                    ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <!-- The app menu: where the settings window opens from (Ctrl+, does the same). The menu is made in code. -->
+                    <Button
+                        x:Name="MainMenu"
+                        Margin="4,0,4,8"
+                        Padding="10,6"
+                        HorizontalAlignment="Left"
+                        AutomationProperties.AutomationId="Menu.Main"
+                        Background="Transparent"
+                        BorderThickness="0">
+                        <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE712;" />
+                    </Button>
                     <Grid
-                        Grid.Column="0"
-                        Width="{StaticResource MacConnectionDotSize}"
-                        Height="{StaticResource MacConnectionDotSize}"
-                        VerticalAlignment="Center">
-                        <Ellipse
-                            x:Name="ConnectionDotOff"
-                            ui:UiGeometry.Role="icon"
-                            Fill="{ThemeResource MacText3Brush}" />
-                        <Ellipse
-                            x:Name="ConnectionDotOn"
-                            ui:UiGeometry.Role="icon"
-                            Fill="{ThemeResource BrandSuccessBrush}"
-                            Visibility="Collapsed" />
+                        Height="{StaticResource MacConnectionHeight}"
+                        Padding="{StaticResource MacFormRowPadding}"
+                        BorderBrush="{ThemeResource MacSeparatorBrush}"
+                        BorderThickness="0,1,0,0"
+                        ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid
+                            Grid.Column="0"
+                            Width="{StaticResource MacConnectionDotSize}"
+                            Height="{StaticResource MacConnectionDotSize}"
+                            VerticalAlignment="Center">
+                            <Ellipse
+                                x:Name="ConnectionDotOff"
+                                ui:UiGeometry.Role="icon"
+                                Fill="{ThemeResource MacText3Brush}" />
+                            <Ellipse
+                                x:Name="ConnectionDotOn"
+                                ui:UiGeometry.Role="icon"
+                                Fill="{ThemeResource BrandSuccessBrush}"
+                                Visibility="Collapsed" />
+                        </Grid>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                            <!-- Full line bounds: Tight would cut the box at the baseline and the line below would be drawn
+                                 into the descenders and the CJK glyphs. -->
+                            <TextBlock
+                                x:Name="ConnectionHeadline"
+                                AutomationProperties.AutomationId="Shell.Connection.State"
+                                FontWeight="SemiBold"
+                                Style="{StaticResource MacBodyTextStyle}"
+                                TextLineBounds="Full" />
+                            <TextBlock
+                                x:Name="ConnectionNode"
+                                AutomationProperties.AutomationId="Shell.Connection.Node"
+                                Style="{StaticResource MacSecondaryTextStyle}" />
+                        </StackPanel>
+                        <ToggleSwitch
+                            x:Name="ConnectionSwitch"
+                            Grid.Column="2"
+                            AutomationProperties.AutomationId="Shell.Connection"
+                            IsEnabled="False"
+                            Toggled="OnConnectionToggled" />
                     </Grid>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                        <!-- Full line bounds: Tight would cut the box at the baseline and the line below would be drawn
-                             into the descenders and the CJK glyphs. -->
-                        <TextBlock
-                            x:Name="ConnectionHeadline"
-                            AutomationProperties.AutomationId="Shell.Connection.State"
-                            FontWeight="SemiBold"
-                            Style="{StaticResource MacBodyTextStyle}"
-                            TextLineBounds="Full" />
-                        <TextBlock
-                            x:Name="ConnectionNode"
-                            AutomationProperties.AutomationId="Shell.Connection.Node"
-                            Style="{StaticResource MacSecondaryTextStyle}" />
-                    </StackPanel>
-                    <ToggleSwitch
-                        x:Name="ConnectionSwitch"
-                        Grid.Column="2"
-                        AutomationProperties.AutomationId="Shell.Connection"
-                        IsEnabled="False"
-                        Toggled="OnConnectionToggled" />
-                </Grid>
+                </StackPanel>
             </NavigationView.PaneFooter>
 
             <Frame x:Name="PageFrame" />

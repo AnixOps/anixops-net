@@ -5,6 +5,7 @@
 //! network, system notifications) sits behind [`Platform`].
 
 pub mod agent;
+pub mod cli;
 
 use std::collections::HashMap;
 use std::fs;
@@ -275,6 +276,10 @@ pub struct Client {
     /// The service is stopping (Windows, Linux): the engine for the mesh alone is not started again.
     #[cfg(any(target_os = "linux", windows))]
     mesh_ending: AtomicBool,
+    /// Held for the whole of a TUN mode switch ([`Client::switch_tun_mode`]), which stops the engine and starts
+    /// it again in steps with the backend let go between them. The snapshot and the overview wait for it, so
+    /// that nobody reads the new switch beside the stopped engine; the switch answers only once connected again.
+    tun_switch: Mutex<()>,
 }
 
 /// The wait before the Wi-Fi rules try a connect again after its `failures`-th failure in a row, or `None` to stop:
@@ -448,6 +453,7 @@ impl Client {
             mesh_connecting: AtomicUsize::new(0),
             #[cfg(any(target_os = "linux", windows))]
             mesh_ending: AtomicBool::new(false),
+            tun_switch: Mutex::new(()),
         });
         if auto_connect && !client.platform.has_system_vpn() {
             let starting = client.clone();
@@ -1030,6 +1036,7 @@ impl Client {
         on: bool,
         open: &dyn Fn(&Client) -> Result<(), String>,
     ) -> Result<OperationResult, String> {
+        let _switching = lock(&self.tun_switch);
         let previous = {
             let mut backend = self.backend();
             if !backend.engine_running() {
@@ -1767,11 +1774,16 @@ type Handler = fn(&Client, Value) -> Result<Value, String>;
 /// The handler of the interface command `name`, `None` when this backend has no such command.
 fn handler(name: &str) -> Option<Handler> {
     let handler: Handler = match name {
-        "runtime_snapshot" => |client, _| json(client.backend().snapshot()),
+        "runtime_snapshot" => |client, _| {
+            let _settled = lock(&client.tun_switch);
+            json(client.backend().snapshot())
+        },
         "list_nodes" => |client, _| json(client.backend().nodes()),
         // The overview page in one answer, read under one lock so that its parts agree: the state, the node
         // in use, and the engine's counters while it runs. What they mean is `client-view`'s to say.
         "overview" => |client, _| {
+            // Not while a TUN mode switch has the engine stopped between its two halves.
+            let _settled = lock(&client.tun_switch);
             let backend = client.backend();
             let snapshot = json(backend.snapshot())?;
             let chosen = snapshot.get("selectedNode").and_then(Value::as_str);
@@ -3197,6 +3209,43 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_and_overview_wait_for_a_tun_switch_to_finish() {
+        let (client, dir) = direct_client("settled");
+        client.backend().connect().unwrap();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let shared = Arc::clone(&client);
+        let open = move |_: &Client| -> Result<(), String> {
+            // Readers ask while the engine is stopped and the switch already saved: they must not answer yet.
+            for command in ["runtime_snapshot", "overview"] {
+                let (sender, client) = (sender.clone(), Arc::clone(&shared));
+                std::thread::spawn(move || {
+                    let _ = sender.send((command, client.invoke(command, Value::Null)));
+                });
+            }
+            Ok(())
+        };
+        // `open` ends inside the switch; the readers are let through when it has connected again.
+        let result = client.switch_tun_mode(true, &open);
+        assert_eq!(code_of(&result), "tun.on", "{result:?}");
+        let mut answered = 0;
+        while let Ok((command, answer)) = receiver.recv_timeout(Duration::from_secs(10)) {
+            let answer = answer.unwrap();
+            if command == "runtime_snapshot" {
+                assert_eq!(answer["tunModeEnabled"], true, "{answer}");
+            } else {
+                assert_eq!(answer["state"], "connected", "{answer}");
+            }
+            answered += 1;
+            if answered == 2 {
+                break;
+            }
+        }
+        assert_eq!(answered, 2);
+        let _ = client.backend().disconnect();
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn tun_mode_that_cannot_open_goes_back_and_the_connection_runs_on() {
         let (client, dir) = direct_client("rollback");
         client.backend().connect().unwrap();
@@ -3689,6 +3738,138 @@ mod tests {
             set
         );
         drop(reopened);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// The command-line tool (docs/macos-cli.md): only its own eight requests, answered as the macOS app answers,
+    /// whatever the user allowed AI tools; nodes without their addresses; a missing node is a data error.
+    #[test]
+    fn the_command_line_tool_asks_only_its_own_requests() {
+        use client_cli::wire;
+
+        let dir = scratch("cli");
+        let client = Client::open(
+            Config {
+                dir: dir.clone(),
+                executable: dir.join("anixops-net"),
+                shared_service: false,
+            },
+            Arc::new(NoPlatform),
+        );
+        let answer = |call: &str, args: Value| -> wire::ControlResponse {
+            serde_json::from_value(client.cli(call, args).unwrap()).unwrap()
+        };
+
+        // Nothing imported yet: the state says so, and what needs a node cannot be done.
+        let status = answer(wire::STATUS, serde_json::json!({}));
+        assert!(status.ok);
+        let status = status.status.unwrap();
+        assert_eq!(status.connection, "unconfigured");
+        assert_eq!(status.mode, "rule");
+        let connect = answer(wire::CONNECT, serde_json::json!({}));
+        assert!(!connect.ok);
+        assert_eq!(connect.error, Some(wire::ErrorCode::Unavailable));
+        assert_eq!(
+            answer(wire::TEST, serde_json::json!({})).error,
+            Some(wire::ErrorCode::Unavailable)
+        );
+        assert_eq!(
+            answer(wire::NODES, serde_json::json!({})).groups,
+            Some(Vec::new())
+        );
+
+        // An import as text; a link is read as node text too. Nothing about it comes back.
+        let imported = answer(wire::IMPORT, serde_json::json!({ "text": LINK }));
+        assert!(imported.ok, "{imported:?}");
+        assert_eq!(imported.code.as_deref(), Some("imported"));
+        assert_eq!(
+            answer(wire::IMPORT, serde_json::json!({ "text": "   " })).error,
+            Some(wire::ErrorCode::Usage)
+        );
+        assert_eq!(
+            answer(
+                wire::IMPORT,
+                serde_json::json!({ "text": "not a node\nat all" })
+            )
+            .error,
+            Some(wire::ErrorCode::InvalidData)
+        );
+
+        let nodes = answer(wire::NODES, serde_json::json!({}));
+        let text = serde_json::to_string(&nodes).unwrap();
+        assert!(
+            !text.contains("82.47.34.99") && !text.contains("YWVz"),
+            "{text}"
+        );
+        let groups = nodes.groups.unwrap();
+        assert_eq!(groups.len(), 1);
+        assert!(groups[0].active);
+        assert_eq!(groups[0].nodes[0].name, "HK");
+        assert_eq!(groups[0].nodes[0].protocol, "shadowsocks");
+        assert!(groups[0].nodes[0].selected);
+
+        // A node or a subscription that is not there is a data error; a node is found by name or by id.
+        let missing = answer(wire::SELECT, serde_json::json!({ "node": "nope" }));
+        assert_eq!(missing.error, Some(wire::ErrorCode::NotFound));
+        assert_eq!(
+            answer(wire::NODES, serde_json::json!({ "group": "nope" })).error,
+            Some(wire::ErrorCode::NotFound)
+        );
+        let selected = answer(wire::SELECT, serde_json::json!({ "node": "HK" }));
+        assert!(selected.ok, "{selected:?}");
+        assert_eq!(selected.code.as_deref(), Some("selected"));
+        let by_id = answer(
+            wire::SELECT,
+            serde_json::json!({ "node": groups[0].nodes[0].id, "group": groups[0].id }),
+        );
+        assert!(by_id.ok, "{by_id:?}");
+
+        // The mode: read, switch, and one that does not exist.
+        let mode = answer(wire::MODE, serde_json::json!({ "mode": "global" }));
+        assert!(mode.ok);
+        assert_eq!(mode.status.unwrap().mode, "global");
+        assert_eq!(
+            answer(wire::MODE, serde_json::json!({}))
+                .status
+                .unwrap()
+                .mode,
+            "global"
+        );
+        assert_eq!(
+            answer(wire::MODE, serde_json::json!({ "mode": "fast" })).error,
+            Some(wire::ErrorCode::Usage)
+        );
+        // Arguments that are not the request's are a usage error, not a crash.
+        assert_eq!(
+            answer(wire::SELECT, serde_json::json!({ "node": 7 })).error,
+            Some(wire::ErrorCode::Usage)
+        );
+
+        // Nothing outside the eight: no window command, no AI tool request, no setting.
+        for call in [
+            "set_agent_access",
+            "set_routing_mode",
+            "set_tun_mode",
+            "runtime_control",
+            "node_share_link",
+            "export_diagnostics",
+            "app_logs",
+            "connect",
+            "agent.status",
+            "agent.engine",
+            "cli",
+            "cli.",
+            "cli.set_mode",
+            "session.confirm_action",
+        ] {
+            assert!(client.cli(call, serde_json::json!({})).is_err(), "{call}");
+        }
+        // It does not depend on, or change, what AI tools may read.
+        assert_eq!(
+            client.agent("agent.status", serde_json::json!({})),
+            Err(client_mcp::ACCESS_OFF.to_string())
+        );
+        drop(client);
         let _ = fs::remove_dir_all(dir);
     }
 

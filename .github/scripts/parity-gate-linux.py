@@ -102,6 +102,27 @@ def press(node) -> bool:
     return action is not None and bool(action.do_action(0))
 
 
+# The roles of the control an entry of a kind is, in the accessibility tree. A row names itself and its title by the same
+# words as its control, and comes before it in the tree: the control is the node of the role the kind asks for.
+KIND_ROLES = {
+    "switch": ("switch", "toggle button", "check box"),
+    "button": ("push button", "button"),
+    "link": ("link", "push button", "button"),
+    "list": ("list",),
+    "choice": ("combo box", "toggle button", "radio button"),
+}
+
+
+def pick(nodes: list, kind: str):
+    """The node of the role the kind asks for, else the first one; None when there is none."""
+    roles = KIND_ROLES.get(kind)
+    if roles:
+        for node in nodes:
+            if a11y.role(node) in roles:
+                return node
+    return nodes[0] if nodes else None
+
+
 def checked(node) -> bool:
     return node.get_state_set().contains(Atspi.StateType.CHECKED)
 
@@ -261,12 +282,7 @@ class Gate:
                     raise RuntimeError("the step 'node_dialog' needs the step 'nodes' before it")
                 scope = self.open_node_dialog(app)
 
-            for wording_id in first.open:
-                name = self.text(wording_id)
-                button = wait_for(lambda: next(iter(snapshot(app).get(name, [])), None), 20.0)
-                if button is None or not press(button):
-                    raise RuntimeError(f"the step '{wording_id}' that opens the entries could not be taken")
-                time.sleep(0.8)
+            self.take_steps(app, first)
 
             wanted = {name for entry in entries for name in self.names(entry)[:1]}
             deadline = time.monotonic() + SETTLE
@@ -301,6 +317,15 @@ class Gate:
                 server.shutdown()
             a11y.stop(window)
             a11y.stop(self.daemon)
+
+    def take_steps(self, app, first: Entry) -> None:
+        """The steps that open the entries (a tab of the settings window, the list of the policy groups)."""
+        for wording_id in first.open:
+            name = self.text(wording_id)
+            button = wait_for(lambda: pick(snapshot(app).get(name, []), "button"), 20.0)
+            if button is None or not press(button):
+                raise RuntimeError(f"the step '{wording_id}' that opens the entries could not be taken")
+            time.sleep(0.8)
 
     def open_node_dialog(self, app):
         """Opens the details dialog of the node 'Test' with the button of its row, as linux-native-a11y.py does, and
@@ -404,7 +429,7 @@ class Gate:
         names = self.names(entry)
         if not names:
             return [f"'{entry.locator}' has no wording in the catalogue, so no control can carry that name"]
-        node = next((n for name in names for n in seen.get(name, [])), None)
+        node = next((n for n in (pick(seen.get(name, []), entry.kind) for name in names) if n is not None), None)
         if node is None:
             where = "in the node's dialog" if "node_dialog" in entry.needs else f"on the '{entry.page}' page"
             return [f"no control named {names} {where}"]
@@ -453,9 +478,10 @@ class Gate:
         window = self.start_window(first.page)
         try:
             app = self.ready(window)
+            self.take_steps(app, first)
 
             def node(current):
-                return next(iter(snapshot(current).get(name, [])), None)
+                return pick(snapshot(current).get(name, []), "switch")
 
             control = wait_for(lambda: node(app), 20.0)
             if control is None:
@@ -469,6 +495,7 @@ class Gate:
                 a11y.stop(window)
                 window = self.start_window(first.page)
                 app = self.ready(window)
+                self.take_steps(app, first)
                 kept = wait_for(lambda: node(app), 20.0)
                 if kept is None or checked(kept) == before:
                     if kept is not None:
