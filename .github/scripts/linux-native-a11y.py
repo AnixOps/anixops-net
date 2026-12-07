@@ -1574,19 +1574,28 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
         app = until("the requests window on the accessibility bus", lambda: application(window.pid))
 
         def named(wording_id: str, roles: tuple[str, ...] = ()):
-            return until(
-                f"the control {text(wording_id)!r} on the requests page",
-                lambda: next(
-                    (
-                        node
-                        for node, _ in walk(app)
-                        if node.get_name() == text(wording_id)
-                        and node.get_state_set().contains(Atspi.StateType.SHOWING)
-                        and (not roles or role(node) in roles)
-                    ),
-                    None,
-                ),
-            )
+            wanted = text(wording_id)
+            deadline = time.monotonic() + WAIT
+            while time.monotonic() < deadline:
+                try:
+                    for node, _ in walk(app):
+                        if (
+                            node.get_name() == wanted
+                            and node.get_state_set().contains(Atspi.StateType.SHOWING)
+                            and (not roles or role(node) in roles)
+                        ):
+                            return node
+                except GLib.Error:
+                    pass
+                time.sleep(0.1)
+            # What the tree held under that name, for the log, before failing.
+            for node, _ in walk(app):
+                if wanted in (node.get_name() or ""):
+                    states = node.get_state_set()
+                    print(f"[requests] {role(node)!r} {node.get_name()!r} showing="
+                          f"{states.contains(Atspi.StateType.SHOWING)} sensitive={states.contains(Atspi.StateType.SENSITIVE)}",
+                          flush=True)
+            fail(f"timed out waiting for the control {wanted!r} on the requests page")
 
         for wording_id in (
             "requests.table", "requests.filter", "requests.count", "requests.quick_filter", "requests.inspector",

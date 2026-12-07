@@ -397,8 +397,12 @@ impl RequestsPage {
         count.set_xalign(0.0);
         count.add_css_class("caption");
         count.add_css_class("mesh-quiet");
-        // The name the parity manifest knows it by; what it says ("12 / 40 requests") is its text.
-        count.update_property(&[gtk::accessible::Property::Label(text("requests.count"))]);
+        // A label's accessible name is always its text ("12 / 40 requests"), so the name the parity manifest knows
+        // it by sits on a group around it, as for the quick filters.
+        let count_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        count_box.set_accessible_role(gtk::AccessibleRole::Group);
+        count_box.update_property(&[gtk::accessible::Property::Label(text("requests.count"))]);
+        count_box.append(&count);
         let table = gtk::Box::new(gtk::Orientation::Vertical, 6);
         table.set_hexpand(true);
         // The header and the rows have columns of fixed widths, which together are wider than a narrow window: they
@@ -412,7 +416,7 @@ impl RequestsPage {
         table_scroller.set_vexpand(true);
         table_scroller.set_child(Some(&grid));
         table.append(&table_scroller);
-        table.append(&count);
+        table.append(&count_box);
 
         // ---- the inspector
         let heading = gtk::Label::new(None);
