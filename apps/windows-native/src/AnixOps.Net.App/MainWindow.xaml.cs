@@ -139,8 +139,15 @@ public sealed partial class MainWindow : Window
     }
 
     // The app menu and its shortcut: the settings are a window of their own, not a page.
+    private static bool Skips(string what) =>
+        (Environment.GetEnvironmentVariable("ANIXOPS_NET_BISECT") ?? "").Split(',').Contains(what);
+
     private void BuildMenu()
     {
+        if (Skips("nofooter"))
+        {
+            Navigation.PaneFooter = null!;
+        }
         AutomationProperties.SetName(MainMenu, strings["menu.main"]);
         ToolTipService.SetToolTip(MainMenu, strings["menu.main"]);
         var item = new MenuFlyoutItem { Text = strings["nav.settings"], Icon = new FontIcon { Glyph = "\uE713" } };
@@ -149,8 +156,15 @@ public sealed partial class MainWindow : Window
         item.Click += (_, _) => OpenSettings(null);
         var menu = new MenuFlyout();
         menu.Items.Add(item);
-        UiLanguage.Apply(menu, strings.Language);
-        MainMenu.Flyout = menu;
+        if (!Skips("noflyout"))
+        {
+            UiLanguage.Apply(menu, strings.Language);
+            MainMenu.Flyout = menu;
+        }
+        if (Skips("noaccel"))
+        {
+            return;
+        }
         // VK_OEM_COMMA.
         var accelerator = new KeyboardAccelerator { Key = (Windows.System.VirtualKey)0xBC, Modifiers = Windows.System.VirtualKeyModifiers.Control };
         accelerator.Invoked += (_, args) =>
