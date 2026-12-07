@@ -114,6 +114,27 @@ public sealed record NetworkMode(RoutingMode Routing, bool Tun)
             network?.Tun ?? false,
             ready,
             strings["network.tun.note"],
-            failure);
+            failure is null ? null : FailureText(strings, failure));
+    }
+
+    /// <summary>
+    /// The words for a refusal of a network change. A coded refusal the window knows (<c>error.tun_on_failed: English</c>)
+    /// shows its own words with the core's English below as detail; any other refusal is shown as the core wrote it.
+    /// </summary>
+    public static string FailureText(Strings strings, string refusal)
+    {
+        var at = refusal.IndexOf(": ", StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return refusal;
+        }
+        var id = refusal[..at] switch
+        {
+            "error.tun_on_failed" => "network.failure.tun_on_failed",
+            "error.tun_off_failed" => "network.failure.tun_off_failed",
+            "error.tun_switch_lost" => "network.failure.tun_switch_lost",
+            _ => null,
+        };
+        return id is null ? refusal : strings[id] + "\n" + refusal[(at + 2)..];
     }
 }
