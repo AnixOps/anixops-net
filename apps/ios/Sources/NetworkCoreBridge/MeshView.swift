@@ -902,8 +902,9 @@ public enum MeshView {
             let code = optText(failure, "code") ?? "other"
             let detail = (failure as? [String: Any])?["detail"]
             let mapping: [String: (String, String?)] = [
-                "unencrypted_refused": ("mesh.notice.unencrypted_refused", "network_settings"),
-                "secret_mismatch": ("mesh.notice.secret_mismatch", nil),
+                "unencrypted_refused": ("mesh.notice.unencrypted_refused", nil),
+                "secret_mismatch": ("mesh.notice.secret_mismatch", "network_settings"),
+                "handshake_refused": ("mesh.notice.handshake_refused", "network_settings"),
                 "security_mismatch": ("mesh.notice.security_mismatch", "network_settings"),
                 "port_in_use": ("mesh.notice.port_in_use", nil),
                 "tun_in_use": ("mesh.notice.tun_in_use", nil),

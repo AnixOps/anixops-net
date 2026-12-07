@@ -1224,6 +1224,7 @@ private fun failureText(code: String?): String = stringResource(
         "unencrypted_refused" -> R.string.mesh_failure_unencrypted
         "secret_mismatch" -> R.string.mesh_failure_secret
         "security_mismatch" -> R.string.mesh_failure_security
+        "handshake_refused" -> R.string.mesh_failure_handshake
         "port_in_use" -> R.string.mesh_failure_port
         "tun_in_use" -> R.string.mesh_failure_tun
         "route_overlap" -> R.string.mesh_failure_route

@@ -63,6 +63,8 @@ struct MacPageCommands {
     var addMapping: (() -> Void)?
     /// 恢复默认列 of the page's table (density N17).
     var resetColumns: (() -> Void)?
+    /// 恢复订阅顺序: clears the table's sort, back to the subscription's own order.
+    var restoreOrder: (() -> Void)?
 }
 
 private struct MacPageCommandsKey: FocusedValueKey {

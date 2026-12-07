@@ -29,6 +29,7 @@ use crate::layout_dump::{self, Meta};
 use crate::mesh::{self, Answers as MeshAnswers, Link as MeshLink, Query as MeshQuery};
 use crate::mesh_own::{Outcome, Region as MeshRegion, Request as MeshRequest};
 use crate::mesh_page::{Asked as MeshAsked, MeshPage};
+use crate::network::{self as net, Change as NetworkChange};
 use crate::node::{self, Details, Draft};
 use crate::node_dialog::Wish;
 use crate::overview::{self, Overview, Pending, Press};
@@ -109,6 +110,18 @@ struct Shell {
     link: Arc<CoreLink>,
     /// The overview as the daemon last described it; `None` while it does not answer.
     overview: Option<Overview>,
+    /// The routing mode and TUN mode as the daemon last said them; `None` while it does not answer.
+    network: Option<net::Network>,
+    /// A change of either is out: what the user chose stands on the page, and the daemon's answers wait.
+    network_busy: bool,
+    /// Changes the user made while the page could not take them (a change or the connect button is still
+    /// out); sent in order once it can, so a click is never lost.
+    network_waiting: Vec<NetworkChange>,
+    /// Counts the changes sent and answered; an answer about the network that was asked under an older
+    /// count is stale and ignored, or it would put the state from before a change back on the page.
+    network_epoch: u64,
+    /// Why the last change of either did not work.
+    network_failure: Option<String>,
     /// A question about the overview is out; the next one waits for its answer.
     refreshing: Arc<AtomicBool>,
     /// Why the last refresh got no answer.
@@ -211,6 +224,12 @@ enum Show {
     Tick,
     /// The daemon's answer to that.
     Overview(Result<Overview, String>),
+    /// The daemon's routing mode and TUN mode.
+    Network(u64, Result<net::Network, String>),
+    /// The user chose a routing mode or turned TUN mode on or off.
+    NetworkAsk(NetworkChange),
+    /// The daemon finished that, or could not.
+    NetworkDone(Result<(), String>),
     /// The user pressed the overview's button.
     Press,
     /// The daemon finished what the button asked for, or could not.
@@ -314,6 +333,17 @@ impl Shell {
             self.overview.as_ref(),
             self.pending,
             self.failure.as_deref().or(self.trouble.as_deref()),
+        )
+    }
+
+    /// The routing mode and TUN mode for what is known now.
+    fn network_shown(&self) -> net::Shown {
+        net::shown(
+            self.language,
+            self.core_answers(),
+            self.network.as_ref(),
+            self.network_busy || self.pending != Pending::Nothing,
+            self.network_failure.as_deref(),
         )
     }
 
@@ -618,12 +648,63 @@ impl Shell {
         let link = Arc::clone(&self.link);
         let refreshing = Arc::clone(&self.refreshing);
         let input = sender.input_sender().clone();
+        let epoch = self.network_epoch;
         thread::spawn(move || {
             let answer = link
                 .ask(Overview::COMMAND, json!({}), ASK_PATIENCE)
                 .map(|answer| Overview::read(&answer));
+            let network = answer.is_ok().then(|| {
+                link.ask(net::Network::COMMAND, json!({}), ASK_PATIENCE)
+                    .map(|answer| net::Network::read(&answer))
+            });
             refreshing.store(false, Ordering::SeqCst);
             let _ = input.send(Show::Overview(answer));
+            if let Some(network) = network {
+                let _ = input.send(Show::Network(epoch, network));
+            }
+        });
+    }
+
+    /// Sends the first change the user made while the page could not take it, if it can now.
+    fn send_waiting_network(&mut self, sender: &ComponentSender<Self>) {
+        if self.network_waiting.is_empty() {
+            return;
+        }
+        let shown = self.network_shown();
+        if !shown.routing_enabled {
+            crate::net_trace!(
+                "flush: {} waiting, not yet (busy={} pending={:?} answers={} known={})",
+                self.network_waiting.len(),
+                self.network_busy,
+                self.pending != Pending::Nothing,
+                self.core_answers(),
+                self.network.is_some()
+            );
+            return;
+        }
+        let change = self.network_waiting.remove(0);
+        crate::net_trace!("flush: sending {:?}", change);
+        self.change_network(change, sender);
+    }
+
+    /// Sends a change of the routing mode or TUN mode to the daemon on another thread. A running engine
+    /// restarts on a new routing mode, so it gets the time connecting gets.
+    fn change_network(&mut self, change: NetworkChange, sender: &ComponentSender<Self>) {
+        self.network_busy = true;
+        self.network_epoch += 1;
+        self.network_failure = None;
+        crate::net_trace!("send {:?} (epoch {})", change, self.network_epoch);
+        // What the user chose stands on the page until the daemon has answered.
+        if let Some(network) = self.network.as_mut() {
+            change.apply(network);
+        }
+        let link = Arc::clone(&self.link);
+        let input = sender.input_sender().clone();
+        thread::spawn(move || {
+            let (command, args) = change.request();
+            let answer = link.ask(command, args, PRESS_PATIENCE).map(|_| ());
+            crate::net_trace!("answer to {:?}: {:?}", change, answer);
+            let _ = input.send(Show::NetworkDone(answer));
         });
     }
 
@@ -1021,6 +1102,11 @@ impl SimpleComponent for Shell {
             core: LinkState::Connecting,
             link: Arc::new(link(launch.socket, &sender)),
             overview: None,
+            network: None,
+            network_busy: false,
+            network_waiting: Vec::new(),
+            network_epoch: 0,
+            network_failure: None,
             refreshing: Arc::new(AtomicBool::new(false)),
             trouble: None,
             pending: Pending::Nothing,
@@ -1136,6 +1222,10 @@ impl SimpleComponent for Shell {
             {
                 let sender = sender.clone();
                 move |wish| sender.input(Show::Connections(wish))
+            },
+            {
+                let sender = sender.clone();
+                move |change| sender.input(Show::NetworkAsk(change))
             },
         );
         let proxies = ProxiesPage::new(model.language, {
@@ -1282,6 +1372,11 @@ impl SimpleComponent for Shell {
                 // Whatever was known belongs to the connection that was; a daemon that comes back may be
                 // another version with other nodes.
                 self.overview = None;
+                self.network = None;
+                self.network_busy = false;
+                self.network_waiting.clear();
+                self.network_epoch += 1;
+                self.network_failure = None;
                 self.trouble = None;
                 self.failure = None;
                 self.pending = Pending::Nothing;
@@ -1455,6 +1550,70 @@ impl SimpleComponent for Shell {
                 self.overview = None;
                 self.trouble = Some(problem);
             }
+            // An answer that comes after the daemon went away, or while a change is out (it was asked before
+            // the change took), says nothing about now.
+            // An answer asked before the last change was sent or answered is just as stale.
+            Show::Network(epoch, _)
+                if !self.core_answers() || self.network_busy || epoch != self.network_epoch =>
+            {
+                crate::net_trace!(
+                    "ignored a stale answer (epoch {} now {}, busy={}, answers={})",
+                    epoch,
+                    self.network_epoch,
+                    self.network_busy,
+                    self.core_answers()
+                );
+            }
+            Show::Network(_, Ok(mut network)) => {
+                // A click that waits stands on the controls, or the daemon's older state would take it back.
+                net::overlay(&mut network, &self.network_waiting);
+                crate::net_trace!("daemon says {:?}", network);
+                self.network = Some(network);
+            }
+            Show::Network(_, Err(problem)) => {
+                crate::net_trace!("daemon's network state failed: {}", problem);
+                self.network = None;
+            }
+            Show::NetworkAsk(change) => {
+                // One change at a time, and only what the page offers.
+                let shown = self.network_shown();
+                let allowed = match change {
+                    NetworkChange::Routing(_) => shown.routing_enabled,
+                    NetworkChange::Tun(_) => shown.tun_enabled,
+                };
+                if allowed {
+                    crate::net_trace!("ask {:?}: sent", change);
+                    self.change_network(change, &sender);
+                } else {
+                    // The click came while a change or the connect button was still out, or before the core
+                    // said its state: keep it and send it as soon as it can be, never drop it. It stands on
+                    // the control meanwhile. (A daemon that is gone drops it with the rest of what was known.)
+                    crate::net_trace!(
+                        "ask {:?}: queued (busy={} pending={} answers={} known={})",
+                        change,
+                        self.network_busy,
+                        self.pending != Pending::Nothing,
+                        self.core_answers(),
+                        self.network.is_some()
+                    );
+                    if self.core_answers() {
+                        net::queue(&mut self.network_waiting, change);
+                        if let Some(network) = self.network.as_mut() {
+                            change.apply(network);
+                        }
+                    } else {
+                        crate::net_trace!("ask {:?}: dropped, the daemon does not answer", change);
+                    }
+                }
+            }
+            Show::NetworkDone(answer) => {
+                self.network_busy = false;
+                self.network_epoch += 1;
+                self.network_failure = answer.err();
+                self.send_waiting_network(&sender);
+                // The state as it is after this, whether the daemon took the change or not.
+                self.refresh(&sender);
+            }
             Show::Press => {
                 let shown = self.overview_shown();
                 if shown.enabled {
@@ -1464,6 +1623,7 @@ impl SimpleComponent for Shell {
             Show::Pressed(answer) => {
                 self.pending = Pending::Nothing;
                 self.failure = answer.err();
+                self.send_waiting_network(&sender);
                 // Ask again at once, not at the next tick.
                 self.refresh(&sender);
             }
@@ -1636,6 +1796,9 @@ impl SimpleComponent for Shell {
                 self.refresh(&sender);
             }
         }
+        // Whatever the message was, a click that waits goes out as soon as the page can take it; it never
+        // depends on a particular answer coming.
+        self.send_waiting_network(&sender);
     }
 
     fn update_view(&self, widgets: &mut Self::Widgets, _sender: ComponentSender<Self>) {
@@ -1654,9 +1817,11 @@ impl SimpleComponent for Shell {
         }
 
         widgets.content.set_title(self.text(section.title));
-        widgets
-            .overview
-            .show(&self.overview_shown(), self.connections_shown().as_ref());
+        widgets.overview.show(
+            &self.overview_shown(),
+            &self.network_shown(),
+            self.connections_shown().as_ref(),
+        );
         let subscriptions = self.subscriptions.as_ref().map(|subscriptions| {
             subscriptions::shown(self.language, subscriptions, &self.changing)
         });

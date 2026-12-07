@@ -1,0 +1,5 @@
+^macOS UI tests and accessibility audit
+^macOS screenshots and comparison with main$
+^iOS screenshots \(part
+^iOS screenshots$
+^iOS UI tests \(

@@ -298,10 +298,10 @@ impl UserSession for WindowSession {
 struct WindowPlatform(Arc<Windows>);
 
 impl Platform for WindowPlatform {
-    /// The service runs as LocalSystem and may make a Wintun adapter of its own for the mesh alone; the other
-    /// systems this platform is built for have none yet.
+    /// The Windows service runs as LocalSystem and the Linux daemon as root: each may make an adapter or device of its
+    /// own for the mesh alone. The other systems this platform is built for have none.
     fn mesh_only_host(&self) -> MeshOnlyHost {
-        if cfg!(windows) {
+        if cfg!(any(windows, target_os = "linux")) {
             MeshOnlyHost::OwnAdapter
         } else {
             MeshOnlyHost::None

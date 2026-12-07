@@ -606,8 +606,8 @@ jobs:
           Section: net
           Priority: optional
           Architecture: amd64
-          Depends: libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), init-system-helpers (>= 1.54)
-          Recommends: systemd
+          Depends: libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), init-system-helpers (>= 1.54), nftables, iproute2
+          Recommends: systemd, systemd-resolved
           Installed-Size: ${installed_size}
           Maintainer: AnixOps <noreply@github.com>
           Homepage: https://github.com/AnixOps/anixops-net

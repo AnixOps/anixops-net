@@ -57,6 +57,12 @@ extension DashboardCard {
     }
 }
 
+/// The id of the 上次连接 card: the demo (`-AnixOpsDemoSession last-session`) scrolls the home page to it.
+let lastSessionAnchor = "home-last-session"
+/// The id of the first card (吞吐): the demo scrolls to it so it sits fully below the top bar and the 上次连接 cards
+/// below it are fully visible, with no card half-hidden under the bar (the geometry check measures every corner).
+let lastSessionScrollAnchor = "home-last-session-scroll"
+
 /// The dashboard cards in rows: wide cards alone, narrow cards in pairs of equal height.
 struct DashboardGrid: View {
     var tunnel: TunnelController
@@ -98,7 +104,12 @@ struct DashboardGrid: View {
         let open: (RequestQuery) -> Void = { requests = $0 }
         switch card {
         case .speed:
+            #if DEBUG
             SpeedTile(tunnel: tunnel, model: model, open: open)
+                .id(lastSessionScrollAnchor)
+            #else
+            SpeedTile(tunnel: tunnel, model: model, open: open)
+            #endif
         case .latency:
             LatencyTile(tunnel: tunnel, model: model, showProxies: showProxies)
         case .connections:
@@ -366,8 +377,13 @@ private struct UsageTile: View {
             }
             .buttonStyle(.plain)
         } content: {
+            if tunnel.connection != .connected, let last = model.lastSession {
+                lastSession(last)
+            }
             if model.stats == nil {
-                TilePlaceholder(text: "连接后开始统计")
+                if tunnel.connection == .connected || model.lastSession == nil {
+                    TilePlaceholder(text: "连接后开始统计")
+                }
             } else {
                 Picker("时间范围", selection: $period) {
                     Text("今天").tag(TrafficRibbon.Period.today)
@@ -378,6 +394,29 @@ private struct UsageTile: View {
                 TrafficRibbonView(ribbon: TrafficRibbon.make(model.stats, period: period, now: LiveClock.now))
             }
         }
+    }
+
+    /// The connection that just ended, while the tunnel is off: its total, the split and how long it lasted.
+    private func lastSession(_ last: LastSessionSummary) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("上次连接")
+                .font(.caption)
+                .foregroundStyle(brand.text2)
+            Text(TrafficFormat.bytes(last.total))
+                .font(.title3.weight(.semibold).monospacedDigit())
+                .foregroundStyle(brand.text)
+            Text("↑\(TrafficFormat.bytes(last.upload)) ↓\(TrafficFormat.bytes(last.download))")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(brand.text2)
+            if let start = last.startedAt {
+                Text("时长 \(ConnectElapsed.text(from: start, to: last.endedAt))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(brand.text2)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("activity.card.lastSession")
+        .id(lastSessionAnchor)
     }
 }
 
@@ -549,7 +588,9 @@ private struct TopHostsTile: View {
             }
             .buttonStyle(.plain)
         } content: {
-            if model.stats == nil {
+            if tunnel.connection != .connected, let last = model.lastSession, !last.topHosts.isEmpty {
+                lastSessionHosts(last.topHosts)
+            } else if model.stats == nil {
                 TilePlaceholder(text: "连接后按站点统计流量")
             } else {
                 Picker("分组", selection: $grouping) {
@@ -572,6 +613,66 @@ private struct TopHostsTile: View {
                     }
                 }
             }
+        }
+    }
+
+    /// The busiest hosts of the connection that just ended, shown while the tunnel is off. A row opens the request page
+    /// filtered to its site only while the list kept from before the tunnel stopped is still there (live-data L3: a
+    /// value links only where there is something to open); after the app restarts the summary is all that is left.
+    private func lastSessionHosts(_ hosts: [HostTraffic]) -> some View {
+        let peak = Double(max(1, hosts.first?.bytes ?? 1))
+        let opens = tunnel.lastConnections != nil
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("上次连接")
+                .font(.caption)
+                .foregroundStyle(brand.text2)
+            ForEach(hosts) { host in
+                if opens {
+                    Button {
+                        var query = RequestQuery()
+                        query.add(RequestToken(.site, host.host))
+                        open(query)
+                    } label: {
+                        lastSessionHostRow(host, peak: peak)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                } else {
+                    // Nothing to open: plain row, same layout, no disabled styling or button trait.
+                    lastSessionHostRow(host, peak: peak)
+                        .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        // One container element: without it the identifier lands on every row.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("activity.card.lastSessionHosts")
+    }
+
+    private func lastSessionHostRow(_ host: HostTraffic, peak: Double) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(verbatim: host.host)
+                    .font(.subheadline)
+                    .foregroundStyle(brand.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 8)
+                Text(TrafficFormat.bytes(host.bytes))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(brand.text2)
+            }
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(brand.raised)
+                    Capsule()
+                        .fill(brand.text3)
+                        .frame(width: max(4, proxy.size.width * Double(host.bytes) / peak))
+                }
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
         }
     }
 

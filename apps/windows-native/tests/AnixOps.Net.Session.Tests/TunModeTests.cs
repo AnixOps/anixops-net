@@ -126,8 +126,11 @@ public sealed class TunModeTests
             await FetchAsync(problem => $"nothing arrives through the adapter: {problem}; {serviceState()}");
             Assert.Equal(AdapterAddress, SourceAddress());
 
-            // The mode is switched only while disconnected.
-            await Assert.ThrowsAsync<RefusedException>(() => link.AskAsync("set_tun_mode", ServiceTests.Json("""{ "enabled": false }""")));
+            // The mode is switched while connected too: the core reconnects, the adapter goes, and comes back.
+            await link.AskAsync("set_tun_mode", ServiceTests.Json("""{ "enabled": false }"""), patience: TimeSpan.FromSeconds(60));
+            await Until.TrueAsync(() => Adapter() is null, () => "the adapter is still there after TUN mode was turned off while connected");
+            await link.AskAsync("set_tun_mode", ServiceTests.Json("""{ "enabled": true }"""), patience: TimeSpan.FromSeconds(60));
+            await Until.TrueAsync(() => Adapter() is { OperationalStatus: OperationalStatus.Up }, () => "the adapter did not come back after TUN mode was turned on while connected");
         }
         finally
         {

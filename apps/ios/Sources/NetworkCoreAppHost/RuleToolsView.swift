@@ -48,11 +48,13 @@ struct DataListsSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: source.rule)
                         .foregroundStyle(brand.text)
+                        .macGeometry(role: .text, name: "key", style: .body)
                     Text(verbatim: source.url)
                         .font(.caption)
                         .foregroundStyle(brand.text2)
                         .lineLimit(2)
                         .textSelection(.enabled)
+                        .macGeometry(role: .text, name: "note", style: .caption)
                 }
                 .padding(.vertical, 2)
                 .listRowBackground(brand.surface)
@@ -71,26 +73,31 @@ struct DataListsSection: View {
             }
             TextField("国家代码或 AS 号", text: $name, prompt: Text(verbatim: "US, AS13335"))
                 .plainTextEntry(url: false)
+                .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
             TextField("列表地址", text: $url, prompt: Text(verbatim: "https://"))
                 .plainTextEntry(url: true)
+                .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
             if !name.trimmingCharacters(in: .whitespaces).isEmpty, target == nil {
                 Text("写两个字母的国家代码（如 US）或 AS 号（如 AS13335）。")
                     .font(.caption)
                     .foregroundStyle(brand.warning)
+                    .macGeometry(role: .text, name: "note", style: .caption)
                     .listRowBackground(brand.surface)
             }
             if let failure {
                 Text(failure)
                     .font(.caption)
                     .foregroundStyle(brand.danger)
+                    .macGeometry(role: .text, name: "note", style: .caption)
                     .listRowBackground(brand.surface)
             }
             Button("添加") {
                 add()
             }
             .disabled(target == nil || !url.trimmingCharacters(in: .whitespaces).hasPrefix("https://"))
+            .geometryButton()
             .listRowBackground(brand.surface)
         } header: {
             Text("GeoIP 与 ASN 数据")
@@ -148,9 +155,11 @@ struct DeviceNamesSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: device.name)
                         .foregroundStyle(brand.text)
+                        .macGeometry(role: .text, name: "key", style: .body)
                     Text(verbatim: device.address)
                         .font(.caption.monospaced())
                         .foregroundStyle(brand.text2)
+                        .macGeometry(role: .text, name: "note", style: .caption)
                 }
                 .padding(.vertical, 2)
                 .listRowBackground(brand.surface)
@@ -162,20 +171,24 @@ struct DeviceNamesSection: View {
             }
             TextField("设备 IP", text: $address, prompt: Text(verbatim: "192.168.1.30"))
                 .plainTextEntry(url: true)
+                .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
             TextField("名字", text: $name, prompt: Text(verbatim: "Apple TV"))
                 .plainTextEntry(url: false)
+                .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
             if let failure {
                 Text(failure)
                     .font(.caption)
                     .foregroundStyle(brand.danger)
+                    .macGeometry(role: .text, name: "note", style: .caption)
                     .listRowBackground(brand.surface)
             }
             Button("添加") {
                 add()
             }
             .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || name.trimmingCharacters(in: .whitespaces).isEmpty)
+            .geometryButton()
             .listRowBackground(brand.surface)
         } header: {
             Text("设备名")
@@ -215,13 +228,16 @@ struct RuleTestSection: View {
             TextField("域名或 IP", text: $host, prompt: Text(verbatim: "example.com"))
                 .plainTextEntry(url: true)
                 .wholePointHeight()
+                .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
             TextField("端口", text: $port, prompt: Text(verbatim: "443"))
                 .plainTextEntry(url: false)
                 .wholePointHeight()
+                .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
             Toggle(isOn: $udp) {
                 Text(verbatim: "UDP")
+                    .macGeometry(role: .text, name: "key", style: .body)
             }
             .switchRowInset()
             .wholePointHeight()
@@ -229,6 +245,7 @@ struct RuleTestSection: View {
             TextField("域名解析到的 IP（可选）", text: $address)
                 .plainTextEntry(url: true)
                 .wholePointHeight()
+                .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
             Button {
                 Task {
@@ -244,24 +261,32 @@ struct RuleTestSection: View {
                 }
             }
             .disabled(testing || host.trimmingCharacters(in: .whitespaces).isEmpty)
+            .geometryButton()
             .listRowBackground(brand.surface)
             if failed {
                 Text("内核无响应，请确认已连接。")
                     .font(.caption)
                     .foregroundStyle(brand.danger)
+                    .macGeometry(role: .text, name: "note", style: .caption)
                     .wholePointHeight()
                     .listRowBackground(brand.surface)
             }
             if let answer {
-                LabeledContent("匹配的规则") {
+                LabeledContent {
                     Text(verbatim: answer.test.rule)
                         .font(.footnote.monospaced())
                         .textSelection(.enabled)
+                        .macGeometry(role: .text, name: "value", style: .footnote)
+                } label: {
+                    Text("匹配的规则").macGeometry(role: .text, name: "key", style: .body)
                 }
                 .wholePointHeight()
                 .listRowBackground(brand.surface)
-                LabeledContent("出口") {
+                LabeledContent {
                     Text(verbatim: answer.test.path)
+                        .macGeometry(role: .text, name: "value", style: .body)
+                } label: {
+                    Text("出口").macGeometry(role: .text, name: "key", style: .body)
                 }
                 .wholePointHeight()
                 .listRowBackground(brand.surface)
@@ -269,6 +294,7 @@ struct RuleTestSection: View {
                     Text("这条规则要看目标 IP。填上域名解析到的 IP 再测；解析失败时连接会被拒绝。")
                         .font(.caption)
                         .foregroundStyle(brand.warning)
+                        .macGeometry(role: .text, name: "note", style: .caption)
                         .wholePointHeight()
                         .listRowBackground(brand.surface)
                 }
@@ -276,6 +302,7 @@ struct RuleTestSection: View {
                     Text(answer.mode == "global" ? "当前是全局模式，实际连接不按规则分流。" : "当前是直连模式，实际连接不按规则分流。")
                         .font(.caption)
                         .foregroundStyle(brand.warning)
+                        .macGeometry(role: .text, name: "note", style: .caption)
                         .wholePointHeight()
                         .listRowBackground(brand.surface)
                 }
@@ -319,18 +346,21 @@ struct RuleHitsSection: View {
                     if busiest.isEmpty, hits.finalRule.hits == 0 {
                         Text("暂无连接经过规则")
                             .foregroundStyle(brand.text2)
+                            .macGeometry(role: .text, name: "note", style: .body)
                             .listRowBackground(brand.surface)
                     }
                     ForEach(busiest, id: \.index) { item in
                         row(item.hit)
                     }
                     row(hits.finalRule)
+                    #if os(iOS)
                     if hits.unused > 0 {
                         Text("另有 \(hits.unused) 条规则尚未命中。")
                             .font(.caption)
                             .foregroundStyle(brand.text2)
                             .listRowBackground(brand.surface)
                     }
+                    #endif
                     Button("清零") {
                         Task {
                             self.hits = RuntimeControl.decode(
@@ -338,6 +368,7 @@ struct RuleHitsSection: View {
                             ) ?? self.hits
                         }
                     }
+                    .geometryButton()
                     .listRowBackground(brand.surface)
                 } else {
                     ProgressView()
@@ -346,7 +377,17 @@ struct RuleHitsSection: View {
             } header: {
                 Text("规则命中")
             } footer: {
+                #if os(macOS)
+                // A note is not a row of the grouped form: on the Mac it goes in the section's footer.
+                VStack(alignment: .leading, spacing: 4) {
+                    if let unused = hits?.unused, unused > 0 {
+                        Text("另有 \(unused) 条规则尚未命中。")
+                    }
+                    Text("规则加载以来每条规则决定了多少个连接。修改规则后重新计数。")
+                }
+                #else
                 Text("规则加载以来每条规则决定了多少个连接。修改规则后重新计数。")
+                #endif
             }
             .task {
                 while !Task.isCancelled, tunnel.connection == .connected {
@@ -365,14 +406,17 @@ struct RuleHitsSection: View {
                     .font(.footnote.monospaced())
                     .foregroundStyle(brand.text)
                     .lineLimit(2)
+                    .macGeometry(role: .text, name: "key", style: .footnote)
                 Text(verbatim: hit.target)
                     .font(.caption)
                     .foregroundStyle(brand.text2)
+                    .macGeometry(role: .text, name: "note", style: .caption)
             }
             Spacer()
             Text(verbatim: "\(hit.hits)")
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(brand.text2)
+                .macGeometry(role: .text, name: "value", style: .footnote)
         }
         .listRowBackground(brand.surface)
     }

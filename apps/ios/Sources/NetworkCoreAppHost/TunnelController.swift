@@ -3555,7 +3555,22 @@ extension TunnelController {
     /// When the demo subscription expires: a fixed day, for the same reason.
     static let demoExpiry = Date(timeIntervalSince1970: 1_796_731_200)
 
+    /// `-AnixOpsDemoVariant unconfigured`: nothing is configured (no subscription, no node, disconnected), so the
+    /// overview shows its empty state (screenshot `home-empty-*`, UI test audit "proxy home empty").
+    static var demoIsUnconfigured: Bool {
+        UserDefaults.standard.string(forKey: "AnixOpsDemoVariant") == "unconfigured"
+    }
+
     func loadDemo() {
+        if Self.demoIsUnconfigured {
+            connection = .disconnected
+            vpnConnection = .disconnected
+            let demoMode = UserDefaults.standard.string(forKey: "AnixOpsMode") ?? ""
+            appMode = AppMode(rawValue: demoMode) ?? .proxy
+            subscriptionsRead = true
+            loaded = true
+            return
+        }
         let credentials = "YWVzLTI1Ni1nY206ZGVtby1wYXNzd29yZA"
         let names = [("hk1", "香港 01"), ("hk2", "香港 02"), ("jp1", "日本 01"), ("sg1", "新加坡 01"), ("us1", "美国 01"), ("de1", "德国 01")]
         let links = names.map { host, name in
@@ -3613,12 +3628,15 @@ extension TunnelController {
         // The made-up subscription has no rules (except for the pages that show them), so the mode switch offers
         // global and direct.
         mode = Self.demoShowsRules ? .rule : .global
-        connection = .connected
-        vpnConnection = .connected
-        connectedSince = Self.demoClock.addingTimeInterval(-4521)
+        // `-AnixOpsDemoSession last-session`: the tunnel is off and the activity page shows the saved last session
+        // (DashboardModel.loadDemoLastSession); the kept connection list stays, so the host rows are enabled.
+        let connected = !Self.demoLastSession
+        connection = connected ? .connected : .disconnected
+        vpnConnection = connected ? .connected : .disconnected
+        connectedSince = connected ? Self.demoClock.addingTimeInterval(-4521) : nil
         lastConnections = Self.demoConnections()
-        runtimeStatus = Self.demoRuntimeStatus
-        diagnostics = Self.demoDiagnostics()
+        runtimeStatus = connected ? Self.demoRuntimeStatus : nil
+        diagnostics = connected ? Self.demoDiagnostics() : diagnostics
         // Screenshots of debug mode pass `-AnixOpsMode debug`; `choose` shows the first-launch mode choice.
         let demoMode = UserDefaults.standard.string(forKey: "AnixOpsMode") ?? ""
         appMode = demoMode == "choose" ? nil : AppMode(rawValue: demoMode) ?? .proxy
@@ -3650,10 +3668,15 @@ extension TunnelController {
         loaded = true
     }
 
+    /// Whether the demo is disconnected with a saved last session (`-AnixOpsDemoSession last-session`).
+    nonisolated static var demoLastSession: Bool {
+        UserDefaults.standard.string(forKey: "AnixOpsDemoSession") == "last-session"
+    }
+
     /// Whether the demo's subscription has rules and policy groups: the pages that show them are opened with
-    /// `-AnixOpsSubpage groups|mine|sets|dns`.
+    /// `-AnixOpsSubpage groups|mine|sets|dns|tools`.
     static var demoShowsRules: Bool {
-        ["groups", "mine", "sets", "dns"].contains(UserDefaults.standard.string(forKey: "AnixOpsSubpage") ?? "")
+        ["groups", "mine", "sets", "dns", "tools"].contains(UserDefaults.standard.string(forKey: "AnixOpsSubpage") ?? "")
     }
 
     /// Made-up rules and policy groups over the demo's nodes, as the importer would write them.
