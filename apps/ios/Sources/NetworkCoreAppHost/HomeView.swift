@@ -76,9 +76,15 @@ struct HomeView: View {
                     // `-AnixOpsDemoSession last-session`: the 上次连接 top hosts card (fifth) sits below the fold, so
                     // the picture scrolls to the first card, so it sits just below the top bar and no card is half-hidden under
                     // it (demo only; the real app never scrolls by itself).
+                    // The hero above the cards fills in after the first scroll (its exit row loads later), which pushes the
+                    // cards down again from a scroll that already happened; scroll again once it has settled, so the
+                    // picture does not depend on which came first. The screenshot waits until the page holds still.
                     if TunnelController.isDemo, TunnelController.demoLastSession, dashboard.lastSession != nil {
-                        try? await Task.sleep(for: .milliseconds(400))
-                        proxy.scrollTo(lastSessionScrollAnchor, anchor: .top)
+                        // At 0.4 s, 1.5 s and 3 s after the page appears.
+                        for pause in [400, 1100, 1500] {
+                            try? await Task.sleep(for: .milliseconds(pause))
+                            proxy.scrollTo(lastSessionScrollAnchor, anchor: .top)
+                        }
                     }
                     #endif
                 }
