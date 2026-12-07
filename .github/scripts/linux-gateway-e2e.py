@@ -186,7 +186,9 @@ def dns_answered(source: str = "", wait: float = 3.0) -> bool:
 
 def drop_counter() -> int:
     rules = sh("nft", "list", "table", "ip", TABLE).stdout
-    found = re.search(r'oifname \{ "anxtun\d+" \} counter packets (\d+) bytes \d+ drop', rules)
+    # The rule that drops what the LAN sends into the tunnel (LAN interface(s) in, tunnel out) after the private-source accept.
+    # nft prints a single name bare and several in braces.
+    found = re.search(r'iifname (?:\{[^}]*\}|"[^"]*") oifname (?:\{ )?"anxtun\d+"(?: \})? counter packets (\d+) bytes \d+ drop', rules)
     if not found:
         raise Failure(f"the filter has no counting drop rule:\n{rules}")
     return int(found.group(1))
