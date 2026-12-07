@@ -160,8 +160,7 @@ public sealed partial class SettingsWindow : Window
         {
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            Style = (Style)Application.Current.Resources["OpticalBodyFullTextStyle"],
+            Style = (Style)Application.Current.Resources["SecondaryBodyFullTextStyle"],
             IsTextSelectionEnabled = true,
             TextWrapping = TextWrapping.Wrap,
         };
@@ -174,8 +173,7 @@ public sealed partial class SettingsWindow : Window
         var note = new TextBlock
         {
             Text = text,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            Style = (Style)Application.Current.Resources["OpticalCaptionFullTextStyle"],
+            Style = (Style)Application.Current.Resources["SecondaryCaptionFullTextStyle"],
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(4, 0, 4, 0),
         };
@@ -634,8 +632,7 @@ public sealed partial class SettingsWindow : Window
             empty.Children.Add(new TextBlock
             {
                 Text = strings["settings.on_demand.empty"],
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-                Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"],
+                Style = (Style)Application.Current.Resources["SecondaryBodyTextStyle"],
             });
             AddRule(empty);
         }
