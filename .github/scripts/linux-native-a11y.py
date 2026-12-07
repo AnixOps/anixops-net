@@ -2235,9 +2235,13 @@ def check_rules(binary: str, wording: dict) -> None:
             def showing(wanted: str, kinds: tuple[str, ...] | None = ("label",)):
                 """The node of this name that is on screen, not only in the tree (of any role when none is given)."""
                 for node, _ in walk(app):
-                    if (kinds is None or role(node) in kinds) and node.get_name() == wanted:
-                        if node.get_state_set().contains(Atspi.StateType.SHOWING):
-                            return node
+                    try:
+                        if (kinds is None or role(node) in kinds) and node.get_name() == wanted:
+                            if node.get_state_set().contains(Atspi.StateType.SHOWING):
+                                return node
+                    except GLib.Error:
+                        # A node of a form that is closing is gone before it is read: it is not on screen.
+                        continue
                 return None
 
             def press(wanted: str, kinds: tuple[str, ...] = buttons) -> None:
@@ -2247,8 +2251,13 @@ def check_rules(binary: str, wording: dict) -> None:
                     fail(f"{wanted!r} could not be pressed through the accessibility interface")
 
             def rows(name: str) -> int:
-                lists = [node for node, _ in walk(app) if role(node) == "list" and node.get_name() == name
-                         and node.get_state_set().contains(Atspi.StateType.SHOWING)]
+                lists = []
+                for node, _ in walk(app):
+                    try:
+                        if role(node) == "list" and node.get_name() == name and node.get_state_set().contains(Atspi.StateType.SHOWING):
+                            lists.append(node)
+                    except GLib.Error:
+                        continue  # gone while the page changes: not shown
                 return len([item for item in children(lists[0]) if role(item) == "list item"]) if lists else -1
 
             # My rules: the tabs by name, the seven rules of the demo and the busiest ones under them.
