@@ -49,8 +49,9 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
                       A frame that is cut at the capitals and the baseline (Windows `TextLineBounds` Tight) is
                       thus widened to what is drawn, so a line stacked too close under another is found. A text
                       without `fontPx` and `baselinePx` is measured by its frame. Texts of the page that the dump
-                      lists with an empty or off-picture frame are not visible and are not compared. Checked on Linux and
-                      Windows dumps (`G12_PLATFORMS`); chrome included.
+                      lists with an empty or off-picture frame are not visible and are not compared. A text that the dump
+                      marks as partly clipped by a scrolling viewport (`visibleFrame`) is compared only by the part
+                      that is drawn. Checked on Linux and Windows dumps (`G12_PLATFORMS`); chrome included.
 
   L1  switch size     (only a layout that says `"style": "macos-like"`, the Linux window) a switch that is not 38 x 22 pt
   L2  sidebar row     the same: a row of the navigation sidebar that is not 28 pt high
@@ -212,6 +213,8 @@ class Node:
     container: tuple[float, float, float, float] | None = None
     # What the container is: `settings`, `sheet`, `detail` (the main window's content column) or `inspector`.
     container_kind: str = ""
+    # The part of the frame a scrolling viewport leaves visible, when it cuts the widget (`visibleFrame`); the frame stays real.
+    visible_frame: tuple[float, float, float, float] | None = None
 
     @property
     def x0(self) -> float:
@@ -304,6 +307,7 @@ def load_page(picture: Path, layout: Path) -> Page:
                 chrome=bool(raw.get("chrome", False)), system=str(raw.get("system") or ""),
                 container=tuple(float(v) for v in raw["container"]) if raw.get("container") else None,
                 container_kind=str(raw.get("containerKind") or ""),
+                visible_frame=tuple(float(v) for v in raw["visibleFrame"]) if raw.get("visibleFrame") else None,
             ))
         empty = data.get("empty", "")
         if not isinstance(empty, str):
@@ -997,7 +1001,13 @@ class Checker:
                 continue
             if node.x1 <= 0 or node.y1 <= 0 or node.x0 >= width or node.y0 >= height:
                 continue
-            boxes.append((node, self.glyph_box(node)))
+            box = self.glyph_box(node)
+            if node.visible_frame is not None:
+                vx, vy, vw, vh = node.visible_frame
+                box = (max(box[0], vx), max(box[1], vy), min(box[2], vx + vw), min(box[3], vy + vh))
+                if box[2] <= box[0] or box[3] <= box[1]:
+                    continue
+            boxes.append((node, box))
         for i, (a, ba) in enumerate(boxes):
             for b, bb in boxes[i + 1:]:
                 self.checked["G12"] += 1
@@ -1366,6 +1376,20 @@ def self_test() -> int:
     expect("G12 subtitle below the descenders", stack(10, "Proxy", "Manual"), set())
     expect("G12 ideographs stacked with room", stack(12, "\u6982\u89c8", "\u5df2\u8fde\u63a5"), set())
     expect("G12 frames that intersect", stack(-12, "Overview", "Connected"), {"G12"})
+
+    # A text that a viewport cuts: compared by the part that is drawn (`visibleFrame`), the frame and glyphs stay real.
+    def clipped(visible_bottom: float) -> set[str]:
+        nodes = [Node("t", None, "text", "title", "Result", (80, 190, 120, 20), 22.0, 206.0, None, 1,
+                      visible_frame=(80, 190, 120, visible_bottom - 190)),
+                 Node("s", None, "text", "status", "Ready", (80, 204, 120, 16), 22.0, 218.0, None, 1)]
+        page = Page(name="clipped", platform="linux", page="p", theme="light", scale=1.0, size=(800, 600), form=False,
+                    nodes=nodes, image=None, empty="")  # type: ignore
+        found, _ = check_page_nodes(page)
+        return {v.rule for v in found}
+
+    # The status text's glyphs start at 218 - 0.72 * 22 = 202.2; the title's real glyph box overlaps it down to 206.
+    expect("G12 text cut by the viewport above the status bar", clipped(200.0), set())
+    expect("G12 text cut by the viewport still 3 px into the status bar", clipped(205.2), {"G12"})
 
     # An entry row with a value: the small title above, the typed text under it. The dump writes the typed text as
     # the layout it draws (a frame the height of the whole entry would be drawn over the title), and writes one of the

@@ -196,16 +196,17 @@ impl Dump<'_> {
             }
         }
         // Only the part inside the ancestors' clips is on the picture (a scrolled page runs under the status
-        // bar, but is cut off at its viewport). A widget that is wholly outside is not a node.
-        let mut clipped = false;
+        // bar, but is cut off at its viewport). A widget that is wholly outside is not a node; one that is partly
+        // outside keeps its real frame (rows are measured by it) and gets the part that is drawn as `visibleFrame`.
+        let mut visible_frame = None;
         if let Some(clip) = self.clip {
             let visible = intersect(frame, clip)?;
-            clipped = frame
+            if frame
                 .iter()
                 .zip(visible.iter())
-                .any(|(whole, seen)| (whole - seen).abs() > CLIP_EPS);
-            if clipped {
-                frame = visible;
+                .any(|(whole, seen)| (whole - seen).abs() > CLIP_EPS)
+            {
+                visible_frame = Some(visible);
             }
         }
         let id = format!("n{}", self.nodes.len());
@@ -217,6 +218,9 @@ impl Dump<'_> {
             "label": label_of(widget),
             "frame": frame,
         });
+        if let Some(visible) = visible_frame {
+            node["visibleFrame"] = json!(visible);
+        }
         // The sidebar is the way to the pages and not a page: its section is chrome.
         if role == "section" && widget.has_css_class("navigation-sidebar") {
             node["chrome"] = json!(true);
@@ -242,15 +246,7 @@ impl Dump<'_> {
                 + (f64::from(offset)
                     + f64::from(label.layout().baseline()) / f64::from(pango::SCALE))
                     * self.scale;
-            // A label that is cut off draws glyphs the frame does not hold, and the checker would widen the frame
-            // to them from the baseline: its visible frame alone is written, with no baseline and no size.
-            if clipped {
-                if let Some(object) = node.as_object_mut() {
-                    object.remove("fontPx");
-                }
-            } else {
-                node["baselinePx"] = json!(baseline);
-            }
+            node["baselinePx"] = json!(baseline);
             // What the box that centres this label's glyphs measured, for the report of a failed check.
             if let Some(report) = optical_report(label) {
                 node["optical"] = json!({
