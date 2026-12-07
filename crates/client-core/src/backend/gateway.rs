@@ -139,6 +139,10 @@ pub trait Host {
     fn global_forwarding(&self) -> Option<String> {
         None
     }
+    /// Whether `target` is an interface's forwarding switch (the kind the machine-wide setting also sets).
+    fn is_interface_forwarding(&self, target: &str) -> bool {
+        target.ends_with("/forwarding")
+    }
 }
 
 /// The LAN interfaces and the TUN devices whose forwarding the firewall check asks about.
@@ -480,7 +484,7 @@ pub fn undo(host: &dyn Host, restore: &Restore) -> Result<(), String> {
         .as_ref()
         .is_some_and(|before| host.global_forwarding().is_some_and(|now| now != *before));
     for change in restore.changes.iter().rev() {
-        if global_changed && change.target.ends_with("/forwarding") {
+        if global_changed && host.is_interface_forwarding(&change.target) {
             continue;
         }
         if host.read(&change.target).as_deref() == Some(change.after.as_str()) {
@@ -752,6 +756,9 @@ pub(crate) mod fake {
         }
         fn global_forwarding(&self) -> Option<String> {
             self.global.borrow().clone()
+        }
+        fn is_interface_forwarding(&self, target: &str) -> bool {
+            target.ends_with(":forwarding")
         }
     }
 }

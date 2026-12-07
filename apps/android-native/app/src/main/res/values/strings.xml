@@ -103,6 +103,25 @@
     <string name="subscription_scan">Scan</string>
     <string name="subscription_scan_title">Scan QR code</string>
     <string name="subscription_scan_hint">Fit the subscription or node QR code in the frame</string>
+    <string name="subscription_import_link">Link</string>
+    <string name="subscription_import_text">Pasted text</string>
+    <string name="subscription_text">Configuration or share links</string>
+    <string name="subscription_text_hint">Paste a subscription file\'s content, or share links one per line. A source imported this way cannot be updated.</string>
+    <string name="subscription_text_name">Pasted configuration</string>
+    <string name="proxies_check_profile">Check config</string>
+    <string name="proxies_choice">%1$s: %2$s</string>
+    <string name="proxies_protocol">Protocol</string>
+    <string name="proxies_protocol_all">All</string>
+    <string name="proxies_sort">Sort</string>
+    <string name="proxies_sort_default">Default</string>
+    <string name="proxies_sort_name">Name</string>
+    <string name="proxies_sort_latency">Delay</string>
+    <string name="home_connections_search">Search connections</string>
+    <string name="home_connections_found">%1$d of %2$d</string>
+    <string name="home_connections_none_found">No connection matches the search.</string>
+    <string name="home_ranking">Top traffic</string>
+    <string name="home_exit_split">Exit split</string>
+    <string name="home_exit_unknown">Unknown exit</string>
     <string name="subscription_camera_denied">No camera access. Allow this app to use the camera in the system settings</string>
     <string name="subscription_use">Use</string>
     <string name="subscription_update">Update</string>
@@ -195,6 +214,13 @@
     </plurals>
     <string name="settings_general">General</string>
     <string name="settings_language">Language</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_current">Current</string>
+    <string name="appearance_system">Follow system</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_dark">Dark</string>
+    <string name="settings_auto_fastest">Pick the fastest node every 30 minutes</string>
+    <string name="settings_auto_fastest_hint">While connected, tests the nodes and switches to the fastest one. Not used with the direct exit in debug mode.</string>
     <string name="notifications">Notifications</string>
     <string name="notifications_note">Shown as system notifications; nothing appears when the system has this app\'s notifications turned off.</string>
     <string name="notifications_scripts">Script notifications</string>
@@ -1090,4 +1116,47 @@
         <item quantity="one">%1$d member unreachable: %2$s.</item>
         <item quantity="other">%1$d members unreachable: %2$s.</item>
     </plurals>
+    <string name="timeline">Timeline</string>
+    <string name="timeline_started">Started</string>
+    <string name="timeline_ended">Ended</string>
+    <string name="timeline_messages">Messages received and sent</string>
+    <string name="timeline_same_connection">Requests on this connection</string>
+    <string name="timeline_same_connection_note">Times are against the start of this request. Tap a request to open it.</string>
+    <string name="timeline_this_request">this request</string>
+    <string name="messages_events">Events</string>
+    <string name="messages_websocket">WebSocket messages</string>
+    <plurals name="messages_count">
+        <item quantity="one">%d message</item>
+        <item quantity="other">%d messages</item>
+    </plurals>
+    <string name="messages_empty">No messages yet</string>
+    <plurals name="messages_missed">
+        <item quantity="one">%d earlier message is not kept.</item>
+        <item quantity="other">%d earlier messages are not kept.</item>
+    </plurals>
+    <string name="messages_note">Capture keeps the latest 512 messages of a request, the first 4 KiB of each. Tap one to read it.</string>
+    <string name="messages_up">Sent</string>
+    <string name="messages_down">Received</string>
+    <string name="messages_cut">Only the start of this message was kept.</string>
+    <string name="messages_kind_event">Event</string>
+    <string name="messages_kind_text">Text</string>
+    <string name="messages_kind_binary">Binary</string>
+    <string name="messages_kind_close">Close</string>
+    <string name="messages_kind_close_code">Close %1$d</string>
+    <string name="frames">HTTP/2 frames</string>
+    <plurals name="frames_count">
+        <item quantity="one">%d frame</item>
+        <item quantity="other">%d frames</item>
+    </plurals>
+    <string name="frames_link_all">Both</string>
+    <string name="frames_link_app">Device</string>
+    <string name="frames_link_origin">Server</string>
+    <string name="frames_notable">Resets and errors only</string>
+    <string name="frames_notable_hint">RST_STREAM, GOAWAY and frames with an error code</string>
+    <string name="frames_empty">No frames</string>
+    <plurals name="frames_limited">
+        <item quantity="one">Only the latest frame is listed; narrow the list to see others.</item>
+        <item quantity="other">Only the latest %1$d frames are listed; narrow the list to see others.</item>
+    </plurals>
+    <string name="frames_note">Frame headers of the whole connection, on the device side and the server side. Payloads are not kept.</string>
 </resources>

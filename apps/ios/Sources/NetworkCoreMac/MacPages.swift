@@ -860,6 +860,7 @@ struct MacCommandLineSection: View {
                     NSPasteboard.general.setString(command, forType: .string)
                     copied = true
                 }
+                .accessibilityIdentifier("settings.cli.copy")
             }
         } header: {
             Text("命令行")
@@ -887,6 +888,7 @@ struct MacAgentAccessSection: View {
     var body: some View {
         Section {
             Toggle("允许 AI 工具读取状态", isOn: $access.read)
+                .accessibilityIdentifier("settings.mcp.read")
             if access.read {
                 Toggle(isOn: $access.act) {
                     Text("允许 AI 工具执行操作")
@@ -1125,6 +1127,7 @@ struct MacUpdateSection: View {
             Button("检查更新") {
                 Task { await updater.check() }
             }
+            .accessibilityIdentifier("settings.update.check")
         }
     }
 

@@ -14,6 +14,13 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now anixops-netd.service
 ```
 
+The command-line tool `anixops` (`anixops status`, `anixops connect`, `anixops --help`) is in `bin/`. The DEB
+puts it in `/usr/bin`; for a manual installation, link it into your PATH:
+
+```sh
+sudo ln -sf "$PWD/bin/anixops" /usr/local/bin/anixops
+```
+
 Start `bin/anixops-net` as your desktop user. For upgrades of the manual installation,
 repeat the file installation and run `sudo systemctl restart anixops-netd.service`.
 

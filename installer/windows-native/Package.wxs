@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The installer of the native Windows client (apps/windows-native and apps/windows-service). WiX 5.
-     Built in CI with: ProductVersion, AppDir (the published window, self-contained), ServiceExe, McpExe and
+     Built in CI with: ProductVersion, AppDir (the published window, self-contained), ServiceExe, McpExe, CliExe and
      WintunDir (wintun.dll and its licence, from .github/scripts/fetch-wintun.ps1). Needs the WiX utility and UI
      extensions (-ext WixToolset.Util.wixext -ext WixToolset.UI.wixext). -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
@@ -99,6 +99,20 @@
             <File Id="McpExe" Source="$(McpExe)" Name="anixops-mcp.exe" KeyPath="yes" />
           </Component>
 
+          <!-- anixops, the command-line tool (docs/desktop-cli.md): the install folder is added to the system PATH
+               (last, removed again with the client). A terminal opened before the installation does not see it. -->
+          <Component Id="CliComponent" Guid="*">
+            <File Id="CliExe" Source="$(CliExe)" Name="anixops.exe" KeyPath="yes" />
+            <Environment
+                Id="CliPath"
+                Name="PATH"
+                Value="[INSTALLFOLDER]"
+                Action="set"
+                Part="last"
+                System="yes"
+                Permanent="no" />
+          </Component>
+
           <!-- TUN mode: the service loads Wintun from its own folder, by path. The library is WireGuard's
                signed build, unchanged, with its licence beside it. The driver inside it is installed by
                Wintun the first time TUN mode is used and removed again when the client is removed (the PurgeUserSettings action). -->
@@ -128,6 +142,7 @@
       <ComponentRef Id="WindowComponent" />
       <ComponentRef Id="ServiceComponent" />
       <ComponentRef Id="McpComponent" />
+      <ComponentRef Id="CliComponent" />
       <ComponentRef Id="WintunComponent" />
       <ComponentRef Id="WintunLicenceComponent" />
       <ComponentGroupRef Id="WindowFiles" />

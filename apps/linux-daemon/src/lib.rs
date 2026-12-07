@@ -327,6 +327,10 @@ impl Daemon {
                 // Never one of the windows the core asks for this user's settings (docs/mcp-desktop.md).
                 return client_service::serve_agent(self.client.clone(), reader, writer);
             }
+            if hello.role == Role::Cli {
+                // The command-line tool: its own requests only, never one of the windows asked for settings.
+                return client_service::serve_cli(self.client.clone(), reader, writer);
+            }
             // What needs the administrator's say (gateway mode) is asked of polkit about this window's process.
             let commands: Arc<dyn Commands> = Arc::new(polkit::Guarded {
                 inner: self.client.clone(),

@@ -242,6 +242,13 @@ final class MacAppState: ObservableObject {
                 await tunnel.relayScriptNotifications()
             }
             // Subscription groups update on their own while the app runs; a Mac app stays open for long.
+            // The 30-minute pick of the fastest node, when turned on (清单 S6).
+            self.lifetime.start("auto-fastest") {
+                while !Task.isCancelled {
+                    await tunnel.runAutoFastestIfDue()
+                    try? await Task.sleep(for: .seconds(60))
+                }
+            }
             self.lifetime.start("subscriptions-and-updates") {
                 while !Task.isCancelled {
                     await tunnel.refreshDueSubscriptions()
@@ -647,6 +654,11 @@ struct MacCommands: Commands {
             }
             .keyboardShortcut(AppShortcut.testLatency.keyboardShortcut)
             .disabled(page?.testLatency == nil)
+            Button("选择最快节点") {
+                page?.pickFastest?()
+            }
+            .keyboardShortcut(AppShortcut.pickFastest.keyboardShortcut)
+            .disabled(page?.pickFastest == nil)
             Button("更新订阅") {
                 page?.updateSubscription?()
             }

@@ -3,6 +3,7 @@
 //! out and does network fetches and delay tests outside the lock.
 
 pub mod agent;
+pub mod cli;
 pub mod engine;
 pub mod gateway;
 #[cfg(target_os = "linux")]

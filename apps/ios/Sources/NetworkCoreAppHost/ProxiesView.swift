@@ -16,6 +16,8 @@ struct ProxiesView: View {
     @State private var newName = ""
     @State private var deleting: SubscriptionGroup?
     @State private var query = ""
+    @State private var protocolFilter: Set<String> = []
+    @State private var fastestResult: String?
     @AppStorage("proxies.sort") private var sort = NodeSort.original
     @State private var editing: EditingNode?
     @State private var checking: EditingNode?
@@ -61,10 +63,24 @@ struct ProxiesView: View {
                                 Text("按名称").tag(NodeSort.name)
                                 Text("按延迟").tag(NodeSort.latency)
                             }
+                            ProtocolFilterMenu(protocols: availableProtocols, selected: $protocolFilter)
+                            Divider()
+                            Button {
+                                pickFastest()
+                            } label: {
+                                Label("选择最快节点", systemImage: "bolt")
+                            }
+                            .disabled(tunnel.pickingFastest || testing || fastestGroup == nil)
+                            Toggle(isOn: Binding(
+                                get: { tunnel.autoFastest },
+                                set: { tunnel.setAutoFastest($0) }
+                            )) {
+                                Text("每 30 分钟自动选择最快节点")
+                            }
                         } label: {
                             Image(systemName: "arrow.up.arrow.down")
                         }
-                        .accessibilityLabel("排序")
+                        .accessibilityLabel("排序与筛选")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -91,6 +107,9 @@ struct ProxiesView: View {
                     }
                     renaming = nil
                 }
+            }
+            .alert(fastestResult ?? "", isPresented: Binding(get: { fastestResult != nil }, set: { if !$0 { fastestResult = nil } })) {
+                Button("好", role: .cancel) {}
             }
             .sheet(item: $sharing) { item in
                 QRShareSheet(title: item.title, link: item.link)
@@ -279,7 +298,33 @@ struct ProxiesView: View {
     }
 
     private var filter: NodeFilter {
-        NodeFilter(query)
+        NodeFilter(query, protocols: protocolFilter)
+    }
+
+    /// The protocols of every subscription's nodes, for the protocol filter.
+    private var availableProtocols: [String] {
+        NodeProtocols.available(in: tunnel.subscriptions.groups.flatMap(\.library.nodes))
+    }
+
+    /// The subscription 选择最快节点 works on: the active one, or the only one.
+    private var fastestGroup: SubscriptionGroup? {
+        let groups = tunnel.subscriptions.groups
+        return groups.first { $0.id == tunnel.subscriptions.activeID } ?? (groups.count == 1 ? groups.first : nil)
+    }
+
+    /// Tests the nodes the list shows for the active subscription (the protocol filter and the search narrow
+    /// them), then switches to the fastest.
+    private func pickFastest() {
+        guard let group = fastestGroup else {
+            return
+        }
+        let ids = filter.isEmpty ? nil : Set(shownNodes(group).map(\.id))
+        testing = true
+        Task {
+            let outcome = await tunnel.pickFastest(inGroup: group.id, among: ids)
+            testing = false
+            fastestResult = outcome.message
+        }
     }
 
     /// A group's nodes in the chosen order, narrowed by the search box.

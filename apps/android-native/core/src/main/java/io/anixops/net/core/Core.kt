@@ -80,6 +80,13 @@ class Core(
         controlRequest(buildJsonObject { put("cmd", "close_connection"); put("id", id) })
     }
 
+    /**
+     * The open connections [query] leaves (`connections`, the shared view: it matches where a connection goes, the
+     * rule that matched and the route it takes), newest first; an empty query leaves them all.
+     */
+    suspend fun searchConnections(query: String): ConnectionSearch =
+        call("connections", ConnectionSearch.serializer(), args("query" to JsonPrimitive(query)))
+
     suspend fun closeAllConnections() {
         controlRequest(buildJsonObject { put("cmd", "close_all") })
     }
@@ -340,6 +347,16 @@ class Core(
     suspend fun importSubscription(location: String): OperationResult =
         call("import_subscription", OperationResult.serializer(), args("location" to JsonPrimitive(location)))
 
+    /**
+     * Imports a subscription or node list the user pasted as text (`import_subscription_text`): the content is read
+     * here and sent as it is, so nothing is fetched. [name] labels the source; it cannot be updated, having no link.
+     */
+    suspend fun importSubscriptionText(name: String, content: String): OperationResult = call(
+        "import_subscription_text",
+        OperationResult.serializer(),
+        args("name" to JsonPrimitive(name), "content" to JsonPrimitive(content)),
+    )
+
     suspend fun selectSubscription(id: String): OperationResult =
         call("select_subscription", OperationResult.serializer(), args("id" to JsonPrimitive(id)))
 
@@ -569,6 +586,9 @@ class Core(
 
     suspend fun validateConfiguration(): OperationResult = call("validate_configuration", OperationResult.serializer())
 
+    /** Checks that the saved configuration can run on the embedded engine (`check_profile_runtime`). */
+    suspend fun checkProfile(): OperationResult = call("check_profile_runtime", OperationResult.serializer())
+
     suspend fun restartCore(): OperationResult = call("restart_service", OperationResult.serializer())
 
     suspend fun health(): HealthStatus = call("health_status", HealthStatus.serializer())
@@ -703,18 +723,33 @@ class Core(
     )
 
     /** One exchange with its headers and bodies; null once capture no longer holds it. */
-    suspend fun captureExchange(key: RequestKey): CaptureExchange? {
+    suspend fun captureExchange(key: RequestKey, sinceMessage: Long = 0): CaptureExchange? {
         val answer = controlRequest(
             buildJsonObject {
                 put("cmd", "capture_exchange")
                 put("id", key.connection)
                 put("index", key.index)
-                put("since_message", 0)
+                put("since_message", sinceMessage)
             },
         )
         val exchange = (answer as? JsonObject)?.get("exchange")
         return if (exchange == null || exchange is JsonNull) null else decode(CaptureExchange.serializer(), exchange)
     }
+
+    /**
+     * The HTTP/2 frame headers kept of connection [id], from frame [since] on; null once capture no longer holds the
+     * connection (or it has no HTTP/2 to show).
+     */
+    suspend fun captureH2Frames(id: Long, since: Long = 0): H2Frames? = decode(
+        H2FramesAnswer.serializer(),
+        controlRequest(
+            buildJsonObject {
+                put("cmd", "capture_h2_frames")
+                put("id", id)
+                put("since", since)
+            },
+        ),
+    ).h2Frames
 
     /** [body] with its [contentEncoding] undone (gzip, deflate, br, zstd); refused when it cannot be. */
     suspend fun decodeBody(body: CaptureBody, contentEncoding: String): DecodedBody = call(
