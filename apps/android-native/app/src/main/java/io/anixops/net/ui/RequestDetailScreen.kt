@@ -269,14 +269,16 @@ internal fun BodySection(title: String, body: BodyText, fileName: String) {
 @Composable
 private fun BodyViews(body: BodyText, modes: List<BodyMode>, mode: BodyMode, onPick: (BodyMode) -> Unit) {
     if (modes.size > 1) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(BrandSpacing.md)) {
-            modes.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = option == mode,
-                    onClick = { onPick(option) },
-                    shape = SegmentedButtonDefaults.itemShape(index, modes.size),
-                ) {
-                    Text(modeTitle(option), maxLines = 1)
+        Box(Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm)) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                modes.forEachIndexed { index, option ->
+                    SegmentedButton(
+                        selected = option == mode,
+                        onClick = { onPick(option) },
+                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                    ) {
+                        Text(modeTitle(option), maxLines = 1)
+                    }
                 }
             }
         }
@@ -378,7 +380,7 @@ private fun Code(text: String) {
             shown,
             style = MaterialTheme.typography.bodySmall,
             fontFamily = BrandType.mono,
-            modifier = Modifier.padding(BrandSpacing.md),
+            modifier = Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(BrandSpacing.md),
         )
     }
 }

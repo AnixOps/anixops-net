@@ -2,6 +2,7 @@ package io.anixops.net.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -262,14 +263,17 @@ internal fun FramesSection(opened: OpenedRequest, actions: RequestsActions) {
             stringResource(R.string.frames) + " · " + pluralStringResource(R.plurals.frames_count, shown.size, shown.size),
             modifier = Modifier.testTag(FRAMES_TAG),
         ) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(BrandSpacing.md)) {
-                links.forEachIndexed { index, (link, label) ->
-                    SegmentedButton(
-                        selected = opened.frameLink == link,
-                        onClick = { actions.setFrameLink(link) },
-                        shape = SegmentedButtonDefaults.itemShape(index, links.size),
-                    ) {
-                        Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The switch is a row of the card like the others: the geometry gate (G7) measures a card by its rows.
+            Box(Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm)) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    links.forEachIndexed { index, (link, label) ->
+                        SegmentedButton(
+                            selected = opened.frameLink == link,
+                            onClick = { actions.setFrameLink(link) },
+                            shape = SegmentedButtonDefaults.itemShape(index, links.size),
+                        ) {
+                            Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -311,11 +315,11 @@ private fun FrameLine(frame: H2Frame, locale: Locale) {
         modifier = Modifier
             .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
-            .heightIn(min = RowMinHeight)
-            .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs)
             .semantics(mergeDescendants = true) {
                 contentDescription = "$link, $way, ${frame.type}, #${frame.stream}, ${formatBytes(frame.length)}"
-            },
+            }
+            .heightIn(min = RowMinHeight)
+            .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
