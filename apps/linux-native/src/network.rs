@@ -140,6 +140,21 @@ impl Change {
     }
 }
 
+/// The words for a refusal of a network change. A coded refusal the window knows (`error.tun_on_failed: <English>`)
+/// shows its own words with the core's English below as detail; any other refusal is shown as the core wrote it.
+pub fn failure_text(language: Language, refusal: &str) -> String {
+    let Some((code, english)) = refusal.split_once(": ") else {
+        return refusal.to_owned();
+    };
+    let id = match code {
+        "error.tun_on_failed" => "network.failure.tun_on_failed",
+        "error.tun_off_failed" => "network.failure.tun_off_failed",
+        "error.tun_switch_lost" => "network.failure.tun_switch_lost",
+        _ => return refusal.to_owned(),
+    };
+    format!("{}\n{english}", client_strings::text(language, id))
+}
+
 /// The section as it is drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
@@ -193,7 +208,7 @@ pub fn shown(
         tun_enabled: ready,
         tun_sensitive: known,
         tun_note: text("network.tun.note"),
-        error: failure.map(str::to_owned),
+        error: failure.map(|refusal| failure_text(language, refusal)),
     }
 }
 
@@ -387,5 +402,40 @@ mod tests {
             Some("the helper was not allowed"),
         );
         assert_eq!(page.error.as_deref(), Some("the helper was not allowed"));
+    }
+
+    #[test]
+    fn the_tun_refusal_codes_are_shown_in_the_interface_language_with_the_english_as_detail() {
+        let english = "TUN mode could not be turned on, the connection is as before: no device";
+        let refusal = format!("error.tun_on_failed: {english}");
+        assert_eq!(
+            failure_text(Language::Chinese, &refusal),
+            format!("TUN 模式开启失败，连接保持原状。\n{english}")
+        );
+        assert_eq!(
+            failure_text(Language::TraditionalChinese, "error.tun_off_failed: x"),
+            "TUN 模式關閉失敗，連線保持原狀。\nx"
+        );
+        assert_eq!(
+            failure_text(Language::English, "error.tun_switch_lost: x"),
+            "TUN mode could not be switched and the connection did not come back. Connect again.\nx"
+        );
+        let page = shown(
+            Language::Chinese,
+            true,
+            Some(&network(Routing::Rule, false)),
+            false,
+            Some(&refusal),
+        );
+        assert!(page
+            .error
+            .as_deref()
+            .is_some_and(|error| error.starts_with("TUN 模式开启失败")));
+        // A code the window does not know, and a plain refusal, stay as the core wrote them.
+        assert_eq!(
+            failure_text(Language::Chinese, "error.other: x"),
+            "error.other: x"
+        );
+        assert_eq!(failure_text(Language::Chinese, "no device"), "no device");
     }
 }
