@@ -151,6 +151,8 @@ public sealed partial class RulesPage : Page
         SetName(ClearButton, s["rules.hits_clear"]);
         SetName(InspectorButton, s["rules.inspector"]);
         SetName(UpdateButton, s["rules.rule_sets_update"]);
+        DataAddButton.Content = s["rules.data_list_add"];
+        DeviceAddButton.Content = s["rules.device_add"];
         SetName(DataAddButton, s["rules.data_list_add"]);
         SetName(DeviceAddButton, s["rules.device_add"]);
         SearchBox.PlaceholderText = s["rules.search"];
@@ -412,8 +414,6 @@ public sealed partial class RulesPage : Page
             ClearButton.Visibility = Show(mine);
             InspectorButton.Visibility = Show(mine);
             UpdateButton.Visibility = Show(tab == RulesTab.Sets);
-            DataAddButton.Visibility = Show(tab == RulesTab.Data);
-            DeviceAddButton.Visibility = Show(tab == RulesTab.Data);
             foreach (var (button, which) in TabButtons())
             {
                 button.Style = (Style)Application.Current.Resources[which == tab ? "AccentButtonStyle" : "DefaultButtonStyle"];

@@ -98,12 +98,6 @@
                 <Button x:Name="UpdateButton" AutomationProperties.AutomationId="Rules.RuleSetsUpdate" Click="OnUpdateSets" IsEnabled="False" Style="{StaticResource MacToolButtonStyle}">
                     <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE72C;" />
                 </Button>
-                <Button x:Name="DataAddButton" AutomationProperties.AutomationId="Rules.DataListAdd" Click="OnDataAdd" Style="{StaticResource MacToolButtonStyle}">
-                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE710;" />
-                </Button>
-                <Button x:Name="DeviceAddButton" AutomationProperties.AutomationId="Rules.DeviceAdd" Click="OnDeviceAdd" Style="{StaticResource MacToolButtonStyle}">
-                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE710;" />
-                </Button>
             </StackPanel>
         </Grid>
         <Border Grid.Row="1" Style="{StaticResource MacHairlineStyle}" />
@@ -505,7 +499,14 @@
                         Style="{StaticResource OpticalBodyFullTextStyle}"
                         TextWrapping="Wrap"
                         Visibility="Collapsed" />
-                    <TextBlock x:Name="DataHeading" Margin="{StaticResource MacToolbarPadding}" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <Grid Margin="{StaticResource MacToolbarPadding}" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="DataHeading" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <Button x:Name="DataAddButton" Grid.Column="1" AutomationProperties.AutomationId="Rules.DataListAdd" Click="OnDataAdd" />
+                    </Grid>
                     <TextBlock
                         x:Name="DataNote"
                         Margin="{StaticResource MacToolbarPadding}"
@@ -558,7 +559,14 @@
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Style="{StaticResource OpticalBodyFullTextStyle}"
                         TextWrapping="Wrap" />
-                    <TextBlock x:Name="DevicesHeading" Margin="24,16,24,0" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <Grid Margin="24,16,24,0" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="DevicesHeading" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <Button x:Name="DeviceAddButton" Grid.Column="1" AutomationProperties.AutomationId="Rules.DeviceAdd" Click="OnDeviceAdd" />
+                    </Grid>
                     <TextBlock
                         x:Name="DevicesNote"
                         Margin="{StaticResource MacToolbarPadding}"

@@ -190,6 +190,25 @@ fn tool_button(icon: &str, name: &str, wording: &str) -> gtk::Button {
     button
 }
 
+/// A text button at the end of a section heading: the section's own action, worded in full so it is not mistaken for another.
+fn heading_button(name: &str, wording: &str) -> gtk::Button {
+    let button = gtk::Button::with_label(wording);
+    button.set_widget_name(name);
+    button.set_valign(gtk::Align::Center);
+    button.update_property(&[gtk::accessible::Property::Label(wording)]);
+    button
+}
+
+/// A section heading with the section's button at its end.
+fn heading_with(title: &gtk::Label, button: &gtk::Button) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    title.set_hexpand(true);
+    title.set_valign(gtk::Align::Center);
+    row.append(title);
+    row.append(button);
+    row
+}
+
 fn combo(title: &str, choices: &[&str]) -> adw::ComboRow {
     let row = adw::ComboRow::new();
     row.set_title(title);
@@ -397,16 +416,8 @@ impl RulesPage {
             "rules-sets-update",
             text("rules.rule_sets_update"),
         );
-        let data_add = tool_button(
-            "list-add-symbolic",
-            "rules-data-add",
-            text("rules.data_list_add"),
-        );
-        let device_add = tool_button(
-            "list-add-symbolic",
-            "rules-device-add",
-            text("rules.device_add"),
-        );
+        let data_add = heading_button("rules-data-add", text("rules.data_list_add"));
+        let device_add = heading_button("rules-device-add", text("rules.device_add"));
         // The search and the inspector's button stand in boxes of their own: a narrow window hides the boxes (the header bar
         // has no room for them), and the page shows and hides the controls themselves with its tabs.
         let search_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -425,8 +436,6 @@ impl RulesPage {
             clear.upcast_ref(),
             inspector_slot.upcast_ref(),
             update.upcast_ref(),
-            data_add.upcast_ref(),
-            device_add.upcast_ref(),
         ] {
             toolbar.append(widget);
         }
@@ -605,7 +614,7 @@ impl RulesPage {
         data_box.set_margin_top(12);
         data_box.set_margin_bottom(12);
         data_box.append(&data_error);
-        data_box.append(&heading(text("rules.data_lists")));
+        data_box.append(&heading_with(&heading(text("rules.data_lists")), &data_add));
         data_box.append(&quiet(text("rules.data_lists.note")));
         data_box.append(&header(&[
             (text("rules.col.name").to_owned(), 14, false),
@@ -614,7 +623,7 @@ impl RulesPage {
         ]));
         data_box.append(&data_table);
         data_box.append(&data_empty);
-        let devices_head = heading(text("rules.device_names"));
+        let devices_head = heading_with(&heading(text("rules.device_names")), &device_add);
         devices_head.set_margin_top(18);
         data_box.append(&devices_head);
         data_box.append(&quiet(text("rules.device_names.note")));
@@ -1027,8 +1036,6 @@ impl Inner {
             widget.set_visible(mine);
         }
         self.update.set_visible(tab == Tab::Sets);
-        self.data_add.set_visible(tab == Tab::Data);
-        self.device_add.set_visible(tab == Tab::Data);
         self.load();
     }
 
