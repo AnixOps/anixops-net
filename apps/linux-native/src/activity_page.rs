@@ -325,16 +325,12 @@ impl ActivityPage {
         level.set_title(text("activity.log_level"));
         level.set_model(Some(&gtk::StringList::new(&level_names)));
         level.add_css_class("mesh-combo");
-        level.update_property(&[gtk::accessible::Property::Label(text("activity.log_level"))]);
         let module = adw::ComboRow::new();
         module.set_title(text("activity.log_module"));
         module.set_model(Some(&gtk::StringList::new(&[text(
             "activity.log_module.all",
         )])));
         module.add_css_class("mesh-combo");
-        module.update_property(&[gtk::accessible::Property::Label(text(
-            "activity.log_module",
-        ))]);
         let search = gtk::SearchEntry::new();
         search.set_hexpand(true);
         search.set_placeholder_text(Some(text("activity.log_search")));
