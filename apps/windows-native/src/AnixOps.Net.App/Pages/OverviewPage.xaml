@@ -5,33 +5,42 @@
     xmlns:ui="using:AnixOps.Net.App">
 
     <Page.Resources>
-        <!-- A card as Windows' own settings pages draw one. The card is a section of the screenshot geometry check
-             and holds no padding of its own: the row inside it has the padding (alignment.md G7). -->
-        <Style x:Key="OverviewCard" TargetType="Border">
-            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
-            <Setter Property="Padding" Value="0" />
+        <!-- A card as the macOS-like look draws a group of rows: the form's panel (Theme/MacStyle.xaml). The card is a
+             section of the screenshot geometry check and holds no padding of its own: the row inside it has the padding
+             (alignment.md G7). -->
+        <Style x:Key="OverviewCard" TargetType="Border" BasedOn="{StaticResource MacFormStyle}">
             <Setter Property="ui:UiGeometry.Role" Value="section" />
         </Style>
     </Page.Resources>
 
     <!-- Whether the client is connected, the button that connects and disconnects, the node in use and how
          much is moving; the card that counts the open connections opens their list. What stands here is decided in AnixOps.Net.Presentation.Overview; this draws it. -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <Grid Margin="32,24,32,32" ui:UiGeometry.Role="page-content">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- The toolbar: the page's title and, under it, the state in small letters. -->
+        <Grid Grid.Row="0" Style="{StaticResource MacToolbarStyle}">
+            <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock
+                    x:Name="Heading"
+                    AutomationProperties.AutomationId="Page.Title"
+                    AutomationProperties.HeadingLevel="Level1"
+                    Style="{StaticResource MacToolbarTitleStyle}" />
+                <TextBlock x:Name="Subtitle" Style="{StaticResource MacSecondaryTextStyle}" />
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" Style="{StaticResource MacHairlineStyle}" />
+
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+        <Grid Margin="{StaticResource MacPageMargin}" ui:UiGeometry.Role="page-content">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="960" />
             </Grid.ColumnDefinitions>
             <StackPanel Spacing="{StaticResource BrandSpacingXs}">
-                <TextBlock
-                    x:Name="Heading"
-                    Margin="0,0,0,8"
-                    AutomationProperties.AutomationId="Page.Title"
-                    AutomationProperties.HeadingLevel="Level1"
-                    Style="{StaticResource TitleTextBlockStyle}" />
-
                 <Border Style="{StaticResource OverviewCard}">
                     <Grid
                         Padding="20"
@@ -72,7 +81,7 @@
                                 x:Name="DetailText"
                                 AutomationProperties.AutomationId="Overview.Detail"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource OpticalBodyTextStyle}"
+                                Style="{StaticResource OpticalBodyFullTextStyle}"
                                 TextWrapping="Wrap"
                                 Visibility="Collapsed" />
                             <!-- Selectable, so that the reason can be copied into a message asking for help. -->
@@ -82,15 +91,14 @@
                                 AutomationProperties.LiveSetting="Polite"
                                 Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                 IsTextSelectionEnabled="True"
-                                Style="{StaticResource OpticalBodyTextStyle}"
+                                Style="{StaticResource OpticalBodyFullTextStyle}"
                                 TextWrapping="Wrap"
                                 Visibility="Collapsed" />
                         </StackPanel>
                         <Button
                             x:Name="ConnectButton"
                             Grid.Column="2"
-                            MinWidth="140"
-                            MinHeight="36"
+                            MinWidth="96"
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="Overview.Connect"
                             Click="OnPressed"
@@ -173,7 +181,7 @@
                     x:Name="TunNote"
                     AutomationProperties.AutomationId="Overview.TunNote"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource OpticalCaptionTextStyle}"
+                    Style="{StaticResource OpticalCaptionFullTextStyle}"
                     TextWrapping="Wrap" />
                 <Border Style="{StaticResource OverviewCard}">
                     <Grid
@@ -207,7 +215,7 @@
                     AutomationProperties.LiveSetting="Polite"
                     Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                     IsTextSelectionEnabled="True"
-                    Style="{StaticResource OpticalBodyTextStyle}"
+                    Style="{StaticResource OpticalBodyFullTextStyle}"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
 
@@ -283,14 +291,10 @@
                             <Button
                                 x:Name="OpenConnectionsButton"
                                 Grid.Column="1"
-                                Width="36"
-                                Height="32"
-                                Padding="0"
                                 VerticalAlignment="Center"
-                                Background="Transparent"
-                                BorderThickness="0"
                                 AutomationProperties.AutomationId="Overview.OpenConnections"
-                                Click="OnOpenConnections">
+                                Click="OnOpenConnections"
+                                Style="{StaticResource MacToolButtonStyle}">
                                 <FontIcon
                                     FontSize="{StaticResource BrandTypeBodySize}"
                                     Glyph="&#xE76C;"
@@ -302,4 +306,5 @@
             </StackPanel>
         </Grid>
     </ScrollViewer>
+    </Grid>
 </Page>

@@ -498,6 +498,7 @@ public sealed partial class OverviewPage : Page
         }
         var shown = Shown();
         StateText.Text = shown.Headline;
+        Subtitle.Text = shown.Headline;
         var on = overview?.State == ConnectionState.Connected && pending == Pending.Nothing;
         DotOn.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         DotOff.Visibility = on ? Visibility.Collapsed : Visibility.Visible;

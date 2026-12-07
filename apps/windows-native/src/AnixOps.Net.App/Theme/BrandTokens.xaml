@@ -63,6 +63,43 @@
             <SolidColorBrush x:Key="BrandHeroStartBrush" Color="#FF0F172A" />
             <Color x:Key="BrandHeroEndColor">#FF1E293B</Color>
             <SolidColorBrush x:Key="BrandHeroEndBrush" Color="#FF1E293B" />
+            <!-- The macOS-like look: surfaces, and the brand's accent and text under the look's own names. -->
+            <Color x:Key="MacWindowColor">#FFF6F6F8</Color>
+            <SolidColorBrush x:Key="MacWindowBrush" Color="#FFF6F6F8" />
+            <Color x:Key="MacContentColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="MacContentBrush" Color="#FFFFFFFF" />
+            <Color x:Key="MacSidebarColor">#FFEEEEF1</Color>
+            <SolidColorBrush x:Key="MacSidebarBrush" Color="#FFEEEEF1" />
+            <Color x:Key="MacInspectorColor">#FFF7F7F8</Color>
+            <SolidColorBrush x:Key="MacInspectorBrush" Color="#FFF7F7F8" />
+            <Color x:Key="MacFormColor">#FFEEEEF0</Color>
+            <SolidColorBrush x:Key="MacFormBrush" Color="#FFEEEEF0" />
+            <Color x:Key="MacSeparatorColor">#17000000</Color>
+            <SolidColorBrush x:Key="MacSeparatorBrush" Color="#17000000" />
+            <Color x:Key="MacFillColor">#0D000000</Color>
+            <SolidColorBrush x:Key="MacFillBrush" Color="#0D000000" />
+            <Color x:Key="MacFill2Color">#1A000000</Color>
+            <SolidColorBrush x:Key="MacFill2Brush" Color="#1A000000" />
+            <Color x:Key="MacButtonColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="MacButtonBrush" Color="#FFFFFFFF" />
+            <Color x:Key="MacButtonBorderColor">#24000000</Color>
+            <SolidColorBrush x:Key="MacButtonBorderBrush" Color="#24000000" />
+            <Color x:Key="MacSwitchOffColor">#30787880</Color>
+            <SolidColorBrush x:Key="MacSwitchOffBrush" Color="#30787880" />
+            <Color x:Key="MacKnobColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="MacKnobBrush" Color="#FFFFFFFF" />
+            <Color x:Key="MacClearColor">#00FFFFFF</Color>
+            <SolidColorBrush x:Key="MacClearBrush" Color="#00FFFFFF" />
+            <Color x:Key="MacTextColor">#FF1D1D1F</Color>
+            <SolidColorBrush x:Key="MacTextBrush" Color="#FF1D1D1F" />
+            <Color x:Key="MacText2Color">#FF656569</Color>
+            <SolidColorBrush x:Key="MacText2Brush" Color="#FF656569" />
+            <Color x:Key="MacText3Color">#FF86868B</Color>
+            <SolidColorBrush x:Key="MacText3Brush" Color="#FF86868B" />
+            <Color x:Key="MacAccentColor">#FF4F5BE8</Color>
+            <SolidColorBrush x:Key="MacAccentBrush" Color="#FF4F5BE8" />
+            <Color x:Key="MacOnAccentColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="MacOnAccentBrush" Color="#FFFFFFFF" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Default">
             <Color x:Key="BrandBgColor">#FF000000</Color>
@@ -121,6 +158,64 @@
             <SolidColorBrush x:Key="BrandHeroStartBrush" Color="#FF0F172A" />
             <Color x:Key="BrandHeroEndColor">#FF1E293B</Color>
             <SolidColorBrush x:Key="BrandHeroEndBrush" Color="#FF1E293B" />
+            <!-- The macOS-like look: surfaces, and the brand's accent and text under the look's own names. -->
+            <Color x:Key="MacWindowColor">#FF1A1A1B</Color>
+            <SolidColorBrush x:Key="MacWindowBrush" Color="#FF1A1A1B" />
+            <Color x:Key="MacContentColor">#FF1E1E1F</Color>
+            <SolidColorBrush x:Key="MacContentBrush" Color="#FF1E1E1F" />
+            <Color x:Key="MacSidebarColor">#FF272729</Color>
+            <SolidColorBrush x:Key="MacSidebarBrush" Color="#FF272729" />
+            <Color x:Key="MacInspectorColor">#FF232325</Color>
+            <SolidColorBrush x:Key="MacInspectorBrush" Color="#FF232325" />
+            <Color x:Key="MacFormColor">#FF2D2D30</Color>
+            <SolidColorBrush x:Key="MacFormBrush" Color="#FF2D2D30" />
+            <Color x:Key="MacSeparatorColor">#1AFFFFFF</Color>
+            <SolidColorBrush x:Key="MacSeparatorBrush" Color="#1AFFFFFF" />
+            <Color x:Key="MacFillColor">#14FFFFFF</Color>
+            <SolidColorBrush x:Key="MacFillBrush" Color="#14FFFFFF" />
+            <Color x:Key="MacFill2Color">#26FFFFFF</Color>
+            <SolidColorBrush x:Key="MacFill2Brush" Color="#26FFFFFF" />
+            <Color x:Key="MacButtonColor">#1FFFFFFF</Color>
+            <SolidColorBrush x:Key="MacButtonBrush" Color="#1FFFFFFF" />
+            <Color x:Key="MacButtonBorderColor">#00FFFFFF</Color>
+            <SolidColorBrush x:Key="MacButtonBorderBrush" Color="#00FFFFFF" />
+            <Color x:Key="MacSwitchOffColor">#66787880</Color>
+            <SolidColorBrush x:Key="MacSwitchOffBrush" Color="#66787880" />
+            <Color x:Key="MacKnobColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="MacKnobBrush" Color="#FFFFFFFF" />
+            <Color x:Key="MacClearColor">#00000000</Color>
+            <SolidColorBrush x:Key="MacClearBrush" Color="#00000000" />
+            <Color x:Key="MacTextColor">#FFF5F5F7</Color>
+            <SolidColorBrush x:Key="MacTextBrush" Color="#FFF5F5F7" />
+            <Color x:Key="MacText2Color">#FFA1A1A6</Color>
+            <SolidColorBrush x:Key="MacText2Brush" Color="#FFA1A1A6" />
+            <Color x:Key="MacText3Color">#FF8E8E93</Color>
+            <SolidColorBrush x:Key="MacText3Brush" Color="#FF8E8E93" />
+            <Color x:Key="MacAccentColor">#FF5B63E6</Color>
+            <SolidColorBrush x:Key="MacAccentBrush" Color="#FF5B63E6" />
+            <Color x:Key="MacOnAccentColor">#FFFFFFFF</Color>
+            <SolidColorBrush x:Key="MacOnAccentBrush" Color="#FFFFFFFF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <!-- High contrast: the system's colours for every brush of the look. -->
+            <SolidColorBrush x:Key="MacWindowBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="MacContentBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="MacSidebarBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="MacInspectorBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="MacFormBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="MacSeparatorBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="MacFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="MacFill2Brush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="MacButtonBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="MacButtonBorderBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <SolidColorBrush x:Key="MacSwitchOffBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="MacKnobBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="MacClearBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="MacTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="MacText2Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="MacText3Brush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="MacAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="MacOnAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
@@ -210,6 +305,62 @@
 
     <!-- The monospace stack (AnixOps Design app-mono) for addresses, keys and other identifiers. -->
     <FontFamily x:Key="BrandMonoFontFamily">Cascadia Mono, JetBrains Mono, Consolas, DejaVu Sans Mono</FontFamily>
+
+    <!-- The macOS-like look (docs/ui-ux.md): measures, radii and paddings of Theme/MacStyle.xaml. -->
+    <x:Double x:Key="MacSidebarWidth">220</x:Double>
+    <x:Double x:Key="MacSidebarItemHeight">28</x:Double>
+    <x:Double x:Key="MacSidebarHeaderHeight">44</x:Double>
+    <x:Double x:Key="MacConnectionHeight">52</x:Double>
+    <x:Double x:Key="MacToolbarHeight">52</x:Double>
+    <x:Double x:Key="MacToolButtonSize">28</x:Double>
+    <x:Double x:Key="MacSearchHeight">28</x:Double>
+    <x:Double x:Key="MacSearchWidth">210</x:Double>
+    <x:Double x:Key="MacStatusBarHeight">24</x:Double>
+    <x:Double x:Key="MacControlHeight">24</x:Double>
+    <x:Double x:Key="MacFormRowHeight">34</x:Double>
+    <x:Double x:Key="MacTableRowHeight">26</x:Double>
+    <x:Double x:Key="MacTableHeaderHeight">22</x:Double>
+    <x:Double x:Key="MacInspectorWidth">300</x:Double>
+    <x:Double x:Key="MacGutter">24</x:Double>
+    <x:Double x:Key="MacSwitchWidth">38</x:Double>
+    <x:Double x:Key="MacSwitchHeight">22</x:Double>
+    <x:Double x:Key="MacSwitchKnob">18</x:Double>
+    <x:Double x:Key="MacSwitchTravel">16</x:Double>
+    <x:Double x:Key="MacDotSize">6</x:Double>
+    <x:Double x:Key="MacConnectionDotSize">8</x:Double>
+    <x:Double x:Key="MacHairlineWidth">1</x:Double>
+    <x:Double x:Key="MacTypeTitleSize">15</x:Double>
+    <x:Double x:Key="MacTypeBodySize">13</x:Double>
+    <x:Double x:Key="MacTypeSecondarySize">11</x:Double>
+    <x:Double x:Key="MacTypeMonoSize">12</x:Double>
+    <GridLength x:Key="MacRowIconColumn">16</GridLength>
+    <GridLength x:Key="MacColumnProtocol">120</GridLength>
+    <GridLength x:Key="MacColumnDelay">88</GridLength>
+    <GridLength x:Key="MacColumnAction">36</GridLength>
+    <CornerRadius x:Key="MacButtonRadius">6</CornerRadius>
+    <CornerRadius x:Key="MacControlRadius">6</CornerRadius>
+    <CornerRadius x:Key="MacPillRadius">8</CornerRadius>
+    <CornerRadius x:Key="MacSegmentRadius">6</CornerRadius>
+    <CornerRadius x:Key="MacTrackRadius">8</CornerRadius>
+    <CornerRadius x:Key="MacFormRadius">10</CornerRadius>
+    <CornerRadius x:Key="MacSwitchRadius">11</CornerRadius>
+    <CornerRadius x:Key="MacSidebarRadius">12</CornerRadius>
+    <CornerRadius x:Key="MacSearchRadius">14</CornerRadius>
+    <Thickness x:Key="MacSidebarItemMargin">8,2,8,2</Thickness>
+    <Thickness x:Key="MacSidebarItemPadding">8,0,8,0</Thickness>
+    <Thickness x:Key="MacControlPadding">12,0,12,0</Thickness>
+    <Thickness x:Key="MacFieldPadding">8,3,8,3</Thickness>
+    <Thickness x:Key="MacTableCellPadding">8,0,8,0</Thickness>
+    <Thickness x:Key="MacTableMargin">16,0,16,0</Thickness>
+    <Thickness x:Key="MacFormRowPadding">12,0,12,0</Thickness>
+    <Thickness x:Key="MacToolbarPadding">24,0,24,0</Thickness>
+    <Thickness x:Key="MacStatusBarPadding">24,0,24,0</Thickness>
+    <Thickness x:Key="MacInspectorPadding">24,12,24,12</Thickness>
+    <Thickness x:Key="MacPageMargin">24,16,24,24</Thickness>
+    <Thickness x:Key="MacSearchPadding">12,5,12,5</Thickness>
+    <Thickness x:Key="MacSegmentPadding">14,0,14,0</Thickness>
+    <Thickness x:Key="MacTrackPadding">2,2,2,2</Thickness>
+    <Thickness x:Key="MacHeaderPadding">24,6,8,0</Thickness>
 
     <!-- Animation durations in milliseconds (AnixOps Design motion). -->
     <x:Double x:Key="BrandMotionMicroMs">120</x:Double>
