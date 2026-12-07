@@ -313,6 +313,7 @@ public sealed partial class ActivityPage : Page
         }
         diagnosing = true;
         DiagnosticsButton.IsEnabled = false;
+        DiagnosticsText.Visibility = Visibility.Visible;
         try
         {
             var answer = await AskAsync("create_diagnostics");

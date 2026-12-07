@@ -3180,14 +3180,14 @@
      {
       "locator": "Overview.OpenConnections",
       "kind": "button",
-      "page": "activity",
+      "page": "overview",
       "enabled": "conditional",
       "status": "pass"
      },
      {
       "locator": "Connections.Search",
       "kind": "field",
-      "page": "activity",
+      "page": "overview",
       "open": [
        "Overview.OpenConnections"
       ],
@@ -3199,7 +3199,7 @@
      {
       "locator": "Connections.List",
       "kind": "list",
-      "page": "activity",
+      "page": "overview",
       "open": [
        "Overview.OpenConnections"
       ],
@@ -3216,14 +3216,14 @@
      {
       "locator": "overview.connections.open",
       "kind": "button",
-      "page": "activity",
+      "page": "overview",
       "enabled": "conditional",
       "status": "unverified"
      },
      {
       "locator": "connections.search",
       "kind": "field",
-      "page": "activity",
+      "page": "overview",
       "open": [
        "overview.connections.open"
       ],
@@ -3261,7 +3261,7 @@
      {
       "locator": "Connections.Close",
       "kind": "button",
-      "page": "activity",
+      "page": "overview",
       "open": [
        "Overview.OpenConnections"
       ],
@@ -3275,7 +3275,7 @@
      {
       "locator": "Connections.CloseAll",
       "kind": "button",
-      "page": "activity",
+      "page": "overview",
       "open": [
        "Overview.OpenConnections"
       ],
@@ -3293,7 +3293,7 @@
      {
       "locator": "connections.close",
       "kind": "button",
-      "page": "activity",
+      "page": "overview",
       "open": [
        "overview.connections.open"
       ],
@@ -3307,7 +3307,7 @@
      {
       "locator": "connections.close_all",
       "kind": "button",
-      "page": "activity",
+      "page": "overview",
       "open": [
        "overview.connections.open"
       ],
