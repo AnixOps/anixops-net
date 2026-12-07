@@ -50,6 +50,7 @@ pub fn write(
         ),
         scale,
         dpi,
+        clip: None,
         nodes: Vec::new(),
     };
     // A dialog is the picture's subject: the page under it is dimmed and partly hidden, so its frames and the pixels
@@ -97,7 +98,31 @@ struct Dump<'a> {
     scale: f64,
     /// The dots per inch the text sizes are given in.
     dpi: f64,
+    /// The part of the picture the widgets being walked can be seen in, in picture pixels: the intersection of
+    /// the frames of the ancestors that clip their children. `None` while no ancestor clips.
+    clip: Option<[f64; 4]>,
     nodes: Vec<Value>,
+}
+
+/// How far a frame may differ from its clip before it counts as clipped, in picture pixels: it absorbs the
+/// rounding of the frames, so a widget that is fully visible is written exactly as it is allocated.
+const CLIP_EPS: f64 = 0.5;
+
+/// The intersection of two frames `[x, y, width, height]`, or `None` when it is empty.
+fn intersect(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
+    let left = a[0].max(b[0]);
+    let top = a[1].max(b[1]);
+    let right = (a[0] + a[2]).min(b[0] + b[2]);
+    let bottom = (a[1] + a[3]).min(b[1] + b[3]);
+    (right - left > 0.0 && bottom - top > 0.0).then_some([left, top, right - left, bottom - top])
+}
+
+/// Whether the widget cuts off what its children draw outside its frame: a scrolled window and its viewport, and
+/// a widget whose overflow is hidden.
+fn clips_children(widget: &gtk::Widget) -> bool {
+    widget.is::<gtk::ScrolledWindow>()
+        || widget.is::<gtk::Viewport>()
+        || widget.overflow() == gtk::Overflow::Hidden
 }
 
 impl Dump<'_> {
@@ -111,17 +136,47 @@ impl Dump<'_> {
                 return;
             }
         }
+        let outer = self.clip;
+        // What is wholly outside an ancestor's clip is not drawn, nor is what is inside it.
+        if let (Some(clip), Some(frame)) = (outer, self.frame_of(widget)) {
+            if intersect(frame, clip).is_none() {
+                return;
+            }
+        }
+        // The widget's own clip applies to its children (and to a page's content, which is its child), not to itself.
+        let inner = if clips_children(widget) {
+            self.frame_of(widget).map(|frame| match outer {
+                Some(clip) => intersect(frame, clip).unwrap_or([frame[0], frame[1], 0.0, 0.0]),
+                None => frame,
+            })
+        } else {
+            None
+        };
         let mut here = parent.map(str::to_owned);
         if let Some(role) = role_of(widget) {
             here = self.emit(widget, role, parent).or(here);
         } else if let Some(content) = page_content(widget) {
+            self.clip = inner.or(outer);
             here = self.emit(&content, "page-content", parent).or(here);
         }
+        self.clip = inner.or(outer);
         let mut child = widget.first_child();
         while let Some(current) = child {
             self.walk(&current, here.as_deref());
             child = current.next_sibling();
         }
+        self.clip = outer;
+    }
+
+    /// The widget's frame in picture pixels, or `None` when it has none.
+    fn frame_of(&self, widget: &gtk::Widget) -> Option<[f64; 4]> {
+        let bounds = widget.compute_bounds(self.root)?;
+        Some([
+            (f64::from(bounds.x()) + self.offset.0) * self.scale,
+            (f64::from(bounds.y()) + self.offset.1) * self.scale,
+            f64::from(bounds.width()) * self.scale,
+            f64::from(bounds.height()) * self.scale,
+        ])
     }
 
     /// Adds a node and returns its id; a widget without a size on the picture is not a node.
@@ -131,19 +186,26 @@ impl Dump<'_> {
         role: &'static str,
         parent: Option<&str>,
     ) -> Option<String> {
-        let bounds = widget.compute_bounds(self.root)?;
-        let mut frame = [
-            (f64::from(bounds.x()) + self.offset.0) * self.scale,
-            (f64::from(bounds.y()) + self.offset.1) * self.scale,
-            f64::from(bounds.width()) * self.scale,
-            f64::from(bounds.height()) * self.scale,
-        ];
+        let mut frame = self.frame_of(widget)?;
         if frame[2] <= 0.0 || frame[3] <= 0.0 {
             return None;
         }
         if let Some(text) = widget.downcast_ref::<gtk::Text>() {
             if let Some(typed) = self.typed_frame(text, frame) {
                 frame = typed;
+            }
+        }
+        // Only the part inside the ancestors' clips is on the picture (a scrolled page runs under the status
+        // bar, but is cut off at its viewport). A widget that is wholly outside is not a node.
+        let mut clipped = false;
+        if let Some(clip) = self.clip {
+            let visible = intersect(frame, clip)?;
+            clipped = frame
+                .iter()
+                .zip(visible.iter())
+                .any(|(whole, seen)| (whole - seen).abs() > CLIP_EPS);
+            if clipped {
+                frame = visible;
             }
         }
         let id = format!("n{}", self.nodes.len());
@@ -180,7 +242,15 @@ impl Dump<'_> {
                 + (f64::from(offset)
                     + f64::from(label.layout().baseline()) / f64::from(pango::SCALE))
                     * self.scale;
-            node["baselinePx"] = json!(baseline);
+            // A label that is cut off draws glyphs the frame does not hold, and the checker would widen the frame
+            // to them from the baseline: its visible frame alone is written, with no baseline and no size.
+            if clipped {
+                if let Some(object) = node.as_object_mut() {
+                    object.remove("fontPx");
+                }
+            } else {
+                node["baselinePx"] = json!(baseline);
+            }
             // What the box that centres this label's glyphs measured, for the report of a failed check.
             if let Some(report) = optical_report(label) {
                 node["optical"] = json!({
