@@ -802,6 +802,11 @@
     <string name="code_error_vpn_off">VPN 没有打开，请重新连接</string>
     <string name="code_error_rules_rejected">内核不接受这些规则，检查后再保存</string>
     <string name="code_error_invalid_routing">路径必须是列表，选路策略必须是延迟最低或跳数最低。</string>
+    <string name="code_tun_on">TUN 模式已开启</string>
+    <string name="code_tun_off">TUN 模式已关闭</string>
+    <string name="code_error_tun_on_failed">TUN 模式开启失败，连接保持原状</string>
+    <string name="code_error_tun_off_failed">TUN 模式关闭失败，连接保持原状</string>
+    <string name="code_error_tun_switch_lost">TUN 模式切换失败，且连接未能恢复，请重新连接</string>
     <string name="code_error_mesh_gated">此配置包含当前版本尚未开放的组网设置，请移除后再连接</string>
     <string name="code_config_core_routing_import_rule_skipped">跳过了规则</string>
     <string name="code_config_core_routing_import_group_skipped">跳过了策略组</string>
