@@ -32,7 +32,7 @@ const CELLS: [(&str, bool); 7] = [
     ("duration", true),
 ];
 /// The width of the inspector, in logical pixels.
-const INSPECTOR: i32 = 340;
+const INSPECTOR: i32 = 356;
 const TABS: [&str; 5] = ["overview", "request", "response", "timeline", "connection"];
 const SCOPES: [&str; 4] = ["all", "active", "ended", "failed"];
 /// The columns of the table that can order it, with the wording of their names.
@@ -407,6 +407,8 @@ impl RequestsPage {
         count_box.append(&count);
         let table = gtk::Box::new(gtk::Orientation::Vertical, 6);
         table.set_hexpand(true);
+        // The same gap on the table's side of the divider.
+        table.set_margin_end(16);
         // The header and the rows have columns of fixed widths, which together are wider than a narrow window: they
         // scroll sideways as one, and the page is not as wide as the table's columns.
         let grid = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -523,8 +525,8 @@ impl RequestsPage {
         ]) {
             panel.set_margin_top(8);
             panel.set_margin_bottom(12);
-            panel.set_margin_start(2);
-            panel.set_margin_end(2);
+            panel.set_margin_start(0);
+            panel.set_margin_end(0);
             let scroller = gtk::ScrolledWindow::new();
             scroller.set_hscrollbar_policy(gtk::PolicyType::Never);
             scroller.set_vexpand(true);
@@ -533,6 +535,8 @@ impl RequestsPage {
         }
         let inspector = gtk::Box::new(gtk::Orientation::Vertical, 8);
         inspector.set_width_request(INSPECTOR);
+        // The page margin between the divider and the inspector's content; the tab strip and the panels share it.
+        inspector.set_margin_start(16);
         inspector.set_accessible_role(gtk::AccessibleRole::Group);
         inspector.update_property(&[gtk::accessible::Property::Label(text("requests.inspector"))]);
         inspector.append(&heading);
@@ -550,7 +554,8 @@ impl RequestsPage {
         body.set_resize_end_child(false);
         body.set_shrink_start_child(true);
         body.set_shrink_end_child(true);
-        body.set_position(440);
+        // The inspector (its width and the gap) must fit beside the table in the content of a 1080 px window.
+        body.set_position(360);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
         root.set_margin_top(12);
         root.set_margin_bottom(12);
