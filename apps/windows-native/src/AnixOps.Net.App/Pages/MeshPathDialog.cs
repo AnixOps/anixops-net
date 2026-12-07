@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Media;
 namespace AnixOps.Net.App.Pages;
 
 /// <summary>
-/// 添加路径 and 编辑路径 (docs/mesh-ui.md, 路径): the kind of target, the target, the waypoints in order (up to six) and the path
+/// 添加自定义路径 and 编辑路径 (docs/mesh-ui.md, 路径): the kind of target, the target, the waypoints in order (up to six) and the path
 /// they make, this device first. A path to a subnet says who advertises it. What is valid is <see cref="MeshPathEditing"/>;
 /// what is sent is the page's.
 /// </summary>
