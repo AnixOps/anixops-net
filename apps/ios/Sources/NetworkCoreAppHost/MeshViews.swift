@@ -1191,8 +1191,10 @@ struct MeshNoticeRow: View {
                     .foregroundStyle(brand.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .uiGeometry(role: .text, name: "notice", style: .subheadline)
-                    .textSelection(.enabled)
+                    // On the text itself, before the selection wrapper: set after it, the identifier lands on a wrapper
+                    // node with an empty label, not on the text the audit reports (DT-PROOF labels=["", ""]).
                     .accessibilityIdentifier("mesh-notice-text")
+                    .textSelection(.enabled)
                 if let dismiss {
                     Button(action: dismiss) {
                         Image(systemName: "xmark")
