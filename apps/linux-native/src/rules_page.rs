@@ -64,20 +64,33 @@ fn now_ms() -> u64 {
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
 
-/// A line of text in a table: one column.
+thread_local! {
+    /// The columns of the tables by their width in characters: every cell of a column is as wide as the widest of them, so
+    /// the columns line up, but none asks for more room than its text, so a narrow window can shrink them (an ellipsis).
+    static COLUMNS: std::cell::RefCell<std::collections::HashMap<i32, gtk::SizeGroup>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// A line of text in a table: one column. `chars` is the most characters the column shows; 0 is the column that takes
+/// the room that is left.
 fn cell(text: &str, chars: i32, right: bool) -> gtk::Label {
     let label = gtk::Label::new(Some(text));
     label.set_xalign(if right { 1.0 } else { 0.0 });
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
     label.set_single_line_mode(true);
     label.set_valign(gtk::Align::Center);
+    label.set_width_chars(1);
     if chars > 0 {
-        // The same width in every row, whatever the text: the columns line up.
-        label.set_width_chars(chars);
         label.set_max_width_chars(chars);
+        COLUMNS.with(|columns| {
+            columns
+                .borrow_mut()
+                .entry(chars)
+                .or_insert_with(|| gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal))
+                .add_widget(&label);
+        });
     } else {
         label.set_hexpand(true);
-        label.set_width_chars(4);
     }
     label
 }
@@ -97,17 +110,37 @@ fn header(columns: &[(String, i32, bool)]) -> gtk::Box {
 }
 
 /// One row of a table: the cells and, but for the first row, the line above it that a boxed list does not draw
-/// itself (it would take height from the row and move its text off the middle).
+/// itself (it would take height from the row and move its text off the middle). The text is centred by its glyphs
+/// ([`crate::optical::OpticalBox`]), as the other tables' rows are.
 fn table_row(cells: &[gtk::Widget], separated: bool, name: &str) -> gtk::ListBoxRow {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    line.set_margin_start(12);
-    line.set_margin_end(12);
     line.set_valign(gtk::Align::Center);
     for widget in cells {
         line.append(widget);
     }
+    let labels: Vec<gtk::Label> = cells
+        .iter()
+        .filter_map(|widget| widget.clone().downcast::<gtk::Label>().ok())
+        .collect();
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.set_valign(gtk::Align::Fill);
+    content.set_vexpand(true);
+    content.set_margin_top(5);
+    content.set_margin_bottom(5);
+    content.set_margin_start(12);
+    content.set_margin_end(12);
+    if let Some((first, others)) = labels.split_first() {
+        let centred = crate::optical::OpticalBox::new(&line, first);
+        let also: Vec<&gtk::Label> = others.iter().collect();
+        centred.count_also(&also);
+        centred.set_valign(gtk::Align::Fill);
+        centred.set_vexpand(true);
+        content.append(&centred);
+    } else {
+        content.append(&line);
+    }
     let outer = gtk::Overlay::new();
-    outer.set_child(Some(&line));
+    outer.set_child(Some(&content));
     if separated {
         let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
         separator.set_valign(gtk::Align::Start);
@@ -124,6 +157,7 @@ fn table_row(cells: &[gtk::Widget], separated: bool, name: &str) -> gtk::ListBox
 fn table_list(name: &str) -> gtk::ListBox {
     let list = gtk::ListBox::new();
     list.add_css_class("boxed-list");
+    list.set_valign(gtk::Align::Start);
     list.set_selection_mode(gtk::SelectionMode::None);
     list.update_property(&[gtk::accessible::Property::Label(name)]);
     list
