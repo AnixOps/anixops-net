@@ -33,6 +33,12 @@ const CELLS: [(&str, bool); 7] = [
 ];
 /// The width of the inspector, in logical pixels.
 const INSPECTOR: i32 = 356;
+
+/// The width of the page's content from which the inspector sits beside the table, as on Windows; narrower, under it.
+const SIDE_BY_SIDE: f64 = 1100.0;
+
+/// The height of the inspector when it is under the table (as on Windows).
+const INSPECTOR_HEIGHT: i32 = 260;
 const TABS: [&str; 5] = ["overview", "request", "response", "timeline", "connection"];
 const SCOPES: [&str; 4] = ["all", "active", "ended", "failed"];
 /// The columns of the table that can order it, with the wording of their names.
@@ -322,6 +328,8 @@ impl RequestsPage {
         quick_scroller.set_child(Some(&quick_box));
         let notice = caption();
         notice.set_selectable(true);
+        // Hidden until there is something to say, so that it leaves no gap above the table.
+        notice.set_visible(false);
 
         // ---- the table
         let mut headers = Vec::new();
@@ -374,8 +382,6 @@ impl RequestsPage {
         });
         let list = gtk::ListView::new(Some(selection.clone()), Some(factory));
         list.add_css_class("rich-list");
-        // The table is a rounded card, like every other section of a page.
-        list.add_css_class("card");
         list.update_property(&[
             gtk::accessible::Property::Label(text("requests.table")),
             gtk::accessible::Property::Description("j, k"),
@@ -407,11 +413,12 @@ impl RequestsPage {
         count_box.append(&count);
         let table = gtk::Box::new(gtk::Orientation::Vertical, 6);
         table.set_hexpand(true);
-        // The same gap on the table's side of the divider.
+        // The same gap on the table's side of the divider (none when the inspector is under the table).
         table.set_margin_end(16);
         // The header and the rows have columns of fixed widths, which together are wider than a narrow window: they
         // scroll sideways as one, and the page is not as wide as the table's columns.
         let grid = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        grid.set_margin_top(8);
         grid.append(&head);
         grid.append(&table_stack);
         let table_scroller = gtk::ScrolledWindow::new();
@@ -419,8 +426,15 @@ impl RequestsPage {
         table_scroller.set_min_content_width(0);
         table_scroller.set_vexpand(true);
         table_scroller.set_child(Some(&grid));
-        table.append(&table_scroller);
+        // The table is a rounded card, like every other section of a page; its columns scroll inside it.
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        card.add_css_class("card");
+        card.set_overflow(gtk::Overflow::Hidden);
+        card.set_vexpand(true);
+        card.append(&table_scroller);
+        // The count sits directly above the header, as on Windows.
         table.append(&count_box);
+        table.append(&card);
 
         // ---- the inspector
         let heading = gtk::Label::new(None);
@@ -438,13 +452,12 @@ impl RequestsPage {
             button.set_group(Some(&tabs[0]));
         }
         tabs[0].set_active(true);
-        // The tabs are one linked row, the same segmented control as the scopes; the inspector is as wide as the row.
+        // The tabs are one linked row, the same segmented control and text size as the scopes.
         let tab_scroller = linked(
             text("requests.inspector_tabs"),
             &tabs.iter().collect::<Vec<_>>(),
         );
         tab_scroller.set_halign(gtk::Align::Start);
-        tab_scroller.add_css_class("anx-tabs");
         let stack = gtk::Stack::new();
         // Only the tab in view sets the width of the inspector.
         stack.set_hhomogeneous(false);
@@ -544,7 +557,8 @@ impl RequestsPage {
         inspector.append(&tab_scroller);
         inspector.append(&stack);
 
-        // Neither side sets the width of the page: a narrow window clips the inspector instead of widening the window.
+        // Neither side sets the width of the page. Side by side, the inspector keeps its width and the table takes the rest;
+        // narrower than `SIDE_BY_SIDE` (as on Windows) the inspector sits under the table.
         let body = gtk::Paned::new(gtk::Orientation::Horizontal);
         body.set_vexpand(true);
         body.set_wide_handle(true);
@@ -553,9 +567,34 @@ impl RequestsPage {
         body.set_resize_start_child(true);
         body.set_resize_end_child(false);
         body.set_shrink_start_child(true);
-        body.set_shrink_end_child(true);
-        // The inspector (its width and the gap) must fit beside the table in the content of a 1080 px window.
-        body.set_position(360);
+        body.set_shrink_end_child(false);
+        // Far past the end: the end child keeps its own size and the table takes the rest, whichever way they are split.
+        body.set_position(100_000);
+        body.connect_orientation_notify(|body| body.set_position(100_000));
+        let beside = adw::BreakpointBin::new();
+        beside.set_width_request(280);
+        beside.set_height_request(200);
+        beside.set_vexpand(true);
+        beside.set_child(Some(&body));
+        let under = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            SIDE_BY_SIDE,
+            adw::LengthUnit::Px,
+        ));
+        under.add_setter(
+            &body,
+            "orientation",
+            Some(&gtk::Orientation::Vertical.to_value()),
+        );
+        under.add_setter(&inspector, "width-request", Some(&(-1i32).to_value()));
+        under.add_setter(
+            &inspector,
+            "height-request",
+            Some(&INSPECTOR_HEIGHT.to_value()),
+        );
+        under.add_setter(&inspector, "margin-start", Some(&0i32.to_value()));
+        under.add_setter(&table, "margin-end", Some(&0i32.to_value()));
+        beside.add_breakpoint(under);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
         root.set_margin_top(12);
         root.set_margin_bottom(12);
@@ -573,7 +612,7 @@ impl RequestsPage {
         root.append(&scope_scroller);
         root.append(&quick_scroller);
         root.append(&notice);
-        root.append(&body);
+        root.append(&beside);
 
         let inner = Rc::new(Inner {
             language,
@@ -686,7 +725,11 @@ impl RequestsPage {
             "method" => widget.set_width_request(52),
             "status" => widget.set_width_request(44),
             "host" => widget.set_width_request(100),
-            "path" => widget.set_hexpand(true),
+            "path" => {
+                // The column that takes the rest has a width of its own, so that a narrow table scrolls instead of clipping it.
+                widget.set_width_request(160);
+                widget.set_hexpand(true);
+            }
             _ => widget.set_width_request(64),
         }
     }

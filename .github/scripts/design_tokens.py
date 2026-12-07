@@ -747,12 +747,6 @@ button.toggle.chip:checked {{
   font-weight: 400;
 }}
 
-/* The five tabs of the inspector in one row: the same segments, with less padding and the caption size. */
-.linked.anx-tabs > button.toggle {{
-  padding: 2px 5px;
-  font-size: 11px;
-}}
-
 /* A table header that is a plain label (a column that does not sort): the text colour of the header buttons. */
 label.anx-header {{
   color: @brand_text;
