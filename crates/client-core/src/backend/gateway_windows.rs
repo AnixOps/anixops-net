@@ -282,7 +282,7 @@ const BLOCK_WEIGHT: u8 = 4;
 const MAX_FILTERS: usize = 64;
 const PROVIDER_KEY: GUID = GUID::from_u128(0x6b1f3c52_9a7e_4d08_8e41_a5c2d7f09b13);
 const SUBLAYER_KEY: GUID = GUID::from_u128(0x6b1f3c52_9a7e_4d08_8e41_a5c2d7f09b14);
-const FILTER_KEY_BASE: u128 = 0x6b1f3c52_9a7e_4d08_8e41_a5c2d7f1_0000;
+const FILTER_KEY_BASE: u128 = 0x6b1f_3c52_9a7e_4d08_8e41_a5c2_d7f1_0000;
 
 fn filter_key(n: usize) -> GUID {
     GUID::from_u128(FILTER_KEY_BASE + n as u128)
