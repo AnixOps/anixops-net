@@ -369,6 +369,10 @@ WinUI 3 没有自带的数据表格控件，请求列表要自己做虚拟化表
 - 控件样式和字号用系统自带的，品牌色和间距来自生成的 `Theme/BrandTokens.xaml`（`Brand…Brush`、`Brand…Radius`、
   `BrandSpacing…`）。高对比度主题不套品牌色。系统强调色（按钮、开关的填充）目前仍是 Windows 的设置，换成品牌色需要
   一组深浅色阶，AnixOps Design 里还没有，补上之后再接。
+- macOS 风格（用户决定 2026-12-06，规格见 `docs/ui-ux.md`「Windows / Linux 的 macOS 风格」）：控件仍是 WinUI 原生控件，外观由
+  `Theme/MacStyle.xaml`、`MacSidebar.xaml`、`MacTable.xaml` 的样式、模板和主题资源决定，数值和颜色由 `design_tokens.py` 的
+  `MAC_*` 表生成到 `BrandTokens.xaml`；此前「用系统自带的控件样式」只适用于这三个文件以外尚未迁移的页面。高对比度回退为系统颜色。
+  窗口标题按钮保持系统的。ui_lint 的 U19–U22 阻断；U23 另禁止换行的 TextBlock 用 `TextLineBounds="Tight"`。换行或叠放的文字用 `App.xaml` 的 `Optical{Caption,Body,BodyStrong}FullTextStyle`：Full 行框加固定负边距，布局框从最高字形到末行基线，与 Tight 单行同样按字形居中；元素不得自设 Margin，Spacing 即基线到下一行大写字母顶的净间距（G12 要求至少约 7）。行内按钮图标用 `MacRowButtonIconStyle`（16 px 框）。
 - 每个可操作控件有 `AutomationId`（侧栏是 `Nav.<页面 id>`，页面标题是 `Page.Title`）。`AnixOps.Net.App.UiTests` 启动
   构建出的程序，经 UI Automation 逐页切换、核对名称，并检查能接收键盘焦点的控件都有名称。
 - 截图由同一批测试按 页面 × 语言 × 深浅色 生成，作为 CI 产物上传。入库做基线比对要等页面有了真实内容。
@@ -389,6 +393,10 @@ Linux 骨架（PR 5，`apps/linux-native`）的做法：
   设置固定在底部。窗口、卡片、文字的颜色都是 libadwaita 的，只把强调色和状态色换成品牌色
   （`data/brand-light.css`、`brand-dark.css`，由 `design_tokens.py` 生成）。GTK 4.14 的样式表里不能判断深浅色，所以
   生成两份、由窗口按当前配色加载；高对比度下不加载。
+- macOS 式样（用户决定 2026-12-06）：控件仍是 GTK / libadwaita 的原生控件，外观由同样两份生成样式表里的规则做成 macOS 的样子
+  （38 × 22 胶囊开关、24 高的按钮、28 高的侧栏行、26 高的表格行、圆角 10 的分组表单、15 / 11 的标题栏），数值在
+  `design_tokens.py` 的 `LINUX_METRICS`，规则和阻断检查见 `docs/ui-ux.md` 的「Linux 原生：macOS 式样」。窗口代码只加类名
+  （`anx-table`、`anx-statusbar`、`anx-connect` 等），不设颜色和尺寸，`window.rs` 之外不得创建样式提供者。
 - 截图不用抓屏：`--screenshot <文件>` 让窗口用自己的渲染器把自己画进 PNG 后退出，CI 在 Xvfb 里用 Cairo 渲染器跑，
   每台机器画出来一样。组合：6 页 × 3 种语言 × 深浅色，加一张窄窗口、一张 2× 缩放；脚本检查尺寸，并检查任意两张
   都不相同（参数没生效或什么都没画时会撞图）。入库做基线比对同样等页面有真实内容。

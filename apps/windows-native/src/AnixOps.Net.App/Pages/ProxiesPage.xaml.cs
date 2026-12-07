@@ -31,7 +31,8 @@ public sealed partial class ProxiesPage : Page
     /// <summary>What the page works with.</summary>
     /// <param name="Strings">The interface language's wording.</param>
     /// <param name="Core">The window's link to the core.</param>
-    public sealed record Model(Strings Strings, CoreLink Core);
+    /// <param name="Subscription">The heading of the subscription chosen in the sidebar, or null for every node.</param>
+    public sealed record Model(Strings Strings, CoreLink Core, string? Subscription = null);
 
     // The list is read from memory; an answer that takes this long is not coming.
     private static readonly TimeSpan AskPatience = TimeSpan.FromSeconds(10);
@@ -52,6 +53,7 @@ public sealed partial class ProxiesPage : Page
     private readonly ObservableCollection<NodeGroup> groups = [];
     private Strings? strings;
     private CoreLink? core;
+    private string? subscription;
     private bool active;
 
     private Proxies? proxies;
@@ -121,9 +123,18 @@ public sealed partial class ProxiesPage : Page
         }
         strings = model.Strings;
         core = model.Core;
+        subscription = model.Subscription;
         active = true;
 
-        Heading.Text = strings["nav.proxies"];
+        // The page is the proxies page, or one subscription of it (an entry of the sidebar under Proxies).
+        Heading.Text = subscription ?? strings["nav.proxies"];
+        NameColumn.Text = strings["proxies.column.name"];
+        ProtocolColumn.Text = strings["proxies.column.protocol"];
+        DelayColumn.Text = strings["proxies.column.delay"];
+        InspectorNameKey.Text = strings["proxies.column.name"];
+        InspectorProtocolKey.Text = strings["proxies.column.protocol"];
+        InspectorDelayKey.Text = strings["proxies.column.delay"];
+        InspectorSubscriptionKey.Text = strings["proxies.subscription"];
         LinkBox.PlaceholderText = strings["proxies.import.link"];
         AutomationProperties.SetName(LinkBox, strings["proxies.import.link"]);
         SearchBox.PlaceholderText = strings["proxies.search"];
@@ -719,6 +730,7 @@ public sealed partial class ProxiesPage : Page
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        DrawInspector();
         if (syncing || NodeList.SelectedItem is not ProxyRow row)
         {
             return;
@@ -759,9 +771,15 @@ public sealed partial class ProxiesPage : Page
         var shown = Shown();
         ImportButton.Content = shown.Import;
         ImportButton.IsEnabled = shown.CanImport;
-        TestButton.Content = shown.Test;
+        // The test button is only a picture: its wording is its name and its tooltip.
+        AutomationProperties.SetName(TestButton, shown.Test);
+        ToolTipService.SetToolTip(TestButton, shown.Test);
         TestButton.IsEnabled = shown.CanTest;
-        CountText.Text = shown.Count;
+        // One subscription's page lists its nodes only (all of them when that subscription is gone).
+        var rows = subscription is not null && shown.Rows.Any(row => row.Heading == subscription)
+            ? shown.Rows.Where(row => row.Heading == subscription).ToList()
+            : shown.Rows;
+        CountText.Text = ReferenceEquals(rows, shown.Rows) ? shown.Count : Proxies.Count(strings, (ulong)rows.Count);
         Write(ErrorText, shown.Error);
         Write(NoticeText, shown.Notice);
         NodeList.Visibility = shown.Notice is null ? Visibility.Visible : Visibility.Collapsed;
@@ -809,7 +827,7 @@ public sealed partial class ProxiesPage : Page
         syncing = true;
         try
         {
-            Sync(shown.Rows);
+            Sync(rows);
             // While the core is switching, the row the user chose stays selected, whatever the core still
             // says is in use.
             // The row is looked for among the ones the list holds: an equal row of a later answer is not it.
@@ -823,6 +841,26 @@ public sealed partial class ProxiesPage : Page
         {
             syncing = false;
         }
+        DrawInspector();
+    }
+
+    /// <summary>The inspector beside the table: the facts of the chosen row, or nothing while none is chosen.</summary>
+    private void DrawInspector()
+    {
+        if (strings is null)
+        {
+            return;
+        }
+        if (NodeList.SelectedItem is not ProxyRow row)
+        {
+            InspectorBody.Visibility = Visibility.Collapsed;
+            return;
+        }
+        InspectorName.Text = row.Label;
+        InspectorProtocol.Text = row.Protocol.Length > 0 ? row.Protocol : Overview.Unknown;
+        InspectorDelay.Text = row.Delay.Length > 0 ? row.Delay : Overview.Unknown;
+        InspectorSubscription.Text = row.Heading;
+        InspectorBody.Visibility = Visibility.Visible;
     }
 
     /// <summary>Makes the list hold these rows, changing only what differs so that it stays where the user scrolled it.</summary>

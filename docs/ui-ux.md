@@ -17,7 +17,7 @@
 
 | 级别 | 含义 | Windows / Linux | Apple 平台（SwiftUI） |
 |---|---|---|---|
-| E1 主操作 | 这个界面就是为它存在，每个界面最多一个 | WinUI `AccentButtonStyle`、GTK `suggested-action` | `.borderedProminent`，概览里是连接开关 |
+| E1 主操作 | 这个界面就是为它存在，每个界面最多一个 | WinUI `AccentButtonStyle`（macOS 风格的强调按钮）、GTK `suggested-action` | `.borderedProminent`，概览里是连接开关 |
 | E2 次操作 | 主操作之外有用的选择 | 原生默认按钮 | `.bordered` |
 | E3 轻操作 | 常用但次要：刷新、复制、打开、“全部 ›” | 原生链接或图标按钮 | `.link`、`.plain`、`.borderless` |
 | E4 破坏性 | 删除数据、断开连接、移除系统组件 | 原生菜单项或对话框，删除前确认 | `Menu` 里的 `Button(role: .destructive)` 加确认 |
@@ -43,6 +43,20 @@ macOS 的设置是独立窗口，不在主窗口侧栏里（AnixOps Design `guid
 
 Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端的布局、信息层级和品牌色为视觉参考，
 各平台沿用原生选择器、菜单、对话框、焦点管理和系统字体。品牌色来自共用的 AnixOps Design tokens。
+
+### Windows / Linux 的 macOS 风格（用户决定 2026-12-06）
+
+此前「开关、复选框、单选、滑块、分段控件使用平台默认外观」（alignment.md G2）的规则，现在只适用于 Apple（iOS、macOS）和 Android。
+Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类，键盘、UI Automation、焦点框、高对比度语义不变），
+只有外观由样式和模板、主题资源改成 macOS 的样子。设计 v2 已获批准（`desktop-native/mac-look/v2`，所有尺寸为 1x px）。
+
+- 窗口标题按钮保留系统的（Windows 的最小化、最大化、关闭，保留 Snap Layouts），不画红黄绿圆点。字体用系统字体（Segoe UI Variable），不打包字体。
+- 令牌只定义一处：`design_tokens.py` 的 `MAC_*` 表生成 `BrandTokens.xaml` 的 `Mac*` 资源（浅、深、`HighContrast` 三套画刷，尺寸，圆角，内边距）；强调色、文字色是品牌令牌。样式文件只引用资源，不写数值或颜色。
+- Windows 的样式在 `apps/windows-native/src/AnixOps.Net.App/Theme/`：`MacStyle.xaml`（全局：胶囊开关 38 × 22、旋钮 18，开 = 强调色，没有「开 / 关」文字；推送按钮 24 高、6 圆角；强调按钮；28 × 28 无边框工具按钮；文本框 24 高；胶囊搜索框 28 高；弹出按钮；分段控件；分组表单 10 圆角；工具栏 52、标题 15 半粗体加 11 的副标题；状态栏 24；检查器 300）、`MacSidebar.xaml`（只合并进 NavigationView：圆角 8 的强调色选中胶囊、白字白图标、无选中条、小号灰色分组标题）、`MacTable.xaml`（只合并进表格的 ListView：行高 26、选中胶囊、无斑马纹、列标题 11）。系统的 `DefaultButtonStyle`、`AccentButtonStyle` 键和隐式样式指向这里的样式，没有迁移的页面自动得到新外观。
+- 高对比度：Mac* 画刷换成系统颜色，侧栏和表格的字典没有高对比度条目，沿用系统的。需要「减少透明度」时 Mica 回退为纯色。
+- 已知的取舍：ComboBox 只换尺寸、圆角、填充和边框，下拉按钮的 ⌃⌄ 块需要复制整个系统模板，不做；侧栏不画内嵌圆角面板（NavigationView 的内容区在同一控件里），只有项是内嵌胶囊；分组标题用 label-2（不用 #8E8E93，对比度不够 4.5:1）；表格里次要文字用行的前景色（选中行里是白色），不做半透明；窗口标题栏保持系统的 32 高，页面自带 52 高的工具栏。
+- 门禁：ui_lint 的 U19–U23 阻断（上文）；U1、U2、U3、U11、U12 照旧读这三个文件；截图几何检查（G3、G4、G5、G6、G7、G8、G9、G11，Windows 与 Linux 另有 G12）、`ui_contrast.py`、`windows:UiTests` 照旧。Windows 的 `ui-ux#mac-style-windows` 是部分自动、部分自查的项；Linux 的样式与门禁见 `linux-style#*`（UL1、UL2、L1–L3）。
+- 已迁移：外壳（侧栏、连接开关、状态栏）、概览、代理。请求页、组网页、设置、对话框尚未迁移，它们通过全局样式自动得到按钮、开关和文本框的新外观；迁移时一并换成工具栏、表格和分组表单。
 
 ## 作用范围对应的位置
 
@@ -280,7 +294,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 `MacAccessibilityAuditTests` 用截图用的演示数据启动（`-AnixOpsDemo YES`，参数同 `mac-screenshots.sh`），对下面每个页面跑 `XCUIApplication.performAccessibilityAudit`，有任何问题就失败（`#377`）：
 
 - 主窗口：代理模式的 11 页（概览、代理、策略组、我的规则、规则集、DNS、插件、映射、解密、活动、请求）和调试模式的 3 页；
-- 组网：概览、成员（无选中、选中行并打开检查器、地址未托管）、子网（同样两种）、路径（无选中、选中自定义路径打开编辑器）、本机（正常、被拒绝）、以及地区、添加网络、添加路径三张表单；
+- 组网：概览、成员（无选中、选中行并打开检查器、地址未托管）、子网（同样两种）、路径（无选中、选中自定义路径打开编辑器）、本机（正常、被拒绝）、以及地区、添加网络、添加自定义路径三张表单；
 - 设置窗口的 6 个标签（通用、连接、外观、通知、隐私、高级）和调试模式的设置；命令面板、导入表单、模式选择、首次启动的用户协议。
 
 规则：
@@ -314,6 +328,27 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 
 新增页面或状态时同时加进 `MacAccessibilityAuditTests` 和 `mac-screenshots.sh`。
 
+## iOS 无障碍审计门禁
+
+`EntryInvariantTests` 里的审计用例（演示数据，`-AnixOpsDemo YES`）共用一个审计函数，有任何问题就失败：
+
+1. **审计类型**：`XCUIAccessibilityAuditType.all.subtracting(.contrast)`。对比度由 `ui_contrast.py` 按颜色令牌判定；App 代码里已做的像素对比度修正保留。
+2. **导航栏按钮的动态字体问题可以过滤，且只能这一种**：条件是 `issue.element` 为按钮、祖先含 NavigationBar，且问题类型为 `.dynamicType`。导航栏由系统绘制，App 无法缩放其字号。只按元素身份判断（从元素 `debugDescription` 的路径读取祖先，XCUIElement 相等性跨查询不可靠），不按描述文字或 frame。同一按钮上的其他问题、内容区按钮的动态字体问题、没有元素的问题，一律失败。
+   **先证明可用再过滤**：对每个被过滤的按钮断言它存在、可点击、标签非空，并逐个打印 `AUDIT-NAVBAR-DYNAMICTYPE <标签>`。
+3. **登记的豁免（登记表，共 5 条）**：用户 2026-12-07 12:08（伦敦）在决定卡上批准 iOS 的 dynamicType 登记，条件是每条在同一次运行里有字号证明（iOS 无 `AuditRepro`，它只覆盖 Mac）。用户 2026-12-07 13:07 / 13:09（伦敦）批准「可能不报」的 textClipped 登记：（custom paths viewport，`mesh-path-add-label`，textClipped）；用户 2026-12-07 15:54（伦敦）在决定卡上选「Allow, proof still required」，再批准一条「可能不报」的 dynamicType 登记：（Mesh policy viewport，`mesh-region-status-text`，dynamicType；job 146725131061 未报而同用例 AX3 证明通过（高度 18 → 129），job 146662390681 报）。布局不变时系统审计时报时不报（job 146508520551、146567156949、146628686227 报，146595853556 未报）；报告时必须通过同次运行的完整性证明（单行 widthRatio ≥ 0.85 × 高度比，或换行规则；框在窗口内），证明不过即失败；未报的运行打印 `AUDIT-REGISTERED-NOT-REPORTED` 并通过。**通用规则**（用户 2026-12-07 15:54（伦敦）：「类似的问题都去按这样的方式改」，批准全部同类）：dynamicType 或 textClipped 类的系统审计误报按（页面，元素标识，问题类型）登记；每条登记在某次运行里可以不被报告（`mayBeAbsent` 覆盖该条登记的全部类型），但同一次运行里它的证明必须通过；证明不通过，或登记的元素在该次运行里不存在，运行失败，无论审计是否报告了该问题（失败信息写出页面、元素标识、类型和证明数值）。报告次数多于 1 仍失败。此后新增同类登记照此规则办理，不再每次开决定卡。Mac 的 Parent/Child 精确次数登记表（`AuditRepro`）不适用本规则，保持不变。审计辅助里的 `registrations` 是（页面，元素标识，问题类型）登记表，每条只覆盖自己列出的类型（`dynamicType` 和/或 `textClipped`），其余类型照常失败。`dynamicType` 是系统误报：元素在 AX 字号下确实放大，审计仍报 “Dynamic Type font sizes are partially unsupported / unsupported”；`textClipped`（“may be clipped at larger Dynamic Type sizes”）是同一元素在带标识后的附带启发式。每条都必须有同一次运行里的证明：同一用例先分别以默认字号和 AX3（`UICTContentSizeCategoryAccessibilityXL`）启动并量该元素，AX3 高度不低于默认的 1.5 倍、文字不变、元素存在，才过滤该条的 `dynamicType`；登记了 `textClipped` 的还要证明文字完整绘制：无障碍标签无论是否截断都是完整字符串，不能当证据，只看 frame。未截断的文字随字号等比放大，截断的不会。满足其一即过：（a）单行：宽度比 ≥ 0.85 × 高度比（截断的单行宽度被行宽封顶，跟不上高度）；（b）换行：高度比 ≥ 1.8 × 同一次运行里单行参照文字（`mesh-paths-header`）的高度比，且右边缘在窗口内；并且 frame 整个在窗口内、导航栏之下、标签栏之上（未被裁切）。证明不通过则问题照常失败。只按（页面名，元素标识，类型）精确匹配，不按文字、元素类型。过滤时打印 `AUDIT-DYNAMICTYPE-PROVEN`（含类型、AX3 frame 与标签）。
+   | 页面（审计名） | 元素标识 | 元素 | 问题类型 | 原因 / 证明 |
+   |---|---|---|---|---|
+   | Mesh policy viewport | `mesh-paths-header` | 「自定义路径」分区标题 | dynamicType（可能不报） | 滚动后标题进入策略视口，同一误报；证明为标题高度的默认 / AX3 比值 ≥ 1.5；按 2026-12-07 15:54 的通用规则「可能不报」，证明必须通过 |
+   | custom paths viewport | `mesh-paths-header` | 「自定义路径」分区标题 | dynamicType（可能不报） | 同上 |
+   | custom paths viewport | `mesh-path-add-label` | 「添加自定义路径」行里的文字（`MeshAddRowLabel`，`.font(.body)`，`lineLimit(nil)` + 纵向 `fixedSize`，无固定字号或字号上限） | dynamicType（可能不报）；textClipped（可能不报） | 合并 main #482（`canEditPaths`）后该行进入视口，报 “unsupported”；证明为高度比 ≥ 1.5（20.3 → 48）。曾另报 “Text clipped”：原文案「添加路径」的文字框是 SwiftUI 给的 67.67 pt，审计预期约 68 pt，10 次运行有 9 次报；布局修改（`.layoutPriority(1)`、`ViewThatFits`、文字自身 `.frame(maxWidth:)`）都改不了被审计的文字节点的框（即字形框）。用户 2026-12-07 选了更长的文案「添加自定义路径」；去掉内层标识的实验（job 146595853556）里 unsupported 照报，所以保留标识与本登记。Text clipped 按用户 2026-12-07 的决定登记为「可能不报」，报告时须通过完整性证明 |
+   | Mesh policy viewport | `mesh-region-status-text` | 地区建议文字「至亚太的延迟持续较低，可申请变更至亚太。」（`MeshRegionSheet` 整行按钮里的状态文字，`.subheadline` 文字样式，可随字号缩放） | dynamicType（可能不报） | “partially unsupported” 误报，字体已是文字样式，无可改的根因；证明为该文字高度比 ≥ 1.5，演示文字固定。按用户 2026-12-07 15:54 的决定登记为「可能不报」（job 146725131061 未报、146662390681 报），报告时仍须通过同次运行的证明且只能出现 1 次 |
+   | Mesh policy viewport | `mesh-notice-text` | 提示文字「至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。」（`MeshNoticeRow` 里的文字，`.subheadline` 文字样式，可随字号缩放；标识作为文字的第一个修饰符直接挂在文字节点上（挂在合成元素或 frame 之后时，审计报的文字节点没有标识）；iOS 上不可选中，只有 Mac 可选中——iOS 的 `.textSelection` 会把文字包进无标签的包装节点并吃掉标识） | dynamicType（可能不报） | 同一误报，无可改的根因；证明为该文字高度比 ≥ 1.5；只登记策略视口：自定义路径视口是否报告取决于滚动位置，而登记在报告时最多出现 1 次 |
+   - 证据：run 47672899104 的实测高度（默认 / AX1 / AX3 / AX5）：默认选路、跨区链路 40.3 / 53.7 / 68 / 83.3，自定义路径 44 / 57 / 71.3 / 85.7（当时临时加了 prominence），添加自定义路径 20.3 / 33.7 / 48 / 63.3。文字随字号放大，判定为审计误报。更早的用例用了无效的字号名，不作依据。
+   - 次数：每条登记都可以不报（0 次通过，打印 `AUDIT-REGISTERED-NOT-REPORTED`），多于 1 次失败；无论报不报，同次运行的证明不通过或元素缺失都失败。
+   - 移除条件：审计不再报告该问题。
+   - 「添加自定义路径」弹窗的「取消」不在此表：它是导航栏按钮，走第 2 条的按钮身份过滤。
+4. **App 自己拥有的元素不过滤，改根因**（登记表里列出的元素除外）：列表行、面板内的按钮等内容区元素的动态字体、截断、点击区域等问题，修改代码，不加豁免。
+
 ## 自动检查
 
 UI/UX 问题不靠人截图指出。下面三层按顺序拦截，前两层是 CI 门槛，第三层每天自动跑。查出的现有问题直接修，不加豁免、不加白名单；规范确实不适用时先改 anixops-design 的规范，再改检查。
@@ -334,7 +369,7 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U7 口语化文案（所有平台的文案表） | 第二人称、语气词和口语词、英文缩写和口头词、感叹号（W1–W3，词表 `formal-copy.json`；占位符 `%@`、`{name}` 先去掉再匹配） | 按上文「界面文案」改写，三种语言一起改 |
 | U8 解释性文案（所有平台的文案表） | 解释性连接词（「因为」「这样」「以便」、"because"、"so that"，W5），或一条文字超过两句（W6） | 删掉原因和原理，只留做什么、改变什么（W4） |
 | U9 原生开关 | macOS 编译的 Swift 里不在 Form / List / Section / GroupedForm 内、自身和祖先都没有 `.toggleStyle(.switch)` 的 `Toggle`；文件名不含 Dialog / Confirmation / Sheet 的文件里的 checkbox（`.toggleStyle(.checkbox)`、Compose `Checkbox`、XAML `<CheckBox>`、GTK 非单选的 `CheckButton`）（G1） | 即时生效的设置一律用平台开关：Swift 加 `.toggleStyle(.switch)`，Compose `Switch`，WinUI `ToggleSwitch`，GTK `SwitchRow`；只有按按钮提交的对话框、确认框、sheet 才用 checkbox |
-| U10 系统控件 | 自定义 `ToggleStyle`、`SwitchDefaults.colors(`、XAML ToggleSwitch / CheckBox / RadioButton / Slider 设置 Template、Foreground、Background、BorderBrush、GTK CSS 里 switch / check / radio / scale 带颜色、背景或边框；在主题之下设置强调色，容器上的也算，它会传给里面所有的开关和按钮：SwiftUI 任意视图上的 `.tint(`、`.accentColor(`，UIKit 的 `tintColor =`，Compose 在 `ui/theme/Theme.kt` 之外的 `MaterialTheme(`、`colorScheme.copy(`、`lightColorScheme(`、`darkColorScheme(`，以及 Button / IconButton / Checkbox / RadioButton / Slider / SegmentedButton 的 `*Defaults.*Colors(`，XAML 在 `Theme/BrandTokens.xaml` 之外的 `SystemAccentColor*`、`AccentFill*`、`ToggleSwitch*`、`AccentButton*` 资源（含 C# 里给 `Resources[...]` 赋值），GTK 在 `brand-light.css`、`brand-dark.css` 之外的 `@define-color accent_*`、`accent_color`、`accent-color`、`.accent` 规则和 Rust 里的 `add_css_class("accent")`（G2） | 删掉样式，用系统控件和系统强调色；强调色只在各平台唯一的主题定义里设一次：Apple 是每个 App 目标（App、Mac、小组件）资源目录里的 `AccentColor` 颜色集（App、小组件的亮、暗两色等于 `brand.primary`；Mac 在默认按钮、侧栏选中、开关上是白字下的填充色，等于 `brand.primaryFill`，白字对比度不低于 4.5:1；`project.yml` 用 `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME` 指定），iOS 在 `NetworkCoreAppMain.swift` 根文件给窗口设一次 `tintColor`（`BrandWindowTint`），开关保持系统绿色；Mac 跟随用户在系统设置里选的强调色，选“多色”时显示资源里的品牌色；其余文件的 `tintColor =`、该文件里的第二处，以及任何位置的 `.tint(` 都不允许 |
+| U10 系统控件 | 自定义 `ToggleStyle`、`SwitchDefaults.colors(`、XAML ToggleSwitch / CheckBox / RadioButton / Slider 设置 Template、Foreground、Background、BorderBrush、GTK CSS 里 switch / check / radio / scale 带颜色、背景或边框；在主题之下设置强调色，容器上的也算，它会传给里面所有的开关和按钮：SwiftUI 任意视图上的 `.tint(`、`.accentColor(`，UIKit 的 `tintColor =`，Compose 在 `ui/theme/Theme.kt` 之外的 `MaterialTheme(`、`colorScheme.copy(`、`lightColorScheme(`、`darkColorScheme(`，以及 Button / IconButton / Checkbox / RadioButton / Slider / SegmentedButton 的 `*Defaults.*Colors(`，XAML 在 `Theme/BrandTokens.xaml` 之外的 `SystemAccentColor*`、`AccentFill*`、`ToggleSwitch*`、`AccentButton*` 资源（含 C# 里给 `Resources[...]` 赋值），GTK 在 `brand-light.css`、`brand-dark.css` 之外的 `@define-color accent_*`、`accent_color`、`accent-color`、`.accent` 规则和 Rust 里的 `add_css_class("accent")`（G2） | 删掉样式，用系统控件和系统强调色；强调色只在各平台唯一的主题定义里设一次：Apple 是每个 App 目标（App、Mac、小组件）资源目录里的 `AccentColor` 颜色集（App、小组件的亮、暗两色等于 `brand.primary`；Mac 在默认按钮、侧栏选中、开关上是白字下的填充色，等于 `brand.primaryFill`，白字对比度不低于 4.5:1；`project.yml` 用 `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME` 指定），iOS 在 `NetworkCoreAppMain.swift` 根文件给窗口设一次 `tintColor`（`BrandWindowTint`），开关保持系统绿色；Mac 跟随用户在系统设置里选的强调色，选“多色”时显示资源里的品牌色；其余文件的 `tintColor =`、该文件里的第二处，以及任何位置的 `.tint(` 都不允许 Windows：`Theme/MacStyle.xaml`、`MacSidebar.xaml`、`MacTable.xaml` 是系统控件取得模板和颜色的唯一位置，U10 不读这三个文件（用户 2026-12-06 的决定，见「Windows / Linux 的 macOS 风格」），它们和其余 Windows 代码由 U19–U22 管；U10 在 Apple、Android、Linux 照旧 |
 | U11 文字样式 | Swift `.system(size:`、`Font.custom(`；Compose `N.sp`、`fontSize =`、`FontFamily(`；XAML 和 C# 字面量 `FontSize`、`FontFamily`；GTK CSS `font-size`、`font-family`（G10） | 平台文字样式和字阶令牌：`BrandFont.*`、`BrandType`、XAML `BrandType*Size`、等宽字体 `BrandMonoFontFamily`；令牌文件本身按路径排除 |
 | U12 图标尺寸 | XAML `FontIcon` / `SymbolIcon` 字面量的 `FontSize`、`Width`、`Height`（G9） | 取旁边文字所用字阶的 `BrandType*Size` 资源 |
 | U13 macOS 设置窗口 | macOS 应用里没有 `Settings {` 场景；`MacSettingsView.swift` 里有 `.pickerStyle(.segmented)` 、数字的 `.frame(maxWidth:)` 或 `.buttonStyle(.brandPrimary / .brandSecondary)`（macos-structure X2、X6；`.tint(` 归 U10） | 设置做成独立的 `Settings {}` 窗口；多选一用 `.pickerStyle(.menu)`；窗口定宽，内容撑满，不加宽度封顶 |
@@ -343,6 +378,11 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U16 macOS 滑动操作 | `NetworkCoreAppHost` 里 macOS 编译器看得到的 `.swipeActions`（macos-structure X9） | 放进 `#if os(iOS)`，Mac 用 `.contextMenu` |
 | U17 macOS 表单内边距 | `NetworkCoreMac` 里直接加在 `Form` / `GroupedForm` 上的 `.contentMargins(`、`.padding(`、`.safeAreaPadding(`（alignment G3） | 分组表单的内边距由系统决定，不手工覆盖；要留白改外层容器 |
 | U18 macOS 隐藏标签的开关 | macOS 编译的 Swift 里，`Toggle` 的修饰链上出现 `.labelsHidden()`（`Picker`、`TextField` 不在此列） | 写 `Toggle("", isOn:)` 加 `.accessibilityLabel(原标签)`，保留 `.toggleStyle(.switch)`。原因：XCTest 的无障碍审计对每个“switch 样式且隐藏标签”的 `Toggle` 报一个没有元素的 “Parent/Child mismatch”（`AuditRepro` 复现，纯 SwiftUI：`.labelsHidden()` 的 switch 为 1，显示标签、空标题加 accessibilityLabel、checkbox 样式均为 0，与它在 Form、`safeAreaInset` 还是普通视图里无关） |
+| U19 macOS 风格就位（Windows） | `App.xaml` 没有先合并 `BrandTokens.xaml` 再合并 `MacStyle.xaml`；`MacStyle.xaml`、`MacSidebar.xaml`、`MacTable.xaml` 缺 `HighContrast` 主题字典，或缺必需样式（胶囊开关、推送 / 强调 / 工具按钮、文本框、搜索框、弹出按钮、分段控件、分组表单、工具栏、状态栏、检查器、文字样式、表格行）；没有基于 `MacSwitchStyle` 的 ToggleSwitch 隐式样式；`BrandTokens.xaml` 缺 Mac* 画刷（它由生成器产生） | 补齐样式和 `HighContrast` 字典；Mac* 令牌改 `design_tokens.py` 后重新生成 |
+| U20 开关无文字（Windows） | XAML `ToggleSwitch` 的 `OnContent` / `OffContent` 非空，或 `Style` 不是 `MacSwitchStyle`；C# 里 `OnContent` / `OffContent` 赋的不是 `string.Empty` 或 `""`；`MacSwitchStyle` 模板里有 `OnContentPresenter` / `OffContentPresenter` | 开关不写「开 / 关」，名称用 `Header` 或 `AutomationProperties.Name`，状态由系统播报 |
+| U21 模板只在主题里（Windows） | `Theme/Mac*.xaml` 之外的 `ControlTemplate`、C# 的 `.Template =`、`XamlReader`；引用系统默认外观的 `DefaultToggleSwitchStyle`、`DefaultTextBoxStyle`、`DefaultComboBoxStyle`、`DefaultAutoSuggestBoxStyle`、`DefaultRadioButtonsStyle` | 控件的外观改在 `Theme/Mac*.xaml`；页面用样式键或隐式样式 |
+| U22 令牌尺寸（Windows） | 页面里字面量的 `CornerRadius="N"`（N 不为 0）；ListViewItem 样式里低于 26 的字面量 `MinHeight` / `Height`；带 `ui:UiGeometry.Role="page-content"` 的元素距侧边不足 24（Margin 加 Padding，资源按令牌计） | 圆角、行高、边距取 `BrandTokens.xaml` 的 `Mac*` 资源（`MacFormRadius`、`MacTableRowHeight`、`MacPageMargin`、`MacToolbarPadding`） |
+| U23 换行文字不用紧行框（Windows） | Windows 的 TextBlock 换行（`TextWrapping` 为 `Wrap` / `WrapWholeWords`，或 `MaxLines` 大于 1）又用了 `TextLineBounds="Tight"`，无论写在元素上还是来自它的样式（`BasedOn` 逐级解析）；样式本身同时设置两者也算。Tight 把每行的框切在基线上，换行后第二行画在第一行上（PR 509 的订阅行）；截图几何检查只比较不同元素，查不出同一个 TextBlock 内部的重叠 | 换行的文字用 `TextLineBounds="Full"`（行首留白用上边距抵消，G6、G9、G12 照旧检查），或改成一行加 `TextTrimming` |
 
 U9 和 U18 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 
@@ -454,10 +494,10 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 |---|---|---|
 | 桌面端（Windows、Linux 共用的界面） | `UI screenshots` 工作流的 “Draw and check the screenshots”：`screenshots/render.cjs` 每画一张就调 `screenshots/audit.cjs` | axe（WCAG 2.2 A/AA，serious、critical 为 0，含对比度）；文字被截断而没有省略号、文字出了窗口；对话框、菜单、弹出列表、提示、Toast 和下面的窗口分不开（截图上测：表面与外侧 ΔL* ≥ 4，或边缘 ΔL* ≥ 6）。结果和每个弹层的测量值在产物的 `after/audit.json` |
 | macOS | 阻断：“macOS UI tests and accessibility audit” job 里的 `apps/ios/UITests/NetworkCoreMac/MacAccessibilityAuditTests.swift`，对每一页跑 `performAccessibilityAudit`（见下文「macOS 无障碍审计门禁」） | 除对比度外的全部审计类型，任何一条问题都判失败；不设允许清单 |
-| iOS | 接入中：XCUITest 的 `performAccessibilityAudit`，两种模式的每一页 | 修完第一次运行列出的问题（元素说明、点击区域、动态字体、文字截断等；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算，因为毛玻璃和选中态下的像素取样不可靠）后，作为阻断检查接入 iOS 的 UI 测试 job；不设豁免，只排除系统自带的部分 |
+| iOS | 阻断检查：XCUITest 的 `performAccessibilityAudit`，规则见下文「iOS 无障碍审计门禁」；对比度不在这里测像素，由第一层的 `ui_contrast.py` 按令牌计算（毛玻璃和选中态下的像素取样不可靠）。现覆盖手机的组网路径页（保留自定义路径编辑）：策略、自定义路径、添加自定义路径面板各自独立启动，共用一个审计函数，演示数据用 `-AnixOpsMesh paths -AnixOpsMeshVariant paths`；`MeshModel.refresh` 只在快照变化时才写回，页面不再每 2 秒整表重绘。其余页面按同一规则逐步纳入 |
 | Android | `android-native` job 的单元测试 `DensityTest`（Robolectric + Compose，393 × 852 dp） | 设置首屏不超过 8 个分区、16 行、两屏高（N25）；插件、解密域名、映射、重定向、Wi‑Fi 规则超过 5 条折叠，「显示全部」能展开（N26，`FoldedList`）；HTTPS 解密开关不在插件列表里（N27） |
-| Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
-| Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
+| Windows 原生（几何） | `windows-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11；G12 文字不重叠（本仓库自有） |
+| Linux 原生 | 截图几何检查，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11；G12 文字不重叠（本仓库自有） |
 | Android（几何） | `android-native` job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | iOS（几何） | “iOS screenshots (part 1/2)” job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
 | macOS（几何） | “macOS screenshots…” job 的 “Screenshot geometry (alignment.md G1–G11)”，见下文「截图几何检查」 | alignment.md G1、G3–G9、G11 |
@@ -488,6 +528,7 @@ macOS / iOS 用 XCUITest 的 `performAccessibilityAudit`（文字被截断、动
 | G8 | 键值行左右两段文字的字号或基线不同 |
 | G9 | 图标、开关、状态点的竖直中心偏离同行文字块的中线 |
 | G11 | 一行里的徽标多于一个 |
+| G12 | 两个可见文字的字形框相交（两个方向都超过 1 px）：字形框是文字的框按字号和基线向上扩到大写字母 / 表意文字的高度、向下扩到下伸笔画的深度，所以 `TextLineBounds="Tight"`（框只到大写字母和基线）叠在另一行上方时也会被抓到。只检查 Windows 和 Linux 的布局文件（`G12_PLATFORMS`）；没有 `fontPx` / `baselinePx` 的文字按它的框算；私有区图标字形和空标签不参与；自检各有用例 |
 
 文字块：首行字形顶到末行基线。顶部取文字框内第一行覆盖度达到最深像素一半的像素行（大写字母、升部、表意文字的上沿；抗锯齿的淡边不算，与 Pango 报告的字形顶一致），底部取末行的基线（`baselinePx`；没有时取墨迹下沿，不计降部）；中线为二者的平均。上下留白相等（G6）即文字块中线与行中线偏差不超过 1 点。标签里没有字母和数字的文字（表示缺失值的破折号、分隔点）是占位符：它的字形没有大写字母的高度，墨迹不能说明文字行的位置，所以按「基线上的一个大写字母」计入文字块：顶为基线上方 0.7 倍字号，底为基线（布局文件没有写 `fontPx` 和 `baselinePx` 时仍按墨迹）。
 侧边栏（`navigation-sidebar`）是窗口外壳，布局文件里标 `chrome: true`，只对它的行适用 G6、G8、G9、G11，不适用 G3、G4、G5、G7。
@@ -517,6 +558,50 @@ G6、G9 让内容在行内垂直居中（文字块和图标取同一个中心）
 每天定时由 Claude 读 main 上最新的截图矩阵，按 anixops-design 的规范和本页自查清单逐页评审机器查不出的问题
 （文案和功能是否相符、信息层级、按钮层级、空状态），能确定的直接开分支修、开 PR，CI 全绿后合并；需要产品判断的汇总给维护者。
 评审发现的同类问题如果能写成规则，就补进第一层或第二层，让它以后在 PR 上就被拦住。
+
+## Linux 原生：macOS 式样
+
+用户决定（2026-12-06，设计 v2：`desktop-native/mac-look/v2`）：Windows 和 Linux 的控件保持原生（Linux 是 GTK 4 / libadwaita 控件，键盘、AT-SPI、焦点环、高对比度的行为不变），外观用样式做成 macOS 的样子。
+因此早先的「开关和其他系统控件保持平台默认外观」（alignment G2、U10 里的开关、复选框、单选、滑块部分，以及「开关保持系统绿色」）**现在只适用于 Apple 和 Android**；Windows 和 Linux 的开关、按钮、分段控件、弹出按钮、搜索框、侧栏、表格、分组表单、标题栏、状态栏按 macOS 式样绘制。
+本节只管 Linux；Windows 的 ControlTemplate 写在它自己的章节里。样式只改外观：控件仍是系统控件，不自绘、不换控件类型，窗口的关闭按钮仍是 GNOME 的圆形按钮，字体仍是系统字体（Inter 只是设计图里 SF 的替身，不随应用分发），高对比度模式不加载这套样式。
+
+### 数值和生成方式
+
+样式写在 `design_tokens.py` 的 `gtk_style()` 里，由 `design_tokens.py` 生成进 `brand-light.css`、`brand-dark.css`（和强调色、状态色同一处；生成物不手改，CI 的 “design_tokens --check” 拦住过期的文件）。所有数值只在 `LINUX_METRICS` 一张表里，样式表、`ui_lint.py` 的 UL1 和 `ui_geometry.py` 的 L1–L3 都读它：
+
+| 项 | 值（1x CSS px） |
+|---|---|
+| 开关 | 38 × 22 胶囊，旋钮 18 白色带阴影，开 = 强调色（`@accent_bg_color`，不用绿色），关 = `border_strong`，无「开 / 关」文字 |
+| 按钮 | 高 24，圆角 6，内边距 12；浅色白底 + 1 px 描边 + 阴影，深色填充无描边；主操作（`suggested-action`）强调色底白字；图标按钮 28 × 28 无边框，仅标题栏两端的 |
+| 分段控件 | 相连的 `ToggleButton`（`.linked`）：每段底色 `raised`，选中段白底阴影 |
+| 弹出按钮 | `GtkDropDown` 按钮同上，箭头在 16 × 16 圆角 5 的强调色块里 |
+| 文本框 / 搜索框 | 文本框高 24 圆角 6；搜索框高 28 的胶囊（圆角 14） |
+| 侧栏 | 行高 28、行距 2、圆角 8、左右内缩 8；图标 16 单色符号图标；选中是强调色胶囊配白字白图标 |
+| 侧栏底部 | 高 52，上方 1 px 分隔线：状态点、「连接」加核心状态两行、连接开关；开关的无障碍名称是「连接」，不随状态变 |
+| 表格 | 行高 26、表头高 22、11 px 次要色表头、无斑马纹、行间一条分隔线、选中是圆角 6 的强调色胶囊配白字 |
+| 分组表单（`boxed-list`） | 圆角 10、底色 `raised`、行高不低于 34、行分隔线左缩进 12 |
+| 标题栏 | 与工具栏合一，高 52；标题 15 semibold，副标题 11 次要色（代理页的副标题是节点数）；工具栏图标按钮扁平 |
+| 状态栏 | 高 24、11 px 次要色、上方 1 px 分隔线 |
+
+与设计图的差别（取舍，不是遗漏）：强调色用 `tokens.json` 的 `primaryFill`，不另设 `#0A64DC`（强调色只在主题里设一次，U10）；设计图的 0.5 px 发丝线在 GTK 里是整像素，画成 1 px 的 `border` 令牌色；Linux 没有毛玻璃，侧栏是纯色；侧栏暂不画成内嵌圆角面板。
+
+### 规则（阻断）
+
+| 规则 | 拦什么 | 怎么改 |
+|---|---|---|
+| UL1 linux-theme（`ui_lint.py`） | 两个主题样式表缺少 `LINUX_REQUIRED_SELECTORS` 里的规则，或开关不是 38 × 22（旋钮 18、白色、开时强调色）、按钮 / 文本框不是 24、搜索框不是 28 的胶囊、侧栏行不是 28、表格行不是 26、分组表单不是圆角 10 且行不低于 34、标题栏不是 52 且 15 / 11 的标题和副标题、状态栏不是 24、连接区不是 52，或样式里写了颜色字面量 | 改 `LINUX_METRICS` 或 `gtk_style()`，运行 `design_tokens.py`；颜色只写 `@brand_*`、`@accent_*` |
+| UL2 linux-visuals（`ui_lint.py`） | `window.rs` 之外出现 `CssProvider`、`load_from_string` / `load_from_data`；代码里给开关设尺寸（`switch.set_size_request(`） | 外观只来自生成的主题；要新样式就加一个类名并在 `gtk_style()` 里写规则（`anx-table`、`anx-statusbar`、`anx-connect`、`anx-table-head`、`anx-section-title`、`anx-keyvalue`） |
+| L1 开关尺寸（`ui_geometry.py`） | 截图里的开关不是 38 × 22 pt | 同 UL1 |
+| L2 侧栏行高 | 截图里侧栏的行不是 28 pt | 同 UL1 |
+| L3 表格行高 | 截图里节点表（名为 `nodes` 的列表）的行不是 26 pt | 同 UL1 |
+
+L1–L3 只对布局文件里写了 `"style": "macos-like"` 的截图生效（`layout_dump.rs` 写入），容差和 G 规则相同。`linux:a11y` 断言侧栏底部有且只有一个名为「连接」的开关，并且它随核心的连接和断开变化；每个可操作控件有名称的断言不变。
+原有的规则一个不放宽：G1–G11（含 G3 的 12 pt 内边距、G6 的行等高和居中）、U1–U3 的颜色令牌、U10 对非主题样式表里 `switch` / `check` / `radio` / `scale` 加颜色和背景的拦截（只有生成的 `brand-*.css` 不受，因为它就是主题）、U11 的字号、对比度（`ui_contrast.py`）照常运行。
+
+### 已落地和待做
+
+已落地：以上全部样式；侧栏、标题栏（页名加副标题）、侧栏底部连接开关、状态栏；概览和代理页（节点表的行高、表头、选中胶囊，开关、按钮、搜索框、分组表单的样式）。
+待做（后续 PR）：代理页的节点表换成带可排序列的 `GtkColumnView` 和右侧 300 宽的检查器（现在节点详情仍是对话框）；订阅放进侧栏的树（现在订阅列表仍是对话框）；侧栏「观察」分组标题。这几项都不删除现有功能和测试挂钩，落地时同步更新 `linux-native-a11y.py`。
 
 ## 规则覆盖与自查
 
@@ -562,7 +647,7 @@ CI 分三层（详见 [release-strategy.md](release-strategy.md)）：
 
 iOS 的角色来自两处：原生 `List` / `Form` 在 iOS 上是 `UICollectionView` / `UITableView`，SwiftUI 取不到单元格和卡片的框，所以 `UIGeometryDump.swift` 直接读 UIKit：每个单元格是 `row`，同一分组的单元格合起来是 `section`（分组的单元格不全在屏幕上就不写 `section`），`UISwitch` 是 `switch`。自己画的卡片、图标、徽标、页面内容和文字用修饰符 `.uiGeometry(role:name:style:)`（`UIGeometry.swift`）显式标出：`BrandCard`、`Tile` 是 `section`，`BrandIconWell` 是 `icon`，`ProtocolBadge` 是 `badge`，首页的内容列是 `page-content`（在 16 pt 边距之内）。修饰符在元素后面放一个同大小的透明探针视图，导出时才换算成窗口坐标，所以滚动后的位置也是准的；文字再用 `alignmentGuide(.firstTextBaseline)` 和 `.lastTextBaseline` 取首、末行基线（用零大小的 background / overlay 迫使 SwiftUI 去问这两个基线），字号取自 `style` 对应的系统字体，行数由基线间距除以行高得到。点换算为图的像素乘 `displayScale`；被导航栏、标签栏遮住或滚出屏幕的节点不写；只导出最上层弹出的页面（sheet 下面的页面不写）。区域变更 sheet 声明 `form`。
 
-macOS 的角色用同一套修饰符（`UIGeometry.swift`，Mac 上的探针是 `NSView`），`MacGeometryDump.swift` 读 `NSSwitch` 作 `switch`。图是窗口本身（`screencapture -o -l`，含标题栏、不含阴影），盖着 sheet 的图（导入、添加网络、添加路径）是窗口的屏幕矩形，所以图的左上角是主窗口 frame 的左上角，大小是 frame 乘 `backingScaleFactor`；视图的框经 `convertToScreen` 换算：`x = (屏幕 x − 窗口 minX) × scale`，`y = (窗口 maxY − 屏幕 maxY) × scale`，sheet 因此也落在它所依附的窗口的图上。这些盖着 sheet 的图声明 `form`，写 sheet 里的节点；命令面板盖住页面，面板图不写页面的节点。原生分组表单（`Form` 的 `.grouped`：设置窗口各页、总览、sheet 里的表单、组网和扩展的检查器）和表格（`Table`）由 SwiftUI 画，没有每个分组、每一行的视图可读，也没有可以逐个加修饰符的位置（分组和行在与 iOS 共用的代码里），所以 `MacGeometryDump.swift` 读它们背后的 `NSTableView`，规则固定：(1) 侧边栏（只按结构认：窗口最外层竖分栏的第一项里的表；不按祖先的类名认，SwiftUI 宿主视图的泛型类名嵌着整个视图类型，会把所有表都当成侧边栏；不在该分栏的后续项里时 `.sourceList` 样式的表也算）和窄于 280 pt 的表是窗口外壳，不导出；内容区的分组 `Form` / `List` 是 `SwiftUIOutlineTableView`（`NSOutlineView` 子类），和 `NSTableView` 一样读；sheet 只取可见的窗口（可见、不透明、在屏幕上，SwiftUI 留着的隐藏 sheet 窗口不算）；设置窗口的 `Form` 没有表，由 `HostingScrollView` 里的 `PlatformGroupContainer` 导出：容器本身横跨整个内容区，不是 `section`；卡片是它的 `_NSGraphicsView` 子视图（同一张卡按层重复，按框去重），每张卡一个 `section`（`form-section`），行是卡内与卡等宽的 `_FocusRingView` 框，加上焦点环没覆盖的纵向空段（每段一行），没有焦点环的卡整张是一行（`form-row`）；sheet 里的 `PlatformGroupContainer` 同样处理，sheet 的图层还包括标记所在的、可见且与主窗口相交的其他窗口；`probe` 的 `groupContainers`、`groupCards`、`groups`、`groupRows` 与 `tableSeen`、`tableSkipHidden/Sidebar/SourceList/Narrow/Empty/NoRows`、`tableInContent` 计数说明每张表为何被收或被拒，布局里的 `groupTree` 记第一张卡的子视图树供 CI 日志诊断；(2) 有表头的表是 `Table`：视口内整行都在图上的每一行写 `row`（`table-row`），不写 `section`（表是一张列表不是卡片），行高由 G6 比较；(3) 没有表头的表是分组表单：每一行的框取自 `rect(ofRow:)`，卡片的范围取自 AppKit 对这张表自己的绘制（`cacheDisplay`，不是截图）：行中线上多数采样点与表的背景色不同的行在卡片里（分组标题行只有文字，不在），相邻两行的分界线上下各一个像素都是背景色处断开成两个分组，卡片的左右边是第一行中线上第一个和最后一个连续两个与背景不同的像素，上下边是分组首行、末行中线向外第一个连续两个背景像素之前的像素；分组写 `section`（`form-section`），行写 `row`（`form-row`），行的框是表里的行框裁到卡片内；与表一样宽的一段（朴素列表）不是卡片，不写；被图或滚动区域截断的分组整个不写；(4) 行里的文字、图标、开关仍由原来的修饰符和 `NSSwitch` 标出，由“最小的更高一级节点”认作所在行的子节点；没标的文字不参与 G6 的文字块居中、G7 和 G8。导出的 `probe` 记录 `tables`、`forms`、`formCards`、`formRows`、`tableRows`、`formNoCard`（找不到卡片的表）和 `formCut`，页面没有分组时可由此判断是找不到表还是找不到卡片。已标 `section` 的自绘卡片：仪表盘卡、活动页的卡、代理 / 规则页的 `MacCard`、组网概览的首卡和卡；这些自绘页的内容边距按桌面的 24 pt。
+macOS 的角色用同一套修饰符（`UIGeometry.swift`，Mac 上的探针是 `NSView`），`MacGeometryDump.swift` 读 `NSSwitch` 作 `switch`。图是窗口本身（`screencapture -o -l`，含标题栏、不含阴影），盖着 sheet 的图（导入、添加网络、添加自定义路径）是窗口的屏幕矩形，所以图的左上角是主窗口 frame 的左上角，大小是 frame 乘 `backingScaleFactor`；视图的框经 `convertToScreen` 换算：`x = (屏幕 x − 窗口 minX) × scale`，`y = (窗口 maxY − 屏幕 maxY) × scale`，sheet 因此也落在它所依附的窗口的图上。这些盖着 sheet 的图声明 `form`，写 sheet 里的节点；命令面板盖住页面，面板图不写页面的节点。原生分组表单（`Form` 的 `.grouped`：设置窗口各页、总览、sheet 里的表单、组网和扩展的检查器）和表格（`Table`）由 SwiftUI 画，没有每个分组、每一行的视图可读，也没有可以逐个加修饰符的位置（分组和行在与 iOS 共用的代码里），所以 `MacGeometryDump.swift` 读它们背后的 `NSTableView`，规则固定：(1) 侧边栏（只按结构认：窗口最外层竖分栏的第一项里的表；不按祖先的类名认，SwiftUI 宿主视图的泛型类名嵌着整个视图类型，会把所有表都当成侧边栏；不在该分栏的后续项里时 `.sourceList` 样式的表也算）和窄于 280 pt 的表是窗口外壳，不导出；内容区的分组 `Form` / `List` 是 `SwiftUIOutlineTableView`（`NSOutlineView` 子类），和 `NSTableView` 一样读；sheet 只取可见的窗口（可见、不透明、在屏幕上，SwiftUI 留着的隐藏 sheet 窗口不算）；设置窗口的 `Form` 没有表，由 `HostingScrollView` 里的 `PlatformGroupContainer` 导出：容器本身横跨整个内容区，不是 `section`；卡片是它的 `_NSGraphicsView` 子视图（同一张卡按层重复，按框去重），每张卡一个 `section`（`form-section`），行是卡内与卡等宽的 `_FocusRingView` 框，加上焦点环没覆盖的纵向空段（每段一行），没有焦点环的卡整张是一行（`form-row`）；sheet 里的 `PlatformGroupContainer` 同样处理，sheet 的图层还包括标记所在的、可见且与主窗口相交的其他窗口；`probe` 的 `groupContainers`、`groupCards`、`groups`、`groupRows` 与 `tableSeen`、`tableSkipHidden/Sidebar/SourceList/Narrow/Empty/NoRows`、`tableInContent` 计数说明每张表为何被收或被拒，布局里的 `groupTree` 记第一张卡的子视图树供 CI 日志诊断；(2) 有表头的表是 `Table`：视口内整行都在图上的每一行写 `row`（`table-row`），不写 `section`（表是一张列表不是卡片），行高由 G6 比较；(3) 没有表头的表是分组表单：每一行的框取自 `rect(ofRow:)`，卡片的范围取自 AppKit 对这张表自己的绘制（`cacheDisplay`，不是截图）：行中线上多数采样点与表的背景色不同的行在卡片里（分组标题行只有文字，不在），相邻两行的分界线上下各一个像素都是背景色处断开成两个分组，卡片的左右边是第一行中线上第一个和最后一个连续两个与背景不同的像素，上下边是分组首行、末行中线向外第一个连续两个背景像素之前的像素；分组写 `section`（`form-section`），行写 `row`（`form-row`），行的框是表里的行框裁到卡片内；与表一样宽的一段（朴素列表）不是卡片，不写；被图或滚动区域截断的分组整个不写；(4) 行里的文字、图标、开关仍由原来的修饰符和 `NSSwitch` 标出，由“最小的更高一级节点”认作所在行的子节点；没标的文字不参与 G6 的文字块居中、G7 和 G8。导出的 `probe` 记录 `tables`、`forms`、`formCards`、`formRows`、`tableRows`、`formNoCard`（找不到卡片的表）和 `formCut`，页面没有分组时可由此判断是找不到表还是找不到卡片。已标 `section` 的自绘卡片：仪表盘卡、活动页的卡、代理 / 规则页的 `MacCard`、组网概览的首卡和卡；这些自绘页的内容边距按桌面的 24 pt。
 
 `chart` 角色（可选，各平台通用）：自绘或 Swift Charts 的图表（吞吐曲线 `throughput-chart`、流量统计 `traffic-chart`）用 `.uiGeometry(role: .chart, name:)` 标出。图表里的网格线和基线是图表自己的内容，不是行分隔线；G5 在没有 `separator` 节点时会从像素里找横线，这一步跳过 `chart` 节点框内的像素，图表之外的分隔线仍照常比较，容差不变。自测覆盖两种情况：只有图表内的线不报 G5，图表之外起点不一致的分隔线仍报 G5。
 

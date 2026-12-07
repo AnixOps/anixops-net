@@ -367,7 +367,7 @@ struct MeshPage: View {
     @State private var adding = MeshPage.Segment.launchSheet == "network"
     /// The network whose removal waits for confirmation (T1), by name.
     @State private var removing: String?
-    /// 添加路径 (a panel on phones).
+    /// 添加自定义路径 (a panel on phones).
     @State private var addingPath = MeshPage.Segment.launchSheet == "path-add"
     /// The region request sheet (kernel 0.4), with the region it opens on; nil target is the first one.
     #if os(iOS)
@@ -498,7 +498,8 @@ struct MeshPage: View {
             }
         } else if fixed == nil {
             form.topControlBar(brand) {
-                segmentPicker
+                // Opaque: on iOS 26 the bar is translucent and the notice text scrolled under it was audited blurred.
+                segmentPicker.background(brand.bg)
             }
         } else {
             form
@@ -943,7 +944,7 @@ struct MeshPage: View {
         // paths and the policy are shown read-only.
         let canEditPaths = model.region.bool("canEditPaths")
         let canSetPolicy = model.region.bool("canSetPolicy")
-        Section("默认选路") {
+        Section {
           if let note {
             // Device-managed or not saved here: the value as plain text and the one note; nothing here changes.
             LabeledContent("选路策略") {
@@ -974,11 +975,15 @@ struct MeshPage: View {
             }
             .pickerStyle(.segmented)
             .disabled(model.busy)
+            .accessibilityIdentifier("mesh-path-policy")
             .listRowBackground(brand.surface)
           }
+        } header: {
+            Text("默认选路")
+                .foregroundStyle(brand.text2)
         }
         if answer.raw["links"] is [Any] {
-            Section("跨区链路") {
+            Section {
                 let links = answer.objects("links")
                 if links.isEmpty {
                     Text("暂无跨区链路")
@@ -990,10 +995,13 @@ struct MeshPage: View {
                     MeshLinkRow(link: link)
                         .listRowBackground(brand.surface)
                 }
+            } header: {
+                Text("跨区链路")
+                    .foregroundStyle(brand.text2)
             }
         }
         if answer.raw["custom"] is [Any] {
-            Section("自定义路径") {
+            Section {
                 let paths = answer.objects("custom")
                 if paths.isEmpty {
                     Text("暂无自定义路径")
@@ -1009,6 +1017,7 @@ struct MeshPage: View {
                 } else {
                 ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
                     MeshCustomPathRow(path: path)
+                        .accessibilityIdentifier("mesh-custom-path-\(path.string("id") ?? "")")
                         .listRowBackground(brand.surface)
                     #if os(iOS)
                         .swipeActions {
@@ -1051,12 +1060,17 @@ struct MeshPage: View {
                     Button {
                         addingPath = true
                     } label: {
-                        Label("添加路径", systemImage: "plus")
+                        MeshAddRowLabel("添加自定义路径", textIdentifier: "mesh-path-add-label")
                     }
                     .disabled(model.busy)
+                    .accessibilityIdentifier("mesh-path-add")
                     .listRowBackground(brand.surface)
                 }
                 }
+            } header: {
+                Text("自定义路径")
+                    .foregroundStyle(brand.text2)
+                    .accessibilityIdentifier("mesh-paths-header")
             }
         }
     }
@@ -1134,10 +1148,25 @@ struct MeshActionButtons: ViewModifier {
         #else
         content
             .font(.subheadline.weight(.semibold))
-            .buttonStyle(.borderless)
+            .buttonStyle(MeshActionTargetStyle())
         #endif
     }
 }
+
+#if os(iOS)
+/// The borderless text button of a mesh row, its touch target at least 44 pt tall (Apple's minimum; the
+/// accessibility audit's hit-area check): the label keeps its size and the row grows around it.
+private struct MeshActionTargetStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) {
+            configuration.label
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+    }
+}
+#endif
 
 // MARK: - Rows
 
@@ -1146,6 +1175,8 @@ struct MeshNoticeRow: View {
     let detail: String?
     let dismiss: (() -> Void)?
     @Environment(\.brand) private var brand
+    /// The close button's hit frame scales with Dynamic Type like its glyph (28pt at the default size).
+    @ScaledMetric(relativeTo: .footnote) private var closeSize: CGFloat = 28
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1156,17 +1187,20 @@ struct MeshNoticeRow: View {
                     .uiGeometry(role: .icon, name: "notice-icon")
                     .accessibilityHidden(true)
                 Text(text)
+                    // On the text node itself, before any frame or geometry wrapper: the system audit reports this node (CI: no
+                    // identifier on the audited text when the identifier sat on the synthetic element or after the frame).
+                    .accessibilityIdentifier("mesh-notice-text")
                     .font(.meshSecondary(.subheadline))
                     .foregroundStyle(brand.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .uiGeometry(role: .text, name: "notice", style: .subheadline)
-                    .textSelection(.enabled)
+                    .modifier(MeshNoticeTextSelection())
                 if let dismiss {
                     Button(action: dismiss) {
                         Image(systemName: "xmark")
                             .font(.meshSecondary(.footnote).weight(.semibold))
                             .foregroundStyle(brand.text2)
-                            .frame(width: 28, height: 28)
+                            .frame(width: closeSize, height: closeSize)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -1188,7 +1222,22 @@ struct MeshNoticeRow: View {
             }
         }
         .listRowBackground(rowBackground)
+        // Contain, so the row's identifier does not replace the text's own "mesh-notice-text".
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("mesh-notice")
+    }
+}
+
+/// The notice sentence is selectable on the Mac only. On iOS `.textSelection` wraps the text in an unlabelled element
+/// that takes the identifier, so assistive technologies and the audit's proof see an empty node instead of the
+/// sentence (CI: DT-PROOF-NODE type=other label="" value=""); the technical details below stay selectable everywhere.
+private struct MeshNoticeTextSelection: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.textSelection(.enabled)
+        #else
+        content
+        #endif
     }
 }
 
@@ -2129,5 +2178,48 @@ struct MeshCustomPathRow: View {
             }
         }
         return parts
+    }
+}
+
+private struct OptionalAccessibilityIdentifier: ViewModifier {
+    let identifier: String?
+
+    func body(content: Content) -> some View {
+        if let identifier {
+            content.accessibilityIdentifier(identifier)
+        } else {
+            content
+        }
+    }
+}
+
+/// The label of an add row ("+ 添加…"): the symbol and a plain `Text` in an `HStack` instead of a `Label`. The
+/// accessibility audit reported the `Label` form of these rows as text that cannot change size (the row's merged node)
+/// and, in a `Menu` inside a form, as clipped; the `Text` buttons beside them pass. The text wraps rather than clips.
+struct MeshAddRowLabel: View {
+    private let title: LocalizedStringKey
+    private let textIdentifier: String?
+
+    /// `textIdentifier` names the text itself, for the one add row whose audit issue is registered (docs/ui-ux.md).
+    init(_ title: LocalizedStringKey, textIdentifier: String? = nil) {
+        self.title = title
+        self.textIdentifier = textIdentifier
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "plus")
+                .accessibilityHidden(true)
+            Text(title)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                // The text's own frame takes the rest of the row, as the notice and region status texts do: hugging its
+                // laid-out width (1 pt under 17 pt per character, 67.67 / 118 pt) the system audit reported it as clipped
+                // in nearly every run; texts with room to spare in their own frame are not reported.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(OptionalAccessibilityIdentifier(identifier: textIdentifier))
+        }
+        .font(.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

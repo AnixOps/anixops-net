@@ -10,6 +10,18 @@
 | 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；PR 加 `ci:apple` 标签时也在 PR 上跑（不必需） | 在 main 上 `CI summary` 必需；PR 和队列里记为 post-merge | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”、macOS 颜色对比度、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots” |
 | 3. 发布 tag | 每个 tag（rc 和正式） | `release-tag.yml` 失败即不打 tag | 第 2 层的 job 在目标提交上全部 `success` |
 
+`release.yml`（打包 Windows MSI 和 Linux 包，并在安装后的包上跑功能对等闸门，15–45 分钟）按同样的思路分层，不删任何检查，只改它们什么时候运行：
+
+| 事件 | 运行内容 |
+| --- | --- |
+| `pull_request`（无 `ci:release` 标签） | 只跑 Release policy（含扣留策略、版本和 Android 策略校验）；打包和闸门跳过。其他标签的 `labeled` 事件不启动任何 job |
+| `pull_request`（有 `ci:release` 标签） | 与分层之前完全一样：Release policy、第三方声明、Linux 和 Windows 打包及拉取请求模式的闸门。标签要在推送 commit 前加好，re-run 看不到后加的标签 |
+| 推送到 main | Release policy 总是运行；改动了原先触发 PR 运行的那些路径时，再跑第三方声明、Linux 和 Windows 打包及闸门（拉取请求模式，对比推送前的提交）。只验证，不证明、不签名、不发布 |
+| `schedule`（每天 04:43 UTC） | 与推送到 main 相同的完整打包和闸门（对比 head 的父提交） |
+| tag 推送、`workflow_dispatch` | 与以前一样：CI 闸门、全部打包、强制模式的闸门、证明、发布；这是第 3 层，每个 tag 都要完整通过 |
+
+main 的推送和每日运行失败时，`post-merge-issue` job 开（或更新）标签为 `release-validation-failure` 的 issue，点名自上一次成功且做过打包的运行以来合入的 PR（脚本 `.github/scripts/post-merge-issue.sh`，与 `ci.yml` 共用，各用各的标签）；之后全绿的运行评论并关闭它。
+
 预期：合并队列的关键路径是 iOS 运行时（约 6.6 分钟）加 Xcode build（约 7.7 分钟），共约 15 分钟，Windows 原生约 12.8 分钟；此前把 Apple UI 测试和截图放在队列里，实测约 41 分钟。
 
 ## 合并后失败的处理

@@ -1007,7 +1007,7 @@ impl Editor {
     }
 }
 
-/// 添加路径 and 编辑路径: the kind of target, the target, the waypoints in order (up to six) and the path they
+/// 添加自定义路径 and 编辑路径: the kind of target, the target, the waypoints in order (up to six) and the path they
 /// make, this device first. A path to a subnet says who advertises it. `editing` is the path that is changed, or
 /// `None` for a new one.
 pub fn path(

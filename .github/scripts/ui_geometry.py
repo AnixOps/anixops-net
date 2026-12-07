@@ -41,6 +41,21 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
                       different baseline
   G9  icon centre     an icon, switch or status dot whose vertical centre is not the centre of the row's text
   G11 badges          more than one badge in a row
+  G12 text overlap    the glyph boxes of two visible texts intersect (more than 1 px in both directions). The glyph box
+                      of a text is its frame, widened to the glyphs: from the first baseline up by the height of its
+                      capitals (0.72 of `fontPx`; 0.88 when the label has ideographs, which stand taller) to the last
+                      baseline down by the depth of its descenders (0.22 of `fontPx` when the label has one of
+                      gjpqy,;()[]{}|_/@ or a letter of a script that goes below the line, 0.12 for ideographs, else 0).
+                      A frame that is cut at the capitals and the baseline (Windows `TextLineBounds` Tight) is
+                      thus widened to what is drawn, so a line stacked too close under another is found. A text
+                      without `fontPx` and `baselinePx` is measured by its frame. Texts of the page that the dump
+                      lists with an empty or off-picture frame are not visible and are not compared. A text that the dump
+                      marks as partly clipped by a scrolling viewport (`visibleFrame`) is compared only by the part
+                      that is drawn. Checked on Linux and Windows dumps (`G12_PLATFORMS`); chrome included.
+
+  L1  switch size     (only a layout that says `"style": "macos-like"`, the Linux window) a switch that is not 38 x 22 pt
+  L2  sidebar row     the same: a row of the navigation sidebar that is not 28 pt high
+  L3  table row       the same: a row of the node table (the section named `nodes`) that is not 26 pt high
 
 G2 and G10 are static checks in ui_lint.py.
 
@@ -122,6 +137,12 @@ except ImportError:  # pragma: no cover - the message is the point
 RESAMPLE_BOX = getattr(getattr(Image, "Resampling", Image), "BOX")
 
 # Side gutter in pt, see the docstring for the source of every value.
+# The macOS-like style's sizes in pt (LINUX_METRICS of design_tokens.py): the switch (width, height), the sidebar's row
+# and the node table's row.
+SWITCH_PT = (38.0, 22.0)
+SIDEBAR_ROW_PT = 28.0
+TABLE_ROW_PT = 26.0
+
 GUTTER_PT = {"linux": 12.0, "android": 16.0, "ios": 16.0, "windows": 24.0, "macos": 24.0}
 # A section the system lays out itself (`"system": "grouped-form"` in the layout) sits at the platform's own inset,
 # on both sides: it is a platform value, not a deviation from the gutter above.
@@ -135,6 +156,21 @@ ROLES = {
     "separator", "chart", "table", "other",
 }
 TOLERANCE_PT = 1.0
+# G12: where the glyphs of a text reach, as a share of its size, from its baseline; two texts overlap when their
+# glyph boxes share more than this many picture pixels in both directions (rounding of the frames and baselines).
+LATIN_ASCENT = 0.72
+IDEOGRAPH_ASCENT = 0.88
+LATIN_DESCENT = 0.22
+IDEOGRAPH_DESCENT = 0.12
+DESCENDERS = set("gjpqyQ,;()[]{}|_/@")
+TEXT_OVERLAP_PX = 1.0
+# The platforms G12 is checked on; the others join when their dumps have been measured against it.
+G12_PLATFORMS = {"windows", "linux"}
+
+
+def is_ideograph(c: str) -> bool:
+    """CJK ideographs, kana, hangul and full-width forms: glyphs that stand taller and sink lower than Latin ones."""
+    return 0x2E80 <= ord(c) <= 0x9FFF or 0xAC00 <= ord(c) <= 0xD7AF or 0xF900 <= ord(c) <= 0xFAFF or 0xFF00 <= ord(c) <= 0xFFEF
 CAP_HEIGHT = 0.7  # cap height of a font as a share of its size, for texts that have no capital to measure
 EPS = 1e-6
 # A pixel is ink when one of its channels differs from the background by this much (of 255); a line that
@@ -177,6 +213,8 @@ class Node:
     container: tuple[float, float, float, float] | None = None
     # What the container is: `settings`, `sheet`, `detail` (the main window's content column) or `inspector`.
     container_kind: str = ""
+    # The part of the frame a scrolling viewport leaves visible, when it cuts the widget (`visibleFrame`); the frame stays real.
+    visible_frame: tuple[float, float, float, float] | None = None
 
     @property
     def x0(self) -> float:
@@ -234,6 +272,8 @@ class Page:
     nodes: list[Node]
     image: Image.Image
     empty: str = ""
+    # The picture is drawn in the macOS-like style of a platform (`"style": "macos-like"`): L1-L3 apply.
+    style: str = ""
     by_id: dict[str, Node] = field(default_factory=dict)
 
     @property
@@ -267,6 +307,7 @@ def load_page(picture: Path, layout: Path) -> Page:
                 chrome=bool(raw.get("chrome", False)), system=str(raw.get("system") or ""),
                 container=tuple(float(v) for v in raw["container"]) if raw.get("container") else None,
                 container_kind=str(raw.get("containerKind") or ""),
+                visible_frame=tuple(float(v) for v in raw["visibleFrame"]) if raw.get("visibleFrame") else None,
             ))
         empty = data.get("empty", "")
         if not isinstance(empty, str):
@@ -279,7 +320,7 @@ def load_page(picture: Path, layout: Path) -> Page:
         page = Page(
             name=picture.stem, platform=platform, page=data.get("page", ""), theme=data.get("theme", ""),
             scale=scale, size=size, form=bool(data.get("form", False)), nodes=nodes, image=None,  # type: ignore
-            empty=empty,
+            empty=empty, style=str(data.get("style") or ""),
         )
     except (KeyError, TypeError, ValueError, IndexError) as error:
         raise LayoutError(f"{layout.name}: missing or wrong field: {error!r}") from error
@@ -626,6 +667,10 @@ class Checker:
         self.g8()
         self.g9()
         self.g11()
+        self.g12()
+        self.l1()
+        self.l2()
+        self.l3()
 
     # G1: a checkbox is for a form that a button sends.
     def g1(self) -> None:
@@ -873,6 +918,46 @@ class Checker:
                 if off > self.tol + EPS:
                     self.fail("G9", item, off, self.tol, f'in row "{row.label or row.name}", text centre {centre:.1f}px, centre {item.cy:.1f}px')
 
+    # L1-L3: the sizes of the macOS-like style (docs/ui-ux.md, Linux). The numbers are LINUX_METRICS in design_tokens.py
+    # (user decision 2026-12-06: Windows and Linux draw native controls like the Mac); they apply only to a layout that
+    # says `"style": "macos-like"`, and the same tolerance as the other rules.
+    def l1(self) -> None:
+        """L1: a switch is a 38 x 22 capsule."""
+        if self.page.style != "macos-like":
+            return
+        scale = self.page.scale
+        for node in self.page.nodes:
+            if node.role != "switch":
+                continue
+            self.checked["L1"] += 1
+            for measured, wanted, what in ((node.frame[2], SWITCH_PT[0], "width"), (node.frame[3], SWITCH_PT[1], "height")):
+                off = abs(measured - wanted * scale)
+                if off > self.tol + EPS:
+                    self.fail("L1", node, off, self.tol, f"switch {what} {measured / scale:.1f}pt, expected {wanted:.0f}pt")
+                    break
+
+    def l2(self) -> None:
+        """L2: a row of the sidebar is 28 high."""
+        if self.page.style != "macos-like":
+            return
+        for section in (n for n in self.page.nodes if n.role == "section" and n.chrome):
+            for row in (n for n in self.page.nodes if n.role == "row" and n.parent == section.id):
+                self.checked["L2"] += 1
+                off = abs(row.frame[3] - SIDEBAR_ROW_PT * self.page.scale)
+                if off > self.tol + EPS:
+                    self.fail("L2", row, off, self.tol, f"sidebar row {row.frame[3] / self.page.scale:.1f}pt, expected {SIDEBAR_ROW_PT:.0f}pt")
+
+    def l3(self) -> None:
+        """L3: a row of the node table is 26 high."""
+        if self.page.style != "macos-like":
+            return
+        for section in (n for n in self.page.nodes if n.role == "section" and n.name == "nodes"):
+            for row in (n for n in self.page.nodes if n.role == "row" and n.parent == section.id):
+                self.checked["L3"] += 1
+                off = abs(row.frame[3] - TABLE_ROW_PT * self.page.scale)
+                if off > self.tol + EPS:
+                    self.fail("L3", row, off, self.tol, f"table row {row.frame[3] / self.page.scale:.1f}pt, expected {TABLE_ROW_PT:.0f}pt")
+
     # G11: at most one badge in a row.
     def g11(self) -> None:
         for row in (n for n in self.page.nodes if n.role == "row"):
@@ -880,6 +965,64 @@ class Checker:
             self.checked["G11"] += 1
             if len(badges) > 1:
                 self.fail("G11", row, len(badges), 1, ", ".join(f'"{b.label}"' for b in badges))
+
+    # G12: two visible texts do not overlap.
+    @staticmethod
+    def glyph_box(text: Node) -> tuple[float, float, float, float]:
+        """The frame of a text, widened vertically to the glyphs it draws (see the docstring, G12)."""
+        top, bottom = text.y0, text.y1
+        if text.font_px is not None and text.baseline_px is not None:
+            first = text.first_baseline_px if text.first_baseline_px is not None else text.baseline_px
+            wide = any(is_ideograph(c) for c in text.label)
+            up = (IDEOGRAPH_ASCENT if wide else LATIN_ASCENT) * text.font_px
+            if wide:
+                down = IDEOGRAPH_DESCENT * text.font_px
+            elif any(c in DESCENDERS for c in text.label):
+                down = LATIN_DESCENT * text.font_px
+            else:
+                down = 0.0
+            if text.lines > 1 and text.first_baseline_px is None:
+                pass  # no first baseline for a wrapped text: the frame's top is the bound
+            else:
+                top = min(top, first - up)
+            bottom = max(bottom, text.baseline_px + down)
+        return text.x0, top, text.x1, bottom
+
+    def g12(self) -> None:
+        if self.page.platform not in G12_PLATFORMS:
+            return
+        width, height = self.page.size
+        boxes: list[tuple[Node, tuple[float, float, float, float]]] = []
+        for node in self.page.nodes:
+            # An icon drawn with a symbol font (private use area) is not text; a text with no label is not compared.
+            if node.role != "text" or not any(not c.isspace() and not 0xE000 <= ord(c) <= 0xF8FF for c in node.label):
+                continue
+            if node.frame[2] <= 0 or node.frame[3] <= 0:
+                continue
+            if node.x1 <= 0 or node.y1 <= 0 or node.x0 >= width or node.y0 >= height:
+                continue
+            box = self.glyph_box(node)
+            if node.visible_frame is not None:
+                vx, vy, vw, vh = node.visible_frame
+                box = (max(box[0], vx), max(box[1], vy), min(box[2], vx + vw), min(box[3], vy + vh))
+                if box[2] <= box[0] or box[3] <= box[1]:
+                    continue
+            boxes.append((node, box))
+        for i, (a, ba) in enumerate(boxes):
+            for b, bb in boxes[i + 1:]:
+                self.checked["G12"] += 1
+                across = min(ba[2], bb[2]) - max(ba[0], bb[0])
+                down = min(ba[3], bb[3]) - max(ba[1], bb[1])
+                if across > TEXT_OVERLAP_PX and down > TEXT_OVERLAP_PX:
+                    self.fail("G12", a, down, TEXT_OVERLAP_PX,
+                              f'overlaps {describe(b)}: {down:.1f}px high, {across:.1f}px wide')
+
+
+def check_page_nodes(page: Page) -> tuple[list[Violation], Counter]:
+    """G12 only, on a page built in memory (the self-test of the text overlap rule, which needs no picture)."""
+    checker = Checker(page)
+    checker.g12()
+    return checker.violations, checker.checked
 
 
 def check_page(page: Page) -> tuple[list[Violation], Counter]:
@@ -957,7 +1100,8 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     heights (row heights), row_names (each row's name), platform, system (the section's `system` field, and no page-content around it), ink_dy (offset of the text from a centred position, per row), top_pad, bottom_pad (section padding below the last row), gap_x
     (start of each separator), chart ("over" or "away": a chart node over the separators or away from them), separator_nodes (False: the separators are only in the pixels), font_right,
     lines (the key's line count, per row), base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
-    (in the first row), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
+    (in the first row), switch_px (adds a switch to the first row, this wide and high in px, centred on the text), style
+    (the layout's `style`), section_name (the section's name), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
     highlighted), dump_dy (the layout is this many px lower than the picture), button_last (the last row is only a button) and button_x.
     """
     scale = 2.0
@@ -1046,6 +1190,12 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             for number in range(options.get("badges", 0)):
                 nodes.append({"id": f"b{number}", "parent": rid, "role": "badge", "name": "badge",
                               "label": f"badge {number}", "frame": [400 + 60 * number, top, 50, text_h]})
+            if "switch_px" in options:
+                sw, sh = options["switch_px"]
+                cy = top + text_h / 2
+                draw.rectangle((300, cy - sh / 2, 300 + sw - 1, cy + sh / 2 - 1), fill=(0, 100, 220))
+                nodes.append({"id": "sw", "parent": rid, "role": "switch", "name": "switch", "label": "",
+                              "frame": [300, cy - sh / 2, sw, sh]})
             if options.get("checkbox"):
                 nodes.append({"id": "cb", "parent": rid, "role": "checkbox", "name": "check", "label": "",
                               "frame": [80, top, 28, 28]})
@@ -1084,8 +1234,12 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             nodes[0]["container"] = [inset, 0, width - inset - options.get("container_right_inset", inset), height]
         if options.get("container_kind"):
             nodes[0]["containerKind"] = options["container_kind"]
+    if options.get("section_name"):
+        next(node for node in nodes if node["id"] == "s")["name"] = options["section_name"]
     layout = {"schema": 1, "platform": options.get("platform", "linux"), "page": "fixture", "theme": "light", "language": "en",
               "scale": scale, "size": [width, height], "form": options.get("form", False), "nodes": nodes}
+    if options.get("style"):
+        layout["style"] = options["style"]
     if options.get("no_nodes"):
         layout["nodes"] = []
     if options.get("empty"):
@@ -1193,9 +1347,66 @@ def self_test() -> int:
     expect("a dash-only row, low", rules(dashes=True, ink_dy=[12, 0, 0]), {"G6"})
     expect("a dash-only row, icon low", rules(dashes=True, icon_dy=10), {"G9"})
     expect("a two-line title with a dash under it", rules(title_dash=True), set())
+    # L1-L3: the macOS-like style's sizes, only for a layout that declares the style
+    expect("L1 switch 38 x 22", rules(style="macos-like", switch_px=(76, 44)), set())
+    expect("L1 switch too narrow", rules(style="macos-like", switch_px=(60, 44)), {"L1"})
+    expect("L1 switch too low", rules(style="macos-like", switch_px=(76, 56)), {"L1"})
+    expect("L1 is only for the macOS-like style", rules(switch_px=(60, 44)), set())
+    expect("L2 sidebar row too high", rules(style="macos-like", margin=0, radius=0, chrome=True), {"L2"})
+    expect("L2 is only for the macOS-like style", rules(margin=0, radius=0, chrome=True), set())
+    expect("L3 table row too high", rules(style="macos-like", section_name="nodes"), {"L3"})
+    expect("L3 is only for the node table", rules(style="macos-like"), set())
     # G11
     expect("G11 one badge", rules(badges=1), set())
     expect("G11 two badges", rules(badges=2), {"G11"})
+    # G12: two texts stacked as a title over a sentence (30 px and 22 px: 15 and 11 pt at scale 2)
+    def stack(gap: float, title: str = "Overview", sub: str = "Connected", cut: bool = True) -> set[str]:
+        # The title's frame is cut at its capitals and its baseline, as a Tight text is; the second text starts `gap` px under the baseline.
+        base = 200.0
+        top = base - 0.7 * 30 if cut else base - 36
+        nodes = [Node("t", None, "text", "title", title, (80, top, 120, base - top), 30.0, base, None, 1),
+                 Node("s", None, "text", "sub", sub, (80, base + gap, 120, 15.0), 22.0, base + gap + 15, None, 1)]
+        page = Page(name="stack", platform="windows", page="p", theme="light", scale=2.0, size=(800, 600), form=False,
+                    nodes=nodes, image=None, empty="")  # type: ignore
+        found, _ = check_page_nodes(page)
+        return {v.rule for v in found}
+
+    expect("G12 subtitle drawn into the title's descenders", stack(2, "Proxy", "Manual"), {"G12"})
+    expect("G12 subtitle drawn into ideographs under a cut frame", stack(2, "\u6982\u89c8", "\u5df2\u8fde\u63a5"), {"G12"})
+    expect("G12 subtitle below the descenders", stack(10, "Proxy", "Manual"), set())
+    expect("G12 ideographs stacked with room", stack(12, "\u6982\u89c8", "\u5df2\u8fde\u63a5"), set())
+    expect("G12 frames that intersect", stack(-12, "Overview", "Connected"), {"G12"})
+
+    # A text that a viewport cuts: compared by the part that is drawn (`visibleFrame`), the frame and glyphs stay real.
+    def clipped(visible_bottom: float) -> set[str]:
+        nodes = [Node("t", None, "text", "title", "Result", (80, 190, 120, 20), 22.0, 206.0, None, 1,
+                      visible_frame=(80, 190, 120, visible_bottom - 190)),
+                 Node("s", None, "text", "status", "Ready", (80, 204, 120, 16), 22.0, 218.0, None, 1)]
+        page = Page(name="clipped", platform="linux", page="p", theme="light", scale=1.0, size=(800, 600), form=False,
+                    nodes=nodes, image=None, empty="")  # type: ignore
+        found, _ = check_page_nodes(page)
+        return {v.rule for v in found}
+
+    # The status text's glyphs start at 218 - 0.72 * 22 = 202.2; the title's real glyph box overlaps it down to 206.
+    expect("G12 text cut by the viewport above the status bar", clipped(200.0), set())
+    expect("G12 text cut by the viewport still 3 px into the status bar", clipped(205.2), {"G12"})
+
+    # An entry row with a value: the small title above, the typed text under it. The dump writes the typed text as
+    # the layout it draws (a frame the height of the whole entry would be drawn over the title), and writes one of the
+    # two title labels of the row, the one that is drawn (both at one place would be two texts on each other).
+    def entry(typed_frame, hidden_title: bool = False) -> set[str]:
+        nodes = [Node("a", None, "text", "title", "Suffix", (326, 322, 45, 17), 11.1, 334.9, None, 1),
+                 Node("b", None, "text", "value", "mesh.internal", typed_frame, 13.3, None, None, 1)]
+        if hidden_title:
+            nodes.append(Node("c", None, "text", "title", "Suffix", (326, 322, 46, 17), 13.3, 337.5, None, 1))
+        page = Page(name="entry", platform="linux", page="p", theme="light", scale=1.0, size=(800, 600), form=False,
+                    nodes=nodes, image=None, empty="")  # type: ignore
+        found, _ = check_page_nodes(page)
+        return {v.rule for v in found}
+
+    expect("G12 typed text drawn under its title", entry((326, 340, 90, 18)), set())
+    expect("G12 typed text given the frame of the whole entry", entry((326, 315, 388, 50)), {"G12"})
+    expect("G12 both titles of an entry row dumped", entry((326, 340, 90, 18), hidden_title=True), {"G12"})
 
     # A page without nodes passes nothing: it needs a declared reason, and a reason is only for a page without nodes.
     def load_error(**options) -> str:
@@ -1256,7 +1467,7 @@ def main() -> int:
     # The report names rows in the app's language (Chinese on a Windows runner whose console is cp1252).
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Check screenshots against the alignment rules G1-G11.")
+    parser = argparse.ArgumentParser(description="Check screenshots against the alignment rules G1-G12.")
     parser.add_argument("directory", nargs="?", type=Path, help="holds <name>.png and <name>.layout.json pairs")
     parser.add_argument("--out", type=Path, help="where geometry-report.json goes (default: the directory)")
     parser.add_argument("--self-test", action="store_true", help="check the checker on synthetic pictures")

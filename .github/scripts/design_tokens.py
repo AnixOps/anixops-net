@@ -11,7 +11,8 @@ vendored AnixOps Design tokens.json (see .github/scripts/sync_design.py). Output
     apps/ios/UITests/Shared/BrandBackgroundTokens.swift     (the screen and card colours, as plain numbers, for the UI tests)
     apps/android-native/app/src/main/java/io/anixops/net/ui/theme/BrandTokens.kt   (native Android)
     apps/windows-native/src/AnixOps.Net.App/Theme/BrandTokens.xaml                 (native Windows)
-    apps/linux-native/data/brand-light.css, brand-dark.css                         (native Linux)
+    apps/linux-native/data/brand-light.css, brand-dark.css                         (native Linux: colours and the
+                                                                                    macOS-like control style)
 
 Standard library only, so CI needs nothing but python3.
 """
@@ -302,6 +303,70 @@ def xaml_color(value: str, where: str) -> str:
 XAML_MONO_SKIP = ("ui-monospace", "SF Mono", "Menlo", "monospace")
 
 
+# The macOS-like look of the Windows client (docs/ui-ux.md, "Windows / Linux 的 macOS 风格"; the approved design v2 of
+# 2026-12-06). Every measure, radius and surface colour the Mac*.xaml styles use is defined here and nowhere else; the
+# accent, the text colours and the status colours are the brand palette's. Sizes are effective pixels. The surfaces
+# are not AnixOps Design palette entries (they are the neutral greys of the macOS windows): light, dark.
+MAC_SURFACES = {
+    "window": ("#F6F6F8", "#1A1A1B"),
+    "content": ("#FFFFFF", "#1E1E1F"),
+    "sidebar": ("#EEEEF1", "#272729"),
+    "inspector": ("#F7F7F8", "#232325"),
+    "form": ("#EEEEF0", "#2D2D30"),
+    "separator": ("rgba(0, 0, 0, 0.09)", "rgba(255, 255, 255, 0.10)"),
+    "fill": ("rgba(0, 0, 0, 0.05)", "rgba(255, 255, 255, 0.08)"),
+    "fill2": ("rgba(0, 0, 0, 0.10)", "rgba(255, 255, 255, 0.15)"),
+    "button": ("#FFFFFF", "rgba(255, 255, 255, 0.12)"),
+    "button-border": ("rgba(0, 0, 0, 0.14)", "rgba(255, 255, 255, 0)"),
+    "switch-off": ("rgba(120, 120, 128, 0.19)", "rgba(120, 120, 128, 0.40)"),
+    "knob": ("#FFFFFF", "#FFFFFF"),
+    "clear": ("rgba(255, 255, 255, 0)", "rgba(0, 0, 0, 0)"),
+}
+# What each Mac brush is in high contrast: the system's own colours, so that nothing of the look overrides them.
+MAC_HIGH_CONTRAST = {
+    "window": "SystemColorWindowColor",
+    "content": "SystemColorWindowColor",
+    "sidebar": "SystemColorWindowColor",
+    "inspector": "SystemColorWindowColor",
+    "form": "SystemColorWindowColor",
+    "separator": "SystemColorWindowTextColor",
+    "fill": "SystemColorWindowColor",
+    "fill2": "SystemColorHighlightColor",
+    "button": "SystemColorButtonFaceColor",
+    "button-border": "SystemColorButtonTextColor",
+    "switch-off": "SystemColorGrayTextColor",
+    "knob": "SystemColorWindowTextColor",
+    "clear": "SystemColorWindowColor",
+    "text": "SystemColorWindowTextColor",
+    "text2": "SystemColorWindowTextColor",
+    "text3": "SystemColorGrayTextColor",
+    "accent": "SystemColorHighlightColor",
+    "on-accent": "SystemColorHighlightTextColor",
+}
+# Brand palette entries the Mac brushes follow, by Mac name.
+MAC_FROM_PALETTE = {"text": "text", "text2": "text2", "text3": "text3", "accent": "primaryFill", "on-accent": "onPrimary"}
+MAC_DOUBLES = {
+    "SidebarWidth": 220, "SidebarItemHeight": 28, "SidebarHeaderHeight": 44, "ConnectionHeight": 52,
+    "ToolbarHeight": 52, "ToolButtonSize": 28, "SearchHeight": 28, "SearchWidth": 210,
+    "StatusBarHeight": 24, "ControlHeight": 24, "FormRowHeight": 34, "TableRowHeight": 26, "TableHeaderHeight": 22,
+    "InspectorWidth": 300, "Gutter": 24, "SwitchWidth": 38, "SwitchHeight": 22, "SwitchKnob": 18, "SwitchTravel": 16,
+    "DotSize": 6, "ConnectionDotSize": 8, "HairlineWidth": 1,
+    # The type of the look, in effective pixels: the title of a toolbar, the body, the secondary line and the mono.
+    "TypeTitleSize": 15, "TypeBodySize": 13, "TypeSecondarySize": 11, "TypeMonoSize": 12,
+}
+# Column widths of the table, as lengths (a Grid column takes a GridLength, not a Double).
+MAC_LENGTHS = {"RowIconColumn": 16, "ColumnProtocol": 120, "ColumnDelay": 88, "ColumnAction": 36}
+MAC_RADII = {"Button": 6, "Control": 6, "Pill": 8, "Segment": 6, "Track": 8, "Form": 10, "Switch": 11, "Sidebar": 12, "Search": 14}
+MAC_THICKNESS = {
+    "SidebarItemMargin": "8,2,8,2", "SidebarItemPadding": "8,0,8,0", "ControlPadding": "12,0,12,0", "FieldPadding": "8,3,8,3",
+    # The table is inset by the gutter minus the cell padding, so that its text starts where the toolbar's does.
+    "TableCellPadding": "8,0,8,0", "TableMargin": "16,0,16,0", "FormRowPadding": "12,0,12,0",
+    "ToolbarPadding": "24,0,24,0", "StatusBarPadding": "24,0,24,0", "InspectorPadding": "24,12,24,12",
+    "PageMargin": "24,16,24,24", "SearchPadding": "12,5,12,5", "SegmentPadding": "14,0,14,0", "TrackPadding": "2,2,2,2",
+    "HeaderPadding": "24,6,8,0",
+}
+
+
 def pascal(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in re.split(r"[-_]", name))
 
@@ -310,8 +375,8 @@ def xaml(tokens: dict, upstream: dict, version: str) -> str:
     """A WinUI resource dictionary: Brand<Name>Color / Brand<Name>Brush per theme, radii, spacing, type sizes, the
     monospace stack and durations.
 
-    The app keeps the system's own type ramp and control styles; these are the colours, measures, type sizes and
-    the monospace stack on top.
+    The app keeps the system's own type ramp; these are the colours, measures, type sizes and the monospace stack
+    on top, with the surfaces, measures and radii of the macOS-like look that Theme/MacStyle.xaml draws with.
     """
     out = [
         f"<!-- {HEADER.format(version=version)} -->",
@@ -325,11 +390,25 @@ def xaml(tokens: dict, upstream: dict, version: str) -> str:
     ]
     for theme, key in (("light", "Light"), ("dark", "Default")):
         out.append(f'        <ResourceDictionary x:Key="{key}">')
-        for name, value in palette(tokens, upstream, theme).items():
+        colors = palette(tokens, upstream, theme)
+        for name, value in colors.items():
             color = xaml_color(value, f"{theme}.{name}")
             out.append(f'            <Color x:Key="Brand{pascal(name)}Color">{color}</Color>')
             out.append(f'            <SolidColorBrush x:Key="Brand{pascal(name)}Brush" Color="{color}" />')
+        out.append("            <!-- The macOS-like look: surfaces, and the brand's accent and text under the look's own names. -->")
+        index = THEMES.index(theme)
+        mac = {name: pair[index] for name, pair in MAC_SURFACES.items()}
+        mac.update({name: colors[key] for name, key in MAC_FROM_PALETTE.items()})
+        for name, value in mac.items():
+            color = xaml_color(value, f"mac.{name}")
+            out.append(f'            <Color x:Key="Mac{pascal(name)}Color">{color}</Color>')
+            out.append(f'            <SolidColorBrush x:Key="Mac{pascal(name)}Brush" Color="{color}" />')
         out.append("        </ResourceDictionary>")
+    out.append('        <ResourceDictionary x:Key="HighContrast">')
+    out.append("            <!-- High contrast: the system's colours for every brush of the look. -->")
+    for name, system in MAC_HIGH_CONTRAST.items():
+        out.append(f'            <SolidColorBrush x:Key="Mac{pascal(name)}Brush" Color="{{ThemeResource {system}}}" />')
+    out.append("        </ResourceDictionary>")
     out += ["    </ResourceDictionary.ThemeDictionaries>", ""]
 
     out.append("    <!-- Brand colours, the same in every theme. Brand moments only: never controls or body text. -->")
@@ -370,6 +449,17 @@ def xaml(tokens: dict, upstream: dict, version: str) -> str:
     out.append(f'    <FontFamily x:Key="BrandMonoFontFamily">{", ".join(mono)}</FontFamily>')
     out.append("")
 
+    out.append("    <!-- The macOS-like look (docs/ui-ux.md): measures, radii and paddings of Theme/MacStyle.xaml. -->")
+    for name, value in MAC_DOUBLES.items():
+        out.append(f'    <x:Double x:Key="Mac{name}">{value}</x:Double>')
+    for name, value in MAC_LENGTHS.items():
+        out.append(f'    <GridLength x:Key="Mac{name}">{value}</GridLength>')
+    for name, value in MAC_RADII.items():
+        out.append(f'    <CornerRadius x:Key="Mac{name}Radius">{value}</CornerRadius>')
+    for name, value in MAC_THICKNESS.items():
+        out.append(f'    <Thickness x:Key="Mac{name}">{value}</Thickness>')
+    out.append("")
+
     motion = tokens["motion"]
     durations = upstream["motion"]["duration"]
     out.append("    <!-- Animation durations in milliseconds (AnixOps Design motion). -->")
@@ -404,12 +494,436 @@ GTK_NAMED = (
 )
 
 
+# The geometry of the macOS-like control style of the native Linux window (docs/ui-ux.md, "Linux 原生：macOS 式样").
+# User decision 2026-12-06: Windows and Linux keep native controls (keyboard, AT-SPI, focus rings) and draw them
+# like the Mac. Sizes are 1x CSS px; the numbers are the v2 design tokens. ui_lint.py (UL1) reads this table to check
+# that the generated stylesheets carry the style, and linux layout_dump.rs + ui_geometry.py (L1-L3) check the sizes on
+# the screenshots. Change a number here, never in the stylesheets.
+LINUX_METRICS = {
+    "switch_width": 38,
+    "switch_height": 22,
+    "switch_knob": 18,
+    "button_height": 24,
+    "button_radius": 6,
+    "icon_button": 28,
+    "entry_height": 24,
+    "search_height": 28,
+    "search_radius": 14,
+    "sidebar_row_height": 28,
+    "sidebar_row_radius": 8,
+    "sidebar_row_gap": 2,
+    "sidebar_inset": 8,
+    "sidebar_icon": 16,
+    "table_row_height": 26,
+    "table_head_height": 22,
+    "table_row_radius": 6,
+    "table_inset": 8,
+    "form_row_height": 34,
+    "form_radius": 10,
+    "form_inset": 12,
+    "header_height": 52,
+    "title_size": 15,
+    "subtitle_size": 11,
+    "status_bar_height": 24,
+    "connect_area_height": 52,
+}
+
+# The metrics the stylesheet writes as `min-height` or `min-width` of a content box, with the padding and the border
+# it sits in: the table above holds the outer size, `fit` takes the padding and the border off.
+LINUX_REQUIRED_SELECTORS = (
+    "switch",
+    "switch:checked",
+    "switch slider",
+    "button",
+    "button.suggested-action",
+    ".linked > button.toggle",
+    ".linked > button.toggle:checked",
+    "dropdown arrow",
+    "searchentry",
+    ".navigation-sidebar > row",
+    ".navigation-sidebar > row:selected",
+    "listview.anx-table > row",
+    "listview.anx-table > row:selected",
+    ".boxed-list",
+    "headerbar",
+    "windowtitle .title",
+    "windowtitle .subtitle",
+    ".anx-statusbar",
+    ".anx-connect",
+    ".anx-table-head",
+    ".anx-section-title",
+)
+
+
+def fit(total: int, padding: int = 0, border: int = 0) -> int:
+    """The `min-height` that makes a box `total` px high: GTK adds padding and border to the content box."""
+    return total - 2 * padding - 2 * border
+
+
+def gtk_style(theme: str) -> str:
+    """The macOS-like control style, in the palette's names (`@brand_*`, `@accent_*`): no colour is written here.
+
+    GTK has no way to ask for the colour scheme in a stylesheet, so the light and the dark file differ where the
+    Mac does: a push button is a white face with a hairline and a shadow in light, a plain fill in dark. Everything
+    is a rule on the system widget (switch, button, entry, row), never a custom widget: the keyboard, the focus
+    ring and the accessibility tree are GTK's. The hairline of the design is one device pixel here (GTK borders are
+    whole pixels). High contrast loads none of this.
+    """
+    m = LINUX_METRICS
+    dark = theme == "dark"
+    face = "@brand_raised" if dark else "@brand_surface"
+    face_border = "transparent" if dark else "@brand_border"
+    face_shadow = "none" if dark else "0 1px 1px @brand_shadow"
+    # 24 px = content + 2 * padding + 2 * border.
+    button_min = fit(m["button_height"], 3, 1)
+    icon_min = fit(m["icon_button"], 5, 1)
+    search_min = fit(m["search_height"], 4, 1)
+    out = f"""
+/* ---- macOS-like control style (LINUX_METRICS in design_tokens.py) ---- */
+
+/* Capsule switch: {m["switch_width"]}x{m["switch_height"]}, the accent when on (never green), a white knob, no on/off text. GtkSwitch is
+   as wide as two knobs, so the knob has no margin and the track's padding makes up the size. */
+switch {{
+  min-width: {2 * m["switch_knob"]}px;
+  min-height: {m["switch_knob"]}px;
+  padding: {(m["switch_height"] - m["switch_knob"]) // 2}px {(m["switch_width"] - 2 * m["switch_knob"]) // 2}px;
+  margin: 0;
+  border: none;
+  border-radius: {m["switch_height"] // 2}px;
+  background: @brand_border_strong;
+  box-shadow: none;
+}}
+
+switch:checked {{
+  background: @accent_bg_color;
+}}
+
+switch:disabled {{
+  background: @brand_raised;
+}}
+
+switch slider {{
+  min-width: {m["switch_knob"]}px;
+  min-height: {m["switch_knob"]}px;
+  margin: 0;
+  border: none;
+  border-radius: {m["switch_knob"] // 2}px;
+  background: @brand_on_primary;
+  box-shadow: 0 1px 3px @brand_shadow;
+}}
+
+/* Push button: {m["button_height"]} high, radius {m["button_radius"]}, a hairline and a soft shadow. */
+button {{
+  min-height: {button_min}px;
+  min-width: 16px;
+  padding: 3px 12px;
+  border: 1px solid {face_border};
+  border-radius: {m["button_radius"]}px;
+  background: {face};
+  color: @brand_text;
+  box-shadow: {face_shadow};
+}}
+
+button:hover {{
+  background: @brand_raised;
+}}
+
+button:checked,
+button:active {{
+  background: @brand_raised;
+  box-shadow: none;
+}}
+
+button.suggested-action {{
+  border-color: transparent;
+  background: @accent_bg_color;
+  color: @accent_fg_color;
+  box-shadow: none;
+}}
+
+button.destructive-action {{
+  border-color: transparent;
+  background: @destructive_bg_color;
+  color: @accent_fg_color;
+  box-shadow: none;
+}}
+
+button.pill {{
+  padding: 7px 24px;
+  border-radius: 9999px;
+}}
+
+button.circular {{
+  padding: 3px;
+  border-radius: 9999px;
+}}
+
+button.flat {{
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}}
+
+button.flat:hover {{
+  background: @brand_raised;
+}}
+
+/* The window's own buttons (the close button) stay GNOME's: a round 24 px button on a plain fill, as libadwaita
+   draws it, so the rules above do not change them. The header bar's buttons at its two ends are flat
+   {m["icon_button"]}x{m["icon_button"]} icon buttons, radius {m["button_radius"]}. */
+windowcontrols > button {{
+  min-width: 0;
+  min-height: 0;
+  padding: 0 3px;
+  border: none;
+  background: none;
+  box-shadow: none;
+}}
+
+/* The round fill sits on the icon, as libadwaita draws it: the button itself fills the header bar's height, so a
+   fill on the button would stretch into a tall capsule. */
+windowcontrols > button > image {{
+  padding: 4px;
+  border-radius: 9999px;
+  background: @brand_raised;
+  color: @brand_text;
+}}
+
+windowcontrols > button:hover > image {{
+  background: @brand_border;
+}}
+
+headerbar box.start > button.image-button,
+headerbar box.end > button.image-button,
+headerbar box.start > menubutton > button.image-button,
+headerbar box.end > menubutton > button.image-button {{
+  min-width: {icon_min}px;
+  min-height: {icon_min}px;
+  padding: 5px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}}
+
+headerbar box.start > button.image-button:hover,
+headerbar box.end > button.image-button:hover,
+headerbar box.start > button.image-button:checked,
+headerbar box.end > button.image-button:checked {{
+  background: @brand_raised;
+}}
+
+/* Segmented control: linked toggle buttons. The fill of every segment is the track, the chosen one is a raised face. */
+.linked > button.toggle {{
+  min-height: {fit(m["button_height"], 2, 0)}px;
+  padding: 2px 14px;
+  border: none;
+  border-radius: {m["button_radius"]}px;
+  background: @brand_raised;
+  box-shadow: none;
+}}
+
+.linked > button.toggle:checked {{
+  background: @brand_surface;
+  box-shadow: 0 1px 2px @brand_shadow;
+}}
+
+/* Pop-up button (GtkDropDown): the button above, with the arrow in a small accent block. */
+dropdown arrow {{
+  min-width: 16px;
+  min-height: 16px;
+  border-radius: 5px;
+  background: @accent_bg_color;
+  color: @accent_fg_color;
+}}
+
+/* Text field {m["entry_height"]} high; the search field is a capsule. */
+entry {{
+  min-height: {fit(m["entry_height"], 3, 1)}px;
+  padding: 3px 8px;
+  border: 1px solid {face_border};
+  border-radius: {m["button_radius"]}px;
+  background: {face};
+  box-shadow: none;
+}}
+
+searchentry {{
+  min-height: {search_min}px;
+  padding: 4px 8px;
+  border: 1px solid @brand_border;
+  border-radius: {m["search_radius"]}px;
+  background: @brand_raised;
+  box-shadow: none;
+}}
+
+/* Sidebar: inset rounded rows, {m["sidebar_row_height"]} high with {m["sidebar_row_gap"]} between them, 16 px symbolic icons, the accent pill with white text when chosen. */
+.navigation-sidebar > row {{
+  min-height: {m["sidebar_row_height"]}px;
+  margin: {m["sidebar_row_gap"] // 2}px {m["sidebar_inset"]}px;
+  padding: 0 {m["sidebar_inset"]}px;
+  border-radius: {m["sidebar_row_radius"]}px;
+}}
+
+.navigation-sidebar > row image {{
+  -gtk-icon-size: {m["sidebar_icon"]}px;
+}}
+
+.navigation-sidebar > row:hover {{
+  background: @brand_raised;
+}}
+
+.navigation-sidebar > row:selected {{
+  background: @accent_bg_color;
+  color: @accent_fg_color;
+}}
+
+.navigation-sidebar > row:selected image,
+.navigation-sidebar > row:selected label {{
+  color: @accent_fg_color;
+}}
+
+/* The sidebar's foot: the connection switch, a dot and two lines of text, above a hairline. */
+.anx-connect {{
+  min-height: {fit(m["connect_area_height"], 0, 0) - 1}px;
+  padding: 0 12px;
+  border-top: 1px solid @brand_border;
+}}
+
+.anx-connect-name {{
+  font-size: 12px;
+  font-weight: 600;
+}}
+
+.anx-sidebar-header windowtitle .title {{
+  font-size: 13px;
+}}
+
+/* Table (GtkListView and GtkColumnView): {m["table_row_height"]} high rows, a hairline between them, no zebra, a small header, the chosen row an accent pill. */
+listview.anx-table,
+columnview {{
+  background: transparent;
+}}
+
+listview.anx-table > row,
+columnview > listview > row {{
+  min-height: {m["table_row_height"]}px;
+  margin: 0;
+  padding: 0 {m["table_inset"]}px;
+  border-radius: {m["table_row_radius"]}px;
+  background-color: transparent;
+  background-image: linear-gradient(to top, @brand_border 1px, transparent 1px);
+}}
+
+listview.anx-table > row:hover,
+columnview > listview > row:hover {{
+  background-color: @brand_raised;
+}}
+
+listview.anx-table > row:selected,
+columnview > listview > row:selected {{
+  background-color: @accent_bg_color;
+  background-image: none;
+  color: @accent_fg_color;
+}}
+
+listview.anx-table > row:selected label,
+listview.anx-table > row:selected image,
+columnview > listview > row:selected label,
+columnview > listview > row:selected image {{
+  color: @accent_fg_color;
+}}
+
+listview.anx-table button.image-button {{
+  min-width: 16px;
+  min-height: 16px;
+  padding: 2px;
+  border-radius: 5px;
+}}
+
+columnview > header > row > button {{
+  min-height: {fit(m["table_head_height"], 0, 0)}px;
+  padding: 0 {m["table_inset"]}px;
+  border-radius: 0;
+  font-size: 11px;
+  font-weight: 400;
+  color: @brand_text_2;
+}}
+
+.anx-table-head {{
+  min-height: {m["table_head_height"] - 1}px;
+  padding: 0 {m["table_inset"]}px;
+  border-bottom: 1px solid @brand_border;
+  font-size: 11px;
+  color: @brand_text_2;
+}}
+
+.anx-section-title {{
+  font-size: 11px;
+  font-weight: 600;
+  color: @brand_text_2;
+}}
+
+/* Grouped section (a boxed list): radius {m["form_radius"]}, rows {m["form_row_height"]} high at least, dividers inset by {m["form_inset"]}. */
+.boxed-list {{
+  border-radius: {m["form_radius"]}px;
+  background: @brand_raised;
+  box-shadow: none;
+}}
+
+.boxed-list > row {{
+  min-height: {m["form_row_height"]}px;
+}}
+
+/* A key-value row draws its own divider (an overlay separator) and centres its content between equal margins: no padding or border of the
+   toolkit's row, which would take more room under the content than over it. */
+list.boxed-list > row.anx-keyvalue {{
+  padding: 0;
+  border: none;
+  border-width: 0;
+}}
+
+.boxed-list > row:not(:first-child):not(.anx-keyvalue) {{
+  border-top-color: transparent;
+  background-image: linear-gradient(to right, transparent {m["form_inset"]}px, @brand_border {m["form_inset"]}px);
+  background-size: 100% 1px;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+}}
+
+/* Header bar and toolbar in one: {m["header_height"]} high, the title {m["title_size"]} semibold with the subtitle {m["subtitle_size"]} under it. */
+headerbar {{
+  min-height: {m["header_height"]}px;
+}}
+
+windowtitle .title {{
+  font-size: {m["title_size"]}px;
+  font-weight: 600;
+}}
+
+windowtitle .subtitle {{
+  font-size: {m["subtitle_size"]}px;
+  font-weight: 400;
+  color: @brand_text_2;
+}}
+
+/* Status bar: {m["status_bar_height"]} high, {m["subtitle_size"]} px secondary text above a hairline. */
+.anx-statusbar {{
+  min-height: {m["status_bar_height"] - 1}px;
+  padding: 0 16px;
+  border-top: 1px solid @brand_border;
+  font-size: {m["subtitle_size"]}px;
+  color: @brand_text_2;
+}}
+"""
+    return out
+
+
 def gtk(tokens: dict, upstream: dict, version: str, theme: str) -> str:
     """One GTK stylesheet per theme: GTK 4.14 has no way to ask for the colour scheme inside a stylesheet, so
     the window loads the file that matches (and neither in high contrast, which keeps the system's colours).
 
     libadwaita's named colours are set for 1.5; the same values as custom properties are what 1.6 and later
-    read. `brand_*` are the app's own names for every palette colour.
+    read. `brand_*` are the app's own names for every palette colour. After the colours comes the macOS-like
+    control style (`gtk_style`), written in those names.
     """
     colors = palette(tokens, upstream, theme)
     out = [f"/* {HEADER.format(version=version)} */", ""]
@@ -422,7 +936,7 @@ def gtk(tokens: dict, upstream: dict, version: str, theme: str) -> str:
     for name, key in GTK_NAMED:
         out.append(f"  --{name.replace('_', '-')}: {gtk_color(colors[key], f'{theme}.{key}')};")
     out += ["}", ""]
-    return "\n".join(out)
+    return "\n".join(out) + gtk_style(theme)
 
 
 def main() -> None:

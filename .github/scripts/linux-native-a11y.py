@@ -9,11 +9,12 @@ For every language the window is started for real and checked from the outside:
 - the window is named after the app;
 - the sidebar offers the six pages, in order, by their names in that language;
 - choosing each page through the accessibility interface shows that page;
+- the sidebar's foot has one connection switch, named for what it controls;
 - every control that can be operated has a name.
 
 With the daemon's program given, the window is also run against a real daemon on a socket of its own: it
 says that the core service is not running, finds the daemon when it starts, connects and disconnects with
-the overview's button (the daemon is first told to send traffic out directly, since it has no subscription),
+the overview's button, and the switch at the foot of the sidebar follows (the daemon is first told to send traffic out directly, since it has no subscription),
 shows the engine's counters while connected, chooses the routing mode and turns TUN mode on and off and sees what the daemon
 says change, lists, searches and closes connections held open through the
 engine, imports share links on the proxies page, searches the node
@@ -210,6 +211,17 @@ def check(binary: str, wording: dict, language: str) -> None:
             ]
             if chosen != [text(title)]:
                 fail(f"[{language}] after choosing {text(title)!r} the chosen rows are {chosen}")
+
+        # The foot of the sidebar has the connection switch, one of it on every page, named for what it controls.
+        switches = [
+            node for node, _ in walk(frame)
+            if role(node) in ("switch", "toggle button") and node.get_name() == text("connection.switch")
+            and node.get_state_set().contains(Atspi.StateType.SHOWING)
+        ]
+        if len(switches) != 1:
+            dump(app)
+            fail(f"[{language}] expected one connection switch named {text('connection.switch')!r} at the foot of the "
+                 f"sidebar, found {len(switches)}")
 
         # Every control that can be operated says what it is.
         operable = ("push button", "button", "toggle button", "check box", "radio button", "list item", "entry",
@@ -520,15 +532,18 @@ def check_proxies(app, binary: str, endpoint: str, text, button, press, sentence
     until("every node to say that its delay test got no answer", unanswered)
     button("proxies.test")
     if shots:
-        picture = os.path.join(shots, "core-proxies-zh-light.png")
-        subprocess.run(
-            [binary, "--language", "zh", "--theme", "light", "--socket", endpoint, "--page", "proxies",
-             "--screenshot", picture],
-            check=True,
-            timeout=60,
-        )
-        if not os.path.getsize(picture):
-            fail(f"{picture} is empty")
+        # The macOS-like table with its nodes, in both themes (the pictures of the pages without a daemon show the
+        # empty page).
+        for theme in ("light", "dark"):
+            picture = os.path.join(shots, f"core-proxies-zh-{theme}.png")
+            subprocess.run(
+                [binary, "--language", "zh", "--theme", theme, "--socket", endpoint, "--page", "proxies",
+                 "--screenshot", picture],
+                check=True,
+                timeout=60,
+            )
+            if not os.path.getsize(picture):
+                fail(f"{picture} is empty")
     return f"imported, {total} nodes, searched ({left}), chose {target!r}, tested"
 
 
@@ -1320,6 +1335,113 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
         listener.close()
 
 
+def check_extensions(binary: str, endpoint: str, text, shots: str | None) -> str:
+    """The extensions page against the real daemon, in a window of its own: what the daemon holds (a decryption
+    domain, a mapping, the phone capture's credentials) is on the page, the HTTPS decryption switch asks for the
+    confirmation before the daemon turns decryption on, and the password switch changes what the daemon keeps."""
+    window = subprocess.Popen([binary, "--language", "zh", "--theme", "light", "--socket", endpoint, "--page", "extensions"])
+    try:
+        app = until("the extensions window on the accessibility bus", lambda: application(window.pid))
+        # The page's switches are the core's and are ready while the client is connected, as the overview's are.
+        core_ask(endpoint, "connect", {})
+
+        def named(wording_id: str, roles=None):
+            wanted = text(wording_id)
+            return next(
+                (n for n, _ in walk(app) if n.get_name() == wanted and (roles is None or role(n) in roles)),
+                None,
+            )
+
+        def present(wording_id: str):
+            return until(f"the control {text(wording_id)!r}", lambda: named(wording_id))
+
+        def operate(wording_id: str, roles=None) -> None:
+            node = until(
+                f"the control {text(wording_id)!r} to be ready",
+                lambda: (lambda found: found if found is not None and found.get_state_set().contains(Atspi.StateType.SENSITIVE) else None)(named(wording_id, roles)),
+            )
+            action = node.get_action_iface()
+            if action is None or not action.do_action(0):
+                fail(f"the control {text(wording_id)!r} could not be operated through the accessibility interface")
+
+        def on(wording_id: str, roles=None) -> bool:
+            node = until(f"the control {text(wording_id)!r}", lambda: named(wording_id, roles))
+            return node.get_state_set().contains(Atspi.StateType.CHECKED)
+
+        def says(label: str):
+            return until(f"the page to say {label!r}", lambda: next((n for n, _ in walk(app) if (n.get_name() or "") == label), None))
+
+        def holds(command: str, args: dict, wanted) -> None:
+            until(f"the daemon to answer {command}", lambda: wanted(core_ask(endpoint, command, args)))
+
+        # Every part of the page is there: the switches, the lists and the views the parity manifest names.
+        for wording_id in (
+            "extensions.decrypt", "extensions.root_status", "extensions.root_trust", "extensions.root_remove",
+            "extensions.custom_root_import", "extensions.custom_root_fingerprint", "extensions.plugins",
+            "extensions.plugin_import", "extensions.decrypt_hosts", "extensions.decrypt_host_add",
+            "extensions.decrypt_results", "extensions.decrypt_results_clear", "extensions.mappings",
+            "extensions.mapping_add", "extensions.redirects", "extensions.redirect_add",
+            "extensions.lan_auth_user", "extensions.lan_auth_password", "extensions.lan_auth_copy",
+            "extensions.lan_auth_regenerate", "extensions.lan_auth_required", "extensions.phone_qr",
+            "extensions.debug_setup",
+        ):
+            present(wording_id)
+
+        # What the daemon holds is on the page.
+        core_ask(endpoint, "add_decrypt_host", {"host": "a11y.example.com", "exclude": False})
+        says("a11y.example.com")
+        core_ask(
+            endpoint,
+            "save_debug_mapping",
+            {"entry": {"kind": "remote", "match": "prefix", "pattern": "https://map.example.com/", "target": "https://other.example.com/"}},
+        )
+        says("https://map.example.com/")
+        auth = core_ask(endpoint, "lan_share_auth", {})
+        until(
+            "the proxy user name on the page",
+            lambda: (present("extensions.lan_auth_user").get_description() or "") == auth["username"] or None,
+        )
+        if not auth["required"]:
+            fail("the proxy credentials are not required on a new daemon")
+
+        # The password switch is the daemon's switch.
+        if not on("extensions.lan_auth_required"):
+            fail("the switch of the proxy password is off while the daemon requires it")
+        operate("extensions.lan_auth_required")
+        holds("lan_share_auth", {}, lambda now: now["required"] is False)
+        operate("extensions.lan_auth_required")
+        holds("lan_share_auth", {}, lambda now: now["required"] is True)
+
+        # HTTPS decryption asks first: declining changes nothing, accepting turns it on, the switch turns it off.
+        operate("extensions.decrypt", ("toggle button", "switch", "check box"))
+        until("the confirmation", lambda: named("extensions.consent.accept"))
+        operate("extensions.confirm.cancel")
+        time.sleep(1.0)
+        if core_ask(endpoint, "runtime_snapshot", {}).get("httpsDecryptionEnabled"):
+            fail("HTTPS decryption was turned on although the confirmation was declined")
+        operate("extensions.decrypt", ("toggle button", "switch", "check box"))
+        until("the confirmation", lambda: named("extensions.consent.accept"))
+        operate("extensions.consent.accept")
+        holds("runtime_snapshot", {}, lambda now: bool(now.get("httpsDecryptionEnabled")))
+        until("the switch to show decryption", lambda: on("extensions.decrypt", ("toggle button", "switch", "check box")) or None)
+        if shots:
+            picture = os.path.join(shots, "extensions-zh-light.png")
+            subprocess.run(
+                [binary, "--language", "zh", "--theme", "light", "--socket", endpoint, "--page", "extensions", "--screenshot", picture],
+                check=True,
+                timeout=60,
+            )
+            if not os.path.getsize(picture):
+                fail(f"{picture} is empty")
+        operate("extensions.decrypt", ("toggle button", "switch", "check box"))
+        holds("runtime_snapshot", {}, lambda now: not now.get("httpsDecryptionEnabled"))
+        core_ask(endpoint, "remove_decrypt_host", {"host": "a11y.example.com"})
+        core_ask(endpoint, "disconnect", {})
+        return "extensions page"
+    finally:
+        stop(window)
+
+
 def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> None:
     """The window against a real daemon: away, found, connected, disconnected, away again, found again."""
     language = "zh"
@@ -1384,13 +1506,25 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             def sentence(wording_id: str) -> None:
                 until(f"the window to say {text(wording_id)!r}", lambda: says(lambda name: name == text(wording_id)))
 
+            def switch_is(on: bool):
+                """The connection switch at the foot of the sidebar is on (or off): it follows the daemon."""
+                found = next(
+                    (node for node, _ in walk(app)
+                     if role(node) in ("switch", "toggle button") and node.get_name() == text("connection.switch")
+                     and node.get_state_set().contains(Atspi.StateType.SHOWING)),
+                    None,
+                )
+                return found is not None and found.get_state_set().contains(Atspi.StateType.CHECKED) == on
+
             # A daemon that was never given a subscription has no node: nothing to connect through.
             sentence("overview.state.disconnected")
             sentence("overview.node.none")
             core_ask(endpoint, "set_direct_egress", {"enabled": True})
             sentence("overview.node.direct")
+            until("the connection switch to be off while not connected", lambda: switch_is(False))
             press("overview.connect")
             sentence("overview.state.connected")
+            until("the connection switch to be on once connected", lambda: switch_is(True))
             # The engine's counters: two rates, and the totals under them.
             rates = until(
                 "the two rates",
@@ -1404,23 +1538,26 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             )
             if shots:
                 # A second window, as short-lived as every screenshot: it finds the daemon by itself.
-                picture = os.path.join(shots, "core-connected-zh-light.png")
-                subprocess.run(
-                    [binary, "--language", language, "--theme", "light", "--socket", endpoint, "--screenshot", picture],
-                    check=True,
-                    timeout=60,
-                )
-                if not os.path.getsize(picture):
-                    fail(f"{picture} is empty")
+                for theme in ("light", "dark"):
+                    picture = os.path.join(shots, f"core-connected-zh-{theme}.png")
+                    subprocess.run(
+                        [binary, "--language", language, "--theme", theme, "--socket", endpoint, "--screenshot", picture],
+                        check=True,
+                        timeout=60,
+                    )
+                    if not os.path.getsize(picture):
+                        fail(f"{picture} is empty")
             open_connections = check_connections(app, binary, endpoint, text, press, shots)
             press("overview.disconnect")
             sentence("overview.state.disconnected")
+            until("the connection switch to be off again once disconnected", lambda: switch_is(False))
             button("overview.connect")
             network = check_network(app, binary, endpoint, text, button, press, sentence, shots)
             nodes = check_proxies(app, binary, endpoint, text, button, press, sentence, shots)
             node = check_node(app, binary, endpoint, text, shots)
             groups = check_groups(app, binary, endpoint, text, press, shots)
             subscriptions = check_subscriptions(app, binary, endpoint, text, press, shots)
+            extensions = check_extensions(binary, endpoint, text, shots)
             stop(core)
             core = None
             away("after the daemon stopped")
@@ -1428,7 +1565,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             found("after the daemon started again")
             print(f"[core] not running, found ({line!r}), connected ({', '.join(rates)}), "
                   f"{open_connections}, disconnected, "
-                  f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, stopped, found again")
+                  f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, {extensions}, stopped, found again")
         finally:
             stop(window)
             stop(core)
@@ -1489,9 +1626,24 @@ def check_mesh(binary: str, daemon: str, wording: dict) -> None:
             press(app, text("mesh.view.paths"), buttons)
             for heading in ("mesh.paths.default", "mesh.paths.links", "mesh.paths.custom"):
                 until(f"the heading {text(heading)!r}", lambda: showing(app, text(heading)))
+            # The default demo omits raw paths: a legacy snapshot cannot start a whole-list write.
+            if any(role(node) in buttons and node.get_name() == text("mesh.path.add") for node, _ in walk(app)):
+                fail("a legacy snapshot exposed Add Path")
             # The names of the columns of the links table sort too: the table is still there afterwards.
             press(app, text("mesh.column.latency"), buttons)
             until("the links after they were sorted", lambda: showing(app, text("mesh.column.latency"), buttons))
+            stop(windows.pop())
+
+            # A present but empty list must allow the first path, not just editing existing rows.
+            app = start("--mesh-view", "paths", "--mesh-variant", "paths-empty")
+            add_path = until("the supported Add Path button", lambda: next(
+                (node for node, _ in walk(app) if role(node) in buttons and node.get_name() == text("mesh.path.add")),
+                None,
+            ))
+            action = add_path.get_action_iface()
+            if action is None or not action.do_action(0):
+                fail("the supported path editor could not be opened")
+            until("the path editor", lambda: showing(app, text("mesh.path.waypoint_add"), buttons))
             stop(windows.pop())
 
             # The details of a member at the side, closed with their button.

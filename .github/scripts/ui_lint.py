@@ -58,6 +58,16 @@ G1, G2, G9, G10), read from the source on every platform:
                       token files are the only place a size or a family is written.
   U12 icon-size       a XAML `FontIcon` / `SymbolIcon` with a literal FontSize, Width or Height (G9): the icon takes the
                       size of the type token of the text next to it (BrandTypeBodySize, BrandTypeCaptionSize ...).
+  UL1 linux-theme     the macOS-like style of the native Linux window (docs/ui-ux.md, "Linux 原生：macOS 式样") is missing or
+                      has the wrong size in apps/linux-native/data/brand-light.css or brand-dark.css: a rule of
+                      LINUX_REQUIRED_SELECTORS (design_tokens.py) is absent, the capsule switch is not 38 x 22 with an
+                      18 px white knob and the accent when on, a push button is not 24 high, the sidebar row not 28, the
+                      table row not 26, the boxed list not radius 10 with rows of at least 34, the header bar not 52 with
+                      a 15 / 11 title and subtitle, the search field not a 28 high capsule, the status bar not 24, or a
+                      colour is written in it instead of a palette name. The numbers are LINUX_METRICS in design_tokens.py.
+  UL2 linux-visuals   the Linux window's visuals come from the generated theme only: a `CssProvider` or `load_from_string`
+                      / `load_from_data` outside window.rs (the one place the theme is loaded), or a size set on a
+                      switch in code (`switch.set_size_request(`), which the theme sizes (docs/ui-ux.md, Linux).
   U13 mac-settings    the macOS Settings is not its own window (macos-structure.md X6, X2): no `Settings {` scene in
                       apps/ios/Sources/NetworkCoreMac, a `.pickerStyle(.segmented)` in MacSettingsView.swift (one of many
                       is a pop-up button), a `.frame(maxWidth: <number>)` there (the window is fixed in width, the
@@ -79,6 +89,30 @@ G1, G2, G9, G10), read from the source on every platform:
                       label hidden (reproduced in a bare SwiftUI app, issue #377). Write `Toggle("", isOn:)` with
                       `.accessibilityLabel(...)` instead. Checked by `check_mac_labels_hidden`.
 
+  U19 mac-style       the macOS-like look of the Windows client (docs/ui-ux.md, "Windows / Linux 的 macOS 风格"; user decision
+                      2026-12-06) is in place: App.xaml merges Theme/BrandTokens.xaml and then Theme/MacStyle.xaml; MacStyle.xaml,
+                      MacSidebar.xaml and MacTable.xaml each have a HighContrast theme dictionary, and BrandTokens.xaml has the
+                      Mac* brushes of it; MacStyle.xaml defines the styles of MAC_STYLES (the capsule switch, the push, accent
+                      and tool buttons, the text box, search box, pop-up button, segmented control, form, toolbar, status bar,
+                      inspector, text styles) and an implicit ToggleSwitch style, and MacTable.xaml the table row.
+  U20 mac-switch      a Windows switch with words or a look of its own: a XAML ToggleSwitch with a non-empty OnContent / OffContent
+                      or a Style other than MacSwitchStyle, a C# OnContent / OffContent that is not string.Empty or "", and a
+                      MacSwitchStyle template that has an OnContentPresenter or OffContentPresenter (no default "On" / "Off"
+                      text; the state is announced by the system). This replaces the platform-default switch look for Windows only:
+                      U9 and U10 stay as they are on Apple, Android and Linux.
+  U21 mac-templates   a ControlTemplate or `.Template =` of a system control outside Theme/Mac*.xaml, or the system's own default
+                      style of a control the look restyles (DefaultToggleSwitchStyle, DefaultTextBoxStyle, DefaultComboBoxStyle,
+                      DefaultAutoSuggestBoxStyle, DefaultRadioButtonsStyle): a page uses the look's style, or the implicit one.
+  U22 mac-tokens      a literal radius, a low row or a narrow gutter in a Windows page: `CornerRadius="N"` (N other than 0), a literal
+                      MinHeight or Height under 26 in the style of a ListViewItem, an element with the geometry role page-content
+                      inset from the side by less than 24 (Margin plus Padding; a resource counts as the token). Radii, row
+                      heights and gutters are Mac* resources of BrandTokens.xaml.
+  U23 tight-wrap      a Windows TextBlock that wraps and is laid out with `TextLineBounds="Tight"`: TextWrapping Wrap or
+                      WrapWholeWords, or MaxLines above 1, with Tight set on the element or by its style (BasedOn followed). Tight
+                      cuts each line box at the baseline, so the second line of a wrapped text is drawn over the first (the
+                      subscription row of PR 509); the screenshot checks compare different elements and miss it. A style
+                      that sets both is reported too. Use Full, or one line with TextTrimming. Checked by `check_tight_wrap`.
+
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
 (Windows and Linux native). Placeholders (%@, %1$s, {name}) are removed before the words are matched.
@@ -91,6 +125,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import subprocess
@@ -908,7 +943,11 @@ def check_controls(path: str, text: str) -> list[str]:
         found.extend((number, f"U10 system-controls {selector}: a colour, background or border on a system control; "
                               "GTK draws it from the theme (G2)") for number, selector in css_system_controls(cleaned))
     elif suffix == ".xaml":
-        return check_xaml(path, text)
+        checked = check_xaml(path, text)
+        if path in MAC_THEME:
+            # The look's own dictionaries are where a system control gets its template and its colours (U19-U22 check them).
+            checked = [f for f in checked if " U10 system-controls " not in f.split("\n", 1)[0]]
+        return checked
     return [f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}" for number, message in sorted(found)]
 
 
@@ -924,6 +963,7 @@ ACCENT_ASSETS = (
 ACCENT_THEME = (
     "apps/android-native/app/src/main/java/io/anixops/net/ui/theme/Theme.kt",
     "apps/windows-native/src/AnixOps.Net.App/Theme/BrandTokens.xaml",
+    "apps/windows-native/src/AnixOps.Net.App/Theme/MacStyle.xaml",
     "apps/linux-native/data/brand-light.css",
     "apps/linux-native/data/brand-dark.css",
 )
@@ -1272,6 +1312,355 @@ def check_structure(root: Path, files: list[str]) -> list[str]:
     return findings
 
 
+WIN_APP = "apps/windows-native/src/AnixOps.Net.App/"
+MAC_THEME = (WIN_APP + "Theme/MacStyle.xaml", WIN_APP + "Theme/MacSidebar.xaml", WIN_APP + "Theme/MacTable.xaml")
+MAC_STYLES = {
+    WIN_APP + "Theme/MacStyle.xaml": (
+        "MacSwitchStyle", "MacPushButtonStyle", "MacAccentButtonStyle", "MacToolButtonStyle", "MacTextBoxStyle",
+        "MacSearchBoxStyle", "MacPopUpButtonStyle", "MacSegmentedStyle", "MacFormStyle", "MacToolbarStyle",
+        "MacStatusBarStyle", "MacInspectorStyle", "MacHairlineStyle", "MacToolbarTitleStyle", "MacSecondaryTextStyle",
+        "MacBodyTextStyle", "MacRowTextStyle", "MacColumnHeaderTextStyle"),
+    WIN_APP + "Theme/MacTable.xaml": ("MacTableRowStyle",),
+}
+DEFAULT_LOOKS = re.compile(r"\b(?:DefaultToggleSwitchStyle|DefaultTextBoxStyle|DefaultComboBoxStyle|"
+                           r"DefaultAutoSuggestBoxStyle|DefaultRadioButtonsStyle)\b")
+LITERAL_RADIUS = re.compile(r"""\bCornerRadius\s*=\s*"\s*(?!0\s*")\d""")
+MAC_GUTTER = 24  # MacGutter of design_tokens.py (layout.md: 24 on a desktop)
+MAC_ROW_HEIGHT = 26  # MacTableRowHeight of design_tokens.py
+
+
+def left_inset(value: str | None) -> float:
+    """The left inset a Margin or Padding attribute gives: its first number, MAC_GUTTER for a resource, 0 for none."""
+    if value is None:
+        return 0.0
+    if value.lstrip().startswith("{"):
+        return float(MAC_GUTTER)
+    first = re.match(r"\s*(-?\d+(?:\.\d+)?)", value)
+    return float(first.group(1)) if first else 0.0
+
+
+CONTENT_ASSIGN = re.compile(r"\b(?:On|Off)Content\s*=\s*([^,;}\n]+)")
+
+
+def check_mac_style(root: Path, files: list[str]) -> list[str]:
+    """U19-U22: the macOS-like look of the Windows client is in place and nothing outside it draws a system control."""
+    found: list[str] = []
+
+    def read(path: str) -> str | None:
+        return (root / path).read_text(encoding="utf-8") if path in files else None
+
+    app = read(WIN_APP + "App.xaml")
+    if app is None:
+        return found
+    tokens, mac = app.find("Theme/BrandTokens.xaml"), app.find("Theme/MacStyle.xaml")
+    if tokens < 0 or mac < 0 or mac < tokens:
+        found.append(WIN_APP + "App.xaml:1: U19 mac-style App.xaml must merge Theme/BrandTokens.xaml and then Theme/MacStyle.xaml")
+    brand = read(WIN_APP + "Theme/BrandTokens.xaml") or ""
+    if 'x:Key="HighContrast"' not in brand or "MacAccentBrush" not in brand:
+        found.append(WIN_APP + "Theme/BrandTokens.xaml:1: U19 mac-style the Mac* brushes and their HighContrast dictionary are "
+                     "generated here (design_tokens.py); the file is stale or the look was removed")
+    for path in MAC_THEME:
+        text = read(path)
+        if text is None:
+            found.append(f"{path}:1: U19 mac-style the file of the look is missing")
+            continue
+        if 'x:Key="HighContrast"' not in text:
+            found.append(f"{path}:1: U19 mac-style no HighContrast theme dictionary: the look must give way to the system's colours")
+        for key in MAC_STYLES.get(path, ()):
+            if f'x:Key="{key}"' not in text:
+                found.append(f"{path}:1: U19 mac-style the style {key} is missing")
+    look = read(WIN_APP + "Theme/MacStyle.xaml") or ""
+    if not re.search(r'<Style\s+TargetType="ToggleSwitch"\s+BasedOn="\{StaticResource MacSwitchStyle\}"', look):
+        found.append(WIN_APP + "Theme/MacStyle.xaml:1: U19 mac-style no implicit ToggleSwitch style based on MacSwitchStyle: "
+                     "a switch without a Style would be drawn with the system's On / Off text")
+    switch = re.search(r'<Style x:Key="MacSwitchStyle".*?</Style>', look, re.S)
+    if switch and re.search(r'x:Name="(?:On|Off)ContentPresenter"', switch.group(0)):
+        found.append(WIN_APP + "Theme/MacStyle.xaml:1: U20 mac-switch the switch template shows On / Off content")
+
+    for path in files:
+        if (not path.startswith(WIN_APP) or not path.endswith((".xaml", ".cs")) or path in MAC_THEME
+                or path.endswith("BrandTokens.xaml")):
+            continue
+        text = read(path)
+        if text is None:
+            continue
+        lines = text.splitlines()
+
+        def at(offset: int, message: str) -> None:
+            number = text.count("\n", 0, offset) + 1
+            found.append(f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}")
+
+        if path.endswith(".xaml"):
+            cleaned = re.sub(r"<!--.*?-->", lambda m: " " * len(m.group(0)), text, flags=re.S)
+            for tag in XAML_TAG.finditer(cleaned):
+                name = tag.group(1).split(":")[-1]
+                attrs = {a.group(1): (a.group(2) if a.group(2) is not None else a.group(3))
+                         for a in XAML_ATTR.finditer(tag.group(2))}
+                if name == "ToggleSwitch":
+                    for key in ("OnContent", "OffContent"):
+                        if attrs.get(key, "").strip():
+                            at(tag.start(), f"U20 mac-switch ToggleSwitch sets {key}; the switch has no On / Off words, "
+                                            "its name is the Header or AutomationProperties.Name")
+                    style = attrs.get("Style")
+                    if style is not None and "MacSwitchStyle" not in style:
+                        at(tag.start(), "U20 mac-switch ToggleSwitch with a style other than MacSwitchStyle")
+                if name == "ControlTemplate":
+                    at(tag.start(), "U21 mac-templates ControlTemplate outside Theme/Mac*.xaml; a system control is restyled in "
+                                    "the look's dictionaries only")
+                if attrs.get("CornerRadius") is not None and LITERAL_RADIUS.search(f'CornerRadius="{attrs["CornerRadius"]}"'):
+                    at(tag.start(), "U22 mac-tokens literal CornerRadius; use a Mac*Radius resource of BrandTokens.xaml")
+                if attrs.get("ui:UiGeometry.Role") == "page-content":
+                    # The side gutter of the content: a resource counts as the token (MacGutter), a number as itself.
+                    gutter = sum(left_inset(attrs.get(key)) for key in ("Margin", "Padding"))
+                    if gutter < MAC_GUTTER:
+                        at(tag.start(), f"U22 mac-tokens the page content is inset {gutter:g} px from the side, less than the "
+                                        f"gutter of {MAC_GUTTER} px; use MacPageMargin or MacToolbarPadding of BrandTokens.xaml")
+            for style in XAML_STYLE.finditer(cleaned):
+                if "ListViewItem" not in style.group(1):
+                    continue
+                for setter in XAML_SETTER.finditer(style.group(2)):
+                    if (setter.group(1) in ("MinHeight", "Height") and NUMBER.fullmatch(setter.group(2) or "")
+                            and float(setter.group(2)) < MAC_ROW_HEIGHT):
+                        at(style.start(2) + setter.start(), f"U22 mac-tokens a table row lower than {MAC_ROW_HEIGHT} px; "
+                                                            "use MacTableRowStyle (MacTableRowHeight)")
+            for m in DEFAULT_LOOKS.finditer(cleaned):
+                at(m.start(), "U21 mac-templates the system's default look of a control; use the look's style or the implicit one")
+        elif path.endswith(".cs"):
+            code = "\n".join(strip_comments(raw, ".cs", False)[0] for raw in lines)
+            for m in CONTENT_ASSIGN.finditer(code):
+                value = m.group(1).strip()
+                if value not in ("string.Empty", '""', "String.Empty"):
+                    at(m.start(), "U20 mac-switch OnContent / OffContent set to words; the switch has no On / Off words")
+            for m in re.finditer(r"\.Template\s*=(?!=)|\bControlTemplate\b|\bXamlReader\b", code):
+                at(m.start(), "U21 mac-templates a template made in code; a system control is restyled in Theme/Mac*.xaml only")
+            for m in DEFAULT_LOOKS.finditer(code):
+                at(m.start(), "U21 mac-templates the system's default look of a control; use the look's style or the implicit one")
+    return found
+
+
+TIGHT_STYLE = re.compile(r"<Style\b([^>]*?)(?:/>|>(.*?)</Style>)", re.S)
+
+
+def check_tight_wrap(root: Path, files: list[str]) -> list[str]:
+    """U23: a Windows TextBlock that wraps must not use TextLineBounds="Tight" (set on it or by its style)."""
+    found: list[str] = []
+    xamls = {p: (root / p).read_text(encoding="utf-8") for p in files if p.startswith(WIN_APP) and p.endswith(".xaml")}
+    cleaned = {p: re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m.group(0)), t, flags=re.S) for p, t in xamls.items()}
+    styles: dict[str, tuple[str | None, dict[str, str]]] = {}
+    for text in cleaned.values():
+        for style in TIGHT_STYLE.finditer(text):
+            head = {a.group(1): (a.group(2) if a.group(2) is not None else a.group(3)) for a in XAML_ATTR.finditer(style.group(1))}
+            if "x:Key" in head:
+                based = re.search(r"StaticResource\s+(\w+)", head.get("BasedOn", ""))
+                setters = {s.group(1): s.group(2) or "" for s in XAML_SETTER.finditer((style.group(2) or ""))}
+                styles[head["x:Key"]] = (based.group(1) if based else None, setters)
+
+    def resolved(key: str | None) -> dict[str, str]:
+        chain: list[dict[str, str]] = []
+        seen: set[str] = set()
+        while key and key in styles and key not in seen:
+            seen.add(key)
+            chain.append(styles[key][1])
+            key = styles[key][0]
+        out: dict[str, str] = {}
+        for setters in reversed(chain):
+            out.update(setters)
+        return out
+
+    def wraps(props: dict[str, str]) -> bool:
+        lines = props.get("MaxLines", "")
+        return props.get("TextWrapping", "NoWrap") in ("Wrap", "WrapWholeWords") or (NUMBER.fullmatch(lines) is not None and float(lines) > 1)
+
+    for path, text in cleaned.items():
+        lines = xamls[path].splitlines()
+
+        def at(offset: int, message: str) -> None:
+            number = text.count("\n", 0, offset) + 1
+            found.append(f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}")
+
+        for style in TIGHT_STYLE.finditer(text):
+            setters = {s.group(1): s.group(2) or "" for s in XAML_SETTER.finditer((style.group(2) or ""))}
+            head = style.group(1)
+            if "TextBlock" in head and setters.get("TextLineBounds") == "Tight" and wraps(setters):
+                at(style.start(), "U23 tight-wrap a style that sets TextLineBounds Tight and wraps; the lines of a wrapped text are drawn "
+                                  "over each other. Use Full, or one line with TextTrimming")
+        for tag in XAML_TAG.finditer(text):
+            if tag.group(1).split(":")[-1] != "TextBlock":
+                continue
+            attrs = {a.group(1): (a.group(2) if a.group(2) is not None else a.group(3)) for a in XAML_ATTR.finditer(tag.group(2))}
+            ref = re.search(r"StaticResource\s+(\w+)", attrs.get("Style", ""))
+            props = {**resolved(ref.group(1) if ref else None), **{k: v for k, v in attrs.items() if k in ("TextLineBounds", "TextWrapping", "MaxLines")}}
+            if props.get("TextLineBounds") == "Tight" and wraps(props):
+                at(tag.start(), "U23 tight-wrap a TextBlock that wraps with TextLineBounds Tight (its own or its style's): Tight cuts each "
+                                "line box at the baseline, so the second line is drawn over the first. Use TextLineBounds=\"Full\", "
+                                "or one line with TextTrimming")
+    return found
+
+
+# UL1 / UL2: the macOS-like style of the native Linux window. The one table of numbers is LINUX_METRICS in
+# design_tokens.py, which generates the style into the two theme stylesheets; this reads the generated files back.
+LINUX_THEMES = ("apps/linux-native/data/brand-light.css", "apps/linux-native/data/brand-dark.css")
+LINUX_STYLE_MARK = "macOS-like control style"
+LINUX_THEME_LOADER = "apps/linux-native/src/window.rs"
+
+
+def design_tokens_module():
+    """design_tokens.py (standard library only), loaded for its LINUX_METRICS and LINUX_REQUIRED_SELECTORS."""
+    spec = importlib.util.spec_from_file_location("design_tokens", Path(__file__).with_name("design_tokens.py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def css_rules(text: str) -> dict[str, str]:
+    """Selector -> the declarations of every rule that names it (a rule with several selectors counts for each)."""
+    cleaned = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    rules: dict[str, str] = {}
+    for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", cleaned):
+        for selector in match.group(1).split(","):
+            key = " ".join(selector.split())
+            if key:
+                rules[key] = rules.get(key, "") + match.group(2)
+    return rules
+
+
+def css_px(body: str, prop: str) -> int | None:
+    found = re.search(rf"(?<![-\w]){re.escape(prop)}\s*:\s*(-?\d+)px", body)
+    return int(found.group(1)) if found else None
+
+
+def css_padding(body: str) -> tuple[int, int]:
+    """(vertical, horizontal) padding of a rule, from `padding: V` or `padding: V H`."""
+    found = re.search(r"(?<![-\w])padding\s*:\s*(\d+)(?:px)?(?:\s+(\d+)(?:px)?)?\s*[;}]", body)
+    if not found:
+        return 0, 0
+    vertical = int(found.group(1))
+    return vertical, int(found.group(2)) if found.group(2) is not None else vertical
+
+
+def css_outer(body: str, axis: str) -> int | None:
+    """The size a box is drawn at: its min-height / min-width plus padding and border on both sides. A border on
+    one side only (the hairline above the status bar) counts once, and only for the height."""
+    inner = css_px(body, "min-height" if axis == "y" else "min-width")
+    if inner is None:
+        return None
+    pad = css_padding(body)[0 if axis == "y" else 1]
+    both = re.search(r"(?<![-\w])border\s*:\s*(\d+)px", body)
+    one = re.search(r"(?<![-\w])border-(?:top|bottom)\s*:\s*(\d+)px", body)
+    border = 2 * int(both.group(1)) if both else (int(one.group(1)) if one and axis == "y" else 0)
+    return inner + 2 * pad + border
+
+
+def check_linux_theme(path: str, text: str, metrics: dict, required: tuple[str, ...]) -> list[str]:
+    """UL1 for one generated theme stylesheet."""
+    if LINUX_STYLE_MARK not in text:
+        return [f"{path}:1: UL1 linux-theme the macOS-like control style is not in the stylesheet; "
+                "run python3 .github/scripts/design_tokens.py (LINUX_METRICS, gtk_style)"]
+    rules = css_rules(text)
+    found: list[str] = []
+
+    def bad(message: str) -> None:
+        found.append(f"{path}:1: UL1 linux-theme {message}")
+
+    for selector in required:
+        if selector not in rules:
+            bad(f"no rule for `{selector}`")
+    m = metrics
+
+    def expect(selector: str, axis: str, wanted: int, what: str) -> None:
+        body = rules.get(selector)
+        if body is None:
+            return
+        got = css_outer(body, axis)
+        if got != wanted:
+            bad(f"{what}: `{selector}` is {got} px {'high' if axis == 'y' else 'wide'}, expected {wanted} (LINUX_METRICS)")
+
+    def radius(selector: str, wanted: int, what: str) -> None:
+        body = rules.get(selector)
+        if body is not None and css_px(body, "border-radius") != wanted:
+            bad(f"{what}: `{selector}` has radius {css_px(body, 'border-radius')}, expected {wanted}")
+
+    expect("switch", "x", m["switch_width"], "switch")
+    expect("switch", "y", m["switch_height"], "switch")
+    radius("switch", m["switch_height"] // 2, "switch")
+    slider = rules.get("switch slider", "")
+    if css_px(slider, "min-width") != m["switch_knob"] or css_px(slider, "min-height") != m["switch_knob"]:
+        bad(f"switch: the knob is not {m['switch_knob']} px")
+    if "@brand_on_primary" not in slider:
+        bad("switch: the knob is not white (@brand_on_primary)")
+    if "@accent_bg_color" not in rules.get("switch:checked", ""):
+        bad("switch: the on state is not the accent (@accent_bg_color)")
+    expect("button", "y", m["button_height"], "push button")
+    radius("button", m["button_radius"], "push button")
+    if "@accent_bg_color" not in rules.get("button.suggested-action", ""):
+        bad("push button: the main action is not the accent (@accent_bg_color)")
+    expect("entry", "y", m["entry_height"], "text field")
+    expect("searchentry", "y", m["search_height"], "search field")
+    radius("searchentry", m["search_radius"], "search field")
+    expect(".navigation-sidebar > row", "y", m["sidebar_row_height"], "sidebar row")
+    radius(".navigation-sidebar > row", m["sidebar_row_radius"], "sidebar row")
+    if "@accent_bg_color" not in rules.get(".navigation-sidebar > row:selected", ""):
+        bad("sidebar row: the chosen row is not an accent pill (@accent_bg_color)")
+    expect("listview.anx-table > row", "y", m["table_row_height"], "table row")
+    radius("listview.anx-table > row", m["table_row_radius"], "table row")
+    if "@accent_bg_color" not in rules.get("listview.anx-table > row:selected", ""):
+        bad("table row: the chosen row is not an accent pill (@accent_bg_color)")
+    body = rules.get(".boxed-list > row")
+    if body is not None and css_px(body, "min-height") != m["form_row_height"]:
+        bad(f"grouped section row: `.boxed-list > row` is not at least {m['form_row_height']} px high")
+    radius(".boxed-list", m["form_radius"], "grouped section")
+    expect("headerbar", "y", m["header_height"], "header bar")
+    if css_px(rules.get("windowtitle .title", ""), "font-size") != m["title_size"]:
+        bad(f"header bar: the title is not {m['title_size']} px")
+    if css_px(rules.get("windowtitle .subtitle", ""), "font-size") != m["subtitle_size"]:
+        bad(f"header bar: the subtitle is not {m['subtitle_size']} px")
+    expect(".anx-statusbar", "y", m["status_bar_height"], "status bar")
+    expect(".anx-connect", "y", m["connect_area_height"], "connection area")
+    style = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text[text.index(LINUX_STYLE_MARK):], flags=re.S)
+    for number, line in enumerate(style.splitlines(), 1):
+        if re.search(CSS_COLOUR, line):
+            bad(f"a colour is written in the style (line {number} after its start); use a palette name (@brand_*, @accent_*)")
+            break
+    return found
+
+
+LINUX_PROVIDER = re.compile(r"\bCssProvider\b|\.load_from_(?:string|data|path|resource)\(|\bstyle_context_add_provider")
+LINUX_SWITCH_SIZE = re.compile(r"\b\w*[sS]witch\w*\s*\.\s*set_(?:size|width|height)_request\(")
+
+
+def check_linux_sources(path: str, text: str) -> list[str]:
+    """UL2 for one Rust source of the Linux window."""
+    if not (path.startswith("apps/linux-native/src/") and path.endswith(".rs")):
+        return []
+    found = []
+    in_block = False
+    for number, raw in enumerate(text.splitlines(), 1):
+        code, in_block = strip_comments(raw, ".rs", in_block)
+        if path != LINUX_THEME_LOADER and LINUX_PROVIDER.search(code):
+            found.append(f"{path}:{number}: UL2 linux-visuals a style provider outside window.rs; the look comes from "
+                         f"the generated theme (brand-*.css, design_tokens.py)\n    {raw.strip()[:160]}")
+        if LINUX_SWITCH_SIZE.search(code):
+            found.append(f"{path}:{number}: UL2 linux-visuals a size set on a switch in code; the theme sizes the switch "
+                         f"(38 x 22, LINUX_METRICS)\n    {raw.strip()[:160]}")
+    return found
+
+
+def check_linux(root: Path, files: list[str]) -> list[str]:
+    tokens = design_tokens_module()
+    findings: list[str] = []
+    for path in LINUX_THEMES:
+        if path not in files:
+            findings.append(f"{path}:1: UL1 linux-theme the theme stylesheet is missing")
+            continue
+        findings.extend(check_linux_theme(path, (root / path).read_text(encoding="utf-8"), tokens.LINUX_METRICS,
+                                          tokens.LINUX_REQUIRED_SELECTORS))
+    for path in files:
+        if path.startswith("apps/linux-native/src/") and path.endswith(".rs"):
+            findings.extend(check_linux_sources(path, (root / path).read_text(encoding="utf-8")))
+    return findings
+
+
 def run(root: Path) -> int:
     findings: list[str] = []
     files = tracked(root)
@@ -1288,7 +1677,10 @@ def run(root: Path) -> int:
             findings.extend(check_controls(path, text))
             findings.extend(check_accent(path, text))
     findings.extend(accent_assets(root, files))
+    findings.extend(check_linux(root, files))
     findings.extend(check_structure(root, files))
+    findings.extend(check_mac_style(root, files))
+    findings.extend(check_tight_wrap(root, files))
     findings.extend(check_copy(copy_entries(root, files)))
     for finding in findings:
         print(finding)
@@ -1697,6 +2089,84 @@ def self_test() -> int:
             failed += 1
             print(f"self-test: {check.__name__} {list(texts.values())[0][:60]!r} gave {got or 'no finding'}, "
                   f"expected {'a finding' if expect else 'none'}")
+    # U19-U22: the macOS-like look of the Windows client, on a minimal tree of its files.
+    look_keys = "".join(f'<Style x:Key="{key}" TargetType="Border" />' for key in MAC_STYLES[WIN_APP + "Theme/MacStyle.xaml"])
+    good_look = {
+        WIN_APP + "App.xaml": '<Source="Theme/BrandTokens.xaml" /><Source="Theme/MacStyle.xaml" />',
+        WIN_APP + "Theme/BrandTokens.xaml": '<ResourceDictionary x:Key="HighContrast"><SolidColorBrush x:Key="MacAccentBrush" />',
+        WIN_APP + "Theme/MacStyle.xaml": '<ResourceDictionary x:Key="HighContrast" />' + look_keys
+        + '<Style TargetType="ToggleSwitch" BasedOn="{StaticResource MacSwitchStyle}" />',
+        WIN_APP + "Theme/MacSidebar.xaml": '<ResourceDictionary x:Key="HighContrast" />',
+        WIN_APP + "Theme/MacTable.xaml": '<ResourceDictionary x:Key="HighContrast" /><Style x:Key="MacTableRowStyle" />',
+    }
+    page = WIN_APP + "Pages/Page.xaml"
+    mac_style_cases = [
+        ({}, None),
+        ({page: "<ToggleSwitch />"}, None),
+        ({page: '<ToggleSwitch OnContent="On" />'}, "U20"),
+        ({page: '<ToggleSwitch OffContent="Off" />'}, "U20"),
+        ({page: '<ToggleSwitch OnContent="" OffContent="" Style="{StaticResource MacSwitchStyle}" />'}, None),
+        ({page: '<ToggleSwitch Style="{StaticResource DefaultToggleSwitchStyle}" />'}, "U20"),
+        ({page: "<Page.Resources><ControlTemplate TargetType=\"Button\"></ControlTemplate></Page.Resources>"}, "U21"),
+        ({page: '<Button Style="{StaticResource DefaultTextBoxStyle}" />'}, "U21"),
+        ({WIN_APP + "Pages/Dialog.cs": "var s = new ToggleSwitch { OnContent = strings[\"x\"] };"}, "U20"),
+        ({WIN_APP + "Pages/Dialog.cs": "var s = new ToggleSwitch { OnContent = string.Empty, OffContent = string.Empty };"}, None),
+        ({WIN_APP + "Pages/Dialog.cs": "button.Template = template;"}, "U21"),
+        ({page: '<Border CornerRadius="10" />'}, "U22"),
+        ({page: '<Border CornerRadius="0" />'}, None),
+        ({page: '<Border CornerRadius="{StaticResource MacFormRadius}" />'}, None),
+        ({page: '<Grid Margin="16,8" ui:UiGeometry.Role="page-content" />'}, "U22"),
+        ({page: '<Grid Margin="32,8" ui:UiGeometry.Role="page-content" />'}, None),
+        ({page: '<Grid Margin="{StaticResource MacPageMargin}" ui:UiGeometry.Role="page-content" />'}, None),
+        ({page: '<Grid Padding="{StaticResource MacToolbarPadding}" ui:UiGeometry.Role="page-content" />'}, None),
+        ({page: '<Style TargetType="ListViewItem"><Setter Property="MinHeight" Value="20" /></Style>'}, "U22"),
+        ({page: '<Style TargetType="ListViewItem"><Setter Property="MinHeight" Value="32" /></Style>'}, None),
+        ({WIN_APP + "App.xaml": '<Source="Theme/MacStyle.xaml" /><Source="Theme/BrandTokens.xaml" />'}, "U19"),
+        ({WIN_APP + "Theme/MacStyle.xaml": '<ResourceDictionary x:Key="HighContrast" />' + look_keys}, "U19"),
+        ({WIN_APP + "Theme/MacSidebar.xaml": "<ResourceDictionary />"}, "U19"),
+        ({WIN_APP + "Theme/MacTable.xaml": '<ResourceDictionary x:Key="HighContrast" />'}, "U19"),
+        ({WIN_APP + "Theme/MacStyle.xaml": good_look[WIN_APP + "Theme/MacStyle.xaml"]
+          + '<Style x:Key="MacSwitchStyle"><ContentPresenter x:Name="OnContentPresenter" /></Style>'}, "U20"),
+    ]
+    for override, expect in mac_style_cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tree = {**good_look, **override}
+            for path, text in tree.items():
+                (base / path).parent.mkdir(parents=True, exist_ok=True)
+                (base / path).write_text(text, encoding="utf-8")
+            got = check_mac_style(base, list(tree))
+            rule = got[0].split(": ", 1)[1].split(" ")[0] if got else None
+            if rule != expect:
+                failed += 1
+                print(f"self-test: mac style {list(override.values())[:1]!r} gave {rule}, expected {expect}")
+    # U23: a wrapping TextBlock with Tight line bounds, on its own or through its style.
+    tight_cases = [
+        ('<TextBlock Text="a" TextLineBounds="Tight" />', False),
+        ('<TextBlock Text="a" TextLineBounds="Tight" TextWrapping="Wrap" />', True),
+        ('<TextBlock Text="a" TextLineBounds="Tight" TextWrapping="WrapWholeWords" />', True),
+        ('<TextBlock Text="a" TextLineBounds="Tight" MaxLines="2" />', True),
+        ('<TextBlock Text="a" TextLineBounds="Tight" MaxLines="1" />', False),
+        ('<TextBlock Text="a" TextLineBounds="Full" TextWrapping="Wrap" />', False),
+        ('<TextBlock Text="a" TextWrapping="Wrap" />', False),
+        ('<Grid.Resources><Style x:Key="T" TargetType="TextBlock"><Setter Property="TextLineBounds" Value="Tight" /></Style></Grid.Resources>'
+         '<TextBlock Style="{StaticResource T}" TextWrapping="Wrap" />', True),
+        ('<Grid.Resources><Style x:Key="T" TargetType="TextBlock"><Setter Property="TextLineBounds" Value="Tight" /></Style>'
+         '<Style x:Key="U" BasedOn="{StaticResource T}" TargetType="TextBlock" /></Grid.Resources>'
+         '<TextBlock Style="{StaticResource U}" TextWrapping="Wrap" />', True),
+        ('<Grid.Resources><Style x:Key="T" TargetType="TextBlock"><Setter Property="TextLineBounds" Value="Tight" /></Style></Grid.Resources>'
+         '<TextBlock Style="{StaticResource T}" TextLineBounds="Full" TextWrapping="Wrap" />', False),
+        ('<Style x:Key="T" TargetType="TextBlock"><Setter Property="TextLineBounds" Value="Tight" />'
+         '<Setter Property="TextWrapping" Value="Wrap" /></Style>', True),
+    ]
+    for text, expect in tight_cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / page).parent.mkdir(parents=True, exist_ok=True)
+            (base / page).write_text(text, encoding="utf-8")
+            if bool(check_tight_wrap(base, [page])) != expect:
+                failed += 1
+                print(f"self-test: tight-wrap {text[:70]!r} expected {'a finding' if expect else 'none'}")
     conditions = [("os(macOS)", True), ("os(iOS)", False), ("!os(macOS)", False), ("os(iOS) || os(macOS)", True),
                   ("canImport(UIKit)", False), ("canImport(AppKit)", True), ("DEBUG", True), ("DEBUG && os(iOS)", False),
                   ("compiler(>=6.2)", True), ("targetEnvironment(simulator)", True)]
@@ -1742,7 +2212,39 @@ def self_test() -> int:
         if not ok:
             failed += 1
             print(f"self-test: accent {expect} gave {got or 'no finding'}")
-    total = (len(accent_cases) + len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
+    # UL1 / UL2: the Linux style, on the real generator's output and on broken copies of it.
+    tokens = design_tokens_module()
+    good_theme = tokens.gtk_style("light")
+    linux_cases = [
+        (good_theme, "ok"),
+        (tokens.gtk_style("dark"), "ok"),
+        (good_theme.replace("min-width: 36px;", "min-width: 40px;", 1), "switch"),
+        (good_theme.replace("\nwindowtitle .title {", "\nwindowtitle .titlex {", 1), "windowtitle .title"),
+        (good_theme.replace("switch:checked {\n  background: @accent_bg_color;", "switch:checked {\n  background: @brand_raised;", 1),
+         "accent"),
+        (good_theme + "\n.x { color: #FF0000; }\n", "a colour is written"),
+        ("/* nothing */", "not in the stylesheet"),
+    ]
+    for theme_text, expect in linux_cases:
+        got = check_linux_theme("brand-x.css", theme_text, tokens.LINUX_METRICS, tokens.LINUX_REQUIRED_SELECTORS)
+        ok = (not got) if expect == "ok" else any(expect in finding for finding in got)
+        if not ok:
+            failed += 1
+            print(f"self-test: linux theme {expect!r} gave {got or 'no finding'}")
+    source_cases = [
+        ("apps/linux-native/src/window.rs", "let provider = gtk::CssProvider::new();", False),
+        ("apps/linux-native/src/proxies_page.rs", "let provider = gtk::CssProvider::new();", True),
+        ("apps/linux-native/src/proxies_page.rs", "provider.load_from_string(css);", True),
+        ("apps/linux-native/src/overview_page.rs", "connect_switch.set_size_request(60, 30);", True),
+        ("apps/linux-native/src/overview_page.rs", "switch.set_valign(gtk::Align::Center);", False),
+        ("apps/linux-native/src/overview_page.rs", "// CssProvider is only in window.rs", False),
+    ]
+    for path, line, bad in source_cases:
+        got = check_linux_sources(path, line)
+        if bool(got) != bad:
+            failed += 1
+            print(f"self-test: linux source {path} {line!r} gave {got or 'no finding'}")
+    total = (len(linux_cases) + len(source_cases) + len(accent_cases) + len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
              + len(toggles) + len(accents) + len(conditions) + len(settings_cases) + len(mac_cases))
     print(f"ui_lint self-test: {total - failed}/{total} passed")
     return 1 if failed else 0

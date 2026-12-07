@@ -9,12 +9,33 @@ name: Release
 # the last final release is in the installed package and no placeholder page is in it. A failing gate fails the package job,
 # so nothing is attested or published. A desktop package is skipped only when .github/release-platforms.json withholds that
 # platform for the tag (release-platforms.py); every platform that is built is gated, and nothing bypasses the gate.
+#
+# CI tiers (docs/release-strategy.md): merging is blocked by the fast checks only; the slow packaging and the parity gate
+# on the installed packages (15-45 minutes) run after the merge, nightly, and on every tag.
+#   pull_request            Release policy only (fast). Packaging and the parity gate run on the pull request only when it
+#                           carries the label `ci:release`; then it runs everything it ran before the tiers. The label is
+#                           read from the event payload, so it must be on the pull request before the commit is pushed
+#                           (or the pull request is labelled: `labeled` starts a run); a re-run reuses the old payload.
+#   push to main, schedule  Release policy, third-party notices, Linux and Windows packages with the parity gate in the
+#                           pull request mode (a feature that passed on the previous commit must not regress; known
+#                           incomplete parity does not fail, so main is not red while a release is withheld until parity).
+#                           Validation only: nothing is attested, signed or published. A failure opens an issue naming
+#                           the pull request (post-merge-issue job); a green run closes it.
+#   tag push, dispatch      Everything: CI gate, all packages with the enforcing parity gate, attestation, publication.
+# `release-policy` outputs `validation` (pull request, branch push, schedule) and `packaging` (the slow jobs run).
 
 on:
   push:
     tags:
       - "v*"
+    # Branch pushes have no `paths` filter here (it would also have to apply to the tag filter); release-policy
+    # applies the same path list to a push to main itself and skips the slow jobs when nothing on it changed.
+    branches:
+      - main
   pull_request:
+    # `ci:release` runs the packaging and the parity gate on the pull request; it must be on the pull request before a
+    # commit is pushed (a re-run reuses the original event payload, so a label added later is not seen by it).
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - .github/workflows/release.yml
       - .github/android-test-release-lines.txt
@@ -31,6 +52,9 @@ on:
       - .github/scripts/parity_gate.py
       - .github/scripts/parity-gate-linux.py
       - docs/parity/**
+  # Nightly full validation of main (ci.yml runs at 02:17 UTC): a regression that no path filter caught shows here.
+  schedule:
+    - cron: "43 4 * * *"
   workflow_dispatch:
     inputs:
       version:
@@ -42,7 +66,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  # Every main push and nightly run has its own group, so a merge never replaces the queued validation of the previous one.
+  group: release-${{ (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref_type == 'branch')) && github.sha || github.ref }}
   cancel-in-progress: false
 
 env:
@@ -57,9 +82,13 @@ env:
 jobs:
   release-policy:
     name: Release policy
+    # A label other than `ci:release` added to a pull request starts no work here.
+    if: ${{ github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ci:release' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      validation: ${{ steps.policy.outputs.validation }}
+      packaging: ${{ steps.policy.outputs.packaging }}
       version: ${{ steps.policy.outputs.version }}
       is_tag_release: ${{ steps.policy.outputs.is_tag_release }}
       release_kind: ${{ steps.policy.outputs.release_kind }}
@@ -103,9 +132,53 @@ jobs:
           RELEASE_EVENT: ${{ github.event_name }}
           RELEASE_REF_TYPE: ${{ github.ref_type }}
           RELEASE_REF_NAME: ${{ github.ref_name }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          # Validation events build to check, never to publish: a pull request, a push to a branch (main) and the nightly
+          # schedule. Tag pushes and manual runs are releases (the CI gate, the enforcing parity gate, attestation).
+          validation=false
+          case "${RELEASE_EVENT}" in
+            pull_request | schedule) validation=true ;;
+            push) if [ "${RELEASE_REF_TYPE}" = "branch" ]; then validation=true; fi ;;
+          esac
+          # The slow jobs (packages and the parity gate on the installed packages): always for a release and the nightly
+          # run; for a pull request only with the label ci:release; for a push to main only when it changed a path that
+          # used to start this workflow on a pull request (the list of `on.pull_request.paths`).
+          packaging=true
           if [ "${RELEASE_EVENT}" = "pull_request" ]; then
+            if jq -e 'index("ci:release") != null' <<< "${PR_LABELS}" > /dev/null; then
+              echo "The label ci:release runs the packaging and the parity gate on this pull request."
+            else
+              packaging=false
+              echo "No ci:release label: only the release policy runs here; the packaging and the parity gate run after the merge, nightly and on a tag."
+            fi
+          elif [ "${RELEASE_EVENT}" = "push" ] && [ "${RELEASE_REF_TYPE}" = "branch" ]; then
+            packaging=false
+            before="${PUSH_BEFORE}"
+            if [ -z "${before//0/}" ] || ! git cat-file -e "${before}^{commit}" 2> /dev/null; then
+              packaging=true
+              echo "No previous commit to compare with: packaging everything."
+            else
+              while IFS= read -r changed; do
+                case "${changed}" in
+                  .github/workflows/release.yml | .github/android-test-release-lines.txt | .github/scripts/android-release-distribution.sh \
+                    | .github/scripts/android-release-policy.sh | .github/scripts/android-release-policy.test.sh \
+                    | .github/actions/third-party-notices/* | .github/scripts/third_party_notices.py | Cargo.toml | Cargo.lock \
+                    | installer/linux/* | installer/windows-native/* | .github/scripts/stable-core-pin.py \
+                    | .github/scripts/parity_gate.py | .github/scripts/parity-gate-linux.py | docs/parity/*)
+                    packaging=true
+                    break
+                    ;;
+                esac
+              done < <(git diff --name-only "${before}" "${GITHUB_SHA}")
+              echo "Push to main: packaging=${packaging} (paths changed since ${before:0:7})."
+            fi
+          fi
+          echo "validation=${validation}" >> "${GITHUB_OUTPUT}"
+          echo "packaging=${packaging}" >> "${GITHUB_OUTPUT}"
+          if [ "${validation}" = true ]; then
             source_version="$(python3 -I .github/scripts/version.py check)"
             source_version="${source_version#version }"
             RELEASE_VERSION="v${source_version%%:*}"
@@ -114,7 +187,7 @@ jobs:
             echo "android_distribution=${android_distribution}" >> "${GITHUB_OUTPUT}"
             echo "is_tag_release=false" >> "${GITHUB_OUTPUT}"
             echo "publish_android=false" >> "${GITHUB_OUTPUT}"
-            # Pull requests build every platform, whatever a tag withholds, so CI coverage stays.
+            # Validation builds every platform, whatever a tag withholds, so CI coverage stays.
             {
               echo "build_windows=true"
               echo "build_linux=true"
@@ -268,7 +341,7 @@ jobs:
       # Checked before anything is built, so a release never goes out without notes or with an Android versionCode
       # that cannot install over the previous release.
       - name: Release notes and Android versionCode
-        if: github.event_name != 'pull_request'
+        if: ${{ steps.policy.outputs.validation != 'true' }}
         shell: bash
         env:
           VERSION: ${{ steps.policy.outputs.version }}
@@ -295,7 +368,7 @@ jobs:
 
   release-ci-gate:
     name: Release CI gate
-    if: github.event_name != 'pull_request'
+    if: ${{ needs.release-policy.outputs.validation != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs:
@@ -445,6 +518,7 @@ jobs:
   # third-party-notices). Each package job ships the file for its platform and checks it is inside the package.
   third-party-notices:
     name: Third-party notices
+    if: ${{ needs.release-policy.outputs.packaging == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs:
@@ -470,7 +544,7 @@ jobs:
 
   package-linux-gui:
     name: Package Linux desktop client
-    if: ${{ !cancelled() && needs.release-policy.result == 'success' && needs.third-party-notices.result == 'success' && (github.event_name == 'pull_request' || needs.release-ci-gate.result == 'success') && needs.release-policy.outputs.build_linux == 'true' }}
+    if: ${{ !cancelled() && needs.release-policy.result == 'success' && needs.third-party-notices.result == 'success' && (needs.release-policy.outputs.validation == 'true' || needs.release-ci-gate.result == 'success') && needs.release-policy.outputs.packaging == 'true' && needs.release-policy.outputs.build_linux == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs:
@@ -732,7 +806,7 @@ jobs:
       # unfinished page must not be in the deb or the tarball, and the window and daemon the packages install (the deb's, which
       # must be the tarball's) are driven through the accessibility interface to find every feature of the last final release
       # (docs/parity/features.json). On a release, anything missing fails this job: the bundle below is not uploaded, so
-      # nothing is attested or published. A pull request that touches the release only reports.
+      # nothing is attested or published. A pull request, a push to main and the nightly run only report a regression (the pull request mode).
       - name: Install the tools the parity gate drives the window with
         shell: bash
         run: |
@@ -743,11 +817,12 @@ jobs:
         env:
           GSK_RENDERER: cairo
           VERSION: ${{ needs.release-policy.outputs.version }}
-          ENFORCE: ${{ github.event_name != 'pull_request' }}
+          ENFORCE: ${{ needs.release-policy.outputs.validation != 'true' }}
           OUTPUT_DIR: ${{ steps.package.outputs.output_dir }}
           ARCHIVE_NAME: ${{ steps.package.outputs.archive_name }}
           DEB_NAME: ${{ steps.package.outputs.deb_name }}
           BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           out="${RUNNER_TEMP}/parity-linux"
@@ -772,9 +847,24 @@ jobs:
             python3 .github/scripts/parity-gate-linux.py "${out}/deb/usr/bin/anixops-net" "${out}/deb/usr/bin/anixops-netd" \
             crates/client-strings/catalogue.json docs/parity/features.json "${out}/linux-report.json"
           baseline=()
-          if [ "${mode}" = pr ] && [ -n "${BASE_REF}" ]; then
-            git fetch --no-tags --depth=1 origin "${BASE_REF}"
-            python3 -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out "${out}/base-features.json"
+          # The pull request mode blocks a regression only, so it needs the manifest of what is being compared with: the base
+          # branch of a pull request; on a push to main the commit before the push (the parent when the push has no usable
+          # "before"); the nightly run has no push, so it compares with the parent of the head. Without any, the manifest
+          # is compared with itself (parity_gate.py base).
+          base_rev=""
+          if [ "${mode}" = pr ]; then
+            if [ -n "${BASE_REF}" ]; then
+              git fetch --no-tags --depth=1 origin "${BASE_REF}" && base_rev=FETCH_HEAD
+            else
+              if [ -n "${PUSH_BEFORE//0/}" ] && git fetch --no-tags --depth=1 origin "${PUSH_BEFORE}"; then
+                base_rev=FETCH_HEAD
+              elif git fetch --no-tags --depth=2 origin "${GITHUB_SHA}"; then
+                base_rev="$(git rev-parse --verify "${GITHUB_SHA}^")" || base_rev=""
+              fi
+            fi
+          fi
+          if [ -n "${base_rev}" ]; then
+            python3 -I .github/scripts/parity_gate.py base --ref "${base_rev}" --out "${out}/base-features.json"
             if [ -f "${out}/base-features.json" ]; then baseline=(--baseline "${out}/base-features.json"); fi
           fi
           python3 -I .github/scripts/parity_gate.py evaluate --manifest docs/parity/features.json --platform linux --mode "${mode}" \
@@ -800,7 +890,7 @@ jobs:
 
   package-windows:
     name: Package Windows managed client
-    if: ${{ !cancelled() && needs.release-policy.result == 'success' && needs.third-party-notices.result == 'success' && (github.event_name == 'pull_request' || needs.release-ci-gate.result == 'success') && needs.release-policy.outputs.build_windows == 'true' }}
+    if: ${{ !cancelled() && needs.release-policy.result == 'success' && needs.third-party-notices.result == 'success' && (needs.release-policy.outputs.validation == 'true' || needs.release-ci-gate.result == 'success') && needs.release-policy.outputs.packaging == 'true' && needs.release-policy.outputs.build_windows == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 45
     needs:
@@ -1254,15 +1344,16 @@ jobs:
       # administrative image of the MSI, and the ZIP): the placeholder wording of an unfinished page must not be in either.
       # Then the MSI is installed for real, with its service, and the checker walks every feature of the last final release
       # (docs/parity/features.json) in the installed window. On a release, anything missing fails this job: the bundle below
-      # is not uploaded, so nothing is attested or published. A pull request that touches the release only reports.
+      # is not uploaded, so nothing is attested or published. A pull request, a push to main and the nightly run only report a regression (the pull request mode).
       - name: Feature-parity gate on the packaged Windows client
         shell: pwsh
         env:
           VERSION: ${{ needs.release-policy.outputs.version }}
-          ENFORCE: ${{ github.event_name != 'pull_request' }}
+          ENFORCE: ${{ needs.release-policy.outputs.validation != 'true' }}
           MSI: ${{ steps.package.outputs.artifact_path }}
           ZIP: ${{ steps.package.outputs.portable_artifact_path }}
           BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           $ErrorActionPreference = "Stop"
           $out = Join-Path $env:RUNNER_TEMP "parity-windows"
@@ -1301,11 +1392,34 @@ jobs:
             Start-Process -FilePath msiexec.exe -Wait -ArgumentList @("/x", "`"$msi`"", "/qn", "/norestart") | Out-Null
           }
 
+          # The pull request mode blocks a regression only, so it needs the manifest of what is being compared with: the base
+          # branch of a pull request; on a push to main the commit before the push (the parent when the push has no usable
+          # "before"); the nightly run has no push, so it compares with the parent of the head. Without any, the manifest
+          # is compared with itself (parity_gate.py base).
           $baseline = @()
-          if ($mode -eq "pr" -and $env:BASE_REF) {
-            git fetch --no-tags --depth=1 origin $env:BASE_REF
-            python -I .github/scripts/parity_gate.py base --ref FETCH_HEAD --out (Join-Path $out "base-features.json")
-            $baseline = @("--baseline", (Join-Path $out "base-features.json"))
+          $baseRev = ""
+          if ($mode -eq "pr") {
+            if ($env:BASE_REF) {
+              git fetch --no-tags --depth=1 origin $env:BASE_REF
+              if ($LASTEXITCODE -eq 0) { $baseRev = "FETCH_HEAD" }
+            } else {
+              if ($env:PUSH_BEFORE -and $env:PUSH_BEFORE.Trim("0").Length -gt 0) {
+                git fetch --no-tags --depth=1 origin $env:PUSH_BEFORE
+                if ($LASTEXITCODE -eq 0) { $baseRev = "FETCH_HEAD" }
+              }
+              if (-not $baseRev) {
+                git fetch --no-tags --depth=2 origin $env:GITHUB_SHA
+                if ($LASTEXITCODE -eq 0) {
+                  $parent = (git rev-parse --verify "$($env:GITHUB_SHA)^")
+                  if ($LASTEXITCODE -eq 0) { $baseRev = $parent }
+                }
+              }
+            }
+          }
+          if ($baseRev) {
+            python -I .github/scripts/parity_gate.py base --ref $baseRev --out (Join-Path $out "base-features.json")
+            if ($LASTEXITCODE -ne 0) { throw "Could not read the base manifest." }
+            if (Test-Path (Join-Path $out "base-features.json")) { $baseline = @("--baseline", (Join-Path $out "base-features.json")) }
           }
           python -I .github/scripts/parity_gate.py evaluate --manifest $manifest --platform windows --mode $mode `
             --report (Join-Path $out "windows-report.json") --scan (Join-Path $out "windows-scan.json") `
@@ -1340,7 +1454,7 @@ jobs:
           if-no-files-found: error
 
   attest-linux-gui:
-    if: ${{ github.event_name != 'pull_request' && needs.release-policy.outputs.build_linux == 'true' }}
+    if: ${{ needs.release-policy.outputs.validation != 'true' && needs.release-policy.outputs.build_linux == 'true' }}
     name: Attest Linux desktop client bundle
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1381,7 +1495,7 @@ jobs:
         run: echo "attestation_status=attested" >> "${GITHUB_OUTPUT}"
 
   attest-windows:
-    if: ${{ github.event_name != 'pull_request' && needs.release-policy.outputs.build_windows == 'true' }}
+    if: ${{ needs.release-policy.outputs.validation != 'true' && needs.release-policy.outputs.build_windows == 'true' }}
     name: Attest Windows managed client bundle
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1468,7 +1582,7 @@ jobs:
   # A build check on main or a desktop-only tag verifies the APK with a throwaway key.
   # docs/manual-intervention.md, 安卓正式签名密钥.
   package-android:
-    if: github.event_name != 'pull_request'
+    if: ${{ needs.release-policy.outputs.validation != 'true' }}
     name: Package Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -1662,6 +1776,52 @@ jobs:
           path: dist/android/*
           if-no-files-found: error
           retention-days: 3
+
+  # A failure of the post-merge or nightly validation on main (not a pull request, not a tag): one issue (label
+  # release-validation-failure) naming the pull request(s) merged since the last green run of this workflow, rule
+  # "当天修根因"; a later green run comments and closes it. post-merge-issue.sh is shared with ci.yml (its own label).
+  post-merge-issue:
+    name: Release validation failure issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs:
+      - release-policy
+      - third-party-notices
+      - package-linux-gui
+      - package-windows
+    if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Open, update or close the issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: ${{ toJSON(needs) }}
+          ISSUE_LABEL: release-validation-failure
+          LABEL_DESC: main 上的发布验证（打包和功能对等闸门）失败
+          WORKFLOW_FILE: release.yml
+          CHECKS_NAME: 发布验证（打包和功能对等闸门）
+          GREEN_RUN: run
+          GREEN_JOB_PREFIX: "Package "
+          GREEN_TEXT: 发布验证全绿的运行
+          FIX_HINT: 功能对等闸门的回退请修复对应功能，或在 docs/parity/features.json 里如实更新状态；打包失败请修复打包。
+          WATCHED_JOBS: |
+            release-policy=Release policy
+            third-party-notices=Third-party notices
+            package-linux-gui=Linux package and parity gate
+            package-windows=Windows package and parity gate
+        run: bash .github/scripts/post-merge-issue.sh
 
   publish-github-release:
     name: Publish GitHub Release

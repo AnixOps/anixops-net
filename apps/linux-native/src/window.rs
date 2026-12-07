@@ -6,7 +6,9 @@
 //! The engine is not in this process. It runs in the daemon, which the window reaches over the daemon's
 //! socket (`client-window`); the foot of the sidebar says whether the daemon answers.
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -23,6 +25,7 @@ use serde_json::{json, Value};
 use crate::checkup;
 use crate::connection_list;
 use crate::connections;
+use crate::extensions_page::ExtensionsPage;
 use crate::groups::{self, Choice, Group};
 use crate::launch::{Appearance, Launch};
 use crate::layout_dump::{self, Meta};
@@ -77,8 +80,9 @@ static FAILED: AtomicBool = AtomicBool::new(false);
 /// Shows the window and returns when it is closed. `false` means a screenshot was asked for and not made.
 pub fn run(launch: Launch) -> bool {
     let mut flags = gio::ApplicationFlags::empty();
-    if launch.screenshot.is_some() {
-        // A screenshot is its own short-lived window, also while the user's window is open.
+    if launch.screenshot.is_some() || launch.page != crate::sections::OVERVIEW {
+        // A screenshot, or a window that opens on a page of its own choice (a test's), is its own window, also while
+        // the user's window is open.
         flags |= gio::ApplicationFlags::NON_UNIQUE;
     }
     let application = adw::Application::builder()
@@ -301,6 +305,7 @@ struct ShellWidgets {
     stack: gtk::Stack,
     overview: OverviewPage,
     proxies: ProxiesPage,
+    extensions: ExtensionsPage,
     mesh: MeshPage,
     /// The dot of the mesh row in the sidebar, shown while a notice stands.
     mesh_dot: gtk::Image,
@@ -308,11 +313,21 @@ struct ShellWidgets {
     emptied: u32,
     status: adw::StatusPage,
     core: gtk::Label,
+    /// The page's name over the page, with the line under it (the node count on the proxies page).
+    title: adw::WindowTitle,
+    /// The connection switch at the foot of the sidebar, and the dot beside it.
+    connect: gtk::Switch,
+    connect_dot: gtk::Image,
+    /// Set while the window itself moves the switch, so that this is not taken for the user pressing it.
+    syncing: Rc<Cell<bool>>,
+    /// The line of the status bar under the page.
+    status_bar: gtk::Label,
 }
 
 /// The names of the two things the page area shows.
 const OVERVIEW_PAGE: &str = "overview";
 const PROXIES_PAGE: &str = "proxies";
+const EXTENSIONS_PAGE: &str = "extensions";
 const MESH_PAGE: &str = "mesh";
 const PLACEHOLDER_PAGE: &str = "placeholder";
 
@@ -1023,12 +1038,14 @@ fn link(socket: Option<String>, sender: &ComponentSender<Shell>) -> CoreLink {
 /// The mesh row also returns its dot of attention, hidden until a notice stands.
 fn row(section: &Section, name: &str) -> (gtk::ListBoxRow, Option<gtk::Image>) {
     let icon = gtk::Image::from_icon_name(section.icon);
+    // The 16 px symbolic icon of the macOS-like sidebar.
+    icon.set_pixel_size(16);
     // The name beside it says what the row is; the icon adds nothing for a screen reader.
     icon.set_accessible_role(gtk::AccessibleRole::Presentation);
     let label = gtk::Label::new(Some(name));
     label.set_xalign(0.0);
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     line.append(&icon);
     // The name's glyphs are centred in the row, as the icon is.
     let centred = crate::optical::OpticalBox::new(&label, &label);
@@ -1191,24 +1208,57 @@ impl SimpleComponent for Shell {
         scroller.set_child(Some(&pages));
 
         let sidebar_bar = adw::HeaderBar::new();
+        sidebar_bar.add_css_class("anx-sidebar-header");
         sidebar_bar.set_title_widget(Some(&adw::WindowTitle::new(model.text("app.name"), "")));
         let sidebar_view = adw::ToolbarView::new();
         sidebar_view.add_top_bar(&sidebar_bar);
         sidebar_view.set_content(Some(&scroller));
-        // Under settings, in small print: whether the daemon answers.
+        // The foot of the sidebar: the connection switch with a dot, its name and, in small print, whether the
+        // daemon answers.
         let core = gtk::Label::new(None);
         core.set_widget_name("core-status");
         core.set_xalign(0.0);
         core.set_wrap(true);
         core.add_css_class("caption");
         core.add_css_class("mesh-quiet");
-        core.set_margin_start(12);
-        core.set_margin_end(12);
-        core.set_margin_top(4);
-        core.set_margin_bottom(10);
+        let connect_name = gtk::Label::new(Some(model.text("connection.switch")));
+        connect_name.set_xalign(0.0);
+        connect_name.add_css_class("anx-connect-name");
+        let connect_texts = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        connect_texts.set_hexpand(true);
+        connect_texts.set_valign(gtk::Align::Center);
+        connect_texts.append(&connect_name);
+        connect_texts.append(&core);
+        let connect_dot = gtk::Image::from_icon_name("media-record-symbolic");
+        connect_dot.set_pixel_size(8);
+        connect_dot.set_valign(gtk::Align::Center);
+        connect_dot.set_accessible_role(gtk::AccessibleRole::Presentation);
+        // The switch is named for what it controls, and keeps the name whether it is on or off. It is not named
+        // as the overview's button is: two different controls do not share one name.
+        let connect = gtk::Switch::new();
+        connect.set_widget_name("connect-switch");
+        connect.set_valign(gtk::Align::Center);
+        connect.update_property(&[gtk::accessible::Property::Label(
+            model.text("connection.switch"),
+        )]);
+        let syncing = Rc::new(Cell::new(false));
+        connect.connect_active_notify({
+            let sender = sender.clone();
+            let syncing = Rc::clone(&syncing);
+            move |_| {
+                if !syncing.get() {
+                    sender.input(Show::Press);
+                }
+            }
+        });
+        let connect_line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        connect_line.add_css_class("anx-connect");
+        connect_line.append(&connect_dot);
+        connect_line.append(&connect_texts);
+        connect_line.append(&connect);
         let foot = gtk::Box::new(gtk::Orientation::Vertical, 0);
         foot.append(&footer);
-        foot.append(&core);
+        foot.append(&connect_line);
         sidebar_view.add_bottom_bar(&foot);
         let sidebar = adw::NavigationPage::new(&sidebar_view, model.text("app.name"));
 
@@ -1232,6 +1282,7 @@ impl SimpleComponent for Shell {
             let sender = sender.clone();
             move |asked| sender.input(Show::Ask(asked))
         });
+        let extensions = ExtensionsPage::new(model.language, Arc::clone(&model.link));
         let mesh = MeshPage::new(
             model.language,
             {
@@ -1259,11 +1310,23 @@ impl SimpleComponent for Shell {
         let stack = gtk::Stack::new();
         stack.add_named(overview.widget(), Some(OVERVIEW_PAGE));
         stack.add_named(proxies.widget(), Some(PROXIES_PAGE));
+        stack.add_named(extensions.widget(), Some(EXTENSIONS_PAGE));
         stack.add_named(mesh.widget(), Some(MESH_PAGE));
         stack.add_named(&status, Some(PLACEHOLDER_PAGE));
         let content_view = adw::ToolbarView::new();
-        content_view.add_top_bar(&adw::HeaderBar::new());
+        // Title bar and toolbar in one: the page's name with a line under it.
+        let title = adw::WindowTitle::new(model.text(sections::ALL[model.current].title), "");
+        let content_bar = adw::HeaderBar::new();
+        content_bar.set_title_widget(Some(&title));
+        content_view.add_top_bar(&content_bar);
         content_view.set_content(Some(&stack));
+        // The status bar under the page.
+        let status_bar = gtk::Label::new(None);
+        status_bar.set_widget_name("status-bar");
+        status_bar.set_xalign(0.0);
+        status_bar.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        status_bar.add_css_class("anx-statusbar");
+        content_view.add_bottom_bar(&status_bar);
         let content = adw::NavigationPage::new(&content_view, "");
 
         let split = adw::NavigationSplitView::new();
@@ -1305,11 +1368,17 @@ impl SimpleComponent for Shell {
             stack,
             overview,
             proxies,
+            extensions,
             mesh,
             mesh_dot,
             emptied: 0,
             status,
             core,
+            title,
+            connect,
+            connect_dot,
+            syncing,
+            status_bar,
         };
         // The overview follows the daemon for as long as the window lives.
         glib::timeout_add_seconds_local(REFRESH_SECONDS, {
@@ -1579,7 +1648,7 @@ impl SimpleComponent for Shell {
                 let shown = self.network_shown();
                 let allowed = match change {
                     NetworkChange::Routing(_) => shown.routing_enabled,
-                    NetworkChange::Tun(_) => shown.tun_enabled,
+                    NetworkChange::Tun(_) | NetworkChange::Decrypt(_) => shown.tun_enabled,
                 };
                 if allowed {
                     crate::net_trace!("ask {:?}: sent", change);
@@ -1817,6 +1886,7 @@ impl SimpleComponent for Shell {
         }
 
         widgets.content.set_title(self.text(section.title));
+        widgets.title.set_title(self.text(section.title));
         widgets.overview.show(
             &self.overview_shown(),
             &self.network_shown(),
@@ -1886,12 +1956,18 @@ impl SimpleComponent for Shell {
         if section.id == sections::MESH && mesh_shown.kind == mesh::PageKind::Network {
             self.waiting.store(false, Ordering::SeqCst);
         }
+        let was_extensions = widgets.stack.visible_child_name().as_deref() == Some(EXTENSIONS_PAGE);
         widgets.stack.set_visible_child_name(match section.id {
             sections::OVERVIEW => OVERVIEW_PAGE,
             sections::PROXIES => PROXIES_PAGE,
+            sections::EXTENSIONS => EXTENSIONS_PAGE,
             sections::MESH => MESH_PAGE,
             _ => PLACEHOLDER_PAGE,
         });
+        if section.id == sections::EXTENSIONS && !was_extensions {
+            // The page asks the daemon again each time it is shown.
+            widgets.extensions.refresh();
+        }
         widgets.status.set_icon_name(Some(section.icon));
         widgets.status.set_title(self.text(section.title));
         let description = format!(
@@ -1901,6 +1977,41 @@ impl SimpleComponent for Shell {
         );
         widgets.status.set_description(Some(&description));
         widgets.core.set_label(&self.core_text());
+
+        // The connection switch follows the daemon; pressing it asks for the opposite, as the overview's button does.
+        let overview = self.overview_shown();
+        let on = self.pending == Pending::Connecting
+            || (overview.press == Press::Disconnect && self.pending != Pending::Disconnecting);
+        widgets.syncing.set(true);
+        if widgets.connect.is_active() != on {
+            widgets.connect.set_active(on);
+        }
+        widgets.syncing.set(false);
+        widgets.connect.set_sensitive(overview.enabled);
+        if self.core_answers() {
+            widgets.connect_dot.remove_css_class("mesh-quiet");
+            widgets.connect_dot.add_css_class("success");
+        } else {
+            widgets.connect_dot.remove_css_class("success");
+            widgets.connect_dot.add_css_class("mesh-quiet");
+        }
+
+        // The line under the page's name (on the proxies page how many nodes there are), and the status bar under
+        // the page: the rates of the traffic.
+        let subtitle = if section.id == sections::PROXIES {
+            self.proxies_shown().count
+        } else {
+            String::new()
+        };
+        let bar = format!(
+            "{} {} · {} {}",
+            self.text("overview.download"),
+            overview.download_rate,
+            self.text("overview.upload"),
+            overview.upload_rate
+        );
+        widgets.title.set_subtitle(&subtitle);
+        widgets.status_bar.set_label(&bar);
     }
 }
 
