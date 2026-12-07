@@ -94,6 +94,78 @@ data class ConnectionsSnapshot(
     val active: List<ConnectionSnapshot> = emptyList(),
 )
 
+/**
+ * One open connection as the shared view lists it (`connections`): where it goes by name, the rule that matched and
+ * the route it takes by name (policy groups, then the exit), and the bytes moved so far.
+ */
+@Serializable
+data class ConnectionEntry(
+    val id: Long = 0,
+    val target: String = "",
+    val network: String = "",
+    val rule: String = "",
+    val route: List<String> = emptyList(),
+    val upload: Long = 0,
+    val download: Long = 0,
+) {
+    val bytes: Long get() = upload + download
+
+    /** [target] without its port: the name traffic is grouped by. */
+    val host: String
+        get() {
+            val colon = target.lastIndexOf(':')
+            if (colon <= 0 || target.substring(colon + 1).toIntOrNull() == null) return target
+            val address = target.substring(0, colon)
+            val bracketed = address.startsWith("[") && address.endsWith("]")
+            return if (bracketed) address.substring(1, address.length - 1) else if (':' in address) target else address
+        }
+
+    /** Where the connection leaves: the last hop of its route. */
+    val exit: String get() = route.lastOrNull().orEmpty()
+}
+
+/**
+ * What a search of the open connections leaves (`connections`): whether an engine answered, how many are open
+ * whatever the search, and the ones it leaves, newest first.
+ */
+@Serializable
+data class ConnectionSearch(
+    val running: Boolean = false,
+    val total: Int = 0,
+    val connections: List<ConnectionEntry> = emptyList(),
+)
+
+/** A destination and what it moved over the open connections: one line of the traffic ranking. */
+data class TrafficRank(val name: String, val bytes: Long, val connections: Int)
+
+/** The destinations that moved the most bytes over [entries] (up and down together), most first; ones that moved none are left out. */
+fun topTraffic(entries: List<ConnectionEntry>, limit: Int = 5): List<TrafficRank> = entries
+    .groupBy { it.host }
+    .map { (name, group) -> TrafficRank(name, group.sumOf { it.bytes }, group.size) }
+    .filter { it.bytes > 0 }
+    .sortedWith(compareByDescending<TrafficRank> { it.bytes }.thenBy { it.name })
+    .take(limit)
+
+/** One exit's part of the open connections: its bytes and connections, and [share] of the total (0 to 1). */
+data class ExitShare(val exit: String, val bytes: Long, val connections: Int, val share: Float)
+
+/**
+ * How the open connections spread over their exits (the last hop of each route): by bytes, or by count while none
+ * has moved any. Biggest first; a connection with no route counts as the exit [unknown].
+ */
+fun exitDistribution(entries: List<ConnectionEntry>, unknown: String = ""): List<ExitShare> {
+    if (entries.isEmpty()) return emptyList()
+    val groups = entries.groupBy { it.exit.ifEmpty { unknown } }
+    val byBytes = entries.sumOf { it.bytes } > 0
+    val total = (if (byBytes) entries.sumOf { it.bytes } else entries.size.toLong()).toFloat()
+    return groups
+        .map { (exit, group) ->
+            val bytes = group.sumOf { it.bytes }
+            ExitShare(exit, bytes, group.size, (if (byBytes) bytes else group.size.toLong()) / total)
+        }
+        .sortedWith(compareByDescending<ExitShare> { it.share }.thenBy { it.exit })
+}
+
 /** The exit as seen from outside (`network_probe`). */
 @Serializable
 data class NetworkProbe(
@@ -133,6 +205,56 @@ data class ProxiesView(
     val shown: Int = 0,
     val sections: List<NodeSection> = emptyList(),
 )
+
+/** How the proxies page orders the nodes of each subscription (P4). */
+enum class NodeSort(val key: String) {
+    /** The order the subscription lists them in. */
+    Default("default"),
+    Name("name"),
+
+    /** Fastest first; nodes that timed out come after the ones that answered, untested ones last. */
+    Latency("latency"),
+    ;
+
+    companion object {
+        fun of(key: String?): NodeSort = entries.firstOrNull { it.key == key } ?: Default
+    }
+}
+
+/** The protocols the page's nodes use (VLESS, Trojan, ...), each once, sorted by name (P3). */
+fun ProxiesView.protocols(): List<String> =
+    sections.flatMap { section -> section.nodes.map { it.protocol } }
+        .filter { it.isNotBlank() }
+        .distinctBy { it.lowercase() }
+        .sortedBy { it.lowercase() }
+
+/**
+ * The view with only the nodes of [protocol] (null for every protocol), each subscription's nodes ordered by [sort];
+ * subscriptions left with no node are dropped and [ProxiesView.shown] counts what is left. [ProxiesView.total] is
+ * how many nodes there are in all.
+ */
+fun ProxiesView.arranged(protocol: String?, sort: NodeSort): ProxiesView {
+    if (protocol == null && sort == NodeSort.Default) return this
+    val kept = sections.mapNotNull { section ->
+        val nodes = section.nodes.filter { protocol == null || it.protocol.equals(protocol, ignoreCase = true) }
+        if (nodes.isEmpty()) null else section.copy(nodes = sorted(nodes, sort))
+    }
+    return copy(shown = kept.sumOf { it.nodes.size }, sections = kept)
+}
+
+private fun sorted(nodes: List<NodeRow>, sort: NodeSort): List<NodeRow> = when (sort) {
+    NodeSort.Default -> nodes
+    NodeSort.Name -> nodes.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+    NodeSort.Latency -> nodes.sortedWith(
+        compareBy<NodeRow> { node ->
+            when {
+                node.delay?.ms != null -> 0
+                node.delay != null -> 1
+                else -> 2
+            }
+        }.thenBy { it.delay?.ms ?: 0L },
+    )
+}
 
 @Serializable
 data class NodeSection(

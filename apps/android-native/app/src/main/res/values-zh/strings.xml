@@ -96,6 +96,25 @@
     <string name="subscription_scan">扫码</string>
     <string name="subscription_scan_title">扫描二维码</string>
     <string name="subscription_scan_hint">把订阅或节点的二维码放进框内</string>
+    <string name="subscription_import_link">链接</string>
+    <string name="subscription_import_text">粘贴文本</string>
+    <string name="subscription_text">配置内容或分享链接</string>
+    <string name="subscription_text_hint">粘贴订阅文件的内容，或每行一条分享链接。粘贴导入的来源无法更新。</string>
+    <string name="subscription_text_name">粘贴的配置</string>
+    <string name="proxies_check_profile">检查配置</string>
+    <string name="proxies_choice">%1$s：%2$s</string>
+    <string name="proxies_protocol">协议</string>
+    <string name="proxies_protocol_all">全部</string>
+    <string name="proxies_sort">排序</string>
+    <string name="proxies_sort_default">默认</string>
+    <string name="proxies_sort_name">名称</string>
+    <string name="proxies_sort_latency">延迟</string>
+    <string name="home_connections_search">搜索连接</string>
+    <string name="home_connections_found">%1$d / %2$d</string>
+    <string name="home_connections_none_found">没有符合搜索条件的连接。</string>
+    <string name="home_ranking">流量排行</string>
+    <string name="home_exit_split">出口分布</string>
+    <string name="home_exit_unknown">未知出口</string>
     <string name="subscription_camera_denied">没有相机权限，请在系统设置里允许本应用使用相机</string>
     <string name="subscription_use">使用</string>
     <string name="subscription_update">更新</string>
@@ -179,6 +198,13 @@
     </plurals>
     <string name="settings_general">通用</string>
     <string name="settings_language">语言</string>
+    <string name="settings_appearance">外观</string>
+    <string name="settings_appearance_current">当前</string>
+    <string name="appearance_system">跟随系统</string>
+    <string name="appearance_light">浅色</string>
+    <string name="appearance_dark">深色</string>
+    <string name="settings_auto_fastest">每 30 分钟自动选最快的节点</string>
+    <string name="settings_auto_fastest_hint">连接期间测试节点并切换到最快的一个。调试模式使用直连出口时不生效。</string>
     <string name="notifications">通知</string>
     <string name="notifications_note">通过系统通知提醒，系统里关掉本应用的通知后不会显示。</string>
     <string name="notifications_scripts">脚本通知</string>
@@ -1047,4 +1073,43 @@
     <plurals name="mesh_notice_partial">
         <item quantity="other">%1$d 台成员不可达：%2$s。</item>
     </plurals>
+    <string name="timeline">时间线</string>
+    <string name="timeline_started">开始</string>
+    <string name="timeline_ended">结束</string>
+    <string name="timeline_messages">收发消息数</string>
+    <string name="timeline_same_connection">同一连接上的请求</string>
+    <string name="timeline_same_connection_note">时间相对于本请求的开始。点按请求可打开。</string>
+    <string name="timeline_this_request">本请求</string>
+    <string name="messages_events">事件</string>
+    <string name="messages_websocket">WebSocket 消息</string>
+    <plurals name="messages_count">
+        <item quantity="other">%d 条消息</item>
+    </plurals>
+    <string name="messages_empty">暂无消息</string>
+    <plurals name="messages_missed">
+        <item quantity="other">更早的 %d 条消息未保留。</item>
+    </plurals>
+    <string name="messages_note">抓包为每个请求保留最近 512 条消息，每条保留前 4 KiB。点按一条可查看全文。</string>
+    <string name="messages_up">发出</string>
+    <string name="messages_down">收到</string>
+    <string name="messages_cut">这条消息只保留了开头部分。</string>
+    <string name="messages_kind_event">事件</string>
+    <string name="messages_kind_text">文本</string>
+    <string name="messages_kind_binary">二进制</string>
+    <string name="messages_kind_close">关闭</string>
+    <string name="messages_kind_close_code">关闭 %1$d</string>
+    <string name="frames">HTTP/2 帧</string>
+    <plurals name="frames_count">
+        <item quantity="other">%d 帧</item>
+    </plurals>
+    <string name="frames_link_all">全部</string>
+    <string name="frames_link_app">本机一侧</string>
+    <string name="frames_link_origin">服务器一侧</string>
+    <string name="frames_notable">仅重置和错误</string>
+    <string name="frames_notable_hint">RST_STREAM、GOAWAY 和带错误码的帧</string>
+    <string name="frames_empty">没有帧</string>
+    <plurals name="frames_limited">
+        <item quantity="other">只列出最近 %1$d 帧；缩小范围可查看其他帧。</item>
+    </plurals>
+    <string name="frames_note">整个连接的帧头，分本机一侧和服务器一侧。不保留帧的内容。</string>
 </resources>

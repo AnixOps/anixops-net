@@ -7,8 +7,11 @@ import io.anixops.net.core.CoreException
 import io.anixops.net.core.NodeDelay
 import io.anixops.net.core.NodeCheckup
 import io.anixops.net.core.NodeForm
+import io.anixops.net.core.NodeSort
 import io.anixops.net.core.OperationResult
 import io.anixops.net.core.ProxiesPage
+import io.anixops.net.core.arranged
+import io.anixops.net.core.protocols
 import io.anixops.net.core.SubscriptionRow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -26,6 +29,11 @@ data class ProxiesState(
     val subscriptions: List<SubscriptionRow> = emptyList(),
     val page: ProxiesPage = ProxiesPage(),
     val query: String = "",
+    /** Only nodes of this protocol; null for every protocol (P3). */
+    val protocol: String? = null,
+    val sort: NodeSort = NodeSort.Default,
+    /** The protocols of the nodes the search leaves, for the filter's choices. */
+    val protocols: List<String> = emptyList(),
     val testing: Boolean = false,
     val busy: Boolean = false,
     val loaded: Boolean = false,
@@ -64,6 +72,9 @@ class ProxiesViewModel(private val core: Core) : ViewModel() {
 
     private var searching: Job? = null
 
+    /** The nodes as the core listed them for the search, before the protocol and the order apply. */
+    private var lastPage: ProxiesPage? = null
+
     /** Reads the page every [POLL_MILLIS] until cancelled (subscriptions update in the background). */
     suspend fun poll() {
         while (true) {
@@ -83,6 +94,23 @@ class ProxiesViewModel(private val core: Core) : ViewModel() {
             delay(SEARCH_PAUSE_MILLIS)
             refresh()
         }
+    }
+
+    /** Shows only the nodes of [protocol], or all of them with null. */
+    fun setProtocol(protocol: String?) {
+        _state.update { it.copy(protocol = protocol) }
+        rearrange()
+    }
+
+    fun setSort(sort: NodeSort) {
+        _state.update { it.copy(sort = sort) }
+        rearrange()
+    }
+
+    /** Applies the protocol and the order to the nodes last read, without reading them again. */
+    private fun rearrange() {
+        val read = lastPage ?: return
+        _state.update { it.copy(page = read.copy(view = read.view.arranged(it.protocol, it.sort))) }
     }
 
     fun select(nodeId: String) = perform { core.switchNode(nodeId) }
@@ -171,6 +199,13 @@ class ProxiesViewModel(private val core: Core) : ViewModel() {
 
     fun importSubscription(location: String) = perform { core.importSubscription(location.trim()) }
 
+    /** Imports pasted configuration or share links as text; [name] labels the new source. */
+    fun importSubscriptionText(name: String, content: String) =
+        perform { core.importSubscriptionText(name.trim(), content.trim()) }
+
+    /** Checks that the saved configuration can run on the engine, and says what it found. */
+    fun checkProfile() = perform { core.checkProfile() }
+
     fun useSubscription(id: String) = perform { core.selectSubscription(id) }
 
     fun updateSubscription(id: String) = perform { core.updateSubscription(id) }
@@ -191,7 +226,17 @@ class ProxiesViewModel(private val core: Core) : ViewModel() {
                 if (it.query != query) {
                     it.copy(subscriptions = subscriptions)
                 } else {
-                    it.copy(subscriptions = subscriptions, page = page, loaded = true)
+                    lastPage = page
+                    val protocols = page.view.protocols()
+                    // A protocol no node uses any more (its subscription was removed) no longer filters.
+                    val protocol = it.protocol?.takeIf { chosen -> protocols.any { known -> known.equals(chosen, ignoreCase = true) } }
+                    it.copy(
+                        subscriptions = subscriptions,
+                        page = page.copy(view = page.view.arranged(protocol, it.sort)),
+                        protocol = protocol,
+                        protocols = protocols,
+                        loaded = true,
+                    )
                 }
             }
         } catch (error: CoreException) {

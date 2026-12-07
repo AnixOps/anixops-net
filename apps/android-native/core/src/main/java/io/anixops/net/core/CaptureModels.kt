@@ -185,7 +185,153 @@ data class CaptureExchange(
     val response: CaptureMessage = CaptureMessage(),
     val state: String? = null,
     @SerialName("rules_skipped") val rulesSkipped: Boolean = false,
+    /** The event-stream events or WebSocket messages kept so far; null for a request that is neither. */
+    val messages: StreamMessages? = null,
 )
+
+/**
+ * The messages kept of one exchange (`capture_exchange`, from the `since_message` asked for): server-sent events of
+ * an event stream, or the frames of a WebSocket. The engine keeps the last 512, so [dropped] older ones may be missing.
+ */
+@Serializable
+data class StreamMessages(
+    /** Messages seen, kept or not. */
+    val seen: Long = 0,
+    /** The oldest ones dropped to stay within the limits. */
+    val dropped: Long = 0,
+    val kept: List<StreamMessage> = emptyList(),
+)
+
+/** One server-sent event or WebSocket message, as it went by unchanged. */
+@Serializable
+data class StreamMessage(
+    /** Its place among the exchange's messages, from 0. */
+    val index: Long = 0,
+    @SerialName("at_ms") val atMs: Long = 0,
+    /** `up` (a WebSocket message the app sent) or `down`. */
+    val dir: String = "down",
+    /** `sse`, `text`, `binary`, `ping`, `pong` or `close`. */
+    val kind: String = "",
+    /** The event's `event:` name, or `permessage-deflate` for a WebSocket message that could not be inflated. */
+    val label: String? = null,
+    /** The event's `id:`. */
+    val id: String? = null,
+    /** A WebSocket close code. */
+    val code: Int? = null,
+    /** Its whole length; the data may hold only the start. */
+    val size: Long = 0,
+    val truncated: Boolean = false,
+    /** The data as text when it is UTF-8. */
+    val text: String? = null,
+    @SerialName("data_base64") val dataBase64: String = "",
+) {
+    val upload: Boolean get() = dir == "up"
+}
+
+/**
+ * The messages of one exchange as the page holds them: each read asks from [nextIndex] on (`since_message`) and adds
+ * the new ones, so an exchange under way is not read from the start every second. Ones the engine dropped before they
+ * were read are counted in [missed]; at most [MAX_KEPT] stay, the newest.
+ */
+data class MessageLog(
+    val messages: List<StreamMessage> = emptyList(),
+    val seen: Long = 0,
+    val missed: Long = 0,
+) {
+    /** What to ask for next (`since_message`). */
+    val nextIndex: Long get() = messages.lastOrNull()?.let { it.index + 1 } ?: 0
+
+    fun apply(answer: StreamMessages): MessageLog {
+        val fresh = answer.kept.filter { it.index >= nextIndex }
+        var lost = missed
+        fresh.firstOrNull()?.let { if (it.index > nextIndex) lost += it.index - nextIndex }
+        var all = messages + fresh
+        if (all.size > MAX_KEPT) {
+            lost += all.size - MAX_KEPT
+            all = all.takeLast(MAX_KEPT)
+        }
+        return MessageLog(all, maxOf(seen, answer.seen), lost)
+    }
+
+    companion object {
+        const val MAX_KEPT = 2000
+    }
+}
+
+/** One HTTP/2 frame header seen on a decrypted connection (`capture_h2_frames`); never the payload. */
+@Serializable
+data class H2Frame(
+    val index: Long = 0,
+    @SerialName("at_ms") val atMs: Long = 0,
+    /** `app` (between the app and the engine) or `origin` (between the engine and the server). */
+    val link: String = "",
+    val dir: String = "down",
+    /** `DATA`, `HEADERS`, `RST_STREAM`, `SETTINGS`, `GOAWAY`, `WINDOW_UPDATE` and so on. */
+    val type: String = "",
+    @SerialName("flag_names") val flags: List<String> = emptyList(),
+    val stream: Long = 0,
+    val length: Long = 0,
+    /** The error code of `RST_STREAM` and `GOAWAY`. */
+    val error: String? = null,
+    /** `WINDOW_UPDATE`: the increment; `GOAWAY`: the last stream id; `SETTINGS`: how many settings it carries. */
+    val value: Long? = null,
+) {
+    val upload: Boolean get() = dir == "up"
+
+    /** Worth a look when tracking down a stall or a reset: an error, a GOAWAY or a RST_STREAM. */
+    val notable: Boolean get() = error != null || type == "GOAWAY" || type == "RST_STREAM"
+
+    /** The error, increment or count in a few words, for the row; null when the frame carries none. */
+    val detail: String?
+        get() = error ?: value?.let {
+            when (type) {
+                "WINDOW_UPDATE" -> "+$it"
+                "GOAWAY" -> "last $it"
+                else -> it.toString()
+            }
+        }
+}
+
+/** The frames kept of one connection, from the `since` asked for. */
+@Serializable
+data class H2Frames(
+    val seen: Long = 0,
+    val dropped: Long = 0,
+    val frames: List<H2Frame> = emptyList(),
+)
+
+/** The `capture_h2_frames` answer; [h2Frames] is null when capture no longer holds the connection. */
+@Serializable
+data class H2FramesAnswer(@SerialName("h2_frames") val h2Frames: H2Frames? = null)
+
+/** The frames of one connection as the page holds them, read like [MessageLog] (`since`); at most [MAX_KEPT] stay. */
+data class FrameLog(
+    val frames: List<H2Frame> = emptyList(),
+    val seen: Long = 0,
+    val missed: Long = 0,
+) {
+    val nextIndex: Long get() = frames.lastOrNull()?.let { it.index + 1 } ?: 0
+
+    fun apply(answer: H2Frames): FrameLog {
+        val fresh = answer.frames.filter { it.index >= nextIndex }
+        var lost = missed
+        fresh.firstOrNull()?.let { if (it.index > nextIndex) lost += it.index - nextIndex }
+        var all = frames + fresh
+        if (all.size > MAX_KEPT) {
+            lost += all.size - MAX_KEPT
+            all = all.takeLast(MAX_KEPT)
+        }
+        return FrameLog(all, maxOf(seen, answer.seen), lost)
+    }
+
+    /** The frames of one [link] (`app` or `origin`; null for both), or only the [notable] ones. */
+    fun shown(link: String?, onlyNotable: Boolean): List<H2Frame> =
+        frames.filter { (link == null || it.link == link) && (!onlyNotable || it.notable) }
+
+    companion object {
+        const val MAX_KEPT = 5000
+    }
+}
 
 /** A body with its Content-Encoding undone (`decode_body`). */
 @Serializable

@@ -1,0 +1,25 @@
+[package]
+name = "client-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The `anixops` command-line tool of the Windows and Linux clients: the same commands, output and exit codes as the macOS tool (docs/macos-cli.md), sent to the background core over the client's own local channel as Role::Cli."
+
+[lib]
+name = "client_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "anixops"
+path = "src/main.rs"
+
+[dependencies]
+client-ipc = { path = "../client-ipc" }
+client-strings = { path = "../client-strings" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Windows: the user's display language, for the tool's wording (`text::detect`).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Globalization"] }
