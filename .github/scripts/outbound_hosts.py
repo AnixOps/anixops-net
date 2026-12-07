@@ -54,6 +54,8 @@ ALLOWED = {
     "anixops.github.io": "Windows 与 Linux 手动检查更新",
     # Links the user opens in the browser (terms, project pages); the app itself never requests them.
     "github.com": "只在用户点开时打开的链接",
+    # The download page, opened by the Android update row only when pressed.
+    "anixops.github.io": "只在用户点开时打开的链接",
 }
 
 # Addresses the client derives at run time from the user's data and sends something of its own to.

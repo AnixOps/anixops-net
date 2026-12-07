@@ -62,6 +62,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.location.LocationManagerCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -621,6 +622,13 @@ private fun rememberSettingsActions(
         createDiagnostics = { storage(settings::createDiagnostics) },
         openTerms = openTerms,
         openPrivacy = openPrivacy,
+        openDownloadPage = {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, UpdateHint.DOWNLOAD_PAGE.toUri()))
+            } catch (error: ActivityNotFoundException) {
+                // No browser: nothing opens.
+            }
+        },
     )
 }
 
@@ -682,6 +690,7 @@ private fun systemAccess(context: Context): SystemAccess {
         locationOn = location == null || LocationManagerCompat.isLocationEnabled(location),
         backgroundLocation = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
             permitted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+        updateSource = UpdateHint.sourceOf(UpdateHint.installerOf(context)),
     )
 }
 
