@@ -248,6 +248,8 @@ fn list_row_as(title: &str, plain: bool) -> (gtk::ListBoxRow, gtk::Box) {
         name.set_accessible_role(gtk::AccessibleRole::Label);
     }
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    // As high as the box is when the row's padding rounds the other way, so that every row's text sits on the same line.
+    line.set_size_request(-1, 36);
     line.append(&name);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.set_valign(gtk::Align::Fill);
