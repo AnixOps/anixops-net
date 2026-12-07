@@ -205,6 +205,16 @@ final class EntryInvariantTests: XCTestCase {
             before.name = "audit-before-\(name)"
             before.lifetime = .keepAlways
             activity.add(before)
+            // Evidence only, never a decision: is each registered element on screen at the moment of the audit.
+            for proof in proofs where proof.page == name {
+                let probe = app.descendants(matching: .any).matching(identifier: proof.identifier).firstMatch
+                print("AUDIT-PRE page=\(name) id=\(proof.identifier) exists=\(probe.exists) "
+                    + "frame=\(probe.exists ? probe.frame : .null) hittable=\(probe.exists ? probe.isHittable : false)")
+            }
+            let tree = XCTAttachment(string: app.debugDescription)
+            tree.name = "audit-tree-\(name)"
+            tree.lifetime = .keepAlways
+            activity.add(tree)
             try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast)) { issue in
                 // Evidence only, never a decision: where the element and the bars are, and what the audit said.
                 print("AUDIT-ISSUE \(name) type=\(issue.auditType.rawValue) "
@@ -284,7 +294,10 @@ final class EntryInvariantTests: XCTestCase {
         var issues: [RegisteredIssue] = [.dynamicType]
         /// Issue types the system audit reports in some runs and not in others for an unchanged layout (user decision
         /// 2026-12-07, docs/ui-ux.md). When reported, the same run's proof must pass, as for every registration; a run
-        /// without the report passes too. Only `mesh-path-add-label` textClipped is listed.
+        /// without the report passes too. `mesh-path-add-label` textClipped is listed, and
+        /// so is the policy viewport `mesh-region-status-text` dynamicType: user decision 2026-12-07 15:54 (London),
+        /// "Allow, proof still required". Job 146725131061 (main b47c3f26, run 47844566751) did not report it while the
+        /// same test's AX3 proof passed (height 18 -> 129); job 146662390681 reported it. A count above 1 still fails.
         var mayBeAbsent: [RegisteredIssue] = []
     }
 
@@ -295,7 +308,8 @@ final class EntryInvariantTests: XCTestCase {
         Registration(page: customPathsViewport, identifier: "mesh-paths-header", label: "自定义路径"),
         Registration(page: customPathsViewport, identifier: "mesh-path-add-label", label: "添加自定义路径",
                      issues: [.dynamicType, .textClipped], mayBeAbsent: [.textClipped]),
-        Registration(page: policyViewport, identifier: "mesh-region-status-text", label: "至亚太的延迟持续较低，可申请变更至亚太。"),
+        Registration(page: policyViewport, identifier: "mesh-region-status-text", label: "至亚太的延迟持续较低，可申请变更至亚太。",
+                     mayBeAbsent: [.dynamicType]),
         Registration(page: policyViewport, identifier: "mesh-notice-text", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。"),
     ]
 
