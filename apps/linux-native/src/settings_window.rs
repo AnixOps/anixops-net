@@ -649,12 +649,14 @@ impl SettingsWindow {
         let copy_row = row(cli_heading, t("settings.cli_copy"), &copy, true);
         let cli_group = group(cli_heading, &[&cli_location_row, &copy_row]);
         let cli_note = note(t(settings_cli::note_wording(tool_on_path)));
+        // The window shows 664 px of this page in the pictures and the rest scrolls: the order puts the edge of the
+        // view under a sentence of the AI tools' group, not through the rows of a list, which a cut row fails (G6, G7).
         let advanced = page(&[
             &core_section,
             &section(&metrics_group, Some(&metrics_note)),
-            &section(&cli_group, Some(&cli_note)),
             &agent_section,
             &agent_log_section,
+            &section(&cli_group, Some(&cli_note)),
         ]);
 
         // ---- the window
