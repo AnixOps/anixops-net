@@ -1402,7 +1402,19 @@ impl SimpleComponent for Shell {
 
         // `--page settings` and `--settings-tab` open the settings window over the main one. A screenshot of it is
         // of that window, and the main window goes with it.
-        let settings_window = launch.settings.then(|| settings.open(launch.settings_tab));
+        let settings_window = (launch.settings && launch.screenshot.is_some())
+            .then(|| settings.open(launch.settings_tab));
+        if launch.settings && launch.screenshot.is_none() {
+            // Opened once the main window is on the screen, as the menu opens it: a window that is shown before
+            // the one it belongs to is not on the accessibility bus under it.
+            let opened = std::rc::Rc::new(std::cell::Cell::new(false));
+            let (settings, tab) = (std::rc::Rc::clone(&settings), launch.settings_tab);
+            window.connect_map(move |_| {
+                if !opened.replace(true) {
+                    settings.open(tab);
+                }
+            });
+        }
         if launch.subscriptions {
             widgets.proxies.open_subscriptions();
         }

@@ -104,16 +104,16 @@ pub(crate) fn control_row(
 /// in one box and both sit on its baseline, so they stay on one line whatever fonts the two texts come from (a
 /// Chinese name falls back to another font than the number next to it). What the value adds (a total) goes
 /// under the name.
-struct KeyValue {
-    root: gtk::ListBoxRow,
+pub(crate) struct KeyValue {
+    pub(crate) root: gtk::ListBoxRow,
     line: gtk::Box,
-    value: gtk::Label,
+    pub(crate) value: gtk::Label,
     detail: gtk::Label,
 }
 
 impl KeyValue {
     /// `separated` puts a line above the row, which every row but the first of a group has.
-    fn new(title: &str, separated: bool) -> Self {
+    pub(crate) fn new(title: &str, separated: bool) -> Self {
         let name = gtk::Label::new(Some(title));
         name.set_xalign(0.0);
         name.set_hexpand(true);

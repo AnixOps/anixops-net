@@ -72,7 +72,10 @@ fn popup(title: &str, name: &str, items: &[&str]) -> gtk::DropDown {
 
 /// A push button with its words, named by the title of its row.
 fn push(label: &str, title: &str, name: &str) -> gtk::Button {
-    let button = gtk::Button::with_label(label);
+    let button = gtk::Button::new();
+    // The words of the button are centred by their glyphs, as the name beside it is.
+    let words = gtk::Label::new(Some(label));
+    button.set_child(Some(&centred(&words)));
     button.set_widget_name(name);
     button.update_property(&[gtk::accessible::Property::Label(title)]);
     button
@@ -97,13 +100,21 @@ fn plain_row(child: &impl IsA<gtk::Widget>, separated: bool) -> gtk::ListBoxRow 
     row
 }
 
-/// The words on the right of a row.
-fn value_label() -> gtk::Label {
-    let label = gtk::Label::new(None);
-    label.set_xalign(1.0);
-    label.set_selectable(true);
-    label.add_css_class("numeric");
-    label
+/// A row that names something on the left and has its words on the right, on the baseline of the name. The row is
+/// named for a screen reader by its group and title.
+fn value_row(group: &str, title: &str, separated: bool) -> (gtk::ListBoxRow, gtk::Label) {
+    let line = crate::overview_page::KeyValue::new(title, separated);
+    line.value.set_selectable(true);
+    line.root
+        .update_property(&[gtk::accessible::Property::Label(&format!(
+            "{group}, {title}"
+        ))]);
+    (line.root, line.value)
+}
+
+/// A label that is centred in its row by its glyphs, as the names of the rows are.
+fn centred(label: &gtk::Label) -> crate::optical::OpticalBox {
+    crate::optical::OpticalBox::new(label, label)
 }
 
 /// A rounded group: the rows in it, its heading above.
@@ -243,8 +254,7 @@ impl SettingsWindow {
         let startup_group = group(startup, &[&login_row, &connect_row]);
 
         let about = t("settings.group.about");
-        let version = value_label();
-        let version_row = row(about, t("settings.version"), &version, false);
+        let (version_row, version) = value_row(about, t("settings.version"), false);
         let terms = gtk::LinkButton::with_label(settings::TERMS_URL, t("settings.view"));
         terms.set_widget_name("terms");
         terms.update_property(&[gtk::accessible::Property::Label(t("settings.terms"))]);
@@ -384,25 +394,17 @@ impl SettingsWindow {
             let switch = crash_reports.clone();
             move |_| switch.set_active(!switch.is_active())
         });
-        let integrity = value_label();
-        let integrity_row = row(privacy_heading, t("settings.integrity"), &integrity, true);
-        let cold_start = value_label();
-        let cold_row = row(privacy_heading, t("settings.cold_start"), &cold_start, true);
+        let (integrity_row, integrity) = value_row(privacy_heading, t("settings.integrity"), true);
+        let (cold_row, cold_start) = value_row(privacy_heading, t("settings.cold_start"), true);
         let privacy_group = group(privacy_heading, &[&crash_row, &integrity_row, &cold_row]);
         let crash_note = note(t("settings.crash_reports.note"));
         let privacy_page = page(&[&section(&privacy_group, Some(&crash_note))]);
 
         // ---- 高级: the core, and the metrics.
         let core_heading = t("settings.group.core");
-        let core_status = value_label();
-        let core_row = row(core_heading, t("settings.core_status"), &core_status, false);
-        let system_proxy = value_label();
-        let proxy_row = row(
-            core_heading,
-            t("settings.system_proxy_status"),
-            &system_proxy,
-            true,
-        );
+        let (core_row, core_status) = value_row(core_heading, t("settings.core_status"), false);
+        let (proxy_row, system_proxy) =
+            value_row(core_heading, t("settings.system_proxy_status"), true);
         let validate = push(
             t("settings.validate.run"),
             t("settings.validate"),
@@ -435,13 +437,8 @@ impl SettingsWindow {
             let switch = metrics.clone();
             move |_| switch.set_active(!switch.is_active())
         });
-        let metrics_address = value_label();
-        let metrics_row = row(
-            metrics_heading,
-            t("settings.metrics.address"),
-            &metrics_address,
-            true,
-        );
+        let (metrics_row, metrics_address) =
+            value_row(metrics_heading, t("settings.metrics.address"), true);
         metrics_row.set_visible(false);
         let metrics_group = group(metrics_heading, &[&metrics_row_switch, &metrics_row]);
         let metrics_note = note(t("settings.metrics.note"));
@@ -1000,7 +997,8 @@ impl Inner {
             empty.add_css_class("mesh-quiet");
             empty.set_margin_start(12);
             empty.set_margin_end(12);
-            list.append(&plain_row(&empty, false));
+            empty.set_hexpand(true);
+            list.append(&plain_row(&centred(&empty), false));
         }
         let choices: Vec<&str> = Action::ALL
             .iter()
@@ -1056,7 +1054,9 @@ impl Inner {
         }
         // The button that adds a rule.
         let add_label = t("settings.on_demand_add");
-        let add = gtk::Button::with_label(add_label);
+        let add = gtk::Button::new();
+        let add_words = gtk::Label::new(Some(add_label));
+        add.set_child(Some(&centred(&add_words)));
         add.set_widget_name("on-demand-add");
         add.add_css_class("flat");
         add.set_halign(gtk::Align::Start);
