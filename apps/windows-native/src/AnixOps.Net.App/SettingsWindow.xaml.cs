@@ -779,7 +779,7 @@ public sealed partial class SettingsWindow : Window
             Put(agentRead, access.Read);
             Put(agentContent, AgentAccess.Levels.ToList().IndexOf(access.Content));
             UpdateAgentControls();
-            agentClear.IsEnabled = Connected && log.Count > 0;
+            agentClear.IsEnabled = Connected;
             DrawAgentLog(log);
             Put(integrity, Settings.IntegrityState(strings, health.Integrity));
             Put(coldStart, Settings.ColdStart(strings, health.ColdStartMs));

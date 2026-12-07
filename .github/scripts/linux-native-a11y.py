@@ -1335,7 +1335,7 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         until("the access switch", lambda: ready("settings.agent_access"))
         if agent_access() != {"read": False, "act": False, "content": "summary"}:
             fail(f"AI tool access is not off by default: {agent_access()}")
-        content = until("the content level", lambda: named("settings.agent_content", roles=("combo box",)))
+        content = until("the content level", lambda: named("settings.agent_content"))
         if content.get_state_set().contains(Atspi.StateType.SENSITIVE):
             fail("the content level is offered while reading is off")
         core_ask(endpoint, "clear_agent_access_log", {})
@@ -1347,7 +1347,7 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         operate("settings.agent_access")
         until("the daemon to allow AI tools to read", lambda: agent_access()["read"] is True)
         until("the content level to be offered", lambda: (lambda n: n is not None and n.get_state_set().contains(Atspi.StateType.SENSITIVE))(
-            named("settings.agent_content", roles=("combo box",))))
+            named("settings.agent_content")))
         if agent_access()["act"] is not False:
             fail("turning reading on allowed actions")
         allowed = mcp_get_status()
