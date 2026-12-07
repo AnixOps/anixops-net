@@ -1060,7 +1060,7 @@
     <plurals name="messages_missed">
         <item quantity="other">更早的 %d 条消息未保留。</item>
     </plurals>
-    <string name="messages_note">抓包为每个请求保留最近 512 条消息，每条保留前 4 KiB。点按一条可查看全文。WebSocket 消息只读，原样转发。</string>
+    <string name="messages_note">抓包为每个请求保留最近 512 条消息，每条保留前 4 KiB。点按一条可查看全文。</string>
     <string name="messages_up">发出</string>
     <string name="messages_down">收到</string>
     <string name="messages_cut">这条消息只保留了开头部分。</string>

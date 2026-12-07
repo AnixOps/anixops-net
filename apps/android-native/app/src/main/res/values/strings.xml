@@ -1108,7 +1108,7 @@
         <item quantity="one">%d earlier message is not kept.</item>
         <item quantity="other">%d earlier messages are not kept.</item>
     </plurals>
-    <string name="messages_note">Capture keeps the latest 512 messages of a request, and the first 4 KiB of each. Tap one to read it. WebSocket messages are only read; they pass on unchanged.</string>
+    <string name="messages_note">Capture keeps the latest 512 messages of a request, the first 4 KiB of each. Tap one to read it.</string>
     <string name="messages_up">Sent</string>
     <string name="messages_down">Received</string>
     <string name="messages_cut">Only the start of this message was kept.</string>

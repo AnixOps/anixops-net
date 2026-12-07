@@ -1057,7 +1057,7 @@
     <plurals name="messages_missed">
         <item quantity="other">更早的 %d 則訊息未保留。</item>
     </plurals>
-    <string name="messages_note">擷取會為每個請求保留最近 512 則訊息，每則保留前 4 KiB。點按一則可查看全文。WebSocket 訊息只讀，原樣轉送。</string>
+    <string name="messages_note">擷取會為每個請求保留最近 512 則訊息，每則保留前 4 KiB。點按一則可查看全文。</string>
     <string name="messages_up">送出</string>
     <string name="messages_down">收到</string>
     <string name="messages_cut">這則訊息只保留了開頭部分。</string>
