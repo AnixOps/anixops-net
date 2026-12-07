@@ -10,7 +10,6 @@
 
 - 仓库 Settings > General > Pull Requests：勾选 "Allow auto-merge"。
 - 创建标签 `ci:apple`（给 PR 加上后，Apple 的 UI 测试和截图比对在 PR 上提前运行，仅供参考）；标签 `post-merge-failure` 由 CI 在第一次失败时自动创建。
-- 创建标签 `ci:release`（给 PR 加上后，`release.yml` 的打包和功能对等闸门在 PR 上运行；没有它，PR 上只跑 Release policy，打包和闸门在合并后、每天 04:43 UTC 和 tag 上运行）。标签要在推送 commit 之前加好：re-run 使用原事件载荷，看不到后加的标签；加标签本身会启动一次运行。标签 `release-validation-failure` 由 `release.yml` 在 main 上第一次失败时自动创建。
 - `main` 的 ruleset：
   - 添加 "Require status checks to pass"，检查项 `CI summary`（来源 GitHub Actions）。
   - 添加 "Require merge queue"：Merge method = Squash；Build concurrency = 3；Min group size = 1；Max group size = 5；Wait time to meet minimum group size = 5 minutes；Status check timeout = 120 minutes；勾选 "Only merge non-failing pull requests"。
