@@ -583,7 +583,7 @@ impl SettingsWindow {
         // Focus starts on the tab that is shown, so the keyboard focus ring never marks another tab on open;
         // the arrow and Tab keys still move between the tabs.
         if let Some((_, button)) = buttons.iter().find(|(id, _)| *id == current.get()) {
-            window.set_focus(Some(button));
+            gtk::prelude::GtkWindowExt::set_focus(&window, Some(button));
         }
 
         let needs_core: Vec<gtk::Widget> = vec![
