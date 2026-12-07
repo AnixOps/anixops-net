@@ -158,6 +158,26 @@ env PATH="${stubs}:${PATH}" FIXTURES="${fixtures}" NODE_LOG="${work}/node.log" G
   bash "${here}/screenshot-compare.sh" "${after}" "${work}/own-work" mac macOS > "${work}/own.out" 2>&1 && fail "own: an incomplete run must fail"
 grep -q '::error::.*of this run are incomplete' "${work}/own.out" || fail "own: expected the incomplete error"
 
+# post-merge-prs.sh: a branch (manual dispatch) is compared from its merge base with main and its own open pull
+# request; only refs/heads/main uses the commit's parent and the pull request it was merged from.
+pm="${work}/pm-stubs"
+mkdir -p "${pm}"
+cat > "${pm}/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  *compare/main...*) echo mergebase1 ;;
+  *"/pulls -f head=o:feat -f state=open"*|*"pulls"*"head=o:feat"*) echo 506 ;;
+  *commits/headsha/pulls*) echo 77 ;;
+  *commits/headsha*) echo parent1 ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "${pm}/gh"
+out="$(env PATH="${pm}:${PATH}" GH_TOKEN=x REPO=o/r REF=refs/heads/feat bash "${here}/post-merge-prs.sh" headsha)"
+[[ "${out}" == $'prs=506\nbase=mergebase1' ]] || fail "branch dispatch: expected merge base and the open PR, got: ${out}"
+out="$(env PATH="${pm}:${PATH}" GH_TOKEN=x REPO=o/r REF=refs/heads/main bash "${here}/post-merge-prs.sh" headsha)"
+[[ "${out}" == $'prs=77\nbase=parent1' ]] || fail "main: expected parent and merged PR, got: ${out}"
+
 if [[ "${failures}" -gt 0 ]]; then
   echo "${failures} failure(s)"
   exit 1

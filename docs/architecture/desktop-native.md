@@ -111,6 +111,8 @@ Tauri（过渡期）        ── 同进程调用                             P
    把打开文件数的软上限提到硬上限（单元里另设 `LimitNOFILE=524288`），因为引擎每条代理连接占两个描述符；`accept`
    遇到描述符暂时用完（`EMFILE`、`ENFILE`）、连接中途放弃之类的错误时退避（50 ms 起，最多 1 秒）后继续，只有监听
    套接字本身坏了才退出。
+   组网的只开组网（代理关闭时）已在守护进程里直接建 TUN 设备（`anxmeshN`）、路由、systemd-resolved 链路设置和 nftables 入站守卫，见
+   [`mesh-client.md`](mesh-client.md) 的「Linux 只开组网」。
    守护进程还没做的：TUN 模式现在仍走 `pkexec` 助手，守护进程里要改成直接打开设备；Linux Tauri 版放在用户目录下的
    数据搬到 `/var/lib/anixops-net`；deb / rpm 里装单元文件并启用。
    Windows 服务是 `apps/windows-service`（程序 `anixops-net-service.exe`，服务名 `AnixOpsNetCore`，以 LocalSystem 运行）：
@@ -432,6 +434,17 @@ Linux 窗口接上守护进程（PR 5b）：
 - Windows 的 CI 用真实的服务（前台运行）做同一件事，经 UI Automation 读字和按按钮，两种语言各一遍并截图。服务把
   "改这个用户的系统代理"交给最新打开的窗口去做，所以测试在应用之后再连一个自己的窗口，代理写进测试自己的注册表键，
   不动 runner 的真实代理设置；测试同时检查连接后这个键指向引擎、断开后恢复。
+- 分流模式（规则 / 全局 / 直连）和 TUN 模式（对应 v1.0.4 的 `set_routing_mode`、`set_tun_mode`）在概览页当前节点卡片
+  下方：分流模式是三选一，TUN 模式是开关，开关下方的小字说明 TUN 模式做什么。状态不进 `overview` 命令，窗口每秒顺带问一次
+  `runtime_snapshot`，读 `routingMode` 和 `tunModeEnabled`；改动发 `set_routing_mode { mode }` 和 `set_tun_mode { enabled }`。
+  规则：请求未答复时两个控件都禁用，窗口先显示用户选的值，答复后按核心的状态放回，所以被拒绝的改动会弹回；核心的拒绝原因
+  原样显示在控件下方（例如 Wintun 缺失、没有权限）；两个开关已连接时都可用：TUN 模式的切换由核心（`Client::set_tun_mode`）把保存开关和重连当作一步，建不出
+  网卡（缺 `wintun.dll`、Linux 密码被拒）时开关退回、原来的连接照旧，拒绝原因（`error.tun_on_failed` / `error.tun_off_failed`）
+  显示在控件下方，和 v1.0.4 一致；分流模式同样让运行中的引擎重启。文案在 `network.*`。读取和文字在 Linux 的 `network.rs`、Windows 的
+  `AnixOps.Net.Presentation/NetworkMode.cs`，测试对齐。控件用标准件（Windows `RadioButtons` 和 `ToggleSwitch`，Linux 并排的
+  `ToggleButton` 和 `Switch`），视觉以后统一做成 macOS 的样子。CI：两边都经真实服务 / 守护进程切换后读核心的答复；Windows
+  另有一步（`ANIXOPS_NET_TUN_TESTS=1`）打开开关后连接，检查 Wintun 网卡出现、断开后消失；Linux 的守护进程在 CI 里没有
+  权限建设备，只检查开关写入核心的状态。parity 清单（`docs/parity/features.json`，PR #505）的 H5、H12 在它合并后改为 done。
 - 连接列表（概览页"活动连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
   出口、搜索留下哪些，都由共享部分决定。`crates/client-view` 的 `view.connections` 把引擎的 `connections` 回答变成
   `{ running, total, connections: [{ id, target, network, rule, route, upload, download, startedAtMs }] }`：

@@ -9,16 +9,17 @@ pub mod agent;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-#[cfg(any(target_os = "android", target_os = "linux"))]
+#[cfg(target_os = "android")]
 use std::sync::atomic::AtomicU64;
 #[cfg(any(target_os = "android", target_os = "linux", windows))]
 use std::sync::atomic::Ordering;
-#[cfg(windows)]
+#[cfg(any(target_os = "linux", windows))]
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use app_log::Level as LogLevel;
 use app_notifications::{Notice, Settings as NotificationSettings};
 use client_health::Health;
 use desktop_mitm::mappings;
@@ -71,7 +72,7 @@ const NO_DOWNLOADS: &str = "this platform has no shared Downloads folder";
 #[cfg(any(target_os = "android", target_os = "linux", windows))]
 const MESH_ROUTES_POLL: Duration = Duration::from_secs(2);
 /// The least time between two applications of new routes.
-#[cfg(any(target_os = "android", target_os = "linux"))]
+#[cfg(target_os = "android")]
 const MESH_ROUTES_GAP: Duration = Duration::from_secs(1);
 
 /// What the LAN share commands answer where there is no share (Android).
@@ -130,8 +131,9 @@ pub enum MeshOnlyHost {
     None,
     /// The system VPN, kept open for the mesh alone with only the mesh's routes (Android).
     SystemVpn,
-    /// An adapter of the engine's own, made by the core where it runs with the rights for that (the Windows
-    /// service, on a Wintun adapter). The proxy and the mesh alone take turns on it.
+    /// An adapter or device of the engine's own, made by the core where it runs with the rights for that: the Windows
+    /// service on a Wintun adapter, the Linux daemon (root) on a TUN device. On Windows the proxy and the mesh alone take
+    /// turns on the one adapter; on Linux the device of the mesh alone is the engine's, apart from the proxy's.
     OwnAdapter,
 }
 
@@ -139,9 +141,9 @@ pub enum MeshOnlyHost {
 /// network reader; every method may be called from any thread.
 pub trait Platform: Send + Sync + 'static {
     /// How the engine for the mesh alone runs here ([`MeshOnlyHost`]). The system VPN is the platform's own; on
-    /// Windows the core makes the adapter itself, which only the platform that runs in the service says
-    /// ([`MeshOnlyHost::OwnAdapter`]: a platform that does not (a test's) must never make a Wintun adapter); elsewhere
-    /// there is none yet (the Linux desktop has no TUN device of its own to run it on).
+    /// Windows and Linux the core makes the adapter or device itself, which only the platform that runs in the service
+    /// or the daemon says ([`MeshOnlyHost::OwnAdapter`]: a platform that does not (a test's) must never make a Wintun
+    /// adapter or a TUN device); elsewhere there is none.
     fn mesh_only_host(&self) -> MeshOnlyHost {
         if self.has_system_vpn() {
             MeshOnlyHost::SystemVpn
@@ -264,14 +266,14 @@ pub struct Client {
     shared_service: bool,
     /// Counts the starts of the engine for the mesh alone; a route watch ends once a newer start began
     /// ([`Client::watch_mesh_routes`]).
-    #[cfg(any(target_os = "android", target_os = "linux"))]
+    #[cfg(target_os = "android")]
     mesh_watch: Arc<AtomicU64>,
-    /// Connects in flight (Windows): the engine for the mesh alone is not started meanwhile, since the proxy's
+    /// Connects in flight (Windows, Linux): the engine for the mesh alone is not started meanwhile, since the proxy's
     /// engine is about to take its adapter ([`Client::settle_mesh`]).
-    #[cfg(windows)]
+    #[cfg(any(target_os = "linux", windows))]
     mesh_connecting: AtomicUsize,
-    /// The service is stopping (Windows): the engine for the mesh alone is not started again.
-    #[cfg(windows)]
+    /// The service is stopping (Windows, Linux): the engine for the mesh alone is not started again.
+    #[cfg(any(target_os = "linux", windows))]
     mesh_ending: AtomicBool,
 }
 
@@ -288,11 +290,11 @@ fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A connect in flight, counted for as long as it is held (Windows; [`Client::settle_mesh`]).
-#[cfg(windows)]
+/// A connect in flight, counted for as long as it is held (Windows, Linux; [`Client::settle_mesh`]).
+#[cfg(any(target_os = "linux", windows))]
 struct Connecting<'a>(&'a AtomicUsize);
 
-#[cfg(windows)]
+#[cfg(any(target_os = "linux", windows))]
 impl<'a> Connecting<'a> {
     fn enter(counter: &'a AtomicUsize) -> Self {
         counter.fetch_add(1, Ordering::AcqRel);
@@ -300,7 +302,7 @@ impl<'a> Connecting<'a> {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(target_os = "linux", windows))]
 impl Drop for Connecting<'_> {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::AcqRel);
@@ -440,11 +442,11 @@ impl Client {
             delays: Mutex::new(HashMap::new()),
             agent: Mutex::new(agent::AgentMemory::default()),
             shared_service,
-            #[cfg(any(target_os = "android", target_os = "linux"))]
+            #[cfg(target_os = "android")]
             mesh_watch: Arc::new(AtomicU64::new(0)),
-            #[cfg(windows)]
+            #[cfg(any(target_os = "linux", windows))]
             mesh_connecting: AtomicUsize::new(0),
-            #[cfg(windows)]
+            #[cfg(any(target_os = "linux", windows))]
             mesh_ending: AtomicBool::new(false),
         });
         if auto_connect && !client.platform.has_system_vpn() {
@@ -473,11 +475,12 @@ impl Client {
         self.backend().session_arrived();
     }
 
-    /// Puts the desktop's proxy settings back; call when the app exits. On Windows the engine for the mesh alone
-    /// goes too, with its adapter, routes and name resolution rules, and then the firewall rules of the joined
-    /// networks (the service stops them last: while an engine runs they keep mesh members from its other services).
+    /// Puts the desktop's proxy settings back; call when the app exits. On Windows and Linux the engine for the mesh alone
+    /// goes too, with its adapter or device, routes and name resolution; on Windows then the firewall rules of the joined
+    /// networks (the service stops them last: while an engine runs they keep mesh members from its other services), on
+    /// Linux the inbound guard goes with the engine.
     pub fn shutdown(&self) {
-        #[cfg(windows)]
+        #[cfg(any(target_os = "linux", windows))]
         self.mesh_ending.store(true, Ordering::Release);
         self.backend().shutdown();
         #[cfg(windows)]
@@ -603,7 +606,7 @@ impl Client {
         } else if self.backend().tun_mode() {
             self.backend().stop_engine();
         }
-        // Windows: the proxy is off, so a joined network runs on the engine for the mesh alone.
+        // Windows, Linux: the proxy is off, so a joined network runs on the engine for the mesh alone.
         self.settle_mesh(true);
     }
 
@@ -624,7 +627,7 @@ impl Client {
 
     /// Opens the system VPN for the mesh alone, with no routes until the engine names them, and starts the engine
     /// for it; the routes then follow the engine ([`Client::watch_mesh_routes`]). A failure is logged.
-    #[cfg(any(target_os = "android", target_os = "linux"))]
+    #[cfg(target_os = "android")]
     fn open_mesh_only(&self) -> Result<(), String> {
         let interface = TunnelInterface::mesh(None);
         let started = self.platform.open_tunnel(&interface).and_then(|fd| {
@@ -641,9 +644,9 @@ impl Client {
         started
     }
 
-    /// Windows opens no system VPN ([`Platform::has_system_vpn`]): the engine for the mesh alone makes its own
-    /// adapter ([`Client::settle_mesh`]).
-    #[cfg(not(any(target_os = "android", target_os = "linux")))]
+    /// Windows and Linux open no system VPN ([`Platform::has_system_vpn`]): the engine for the mesh alone makes its own
+    /// adapter or device ([`Client::settle_mesh`]).
+    #[cfg(not(target_os = "android"))]
     fn open_mesh_only(&self) -> Result<(), String> {
         Err("this platform has no system VPN".to_string())
     }
@@ -688,11 +691,12 @@ impl Client {
     }
 
     /// Brings the engine for the mesh alone in line with the rest where the core makes its adapter itself
-    /// ([`MeshOnlyHost::OwnAdapter`], Windows): it runs while the proxy is off and a network is joined, and stops
-    /// otherwise; `force` (a network was saved, joined, left or removed, or the proxy went off) tries a start at once
-    /// instead of after the wait that follows a failed one ([`Backend::settle_mesh_only`]). Nothing while a connect is in
-    /// flight, which takes the adapter, and then settles by itself when it fails, nor once the service is stopping.
-    #[cfg(windows)]
+    /// ([`MeshOnlyHost::OwnAdapter`], Windows and the Linux daemon): it runs while the proxy is off and a network is
+    /// joined, and stops otherwise; `force` (a network was saved, joined, left or removed, or the proxy went off) tries a
+    /// start at once instead of after the wait that follows a failed one ([`Backend::settle_mesh_only`]). Nothing while a
+    /// connect is in flight, which takes the adapter, and then settles by itself when it fails, nor once the service is
+    /// stopping.
+    #[cfg(any(target_os = "linux", windows))]
     fn settle_mesh(&self, force: bool) {
         if self.platform.mesh_only_host() != MeshOnlyHost::OwnAdapter
             || self.mesh_ending.load(Ordering::Acquire)
@@ -701,8 +705,11 @@ impl Client {
             return;
         }
         // A start is coming: the rules a crash left go first, with the backend let go (a PowerShell).
-        if mesh_dns::leftovers_pending() && self.backend().wants_mesh_only() {
-            self.clear_mesh_leftovers();
+        #[cfg(windows)]
+        {
+            if mesh_dns::leftovers_pending() && self.backend().wants_mesh_only() {
+                self.clear_mesh_leftovers();
+            }
         }
         self.backend().settle_mesh_only(force);
     }
@@ -733,7 +740,7 @@ impl Client {
         });
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(any(target_os = "linux", windows)))]
     fn settle_mesh(&self, _force: bool) {}
 
     /// Windows: what keeps the joined networks running beside the engines, every [`MESH_ROUTES_POLL`]. It settles
@@ -820,7 +827,71 @@ impl Client {
         }
     }
 
-    #[cfg(not(windows))]
+    /// Linux: what keeps the joined networks running beside the engines, every [`MESH_ROUTES_POLL`], in the daemon
+    /// (`OwnAdapter`, root). It settles the engine for the mesh alone (start at boot and after a failed one, stop when it
+    /// was left), puts the engine's mesh routes on its TUN device, and writes the internal domain names into the device's
+    /// link in systemd-resolved with the backend let go (`resolvectl` is bounded, but a lock held for it would hold every
+    /// window). A guard (nftables) a crash left is removed before the first engine starts. It does nothing where the core
+    /// does not make its own device.
+    #[cfg(target_os = "linux")]
+    fn start_mesh_host(self: &Arc<Self>) {
+        if self.platform.mesh_only_host() != MeshOnlyHost::OwnAdapter {
+            return;
+        }
+        let log_path = self.backend().log_path();
+        engine::MeshOnly::clear_leftovers(&log_path);
+        let client = self.clone();
+        let spawned = thread::Builder::new()
+            .name("mesh-host".into())
+            .spawn(move || loop {
+                client.settle_mesh(false);
+                if client.mesh_ending.load(Ordering::Acquire) {
+                    return;
+                }
+                // What the engine for the mesh alone needs of the device is worked out with the backend held and done with
+                // it let go (`ip` and `resolvectl` are bounded, but a lock held for them would hold every window), then
+                // recorded under it again.
+                let (job, work) = {
+                    let mut backend = client.backend();
+                    if client.mesh_connecting.load(Ordering::Acquire) == 0 {
+                        match backend.apply_mesh_routes() {
+                            Ok(done) => (done.routes, done.dns),
+                            Err(error) => {
+                                backend.log(
+                                    app_log::Level::Error,
+                                    &format!("mesh only: the routes could not be applied: {error}"),
+                                );
+                                (None, None)
+                            }
+                        }
+                    } else {
+                        (None, None)
+                    }
+                };
+                if let Some(job) = job {
+                    let outcome = job.run();
+                    let mut backend = client.backend();
+                    if let Err(error) = backend.finish_mesh_routes(&job, &outcome) {
+                        backend.log(app_log::Level::Error, &format!("mesh only: {error}"));
+                    }
+                }
+                if let Some(work) = work {
+                    let result = work.apply();
+                    // A write that ran while the engine stopped or started again is refused or taken back where it
+                    // would have landed on the device that came after (the write checks the device's index).
+                    let _ = client.backend().finish_mesh_dns(work, result);
+                }
+                thread::sleep(MESH_ROUTES_POLL);
+            });
+        if let Err(error) = spawned {
+            self.backend().log(
+                app_log::Level::Error,
+                &format!("mesh only: the supervisor did not start: {error}"),
+            );
+        }
+    }
+
+    #[cfg(not(any(target_os = "linux", windows)))]
     fn start_mesh_host(self: &Arc<Self>) {}
 
     /// The service stops: drops the inbound firewall rules of the joined networks, once every engine has stopped, and
@@ -840,7 +911,7 @@ impl Client {
     /// with it, at most once per [`MESH_ROUTES_GAP`] (mesh-status.md, 隧道生命周期). The new descriptor replaces the
     /// old one under the running engine, so the mesh keeps its connections. Ends with the engine, or when a newer
     /// start began.
-    #[cfg(any(target_os = "android", target_os = "linux"))]
+    #[cfg(target_os = "android")]
     fn watch_mesh_routes(&self, applied: TunnelInterface) {
         let generation = self.mesh_watch.fetch_add(1, Ordering::AcqRel) + 1;
         let watch = self.mesh_watch.clone();
@@ -910,7 +981,7 @@ impl Client {
         let result = {
             // The proxy's engine takes the adapter of the one for the mesh alone: it is not started again meanwhile
             // ([`Client::settle_mesh`]); a failed connect settles it below, once this is let go.
-            #[cfg(windows)]
+            #[cfg(any(target_os = "linux", windows))]
             let _connecting = Connecting::enter(&self.mesh_connecting);
             if let Err(error) = self.open_tunnel() {
                 self.backend().record_error(&error);
@@ -918,6 +989,96 @@ impl Client {
             }
             self.backend().connect()
         };
+        if result.is_err() {
+            self.close_tunnel();
+        }
+        result
+    }
+
+    /// Turns desktop TUN mode on or off. Disconnected, the switch is saved for the next connection. Connected,
+    /// it is saved and the connection is opened again the new way as one step; when that does not work (the
+    /// adapter cannot be made, the password is refused), the switch goes back and the connection is opened
+    /// again the way it was, and the refusal says why.
+    pub fn set_tun_mode(&self, on: bool) -> Result<OperationResult, String> {
+        // The app log says what was asked and how it ended, so a switch that did not take explains itself.
+        self.backend()
+            .log(LogLevel::Info, &format!("TUN mode switch to {on} asked"));
+        let result = self.switch_tun_mode(on, &Client::open_tunnel);
+        let outcome = match &result {
+            Ok(done) => format!("TUN mode switch to {on} done: {}", done.message),
+            Err(error) => format!("TUN mode switch to {on} refused: {error}"),
+        };
+        let level = if result.is_ok() {
+            LogLevel::Info
+        } else {
+            LogLevel::Error
+        };
+        self.backend().log(level, &outcome);
+        result
+    }
+
+    /// [`Client::set_tun_mode`] with the step that opens the TUN device as a value, so that a test makes it fail.
+    fn switch_tun_mode(
+        &self,
+        on: bool,
+        open: &dyn Fn(&Client) -> Result<(), String>,
+    ) -> Result<OperationResult, String> {
+        let previous = {
+            let mut backend = self.backend();
+            if !backend.engine_running() {
+                return backend.set_tun_mode(on);
+            }
+            backend.tun_mode()
+        };
+        let applied = || {
+            if on {
+                OperationResult::coded("tun.on", "TUN mode is on")
+            } else {
+                OperationResult::coded("tun.off", "TUN mode is off")
+            }
+        };
+        if previous == on {
+            return Ok(applied());
+        }
+        self.backend().stage_tun_mode(on)?;
+        let cause = match self.reconnect_for_tun(on, open) {
+            Ok(()) => return Ok(applied()),
+            Err(cause) => cause,
+        };
+        // The switch goes back and the connection runs on as it was.
+        let mut restored = self.backend().stage_tun_mode(previous);
+        if restored.is_ok() {
+            restored = self.reconnect_for_tun(previous, open);
+        }
+        let cause = refusal::split(&cause).map_or(cause.as_str(), |(_, english)| english);
+        let (code, message) = match (on, restored) {
+            (true, Ok(())) => (
+                "error.tun_on_failed",
+                format!("TUN mode could not be turned on, the connection is as before: {cause}"),
+            ),
+            (false, Ok(())) => (
+                "error.tun_off_failed",
+                format!("TUN mode could not be turned off, the connection is as before: {cause}"),
+            ),
+            (_, Err(again)) => (
+                "error.tun_switch_lost",
+                format!("TUN mode could not be switched ({cause}), and the connection did not come back: {again}"),
+            ),
+        };
+        if code == "error.tun_switch_lost" {
+            self.backend().record_error(&message);
+        }
+        Err(refusal::coded(code, message))
+    }
+
+    /// Stops the running engine and starts it again the way `to_tun` says: the TUN device opened first, or none.
+    fn reconnect_for_tun(
+        &self,
+        to_tun: bool,
+        open: &dyn Fn(&Client) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.backend().stop_for_tun_switch(to_tun);
+        let result = open(self).and_then(|()| self.backend().connect().map(|_| ()));
         if result.is_err() {
             self.close_tunnel();
         }
@@ -2090,7 +2251,7 @@ fn handler(name: &str) -> Option<Handler> {
             if !cfg!(any(target_os = "linux", windows)) {
                 return Err(UNAVAILABLE.to_string());
             }
-            json(client.backend().set_tun_mode(enabled)?)
+            json(client.set_tun_mode(enabled)?)
         },
         // What AI tools may read (设置 › 高级 › 外部工具访问): only a window reads and changes it here; an AI tool
         // reads it through `Client::agent`.
@@ -2956,6 +3117,110 @@ mod tests {
         );
     }
 
+    /// A client whose engine can run without a node or a device: direct connections on any free port.
+    fn direct_client(name: &str) -> (Arc<Client>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "anixops-net-client-tun-{name}-{}-{}",
+            std::process::id(),
+            unix_seconds()
+        ));
+        let client = Client::open(
+            Config {
+                dir: dir.clone(),
+                executable: dir.join("anixops-net"),
+                shared_service: false,
+            },
+            Arc::new(NoPlatform),
+        );
+        {
+            let mut backend = client.backend();
+            backend.set_direct_egress(true).unwrap();
+            backend.listen_on_any_port();
+        }
+        (client, dir)
+    }
+
+    fn code_of(result: &Result<OperationResult, String>) -> String {
+        match result {
+            Ok(done) => done.code.unwrap_or_default().to_string(),
+            Err(refusal) => refusal::split(refusal)
+                .map(|(code, _)| code.to_string())
+                .unwrap_or_default(),
+        }
+    }
+
+    #[test]
+    fn tun_mode_switched_while_disconnected_is_kept_for_the_next_connection() {
+        let (client, dir) = direct_client("off");
+        let never = |_: &Client| -> Result<(), String> { Err("no device".to_string()) };
+        let result = client.switch_tun_mode(true, &never);
+        assert!(code_of(&result).starts_with("tun.on_next"), "{result:?}");
+        assert!(client.backend().tun_mode());
+        assert!(!client.backend().engine_running());
+        let result = client.switch_tun_mode(false, &never);
+        assert_eq!(code_of(&result), "tun.off_next");
+        assert!(!client.backend().tun_mode());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn tun_mode_switched_while_connected_reconnects_in_one_step() {
+        let (client, dir) = direct_client("live");
+        client.backend().connect().unwrap();
+        assert!(client.backend().engine_running());
+        let opened = std::cell::Cell::new(0);
+        let open = |_: &Client| -> Result<(), String> {
+            opened.set(opened.get() + 1);
+            Ok(())
+        };
+        let result = client.switch_tun_mode(true, &open);
+        assert_eq!(code_of(&result), "tun.on", "{result:?}");
+        assert!(client.backend().tun_mode());
+        assert!(client.backend().engine_running());
+        assert_eq!(opened.get(), 1);
+        // The same value again changes nothing and does not reconnect.
+        assert_eq!(code_of(&client.switch_tun_mode(true, &open)), "tun.on");
+        assert_eq!(opened.get(), 1);
+        let result = client.switch_tun_mode(false, &open);
+        assert_eq!(code_of(&result), "tun.off", "{result:?}");
+        assert!(!client.backend().tun_mode());
+        assert!(client.backend().engine_running());
+        let _ = client.backend().disconnect();
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn tun_mode_that_cannot_open_goes_back_and_the_connection_runs_on() {
+        let (client, dir) = direct_client("rollback");
+        client.backend().connect().unwrap();
+        // The device cannot be made whenever TUN mode is asked for.
+        let open = |client: &Client| -> Result<(), String> {
+            if client.backend().tun_mode() {
+                Err("wintun.dll could not be loaded".to_string())
+            } else {
+                Ok(())
+            }
+        };
+        let result = client.switch_tun_mode(true, &open);
+        assert_eq!(code_of(&result), "error.tun_on_failed", "{result:?}");
+        let message = result.unwrap_err();
+        assert!(
+            message.contains("wintun.dll could not be loaded"),
+            "{message}"
+        );
+        assert!(!client.backend().tun_mode(), "the switch went back");
+        assert!(
+            client.backend().engine_running(),
+            "the engine runs as before"
+        );
+        // What is saved is the old value as well.
+        let saved = client.backend().snapshot();
+        assert!(!saved.tun_mode_enabled);
+        assert_eq!(saved.connection, "Connected");
+        let _ = client.backend().disconnect();
+        let _ = fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn arguments_are_read_as_the_interface_sends_them() {
         let NodeDelaysArgs { node_ids, url } =
@@ -3037,6 +3302,69 @@ mod tests {
             assert!(!client.backend().mesh_only_running());
             let _ = fs::remove_dir_all(dir);
         }
+    }
+
+    /// The bug this replaced: a saved network with the proxy off showed "joining" for ever on Linux, because nothing
+    /// ever started the engine for the mesh alone. Where the daemon cannot make its TUN device (not root, no
+    /// `/dev/net/tun`) the page now says the network failed and why; where it can (root), the engine runs and leaving
+    /// the network stops it again.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_joined_network_with_the_proxy_off_runs_or_fails_visibly() {
+        let dir = std::env::temp_dir().join(format!(
+            "anixops-net-mesh-linux-{}-{}",
+            std::process::id(),
+            unix_seconds()
+        ));
+        let client = Client::open(
+            Config {
+                dir: dir.clone(),
+                executable: dir.join("anixops-net"),
+                shared_service: false,
+            },
+            Arc::new(OwnAdapter),
+        );
+        let config = serde_json::json!({ "config": {
+            "config_version": 1,
+            "network": { "name": "linux-mesh-only", "secret": "linux-mesh-only-secret", "kind": "legacy" },
+            "node": { "role": "access", "address": "10.144.144.5/24" },
+            "peers": [{ "server": "192.0.2.1", "port": 11010, "transport": "tcp" }]
+        } });
+        client.invoke("save_mesh_network", config).unwrap();
+        let status = client
+            .backend()
+            .runtime_control(&serde_json::json!({ "cmd": "mesh_status" }))
+            .unwrap();
+        // SAFETY: plain getter.
+        let root = unsafe { libc::geteuid() } == 0;
+        if client.backend().mesh_only_running() {
+            // Root with the device: the engine answers (so the placeholder's marker is not there) and its device is up.
+            assert!(root, "a process that is not root made a TUN device");
+            assert!(status["network"].get("engineRunning").is_none(), "{status}");
+            assert_eq!(crate::backend::mesh_device::devices().len(), 1);
+        } else {
+            let network = &status["network"];
+            assert_eq!(network["state"], "failed", "{status}");
+            assert_eq!(network["engineRunning"], false, "{status}");
+            let code = network["failure"]["code"].as_str().unwrap_or_default();
+            // Not root: the system refuses the device, and says so by its error code, not by anything that went wrong
+            // otherwise. Without /dev/net/tun at all (a container) it is `other`.
+            let expected = if root || !Path::new("/dev/net/tun").exists() {
+                "other"
+            } else {
+                "permission_denied"
+            };
+            assert_eq!(code, expected, "{status}");
+        }
+        client
+            .invoke(
+                "remove_mesh_network",
+                serde_json::json!({ "network": "linux-mesh-only" }),
+            )
+            .unwrap();
+        assert!(!client.backend().mesh_only_running());
+        assert!(crate::backend::mesh_device::devices().is_empty());
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

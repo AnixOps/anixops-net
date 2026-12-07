@@ -147,8 +147,26 @@ final class MeshModel {
         }
         if tunnel.vpnConnection != .connected {
             refreshGeneration += 1
-            snapshot = nil
+            store(nil)
         }
+    }
+
+    /// Assigns the observed snapshot only when it differs from the current one: an `@Observable` property invalidates
+    /// its observers on every assignment, even of an equal value, and the poll runs every 2 s. The status is a JSON
+    /// tree (`JSONSerialization` output, then `markSaved` / `stripV04`: dictionaries, arrays, strings, numbers, bools,
+    /// null), so `NSDictionary.isEqual` compares it by value, deeply and order-independently.
+    private func store(_ new: (status: [String: Any], capabilities: TunnelMeshStatus.Capabilities?)?) {
+        switch (snapshot, new) {
+        case (nil, nil):
+            return
+        case let (old?, new?):
+            if old.capabilities == new.capabilities, (old.status as NSDictionary).isEqual(new.status as NSDictionary) {
+                return
+            }
+        default:
+            break
+        }
+        snapshot = new
     }
 
     func refresh(_ tunnel: TunnelController) async {
@@ -167,7 +185,7 @@ final class MeshModel {
               RuntimeControl.Refusal.from(answer.status) == nil,
               let object = try? JSONSerialization.jsonObject(with: answer.status) as? [String: Any]
         else {
-            snapshot = nil
+            store(nil)
             return
         }
         var savedNames = Set(saved.map(\.name))
@@ -178,16 +196,10 @@ final class MeshModel {
             savedNames.insert(id)
         }
         #endif
-        let status = MeshView.markSaved(showsV04 ? object : MeshView.stripV04(object), savedNames: savedNames)
-        let capabilities = TunnelMeshStatus.Capabilities.decoded(from: answer.capabilities)
-        // The page reads the snapshot every 2 s. An unchanged answer must not be stored again: storing it invalidates
-        // every view that reads the model, so the page re-rendered its whole list on each tick and the accessibility
-        // tree never held still (docs/ui-ux.md, iOS 无障碍审计).
-        if let current = snapshot, current.capabilities == capabilities,
-           NSDictionary(dictionary: current.status).isEqual(to: status) {
-            return
-        }
-        snapshot = (status, capabilities)
+        store((
+            MeshView.markSaved(showsV04 ? object : MeshView.stripV04(object), savedNames: savedNames),
+            TunnelMeshStatus.Capabilities.decoded(from: answer.capabilities)
+        ))
     }
 
     /// Joins or leaves the network the snapshot names. Joining and leaving do not touch the proxy (R23); the saved

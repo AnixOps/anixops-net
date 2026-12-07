@@ -325,6 +325,51 @@
   放下守卫，由内核在后台线程删除规则；服务停止时（两个引擎都停止之后）最多等待 10 秒让删除完成，超时写入警告日志，残留规则由下次启动的
   `recover_mesh_host` 清理（卸载 `--purge` 同样调用）。同一主机上只有一个进程可持有此类改动：另一进程（组网节点服务）已持有时，
   客户端不添加规则，记录一次日志，并在组网页提示「入站保护未生效」（`network.local_dns` 的 `inbound_unprotected`，持有者在时 detail 为 `busy`；规则添加失败包括 `AlreadyExists` 同样提示）；每次更新都重新尝试恢复，只开组网的引擎的路由监视与代理引擎的恢复监视器也约每 30 秒同步一次，持有者退出后自动补上规则。服务停止时先停止全部引擎再放下守卫并等待删除；会话结束时不放下守卫也不等待（进程随会话结束，规则由下次启动恢复，期间组网网卡的拦截规则仍然生效）。完整卸载时 `--purge` 由清理程序移除这些主机改动（NRPT 规则与防火墙规则）。非 TUN 模式的代理引擎没有组网网卡，不添加规则。客户端尚未通告子网，因此不开转发、不做地址转换（NAT）；规则一律由内核写入，不使用 `netsh`。
+- Linux 只开组网：代理断开而有网络已加入时，由后台守护进程（`apps/linux-daemon`，`anixops-netd`，systemd 单元以 root 运行，只留
+  `CAP_NET_ADMIN`、`CAP_NET_RAW`、`CAP_NET_BIND_SERVICE`）在自己创建的 TUN 设备 `anxmeshN` 上启动只带组网出站的引擎。窗口（`apps/linux-native`）
+  只经 Unix 套接字发 `save_mesh_network`、`set_mesh_joined`、`remove_mesh_network` 与 `mesh_status*`，不碰设备、路由和 DNS，也不需要 polkit
+  授权；界面没有改动：未运行时的占位快照、`failed` 与 `failure.code` 沿用共用投影（`engineRunning: false`、「组网未运行」）。
+  此前 `mesh_changed` 在 `!has_system_vpn()` 时直接返回，而只有安卓覆盖 `has_system_vpn`，Linux 的 `open_mesh_only` 是死代码：
+  保存的网络在代理关闭时永远显示占位的「正在加入」。现已删除这条死路径，改走与 Windows 相同的流程（`Platform::mesh_only_host()` 为
+  `OwnAdapter`，`client-service` 的 `WindowPlatform` 在 Linux 上同样返回它；是否运行仍由 `mesh_only::settle` 判定，保存、加入、退出、移除之后
+  立即判定，监督线程 `mesh-host` 每 2 秒判定一次并按 5、10、20、40、60 秒退避重试，页面显示 `failed`）。
+  - 设备（`backend::mesh_device`，TUN 引擎是 `backend::tun::TunEngine::start_mesh_only`）：打开 `/dev/net/tun`，`TUNSETIFF` 创建非持久设备
+    （名称 `anxmesh%d`），`ip` 设 MTU 1500、`198.18.0.1/32`（IPv6 `fd00:4e43::1/128`，失败不影响）并启动；起初没有路由。描述符归引擎，**不是**
+    `tun::attach` 保存的那一个，所以代理的 TUN 模式和本地代理模式（`tun::attached()`）看不到它。引擎停止时关闭描述符，设备、路由、
+    systemd-resolved 的链路设置随之消失；守护进程崩溃或被杀时同样（描述符随进程关闭）。设备创建失败按系统错误码给出
+    `permission_denied`（`EPERM`、`EACCES`：守护进程没有 `CAP_NET_ADMIN`）或 `other`（没有 `/dev/net/tun`、`ip` 不在等），不按文本猜。
+  - 路由：监督线程每 2 秒读一次引擎的 `mesh_status`，路由集合变化时差量下发（`ip route add` / `del`，先加后删）。进入设备的与 Windows 同一套规则
+    （`mesh_only::carried_routes`）：只有完整落在私有范围内的路由，加上引擎自己的隧道 DNS（`198.18.0.2`）的主机路由；默认路由及其两半、更宽的网段、
+    公网网段一律不上，写日志。路由一律带固定的高 metric 2000（IPv4 与 IPv6），所以即使与本机已有路由同前缀也排在后面，不会抢走本机局域网的流量；另外每次下发前读本机路由表，凡与非 `anxmesh*` 的已有路由相等或重叠的携带路由一律跳过、写日志，并在 `network.local_dns` 报 `route_overlap`（可见，不静默）。某条 `ip route add` 失败不会中止其余路由与删除，失败的按退避重试；设备没有 IPv6 时省略 IPv6 路由。重叠在每次下发时判定，被跳过的路由每 30 秒（`OVERLAP_RECHECK`）重新判定一次：本机那条路由消失后自动补上，仍重叠则继续跳过。已在设备上的路由也每 30 秒对照本机路由表一次：本机之后出现了与某条相等或落在其内的路由（如稍后连上的 VPN）时，该条保留（本机路由 metric 更低，覆盖的网段走本机），但同样报 `route_overlap`；比它更宽的本机路由不影响（更具体者优先），不报。期望路由缩小时，已不再需要的重叠/无 IPv6 记录随之清除，不再报告已不存在的网段。重新启动引擎时全部状态从零开始（含已记录的重叠日志）。
+  - 重新加入：内核的组网引擎是进程内唯一的一个，运行时撤销了的网络，换新的运行时后仍记为已退出（「配置再次载入不会加入用户退出的网络」）。退出后、引擎停止期间再加入，只改保存的状态，不会向引擎发命令，新引擎于是显示 `not_joined` 且没有路由。所以每次启动只开组网的引擎后，对每个保存为已加入的网络发一次 `mesh_join`（`mesh::join_saved`，已在运行的网络忽略它），被拒绝的写日志。这段逻辑是共用的，Windows 的只开组网路径同样受影响并同样修复。
+  - 内网域名：Linux 只支持 systemd-resolved。每个 `tunnel.dns.matchDomains` 后缀与反向区（同样的 `mesh_dns::plan`：至少两段且以 `internal` 结尾、
+    反向区限于私有范围）作为设备链路的路由域（`~mesh.internal`、`~144.144.10.in-addr.arpa`），本区后缀作为搜索域，服务器为 `tunnel.dns.servers`；
+    调用顺序为 `default-route no`、`llmnr no`、`mdns no`、`domain`、`dns`、`flush-caches`：先关默认路由再写域名与服务器，不存在查询泄漏窗口；任一步失败即 `resolvectl revert <dev>`，不留半成品。写入前后核对设备 ifindex，设备已被替换则放弃，避免把陈旧结果写到新设备上。其余域名仍走本机原有 DNS。链路不是默认路由，所以不改本机任何其他域名的解析。
+    没有 `resolvectl`、systemd-resolved 没运行或调用被拒时，写入失败，组网页的 `network.local_dns` 带 `write_failed`，按 5、10、20、40、60 秒重试；
+    不静默忽略。`resolvectl` 以绝对路径（`/usr/sbin`、`/sbin`、`/usr/bin`、`/bin`）启动，环境清空只留 `LC_ALL=C`，每次调用有超时并在超时后终止。
+    设备删除时链路设置随之消失，所以没有 Windows 那样的残留清理。
+  - 入站防火墙：设备启动后用 `nft -f -` 建 nftables 表 `inet anixops_net_mesh`（input 与 forward，优先级 -10）：从 `anxmesh*` 进来的包，除本机发出请求的回应
+    （`ct state established,related`）外一律丢弃，经设备转发的包也丢弃，所以组网成员够不到守护进程的控制端口和本机其他服务（与 Windows 防火墙守卫等价）。
+    引擎停止时删表；守护进程启动时（任何引擎启动之前）删除上次崩溃遗留的表，卸载不需要额外清理。守卫在创建设备**之前**建立（设备出现时已受保护），设备启动失败则撤销；已存在 `anxmesh*` 设备时不清理遗留表。规则以 `counter drop` 计数。`.deb` 声明 `Depends: nftables, iproute2`。没有 `nft` 或建表失败时不阻止组网，写日志，
+    `network.local_dns` 带 `inbound_unprotected`（`detail` 为 `guard`）。
+  - 引擎的套接字：每个套接字创建时按当时的默认路由接口 `SO_BINDTODEVICE`（`tun_helper::default_interface`，排除 `anxtun*`、`anxmesh*`），所以换网络
+    （Wi-Fi 与有线）不需要重启，没有默认路由（开机时网络未就绪）时不绑定、按路由表走，设备本身从不带默认路由。IPv4 与 IPv6 各按自己的默认路由接口绑定；仅按地址族区分，不按目标地址逐个查路由。网络变化与唤醒时与代理引擎一样发 `reset_network`。
+  - 代理连上：`Backend::start` 先停掉只开组网的引擎（本地代理模式不带组网，`mesh_*` 答 `unsupported`）；代理断开后由 `settle_mesh` 接回。TUN 代理的
+    设备是另一个（`anxtun%d`，`tun_helper`），两者互不相干。**已知缺口**：TUN 代理（`anxtun*`）承载组网时没有入站守卫，因为守护进程尚未实现 TUN 代理，待实现时对 `anxtun*` 套用同一张表；代理引擎自行退出后，接手前先 `release_dead_tunnel`。
+  - 停止：守护进程收到 SIGTERM 时 `Client::shutdown` 设置停止标记（后端锁内读写，之后不再启动引擎），停引擎、关设备、删表。崩溃或 SIGKILL 时设备随进程消失，
+    遗留的表由下次启动清理。
+  - 权限：只有守护进程（root）做这些事；单元的 `CapabilityBoundingSet` 已含 `CAP_NET_ADMIN`，`AF_NETLINK`、`AF_UNIX` 在 `RestrictAddressFamilies` 内，不需要改单元。
+    没有守护进程就没有核心，窗口显示核心未运行；不是 root 的进程（单元测试里的 Client、手动以普通用户启动的守护进程）创建设备得到 `permission_denied`，页面显示 `failed`，
+    不会一直显示「正在加入」。
+  - 测试：`mesh_device`（命令参数、路由差量、resolved 域名与调用序列、nft 规则文本、错误码、程序查找与超时）、`engine`（路由范围）、`client` 的
+    `a_joined_network_with_the_proxy_off_runs_or_fails_visibly`（代理关闭、保存并加入的网络在不能建设备时显示 `failed` 与 `failure.code`，能建时引擎运行、移除后停止）、
+    `client-service` 的平台测试。e2e 另含：与本机路由同前缀（metric 600 的 dummy 设备）时组网设备不带该路由并报 `route_overlap`，经 veth 与网络命名空间验证守卫丢包计数增加，加入状态下 SIGTERM 清理设备与表。 CI 的 `linux-native` 任务有步骤「Mesh alone through the daemon」（`.github/scripts/linux-mesh-only-e2e.py`，以 root 运行真实守护进程）：
+    保存并加入一个 `legacy` 网络后引擎应答 `tunnel`、`anxmesh*` 设备在线、`10.144.144.0/24` 在设备路由里且没有默认路由或其两半、本机默认路由不变、nft 表存在且无
+    `inbound_unprotected`；退出网络后设备和表消失；加入后 `kill -9` 守护进程，设备随之消失，重启后网络在新设备上恢复；无网络时启动，遗留的表被清除。
+    失败时附守护进程 `app.log` 最后 60 行和最后一次 `mesh_status` 答复。尚未覆盖：真实 systemd 单元的加固下 `resolvectl` 是否被 systemd-resolved 接受（CI 不在
+    systemd 下运行守护进程）、内网域名的实际解析、网络变化后的套接字跟随、与代理 TUN 连接的接管。
+  - 已知缺口：同 Windows，组网页尚未显示 `network.local_dns` 的几条提示（`write_failed`、`inbound_unprotected` 等）；除 systemd-resolved 以外的解析方式
+    （NetworkManager 自带 dnsmasq、纯 `/etc/resolv.conf`）不支持，内网域名不可用，名称按 IP 访问不受影响。
 - 组网路由的范围（所有平台，`client-core` `mesh::too_wide`，Apple `MeshTunnel.tooWide`）：隧道不承载宽于 IPv4 /8、
   IPv6 /7 的组网路由，包括默认路由及其两半（`0.0.0.0/1`、`128.0.0.0/1`、`::/1`、`8000::/1`），无论引擎给出什么，
   与内核规范 intranet-mesh §15.4（U2）一致。被拒的路由写入日志。

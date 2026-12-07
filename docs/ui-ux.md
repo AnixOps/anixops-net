@@ -553,8 +553,20 @@ CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.j
 
 界面细节靠截图对比把关，不靠人记得去看。
 
+### 合并后的截图门禁（三层 CI）
+
+CI 分三层（详见 [release-strategy.md](release-strategy.md)）：
+
+1. **PR 和合并队列里阻塞（`CI summary` 必需）**：各平台的编译和单元测试，Apple 的 Swift 包、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”（这几个在队列里阻塞；普通 PR 不占 macOS，加 `ci:apple` 标签才在 PR 上跑），以及界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明等快速检查。
+2. **合并后（main 的 push、每天的 `schedule`、手动触发）**：Apple 的 UI 测试和无障碍审计（“macOS UI tests and accessibility audit”、“iOS UI tests (entry)”、macOS 颜色对比度）、截图比对和几何门禁（“macOS screenshots and comparison with main”、“iOS screenshots”）。这些 job 在 PR 和合并队列里不跑，`CI summary` 把它们记为“post-merge”而不是失败；在 main 上、定时和手动运行里它们必须全部 `success`，`CI summary` 才通过。
+3. **发布 tag**：rc 和正式 tag 都要求第 2 层的 job 在目标提交上全部成功（`release-tag.yml` 的 `require-post-merge.sh`；接受 main 的 push 运行或 main 上手动触发的完整 ci.yml 运行，不接受 `schedule`）。
+
+合并后的失败：自动开一个标签为 `post-merge-failure` 的 issue，标题和正文点名自上一次这些 job 全绿以来合入的 PR（取提交标题末尾的 `(#N)` 或 `commits/<sha>/pulls`），规则是**当天修根因**：当天提交修复根因的 PR，不重跑掩盖，也不放宽断言、容差或超时。之后 main 上这些 job 全绿的运行会在 issue 里评论并关闭它。
+
+截图确认和以前一样严格，只是读的时间变了：main 上的比对拿本次提交的截图和上一份**完整、且来自全绿 main 运行**的基线比（`post-merge-baseline` job 在整个运行全绿后才把候选截图 `mac-screenshots-candidate-<sha>` / `ios-screenshots-candidate-<sha>` 升为基线 `…-screenshots-<sha>`，红的提交不会成为基线），并读取合入 PR 的描述（`commits/<sha>/pulls`，查不到时取标题末尾的 `(#N)`；基线之后没有基线的提交，它们的 PR 描述也一并计入）。没有在 PR 描述里用 `界面变化：` 确认的变化照样失败，并触发上面的 issue。补救办法：在已合入的 PR 描述里补上这一行再重跑失败的 job（它会重新读描述），或修复根因。PR 描述里的 `界面变化：` 仍然必须写，PR 上看不到比对结果时，给 PR 加 `ci:apple` 标签提前跑。
+
 - **Windows 和 Linux**：原生 CI 作业上传各自的界面截图。评审 PR 时用截图核对布局、主题和原生交互，并在 PR 里说明变化。
-- **macOS**：CI 的 “macOS screenshots and comparison with main”（UI 测试和无障碍审计在并行的 “macOS UI tests and accessibility audit”）用 “iOS and macOS Xcode build” 构建好的调试版 App、演示数据逐页截图（`.github/scripts/mac-screenshots.sh`）。main 上每次改到 Apple 端的提交都会把截图存成 `mac-screenshots-<sha>`（保留 30 天）；PR 上拿自己的截图和基线提交往前最近的一份 main 截图逐张比对（`screenshot-compare.sh`），有差异时在 PR 描述中用 `界面变化：` 声明确认的截图，截图名加 `mac-`：
+- **macOS**：CI 的 “macOS screenshots and comparison with main”（UI 测试和无障碍审计在并行的 “macOS UI tests and accessibility audit”）用 “iOS and macOS Xcode build” 构建好的调试版 App、演示数据逐页截图（`.github/scripts/mac-screenshots.sh`）。这些是**合并后**（后置）检查：PR 和合并队列不跑，main 的 push、每天的 `schedule` 和手动触发才跑（见下文「合并后的截图门禁」）；给 PR 加 `ci:apple` 标签可在 PR 上提前跑，结果只供参考、不是必需检查。main 上全绿的运行才会把截图存成基线 `mac-screenshots-<sha>`（保留 30 天）；拿这次的截图和基线提交往前最近的一份 main 截图逐张比对（`screenshot-compare.sh`），有差异时在**合入的那个 PR 的描述**中用 `界面变化：` 声明确认的截图（PR 描述里的这一行仍然必须写，合并后的比对读的就是它），截图名加 `mac-`：
 
   ```
   界面变化：mac-proxies-*, mac-palette-light
@@ -562,7 +574,9 @@ CI 的 `ui_rules.py --check` 在三种情况下失败：某条规则在 `rules.j
 
   前后图和差异图在产物 `mac-screenshot-report-<sha>` 里。改完描述后重跑这个 job 即可，它会重新读描述。演示数据的时钟是固定的（请求时间、在线时长、到期日），同一份代码截多少次像素都一样。基线只认带有效 `.complete` 标记的截图：截图脚本拍完最后一张才写这个标记（含张数和文件名清单，由 `.github/scripts/screenshot-complete.sh` 写入和校验），被取消或中途失败的运行不会有，只会上传 `mac-screenshots-partial-<sha>` 供排查；比对会跳过不完整的那一份、改用更早的提交。基线比比对基准（PR 的基底，或合并队列的基底）更早时（更新的 main 提交 CI 还没出截图、或截图不完整，合并队列里没法“等 main 跑完再重跑”），脚本把基线之后、基底以前每个 main 提交对应的 PR（`commits/<sha>/pulls`，查不到时取标题末尾的 `(#N)`）也计入：这些 PR 描述里的 `界面变化：` 确认和本次的 PR 一样有效，警告里会列出计入了哪些 PR；没有任何一方确认的变化照样失败。找不到 main 的截图（过期、不完整，或这台机器截不了图）时只给警告，不让 PR 失败。新页面或新状态在 `mac-screenshots.sh` 里加一行 `shoot`。设置窗口的标签不是侧栏页面：`shoot settings light proxy "" <标签>`（`general`、`connection`、`appearance`、`notifications`、`privacy`、`advanced`，不写即通用）用启动参数 `-AnixOpsSettingsTab` 随主窗口打开设置窗口，只截设置窗口（脚本按宽度小于主窗口找到它）；截图名 `settings-light`（通用）、`settings-connection-light` 等，调试模式是 `debug-settings-light`。
 - **iOS**：“iOS screenshots (part 1/2)” 两个 job（和 macOS 的并行；一台机器要约 16 分钟，所以用 `IOS_SHOT_PART` 分成两半，各用一台 macOS 同时拍）用 `.github/scripts/ios-screenshots.sh` 新建一台 iPhone 模拟器，装上模拟器版 App，用演示数据逐个标签页截图；状态栏固定为 9:41、满电。每半各自写 `.complete` 并上传 `ios-screenshots-part<N>-<sha>`；Linux 上的 “iOS screenshots” job 先分别校验两半的标记，两半都有效才合并（张数必须等于两半之和）并写总的 `.complete`。合并后的产物是 `ios-screenshots-<sha>`，比对方式和 macOS 完全一样，截图名前面加 `ios-`（例如 `ios-proxies-light`），报告在 `ios-screenshot-report-<sha>`。runner 换了新机型时所有截图尺寸都会变，报告里是“尺寸变了”，确认一次即可。
+  - 演示滚动要收敛在布局上，不靠等待：`-AnixOpsDemoSession last-session` 把首页滚到吞吐卡时，不睡固定时长再滚一次，而是量吞吐卡在滚动视图里的位置（`LastSessionAnchorKey`），位置每变一次就重新 `scrollTo`；已经到位时再滚是空操作，上方内容（上下文行、连接卡）晚一步完成布局或改变高度时位置会变、会再滚，所以截图的偏移与 CI 模拟器的负载无关。只在调试版的演示里生效，正式版 App 从不自己滚动。
 - **macOS 截图的背景固定**：macOS 26 的侧栏和工具栏是 Liquid Glass（`CABackdropLayer`），会把窗口后面的内容（桌面壁纸、其他窗口）合成进画面，而 runner 的桌面不可控（壁纸可能是动态的或还在加载），侧栏顶部一带曾在两次运行里灰度 30 对 20 地来回变，视图树和图层树却完全相同。所以 `mac-screenshots.sh` 在启动 App 之前先起一个辅助进程 `anixops-backdrop`：每块屏幕一个无边框、不透明的纯色窗口（`NSColor(calibratedWhite: 0.5)` 的中性灰），`.normal` 层级并 `orderBack` 到最后，忽略鼠标、不抢焦点、不进 Dock，整次截图都在，退出时由脚本的 EXIT 陷阱结束；它的进程名与 App 不同，找窗口的脚本不会选到它。起不来就用 `::error::` 失败，不在没受控的桌面上拍图。启动 App 前的整屏图存在 `capture-diagnostics/desktop-before-app.png`（随截图上传，不参与比对）。这一改动让此前在旧桌面上拍的基线里，玻璃部分的色调变一次，PR 里按 `界面变化：` 确认。
+- **macOS 截图期间没有自由运行的 2 秒循环在重绘玻璃**：深色网络页的截图曾间歇“did not settle”，两帧相隔约 2 秒，只在侧栏边缘一带和工具栏“⋯”玻璃胶囊上不同，随后又回到完全相同的像素。原因是演示模式里有两个 2 秒循环：`MeshModel.poll` 每次都给 `@Observable` 的快照赋值（演示数据恒定也一样），整页和工具栏跟着重新求值；`UIGeometryDump` 每 2 秒读一遍窗口并重写布局。根治办法不是加容差或重试：`MeshModel` 只在快照（状态树加能力）真的变了才赋值；截图运行（有 `-AnixOpsReadyFile`）里 `UIGeometryDump` 每个就绪令牌只写一次布局，新令牌仍会得到新的一份。
 - **macOS 截图关闭降低透明度与减弱动态效果**：runner 镜像里 `com.apple.universalaccess` 的 `reduceTransparency` 和 `reduceMotion` 都是 1，但 `universalaccessd` 在开机后约 7 分钟才应用它们：之前窗口服务器按有透明度绘制，之后侧栏顶部的滚动口袋变成平坦条带、工具栏副标题变暗，视图树和图层树却完全相同，于是恰好在那一刻拍到的页面（基线或本次）出现几个像素的差异（探针 PR #510，运行 47702731231、47705463536）。使用本应用的人默认两项都关，所以 `mac-screenshots.sh` 在背景辅助进程和 App 启动之前把两项写成 `false`、重启 `cfprefsd`，并用 `NSWorkspace` 读回；30 秒内没有都变为关闭就用 `::error::` 失败，不重试。
 - 比对工具（`.github/scripts/screenshot-diff/diff.cjs`）只认两个目录的 PNG，不管截图怎么来的。macOS、iOS 模拟器和真实 Windows / Linux 窗口在不同缩放下的截图，都按“同样的方法拍两遍，再交给它比”接入。
 

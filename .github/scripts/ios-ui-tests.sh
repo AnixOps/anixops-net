@@ -97,6 +97,11 @@ with open(path, "wb") as f:
     plistlib.dump(prefs, f, fmt=plistlib.FMT_BINARY)
 print(f"simulator accessibility: wrote {path}")
 PY
+# Boot without waiting and remove the simulator's background jobs (widgets, posters, Spotlight, Siri, Health, ...) before
+# they start: the first `simctl launch` used to wait behind them. See ios-sim-quiet.sh.
+source "${root}/.github/scripts/ios-sim-quiet.sh"
+quiet_boot_log="$(mktemp)"
+ios_sim_boot_quiet "${device}" "${quiet_boot_log}"
 xcrun simctl bootstatus "${device}" -b
 # Read the file back after boot. Most boots keep the values written above, but a booted simulator can rewrite the
 # file during its first-boot setup: net #470 job 146138572651 read ApplicationAccessibilityEnabled back as false. When

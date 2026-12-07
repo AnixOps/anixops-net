@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# After a run of ci.yml on main (push, schedule, manual): opens, updates or closes the issue for the post-merge Apple
+# jobs (docs/release-strategy.md, 三层 CI).
+#   - A post-merge job failed: open an issue labelled `post-merge-failure` that names the pull request(s) merged
+#     since the last green run of those jobs and the rule "当天修根因"; when one is already open, comment on it.
+#   - All of them passed: comment on and close every open `post-merge-failure` issue.
+#   - They did not run (documentation-only push) or the run is only partly known: nothing changes.
+# Needs GH_TOKEN, REPO, SHA, RUN_ID, RUN_URL and RESULTS (toJSON(needs) of the workflow job).
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+label="post-merge-failure"
+post_jobs=(apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests)
+declare -A title_of=(
+    [apple-mac-ui-tests]="macOS UI tests and accessibility audit"
+    [apple-mac-screenshots]="macOS screenshots and comparison with main"
+    [apple-ios-screenshots-shoot]="iOS screenshots (shoot)"
+    [apple-ios-screenshots]="iOS screenshots"
+    [apple-ios-tests]="iOS UI tests"
+)
+
+failed=()
+successes=0
+for job in "${post_jobs[@]}"; do
+    result="$(jq -r --arg j "${job}" '.[$j].result // "missing"' <<< "${RESULTS}")"
+    case "${result}" in
+        failure | cancelled) failed+=("${title_of[${job}]} (${result})") ;;
+        success) successes=$((successes + 1)) ;;
+    esac
+done
+
+open_issues() {
+    gh api --method GET "repos/${REPO}/issues" -f labels="${label}" -f state=open -f per_page=50 \
+        --jq '[.[] | select(.pull_request == null)] | .[].number'
+}
+
+if [ "${#failed[@]}" -eq 0 ]; then
+    if [ "${successes}" -ne "${#post_jobs[@]}" ]; then
+        echo "The post-merge Apple jobs did not all run; the issue is left as it is."
+        exit 0
+    fi
+    for number in $(open_issues); do
+        gh api --method POST "repos/${REPO}/issues/${number}/comments" \
+            -f body="main 在 ${SHA:0:7} 上的后置检查（Apple UI 测试和截图比对）已全部通过：${RUN_URL}。关闭这条 issue。" > /dev/null
+        gh api --method PATCH "repos/${REPO}/issues/${number}" -f state=closed -f state_reason=completed > /dev/null
+        echo "Closed issue #${number}"
+    done
+    exit 0
+fi
+
+# Pull requests merged since the last run of ci.yml on main in which all the post-merge jobs were green.
+created="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq '.created_at')"
+last_green=""
+while read -r id head; do
+    [ -n "${id}" ] || continue
+    gh api --method GET "repos/${REPO}/actions/runs/${id}/jobs" -f filter=latest -f per_page=100 > "${RUNNER_TEMP:-/tmp}/pm-jobs.json"
+    if bash "${here}/require-post-merge.sh" check-jobs "${RUNNER_TEMP:-/tmp}/pm-jobs.json" > /dev/null; then
+        last_green="${head}"
+        break
+    fi
+done < <(gh api --method GET "repos/${REPO}/actions/workflows/ci.yml/runs" -f branch=main -f status=completed -f per_page=50 \
+    | jq -r --arg created "${created}" --argjson self "${RUN_ID}" '
+        [.workflow_runs[] | select(.id != $self and .created_at < $created and .conclusion == "success"
+            and (.event == "push" or .event == "workflow_dispatch" or .event == "schedule"))]
+        | sort_by(.created_at) | reverse | .[:15][] | "\(.id) \(.head_sha)"')
+
+if [ -n "${last_green}" ]; then
+    commits="$(gh api --method GET "repos/${REPO}/compare/${last_green}...${SHA}" --jq '.commits[].sha' || true)"
+    scope="自上一次后置检查全绿的提交 ${last_green:0:7} 之后"
+else
+    commits="$(gh api --method GET "repos/${REPO}/commits" -f sha="${SHA}" -f per_page=10 --jq '.[].sha' || true)"
+    scope="没有找到更早的全绿运行，列出最近 10 个提交"
+fi
+[ -n "${commits}" ] || commits="${SHA}"
+
+suspects=""
+logins=""
+for commit in ${commits}; do
+    numbers="$(gh api "repos/${REPO}/commits/${commit}/pulls" --jq '.[].number' 2> /dev/null || true)"
+    if [ -z "${numbers}" ]; then
+        numbers="$(gh api "repos/${REPO}/commits/${commit}" --jq '.commit.message | split("\n")[0]' 2> /dev/null \
+            | sed -nE 's/.*\(#([0-9]+)\)$/\1/p' || true)"
+    fi
+    if [ -z "${numbers}" ]; then
+        suspects="${suspects}- 提交 ${commit:0:7}（没有对应的 PR）"$'\n'
+        continue
+    fi
+    for number in ${numbers}; do
+        case " ${seen:-} " in *" ${number} "*) continue ;; esac
+        seen="${seen:-} ${number}"
+        info="$(gh api "repos/${REPO}/pulls/${number}" --jq '"\(.title)\t\(.user.login)\t\(.user.type)"')"
+        title="$(cut -f1 <<< "${info}")"; login="$(cut -f2 <<< "${info}")"; kind="$(cut -f3 <<< "${info}")"
+        suspects="${suspects}- #${number} ${title}（提交 ${commit:0:7}，作者 ${login}）"$'\n'
+        [ "${kind}" = User ] && logins="${logins} ${login}"
+    done
+done
+first_pr="$(sed -nE 's/^- #([0-9]+) .*/\1/p' <<< "${suspects}" | head -n1)"
+
+failed_list="$(printf '%s、' "${failed[@]}")"; failed_list="${failed_list%、}"
+body="main 上的后置检查失败：${failed_list}
+
+- 提交：${SHA}
+- 运行：${RUN_URL}
+- 嫌疑 PR（${scope}合入的）：
+${suspects:-- 未能确定}
+规则：**当天修根因**。优先在当天提交修复根因的 PR（不要重跑掩盖、不要放宽断言、容差或超时）；截图变化未确认时，在对应 PR 的描述里补 \`界面变化：\` 行后重跑失败的 job。后置检查全绿的运行会自动在此评论并关闭这条 issue。发布 tag 需要这些 job 在目标提交上全部成功（release-tag.yml）。"
+
+gh api --method POST "repos/${REPO}/labels" -f name="${label}" -f color="B60205" \
+    -f description="main 上的后置检查（Apple UI 测试、截图比对）失败" > /dev/null 2>&1 || true
+
+existing="$(open_issues | head -n1)"
+if [ -n "${existing}" ]; then
+    gh api --method POST "repos/${REPO}/issues/${existing}/comments" -f body="${body}" > /dev/null
+    echo "Commented on issue #${existing}"
+    exit 0
+fi
+title="post-merge-failure: ${failed_list} 在 main ${SHA:0:7} 失败${first_pr:+（疑似 PR #${first_pr}）}"
+args=(-f title="${title}" -f body="${body}" -f "labels[]=${label}")
+for login in $(printf '%s\n' ${logins} | sort -u); do
+    args+=(-f "assignees[]=${login}")
+done
+gh api --method POST "repos/${REPO}/issues" "${args[@]}" --jq '"Opened issue #\(.number)"' \
+    || gh api --method POST "repos/${REPO}/issues" -f title="${title}" -f body="${body}" -f "labels[]=${label}" --jq '"Opened issue #\(.number)"'

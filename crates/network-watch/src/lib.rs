@@ -86,6 +86,14 @@ impl NetworkWatch {
             .filter(|gap| *gap > POLL + SLEEP_SLACK)
             .map(|gap| gap.saturating_sub(POLL));
         self.last_sample = Some(now);
+        // The route goes through the client's own TUN device: that is no network change, and what the real
+        // network was before stays the one to compare with once the device is gone.
+        if path.as_deref() == Some(TUNNEL_PATH) {
+            return slept.map(|slept| Reset {
+                close_connections: slept >= CLOSE_AFTER_SLEEP,
+                reason: Reason::Wake,
+            });
+        }
         let started = std::mem::replace(&mut self.started, true);
         let changed = started && path.is_some() && path != self.current;
         self.current = path;
@@ -146,12 +154,24 @@ pub fn current_path() -> Option<String> {
     if v4.is_none() && v6.is_none() {
         return None;
     }
+    // Our own TUN device's addresses are not a network: while the default route goes through it, say so
+    // instead of reporting the device as a different network (which made the daemon rebuild its connections
+    // right after it brought the device up).
+    let own = |ip: &Option<IpAddr>| ip.is_some_and(is_tunnel_address);
+    let (v4_own, v6_own) = (own(&v4), own(&v6));
+    let (v4, v6) = (v4.filter(|_| !v4_own), v6.filter(|_| !v6_own));
+    if v4.is_none() && v6.is_none() {
+        return Some(TUNNEL_PATH.to_string());
+    }
     Some(format!(
         "{}|{}",
         v4.map(|ip| ip.to_string()).unwrap_or_default(),
         v6.map(|ip| ip.to_string()).unwrap_or_default()
     ))
 }
+
+/// What [`current_path`] returns while the whole route goes through the client's own TUN device.
+pub const TUNNEL_PATH: &str = "tunnel";
 
 fn local_toward(bind: &str, target: SocketAddr) -> Option<IpAddr> {
     let socket = UdpSocket::bind(bind).ok()?;
@@ -180,6 +200,18 @@ mod tests {
         for ip in ["192.168.1.5", "198.20.0.1", "fd00:4e44::1", "2001:db8::1"] {
             assert!(!is_tunnel_address(ip.parse().unwrap()), "{ip}");
         }
+    }
+
+    #[test]
+    fn our_own_tun_device_is_not_a_network_change() {
+        let mut watch = NetworkWatch::new();
+        watch.observe(at(0), path("192.168.1.5|"));
+        // The device comes up and takes the default route, then goes away again: no reset either way.
+        assert_eq!(watch.observe(at(3), path(TUNNEL_PATH)), None);
+        assert_eq!(watch.observe(at(6), path(TUNNEL_PATH)), None);
+        assert_eq!(watch.observe(at(9), path("192.168.1.5|")), None);
+        // A really different network afterwards still resets.
+        assert!(watch.observe(at(12), path("10.0.0.8|")).is_some());
     }
 
     #[test]
