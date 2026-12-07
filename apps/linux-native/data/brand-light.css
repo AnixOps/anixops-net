@@ -375,6 +375,14 @@ columnview > header > row > button {
   background: transparent;
 }
 
+/* The table stacked over the inspector: the split's handle (a 5 px strip with a line at each edge) is not drawn, so that nothing
+   but the page's own gap lies under the card and the card's drawn bottom is the list's bottom. */
+paned.anx-split.vertical > separator {
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
 .boxed-list > row {
   min-height: 34px;
 }

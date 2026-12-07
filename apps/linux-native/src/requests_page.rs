@@ -572,6 +572,7 @@ impl RequestsPage {
         let body = gtk::Paned::new(gtk::Orientation::Horizontal);
         body.set_vexpand(true);
         body.set_wide_handle(true);
+        body.add_css_class("anx-split");
         body.set_start_child(Some(&table));
         body.set_end_child(Some(&inspector));
         body.set_resize_start_child(true);
