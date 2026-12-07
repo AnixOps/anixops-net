@@ -342,7 +342,7 @@ impl RequestsPage {
         let factory = gtk::SignalListItemFactory::new();
         factory.connect_setup(|_, object| {
             if let Some(item) = object.downcast_ref::<gtk::ListItem>() {
-                item.set_child(Some(&Self::build_row()));
+                item.set_child(Some(&Inner::build_row()));
             }
         });
         factory.connect_bind(|_, object| {
@@ -354,7 +354,7 @@ impl RequestsPage {
                 item.item().and_downcast::<glib::BoxedAnyObject>(),
             ) {
                 let row = boxed.borrow::<Row>().clone();
-                Self::fill_row(&line, &row);
+                Inner::fill_row(&line, &row);
             }
         });
         let list = gtk::ListView::new(Some(selection.clone()), Some(factory));
