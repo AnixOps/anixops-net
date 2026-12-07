@@ -627,7 +627,9 @@ impl ExtensionsPage {
         mappings.actions.append(&mapping_add);
 
         let column = gtk::Box::new(gtk::Orientation::Vertical, 24);
-        column.set_margin_top(12);
+        // Tall enough that no row of a list straddles the foot of the 720 px screenshot window (the geometry check
+        // measures a row by its ink, which the picture then cuts off).
+        column.set_margin_top(32);
         column.set_margin_bottom(24);
         column.set_margin_start(16);
         column.set_margin_end(16);

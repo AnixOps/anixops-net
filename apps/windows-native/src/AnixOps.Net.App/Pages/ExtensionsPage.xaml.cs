@@ -51,14 +51,14 @@ public sealed partial class ExtensionsPage : Page
     private bool capturing;
     private ExtRoot? root;
     private string? fingerprint;
-    private IReadOnlyList<ExtPlugin> plugins = [];
-    private IReadOnlyList<ExtDomain> domains = [];
-    private IReadOnlyList<ExtHostResult> results = [];
-    private IReadOnlyList<ExtMapping> mappings = [];
-    private IReadOnlyList<ExtRedirect> redirects = [];
+    private IReadOnlyList<ExtPlugin> plugins = System.Array.Empty<ExtPlugin>();
+    private IReadOnlyList<ExtDomain> domains = System.Array.Empty<ExtDomain>();
+    private IReadOnlyList<ExtHostResult> results = System.Array.Empty<ExtHostResult>();
+    private IReadOnlyList<ExtMapping> mappings = System.Array.Empty<ExtMapping>();
+    private IReadOnlyList<ExtRedirect> redirects = System.Array.Empty<ExtRedirect>();
     private ExtLanAuth? auth;
     private string? shareUrl;
-    private IReadOnlyList<string> setupSteps = [];
+    private IReadOnlyList<string> setupSteps = System.Array.Empty<string>();
     private ToggleSwitch? decryptSwitch;
 
     public ExtensionsPage()
@@ -410,7 +410,7 @@ public sealed partial class ExtensionsPage : Page
         return line;
     }
 
-    private void Fill(string key, string title, IEnumerable<UIElement> rows, params UIElement[] actions)
+    private void Fill(string key, string title, UIElement[] rows, params UIElement[] actions)
     {
         var heading = headings[key];
         var (block, strip) = ((TextBlock, StackPanel))heading.Tag;
@@ -554,7 +554,7 @@ public sealed partial class ExtensionsPage : Page
     private void DrawSetup()
     {
         // While the core does not answer there is no view to read: the first step is to connect.
-        IReadOnlyList<string> steps = connected ? setupSteps : ["connect"];
+        IReadOnlyList<string> steps = connected ? setupSteps : new[] { "connect" };
         var text = steps.Count == 0
             ? strings["extensions.setup.ready"]
             : string.Join("\n", steps.Select((step, index) => (index + 1) + ". " + strings[Extensions.StepWording(step)]));
@@ -685,7 +685,7 @@ public sealed partial class ExtensionsPage : Page
             Named(idle, "Extensions.PhoneQr");
             rows.Add(idle);
         }
-        Fill("phone", strings["extensions.phone"], rows,
+        Fill("phone", strings["extensions.phone"], rows.ToArray(),
             TextButton(strings["extensions.lan_auth_copy"], "Extensions.LanAuthCopy", () => CopyCredentials(), credentials is not null),
             TextButton(strings["extensions.lan_auth_regenerate"], "Extensions.LanAuthRegenerate", () => _ = RegenerateAsync(), Connected && credentials is not null));
     }
