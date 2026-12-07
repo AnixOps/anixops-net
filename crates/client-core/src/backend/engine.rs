@@ -698,7 +698,7 @@ impl MeshOnly {
                     &self.log,
                     app_log::Level::Warn,
                     &format!(
-                        "routes left out (the machine already has a route that equals or overlaps them): {}",
+                        "routes left out or overridden (the machine has a route that equals or overlaps them): {}",
                         overlapping.join(", ")
                     ),
                 );
@@ -862,7 +862,7 @@ impl MeshOnly {
         let (applied, job) = (
             None,
             self.tunnel
-                .as_ref()
+                .as_mut()
                 .and_then(|tunnel| tunnel.plan_routes(&routes, std::time::Instant::now())),
         );
         // After the routes: the first lookup finds the way to the servers.

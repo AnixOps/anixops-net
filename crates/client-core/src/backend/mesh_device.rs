@@ -216,6 +216,18 @@ pub fn overlaps(left: &str, right: &str) -> bool {
     (net_left >> (bits - shared)) == (net_right >> (bits - shared))
 }
 
+/// Whether the machine's route `foreign` takes traffic from our route `ours`: it equals it or lies inside it (a
+/// longer prefix wins, and at the same length the lower metric, which is not ours: [`ROUTE_METRIC`]). A wider route of
+/// the machine's does not: ours is the more specific.
+pub fn shadows(foreign: &str, ours: &str) -> bool {
+    match (network_of(foreign), network_of(ours)) {
+        (Some((_, _, length_foreign)), Some((_, _, length_ours))) => {
+            overlaps(foreign, ours) && length_foreign >= length_ours
+        }
+        _ => false,
+    }
+}
+
 /// The prefixes in the output of `ip -o route show` that are the machine's own: not a default route, and not through a
 /// mesh or TUN-proxy device (`anxmesh*`, `anxtun*`), whose routes are ours.
 fn foreign_prefixes(output: &str) -> Vec<String> {
@@ -271,6 +283,8 @@ pub struct RouteJob {
     pub desired: Vec<String>,
     pub add: Vec<String>,
     pub remove: Vec<String>,
+    /// Routes already on the device, to look at against the machine's own routes again ([`shadows`]).
+    pub check: Vec<String>,
 }
 
 /// What [`RouteJob::run`] did.
@@ -283,6 +297,10 @@ pub struct RouteOutcome {
     pub overlapping: Vec<String>,
     /// Left out: IPv6 routes on a device without IPv6.
     pub no_ipv6: Vec<String>,
+    /// Whether the routes of [`RouteJob::check`] were looked at (the machine's routes could be read).
+    pub checked: bool,
+    /// Of those, the ones the machine's own routes [`shadows`].
+    pub shadowed: Vec<String>,
     pub errors: Vec<String>,
 }
 
@@ -302,7 +320,7 @@ impl RouteJob {
             }
             outcome.removed.push(route.clone());
         }
-        if self.add.is_empty() {
+        if self.add.is_empty() && self.check.is_empty() {
             return outcome;
         }
         let foreign = match foreign_routes() {
@@ -324,6 +342,13 @@ impl RouteJob {
                 }
             }
         }
+        outcome.checked = true;
+        outcome.shadowed = self
+            .check
+            .iter()
+            .filter(|route| foreign.iter().any(|known| shadows(known, route)))
+            .cloned()
+            .collect();
         outcome
     }
 }
@@ -664,6 +689,16 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_route_equal_to_ours_or_inside_it_shadows_it() {
+        assert!(shadows("10.144.144.0/24", "10.144.144.0/24"));
+        assert!(shadows("10.144.144.128/25", "10.144.144.0/24"));
+        // A wider route of the machine's loses to ours, and an unrelated one does not touch it.
+        assert!(!shadows("10.0.0.0/8", "10.144.144.0/24"));
+        assert!(!shadows("192.168.0.0/24", "10.144.144.0/24"));
+        assert!(!shadows("fd00::/64", "10.144.144.0/24"));
+    }
 
     fn plan() -> Plan {
         Plan {

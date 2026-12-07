@@ -25,11 +25,12 @@ use std::thread::{self, JoinHandle};
 use engine_embedded::tunnel::PacketWriter;
 use engine_embedded::EmbeddedRuntime;
 
-/// How long a read waits before it looks at the stop flag again.
-/// How long routes left out for overlapping the machine's own are left alone before they are looked at again.
+/// How long routes left out for overlapping the machine's own are left alone before they are looked at again; the
+/// routes on the device are checked against the machine's own at the same pace.
 #[cfg(target_os = "linux")]
 const OVERLAP_RECHECK: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// How long a read waits before it looks at the stop flag again.
 const POLL_MS: i32 = 250;
 /// Larger than any MTU the interface is given.
 const READ_BUFFER: usize = 65_535;
@@ -161,6 +162,10 @@ struct OwnDevice {
     overlapping: Vec<String>,
     /// Left out because the device has no IPv6.
     no_ipv6: Vec<String>,
+    /// On the device, but the machine has gained a route of its own that equals one of them or lies inside it (a VPN
+    /// that came up later). Ours stays (metric 2000, so the machine's wins for what it covers) and is reported as an
+    /// overlap; a wider route of the machine's does not shadow ours (the narrower one wins) and is not reported.
+    shadowed: Vec<String>,
     /// When a job last decided what overlaps.
     checked: Option<std::time::Instant>,
 }
@@ -179,10 +184,15 @@ impl OwnDevice {
     /// The job that makes the routes on the device `desired`; `None` when they are settled. The routes left out for
     /// overlap are tried again once [`OVERLAP_RECHECK`] has passed since a job last decided.
     fn plan(
-        &self,
+        &mut self,
         desired: &[String],
         now: std::time::Instant,
     ) -> Option<super::mesh_device::RouteJob> {
+        // What is left out or reported for a route that is no longer wanted goes with it, with no job: the page would
+        // otherwise keep naming a network that is gone.
+        self.overlapping.retain(|route| desired.contains(route));
+        self.no_ipv6.retain(|route| desired.contains(route));
+        self.shadowed.retain(|route| desired.contains(route));
         let (mut add, _) = super::mesh_device::route_changes(&self.settled(), desired);
         let remove: Vec<String> = self
             .routes
@@ -190,18 +200,27 @@ impl OwnDevice {
             .filter(|route| !desired.contains(route))
             .cloned()
             .collect();
-        // The route that stood in the way may be gone (a network left, a cable pulled), or may have come.
+        // The route that stood in the way may be gone (a network left, a cable pulled): the ones left out are tried
+        // again. And one may have come since the routes went on: the ones on the device are looked at again too,
+        // and only reported (`shadowed`), never taken off.
         let due = self
             .checked
             .is_none_or(|at| now.duration_since(at) >= OVERLAP_RECHECK);
+        let mut check = Vec::new();
         if due {
             for route in &self.overlapping {
                 if desired.contains(route) && !add.contains(route) {
                     add.push(route.clone());
                 }
             }
+            check = self
+                .routes
+                .iter()
+                .filter(|route| desired.contains(route))
+                .cloned()
+                .collect();
         }
-        if add.is_empty() && remove.is_empty() {
+        if add.is_empty() && remove.is_empty() && check.is_empty() {
             return None;
         }
         Some(super::mesh_device::RouteJob {
@@ -211,6 +230,7 @@ impl OwnDevice {
             desired: desired.to_vec(),
             add,
             remove,
+            check,
         })
     }
 
@@ -232,6 +252,10 @@ impl OwnDevice {
             }
         }
         self.routes.retain(|route| !outcome.removed.contains(route));
+        if outcome.checked {
+            self.shadowed = outcome.shadowed.clone();
+        }
+        self.shadowed.retain(|route| self.routes.contains(route));
         self.overlapping.retain(|route| !job.add.contains(route));
         self.checked = Some(now);
         self.overlapping.retain(|route| job.desired.contains(route));
@@ -316,6 +340,7 @@ impl TunEngine {
                     routes: Vec::new(),
                     overlapping: Vec::new(),
                     no_ipv6: Vec::new(),
+                    shadowed: Vec::new(),
                     checked: None,
                 });
                 Ok(engine)
@@ -348,13 +373,21 @@ impl TunEngine {
             .unwrap_or_default()
     }
 
-    /// The routes left out because they equal or overlap one the machine already has.
+    /// The routes left out because they equal or overlap one the machine already has, and the ones on the device that
+    /// a route the machine gained later equals or lies inside.
     #[cfg(target_os = "linux")]
     pub fn overlapping_routes(&self) -> Vec<String> {
         self.own
             .as_ref()
-            .map(|own| own.overlapping.clone())
+            .map(Self::overlap_report)
             .unwrap_or_default()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn overlap_report(own: &OwnDevice) -> Vec<String> {
+        let mut all = own.overlapping.clone();
+        all.extend(own.shadowed.iter().cloned());
+        all
     }
 
     /// What it takes to make the routes on the device `desired` (CIDR text, normal form), worked out here with nothing
@@ -362,11 +395,11 @@ impl TunEngine {
     /// ([`super::mesh_device::RouteJob::run`]) and records it ([`TunEngine::record_routes`]).
     #[cfg(target_os = "linux")]
     pub fn plan_routes(
-        &self,
+        &mut self,
         desired: &[String],
         now: std::time::Instant,
     ) -> Option<super::mesh_device::RouteJob> {
-        self.own.as_ref()?.plan(desired, now)
+        self.own.as_mut()?.plan(desired, now)
     }
 
     /// Records what a job did ([`OwnDevice::record`]).
@@ -513,6 +546,7 @@ mod own_device_tests {
             routes: Vec::new(),
             overlapping: Vec::new(),
             no_ipv6: Vec::new(),
+            shadowed: Vec::new(),
             checked: None,
         }
     }
@@ -555,7 +589,71 @@ mod own_device_tests {
         );
         assert_eq!(own.routes, desired());
         assert!(own.overlapping.is_empty());
-        assert!(own.plan(&desired(), later + OVERLAP_RECHECK).is_none());
+        // Settled: no change to make, only the routes on the device looked at against the machine's own.
+        assert!(own
+            .plan(&desired(), later + Duration::from_secs(2))
+            .is_none());
+        let job = own.plan(&desired(), later + OVERLAP_RECHECK).unwrap();
+        assert!(job.add.is_empty() && job.remove.is_empty());
+        assert_eq!(job.check, desired());
+    }
+
+    /// The machine's own routes shrank what the engine wants: what was left out for a route no longer wanted is
+    /// forgotten with no job, so the page stops reporting an overlap with a network that is gone.
+    #[test]
+    fn what_was_left_out_for_a_route_no_longer_wanted_is_forgotten() {
+        let start = Instant::now();
+        let mut own = device();
+        own.overlapping = desired();
+        own.no_ipv6 = vec!["fd00::/64".to_string()];
+        own.checked = Some(start);
+        assert!(own.plan(&[], start + Duration::from_secs(2)).is_none());
+        assert!(own.overlapping.is_empty());
+        assert!(own.no_ipv6.is_empty());
+        assert!(own.settled().is_empty());
+    }
+
+    /// A route of the machine's that comes after ours is put on is reported, and ours stays; it is forgotten again
+    /// when that route goes, or ours is no longer wanted.
+    #[test]
+    fn a_route_the_machine_gains_later_is_reported_and_ours_stays() {
+        let start = Instant::now();
+        let mut own = device();
+        own.routes = desired();
+        own.checked = Some(start);
+        let later = start + OVERLAP_RECHECK;
+        let job = own.plan(&desired(), later).unwrap();
+        assert_eq!(job.check, desired());
+        own.record(
+            &job,
+            &RouteOutcome {
+                checked: true,
+                shadowed: desired(),
+                ..RouteOutcome::default()
+            },
+            later,
+        );
+        assert_eq!(own.routes, desired());
+        assert!(own.overlapping.is_empty());
+        let reported = TunEngine::overlap_report(&own);
+        assert_eq!(reported, desired());
+        // The machine's route goes: the next look finds nothing.
+        let again = later + OVERLAP_RECHECK;
+        let job = own.plan(&desired(), again).unwrap();
+        own.record(
+            &job,
+            &RouteOutcome {
+                checked: true,
+                ..RouteOutcome::default()
+            },
+            again,
+        );
+        assert!(own.shadowed.is_empty());
+        // A look that failed (`checked` false) keeps what was reported.
+        own.shadowed = desired();
+        let job = own.plan(&desired(), again + OVERLAP_RECHECK).unwrap();
+        own.record(&job, &RouteOutcome::default(), again + OVERLAP_RECHECK);
+        assert_eq!(own.shadowed, desired());
     }
 
     #[test]
