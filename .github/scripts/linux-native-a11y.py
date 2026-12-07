@@ -93,20 +93,75 @@ def walk(node: Atspi.Accessible, depth: int = 0):
 def operate_by_keyboard(node, label: str) -> None:
     """Operate a control that exposes no accessibility action the way a keyboard user does.
 
-    GTK 4 gives a GtkCheckButton no AT-SPI action (it is not a GtkButton), so Action.do_action(0) fails with
-    "No action with index 0". The assistive route is: move the focus to it, wait until it reports FOCUSED, then
-    press the space bar through the accessibility bus. The caller proves the effect by waiting for CHECKED."""
-    component = node.get_component_iface()
-    if component is None or not component.grab_focus():
-        fail(f"the control {label!r} has no action and could not be focused to operate it by keyboard")
-    until(f"the control {label!r} to have the keyboard focus",
-          lambda: node.get_state_set().contains(Atspi.StateType.FOCUSED))
+    GTK 4 gives a GtkCheckButton no AT-SPI action (it is not a GtkButton) and does not implement
+    Component.GrabFocus. So: put the pointer (a move, no click) over the window, because under xvfb without a
+    window manager the X focus is PointerRoot and keys go to the window under the pointer; press Tab until the
+    control reports FOCUSED; then press the space bar. The caller proves the effect by waiting for CHECKED."""
+    x, y = 40, 40
+    try:
+        top = node
+        while True:
+            parent = top.get_parent()
+            if parent is None or parent.get_role() == Atspi.Role.APPLICATION:
+                break
+            top = parent
+        component = top.get_component_iface()
+        if component is not None:
+            for coord in (Atspi.CoordType.SCREEN, Atspi.CoordType.WINDOW):
+                box = component.get_extents(coord)
+                if box.width > 2 and box.height > 2:
+                    x, y = box.x + box.width // 2, box.y + box.height // 2
+                    break
+    except GLib.GError:
+        pass
+    x, y = max(x, 1), max(y, 1)
+    try:
+        if not Atspi.generate_mouse_event(x, y, "abs"):
+            fail(f"the pointer could not be moved over the window to operate {label!r} by keyboard")
+    except GLib.GError as error:
+        fail(f"the pointer could not be moved over the window to operate {label!r} by keyboard: {error.message}")
+
+    def focused() -> bool:
+        try:
+            return node.get_state_set().contains(Atspi.StateType.FOCUSED)
+        except GLib.GError:
+            return False
+
+    seen: list[str] = []
+    for _ in range(12):
+        if focused():
+            break
+        try:
+            if not Atspi.generate_keyboard_event(0xFF09, None, Atspi.KeySynthType.SYM):  # Tab: moves focus only
+                fail(f"the Tab key could not be sent while looking for the control {label!r}")
+        except GLib.GError as error:
+            fail(f"the Tab key could not be sent while looking for the control {label!r}: {error.message}")
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline and not focused():
+            time.sleep(0.05)
+        if not focused():
+            try:
+                now = next((f"{role(n)}:{n.get_name()!r}" for n, _ in walk(application_of(node))
+                            if n.get_state_set().contains(Atspi.StateType.FOCUSED)), None)
+            except Exception:  # noqa: BLE001 - diagnostics only
+                now = None
+            seen.append(now or "nothing")
+    if not focused():
+        fail(f"the control {label!r} never got the keyboard focus after 12 Tab presses; "
+             f"focus went through: {', '.join(seen) or 'unknown'}")
     try:
         ok = Atspi.generate_keyboard_event(0x20, None, Atspi.KeySynthType.SYM)  # the space bar
     except GLib.GError as error:
         fail(f"the space key could not be sent to the control {label!r}: {error.message}")
     if not ok:
         fail(f"the space key could not be sent to the control {label!r}")
+
+
+def application_of(node) -> Atspi.Accessible:
+    top = node
+    while top.get_parent() is not None:
+        top = top.get_parent()
+    return top
 
 
 def until(what: str, probe):
