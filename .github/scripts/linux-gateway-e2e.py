@@ -43,6 +43,16 @@ class Failure(Exception):
     pass
 
 
+# Commands the user was told to run for the host's own firewall (`iptables -I FORWARD ...`), undone with `-D`.
+firewall_rules: list = []
+
+
+def undo_firewall() -> None:
+    while firewall_rules:
+        hint = firewall_rules.pop()
+        sh("sh", "-c", hint.replace("iptables -I FORWARD", "iptables -D FORWARD"))
+
+
 def sh(*command: str, check: bool = False, timeout: int = 30) -> subprocess.CompletedProcess:
     done = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
     if check and done.returncode != 0:
@@ -282,6 +292,20 @@ def run(daemon: Daemon) -> None:
     restore = json.load(open(os.path.join(daemon.data, "gateway-restore.json")))
     if not any(change["target"].endswith(f"{HOST_IF}/forwarding") and change["before"] == "0" for change in restore["changes"]):
         raise Failure(f"the restore file does not say what was changed: {restore}")
+    # The machine's own firewall: a runner with Docker has a forward policy of drop, which no rule of another table can
+    # override (an accept in one base chain does not end the hook), so the first forwarded packet is dropped there. That is
+    # what a real gateway on such a host meets, and the program only reports it with a command to copy (checked below).
+    # The test does what the user is told to do: it must see the report and then run the command it names.
+    status = daemon.gateway()
+    if status["firewall"] == "may_block":
+        hint = status["firewallHint"] or ""
+        if HOST_IF not in hint or tun not in hint:
+            raise Failure(f"the firewall hint does not name the interfaces: {hint!r}")
+        print(f"[gateway] the host's firewall drops forwarded packets; running the reported command: {hint}")
+        done = subprocess.run(["sh", "-c", hint], capture_output=True, text=True, timeout=30)
+        if done.returncode != 0:
+            raise Failure(f"the reported firewall command failed: {done.stderr.strip()}")
+        firewall_rules.append(hint)
     if not dns_answered(wait=8):
         raise daemon.failure(
             "the tunnel's DNS did not answer the device: its packets did not reach the engine through the TUN device\n"
@@ -295,6 +319,8 @@ def run(daemon: Daemon) -> None:
     if drop_counter() <= before:
         raise Failure("a packet from a public source address was not dropped by the filter")
     print("[gateway] a public source address is dropped")
+
+    undo_firewall()
 
     # Off.
     status = daemon.ask("set_gateway", {"enabled": False})
@@ -360,6 +386,7 @@ def main() -> int:
         print(f"FAILED: {failure}")
         return 1
     finally:
+        undo_firewall()
         try:
             daemon.stop()
         except Exception:  # noqa: BLE001
