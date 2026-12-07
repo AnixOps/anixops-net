@@ -25,6 +25,8 @@ pub struct OverviewPage {
     tun_row: gtk::ListBoxRow,
     tun: gtk::Switch,
     tun_note: gtk::Label,
+    decrypt_row: gtk::ListBoxRow,
+    decrypt: gtk::Switch,
     network_error: gtk::Label,
     /// Set while the page puts the core's state on the controls: that is not the user's change.
     syncing: std::rc::Rc<std::cell::Cell<bool>>,
@@ -281,9 +283,52 @@ impl OverviewPage {
                 }
             }
         });
+        // HTTPS decryption asks for the person's confirmation before it is turned on (G3).
+        let decrypt = gtk::Switch::new();
+        let decrypt_row = control_row(text("overview.decrypt"), &decrypt, true);
+        decrypt_row.set_activatable(true);
+        decrypt_row.connect_activate({
+            let decrypt = decrypt.clone();
+            move |_| decrypt.set_active(!decrypt.is_active())
+        });
+        decrypt.set_widget_name("overview-decrypt");
+        decrypt.update_property(&[gtk::accessible::Property::Label(text("overview.decrypt"))]);
+        decrypt.connect_active_notify({
+            let changed = std::rc::Rc::clone(&changed);
+            let syncing = std::rc::Rc::clone(&syncing);
+            move |decrypt| {
+                if syncing.get() {
+                    return;
+                }
+                if !decrypt.is_active() {
+                    changed(Change::Decrypt(false));
+                    return;
+                }
+                // Turned on by the person: ask first, and put the switch back when they decline.
+                let changed = std::rc::Rc::clone(&changed);
+                let syncing = std::rc::Rc::clone(&syncing);
+                let decrypt = decrypt.clone();
+                crate::extensions_page::confirm_decrypt(
+                    language,
+                    &decrypt.clone(),
+                    move |accepted| {
+                        if accepted {
+                            changed(Change::Decrypt(true));
+                        } else {
+                            syncing.set(true);
+                            if decrypt.is_active() {
+                                decrypt.set_active(false);
+                            }
+                            syncing.set(false);
+                        }
+                    },
+                );
+            }
+        });
         let network_group = adw::PreferencesGroup::new();
         network_group.add(&routing_row);
         network_group.add(&tun_row);
+        network_group.add(&decrypt_row);
         // What TUN mode does stands under the group; the core's refusal after it.
         let tun_note = gtk::Label::new(Some(text("network.tun.note")));
         tun_note.set_widget_name("tun-note");
@@ -362,6 +407,8 @@ impl OverviewPage {
             tun_row,
             tun,
             tun_note,
+            decrypt_row,
+            decrypt,
             network_error,
             syncing,
             download,
@@ -436,9 +483,13 @@ impl OverviewPage {
         if self.tun.is_active() != network.tun_on {
             self.tun.set_active(network.tun_on);
         }
+        if self.decrypt.is_active() != network.decrypt_on {
+            self.decrypt.set_active(network.decrypt_on);
+        }
         self.syncing.set(false);
         self.routing_box.set_sensitive(network.routing_sensitive);
         self.tun_row.set_sensitive(network.tun_sensitive);
+        self.decrypt_row.set_sensitive(network.tun_sensitive);
         self.tun_note.set_label(&network.tun_note);
         self.network_error
             .set_label(network.error.as_deref().unwrap_or_default());

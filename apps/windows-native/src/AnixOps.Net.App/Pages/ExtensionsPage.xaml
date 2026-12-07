@@ -1,0 +1,58 @@
+<Page
+    x:Class="AnixOps.Net.App.Pages.ExtensionsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:AnixOps.Net.App">
+
+    <Page.Resources>
+        <!-- A card as the macOS-like look draws a group of rows: the form's panel (Theme/MacStyle.xaml). The rows inside
+             it hold the padding (alignment.md G7). -->
+        <Style x:Key="ExtensionsCard" TargetType="Border" BasedOn="{StaticResource MacFormStyle}">
+            <Setter Property="ui:UiGeometry.Role" Value="section" />
+        </Style>
+    </Page.Resources>
+
+    <!-- The plugins, the HTTPS decryption switch with the root certificate and the domains, the mappings, the traffic
+         redirects and the phone capture, one card each. What stands here is decided in
+         AnixOps.Net.Presentation.Extensions; the cards are filled by ExtensionsPage.xaml.cs. -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- The toolbar: the page's title and, under it, what the page holds in small letters. -->
+        <Grid Grid.Row="0" Style="{StaticResource MacToolbarStyle}">
+            <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock
+                    x:Name="Heading"
+                    AutomationProperties.AutomationId="Page.Title"
+                    AutomationProperties.HeadingLevel="Level1"
+                    Style="{StaticResource MacToolbarTitleStyle}" />
+                <TextBlock
+                    x:Name="Summary"
+                    AutomationProperties.AutomationId="Extensions.Summary"
+                    Style="{StaticResource MacSecondaryTextStyle}" />
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" Style="{StaticResource MacHairlineStyle}" />
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <Grid Margin="{StaticResource MacPageMargin}" ui:UiGeometry.Role="page-content">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="960" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                    <InfoBar
+                        x:Name="Problem"
+                        AutomationProperties.AutomationId="Extensions.Error"
+                        IsClosable="True"
+                        IsOpen="False"
+                        Severity="Error" />
+                    <StackPanel x:Name="Cards" Spacing="8" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</Page>
