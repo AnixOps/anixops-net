@@ -1260,6 +1260,23 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         ready("settings.terms")
         ready("settings.privacy_policy")
         until("the version of the core", lambda: label(text("settings.version")))
+        # The check for a newer version (docs/network-behavior.md): the button answers with one of the three results
+        # whether or not the machine reaches the download page, and nothing is shown before it is pressed.
+        if label(text("settings.update.checking")) is not None:
+            fail("the window says it is checking before the button is pressed")
+        operate("settings.update_check")
+        results = [text(f"settings.update.{key}").split("{0}")[0] for key in ("current", "available", "failed")]
+
+        def update_result():
+            return next(
+                (n for n, _ in walk(app)
+                 if role(n) == "label" and showing(n) and any((n.get_name() or "").startswith(r) for r in results)),
+                None,
+            )
+
+        until("the result of the check for a newer version", update_result)
+        if text("settings.update.available").split("{0}")[0] in (update_result().get_name() or ""):
+            ready("settings.update.open")
 
     def network(app, text, named, ready, operate, flips, label):
         flips("settings.block_quic", lambda: bool(snapshot()["blockQuic"]))

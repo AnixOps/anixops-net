@@ -5251,6 +5251,56 @@
    "android": {
     "status": "not-checked-yet"
    }
+  },
+  {
+   "id": "D4",
+   "title": "手动检查更新：显示新版本并打开下载页（不自动检查、不应用内下载）",
+   "core_commands": [
+    "check_update"
+   ],
+   "inventory_1_0_4": {
+    "windows": "new",
+    "linux": "new"
+   },
+   "windows": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "Settings.UpdateCheck",
+      "kind": "button",
+      "page": "settings",
+      "open": [
+       "Settings.Tab.general"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.update_check",
+      "kind": "button",
+      "page": "settings",
+      "open": [
+       "settings.tab.general"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
   }
  ]
 }

@@ -2269,6 +2269,14 @@ fn handler(name: &str) -> Option<Handler> {
             }
             json(access)
         },
+        // The manual check for a newer version (设置 › 通用 › 关于): one read of the download page's feed, sent only
+        // when the user presses the button, nothing downloaded (docs/network-behavior.md "Windows 与 Linux 手动检查更新").
+        "check_update" => |_, _| {
+            if !cfg!(any(target_os = "linux", windows)) {
+                return Err(UNAVAILABLE.to_string());
+            }
+            crate::update::check(env!("CARGO_PKG_VERSION"), &crate::update::fetch)
+        },
         "set_block_quic" => |client, args| {
             let Enabled { enabled } = parse(args)?;
             json(client.backend().set_block_quic(enabled)?)
