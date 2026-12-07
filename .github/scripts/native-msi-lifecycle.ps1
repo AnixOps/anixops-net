@@ -15,6 +15,7 @@ $dataDir = Join-Path $env:ProgramData "AnixOps\Net"
 $window = Join-Path $installDir "AnixOpsNet.exe"
 $service = Join-Path $installDir "anixops-net-service.exe"
 $mcp = Join-Path $installDir "anixops-mcp.exe"
+$cli = Join-Path $installDir "anixops.exe"
 $shortcut = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\AnixOps Net.lnk"
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $runValue = "AnixOpsNet"
@@ -64,7 +65,7 @@ function Assert-Installed {
   if ($failure -notmatch "RESTART") { throw "The service is not restarted when it fails: $failure" }
   $failureFlag = (& sc.exe qfailureflag $serviceName) -join "`n"
   if ($failureFlag -notmatch "FAILURE_ACTIONS_ON_NONCRASH_FAILURES\s*:\s*TRUE") { throw "The service is not restarted after a non-crash failure: $failureFlag" }
-  foreach ($file in @($window, $service, $mcp, $shortcut, (Join-Path $installDir "wintun.dll"), (Join-Path $installDir "wintun-LICENSE.txt"))) {
+  foreach ($file in @($window, $service, $mcp, $cli, $shortcut, (Join-Path $installDir "wintun.dll"), (Join-Path $installDir "wintun-LICENSE.txt"))) {
     if (-not (Test-Path $file -PathType Leaf)) { throw "$file is not there." }
   }
   $products = Get-Products
@@ -102,6 +103,36 @@ function Assert-McpReachesService {
     throw "anixops-mcp did not report access as off through the service: $answers"
   }
   Write-Host "anixops-mcp: reached the installed service, access off"
+}
+
+function Get-MachinePathEntries {
+  [Environment]::GetEnvironmentVariable("Path", "Machine") -split ";" |
+    ForEach-Object { $_.TrimEnd("\") } |
+    Where-Object { $_ -ne "" }
+}
+
+function Assert-CliReachesService {
+  # The installed command-line tool (docs/desktop-cli.md) on the installed service's pipe, and its folder on the
+  # system PATH. CI runs elevated; the tool asks the service the same as for an ordinary user, over the same pipe.
+  $version = (& $cli --version 2>&1) -join "`n"
+  if ($version -notmatch "^anixops ") { throw "anixops --version printed: $version" }
+  $json = (& $cli status --json) -join "`n"
+  if ($LASTEXITCODE -ne 0) { throw "anixops status ended with exit code $LASTEXITCODE." }
+  $answer = $json | ConvertFrom-Json
+  if ($answer.ok -ne $true -or $answer.status.connection -notin @("disconnected", "unconfigured")) {
+    throw "anixops status did not report a client that is not connected: $json"
+  }
+  # Not connected: status -q says so with 3, and prints nothing.
+  $quiet = & $cli status -q
+  if ($LASTEXITCODE -ne 3) { throw "anixops status -q ended with exit code $LASTEXITCODE, expected 3." }
+  if ($quiet) { throw "anixops status -q printed: $quiet" }
+  # Nothing is imported yet: connecting is refused, as the core cannot do it now (69), without a window.
+  & $cli connect 2>&1 | Out-Null
+  if ($LASTEXITCODE -ne 69) { throw "anixops connect ended with exit code $LASTEXITCODE, expected 69." }
+  & $cli frobnicate 2>&1 | Out-Null
+  if ($LASTEXITCODE -ne 64) { throw "anixops frobnicate ended with exit code $LASTEXITCODE, expected 64." }
+  if (@(Get-MachinePathEntries) -notcontains $installDir) { throw "$installDir is not on the system PATH." }
+  Write-Host "anixops: reached the installed service, install folder on the system PATH"
 }
 
 function Assert-TunModeWorks {
@@ -157,6 +188,7 @@ Assert-Installed -Version "0.3.0"
 if (-not (Test-Path $dataDir -PathType Container)) { throw "The service did not create its data folder." }
 Assert-WindowReachesService
 Assert-McpReachesService
+Assert-CliReachesService
 
 # What a user of this installation has: a window open, the login entry, and data.
 Start-Window
@@ -195,6 +227,7 @@ if (Test-Path $installDir) {
   throw "The removal left files in ${installDir}: $left"
 }
 if (Test-Path $shortcut) { throw "The removal left the Start menu shortcut." }
+if (@(Get-MachinePathEntries) -contains $installDir) { throw "The removal left $installDir on the system PATH." }
 if ($null -ne (Get-NetAdapter -Name "AnixOps Net" -ErrorAction SilentlyContinue)) { throw "The removal left the TUN adapter." }
 if (Test-TunDriver) { throw "The removal left the Wintun driver in the driver store." }
 if ((Get-TrustedRoots).Count -ne 0) { throw "The removal left the HTTPS decryption root trusted." }
