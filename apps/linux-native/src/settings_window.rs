@@ -558,7 +558,7 @@ impl SettingsWindow {
             .and_then(|wanted| buttons.iter().find(|(id, _)| *id == wanted))
             .or_else(|| buttons.first());
         if let Some((id, _)) = chosen {
-            select(*id);
+            select(id);
         }
 
         let bar = adw::HeaderBar::new();
