@@ -76,8 +76,15 @@ fun RequestDetailScreen(opened: OpenedRequest, requests: RequestsState, actions:
                         onClick = { actions.openConnectionOf(opened.row) },
                     )
                 }
+                TimelineSection(opened, requests, actions)
+                if (exchange.messages != null || opened.row.messageCount != null) {
+                    val stream = opened.messages.messages.any { it.kind == "sse" } ||
+                        exchange.response.header("content-type")?.contains("text/event-stream", ignoreCase = true) == true
+                    MessagesSection(opened.messages, stream)
+                }
                 MessageSections(R.string.request_headers, R.string.request_body, exchange.request, opened.requestBody)
                 MessageSections(R.string.response_headers, R.string.response_body, exchange.response, opened.responseBody)
+                if (opened.row.httpVersion.contains('2')) FramesSection(opened, actions)
             }
             opened.gone -> Note(stringResource(R.string.request_gone))
             else -> Note(stringResource(R.string.request_loading))
@@ -237,7 +244,7 @@ internal fun BodySection(title: String, body: BodyText, fileName: String) {
                 if (body.bytes.isNotEmpty()) {
                     RowDivider()
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = BrandSpacing.xs),
+                        modifier = Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(horizontal = BrandSpacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (CaptureBinary.fileType(body.contentType).second) {
@@ -262,14 +269,16 @@ internal fun BodySection(title: String, body: BodyText, fileName: String) {
 @Composable
 private fun BodyViews(body: BodyText, modes: List<BodyMode>, mode: BodyMode, onPick: (BodyMode) -> Unit) {
     if (modes.size > 1) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(BrandSpacing.md)) {
-            modes.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = option == mode,
-                    onClick = { onPick(option) },
-                    shape = SegmentedButtonDefaults.itemShape(index, modes.size),
-                ) {
-                    Text(modeTitle(option), maxLines = 1)
+        Box(Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm)) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                modes.forEachIndexed { index, option ->
+                    SegmentedButton(
+                        selected = option == mode,
+                        onClick = { onPick(option) },
+                        shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                    ) {
+                        Text(modeTitle(option), maxLines = 1)
+                    }
                 }
             }
         }
@@ -349,29 +358,36 @@ private fun BodyContent(body: BodyText, mode: BodyMode) {
 @Composable
 private fun Hex(body: BodyText, note: String?) {
     val dump = remember(body) { CaptureBytes.hexDump(body.bytes) }
-    Column {
+    // One row of the card holds the note and the dump, so the geometry gate (G7) measures the card by it.
+    Column(Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(BrandSpacing.md)) {
         if (note != null) {
             Text(
                 note,
                 style = MaterialTheme.typography.bodySmall,
                 color = LocalBrandPalette.current.text2,
-                modifier = Modifier.padding(start = BrandSpacing.md, end = BrandSpacing.md, top = BrandSpacing.md),
+                modifier = Modifier.padding(bottom = BrandSpacing.md),
             )
         }
-        Code(dump)
+        CodeText(dump)
     }
+}
+
+/** Monospaced, selectable text in a row of its own: the row is the full-width box with the standard padding, the text inside it. */
+@Composable
+private fun Code(text: String) {
+    Box(Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(BrandSpacing.md)) { CodeText(text) }
 }
 
 /** Monospaced, selectable text; very long text is cut so the page stays responsive. */
 @Composable
-private fun Code(text: String) {
+private fun CodeText(text: String) {
     val shown = if (text.length > BodyText.MAX_CHARS) text.take(BodyText.MAX_CHARS) + "\n…" else text
     SelectionContainer {
         Text(
             shown,
             style = MaterialTheme.typography.bodySmall,
             fontFamily = BrandType.mono,
-            modifier = Modifier.padding(BrandSpacing.md),
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

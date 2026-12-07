@@ -39,6 +39,7 @@ expect .github/scripts/ui_geometry.py all
 expect .github/scripts/linux-native-a11y.py linux_native
 expect .github/scripts/linux-native-screenshots.sh linux_native
 expect .github/scripts/linux-mcp-e2e.py linux_native
+expect .github/scripts/linux-cli-e2e.py linux_native
 expect .github/scripts/linux-mesh-only-e2e.py linux_native
 expect .github/scripts/native-msi-lifecycle.ps1 windows_native
 for apple_script in mac-screenshots.sh mac-ui-tests.sh mac-ui-shards.sh ios-screenshots.sh ios-ui-tests.sh ios-sim-quiet.sh merge-group-prs.sh \

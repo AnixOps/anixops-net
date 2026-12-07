@@ -5,7 +5,8 @@
 #   mac-ui-shards.sh tests <shard>  the -only-testing filters of a shard, one per line
 #   mac-ui-shards.sh shards         the shard names, one per line
 # The assignment is mac-ui-shards.txt; the test list is read from the Swift sources, so completeness is enforced,
-# not trusted. SystemColourContrastTests is excluded: mac-contrast-tests.sh runs it on its own.
+# not trusted. SystemColourContrastTests is excluded: mac-contrast-tests.sh runs it on its own. ParityGateTests is
+# excluded too: the feature-parity gate (apple-mac-parity, ci.yml) runs it alone, with the plan in the environment.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -34,7 +35,7 @@ discovered() {
                 if (cls != "") print cls "/" line
             }
         ' "${file}"
-    done | grep -v '^SystemColourContrastTests/' | LC_ALL=C sort
+    done | grep -Ev '^(SystemColourContrastTests|ParityGateTests)/' | LC_ALL=C sort
 }
 
 case "${1:-}" in

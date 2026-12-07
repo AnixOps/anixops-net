@@ -397,6 +397,7 @@ struct MacCommandPalette: View {
         }
         let pageCommands: [(id: String, title: String, shortcut: AppShortcut?, action: (() -> Void)?)] = [
             ("testLatency", String(localized: "测试延迟"), AppShortcut.testLatency, page?.testLatency),
+            ("pickFastest", String(localized: "选择最快节点"), AppShortcut.pickFastest, page?.pickFastest),
             ("updateSubscription", String(localized: "更新订阅"), AppShortcut.updateSubscription, page?.updateSubscription),
             ("lookUpExitIP", String(localized: "查询出口 IP"), AppShortcut.lookUpExitIP, page?.lookUpExitIP),
             ("importPlugin", String(localized: "导入插件…"), AppShortcut.importPlugin, page?.importPlugin),

@@ -41,3 +41,6 @@ apps/windows-native/**/obj/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# The feature-parity plan of the Android emulator test is generated in CI only
+apps/android-native/app/src/androidTest/assets/parity-plan.json

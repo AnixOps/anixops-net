@@ -302,6 +302,14 @@ CI 只跑归属记录、启动恢复、卸载恢复和断开步骤的单元测�
 - [ ] 冷启动同时带 `anixops://import` 链接（导入页弹出）或首次引导页时，记录启动补问是否出现；如果对话框没出现，
   随后的插件总开关、添加域名是否也不再弹框（已知风险：根视图已有弹出内容时对话框可能无法显示）。
 
+## Windows / Linux 命令行工具 anixops
+
+代码与自动测试见 `docs/desktop-cli.md`。CI 以管理员身份运行 MSI 生命周期，无法验证「未提权终端」；以下只能真机验收：
+
+- [ ] Windows：标准用户（非管理员）打开新的终端，`anixops status` 能连上服务（管道 ACL 允许本机登录用户），`anixops connect` 能连接。
+- [ ] Windows：安装 MSI 后新开终端，`anixops --version` 可直接运行；卸载后新开终端找不到 `anixops`，系统 PATH 里没有安装目录。
+- [ ] Linux：纯 SSH 会话（没有图形会话、没有 polkit 代理）里 TUN 模式的 `anixops connect` 退出码 1 并提示改用系统代理，不挂起。
+
 ## macOS 命令行工具
 
 `anixops` 的解析、退出码和套接字通道有单元测试，CI 还在构建好的 App 里运行工具检查帮助、版本和退出码
@@ -1031,6 +1039,15 @@ CI 检查工具清单、执行开关、操作的解析与拒绝、授权时长�
 - [ ] `connect`、`disconnect`、`set_mode`、`test_node_delays`、`set_capture`（开启、关闭、`clear`）、`close_connection`
   各执行一次，结果与窗口中的同名按钮一致；抓包页的开关状态随之更新。
 - [ ] 设置 › 高级 › 外部工具访问 › 访问记录：显示时间、请求与结果，最多 200 条，「清除记录」后为空。
+
+## 规则页（R1–R9）
+
+- Fake-IP 开关（R9，`save_custom_dns`）：核心在 Windows 和 Linux 上拒绝 `fake_ip=true`，开关按核心的原因退回；清单里 `Rules.FakeIp`
+  / `rules.fake_ip` 仍带 `ack: toggle persist`，所以在核心放开之前检查器的回执检查不会通过，该入口保持 `unverified`。需要核心在桌面平台支持
+  Fake-IP，或把这两个入口的 `ack` 改为不要求持久化（清单的守卫不允许在本 PR 里放宽）。
+- 规则页的 `pass` 要等 CI 检查报告里这些入口都被找到之后再改（命中列表、规则集、数据列表、设备名在没有规则和引擎的 CI 核心下是空状态，
+  能否被检查器找到取决于空列表是否仍然显示，见报告）。
+- Windows 的 UIA 检查与截图（`RulesTests`）只在 Windows runner 上运行，本机没有验证过布局与对比度。
 
 ## Windows / Linux 原生客户端：扩展页（1.0.4 对齐）
 

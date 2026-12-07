@@ -41,6 +41,13 @@ pub trait Commands: Send + Sync + 'static {
         Err(format!("{call} is not available"))
     }
 
+    /// Answers a request of the command-line tool (`client_cli::wire`), which is as free as a window within the
+    /// requests it may make. A stand-in without it refuses them all.
+    fn cli(&self, call: &str, args: Value) -> Result<Value, String> {
+        let _ = args;
+        Err(format!("{call} is not available"))
+    }
+
     /// A window in a user's session has connected and can be asked from now on.
     fn session_arrived(&self) {}
 }
@@ -56,6 +63,10 @@ impl Commands for Client {
 
     fn agent(&self, call: &str, args: Value) -> Result<Value, String> {
         Client::agent(self, call, args)
+    }
+
+    fn cli(&self, call: &str, args: Value) -> Result<Value, String> {
+        Client::cli(self, call, args)
     }
 }
 
@@ -104,8 +115,9 @@ impl Windows {
     /// for the user's settings while it is there. `version` is this program's, told to the window. Returns
     /// when the channel has closed (`Ok`) or broken.
     ///
-    /// An AI tool's program ([`Role::Agent`]) is served too, but only with [`serve_agent`]: it is never
-    /// asked anything and never reaches a window's commands.
+    /// An AI tool's program ([`Role::Agent`]) is served too, but only with [`serve_agent`], and the command-line
+    /// tool ([`Role::Cli`]) only with [`serve_cli`]: neither is ever asked anything or reaches a window's
+    /// commands.
     pub fn serve(
         self: &Arc<Self>,
         commands: Arc<dyn Commands>,
@@ -118,6 +130,9 @@ impl Windows {
         let (reader, writer) = connection.into_parts();
         if hello.role == Role::Agent {
             return serve_agent(commands, reader, writer);
+        }
+        if hello.role == Role::Cli {
+            return serve_cli(commands, reader, writer);
         }
         self.serve_greeted(commands, reader, writer)
     }
@@ -193,8 +208,9 @@ impl Windows {
     }
 }
 
-/// Who the core serves on its channel: windows, and AI tools within what the user allows.
-pub const PROGRAMS: [Role; 2] = [Role::Window, Role::Agent];
+/// Who the core serves on its channel: windows, AI tools within what the user allows, and the command-line tool
+/// within its own requests.
+pub const PROGRAMS: [Role; 3] = [Role::Window, Role::Agent, Role::Cli];
 
 /// Answers an AI tool's program (`anixops-mcp`, docs/mcp-desktop.md) until it leaves, for a caller that has greeted
 /// it already. Only the requests of `client_mcp::agent` reach the core, through [`Commands::agent`], which
@@ -205,6 +221,33 @@ pub fn serve_agent(
     writer: impl Write + Send + 'static,
 ) -> io::Result<()> {
     Peer::new(writer).run(reader, Arc::new(AgentEnd { commands }))
+}
+
+/// Answers the command-line tool `anixops` (docs/macos-cli.md) until it leaves, for a caller that has greeted it
+/// already. Only the requests of `client_cli::wire::CALLS` reach the core, through [`Commands::cli`]; nothing
+/// else is answered, whatever the program calls itself.
+pub fn serve_cli(
+    commands: Arc<dyn Commands>,
+    reader: impl Read,
+    writer: impl Write + Send + 'static,
+) -> io::Result<()> {
+    Peer::new(writer).run(reader, Arc::new(CliEnd { commands }))
+}
+
+/// Answers the command-line tool with the core's allowlist.
+struct CliEnd {
+    commands: Arc<dyn Commands>,
+}
+
+impl Handler for CliEnd {
+    fn request(&self, command: &str, args: Value) -> Result<Value, String> {
+        if !client_cli::wire::CALLS.contains(&command) {
+            return Err(format!(
+                "{command} is not a request of the command-line tool"
+            ));
+        }
+        self.commands.cli(command, args)
+    }
 }
 
 /// Answers an AI tool with the core's gate.
