@@ -6,7 +6,8 @@
 #   <platform> names the artifact main uploads (`<platform>-screenshots-<commit>`) and prefixes every shot's name
 #   (`<platform>-home-light`), so one acknowledgement never covers the same page on another platform.
 # Needs GH_TOKEN, REPO (owner/name), PR (number; several, space separated, in a merge queue group) and BASE_SHA
-# (the pull request's base commit, or the merge queue run's base).
+# (the pull request's base commit, or the merge queue run's base). On main after the merge, PR is the pull request(s)
+# of the commit and BASE_SHA its parent (post-merge-prs.sh), with POST_MERGE=true.
 #
 # The base pictures are not taken again: every push to main that touches the Apple apps uploads its screenshots,
 # so the newest such artifact at or before the base commit shows main as it is. Only a complete set counts: it
@@ -108,7 +109,10 @@ done
 
 npm install --prefix "${work}/tools" --no-audit --no-fund pixelmatch@5.3.0 pngjs@7.0.0 > /dev/null
 # Read now, not from the event: re-running the job after editing the description must see the new text.
-if [ -z "${PR// /}" ]; then
+# Post-merge (POST_MERGE=true, a run on main): the pull requests are those of the commit and of the commits without a
+# baseline. A commit no pull request reaches (a direct push) has none to read; an empty description acknowledges
+# nothing, so any change still fails exactly as it does on a pull request.
+if [ -z "${PR// /}" ] && [ "${POST_MERGE:-false}" != true ]; then
     echo "::error::no pull request to read the description of"
     exit 1
 fi

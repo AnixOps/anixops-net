@@ -6,16 +6,16 @@
 
 ## 合并队列（macOS 任务只在队列里跑）
 
-PR 只跑快速检查，macOS / iOS 任务在 GitHub 合并队列里跑，通过后才进入 main（ci.yml、AGENT.md「合并队列」）。需要仓库管理员一次性设置：
+三层 CI（ci.yml、AGENT.md「合并队列与三层 CI」）：PR 和合并队列只跑编译和单元测试等快速检查（含 Apple 编译）；Apple 的 UI 测试和截图比对在 main 合并后运行，失败自动开 `post-merge-failure` issue；发布 tag 要求它们在目标提交上全绿。需要仓库管理员一次性设置：
 
 - 仓库 Settings > General > Pull Requests：勾选 "Allow auto-merge"。
-- 创建标签 `ci:apple`（给 PR 加上后，macOS / iOS 任务在 PR 上提前运行）。
+- 创建标签 `ci:apple`（给 PR 加上后，Apple 的 UI 测试和截图比对在 PR 上提前运行，仅供参考）；标签 `post-merge-failure` 由 CI 在第一次失败时自动创建。
 - `main` 的 ruleset：
   - 添加 "Require status checks to pass"，检查项 `CI summary`（来源 GitHub Actions）。
   - 添加 "Require merge queue"：Merge method = Squash；Build concurrency = 3；Min group size = 1；Max group size = 5；Wait time to meet minimum group size = 5 minutes；Status check timeout = 120 minutes；勾选 "Only merge non-failing pull requests"。
-- 在启用队列规则之前，PR 仍照旧运行 macOS 任务（检测不到队列规则时不跳过），所以可先合并本改动再设置。
+- 没有队列规则时 CI 行为相同：Apple 的 UI 测试和截图比对本来就只在合并后（main 的 push）运行，不依赖队列。
 - `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
-- main 的 push 运行照常分类，只跳过已在队列验证过的 macOS / iOS 任务；Apple 缓存改由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 和队列的 merge_group 运行，不接受 schedule。
+- main 的 push 运行不再跳过任何 Apple job（队列只验证编译和单元测试），并运行合并后的 UI 测试和截图比对；Apple 缓存仍由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列的运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
 
 ## 桌面功能对等闸门（docs/release-gate-parity.md）
 

@@ -53,6 +53,16 @@ jobs:
           fetch-tags: true
           persist-credentials: false
 
+      # Layer 3 (docs/release-strategy.md): the Apple UI tests and screenshot comparisons run after the merge, so a
+      # tag needs them green on this exact commit (the push-to-main run, or a manual full ci.yml run on main).
+      - name: Post-merge Apple jobs are green on the target commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ inputs.commit }}
+        run: bash .github/scripts/require-post-merge.sh "${COMMIT}"
+
       - name: Check version, commit, notes and CI
         id: check
         shell: bash
