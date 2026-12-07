@@ -527,7 +527,7 @@ impl SettingsWindow {
             move |wanted: &'static str| {
                 current.set(wanted);
                 stack.set_visible_child_name(wanted);
-                title.set_title(t(settings::tab_wording(wanted)));
+                title.set_title(text(language, settings::tab_wording(wanted)));
                 busy.set(true);
                 for (id, button) in &buttons {
                     let on = *id == wanted;
