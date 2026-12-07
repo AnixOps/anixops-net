@@ -3347,6 +3347,9 @@
       "locator": "Activity.Capture",
       "kind": "switch",
       "page": "activity",
+      "needs": [
+       "connected"
+      ],
       "ack": {
        "type": "toggle",
        "persist": false
@@ -3362,6 +3365,9 @@
       "locator": "activity.capture",
       "kind": "switch",
       "page": "activity",
+      "needs": [
+       "connected"
+      ],
       "ack": {
        "type": "toggle",
        "persist": false

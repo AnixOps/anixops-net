@@ -83,6 +83,7 @@ public sealed partial class ActivityPage : Page
         core = model.Core;
         Words(strings);
         DrawSession(null);
+        DrawCapture();
         if (core is not null)
         {
             timer.Start();
@@ -193,7 +194,15 @@ public sealed partial class ActivityPage : Page
         {
             var snapshot = await AskAsync("runtime_snapshot");
             DrawSession(snapshot);
-            capture = CaptureStatus.Read(await AskAsync(CaptureCommands.Control, CaptureCommands.Request("capture")));
+            try
+            {
+                capture = CaptureStatus.Read(await AskAsync(CaptureCommands.Control, CaptureCommands.Request("capture")));
+            }
+            catch (Exception error) when (error is RefusedException)
+            {
+                // Capture belongs to the running engine: with none, the core refuses and the switch waits for a connection.
+                capture = null;
+            }
             DrawCapture();
             if (ticks++ % 3 == 0)
             {
@@ -256,23 +265,29 @@ public sealed partial class ActivityPage : Page
 
     private void DrawCapture()
     {
-        if (strings is null || capture is null)
+        if (strings is null)
         {
             return;
         }
-        settingSwitch = true;
-        if (CaptureSwitch.IsOn != capture.Enabled)
+        var controls = CaptureControls.For(capture);
+        if (capture is not null)
         {
-            CaptureSwitch.IsOn = capture.Enabled;
+            settingSwitch = true;
+            if (CaptureSwitch.IsOn != capture.Enabled)
+            {
+                CaptureSwitch.IsOn = capture.Enabled;
+            }
+            settingSwitch = false;
         }
-        settingSwitch = false;
-        CaptureSwitch.IsEnabled = true;
-        CaptureState.Text = capture.Enabled
-            ? strings.Format("activity.capture.state", Measures.Size(capture.Used), Measures.Size(capture.Budget), capture.Connections)
-            : strings["activity.capture.off"];
-        ClearButton.IsEnabled = capture.Connections > 0 || capture.Used > 0;
-        ExportButton.IsEnabled = capture.Connections > 0;
-        SaveSessionButton.IsEnabled = capture.Connections > 0;
+        CaptureSwitch.IsEnabled = controls.SwitchEnabled;
+        CaptureState.Text = capture is null
+            ? strings[CaptureControls.IdleKey]
+            : capture.Enabled
+                ? strings.Format("activity.capture.state", Measures.Size(capture.Used), Measures.Size(capture.Budget), capture.Connections)
+                : strings["activity.capture.off"];
+        ClearButton.IsEnabled = controls.ClearEnabled;
+        ExportButton.IsEnabled = controls.ExportEnabled;
+        SaveSessionButton.IsEnabled = controls.SaveEnabled;
     }
 
     // ---- the session

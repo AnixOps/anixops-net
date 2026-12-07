@@ -35,12 +35,15 @@ public sealed class ActivityTests
     }
 
     [Fact]
-    public void TheCaptureSwitchIsNamedAndTheSwitchStateFollowsTheService()
+    public void TheCaptureSwitchIsNamedAndWaitsForTheEngine()
     {
         var strings = Strings.For(Strings.English);
         using var app = AppSession.Start("--language", "en", "--page", Sections.Activity, "--pipe", "AnixOpsNet.Test." + Guid.NewGuid().ToString("N"));
         var capture = app.Find("Activity.Capture");
         Assert.Equal(strings["activity.capture"], capture.Current.Name);
         Assert.True(capture.TryGetCurrentPattern(TogglePattern.Pattern, out _), "the capture switch has no toggle state");
+        // No core, so no engine: the switch is disabled and the caption says why. The toggling itself is checked by the parity gate with a connected core.
+        Assert.False(capture.Current.IsEnabled, "the capture switch is enabled with no engine");
+        Assert.Equal(strings["activity.capture.idle"], app.Find("Activity.CaptureState").Current.Name);
     }
 }
