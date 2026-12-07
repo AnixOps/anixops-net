@@ -9712,7 +9712,10 @@
       "locator": "Settings.CliCopy",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -9723,7 +9726,10 @@
       "locator": "settings.cli_copy",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "status": "unverified"
      }
     ]
    },

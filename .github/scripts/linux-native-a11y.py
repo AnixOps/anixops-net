@@ -1318,6 +1318,10 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         flips("settings.metrics", lambda: bool(health()["metricsEnabled"]))
         ready("settings.validate")
         ready("settings.restart_core")
+        # The command-line tool (docs/desktop-cli.md): its place is shown, and the copy button says it copied.
+        until("the tool's place", lambda: label(text("settings.cli_location")))
+        operate("settings.cli_copy")
+        until("the copy button to say it copied", lambda: label(text("settings.cli_copied")))
 
     for tab, body in (("general", general), ("network", network), ("appearance", appearance),
                       ("notifications", notifications), ("privacy", privacy), ("advanced", advanced)):

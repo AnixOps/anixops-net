@@ -22,6 +22,7 @@ pub mod proxies;
 pub mod rules;
 pub mod sections;
 pub mod settings;
+pub mod settings_cli;
 pub mod settings_update;
 pub mod subscriptions;
 
