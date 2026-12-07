@@ -70,6 +70,10 @@ pub enum Role {
     /// An AI tool's program (`anixops-mcp`, docs/mcp-desktop.md): the core answers only its `agent.` requests,
     /// within what the user allows, and never asks it anything.
     Agent,
+    /// The command-line tool (`anixops`, docs/macos-cli.md): the core answers only its `cli.` requests, which
+    /// need no setting of the user's, and never asks it anything. Not one of the windows, so it is never asked
+    /// for a user's settings or to confirm an action.
+    Cli,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,9 +129,10 @@ mod tests {
     use serde_json::json;
 
     /// The samples every implementation of the channel reads and writes the same way.
-    const SAMPLES: [(&str, &str); 8] = [
+    const SAMPLES: [(&str, &str); 9] = [
         ("hello", include_str!("../fixtures/hello.json")),
         ("hello-agent", include_str!("../fixtures/hello-agent.json")),
+        ("hello-cli", include_str!("../fixtures/hello-cli.json")),
         ("request", include_str!("../fixtures/request.json")),
         (
             "request-without-args",
@@ -170,6 +175,14 @@ mod tests {
                 protocol: 1,
                 role: Role::Agent,
                 version: "1.0.4".to_string(),
+            })
+        );
+        assert_eq!(
+            sample("hello-cli"),
+            Message::Hello(Hello {
+                protocol: 1,
+                role: Role::Cli,
+                version: "1.2.0".to_string(),
             })
         );
         assert_eq!(

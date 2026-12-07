@@ -530,6 +530,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "client-cli"
+version = "1.2.0"
+dependencies = [
+ "client-ipc",
+ "client-strings",
+ "serde",
+ "serde_json",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "client-core"
 version = "1.2.0"
 dependencies = [
@@ -537,6 +548,7 @@ dependencies = [
  "app-log",
  "app-notifications",
  "base64 0.22.1",
+ "client-cli",
  "client-health",
  "client-mcp",
  "client-session",
@@ -595,6 +607,7 @@ name = "client-service"
 version = "1.2.0"
 dependencies = [
  "app-notifications",
+ "client-cli",
  "client-core",
  "client-ipc",
  "client-mcp",

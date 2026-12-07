@@ -145,11 +145,15 @@ jobs:
 
           # Every desktop platform the policy does not withhold is built and published, so each must already pass the
           # feature-parity gate on the tagged commit: every feature of the last final release confirmed present in
-          # docs/parity/features.json, no placeholder wording in the catalogue. release.yml checks the real packages
+          # docs/parity/features.json for every gated platform (Windows and Linux unless withheld; iOS, macOS and
+          # Android always), no placeholder wording in the catalogue. release.yml checks the real packages
           # again; this stops a tag that is certain to fail it. There is no input that skips this.
           platforms=""
           if [ "$(sed -n 's/^build_windows=//p' <<< "${platform_policy}")" = true ]; then platforms="windows"; fi
           if [ "$(sed -n 's/^build_linux=//p' <<< "${platform_policy}")" = true ]; then platforms="${platforms:+${platforms},}linux"; fi
+          # iOS, macOS and Android cannot be withheld (the policy only withholds Windows and Linux), so all three are
+          # always gated: every required entry of their columns `pass` in the manifest, or covered by a documented exception.
+          platforms="${platforms:+${platforms},}ios,macos,android"
           git show "${target}:docs/parity/features.json" > "${RUNNER_TEMP}/features.json"
           git show "${target}:crates/client-strings/catalogue.json" > "${RUNNER_TEMP}/catalogue.json"
           python3 -I .github/scripts/parity_gate.py pretag --manifest "${RUNNER_TEMP}/features.json" \
@@ -207,6 +211,33 @@ jobs:
             exit 1
           fi
 
+          # The parity report of every gated platform for the tagged commit, from that same CI run, judged in release
+          # mode: every required entry of the platform must pass in the report itself (not only in the manifest), and
+          # the package must hold no placeholder. A missing or expired artifact fails; rerun CI on main for the commit.
+          parity_dir="${RUNNER_TEMP}/parity-reports"
+          rm -rf "${parity_dir}"
+          IFS=',' read -r -a gated <<< "${platforms}"
+          for platform in "${gated[@]}"; do
+            [ -n "${platform}" ] || continue
+            report_dir="${parity_dir}/${platform}"
+            mkdir -p "${report_dir}"
+            if ! gh run download "${ci_id}" --repo "${REPO}" --name "parity-${platform}-${target}" --dir "${report_dir}"; then
+              echo "::error::CI run ${ci_url} has no parity report artifact parity-${platform}-${target} (missing or expired). Run the CI workflow manually on main for ${target}, then run this again."
+              exit 1
+            fi
+            report_file="$(find "${report_dir}" -name "${platform}-report.json" -type f | head -n 1)"
+            if [ -z "${report_file}" ]; then
+              echo "::error::The ${platform} parity artifact of ${ci_url} holds no ${platform}-report.json."
+              exit 1
+            fi
+            scan_args=()
+            scan_file="$(find "${report_dir}" -name "${platform}-scan.json" -type f | head -n 1)"
+            if [ -n "${scan_file}" ]; then scan_args=(--scan "${scan_file}"); fi
+            python3 -I .github/scripts/parity_gate.py evaluate --manifest "${RUNNER_TEMP}/features.json" --platform "${platform}" \
+              --mode release --version "${VERSION}" --report "${report_file}" ${scan_args[@]+"${scan_args[@]}"} \
+              --summary "${GITHUB_STEP_SUMMARY}"
+          done
+
           echo "target=${target}" >> "${GITHUB_OUTPUT}"
           {
             echo "### Release tag"
@@ -219,7 +250,7 @@ jobs:
             echo "| Exact approval | \`${VERSION}@${target}\` |"
             echo "| Android distribution | ${android_distribution} |"
             echo "| Withheld platforms | ${withheld_platforms:-none} |"
-            echo "| Desktop platforms gated (feature parity) | ${platforms:-none} |"
+            echo "| Platforms gated (feature parity) | ${platforms:-none} |"
             echo "${android_summary}"
             if [ -n "${published_prerelease}" ]; then
               echo "| Published prerelease | [${published_prerelease}](https://github.com/${REPO}/releases/tag/${published_prerelease}) |"
