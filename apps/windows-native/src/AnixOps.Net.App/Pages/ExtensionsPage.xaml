@@ -5,13 +5,9 @@
     xmlns:ui="using:AnixOps.Net.App">
 
     <Page.Resources>
-        <!-- A card as Windows' own settings pages draw one: the rows inside it hold the padding (alignment.md G7). -->
-        <Style x:Key="ExtensionsCard" TargetType="Border">
-            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
-            <Setter Property="Padding" Value="0" />
+        <!-- A card as the macOS-like look draws a group of rows: the form's panel (Theme/MacStyle.xaml). The rows inside
+             it hold the padding (alignment.md G7). -->
+        <Style x:Key="ExtensionsCard" TargetType="Border" BasedOn="{StaticResource MacFormStyle}">
             <Setter Property="ui:UiGeometry.Role" Value="section" />
         </Style>
     </Page.Resources>
@@ -19,32 +15,44 @@
     <!-- The plugins, the HTTPS decryption switch with the root certificate and the domains, the mappings, the traffic
          redirects and the phone capture, one card each. What stands here is decided in
          AnixOps.Net.Presentation.Extensions; the cards are filled by ExtensionsPage.xaml.cs. -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <Grid Margin="32,24,32,32" ui:UiGeometry.Role="page-content">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MaxWidth="960" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- The toolbar: the page's title and, under it, what the page holds in small letters. -->
+        <Grid Grid.Row="0" Style="{StaticResource MacToolbarStyle}">
+            <StackPanel VerticalAlignment="Center" Spacing="3">
                 <TextBlock
                     x:Name="Heading"
                     AutomationProperties.AutomationId="Page.Title"
                     AutomationProperties.HeadingLevel="Level1"
-                    Style="{StaticResource TitleTextBlockStyle}" />
+                    Style="{StaticResource MacToolbarTitleStyle}" />
                 <TextBlock
                     x:Name="Summary"
-                    Margin="0,0,0,8"
                     AutomationProperties.AutomationId="Extensions.Summary"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource OpticalBodyTextStyle}"
-                    TextWrapping="Wrap" />
-                <InfoBar
-                    x:Name="Problem"
-                    AutomationProperties.AutomationId="Extensions.Error"
-                    IsClosable="True"
-                    IsOpen="False"
-                    Severity="Error" />
-                <StackPanel x:Name="Cards" Spacing="8" />
+                    Style="{StaticResource MacSecondaryTextStyle}" />
             </StackPanel>
         </Grid>
-    </ScrollViewer>
+        <Border Grid.Row="1" Style="{StaticResource MacHairlineStyle}" />
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <Grid Margin="{StaticResource MacPageMargin}" ui:UiGeometry.Role="page-content">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="960" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="{StaticResource BrandSpacingXs}">
+                    <InfoBar
+                        x:Name="Problem"
+                        AutomationProperties.AutomationId="Extensions.Error"
+                        IsClosable="True"
+                        IsOpen="False"
+                        Severity="Error" />
+                    <StackPanel x:Name="Cards" Spacing="8" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
 </Page>
