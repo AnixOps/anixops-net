@@ -396,8 +396,17 @@ impl RequestsPage {
         count.update_property(&[gtk::accessible::Property::Label(text("requests.count"))]);
         let table = gtk::Box::new(gtk::Orientation::Vertical, 6);
         table.set_hexpand(true);
-        table.append(&head);
-        table.append(&table_stack);
+        // The header and the rows have columns of fixed widths, which together are wider than a narrow window: they
+        // scroll sideways as one, and the page is not as wide as the table's columns.
+        let grid = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        grid.append(&head);
+        grid.append(&table_stack);
+        let table_scroller = gtk::ScrolledWindow::new();
+        table_scroller.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
+        table_scroller.set_min_content_width(0);
+        table_scroller.set_vexpand(true);
+        table_scroller.set_child(Some(&grid));
+        table.append(&table_scroller);
         table.append(&count);
 
         // ---- the inspector

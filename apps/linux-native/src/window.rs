@@ -81,8 +81,9 @@ static FAILED: AtomicBool = AtomicBool::new(false);
 /// Shows the window and returns when it is closed. `false` means a screenshot was asked for and not made.
 pub fn run(launch: Launch) -> bool {
     let mut flags = gio::ApplicationFlags::empty();
-    if launch.screenshot.is_some() {
-        // A screenshot is its own short-lived window, also while the user's window is open.
+    if launch.screenshot.is_some() || launch.page != sections::OVERVIEW {
+        // A screenshot is its own short-lived window, also while the user's window is open; so is a window
+        // asked to open on another page than the overview (`--page`), which a running window would swallow.
         flags |= gio::ApplicationFlags::NON_UNIQUE;
     }
     let application = adw::Application::builder()

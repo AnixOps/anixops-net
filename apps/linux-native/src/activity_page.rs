@@ -315,10 +315,17 @@ impl ActivityPage {
         ))]);
         let copy = gtk::Button::with_label(text("activity.logs_copy"));
         let clear_log = gtk::Button::with_label(text("activity.logs_clear"));
-        let filters = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        // The search has a line of its own and the two choices share the next: all three in one line were wider than
+        // a narrow window, and the widest page sets the minimum width of the page stack.
+        level.set_hexpand(true);
+        module.set_hexpand(true);
+        let choices = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        choices.set_homogeneous(true);
+        choices.append(&level);
+        choices.append(&module);
+        let filters = gtk::Box::new(gtk::Orientation::Vertical, 8);
         filters.append(&search);
-        filters.append(&level);
-        filters.append(&module);
+        filters.append(&choices);
         let log_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         log_buttons.append(&copy);
         log_buttons.append(&clear_log);

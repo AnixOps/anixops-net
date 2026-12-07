@@ -109,6 +109,8 @@ pub(crate) fn control_row_named(
         outer.add_overlay(&separator);
     }
     let root = gtk::ListBoxRow::new();
+    // The divider is the overlay's, and the row has no padding or border of the toolkit's (as a [`KeyValue`] row).
+    root.add_css_class("anx-keyvalue");
     root.set_activatable(false);
     if named {
         root.update_property(&[gtk::accessible::Property::Label(title)]);

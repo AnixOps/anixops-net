@@ -1378,7 +1378,7 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
             picture = os.path.join(shots, "activity-capture-zh-light.png")
             subprocess.run(
                 [binary, "--language", "zh", "--theme", "light", "--page", "activity", "--socket", endpoint,
-                 "--screenshot", picture],
+                 "--size", "1080x1500", "--screenshot", picture],
                 check=True,
                 timeout=60,
             )

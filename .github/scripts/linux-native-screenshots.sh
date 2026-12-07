@@ -44,7 +44,10 @@ MESH_OWN_HEIGHT=1500
 # 添加网络 is as high as its groups (about 800px with its header and its footer), taller than the usual window leaves
 # it room for; the window is 900px so that nothing of it is cut off.
 MESH_ADD_HEIGHT=900
-export MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
+# The activity page is five sections (the session, the capture, the saved sessions, the traffic statistics and the log) of
+# about 1300px with the margin: a window of the usual height cuts it at the bottom, where the status bar is.
+ACTIVITY_HEIGHT=1500
+export ACTIVITY_HEIGHT MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
 pages=(overview proxies rules extensions activity requests settings)
 languages=(zh zh-Hant en)
 themes=(light dark)
@@ -62,7 +65,9 @@ shoot() {
 for language in "${languages[@]}"; do
   for theme in "${themes[@]}"; do
     for page in "${pages[@]}"; do
-      shoot "${out}/${page}-${language}-${theme}.png" --language "${language}" --theme "${theme}" --page "${page}"
+      extra=()
+      [[ "${page}" == activity ]] && extra=(--size "1080x${ACTIVITY_HEIGHT}")
+      shoot "${out}/${page}-${language}-${theme}.png" --language "${language}" --theme "${theme}" --page "${page}" ${extra[@]+"${extra[@]}"}
     done
   done
 done
@@ -166,6 +171,7 @@ for path in files:
 MARGIN = 24
 # What each demo picture is asked to be (width, height): the members', the subnets', the paths' and the details'.
 asked = {
+    "activity-": (1080, int(os.environ["ACTIVITY_HEIGHT"])),
     "mesh-members-": (1080, int(os.environ["MESH_HEIGHT"])),
     "mesh-subnets-": (1080, int(os.environ["MESH_SUBNETS_HEIGHT"])),
     "mesh-paths-": (1080, int(os.environ["MESH_PATHS_HEIGHT"])),
