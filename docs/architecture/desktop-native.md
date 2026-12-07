@@ -1,6 +1,8 @@
 # Windows / Linux 原生界面方案
 
-状态：方案已确认（2026-11-14，取舍见文末）。核对基准：main `d9d33a2`。
+状态：切换已完成。Tauri 桌面版已在 #367 删除，1.0.4 是最后一个 Tauri 版（其 GitHub Release 产物保留）。下文方案正文保留为历史记录，其中的 `apps/windows-gui`、`apps/linux-gui`、Tauri 描述指已删除的旧实现。
+
+原状态：方案已确认（2026-11-14，取舍见文末）。核对基准：main `d9d33a2`。
 
 2026-11-14 用户决定：每个平台一套原生客户端。Apple 端已是 SwiftUI，安卓改用 Compose（见
 [`android-native-compose.md`](android-native-compose.md)），本页是 Windows 和 Linux：
@@ -8,7 +10,6 @@
 - Windows：WinUI 3（Windows App SDK）+ C#。
 - Linux：GTK4 + libadwaita + Rust（gtk4-rs，界面结构用 relm4）。
 - 视觉跟随系统设计语言（Fluent、libadwaita），套 AnixOps 品牌色。
-- Tauri 桌面版在原生版功能全部对齐之前仍是正式版，对齐后一次切换并删除。
 
 代价：以后每个界面功能要做四遍（SwiftUI、Compose、WinUI、GTK）。所以本方案的重点是先把界面以外的东西全部收进一份
 Rust 核心，让四套界面尽量薄。
@@ -392,6 +393,10 @@ Linux 骨架（PR 5，`apps/linux-native`）的做法：
   设置固定在底部。窗口、卡片、文字的颜色都是 libadwaita 的，只把强调色和状态色换成品牌色
   （`data/brand-light.css`、`brand-dark.css`，由 `design_tokens.py` 生成）。GTK 4.14 的样式表里不能判断深浅色，所以
   生成两份、由窗口按当前配色加载；高对比度下不加载。
+- macOS 式样（用户决定 2026-12-06）：控件仍是 GTK / libadwaita 的原生控件，外观由同样两份生成样式表里的规则做成 macOS 的样子
+  （38 × 22 胶囊开关、24 高的按钮、28 高的侧栏行、26 高的表格行、圆角 10 的分组表单、15 / 11 的标题栏），数值在
+  `design_tokens.py` 的 `LINUX_METRICS`，规则和阻断检查见 `docs/ui-ux.md` 的「Linux 原生：macOS 式样」。窗口代码只加类名
+  （`anx-table`、`anx-statusbar`、`anx-connect` 等），不设颜色和尺寸，`window.rs` 之外不得创建样式提供者。
 - 截图不用抓屏：`--screenshot <文件>` 让窗口用自己的渲染器把自己画进 PNG 后退出，CI 在 Xvfb 里用 Cairo 渲染器跑，
   每台机器画出来一样。组合：6 页 × 3 种语言 × 深浅色，加一张窄窗口、一张 2× 缩放；脚本检查尺寸，并检查任意两张
   都不相同（参数没生效或什么都没画时会撞图）。入库做基线比对同样等页面有真实内容。

@@ -1,8 +1,9 @@
 //! The proxies page's widgets: where a subscription is imported, the search, the delay test, and the list of
 //! nodes under their subscriptions. What they say is decided in [`crate::proxies`]; this only draws it.
 //!
-//! The list is a `GtkListView`: only the rows near the viewport exist as widgets, so a subscription with
-//! thousands of nodes costs no more than one with ten. The row that is selected is the node in use;
+//! The list is a `GtkListView` drawn as a table (one line a node, columns under a header, no zebra): only the
+//! rows near the viewport exist as widgets, so a subscription with thousands of nodes costs no more than one
+//! with ten. The row that is selected is the node in use;
 //! selecting another row (a click, Space or Enter) asks the core to use that node. The arrow keys only move the
 //! focus (`crate::list_keys`).
 
@@ -22,7 +23,17 @@ use crate::subscriptions::{self, Change};
 use crate::Language;
 
 /// The widest the page's column gets, in logical pixels.
-const COLUMN: i32 = 720;
+const COLUMN: i32 = 880;
+
+/// The widths of the table's columns after the name, in logical pixels: the protocol and the delay. The header and
+/// every row take the same numbers, so that the names of the columns stand over their cells.
+const TYPE_WIDTH: i32 = 120;
+const DELAY_WIDTH: i32 = 72;
+/// The width of the mark of the node in use, and of the button that opens the node, which the header leaves room for.
+const MARK_WIDTH: i32 = 16;
+const MORE_WIDTH: i32 = 24;
+/// The space between two cells of a row.
+const CELL_GAP: i32 = 8;
 
 /// The names of the two things under the controls.
 const LIST: &str = "list";
@@ -83,31 +94,31 @@ fn row_of(item: Option<glib::Object>) -> Option<Row> {
     Some(row)
 }
 
-/// Makes the widgets of one node's row: a mark for the node in use, the name over the protocol, the delay,
-/// and a button that opens the node's details. `details` is called with the id of the node whose button
+/// Makes the widgets of one node's row, a line of the table: a mark for the node in use, the name, the protocol,
+/// the delay, and a button that opens the node's details. `details` is called with the id of the node whose button
 /// was pressed.
 fn build_row(item: &gtk::ListItem, language: Language, details: impl Fn(String) + 'static) {
     let mark = gtk::Image::from_icon_name("object-select-symbolic");
+    mark.set_pixel_size(MARK_WIDTH);
     // The row's description says "in use"; the mark adds nothing for a screen reader.
     mark.set_accessible_role(gtk::AccessibleRole::Presentation);
     let label = gtk::Label::new(None);
     label.set_xalign(0.0);
+    label.set_hexpand(true);
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
     let protocol = gtk::Label::new(None);
     protocol.set_xalign(0.0);
+    protocol.set_width_request(TYPE_WIDTH);
     protocol.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    protocol.add_css_class("caption");
     protocol.add_css_class("mesh-quiet");
-    let texts = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    texts.set_hexpand(true);
-    texts.set_valign(gtk::Align::Center);
-    texts.append(&label);
-    texts.append(&protocol);
     let delay = gtk::Label::new(None);
     delay.add_css_class("numeric");
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    delay.set_xalign(1.0);
+    delay.set_width_request(DELAY_WIDTH);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, CELL_GAP);
     line.append(&mark);
-    line.append(&texts);
+    line.append(&label);
+    line.append(&protocol);
     line.append(&delay);
     let says = client_strings::text(language, "node.details");
     let more = gtk::Button::from_icon_name("view-more-symbolic");
@@ -137,15 +148,15 @@ fn fill_row(item: &gtk::ListItem, language: Language) {
     let Some(mark) = item.child().and_then(|line| line.first_child()) else {
         return;
     };
-    let Some(texts) = mark.next_sibling() else {
-        return;
-    };
-    let label = texts.first_child().and_downcast::<gtk::Label>();
+    let label = mark.next_sibling().and_downcast::<gtk::Label>();
     let protocol = label
         .as_ref()
         .and_then(|label| label.next_sibling())
         .and_downcast::<gtk::Label>();
-    let delay = texts.next_sibling().and_downcast::<gtk::Label>();
+    let delay = protocol
+        .as_ref()
+        .and_then(|protocol| protocol.next_sibling())
+        .and_downcast::<gtk::Label>();
     let (Some(label), Some(protocol), Some(delay)) = (label, protocol, delay) else {
         return;
     };
@@ -155,7 +166,6 @@ fn fill_row(item: &gtk::ListItem, language: Language) {
     // Names of nodes are shown as they are written, not read as markup.
     label.set_label(&row.label);
     protocol.set_label(&row.protocol);
-    protocol.set_visible(!row.protocol.is_empty());
     delay.set_label(&row.delay);
     for class in ["success", "warning", "error"] {
         delay.remove_css_class(class);
@@ -168,6 +178,34 @@ fn fill_row(item: &gtk::ListItem, language: Language) {
     }
     item.set_accessible_label(&row.label);
     item.set_accessible_description(&row.description(language));
+}
+
+/// The header of the table: the names of the columns, over the cells of [`build_row`].
+fn table_head(language: Language) -> gtk::Box {
+    let text = |id: &str| client_strings::text(language, id);
+    let cell = |id: &str, width: Option<i32>, end: bool| {
+        let label = gtk::Label::new(Some(text(id)));
+        label.set_xalign(if end { 1.0 } else { 0.0 });
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        match width {
+            Some(width) => label.set_width_request(width),
+            None => label.set_hexpand(true),
+        }
+        label
+    };
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, CELL_GAP);
+    line.add_css_class("anx-table-head");
+    // Room for the mark, and for the button at the end of every row.
+    let mark = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    mark.set_width_request(MARK_WIDTH);
+    let more = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    more.set_width_request(MORE_WIDTH);
+    line.append(&mark);
+    line.append(&cell("proxies.column.name", None, false));
+    line.append(&cell("proxies.column.type", Some(TYPE_WIDTH), false));
+    line.append(&cell("proxies.column.delay", Some(DELAY_WIDTH), true));
+    line.append(&more);
+    line
 }
 
 impl ProxiesPage {
@@ -324,11 +362,11 @@ impl ProxiesPage {
                 let label = gtk::Label::new(None);
                 label.set_xalign(0.0);
                 label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                label.add_css_class("heading");
-                label.set_margin_top(12);
+                label.add_css_class("anx-section-title");
+                label.set_margin_top(10);
                 label.set_margin_bottom(4);
-                label.set_margin_start(12);
-                label.set_margin_end(12);
+                label.set_margin_start(8);
+                label.set_margin_end(8);
                 header.set_child(Some(&label));
             }
         });
@@ -347,7 +385,7 @@ impl ProxiesPage {
         let list = gtk::ListView::new(Some(selection.clone()), Some(rows));
         list.set_header_factory(Some(&headings));
         list.set_widget_name("nodes");
-        list.add_css_class("rich-list");
+        list.add_css_class("anx-table");
         list.update_property(&[gtk::accessible::Property::Label(text("proxies.list"))]);
         let syncing = Rc::new(Cell::new(false));
         let browsing = Rc::new(Cell::new(false));
@@ -387,9 +425,17 @@ impl ProxiesPage {
 
         let notice = adw::StatusPage::new();
         notice.set_icon_name(Some("network-server-symbolic"));
+        // The names of the columns stand over the list, in the same column as the list.
+        let head_clamp = adw::Clamp::new();
+        head_clamp.set_maximum_size(COLUMN);
+        head_clamp.set_child(Some(&table_head(language)));
+        let table = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        table.append(&head_clamp);
+        table.append(&scroller);
+        scroller.set_vexpand(true);
         let stack = gtk::Stack::new();
         stack.set_vexpand(true);
-        stack.add_named(&scroller, Some(LIST));
+        stack.add_named(&table, Some(LIST));
         stack.add_named(&notice, Some(NOTICE));
 
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);

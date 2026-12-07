@@ -48,6 +48,8 @@ WINDOWS_TESTS = "apps/windows-native/tests/"
 # runs and blocks in CI; --check fails when the path is missing, so a deleted check cannot stay registered.
 CHECKS = {
     **{f"ui_lint:U{n}": SCRIPTS + "ui_lint.py" for n in range(1, 24)},
+    # The macOS-like style of the native Linux window: the generated theme carries it (UL1), the code adds nothing to it (UL2).
+    **{f"ui_lint:UL{n}": SCRIPTS + "ui_lint.py" for n in (1, 2)},
     "apple_strings": SCRIPTS + "apple_strings.py",
     "neutral_terms": SCRIPTS + "neutral_terms.py",
     "no_presets": SCRIPTS + "no_presets.py",
@@ -74,6 +76,8 @@ CHECKS = {
     "apple:MeshRegionRequestTests": APPLE_TESTS + "MeshRegionRequestTests.swift",
     # The shared screenshot geometry checker (Linux, Android, Windows native and the iOS screenshots; macOS follows).
     **{f"ui_geometry:G{n}": SCRIPTS + "ui_geometry.py" for n in (1, 3, 4, 5, 6, 7, 8, 9, 11, 12)},
+    # The sizes of the macOS-like style on the Linux screenshots: switch, sidebar row, node-table row.
+    **{f"ui_geometry:L{n}": SCRIPTS + "ui_geometry.py" for n in (1, 2, 3)},
 }
 
 STATUSES = ("automated", "partial", "selfcheck", "not-applicable", "pending-kernel")

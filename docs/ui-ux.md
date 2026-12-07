@@ -55,7 +55,7 @@ Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类�
 - Windows 的样式在 `apps/windows-native/src/AnixOps.Net.App/Theme/`：`MacStyle.xaml`（全局：胶囊开关 38 × 22、旋钮 18，开 = 强调色，没有「开 / 关」文字；推送按钮 24 高、6 圆角；强调按钮；28 × 28 无边框工具按钮；文本框 24 高；胶囊搜索框 28 高；弹出按钮；分段控件；分组表单 10 圆角；工具栏 52、标题 15 半粗体加 11 的副标题；状态栏 24；检查器 300）、`MacSidebar.xaml`（只合并进 NavigationView：圆角 8 的强调色选中胶囊、白字白图标、无选中条、小号灰色分组标题）、`MacTable.xaml`（只合并进表格的 ListView：行高 26、选中胶囊、无斑马纹、列标题 11）。系统的 `DefaultButtonStyle`、`AccentButtonStyle` 键和隐式样式指向这里的样式，没有迁移的页面自动得到新外观。
 - 高对比度：Mac* 画刷换成系统颜色，侧栏和表格的字典没有高对比度条目，沿用系统的。需要「减少透明度」时 Mica 回退为纯色。
 - 已知的取舍：ComboBox 只换尺寸、圆角、填充和边框，下拉按钮的 ⌃⌄ 块需要复制整个系统模板，不做；侧栏不画内嵌圆角面板（NavigationView 的内容区在同一控件里），只有项是内嵌胶囊；分组标题用 label-2（不用 #8E8E93，对比度不够 4.5:1）；表格里次要文字用行的前景色（选中行里是白色），不做半透明；窗口标题栏保持系统的 32 高，页面自带 52 高的工具栏。
-- 门禁：ui_lint 的 U19–U23 阻断（上文）；U1、U2、U3、U11、U12 照旧读这三个文件；截图几何检查（G3、G4、G5、G6、G7、G8、G9、G11，Windows 与 Linux 另有 G12）、`ui_contrast.py`、`windows:UiTests` 照旧。Windows 的 `ui-ux#mac-style-windows` 是 PR 自查项；Linux 的 GTK 样式落地前，`ui_lint` 的 U10 对 GTK CSS 照旧阻断，Linux 的 `ui-ux#mac-style-linux` 是自查项。
+- 门禁：ui_lint 的 U19–U23 阻断（上文）；U1、U2、U3、U11、U12 照旧读这三个文件；截图几何检查（G3、G4、G5、G6、G7、G8、G9、G11，Windows 与 Linux 另有 G12）、`ui_contrast.py`、`windows:UiTests` 照旧。Windows 的 `ui-ux#mac-style-windows` 是部分自动、部分自查的项；Linux 的样式与门禁见 `linux-style#*`（UL1、UL2、L1–L3）。
 - 已迁移：外壳（侧栏、连接开关、状态栏）、概览、代理。请求页、组网页、设置、对话框尚未迁移，它们通过全局样式自动得到按钮、开关和文本框的新外观；迁移时一并换成工具栏、表格和分组表单。
 
 ## 作用范围对应的位置
@@ -538,6 +538,50 @@ G6、G9 让内容在行内垂直居中（文字块和图标取同一个中心）
 （文案和功能是否相符、信息层级、按钮层级、空状态），能确定的直接开分支修、开 PR，CI 全绿后合并；需要产品判断的汇总给维护者。
 评审发现的同类问题如果能写成规则，就补进第一层或第二层，让它以后在 PR 上就被拦住。
 
+## Linux 原生：macOS 式样
+
+用户决定（2026-12-06，设计 v2：`desktop-native/mac-look/v2`）：Windows 和 Linux 的控件保持原生（Linux 是 GTK 4 / libadwaita 控件，键盘、AT-SPI、焦点环、高对比度的行为不变），外观用样式做成 macOS 的样子。
+因此早先的「开关和其他系统控件保持平台默认外观」（alignment G2、U10 里的开关、复选框、单选、滑块部分，以及「开关保持系统绿色」）**现在只适用于 Apple 和 Android**；Windows 和 Linux 的开关、按钮、分段控件、弹出按钮、搜索框、侧栏、表格、分组表单、标题栏、状态栏按 macOS 式样绘制。
+本节只管 Linux；Windows 的 ControlTemplate 写在它自己的章节里。样式只改外观：控件仍是系统控件，不自绘、不换控件类型，窗口的关闭按钮仍是 GNOME 的圆形按钮，字体仍是系统字体（Inter 只是设计图里 SF 的替身，不随应用分发），高对比度模式不加载这套样式。
+
+### 数值和生成方式
+
+样式写在 `design_tokens.py` 的 `gtk_style()` 里，由 `design_tokens.py` 生成进 `brand-light.css`、`brand-dark.css`（和强调色、状态色同一处；生成物不手改，CI 的 “design_tokens --check” 拦住过期的文件）。所有数值只在 `LINUX_METRICS` 一张表里，样式表、`ui_lint.py` 的 UL1 和 `ui_geometry.py` 的 L1–L3 都读它：
+
+| 项 | 值（1x CSS px） |
+|---|---|
+| 开关 | 38 × 22 胶囊，旋钮 18 白色带阴影，开 = 强调色（`@accent_bg_color`，不用绿色），关 = `border_strong`，无「开 / 关」文字 |
+| 按钮 | 高 24，圆角 6，内边距 12；浅色白底 + 1 px 描边 + 阴影，深色填充无描边；主操作（`suggested-action`）强调色底白字；图标按钮 28 × 28 无边框，仅标题栏两端的 |
+| 分段控件 | 相连的 `ToggleButton`（`.linked`）：每段底色 `raised`，选中段白底阴影 |
+| 弹出按钮 | `GtkDropDown` 按钮同上，箭头在 16 × 16 圆角 5 的强调色块里 |
+| 文本框 / 搜索框 | 文本框高 24 圆角 6；搜索框高 28 的胶囊（圆角 14） |
+| 侧栏 | 行高 28、行距 2、圆角 8、左右内缩 8；图标 16 单色符号图标；选中是强调色胶囊配白字白图标 |
+| 侧栏底部 | 高 52，上方 1 px 分隔线：状态点、「连接」加核心状态两行、连接开关；开关的无障碍名称是「连接」，不随状态变 |
+| 表格 | 行高 26、表头高 22、11 px 次要色表头、无斑马纹、行间一条分隔线、选中是圆角 6 的强调色胶囊配白字 |
+| 分组表单（`boxed-list`） | 圆角 10、底色 `raised`、行高不低于 34、行分隔线左缩进 12 |
+| 标题栏 | 与工具栏合一，高 52；标题 15 semibold，副标题 11 次要色（代理页的副标题是节点数）；工具栏图标按钮扁平 |
+| 状态栏 | 高 24、11 px 次要色、上方 1 px 分隔线 |
+
+与设计图的差别（取舍，不是遗漏）：强调色用 `tokens.json` 的 `primaryFill`，不另设 `#0A64DC`（强调色只在主题里设一次，U10）；设计图的 0.5 px 发丝线在 GTK 里是整像素，画成 1 px 的 `border` 令牌色；Linux 没有毛玻璃，侧栏是纯色；侧栏暂不画成内嵌圆角面板。
+
+### 规则（阻断）
+
+| 规则 | 拦什么 | 怎么改 |
+|---|---|---|
+| UL1 linux-theme（`ui_lint.py`） | 两个主题样式表缺少 `LINUX_REQUIRED_SELECTORS` 里的规则，或开关不是 38 × 22（旋钮 18、白色、开时强调色）、按钮 / 文本框不是 24、搜索框不是 28 的胶囊、侧栏行不是 28、表格行不是 26、分组表单不是圆角 10 且行不低于 34、标题栏不是 52 且 15 / 11 的标题和副标题、状态栏不是 24、连接区不是 52，或样式里写了颜色字面量 | 改 `LINUX_METRICS` 或 `gtk_style()`，运行 `design_tokens.py`；颜色只写 `@brand_*`、`@accent_*` |
+| UL2 linux-visuals（`ui_lint.py`） | `window.rs` 之外出现 `CssProvider`、`load_from_string` / `load_from_data`；代码里给开关设尺寸（`switch.set_size_request(`） | 外观只来自生成的主题；要新样式就加一个类名并在 `gtk_style()` 里写规则（`anx-table`、`anx-statusbar`、`anx-connect`、`anx-table-head`、`anx-section-title`、`anx-keyvalue`） |
+| L1 开关尺寸（`ui_geometry.py`） | 截图里的开关不是 38 × 22 pt | 同 UL1 |
+| L2 侧栏行高 | 截图里侧栏的行不是 28 pt | 同 UL1 |
+| L3 表格行高 | 截图里节点表（名为 `nodes` 的列表）的行不是 26 pt | 同 UL1 |
+
+L1–L3 只对布局文件里写了 `"style": "macos-like"` 的截图生效（`layout_dump.rs` 写入），容差和 G 规则相同。`linux:a11y` 断言侧栏底部有且只有一个名为「连接」的开关，并且它随核心的连接和断开变化；每个可操作控件有名称的断言不变。
+原有的规则一个不放宽：G1–G11（含 G3 的 12 pt 内边距、G6 的行等高和居中）、U1–U3 的颜色令牌、U10 对非主题样式表里 `switch` / `check` / `radio` / `scale` 加颜色和背景的拦截（只有生成的 `brand-*.css` 不受，因为它就是主题）、U11 的字号、对比度（`ui_contrast.py`）照常运行。
+
+### 已落地和待做
+
+已落地：以上全部样式；侧栏、标题栏（页名加副标题）、侧栏底部连接开关、状态栏；概览和代理页（节点表的行高、表头、选中胶囊，开关、按钮、搜索框、分组表单的样式）。
+待做（后续 PR）：代理页的节点表换成带可排序列的 `GtkColumnView` 和右侧 300 宽的检查器（现在节点详情仍是对话框）；订阅放进侧栏的树（现在订阅列表仍是对话框）；侧栏「观察」分组标题。这几项都不删除现有功能和测试挂钩，落地时同步更新 `linux-native-a11y.py`。
+
 ## 规则覆盖与自查
 
 anixops-design 的 210 条编号规则（`third_party/anixops-design/guidelines/rules.json`，由 `sync_design.py` 引入并在 CI 里校验哈希）加上本页和 `mesh-ui.md` 里带 id 的要求，都登记在 `docs/ui-rules.json`。每条规则必有归宿，不允许「没人管」：
@@ -573,7 +617,10 @@ CI 分三层（详见 [release-strategy.md](release-strategy.md)）：
 
   前后图和差异图在产物 `mac-screenshot-report-<sha>` 里。改完描述后重跑这个 job 即可，它会重新读描述。演示数据的时钟是固定的（请求时间、在线时长、到期日），同一份代码截多少次像素都一样。基线只认带有效 `.complete` 标记的截图：截图脚本拍完最后一张才写这个标记（含张数和文件名清单，由 `.github/scripts/screenshot-complete.sh` 写入和校验），被取消或中途失败的运行不会有，只会上传 `mac-screenshots-partial-<sha>` 供排查；比对会跳过不完整的那一份、改用更早的提交。基线比比对基准（PR 的基底，或合并队列的基底）更早时（更新的 main 提交 CI 还没出截图、或截图不完整，合并队列里没法“等 main 跑完再重跑”），脚本把基线之后、基底以前每个 main 提交对应的 PR（`commits/<sha>/pulls`，查不到时取标题末尾的 `(#N)`）也计入：这些 PR 描述里的 `界面变化：` 确认和本次的 PR 一样有效，警告里会列出计入了哪些 PR；没有任何一方确认的变化照样失败。找不到 main 的截图（过期、不完整，或这台机器截不了图）时只给警告，不让 PR 失败。新页面或新状态在 `mac-screenshots.sh` 里加一行 `shoot`。设置窗口的标签不是侧栏页面：`shoot settings light proxy "" <标签>`（`general`、`connection`、`appearance`、`notifications`、`privacy`、`advanced`，不写即通用）用启动参数 `-AnixOpsSettingsTab` 随主窗口打开设置窗口，只截设置窗口（脚本按宽度小于主窗口找到它）；截图名 `settings-light`（通用）、`settings-connection-light` 等，调试模式是 `debug-settings-light`。
 - **iOS**：“iOS screenshots (part 1/2)” 两个 job（和 macOS 的并行；一台机器要约 16 分钟，所以用 `IOS_SHOT_PART` 分成两半，各用一台 macOS 同时拍）用 `.github/scripts/ios-screenshots.sh` 新建一台 iPhone 模拟器，装上模拟器版 App，用演示数据逐个标签页截图；状态栏固定为 9:41、满电。每半各自写 `.complete` 并上传 `ios-screenshots-part<N>-<sha>`；Linux 上的 “iOS screenshots” job 先分别校验两半的标记，两半都有效才合并（张数必须等于两半之和）并写总的 `.complete`。合并后的产物是 `ios-screenshots-<sha>`，比对方式和 macOS 完全一样，截图名前面加 `ios-`（例如 `ios-proxies-light`），报告在 `ios-screenshot-report-<sha>`。runner 换了新机型时所有截图尺寸都会变，报告里是“尺寸变了”，确认一次即可。
+  - 演示滚动要收敛在布局上，不靠等待：`-AnixOpsDemoSession last-session` 把首页滚到吞吐卡时，不睡固定时长再滚一次，而是量吞吐卡在滚动视图里的位置（`LastSessionAnchorKey`），位置每变一次就重新 `scrollTo`；已经到位时再滚是空操作，上方内容（上下文行、连接卡）晚一步完成布局或改变高度时位置会变、会再滚，所以截图的偏移与 CI 模拟器的负载无关。只在调试版的演示里生效，正式版 App 从不自己滚动。
 - **macOS 截图的背景固定**：macOS 26 的侧栏和工具栏是 Liquid Glass（`CABackdropLayer`），会把窗口后面的内容（桌面壁纸、其他窗口）合成进画面，而 runner 的桌面不可控（壁纸可能是动态的或还在加载），侧栏顶部一带曾在两次运行里灰度 30 对 20 地来回变，视图树和图层树却完全相同。所以 `mac-screenshots.sh` 在启动 App 之前先起一个辅助进程 `anixops-backdrop`：每块屏幕一个无边框、不透明的纯色窗口（`NSColor(calibratedWhite: 0.5)` 的中性灰），`.normal` 层级并 `orderBack` 到最后，忽略鼠标、不抢焦点、不进 Dock，整次截图都在，退出时由脚本的 EXIT 陷阱结束；它的进程名与 App 不同，找窗口的脚本不会选到它。起不来就用 `::error::` 失败，不在没受控的桌面上拍图。启动 App 前的整屏图存在 `capture-diagnostics/desktop-before-app.png`（随截图上传，不参与比对）。这一改动让此前在旧桌面上拍的基线里，玻璃部分的色调变一次，PR 里按 `界面变化：` 确认。
+- **macOS 截图期间没有自由运行的 2 秒循环在重绘玻璃**：深色网络页的截图曾间歇“did not settle”，两帧相隔约 2 秒，只在侧栏边缘一带和工具栏“⋯”玻璃胶囊上不同，随后又回到完全相同的像素。原因是演示模式里有两个 2 秒循环：`MeshModel.poll` 每次都给 `@Observable` 的快照赋值（演示数据恒定也一样），整页和工具栏跟着重新求值；`UIGeometryDump` 每 2 秒读一遍窗口并重写布局。根治办法不是加容差或重试：`MeshModel` 只在快照（状态树加能力）真的变了才赋值；截图运行（有 `-AnixOpsReadyFile`）里 `UIGeometryDump` 每个就绪令牌只写一次布局，新令牌仍会得到新的一份。
+- **按窗口号拍图的第一张会让玻璃再渲染一次**：#522 之后深色网络页仍有约 17% 的次数 “did not settle”。探针（run 47759146896、47760264047、47761861046）逐帧保存后看到：变化只有 1 到 2（满分 255）的一级台阶，位置是侧栏右缘的阴影带（约 5000 个像素）和工具栏“⋯”胶囊边缘的 3 个像素，肉眼看不出；它出现在第一次 `screencapture -l` 之后几秒内（42 次启动中 36 次），之后不再出现，与鼠标（停在左上角）、焦点、屏幕上的其他窗口、应用的 2 秒循环都无关，用 `-R` 矩形截图则基本不出现。做法不是加容差或重试：走 `mac-settle-capture.py` 的图在判定之前先拍一张丢弃的图并停 5 秒（run 47763014252：24 次启动里 3 次仍有台阶，都在窗口内稳定下来）；`mac-settle-capture.py` 在帧有变化时把全部帧、变化区域 4 倍放大图和放大 24 倍的差异图存进 `capture-diagnostics`，并记录各通道最大差与像素数。
 - **macOS 截图关闭降低透明度与减弱动态效果**：runner 镜像里 `com.apple.universalaccess` 的 `reduceTransparency` 和 `reduceMotion` 都是 1，但 `universalaccessd` 在开机后约 7 分钟才应用它们：之前窗口服务器按有透明度绘制，之后侧栏顶部的滚动口袋变成平坦条带、工具栏副标题变暗，视图树和图层树却完全相同，于是恰好在那一刻拍到的页面（基线或本次）出现几个像素的差异（探针 PR #510，运行 47702731231、47705463536）。使用本应用的人默认两项都关，所以 `mac-screenshots.sh` 在背景辅助进程和 App 启动之前把两项写成 `false`、重启 `cfprefsd`，并用 `NSWorkspace` 读回；30 秒内没有都变为关闭就用 `::error::` 失败，不重试。
 - 比对工具（`.github/scripts/screenshot-diff/diff.cjs`）只认两个目录的 PNG，不管截图怎么来的。macOS、iOS 模拟器和真实 Windows / Linux 窗口在不同缩放下的截图，都按“同样的方法拍两遍，再交给它比”接入。
 

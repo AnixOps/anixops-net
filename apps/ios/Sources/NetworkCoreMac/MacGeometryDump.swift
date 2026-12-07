@@ -32,7 +32,9 @@ import SwiftUI
 ///
 /// The file is written again every 2 seconds, so it is the page as it is now. In a screenshot run (`-AnixOpsReadyFile`)
 /// it is written only after the page is at rest and carries `readyToken`, the token of the ready file; the script waits
-/// for a layout with the current token and only then takes the picture (`mac-screenshots.sh`). It goes to the app's
+/// for a layout with the current token and only then takes the picture (`mac-screenshots.sh`). There it is written
+/// once per token and the loop then idles: a free-running 2 s loop reading the window re-rendered the glass of the
+/// sidebar and the toolbar between the frames of the picture. It goes to the app's
 /// temporary folder (`NSTemporaryDirectory()`, which is inside the container of a sandboxed app).
 @MainActor
 enum UIGeometryDump {
@@ -51,8 +53,16 @@ enum UIGeometryDump {
         let settings = defaults.string(forKey: "AnixOpsSettingsTab").map { $0 != "none" && !$0.isEmpty } ?? false
         let covered = defaults.bool(forKey: "AnixOpsPalette")
         task = Task { @MainActor in
+            var writtenToken: String?
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
+                // Screenshot run: the layout of the current ready token is written once; a new token gets a new one.
+                if MacScreenshotReady.path != nil {
+                    guard let token = MacScreenshotReady.token, token != writtenToken else {
+                        continue
+                    }
+                    writtenToken = token
+                }
                 write(name: name, form: form, sheet: sheet, settings: settings, covered: covered)
             }
         }

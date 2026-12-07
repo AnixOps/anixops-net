@@ -1,7 +1,7 @@
 # 调试模式（Apple 客户端）
 
 AnixOps Net 是一个 App 两种模式（计划 A3/A4）：**代理**按订阅规则分流；**调试网络**把抓包、HTTPS 解密、改写和重放放在首位，代理只是底座。
-本页记录 iOS / macOS（SwiftUI）的实现；Windows、Linux、Android（Tauri）的实现见文末「Tauri 客户端」。
+本页记录 iOS / macOS（SwiftUI）的实现。旧 Tauri 客户端（1.0.4 为最后一版）已删除，其实现说明不再保留。
 
 ## 两种模式
 
@@ -69,11 +69,11 @@ HTTPS 解密按域名逐个开启，不默认解密全部流量。
   - 排除行写成 `-pattern`，优先于列表、插件和映射里的所有解密规则（引擎合并插件时任一插件的排除都胜出）；输入框里直接写 `-example.com` 也是排除。
   - 生成的“AnixOps 调试映射”插件把解密行、映射的主机和排除行一起写进 `[MITM] hostname = %APPEND% …, -排除…`，所以只有列表（哪怕只有排除）、没有映射时也会生成这个插件。
   - 列表默认为空，不带任何预设（公开版不带预设规则）。失败标记来自本机这次连接的解密结果，不是内置名单。
-- 桌面端（Tauri，`crates/desktop-mitm/src/mappings.rs`）读写同一形状，规则相同（`normalize_pattern`、`pattern_matches`）；命令 `list_decrypt_domains`、`add_decrypt_host {host, exclude}`、`edit_decrypt_host`、`set_decrypt_host_enabled`、`remove_decrypt_host`，`list_decrypt_hosts` 只回启用的解密行。“改写 › 解密域名”卡片有解密 / 排除、开关、编辑和解密失败标记（`runtime_control` 的 `mitm_hosts`）。`client-core` 有同样的命令（Android 用），`view.decrypt_hosts` 多了 `excluded` 参数和答案字段；Android 界面另行跟进。
+- 桌面端（`crates/desktop-mitm/src/mappings.rs`）读写同一形状，规则相同（`normalize_pattern`、`pattern_matches`）；命令 `list_decrypt_domains`、`add_decrypt_host {host, exclude}`、`edit_decrypt_host`、`set_decrypt_host_enabled`、`remove_decrypt_host`，`list_decrypt_hosts` 只回启用的解密行。“改写 › 解密域名”卡片有解密 / 排除、开关、编辑和解密失败标记（`runtime_control` 的 `mitm_hosts`）。`client-core` 有同样的命令（Android 用），`view.decrypt_hosts` 多了 `excluded` 参数和答案字段；Android 界面另行跟进。
 - 解密失败标记（Apple）：隧道运行时解密域名页每 5 秒读内核 `mitm_hosts`，最后一次连接失败的域名列在“解密失败”里，写明原因：App 拒绝证书（证书类告警，多为证书固定或未信任根证书）、握手中断开（证书固定常见）、握手失败、超时、源站 TLS 失败、源站连不上；一键“排除”。“清除这些记录”发 `clear_mitm_hosts`。请求页“没有请求的连接”里已在列表的域名也显示同一原因。内核只记域名、次数、时间和原因码，最多 256 个，断开即清空。
 - 域名统一转成小写，去掉协议、路径和端口；IP 地址不能加入（Rust `mappings::normalize_host`、Swift `DebugMappings.normalizeHost` 规则相同）。
 - 加密连接的详情里有“解密此域名”，一键把连接的域名加进列表；已在列表里或目标是 IP 时不显示，说明文字会写明原因。
-- 调试模式的请求页在还抓不到 HTTPS 请求时显示检查清单：连接 → 信任根证书 → （Tauri）开启 HTTPS 解密 → 添加要解密的域名 → 开始抓包，每步写明去哪里做，全部完成后消失。
+- 调试模式的请求页在还抓不到 HTTPS 请求时显示检查清单：连接 → 信任根证书 → 开启 HTTPS 解密（Apple 端没有这一步） → 添加要解密的域名 → 开始抓包，每步写明去哪里做，全部完成后消失。
   Apple 端的映射插件不受插件总开关影响，所以没有“开启 HTTPS 解密”这一步；Android 上 App 读不到证书是否被信任，不列这一步。
 - 首次解密确认（Apple，TERMS.md 第 4 节）：开启 HTTPS 解密的每条路径共用一道确认（`TunnelController.requireDecryptionConsent()`，根视图 `RootView` / `MacRootView` 上的同一个对话框，编辑表单打开时由表单弹出）。插件总开关；解密域名的添加、编辑、启用停用的行、“改为解密”；加密连接详情和请求页的“解密此域名 / 解密”；Map Local / Map Remote 的保存和开关，只要让映射插件新增了要解密的域名（`DecryptionConsent.isRequired`），都会先问；删除、停用、只加排除行不问。取消则不保存。确认写入 `https-decryption-consent-version`，一次安装只问一次。
   - 兜底：未确认时，会解密任何域名的映射插件不写进 VPN 配置（`DecryptionConsent.profilePlugin`）；只有排除行或不带主机的映射照常写入。解密列表和映射本身仍保存在 `debug-mappings.json`。
@@ -124,47 +124,6 @@ CI 的 macOS 截图（`mac-screenshots-<sha>`）额外包含调试模式的 `deb
 - 请求列表“更多”里可以“保存当前抓包”和查看“已保存的会话”。
   - 隧道扩展在引擎启动后自己调用 `set_capture_storage`：目录是扩展自己的 Application Support/AnixOps-Captures，密钥是仅本机可用的 32 字节随机数（`CaptureSessionStorage`），不经过 App。
     - iOS：密钥在钥匙串里（`AfterFirstUnlockThisDeviceOnly`）。
-    - macOS：Developer ID 版的隧道是以 root 运行的 System Extension，不在用户登录上下文里，用不了数据保护钥匙串（Apple TN3137），所以密钥是扩展容器里的文件 Application Support/`capture-session.key`（不在会话目录里），权限 0600，只有 root 能读，与 `start-secrets.json` 同一保护级别（`CaptureSessionKeyFile`）。新密钥先写进私有临时文件，再用 `link` 放到位，已有文件永不覆盖；文件读不出来或长度不是 32 字节时报错，不换新密钥，免得已保存的会话全部打不开（与 Tauri 端规则相同）。之前能读到的钥匙串密钥（只有非系统扩展的构建才可能有）在第一次创建文件时沿用。
+    - macOS：Developer ID 版的隧道是以 root 运行的 System Extension，不在用户登录上下文里，用不了数据保护钥匙串（Apple TN3137），所以密钥是扩展容器里的文件 Application Support/`capture-session.key`（不在会话目录里），权限 0600，只有 root 能读，与 `start-secrets.json` 同一保护级别（`CaptureSessionKeyFile`）。新密钥先写进私有临时文件，再用 `link` 放到位，已有文件永不覆盖；文件读不出来或长度不是 32 字节时报错，不换新密钥，免得已保存的会话全部打不开（桌面端和安卓端的规则相同）。之前能读到的钥匙串密钥（只有非系统扩展的构建才可能有）在第一次创建文件时沿用。
     - 设置失败时扩展事件里记固定原因（钥匙串状态码、密钥文件不可读 / 长度不对 / 写不进去的 errno），不记密钥。macOS 的“已保存的会话”页在这种情况下写“隧道扩展读不到会话密钥”。
   - 会话用 ChaCha20-Poly1305 加密，保留 7 天。“已保存的会话”列的是 App 里的副本，连接与否都能打开；打开后请求列表显示它，实时抓包不受影响。删除会同时删 App 里的副本和（已连接时）扩展里的会话。
-
-## Tauri 客户端（Windows / Linux / Android）
-
-同一套行为，共用 `apps/windows-gui/ui` 的界面和 `crates/desktop-mitm`。
-
-- **模式**：存储键为 `anixops.app-mode`（`proxy` / `debug`）和 `anixops.debug-exit`（`direct` / `node`），保存在 WebView 的 localStorage（`ui/src/mode.ts`）。首次选择、老用户直接用代理模式、导入节点后自动切到“经过节点”，都与 Apple 端一致。
-- **侧栏**：调试网络下是“请求 · 改写”，下方是“出口 · 设置”（macOS 的设置是独立窗口），打开就在请求页，没有概览。“改写”就是扩展页（插件、Map Local / Remote、解密证书）；订阅、节点和分流规则（含 DNS）都在“出口”里。Android 窄屏下侧栏变成底栏。
-- **直连出口**：后端命令 `set_direct_egress` 让引擎使用不含节点的 `{"outbound":{"type":"direct"}}` 配置。Linux、Android 和 Windows 都支持。
-- **请求页**（`pages/RequestsPage.tsx`）：左边是请求表格，右边常驻检查器（选中即看请求和响应，可重放、映射、导出）。窗口窄于 1100 px 时两者轮流显示，Android 上点一行打开详情。
-- **进行中的请求与流**：请求表按 `since_rev` 增量读取（`capture-filter.ts` 的 `mergeRequests` / `nextRev`），请求头读到就出现，响应到来时原位更新；行以 `连接 id:序号`（`requestKey`）标识。类型列附 `SSE n` / `WS n` 和“改写未生效”。检查器在进行中时每两秒重读；选中的请求暂时不在列表中（换了筛选条件正在重读、超出列表上限或被内核淘汰）时，检查器保留选中时的内容并注明“已不在列表中”，打开的重放和映射编辑器不会被关掉，只有选另一条请求、清空抓包或载入会话才换掉它；流结束后，检查器最后一次读到的事件 / 消息（如 SSE 的 `[DONE]`、WebSocket 的 Close）和总数也会并入列表；有事件或 WebSocket 消息时多一个“事件” / “WebSocket”标签（`capture_exchange` + `since_message`，进行中每秒追加，只读）；HTTP/2 连接多一个“HTTP/2 帧”标签（`capture_h2_frames`，可按链路、只看 RST_STREAM / GOAWAY / 错误筛选）。概览里写明改写未生效的原因。
-- **正文解压**：后端命令 `decode_body`（`desktop_mitm::capture::decode_body`，调内核 `capture::decode::decode_body`）解 gzip、deflate、br、zstd，可叠加，最多 16 MiB，只抓到开头的正文也解出能解的部分；内核解不开时退回 WebView 的 DecompressionStream（只限完整的 gzip / deflate）。
-- **检查器**（`pages/Inspector.tsx`、`pages/BodyViewer.tsx`）：顶行是方法、状态和网址，下面四个标签：概览、请求、响应、时间线。请求和响应各自在“头 / 查询 / 正文”之间切换，选择会记住。正文按内容显示：JSON 是可折叠的树（方向键移动和折叠，Ctrl+C 拷贝选中的值，下方显示并可拷贝 JSONPath）或带颜色的格式化文本，图片直接预览，表单是名值对，其余是原文，任何内容都能切到十六进制。JSON 用自己的解析器（`json-view.ts`），数字按服务器发来的原样显示，不会像 `JSON.parse` 那样把 64 位 id 取整。时间线把同一连接上的请求画在一条时间轴上；内核目前只记录每个请求的开始和结束，没有 DNS、建连、TLS 的分段。
-- **停靠与分栏**：检查器可以停靠在表格右侧或下方（检查器“更多”菜单），中间的分隔条可以拖动、用方向键调整、双击恢复默认，位置和比例记在本机（`split-pane.ts`）。右侧停靠需要窗口宽 1100 px 以上，下方停靠需要宽 720 px、高 600 px 以上，否则表格和检查器轮流显示。
-  - 页面工具栏只放整份抓包的操作：视图切换（请求 / 连接 / 已保存）、抓包开关、暂停刷新、“更多”里的导出全部 pcapng / HAR 和清空抓包（红色，要确认）。
-  - 表格（`pages/RequestList.tsx`）列出时间、方法、状态、主机、路径、类型、大小、耗时，点列头排序（`ui/src/request-table.ts`），默认最新在上。状态码按颜色区分：2xx 绿、3xx 黄、4xx/5xx 和没有响应红、等待中灰。只画可见的行，最多保留 2000 条。
-  - 键盘：表格获得焦点后用 ↑ ↓、j / k、PageUp / PageDown、Home / End 切换，Enter 打开；Ctrl+F 跳到筛选框，Ctrl+R 重放选中的请求。
-  - 用 `capture_requests` 每秒增量读取，筛选框写的就是内核的过滤表达式。快速筛选（出错、JSON、图片、HTTP/2、大于 100 KB）会拼进表达式（`ui/src/capture-filter.ts`）。
-- **导出**：整份抓包可以“打包导出 zip”（遮盖 / 完整两项，内含连接清单、HAR 和 pcapng），连接可以导出 pcapng / HAR，单条请求可以导出 cURL、五种语言的代码、Postman、Insomnia 或 HAR，都保存到“下载”文件夹。“遮盖 Cookie、令牌和密码”默认打开。
-- **重放**（`desktop_mitm::replay`）：
-  - 桌面经引擎的本机代理发出，Android 经内核的本机重放代理发出（`start_replay_proxy`，只监听 127.0.0.1，一次性 Basic 凭据，凭据只留在后端）。
-  - 不跟随重定向，不保存 Cookie，响应最多保留 1 MiB；开着 HTTPS 解密时会信任解密根证书。
-- **保存的会话**（`desktop_mitm::sessions`，调试模式的“请求”页）：把当前抓包整体加密保存成会话，之后可以载入回看请求、导出，或删除。
-  - 加密由内核完成（`set_capture_storage` / `save_capture` / `capture_sessions` / `load_capture` / `delete_capture`，ChaCha20-Poly1305）。
-    后端在每个会话操作前把目录和密钥告诉内核；窗口拿不到密钥，`runtime_control` 也拒绝窗口发 `set_capture_storage`。
-  - 密钥：Windows 用 DPAPI 封装后存在 `%LOCALAPPDATA%\AnixOps Net\capture`；Android 用 Keystore 里的 AES-GCM 密钥封装，存在 no-backup 目录；
-    Linux 存进 Secret Service（`secret-tool`），没有钥匙环时存成只有本人可读（0600）的文件，界面会写明。
-    已有的密钥读不出来（例如钥匙环没解锁）时报错，不会换新密钥，免得已保存的会话全部打不开。
-  - 7 天后删除：内核在设置存储、保存和列出时清理；客户端启动时也按文件名里的时间清理一次，不连接也会过期。
-  - 载入会替换当前抓到的内容并停止实时抓包；当前有内容时“载入”要再点一次确认。
-  - 断开时也能列出、打开、导出和删除会话：引擎没在运行时，后端把抓包命令交给内核的抓包查看器（`desktop_mitm::sessions::viewer_control`，内核 `capture_viewer`，同一个目录和密钥）。用户断开（Android 上 VPN 被收回）时自动保存的会话随即在查看器里打开（`open_in_viewer`），请求页继续显示断开前的请求，顶部写明已断开、已加密保存，“更多”里可以打包导出或关闭会话；重新连接时查看器清空（`close_viewer`），列表回到实时抓包。
-- **抓包跟引擎同生命周期，重启和断开不丢**（`desktop_mitm::sessions::preserve`）：
-  - 内核目前只有 `reload_rules` 能在运行中替换规则，没有替换解密域名、映射和插件的命令，所以改这些（含“解密此域名”、“映射到本地/远程”）、开关 HTTPS 解密或 TUN、改 DNS 重定向、换节点都会重启引擎。
-  - 重启前，如果实时抓包开着且有内容，后端先把它加密保存成会话“重连前自动保存”；用户断开、退出程序（Android 上 VPN 被系统收回）时保存成“断开时自动保存”，名称跟随界面语言。正在查看的已保存会话（`load_capture` 会关掉抓包）不会再存一次。保存失败只记日志并在提示里说明，不会挡住重启或断开。
-  - 重启后自动重新开启抓包，并带上原来的容量上限；操作提示写明“当前抓包已保存为……”。
-  - 新引擎的 `seq` / `rev` 和连接 id 从 1 重新计数：请求表发现内核返回的计数比已读到的小（`engineRestarted`），就清空列表从头读，并取消原来的选中，免得旧行挡住新请求或同 id 指向别的请求。Android 的 `Core.requests` 做同样的判断。
-  - Android 每秒读一次请求表，只让整份行列表在有变化时穿过 JNI：下一次读取的位置（`nextSince` / `nextRev`，与 client-view 的
-    `next_since` / `next_rev` 逐行对应，`ViewModelsTest` 用 client-view 的样例核对）在 Kotlin 里算；内核没有新请求、也没有挤出
-    已列出的行时，不再合并和重排，沿用上次的结果；暂停期间只在换排序时重排一次。
-  - Linux 和 Android 由 `client-core` 在重启（`restart_if_running`）、断开和退出时做同样的保存与恢复。会话密钥在用户开启抓包时由客户端读出后交给后端，重启时不会在持有后端锁的情况下去问钥匙环或 Keystore；没拿到密钥时抓包照常恢复，只是不保存。
-- **桌面抓包容量**：内核默认只留 2 MiB（按 iOS 网络扩展的内存上限定的），桌面窗口每次开启抓包都带上 `max_total_bytes` = 16 MiB（内核允许的最大值，`DESKTOP_CAPTURE_BUDGET`），否则普通连接几秒就会把解密的请求挤出去。Android 仍用内核默认值。
-- **Map Local / Map Remote**（`desktop_mitm::mappings`）：存放在插件目录的 `debug-mappings.json`，格式与 Apple 端相同。`plugins::apply` 把生成的“AnixOps 调试映射”接在导入的插件后面。映射要开启 HTTPS 解密才生效，保存后正在运行的引擎会重新加载。

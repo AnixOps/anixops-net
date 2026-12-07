@@ -133,7 +133,7 @@ public struct TunnelMeshStatus: Codable {
         return RuntimeControl.decode(Self.self, from: data)
     }
 
-    public struct Capabilities: Decodable {
+    public struct Capabilities: Decodable, Equatable {
         private let mesh: Bool
         private let meshFeatures: [String]
         /// The `mesh_*` commands the engine runs; nil when the field is absent (kernel 0.4: none of them).

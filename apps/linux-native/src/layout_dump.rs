@@ -1,6 +1,7 @@
 //! The geometry of a screenshot: next to `<name>.png` the window writes `<name>.layout.json`, the widgets that
 //! are on the picture with their frames in picture pixels. `.github/scripts/ui_geometry.py` reads both and
-//! checks the alignment rules of AnixOps Design (`guidelines/alignment.md`, G1-G11).
+//! checks the alignment rules of AnixOps Design (`guidelines/alignment.md`, G1-G11) and the sizes of the macOS-like
+//! style (L1-L3: the switch, the sidebar's rows, the rows of the node table).
 //!
 //! Only widgets that are mapped and have a size are written; A widget
 //! becomes a node when it has a role: switch, checkbox, radio, button, badge, text, icon, separator, row,
@@ -75,6 +76,8 @@ pub fn write(
             (full.1 * scale).round() as i64,
         ],
         "form": meta.form,
+        // The picture is drawn in the macOS-like style (docs/ui-ux.md, Linux): ui_geometry.py also checks L1-L3.
+        "style": "macos-like",
         "nodes": dump.nodes,
     });
     let stem = picture

@@ -58,6 +58,16 @@ G1, G2, G9, G10), read from the source on every platform:
                       token files are the only place a size or a family is written.
   U12 icon-size       a XAML `FontIcon` / `SymbolIcon` with a literal FontSize, Width or Height (G9): the icon takes the
                       size of the type token of the text next to it (BrandTypeBodySize, BrandTypeCaptionSize ...).
+  UL1 linux-theme     the macOS-like style of the native Linux window (docs/ui-ux.md, "Linux 原生：macOS 式样") is missing or
+                      has the wrong size in apps/linux-native/data/brand-light.css or brand-dark.css: a rule of
+                      LINUX_REQUIRED_SELECTORS (design_tokens.py) is absent, the capsule switch is not 38 x 22 with an
+                      18 px white knob and the accent when on, a push button is not 24 high, the sidebar row not 28, the
+                      table row not 26, the boxed list not radius 10 with rows of at least 34, the header bar not 52 with
+                      a 15 / 11 title and subtitle, the search field not a 28 high capsule, the status bar not 24, or a
+                      colour is written in it instead of a palette name. The numbers are LINUX_METRICS in design_tokens.py.
+  UL2 linux-visuals   the Linux window's visuals come from the generated theme only: a `CssProvider` or `load_from_string`
+                      / `load_from_data` outside window.rs (the one place the theme is loaded), or a size set on a
+                      switch in code (`switch.set_size_request(`), which the theme sizes (docs/ui-ux.md, Linux).
   U13 mac-settings    the macOS Settings is not its own window (macos-structure.md X6, X2): no `Settings {` scene in
                       apps/ios/Sources/NetworkCoreMac, a `.pickerStyle(.segmented)` in MacSettingsView.swift (one of many
                       is a pop-up button), a `.frame(maxWidth: <number>)` there (the window is fixed in width, the
@@ -115,6 +125,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import subprocess
@@ -1486,6 +1497,170 @@ def check_tight_wrap(root: Path, files: list[str]) -> list[str]:
     return found
 
 
+# UL1 / UL2: the macOS-like style of the native Linux window. The one table of numbers is LINUX_METRICS in
+# design_tokens.py, which generates the style into the two theme stylesheets; this reads the generated files back.
+LINUX_THEMES = ("apps/linux-native/data/brand-light.css", "apps/linux-native/data/brand-dark.css")
+LINUX_STYLE_MARK = "macOS-like control style"
+LINUX_THEME_LOADER = "apps/linux-native/src/window.rs"
+
+
+def design_tokens_module():
+    """design_tokens.py (standard library only), loaded for its LINUX_METRICS and LINUX_REQUIRED_SELECTORS."""
+    spec = importlib.util.spec_from_file_location("design_tokens", Path(__file__).with_name("design_tokens.py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def css_rules(text: str) -> dict[str, str]:
+    """Selector -> the declarations of every rule that names it (a rule with several selectors counts for each)."""
+    cleaned = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    rules: dict[str, str] = {}
+    for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", cleaned):
+        for selector in match.group(1).split(","):
+            key = " ".join(selector.split())
+            if key:
+                rules[key] = rules.get(key, "") + match.group(2)
+    return rules
+
+
+def css_px(body: str, prop: str) -> int | None:
+    found = re.search(rf"(?<![-\w]){re.escape(prop)}\s*:\s*(-?\d+)px", body)
+    return int(found.group(1)) if found else None
+
+
+def css_padding(body: str) -> tuple[int, int]:
+    """(vertical, horizontal) padding of a rule, from `padding: V` or `padding: V H`."""
+    found = re.search(r"(?<![-\w])padding\s*:\s*(\d+)(?:px)?(?:\s+(\d+)(?:px)?)?\s*[;}]", body)
+    if not found:
+        return 0, 0
+    vertical = int(found.group(1))
+    return vertical, int(found.group(2)) if found.group(2) is not None else vertical
+
+
+def css_outer(body: str, axis: str) -> int | None:
+    """The size a box is drawn at: its min-height / min-width plus padding and border on both sides. A border on
+    one side only (the hairline above the status bar) counts once, and only for the height."""
+    inner = css_px(body, "min-height" if axis == "y" else "min-width")
+    if inner is None:
+        return None
+    pad = css_padding(body)[0 if axis == "y" else 1]
+    both = re.search(r"(?<![-\w])border\s*:\s*(\d+)px", body)
+    one = re.search(r"(?<![-\w])border-(?:top|bottom)\s*:\s*(\d+)px", body)
+    border = 2 * int(both.group(1)) if both else (int(one.group(1)) if one and axis == "y" else 0)
+    return inner + 2 * pad + border
+
+
+def check_linux_theme(path: str, text: str, metrics: dict, required: tuple[str, ...]) -> list[str]:
+    """UL1 for one generated theme stylesheet."""
+    if LINUX_STYLE_MARK not in text:
+        return [f"{path}:1: UL1 linux-theme the macOS-like control style is not in the stylesheet; "
+                "run python3 .github/scripts/design_tokens.py (LINUX_METRICS, gtk_style)"]
+    rules = css_rules(text)
+    found: list[str] = []
+
+    def bad(message: str) -> None:
+        found.append(f"{path}:1: UL1 linux-theme {message}")
+
+    for selector in required:
+        if selector not in rules:
+            bad(f"no rule for `{selector}`")
+    m = metrics
+
+    def expect(selector: str, axis: str, wanted: int, what: str) -> None:
+        body = rules.get(selector)
+        if body is None:
+            return
+        got = css_outer(body, axis)
+        if got != wanted:
+            bad(f"{what}: `{selector}` is {got} px {'high' if axis == 'y' else 'wide'}, expected {wanted} (LINUX_METRICS)")
+
+    def radius(selector: str, wanted: int, what: str) -> None:
+        body = rules.get(selector)
+        if body is not None and css_px(body, "border-radius") != wanted:
+            bad(f"{what}: `{selector}` has radius {css_px(body, 'border-radius')}, expected {wanted}")
+
+    expect("switch", "x", m["switch_width"], "switch")
+    expect("switch", "y", m["switch_height"], "switch")
+    radius("switch", m["switch_height"] // 2, "switch")
+    slider = rules.get("switch slider", "")
+    if css_px(slider, "min-width") != m["switch_knob"] or css_px(slider, "min-height") != m["switch_knob"]:
+        bad(f"switch: the knob is not {m['switch_knob']} px")
+    if "@brand_on_primary" not in slider:
+        bad("switch: the knob is not white (@brand_on_primary)")
+    if "@accent_bg_color" not in rules.get("switch:checked", ""):
+        bad("switch: the on state is not the accent (@accent_bg_color)")
+    expect("button", "y", m["button_height"], "push button")
+    radius("button", m["button_radius"], "push button")
+    if "@accent_bg_color" not in rules.get("button.suggested-action", ""):
+        bad("push button: the main action is not the accent (@accent_bg_color)")
+    expect("entry", "y", m["entry_height"], "text field")
+    expect("searchentry", "y", m["search_height"], "search field")
+    radius("searchentry", m["search_radius"], "search field")
+    expect(".navigation-sidebar > row", "y", m["sidebar_row_height"], "sidebar row")
+    radius(".navigation-sidebar > row", m["sidebar_row_radius"], "sidebar row")
+    if "@accent_bg_color" not in rules.get(".navigation-sidebar > row:selected", ""):
+        bad("sidebar row: the chosen row is not an accent pill (@accent_bg_color)")
+    expect("listview.anx-table > row", "y", m["table_row_height"], "table row")
+    radius("listview.anx-table > row", m["table_row_radius"], "table row")
+    if "@accent_bg_color" not in rules.get("listview.anx-table > row:selected", ""):
+        bad("table row: the chosen row is not an accent pill (@accent_bg_color)")
+    body = rules.get(".boxed-list > row")
+    if body is not None and css_px(body, "min-height") != m["form_row_height"]:
+        bad(f"grouped section row: `.boxed-list > row` is not at least {m['form_row_height']} px high")
+    radius(".boxed-list", m["form_radius"], "grouped section")
+    expect("headerbar", "y", m["header_height"], "header bar")
+    if css_px(rules.get("windowtitle .title", ""), "font-size") != m["title_size"]:
+        bad(f"header bar: the title is not {m['title_size']} px")
+    if css_px(rules.get("windowtitle .subtitle", ""), "font-size") != m["subtitle_size"]:
+        bad(f"header bar: the subtitle is not {m['subtitle_size']} px")
+    expect(".anx-statusbar", "y", m["status_bar_height"], "status bar")
+    expect(".anx-connect", "y", m["connect_area_height"], "connection area")
+    style = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text[text.index(LINUX_STYLE_MARK):], flags=re.S)
+    for number, line in enumerate(style.splitlines(), 1):
+        if re.search(CSS_COLOUR, line):
+            bad(f"a colour is written in the style (line {number} after its start); use a palette name (@brand_*, @accent_*)")
+            break
+    return found
+
+
+LINUX_PROVIDER = re.compile(r"\bCssProvider\b|\.load_from_(?:string|data|path|resource)\(|\bstyle_context_add_provider")
+LINUX_SWITCH_SIZE = re.compile(r"\b\w*[sS]witch\w*\s*\.\s*set_(?:size|width|height)_request\(")
+
+
+def check_linux_sources(path: str, text: str) -> list[str]:
+    """UL2 for one Rust source of the Linux window."""
+    if not (path.startswith("apps/linux-native/src/") and path.endswith(".rs")):
+        return []
+    found = []
+    in_block = False
+    for number, raw in enumerate(text.splitlines(), 1):
+        code, in_block = strip_comments(raw, ".rs", in_block)
+        if path != LINUX_THEME_LOADER and LINUX_PROVIDER.search(code):
+            found.append(f"{path}:{number}: UL2 linux-visuals a style provider outside window.rs; the look comes from "
+                         f"the generated theme (brand-*.css, design_tokens.py)\n    {raw.strip()[:160]}")
+        if LINUX_SWITCH_SIZE.search(code):
+            found.append(f"{path}:{number}: UL2 linux-visuals a size set on a switch in code; the theme sizes the switch "
+                         f"(38 x 22, LINUX_METRICS)\n    {raw.strip()[:160]}")
+    return found
+
+
+def check_linux(root: Path, files: list[str]) -> list[str]:
+    tokens = design_tokens_module()
+    findings: list[str] = []
+    for path in LINUX_THEMES:
+        if path not in files:
+            findings.append(f"{path}:1: UL1 linux-theme the theme stylesheet is missing")
+            continue
+        findings.extend(check_linux_theme(path, (root / path).read_text(encoding="utf-8"), tokens.LINUX_METRICS,
+                                          tokens.LINUX_REQUIRED_SELECTORS))
+    for path in files:
+        if path.startswith("apps/linux-native/src/") and path.endswith(".rs"):
+            findings.extend(check_linux_sources(path, (root / path).read_text(encoding="utf-8")))
+    return findings
+
+
 def run(root: Path) -> int:
     findings: list[str] = []
     files = tracked(root)
@@ -1502,6 +1677,7 @@ def run(root: Path) -> int:
             findings.extend(check_controls(path, text))
             findings.extend(check_accent(path, text))
     findings.extend(accent_assets(root, files))
+    findings.extend(check_linux(root, files))
     findings.extend(check_structure(root, files))
     findings.extend(check_mac_style(root, files))
     findings.extend(check_tight_wrap(root, files))
@@ -2036,7 +2212,39 @@ def self_test() -> int:
         if not ok:
             failed += 1
             print(f"self-test: accent {expect} gave {got or 'no finding'}")
-    total = (len(accent_cases) + len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
+    # UL1 / UL2: the Linux style, on the real generator's output and on broken copies of it.
+    tokens = design_tokens_module()
+    good_theme = tokens.gtk_style("light")
+    linux_cases = [
+        (good_theme, "ok"),
+        (tokens.gtk_style("dark"), "ok"),
+        (good_theme.replace("min-width: 36px;", "min-width: 40px;", 1), "switch"),
+        (good_theme.replace("\nwindowtitle .title {", "\nwindowtitle .titlex {", 1), "windowtitle .title"),
+        (good_theme.replace("switch:checked {\n  background: @accent_bg_color;", "switch:checked {\n  background: @brand_raised;", 1),
+         "accent"),
+        (good_theme + "\n.x { color: #FF0000; }\n", "a colour is written"),
+        ("/* nothing */", "not in the stylesheet"),
+    ]
+    for theme_text, expect in linux_cases:
+        got = check_linux_theme("brand-x.css", theme_text, tokens.LINUX_METRICS, tokens.LINUX_REQUIRED_SELECTORS)
+        ok = (not got) if expect == "ok" else any(expect in finding for finding in got)
+        if not ok:
+            failed += 1
+            print(f"self-test: linux theme {expect!r} gave {got or 'no finding'}")
+    source_cases = [
+        ("apps/linux-native/src/window.rs", "let provider = gtk::CssProvider::new();", False),
+        ("apps/linux-native/src/proxies_page.rs", "let provider = gtk::CssProvider::new();", True),
+        ("apps/linux-native/src/proxies_page.rs", "provider.load_from_string(css);", True),
+        ("apps/linux-native/src/overview_page.rs", "connect_switch.set_size_request(60, 30);", True),
+        ("apps/linux-native/src/overview_page.rs", "switch.set_valign(gtk::Align::Center);", False),
+        ("apps/linux-native/src/overview_page.rs", "// CssProvider is only in window.rs", False),
+    ]
+    for path, line, bad in source_cases:
+        got = check_linux_sources(path, line)
+        if bool(got) != bad:
+            failed += 1
+            print(f"self-test: linux source {path} {line!r} gave {got or 'no finding'}")
+    total = (len(linux_cases) + len(source_cases) + len(accent_cases) + len(cases) + len(structure) + len(lists) + len(pushes) + len(copy) + len(tables) + len(controls)
              + len(toggles) + len(accents) + len(conditions) + len(settings_cases) + len(mac_cases))
     print(f"ui_lint self-test: {total - failed}/{total} passed")
     return 1 if failed else 0

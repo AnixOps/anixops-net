@@ -52,6 +52,10 @@ The rules are guidelines/alignment.md of AnixOps Design. The tolerance is 1 pt, 
                       lists with an empty or off-picture frame are not visible and are not compared. Checked on Linux and
                       Windows dumps (`G12_PLATFORMS`); chrome included.
 
+  L1  switch size     (only a layout that says `"style": "macos-like"`, the Linux window) a switch that is not 38 x 22 pt
+  L2  sidebar row     the same: a row of the navigation sidebar that is not 28 pt high
+  L3  table row       the same: a row of the node table (the section named `nodes`) that is not 26 pt high
+
 G2 and G10 are static checks in ui_lint.py.
 
 A text whose label has no letter or digit (a dash for a missing value, a separator dot) is a placeholder: its ink has
@@ -132,6 +136,12 @@ except ImportError:  # pragma: no cover - the message is the point
 RESAMPLE_BOX = getattr(getattr(Image, "Resampling", Image), "BOX")
 
 # Side gutter in pt, see the docstring for the source of every value.
+# The macOS-like style's sizes in pt (LINUX_METRICS of design_tokens.py): the switch (width, height), the sidebar's row
+# and the node table's row.
+SWITCH_PT = (38.0, 22.0)
+SIDEBAR_ROW_PT = 28.0
+TABLE_ROW_PT = 26.0
+
 GUTTER_PT = {"linux": 12.0, "android": 16.0, "ios": 16.0, "windows": 24.0, "macos": 24.0}
 # A section the system lays out itself (`"system": "grouped-form"` in the layout) sits at the platform's own inset,
 # on both sides: it is a platform value, not a deviation from the gutter above.
@@ -259,6 +269,8 @@ class Page:
     nodes: list[Node]
     image: Image.Image
     empty: str = ""
+    # The picture is drawn in the macOS-like style of a platform (`"style": "macos-like"`): L1-L3 apply.
+    style: str = ""
     by_id: dict[str, Node] = field(default_factory=dict)
 
     @property
@@ -304,7 +316,7 @@ def load_page(picture: Path, layout: Path) -> Page:
         page = Page(
             name=picture.stem, platform=platform, page=data.get("page", ""), theme=data.get("theme", ""),
             scale=scale, size=size, form=bool(data.get("form", False)), nodes=nodes, image=None,  # type: ignore
-            empty=empty,
+            empty=empty, style=str(data.get("style") or ""),
         )
     except (KeyError, TypeError, ValueError, IndexError) as error:
         raise LayoutError(f"{layout.name}: missing or wrong field: {error!r}") from error
@@ -652,6 +664,9 @@ class Checker:
         self.g9()
         self.g11()
         self.g12()
+        self.l1()
+        self.l2()
+        self.l3()
 
     # G1: a checkbox is for a form that a button sends.
     def g1(self) -> None:
@@ -899,6 +914,46 @@ class Checker:
                 if off > self.tol + EPS:
                     self.fail("G9", item, off, self.tol, f'in row "{row.label or row.name}", text centre {centre:.1f}px, centre {item.cy:.1f}px')
 
+    # L1-L3: the sizes of the macOS-like style (docs/ui-ux.md, Linux). The numbers are LINUX_METRICS in design_tokens.py
+    # (user decision 2026-12-06: Windows and Linux draw native controls like the Mac); they apply only to a layout that
+    # says `"style": "macos-like"`, and the same tolerance as the other rules.
+    def l1(self) -> None:
+        """L1: a switch is a 38 x 22 capsule."""
+        if self.page.style != "macos-like":
+            return
+        scale = self.page.scale
+        for node in self.page.nodes:
+            if node.role != "switch":
+                continue
+            self.checked["L1"] += 1
+            for measured, wanted, what in ((node.frame[2], SWITCH_PT[0], "width"), (node.frame[3], SWITCH_PT[1], "height")):
+                off = abs(measured - wanted * scale)
+                if off > self.tol + EPS:
+                    self.fail("L1", node, off, self.tol, f"switch {what} {measured / scale:.1f}pt, expected {wanted:.0f}pt")
+                    break
+
+    def l2(self) -> None:
+        """L2: a row of the sidebar is 28 high."""
+        if self.page.style != "macos-like":
+            return
+        for section in (n for n in self.page.nodes if n.role == "section" and n.chrome):
+            for row in (n for n in self.page.nodes if n.role == "row" and n.parent == section.id):
+                self.checked["L2"] += 1
+                off = abs(row.frame[3] - SIDEBAR_ROW_PT * self.page.scale)
+                if off > self.tol + EPS:
+                    self.fail("L2", row, off, self.tol, f"sidebar row {row.frame[3] / self.page.scale:.1f}pt, expected {SIDEBAR_ROW_PT:.0f}pt")
+
+    def l3(self) -> None:
+        """L3: a row of the node table is 26 high."""
+        if self.page.style != "macos-like":
+            return
+        for section in (n for n in self.page.nodes if n.role == "section" and n.name == "nodes"):
+            for row in (n for n in self.page.nodes if n.role == "row" and n.parent == section.id):
+                self.checked["L3"] += 1
+                off = abs(row.frame[3] - TABLE_ROW_PT * self.page.scale)
+                if off > self.tol + EPS:
+                    self.fail("L3", row, off, self.tol, f"table row {row.frame[3] / self.page.scale:.1f}pt, expected {TABLE_ROW_PT:.0f}pt")
+
     # G11: at most one badge in a row.
     def g11(self) -> None:
         for row in (n for n in self.page.nodes if n.role == "row"):
@@ -1035,7 +1090,8 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
     heights (row heights), row_names (each row's name), platform, system (the section's `system` field, and no page-content around it), ink_dy (offset of the text from a centred position, per row), top_pad, bottom_pad (section padding below the last row), gap_x
     (start of each separator), chart ("over" or "away": a chart node over the separators or away from them), separator_nodes (False: the separators are only in the pixels), font_right,
     lines (the key's line count, per row), base_right, first_baseline_right (the value's first line's baseline, written beside baselinePx), icon_dy (adds an icon to the first row, its centre this far from the text's centre), badges
-    (in the first row), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
+    (in the first row), switch_px (adds a switch to the first row, this wide and high in px, centred on the text), style
+    (the layout's `style`), section_name (the section's name), checkbox, form, chrome (the section is the sidebar), selected (the index of a row drawn
     highlighted), dump_dy (the layout is this many px lower than the picture), button_last (the last row is only a button) and button_x.
     """
     scale = 2.0
@@ -1124,6 +1180,12 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             for number in range(options.get("badges", 0)):
                 nodes.append({"id": f"b{number}", "parent": rid, "role": "badge", "name": "badge",
                               "label": f"badge {number}", "frame": [400 + 60 * number, top, 50, text_h]})
+            if "switch_px" in options:
+                sw, sh = options["switch_px"]
+                cy = top + text_h / 2
+                draw.rectangle((300, cy - sh / 2, 300 + sw - 1, cy + sh / 2 - 1), fill=(0, 100, 220))
+                nodes.append({"id": "sw", "parent": rid, "role": "switch", "name": "switch", "label": "",
+                              "frame": [300, cy - sh / 2, sw, sh]})
             if options.get("checkbox"):
                 nodes.append({"id": "cb", "parent": rid, "role": "checkbox", "name": "check", "label": "",
                               "frame": [80, top, 28, 28]})
@@ -1162,8 +1224,12 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             nodes[0]["container"] = [inset, 0, width - inset - options.get("container_right_inset", inset), height]
         if options.get("container_kind"):
             nodes[0]["containerKind"] = options["container_kind"]
+    if options.get("section_name"):
+        next(node for node in nodes if node["id"] == "s")["name"] = options["section_name"]
     layout = {"schema": 1, "platform": options.get("platform", "linux"), "page": "fixture", "theme": "light", "language": "en",
               "scale": scale, "size": [width, height], "form": options.get("form", False), "nodes": nodes}
+    if options.get("style"):
+        layout["style"] = options["style"]
     if options.get("no_nodes"):
         layout["nodes"] = []
     if options.get("empty"):
@@ -1271,6 +1337,15 @@ def self_test() -> int:
     expect("a dash-only row, low", rules(dashes=True, ink_dy=[12, 0, 0]), {"G6"})
     expect("a dash-only row, icon low", rules(dashes=True, icon_dy=10), {"G9"})
     expect("a two-line title with a dash under it", rules(title_dash=True), set())
+    # L1-L3: the macOS-like style's sizes, only for a layout that declares the style
+    expect("L1 switch 38 x 22", rules(style="macos-like", switch_px=(76, 44)), set())
+    expect("L1 switch too narrow", rules(style="macos-like", switch_px=(60, 44)), {"L1"})
+    expect("L1 switch too low", rules(style="macos-like", switch_px=(76, 56)), {"L1"})
+    expect("L1 is only for the macOS-like style", rules(switch_px=(60, 44)), set())
+    expect("L2 sidebar row too high", rules(style="macos-like", margin=0, radius=0, chrome=True), {"L2"})
+    expect("L2 is only for the macOS-like style", rules(margin=0, radius=0, chrome=True), set())
+    expect("L3 table row too high", rules(style="macos-like", section_name="nodes"), {"L3"})
+    expect("L3 is only for the node table", rules(style="macos-like"), set())
     # G11
     expect("G11 one badge", rules(badges=1), set())
     expect("G11 two badges", rules(badges=2), {"G11"})
