@@ -23,6 +23,7 @@ use gtk::{gdk, gio, glib};
 use relm4::{ComponentParts, ComponentSender, RelmApp, SimpleComponent};
 use serde_json::{json, Value};
 
+use crate::activity_page::ActivityPage;
 use crate::checkup;
 use crate::connection_list;
 use crate::connections;
@@ -40,6 +41,7 @@ use crate::overview::{self, Overview, Pending, Press};
 use crate::overview_page::OverviewPage;
 use crate::proxies::{self, Action, Busy, Proxies};
 use crate::proxies_page::{Asked, ProxiesPage};
+use crate::requests_page::RequestsPage;
 use crate::rules::Tab as RulesTab;
 use crate::rules_page::{self, RulesPage};
 use crate::sections::{self, Section};
@@ -318,6 +320,11 @@ struct ShellWidgets {
     proxies: ProxiesPage,
     extensions: ExtensionsPage,
     mesh: MeshPage,
+    /// Held so the page and its timers live as long as the window.
+    #[allow(dead_code)]
+    activity: ActivityPage,
+    #[allow(dead_code)]
+    requests: RequestsPage,
     rules: RulesPage,
     /// The dot of the mesh row in the sidebar, shown while a notice stands.
     mesh_dot: gtk::Image,
@@ -343,6 +350,8 @@ const OVERVIEW_PAGE: &str = "overview";
 const PROXIES_PAGE: &str = "proxies";
 const EXTENSIONS_PAGE: &str = "extensions";
 const MESH_PAGE: &str = "mesh";
+const ACTIVITY_PAGE: &str = "activity";
+const REQUESTS_PAGE: &str = "requests";
 const RULES_PAGE: &str = "rules";
 const PLACEHOLDER_PAGE: &str = "placeholder";
 
@@ -1360,6 +1369,8 @@ impl SimpleComponent for Shell {
         if let Some(dialog) = launch.mesh_dialog {
             mesh.open_dialog_on_show(dialog);
         }
+        let activity = ActivityPage::new(model.language, Arc::clone(&model.link));
+        let requests = RequestsPage::new(model.language, Arc::clone(&model.link));
         // The rules page asks the daemon itself; with `--demo-rules` it shows made-up rules and changes nothing.
         let rules = RulesPage::new(
             model.language,
@@ -1373,10 +1384,14 @@ impl SimpleComponent for Shell {
         let status = adw::StatusPage::new();
         status.set_widget_name("page");
         let stack = gtk::Stack::new();
+        // The page that is shown sets the width, not the widest of all of them.
+        stack.set_hhomogeneous(false);
         stack.add_named(overview.widget(), Some(OVERVIEW_PAGE));
         stack.add_named(proxies.widget(), Some(PROXIES_PAGE));
         stack.add_named(extensions.widget(), Some(EXTENSIONS_PAGE));
         stack.add_named(mesh.widget(), Some(MESH_PAGE));
+        stack.add_named(activity.widget(), Some(ACTIVITY_PAGE));
+        stack.add_named(requests.widget(), Some(REQUESTS_PAGE));
         stack.add_named(rules.widget(), Some(RULES_PAGE));
         stack.add_named(&status, Some(PLACEHOLDER_PAGE));
         let content_view = adw::ToolbarView::new();
@@ -1471,6 +1486,8 @@ impl SimpleComponent for Shell {
             proxies,
             extensions,
             mesh,
+            activity,
+            requests,
             rules,
             mesh_dot,
             emptied: 0,
@@ -2112,6 +2129,8 @@ impl SimpleComponent for Shell {
             sections::PROXIES => PROXIES_PAGE,
             sections::EXTENSIONS => EXTENSIONS_PAGE,
             sections::MESH => MESH_PAGE,
+            sections::ACTIVITY => ACTIVITY_PAGE,
+            sections::REQUESTS => REQUESTS_PAGE,
             sections::RULES => RULES_PAGE,
             _ => PLACEHOLDER_PAGE,
         });

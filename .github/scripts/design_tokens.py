@@ -727,6 +727,31 @@ headerbar box.end > button.image-button:checked {{
   box-shadow: 0 1px 2px @brand_shadow;
 }}
 
+/* Compact toggle chip: the height of a segment, a capsule that is a raised fill and, chosen, the soft accent. */
+button.toggle.chip {{
+  min-height: {fit(m["button_height"], 2, 0)}px;
+  padding: 2px 12px;
+  border: none;
+  border-radius: 9999px;
+  background: @brand_raised;
+  box-shadow: none;
+  font-weight: 400;
+}}
+
+button.toggle.chip:checked {{
+  background: @brand_soft;
+  color: @accent_bg_color;
+}}
+
+.linked > button.toggle {{
+  font-weight: 400;
+}}
+
+/* A table header that is a plain label (a column that does not sort): the text colour of the header buttons. */
+label.anx-header {{
+  color: @brand_text;
+}}
+
 /* Pop-up button (GtkDropDown): the button above, with the arrow in a small accent block. */
 dropdown arrow {{
   min-width: 16px;
@@ -869,6 +894,25 @@ columnview > header > row > button {{
   box-shadow: none;
 }}
 
+/* A table card (the requests table): the card is the one drawn surface, the list inside it paints nothing and is as round as the card. */
+.anx-table-card {{
+  border-radius: {m["form_radius"]}px;
+  background: @brand_raised;
+  box-shadow: none;
+}}
+
+.anx-table-card listview {{
+  background: transparent;
+}}
+
+/* The table stacked over the inspector: the split's handle (a 5 px strip with a line at each edge) is not drawn, so that nothing
+   but the page's own gap lies under the card and the card's drawn bottom is the list's bottom. */
+paned.anx-split.vertical > separator {{
+  background: none;
+  border: none;
+  box-shadow: none;
+}}
+
 .boxed-list > row {{
   min-height: {m["form_row_height"]}px;
 }}
@@ -879,6 +923,13 @@ list.boxed-list > row.anx-keyvalue {{
   padding: 0;
   border: none;
   border-width: 0;
+}}
+
+/* A row has exactly one divider: its own or the inset line below, never both. A key-value row, and any other row that draws its own
+   line (an overlay separator, class `anx-own-divider`, which keeps the row's padding), gets none from the stylesheet. */
+list.boxed-list > row.anx-keyvalue:not(:first-child),
+list.boxed-list > row.anx-own-divider:not(:first-child) {{
+  background-image: none;
 }}
 
 .boxed-list > row:not(:first-child):not(.anx-keyvalue) {{

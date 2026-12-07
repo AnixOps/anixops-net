@@ -24,6 +24,7 @@ use crate::settings::{
     self, Action, AgentAccess, AgentLogEntry, Basics, Bundle, Edit, Health, Notifications,
     OnDemand, Rule, UiPrefs,
 };
+use crate::settings_cli;
 use crate::settings_update::{self, Outcome, State as UpdateState};
 use crate::Language;
 
@@ -624,9 +625,34 @@ impl SettingsWindow {
         agent_log_section.append(&agent_log_heading);
         agent_log_section.append(&agent_log);
         agent_log_section.append(&agent_log_note);
+        // The command-line tool (docs/desktop-cli.md): where it is, and the command to copy. It needs no core.
+        let cli_heading = t("settings.cli_group");
+        let tool = settings_cli::tool_path(&std::env::current_exe().unwrap_or_default());
+        let tool_on_path =
+            settings_cli::on_path(std::env::var_os("PATH").as_deref(), |path| path.is_file());
+        let (cli_location_row, cli_location) =
+            value_row(cli_heading, t("settings.cli_location"), false);
+        cli_location.set_label(&tool.to_string_lossy());
+        let copy = push(t("settings.cli_copy"), t("settings.cli_copy"), "cli-copy");
+        let copy_words = gtk::Label::new(Some(t("settings.cli_copy")));
+        copy.set_child(Some(&centred(&copy_words)));
+        let copied = settings_cli::command(&tool, tool_on_path);
+        copy.connect_clicked(move |button| {
+            button.clipboard().set_text(&copied);
+            copy_words.set_label(text(language, "settings.cli_copied"));
+            // The words come back after a moment, in the button's own place (no toast).
+            let words = copy_words.clone();
+            glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+                words.set_label(text(language, "settings.cli_copy"));
+            });
+        });
+        let copy_row = row(cli_heading, t("settings.cli_copy"), &copy, true);
+        let cli_group = group(cli_heading, &[&cli_location_row, &copy_row]);
+        let cli_note = note(t(settings_cli::note_wording(tool_on_path)));
         let advanced = page(&[
             &core_section,
             &section(&metrics_group, Some(&metrics_note)),
+            &section(&cli_group, Some(&cli_note)),
             &agent_section,
             &agent_log_section,
         ]);

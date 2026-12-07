@@ -7,7 +7,8 @@
 //! - `--purge` (removal): the same, and then removes the entry that starts the window after login from every
 //!   signed-in user's settings, the HTTPS decryption roots those users trusted out of their own certificate
 //!   stores, the changes the mesh left in the machine (the name resolution rules for its internal domain names
-//!   and the inbound firewall rules of its networks, which only a crash leaves behind), and the TUN mode's driver
+//!   and the inbound firewall rules of its networks, which only a crash leaves behind, and the forwarding that gateway
+//!   mode set on the interfaces, likewise), and the TUN mode's driver
 //!   (Wintun) from the machine unless another program still uses it. The client's data under `%ProgramData%`
 //!   is kept, as the user's own.
 //!
@@ -125,6 +126,17 @@ fn remove_mesh_host_changes(problems: &mut Vec<String>) {
     }
 }
 
+/// Puts the interfaces' forwarding back as gateway mode found it, when the service did not get to (a crash while the
+/// gateway was on): from the restore file in the data folder, which a clean stop has already removed.
+fn remove_gateway_changes(data: &Path, problems: &mut Vec<String>) {
+    use client_core::backend::gateway::Gateway;
+    use client_core::backend::gateway_windows::WindowsHost;
+
+    if let Err(error) = Gateway::new(data.to_path_buf()).recover(&WindowsHost) {
+        problems.push(error);
+    }
+}
+
 /// Takes the TUN mode's driver out of the machine. Wintun itself leaves it in place while any adapter of
 /// any program still uses it, which is then not a problem of this removal. Without `wintun.dll` in `folder`
 /// there is nothing to ask.
@@ -201,6 +213,7 @@ pub fn run(cleanup: Cleanup, data: &Path) -> Vec<String> {
         let users = signed_in_users(&mut problems);
         remove_trusted_roots(&users, data, &mut problems);
         remove_mesh_host_changes(&mut problems);
+        remove_gateway_changes(data, &mut problems);
         match std::env::current_exe() {
             Ok(program) => {
                 if let Some(folder) = program.parent() {

@@ -52,6 +52,8 @@ data class SystemAccess(
     val locationOn: Boolean = true,
     /** Android 10+: location "all the time", without which the name is hidden while the app is in the background. */
     val backgroundLocation: Boolean = true,
+    /** Where the app was installed from: Google Play updates it, anything else is updated from the download page. */
+    val updateSource: UpdateSource = UpdateSource.Other,
 )
 
 /** The three notification switches, in the order every client lists them. */

@@ -141,6 +141,14 @@ public sealed class AppSession : IDisposable
         return found!;
     }
 
+    /// <summary>The bounds of the element with this automation id, once layout has given it a size.</summary>
+    public System.Windows.Rect WaitForBounds(string automationId)
+    {
+        var element = Find(automationId);
+        Wait(() => !element.Current.BoundingRectangle.IsEmpty, $"'{automationId}' has no bounds");
+        return element.Current.BoundingRectangle;
+    }
+
     /// <summary>What to add to a failure when the app is no longer running: how it ended.</summary>
     private string Ended()
     {

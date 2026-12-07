@@ -7,6 +7,7 @@
 //! feature, on Linux.
 
 pub mod agent_confirm;
+pub mod capture;
 pub mod checkup;
 pub mod connections;
 pub mod extensions;
@@ -22,11 +23,14 @@ pub mod proxies;
 pub mod rules;
 pub mod sections;
 pub mod settings;
+pub mod settings_cli;
 pub mod settings_update;
 pub mod subscriptions;
 
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod agent_confirm_dialog;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod activity_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod connection_list;
 #[cfg(all(feature = "gui", target_os = "linux"))]
@@ -55,6 +59,8 @@ pub mod optical;
 pub mod overview_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod proxies_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod requests_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod rules_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
