@@ -45,15 +45,20 @@ MESH_OWN_HEIGHT=1500
 # it room for; the window is 900px so that nothing of it is cut off.
 MESH_ADD_HEIGHT=900
 export MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
-pages=(overview proxies rules extensions activity settings)
+pages=(overview proxies rules extensions activity)
+# Settings is a window of its own with six tabs, not a page: a picture of each tab, as its window (640 wide).
+settings_tabs=(general network appearance notifications privacy advanced)
 languages=(zh zh-Hant en)
 themes=(light dark)
 
 shoot() {
   local file=$1
   shift
-  if ! timeout 60 "${binary}" --screenshot "${file}" "$@"; then
-    echo "::error::no screenshot for: $*"
+  local status=0
+  timeout 60 "${binary}" --screenshot "${file}" "$@" || status=$?
+  if [[ "${status}" -ne 0 ]]; then
+    # 124 is the time limit, 134 an abort, 139 a crash: which of them says where to look.
+    echo "::error::no screenshot for: $* (exit status ${status}, picture $([[ -s "${file}" ]] && echo made || echo missing))"
     exit 1
   fi
   [[ -s "${file}" ]] || { echo "::error::${file} is missing or empty"; exit 1; }
@@ -79,6 +84,14 @@ if [[ -n "${daemon}" ]]; then
     sleep 0.2
   done
   [[ -S "${core}/run/core.sock" ]] || { echo "::error::the daemon did not come up"; exit 1; }
+  # The settings window against the daemon, so that its switches are on offer and say what the daemon holds.
+  for language in "${languages[@]}"; do
+    for theme in "${themes[@]}"; do
+      for tab in "${settings_tabs[@]}"; do
+        shoot "${out}/settings-${tab}-${language}-${theme}.png" --language "${language}" --theme "${theme}" --page settings --settings-tab "${tab}" --socket "${core}/run/core.sock"
+      done
+    done
+  done
   for theme in "${themes[@]}"; do
     # Taller than the usual window: the demo's five members, under the header card, the notice and the toolbar, are
     # more than 720 px, and a group that runs on past the picture's bottom has no bottom to measure.
@@ -133,7 +146,7 @@ def size(path: Path) -> tuple[int, int]:
 
 
 files = sorted(out.glob("*.png"))
-# Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
+# Five pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
 # each as the table and as the loading state, and the segments of the subnets and the paths and the pane of a
 # member's details, the segment of this device (as it is, with a request that waits and with one that was refused) and
 # the four forms over the page, and the page while no engine runs.
@@ -146,8 +159,9 @@ mesh = [
     for theme in ("light", "dark")
     if (out / f"mesh-{kind}-{theme}.png").exists()
 ]
-expected = 6 * 3 * 2 + 2 + len(mesh)
-if len(files) != expected or len(mesh) not in (0, 26):
+settings = [path for path in files if path.name.startswith("settings-")]
+expected = 5 * 3 * 2 + 2 + len(mesh) + len(settings)
+if len(files) != expected or len(mesh) not in (0, 26) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}
 sizes = {}
@@ -178,7 +192,7 @@ tall = {
     for name, size in sizes.items()
     if name.startswith(tuple(asked)) and "-loading-" not in name
 }
-usual = {size for name, size in sizes.items() if not name.startswith(("narrow-", "scale2-")) and name not in tall}
+usual = {size for name, size in sizes.items() if not name.startswith(("narrow-", "scale2-", "settings-")) and name not in tall}
 if len(usual) != 1:
     sys.exit(f"the pages were drawn at different sizes: {sorted(usual)}")
 width, height = usual.pop()
@@ -189,6 +203,10 @@ for name, (got_width, got) in tall.items():
     want_width, want = next(size for prefix, size in asked.items() if name.startswith(prefix))
     if not (want_width - MARGIN <= got_width <= want_width) or not (want - MARGIN <= got <= want):
         sys.exit(f"{name} is {got_width}x{got}, expected about {want_width}x{want}")
+# The settings window is 640 wide, and as high as the tab it shows.
+for path in settings:
+    if not (640 - MARGIN <= sizes[path.name][0] <= 640 + 2 * MARGIN):
+        sys.exit(f"{path.name} is {sizes[path.name][0]} wide, expected about 640")
 narrow = sizes["narrow-rules-en-light.png"]
 if not (420 - MARGIN <= narrow[0] <= 420 and narrow[1] == height):
     sys.exit(f"the narrow window is {narrow[0]}x{narrow[1]}, expected about 420 wide and {height} high")

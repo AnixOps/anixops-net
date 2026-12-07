@@ -57,6 +57,18 @@
                 <Setter Property="TextLineBounds" Value="Full" />
                 <Setter Property="Margin" Value="0,-4.5,0,-3.6" />
             </Style>
+            <!-- Secondary text built in code: the brush is a ThemeResource of the style, so it follows the theme of the
+                 window the text is in. Looking the brush up in Application.Current.Resources from code takes the
+                 application's theme once and keeps it, which is dark on dark in the other window. -->
+            <Style x:Key="SecondaryBodyFullTextStyle" BasedOn="{StaticResource OpticalBodyFullTextStyle}" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+            <Style x:Key="SecondaryCaptionFullTextStyle" BasedOn="{StaticResource OpticalCaptionFullTextStyle}" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+            <Style x:Key="SecondaryBodyTextStyle" BasedOn="{StaticResource OpticalBodyTextStyle}" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
