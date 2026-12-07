@@ -62,6 +62,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.location.LocationManagerCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -614,7 +615,7 @@ private fun rememberSettingsActions(
         openPrivacy = openPrivacy,
         openDownloadPage = {
             try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateHint.DOWNLOAD_PAGE)))
+                context.startActivity(Intent(Intent.ACTION_VIEW, UpdateHint.DOWNLOAD_PAGE.toUri()))
             } catch (error: ActivityNotFoundException) {
                 // No browser: nothing opens.
             }
