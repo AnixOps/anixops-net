@@ -235,6 +235,10 @@ public sealed partial class MainWindow : Window
         {
             PageFrame.Navigate(typeof(OverviewPage), new OverviewPage.Model(strings, core), transition);
         }
+        else if (section.Id == Sections.Extensions)
+        {
+            PageFrame.Navigate(typeof(ExtensionsPage), new ExtensionsPage.Model(strings, core, () => WinRT.Interop.WindowNative.GetWindowHandle(this)), transition);
+        }
         else if (section.Id == Sections.Mesh)
         {
             PageFrame.Navigate(typeof(MeshPage), new MeshPage.Model(strings, core, launch.DemoMesh, launch.MeshVariant), transition);

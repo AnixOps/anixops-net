@@ -175,6 +175,31 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Style="{StaticResource OpticalCaptionTextStyle}"
                     TextWrapping="Wrap" />
+                <Border Style="{StaticResource OverviewCard}">
+                    <Grid
+                        Padding="16"
+                        ColumnSpacing="16"
+                        ui:UiGeometry.Role="row">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="DecryptLabel"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource OpticalBodyTextStyle}" />
+                        <ToggleSwitch
+                            x:Name="DecryptSwitch"
+                            Grid.Column="1"
+                            MinWidth="0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="Overview.Decrypt"
+                            OffContent=""
+                            OnContent=""
+                            Toggled="OnDecryptToggled" />
+                    </Grid>
+                </Border>
                 <!-- Selectable, so that the reason can be copied into a message asking for help. -->
                 <TextBlock
                     x:Name="NetworkError"

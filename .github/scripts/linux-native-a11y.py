@@ -1320,6 +1320,109 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
         listener.close()
 
 
+def check_extensions(binary: str, endpoint: str, text, shots: str | None) -> str:
+    """The extensions page against the real daemon, in a window of its own: what the daemon holds (a decryption
+    domain, a mapping, the phone capture's credentials) is on the page, the HTTPS decryption switch asks for the
+    confirmation before the daemon turns decryption on, and the password switch changes what the daemon keeps."""
+    window = subprocess.Popen([binary, "--language", "zh", "--theme", "light", "--socket", endpoint, "--page", "extensions"])
+    try:
+        app = until("the extensions window on the accessibility bus", lambda: application(window.pid))
+
+        def named(wording_id: str, roles=None):
+            wanted = text(wording_id)
+            return next(
+                (n for n, _ in walk(app) if n.get_name() == wanted and (roles is None or role(n) in roles)),
+                None,
+            )
+
+        def present(wording_id: str):
+            return until(f"the control {text(wording_id)!r}", lambda: named(wording_id))
+
+        def operate(wording_id: str, roles=None) -> None:
+            node = until(
+                f"the control {text(wording_id)!r} to be ready",
+                lambda: (lambda found: found if found is not None and found.get_state_set().contains(Atspi.StateType.SENSITIVE) else None)(named(wording_id, roles)),
+            )
+            action = node.get_action_iface()
+            if action is None or not action.do_action(0):
+                fail(f"the control {text(wording_id)!r} could not be operated through the accessibility interface")
+
+        def on(wording_id: str) -> bool:
+            return present(wording_id).get_state_set().contains(Atspi.StateType.CHECKED)
+
+        def says(label: str):
+            return until(f"the page to say {label!r}", lambda: next((n for n, _ in walk(app) if (n.get_name() or "") == label), None))
+
+        def holds(command: str, args: dict, wanted) -> None:
+            until(f"the daemon to answer {command}", lambda: wanted(core_ask(endpoint, command, args)))
+
+        # Every part of the page is there: the switches, the lists and the views the parity manifest names.
+        for wording_id in (
+            "extensions.decrypt", "extensions.root_status", "extensions.root_trust", "extensions.root_remove",
+            "extensions.custom_root_import", "extensions.custom_root_fingerprint", "extensions.plugins",
+            "extensions.plugin_import", "extensions.decrypt_hosts", "extensions.decrypt_host_add",
+            "extensions.decrypt_results", "extensions.decrypt_results_clear", "extensions.mappings",
+            "extensions.mapping_add", "extensions.redirects", "extensions.redirect_add",
+            "extensions.lan_auth_user", "extensions.lan_auth_password", "extensions.lan_auth_copy",
+            "extensions.lan_auth_regenerate", "extensions.lan_auth_required", "extensions.phone_qr",
+            "extensions.debug_setup",
+        ):
+            present(wording_id)
+
+        # What the daemon holds is on the page.
+        core_ask(endpoint, "add_decrypt_host", {"host": "a11y.example.com", "exclude": False})
+        says("a11y.example.com")
+        core_ask(
+            endpoint,
+            "save_debug_mapping",
+            {"entry": {"kind": "remote", "match": "prefix", "pattern": "https://map.example.com/", "target": "https://other.example.com/"}},
+        )
+        says("https://map.example.com/")
+        auth = core_ask(endpoint, "lan_share_auth", {})
+        until(
+            "the proxy user name on the page",
+            lambda: (present("extensions.lan_auth_user").get_description() or "") == auth["username"] or None,
+        )
+        if not auth["required"]:
+            fail("the proxy credentials are not required on a new daemon")
+
+        # The password switch is the daemon's switch.
+        if not on("extensions.lan_auth_required"):
+            fail("the switch of the proxy password is off while the daemon requires it")
+        operate("extensions.lan_auth_required")
+        holds("lan_share_auth", {}, lambda now: now["required"] is False)
+        operate("extensions.lan_auth_required")
+        holds("lan_share_auth", {}, lambda now: now["required"] is True)
+
+        # HTTPS decryption asks first: declining changes nothing, accepting turns it on, the switch turns it off.
+        operate("extensions.decrypt", ("toggle button", "switch", "check box"))
+        until("the confirmation", lambda: named("extensions.consent.accept"))
+        operate("extensions.confirm.cancel")
+        time.sleep(1.0)
+        if core_ask(endpoint, "runtime_snapshot", {}).get("httpsDecryptionEnabled"):
+            fail("HTTPS decryption was turned on although the confirmation was declined")
+        operate("extensions.decrypt", ("toggle button", "switch", "check box"))
+        until("the confirmation", lambda: named("extensions.consent.accept"))
+        operate("extensions.consent.accept")
+        holds("runtime_snapshot", {}, lambda now: bool(now.get("httpsDecryptionEnabled")))
+        until("the switch to show decryption", lambda: on("extensions.decrypt") or None)
+        if shots:
+            picture = os.path.join(shots, "extensions-zh-light.png")
+            subprocess.run(
+                [binary, "--language", "zh", "--theme", "light", "--socket", endpoint, "--page", "extensions", "--screenshot", picture],
+                check=True,
+                timeout=60,
+            )
+            if not os.path.getsize(picture):
+                fail(f"{picture} is empty")
+        operate("extensions.decrypt", ("toggle button", "switch", "check box"))
+        holds("runtime_snapshot", {}, lambda now: not now.get("httpsDecryptionEnabled"))
+        core_ask(endpoint, "remove_decrypt_host", {"host": "a11y.example.com"})
+        return "extensions page"
+    finally:
+        stop(window)
+
+
 def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> None:
     """The window against a real daemon: away, found, connected, disconnected, away again, found again."""
     language = "zh"
@@ -1421,6 +1524,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             node = check_node(app, binary, endpoint, text, shots)
             groups = check_groups(app, binary, endpoint, text, press, shots)
             subscriptions = check_subscriptions(app, binary, endpoint, text, press, shots)
+            extensions = check_extensions(binary, endpoint, text, shots)
             stop(core)
             core = None
             away("after the daemon stopped")
@@ -1428,7 +1532,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             found("after the daemon started again")
             print(f"[core] not running, found ({line!r}), connected ({', '.join(rates)}), "
                   f"{open_connections}, disconnected, "
-                  f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, stopped, found again")
+                  f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, {extensions}, stopped, found again")
         finally:
             stop(window)
             stop(core)
