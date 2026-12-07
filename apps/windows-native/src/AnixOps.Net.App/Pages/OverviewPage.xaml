@@ -78,22 +78,20 @@
                                 AutomationProperties.LiveSetting="Polite"
                                 Style="{StaticResource OpticalSubtitleTextStyle}" />
                             <TextBlock
-                                TextLineBounds="Full"
                                 x:Name="DetailText"
                                 AutomationProperties.AutomationId="Overview.Detail"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource OpticalBodyTextStyle}"
+                                Style="{StaticResource OpticalBodyFullTextStyle}"
                                 TextWrapping="Wrap"
                                 Visibility="Collapsed" />
                             <!-- Selectable, so that the reason can be copied into a message asking for help. -->
                             <TextBlock
-                                TextLineBounds="Full"
                                 x:Name="ErrorText"
                                 AutomationProperties.AutomationId="Overview.Error"
                                 AutomationProperties.LiveSetting="Polite"
                                 Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                 IsTextSelectionEnabled="True"
-                                Style="{StaticResource OpticalBodyTextStyle}"
+                                Style="{StaticResource OpticalBodyFullTextStyle}"
                                 TextWrapping="Wrap"
                                 Visibility="Collapsed" />
                         </StackPanel>

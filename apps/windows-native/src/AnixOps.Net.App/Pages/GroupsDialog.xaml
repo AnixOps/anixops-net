@@ -39,17 +39,14 @@
                             Grid.Column="0"
                             Margin="0,0,8,0"
                             VerticalAlignment="Center"
-                            Spacing="3">
+                            Spacing="{StaticResource BrandSpacingXs}">
                             <TextBlock
-                                Style="{StaticResource OpticalBodyStrongTextStyle}"
-                                Margin="0,-4,0,0"
-                                TextLineBounds="Full"
+                                Style="{StaticResource OpticalBodyStrongFullTextStyle}"
                                 Text="{x:Bind Title, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis" />
                             <TextBlock
-                                TextLineBounds="Full"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{StaticResource OpticalCaptionTextStyle}"
+                                Style="{StaticResource OpticalCaptionFullTextStyle}"
                                 Text="{x:Bind Details, Mode=OneWay}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -67,7 +64,7 @@
                             ToolTipService.ToolTip="{x:Bind ChooseSays}"
                             Visibility="{x:Bind CanChoose, Mode=OneWay}">
                             <FontIcon
-                                FontSize="{StaticResource BrandTypeBodySize}"
+                                Style="{StaticResource MacRowButtonIconStyle}"
                                 Glyph="&#xE76C;"
                                 MirroredWhenRightToLeft="True" />
                         </Button>
@@ -114,7 +111,7 @@
                     AutomationProperties.AutomationId="Groups.Back"
                     Click="OnBack">
                     <FontIcon
-                        FontSize="{StaticResource BrandTypeBodySize}"
+                        Style="{StaticResource MacRowButtonIconStyle}"
                         Glyph="&#xE72B;"
                         MirroredWhenRightToLeft="True" />
                 </Button>

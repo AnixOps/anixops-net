@@ -31,6 +31,32 @@
             <Style x:Key="OpticalSubtitleTextStyle" BasedOn="{StaticResource SubtitleTextBlockStyle}" TargetType="TextBlock">
                 <Setter Property="TextLineBounds" Value="Tight" />
             </Style>
+
+            <!-- The same three for text that wraps or that is stacked with other lines. Tight cuts every line box at the
+                 baseline, so a second line is drawn over the first; Full keeps the system's line pitch, but its box has
+                 room above the capitals and below the baseline, and that room is not the same above and below, so a
+                 stack of Full lines centred by its boxes sits a pixel or two off when centred by its glyphs
+                 (alignment.md G6, G9). These take that room out of the layout again: the negative margin makes the layout
+                 box of the text run from its top glyphs to its last baseline, as Tight's does, and the lines inside keep
+                 the Full pitch. The box is drawn outside its slot by the margin, the slot is what is centred and what
+                 Spacing separates, so Spacing is the clear gap between the baseline above and the capitals below.
+                 Measured on the Windows screenshots (Segoe UI Variable, 100 %), per size, in px from the top of the line
+                 box: the top glyphs (ascenders, ideographs) start 4 below it at 14 and 3.5 at 12 (capitals one lower), and
+                 the last baseline lies 3.6 above the bottom at 14 and 3.0 at 12.
+                 The margin is the style's: an element that sets its own Margin loses it, so such an element keeps
+                 TextLineBounds="Full" of its own and is not centred in a row. -->
+            <Style x:Key="OpticalCaptionFullTextStyle" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock">
+                <Setter Property="TextLineBounds" Value="Full" />
+                <Setter Property="Margin" Value="0,-3.5,0,-3" />
+            </Style>
+            <Style x:Key="OpticalBodyFullTextStyle" BasedOn="{StaticResource BodyTextBlockStyle}" TargetType="TextBlock">
+                <Setter Property="TextLineBounds" Value="Full" />
+                <Setter Property="Margin" Value="0,-4.5,0,-3.6" />
+            </Style>
+            <Style x:Key="OpticalBodyStrongFullTextStyle" BasedOn="{StaticResource BodyStrongTextBlockStyle}" TargetType="TextBlock">
+                <Setter Property="TextLineBounds" Value="Full" />
+                <Setter Property="Margin" Value="0,-4.5,0,-3.6" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

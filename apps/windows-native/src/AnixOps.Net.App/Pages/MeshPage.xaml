@@ -409,12 +409,11 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
-                                    TextLineBounds="Full"
                                     x:Name="SecurityLabel"
                                     VerticalAlignment="Center"
                                     TextWrapping="Wrap"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource OpticalBodyTextStyle}" />
+                                    Style="{StaticResource OpticalBodyFullTextStyle}" />
                                 <Border
                                     x:Name="SecurityTag"
                                     Grid.Column="1"
@@ -439,12 +438,11 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
-                                    TextLineBounds="Full"
                                     x:Name="DomainLabel"
                                     VerticalAlignment="Center"
                                     TextWrapping="Wrap"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource OpticalBodyTextStyle}" />
+                                    Style="{StaticResource OpticalBodyFullTextStyle}" />
                                 <Grid
                                     x:Name="DomainLine"
                                     Grid.Column="1"
@@ -490,12 +488,11 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
-                                    TextLineBounds="Full"
                                     x:Name="AddressLabel"
                                     VerticalAlignment="Center"
                                     TextWrapping="Wrap"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource OpticalBodyTextStyle}" />
+                                    Style="{StaticResource OpticalBodyFullTextStyle}" />
                                 <Grid
                                     x:Name="AddressLine"
                                     Grid.Column="1"
@@ -541,12 +538,11 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
-                                    TextLineBounds="Full"
                                     x:Name="RegionLabel"
                                     VerticalAlignment="Center"
                                     TextWrapping="Wrap"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource OpticalBodyTextStyle}" />
+                                    Style="{StaticResource OpticalBodyFullTextStyle}" />
                                 <TextBlock
                                     x:Name="RegionText"
                                     Grid.Column="1"

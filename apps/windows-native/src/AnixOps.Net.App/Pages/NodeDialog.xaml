@@ -43,29 +43,26 @@
                     KeyDown="OnBoxKeyDown"
                     MaxLength="5" />
                 <TextBlock
-                    TextLineBounds="Full"
                     x:Name="NoteText"
                     AutomationProperties.AutomationId="Node.Note"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource OpticalCaptionTextStyle}"
+                    Style="{StaticResource OpticalCaptionFullTextStyle}"
                     TextWrapping="Wrap" />
                 <!-- Selectable, so that the reason can be copied into a message asking for help. -->
                 <TextBlock
-                    TextLineBounds="Full"
                     x:Name="ProblemText"
                     AutomationProperties.AutomationId="Node.Problem"
                     AutomationProperties.LiveSetting="Polite"
                     Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                     IsTextSelectionEnabled="True"
-                    Style="{StaticResource OpticalBodyTextStyle}"
+                    Style="{StaticResource OpticalBodyFullTextStyle}"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
                 <TextBlock
-                    TextLineBounds="Full"
                     x:Name="KeepText"
                     AutomationProperties.AutomationId="Node.Keep"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource OpticalCaptionTextStyle}"
+                    Style="{StaticResource OpticalCaptionFullTextStyle}"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
                 <StackPanel
@@ -97,11 +94,10 @@
                     AutomationProperties.AutomationId="Node.Checkup.Throughput"
                     Toggled="OnThroughput" />
                 <TextBlock
-                    TextLineBounds="Full"
                     x:Name="CheckupNote"
                     AutomationProperties.AutomationId="Node.Checkup.Note"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource OpticalCaptionTextStyle}"
+                    Style="{StaticResource OpticalCaptionFullTextStyle}"
                     TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button
@@ -117,13 +113,12 @@
                         Visibility="Collapsed" />
                 </StackPanel>
                 <TextBlock
-                    TextLineBounds="Full"
                     x:Name="CheckupProblem"
                     AutomationProperties.AutomationId="Node.Checkup.Problem"
                     AutomationProperties.LiveSetting="Polite"
                     Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                     IsTextSelectionEnabled="True"
-                    Style="{StaticResource OpticalBodyTextStyle}"
+                    Style="{StaticResource OpticalBodyFullTextStyle}"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
                 <StackPanel
@@ -138,11 +133,10 @@
                     AutomationProperties.HeadingLevel="Level2"
                     Style="{StaticResource BodyStrongTextBlockStyle}" />
                 <TextBlock
-                    TextLineBounds="Full"
                     x:Name="NoLinkText"
                     AutomationProperties.AutomationId="Node.NoLink"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource OpticalBodyTextStyle}"
+                    Style="{StaticResource OpticalBodyFullTextStyle}"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
                 <!-- The code keeps its white ground in the dark theme too: that is what a camera reads. -->
@@ -156,12 +150,11 @@
                     Stretch="Uniform"
                     Visibility="Collapsed" />
                 <TextBlock
-                    TextLineBounds="Full"
                     x:Name="LinkText"
                     AutomationProperties.AutomationId="Node.Link"
                     FontFamily="{StaticResource BrandMonoFontFamily}"
                     IsTextSelectionEnabled="True"
-                    Style="{StaticResource OpticalCaptionTextStyle}"
+                    Style="{StaticResource OpticalCaptionFullTextStyle}"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
                 <Button
@@ -187,10 +180,9 @@
                 Style="{StaticResource BodyStrongTextBlockStyle}"
                 TextWrapping="Wrap" />
             <TextBlock
-                TextLineBounds="Full"
                 x:Name="QuestionNote"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Style="{StaticResource OpticalBodyTextStyle}"
+                Style="{StaticResource OpticalBodyFullTextStyle}"
                 TextWrapping="Wrap" />
             <StackPanel
                 HorizontalAlignment="Right"
