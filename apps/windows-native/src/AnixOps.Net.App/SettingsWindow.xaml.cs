@@ -376,7 +376,10 @@ public sealed partial class SettingsWindow : Window
             Note("Settings.CrashReportsNote", s["settings.crash_reports.note"]));
 
         // 高级
-        var metricsAddressRow = Row(s["settings.metrics.address"], metricsAddress);
+        // The address and the hairline above it show and hide together: a hairline left over would be a row's worth of padding.
+        var metricsAddressRow = new StackPanel();
+        metricsAddressRow.Children.Add(new Border { Style = (Style)Root.Resources["SettingsHairline"] });
+        metricsAddressRow.Children.Add(Row(s["settings.metrics.address"], metricsAddress));
         var advanced = Panel(
             Heading(s["settings.group.core"]),
             Card(
@@ -433,7 +436,6 @@ public sealed partial class SettingsWindow : Window
     {
         var column = new StackPanel();
         column.Children.Add(switchRow);
-        column.Children.Add(new Border { Style = (Style)Root.Resources["SettingsHairline"] });
         column.Children.Add(addressRow);
         return column;
     }
