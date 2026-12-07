@@ -519,6 +519,7 @@ impl ExtensionsPage {
 
         let summary = gtk::Label::new(None);
         summary.set_xalign(0.0);
+        summary.set_wrap(true);
         summary.add_css_class("mesh-quiet");
         let error = gtk::Label::new(None);
         error.set_widget_name("extensions-error");
@@ -639,11 +640,6 @@ impl ExtensionsPage {
         column.set_margin_bottom(24);
         column.set_margin_start(16);
         column.set_margin_end(16);
-        // What the page is for, always: the window's own check finds the page by this sentence.
-        let intro = gtk::Label::new(Some(t("page.extensions.summary")));
-        intro.set_xalign(0.0);
-        intro.add_css_class("mesh-quiet");
-        column.append(&intro);
         column.append(&summary);
         column.append(&error);
         for part in [
@@ -1081,6 +1077,8 @@ impl Inner {
             } else {
                 self.t("extensions.empty.core").to_owned()
             };
+            // What the page is for comes first, always: the window's own check finds the page by this sentence.
+            let summary = format!("{} {}", self.t("page.extensions.summary"), summary);
             (answers && state.connected, summary)
         };
         if self.summary.label() != summary {

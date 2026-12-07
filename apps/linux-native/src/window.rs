@@ -80,8 +80,9 @@ static FAILED: AtomicBool = AtomicBool::new(false);
 /// Shows the window and returns when it is closed. `false` means a screenshot was asked for and not made.
 pub fn run(launch: Launch) -> bool {
     let mut flags = gio::ApplicationFlags::empty();
-    if launch.screenshot.is_some() {
-        // A screenshot is its own short-lived window, also while the user's window is open.
+    if launch.screenshot.is_some() || launch.page != crate::sections::OVERVIEW {
+        // A screenshot, or a window that opens on a page of its own choice (a test's), is its own window, also while
+        // the user's window is open.
         flags |= gio::ApplicationFlags::NON_UNIQUE;
     }
     let application = adw::Application::builder()

@@ -362,7 +362,7 @@ public sealed partial class ExtensionsPage : Page
         return element;
     }
 
-    private static TextBlock Label(string text, bool secondary = false, bool single = true)
+    private static TextBlock Label(string text, bool secondary = false, bool single = true, double maxWidth = double.PositiveInfinity)
     {
         var block = new TextBlock
         {
@@ -377,6 +377,12 @@ public sealed partial class ExtensionsPage : Page
         if (single)
         {
             block.TextTrimming = TextTrimming.CharacterEllipsis;
+        }
+        if (!double.IsPositiveInfinity(maxWidth))
+        {
+            // A long value (a fingerprint) is cut, not given the room the name needs.
+            block.MaxWidth = maxWidth;
+            ToolTipService.SetToolTip(block, text);
         }
         return block;
     }
@@ -553,7 +559,7 @@ public sealed partial class ExtensionsPage : Page
             TextButton(strings["extensions.root_remove"], "Extensions.RootRemove", () => _ = ActAsync(Extensions.RootRemoveCommand), Connected && trusted));
         var customRow = Row(
             Label(strings["extensions.custom_root_fingerprint"]),
-            Named(Label(fingerprint ?? "—", true), "Extensions.CustomRootFingerprint"),
+            Named(Label(fingerprint ?? "—", true, maxWidth: 280), "Extensions.CustomRootFingerprint"),
             TextButton(strings["extensions.custom_root_import"], "Extensions.CustomRootImport", () => _ = ImportRootAsync(), Connected));
         var note = new TextBlock
         {
