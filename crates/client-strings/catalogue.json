@@ -44,6 +44,7 @@
   "column.size": { "zh": "大小", "zh-Hant": "大小", "en": "Size" },
   "column.status": { "zh": "状态", "zh-Hant": "狀態", "en": "Status" },
   "column.type": { "zh": "类型", "zh-Hant": "類型", "en": "Type" },
+  "connection.switch": { "zh": "网络连接", "zh-Hant": "網路連線", "en": "Connection" },
   "connections.close": { "zh": "断开这个连接", "zh-Hant": "中斷這個連線", "en": "Close this connection" },
   "connections.close_all": { "zh": "全部断开", "zh-Hant": "全部中斷", "en": "Close all" },
   "connections.count": { "zh": "{0} 个连接", "zh-Hant": "{0} 個連線", "en": "{0} connections" },

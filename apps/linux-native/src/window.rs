@@ -1217,7 +1217,7 @@ impl SimpleComponent for Shell {
         core.set_wrap(true);
         core.add_css_class("caption");
         core.add_css_class("mesh-quiet");
-        let connect_name = gtk::Label::new(Some(model.text("overview.connect")));
+        let connect_name = gtk::Label::new(Some(model.text("connection.switch")));
         connect_name.set_xalign(0.0);
         connect_name.add_css_class("anx-connect-name");
         let connect_texts = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -1229,12 +1229,13 @@ impl SimpleComponent for Shell {
         connect_dot.set_pixel_size(8);
         connect_dot.set_valign(gtk::Align::Center);
         connect_dot.set_accessible_role(gtk::AccessibleRole::Presentation);
-        // The switch is named for what it controls, and keeps the name whether it is on or off.
+        // The switch is named for what it controls, and keeps the name whether it is on or off. It is not named
+        // as the overview's button is: two different controls do not share one name.
         let connect = gtk::Switch::new();
         connect.set_widget_name("connect-switch");
         connect.set_valign(gtk::Align::Center);
         connect.update_property(&[gtk::accessible::Property::Label(
-            model.text("overview.connect"),
+            model.text("connection.switch"),
         )]);
         let syncing = Rc::new(Cell::new(false));
         connect.connect_active_notify({

@@ -215,12 +215,12 @@ def check(binary: str, wording: dict, language: str) -> None:
         # The foot of the sidebar has the connection switch, one of it on every page, named for what it controls.
         switches = [
             node for node, _ in walk(frame)
-            if role(node) in ("switch", "toggle button") and node.get_name() == text("overview.connect")
+            if role(node) in ("switch", "toggle button") and node.get_name() == text("connection.switch")
             and node.get_state_set().contains(Atspi.StateType.SHOWING)
         ]
         if len(switches) != 1:
             dump(app)
-            fail(f"[{language}] expected one connection switch named {text('overview.connect')!r} at the foot of the "
+            fail(f"[{language}] expected one connection switch named {text('connection.switch')!r} at the foot of the "
                  f"sidebar, found {len(switches)}")
 
         # Every control that can be operated says what it is.
@@ -1403,7 +1403,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
                 """The connection switch at the foot of the sidebar is on (or off): it follows the daemon."""
                 found = next(
                     (node for node, _ in walk(app)
-                     if role(node) in ("switch", "toggle button") and node.get_name() == text("overview.connect")
+                     if role(node) in ("switch", "toggle button") and node.get_name() == text("connection.switch")
                      and node.get_state_set().contains(Atspi.StateType.SHOWING)),
                     None,
                 )
