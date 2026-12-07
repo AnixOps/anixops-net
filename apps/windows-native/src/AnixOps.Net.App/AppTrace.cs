@@ -36,5 +36,14 @@ internal static class AppTrace
     {
         AppDomain.CurrentDomain.UnhandledException += (_, error) => Write($"unhandled: {error.ExceptionObject}");
         TaskScheduler.UnobservedTaskException += (_, error) => Write($"unobserved: {error.Exception}");
+        // An exception that something caught and turned into a failure of the process (the system's report names only the code).
+        var seen = 0;
+        AppDomain.CurrentDomain.FirstChanceException += (_, error) =>
+        {
+            if (Interlocked.Increment(ref seen) <= 60)
+            {
+                Write($"first chance: {error.Exception}");
+            }
+        };
     }
 }
