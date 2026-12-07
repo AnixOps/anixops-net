@@ -79,6 +79,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// The joined mesh networks' outbounds with their secrets, read at start (`readMeshOutbounds(_:)`). The engine
     /// keeps them across rule swaps, and the app joins, leaves and saves networks in the running engine directly.
     private var meshOutbounds: [String: [String: JSONValue]] = [:]
+    /// The joined networks the profile named at the last read of `meshOutbounds`, for `rejoinSavedMesh`.
+    private var meshJoinedNetworks: [MeshNetwork] = []
     /// Reads `mesh_status` while the tunnel runs for the mesh alone and applies its routes (`watchMeshRoutes`).
     private var meshRoutesTimer: DispatchSourceTimer?
     /// Hourly traffic by host and policy for the app's statistics page.
@@ -594,6 +596,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 self.watchNetworkPath(session)
                 self.watchPhysicalNetwork(session)
                 self.setUpCaptureStorage(session)
+                self.rejoinSavedMesh(session)
                 if gateway, routesTraffic {
                     self.enableGatewayForwarding()
                 }
@@ -671,8 +674,31 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             self.enableConnectionDetails(session)
             self.watchNetworkPath(session)
             self.watchPhysicalNetwork(session)
+            self.rejoinSavedMesh(session)
             self.watchMeshRoutes(session, incarnation: incarnation, remoteAddress: tunnelProtocol.serverAddress)
             completionHandler(nil)
+        }
+    }
+
+    /// After every runtime start, sends `mesh_join` for each network the start config carries as joined. The engine's
+    /// network registry belongs to the process, which can outlive a runtime (always on macOS), and remembers a
+    /// network left while an engine ran; a network joined again while none ran would otherwise show `not_joined`
+    /// with no routes. A network already running ignores the command. Only when the engine runs mesh; a refusal is
+    /// logged and never fails the start. Runs off the start path.
+    private func rejoinSavedMesh(_ session: EmbeddedRuntimeSession) {
+        let commands = MeshNetworkLibrary.rejoinCommands(meshJoinedNetworks, outbounds: meshOutbounds)
+        guard MeshSupport.enabled, !commands.isEmpty else { return }
+        DispatchQueue.global(qos: .utility).async { [weak self, weak session] in
+            guard let session,
+                  MeshSupport.runsMesh(capabilitiesAnswer: session.control(MeshSupport.capabilitiesRequest))
+            else { return }
+            var refused = 0
+            for command in commands where MeshNetworkLibrary.rejoinRefused(answer: session.control(command.request)) {
+                refused += 1
+            }
+            if refused > 0 {
+                self?.events.record("mesh: \(refused) saved networks refused the rejoin")
+            }
         }
     }
 
@@ -1270,6 +1296,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
         }
         let networks = MeshNetworkLibrary.gatedNetworks(fromProfileValue: value)
+        meshJoinedNetworks = networks
         guard !networks.isEmpty else {
             return [:]
         }
