@@ -227,6 +227,9 @@ targets:
       - path: Sources/NetworkCoreAppHost/RuleToolsView.swift
       - path: Sources/NetworkCoreAppHost/TunnelController.swift
       - path: Sources/NetworkCoreAppHost/TunnelController+CaptureCopies.swift
+      - path: Sources/NetworkCoreAppHost/TunnelController+Maintenance.swift
+      - path: Sources/NetworkCoreAppHost/MaintenanceSections.swift
+      - path: Sources/NetworkCoreAppHost/AppLogView.swift
       - path: Sources/NetworkCoreAppHost/CaptureViewer.swift
       - path: Sources/NetworkCoreAppHost/EngineCapabilities.swift
       - path: Sources/NetworkCoreAppHost/URLCommandHandler.swift
