@@ -390,8 +390,12 @@ public sealed partial class SettingsWindow : Window
         // The command-line tool (docs/desktop-cli.md) needs no core: where it is, and the command to copy.
         cliTool = CliTool.Path(AppContext.BaseDirectory);
         cliOnPath = CliTool.OnPath(Environment.GetEnvironmentVariable("PATH"), File.Exists);
+        // A long path stays on one line (trimmed, full text in the tooltip): a wrapped value would sit on a lower baseline than its key.
         cliLocation.MaxWidth = 360;
+        cliLocation.TextWrapping = TextWrapping.NoWrap;
+        cliLocation.TextTrimming = TextTrimming.CharacterEllipsis;
         cliLocation.Text = cliTool;
+        ToolTipService.SetToolTip(cliLocation, cliTool);
         // The address and the hairline above it show and hide together: a hairline left over would be a row's worth of padding.
         var metricsAddressRow = new StackPanel();
         metricsAddressRow.Children.Add(new Border { Style = (Style)Root.Resources["SettingsHairline"] });
