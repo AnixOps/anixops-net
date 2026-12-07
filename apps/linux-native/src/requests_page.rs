@@ -407,33 +407,40 @@ impl RequestsPage {
         count.add_css_class("mesh-quiet");
         // A label's accessible name is always its text ("12 / 40 requests"), so the name the parity manifest knows
         // it by sits on a group around it, as for the quick filters.
+        // Nothing to say yet: the label takes no room until it has text, and the group stays in the tree.
+        count.set_visible(false);
+        count.set_margin_bottom(6);
         let count_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         count_box.set_accessible_role(gtk::AccessibleRole::Group);
         count_box.update_property(&[gtk::accessible::Property::Label(text("requests.count"))]);
         count_box.append(&count);
-        let table = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let table = gtk::Box::new(gtk::Orientation::Vertical, 0);
         table.set_hexpand(true);
         // The same gap on the table's side of the divider (none when the inspector is under the table).
         table.set_margin_end(16);
         // The header and the rows have columns of fixed widths, which together are wider than a narrow window: they
         // scroll sideways as one, and the page is not as wide as the table's columns.
-        let grid = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        grid.set_margin_top(8);
-        grid.append(&head);
-        grid.append(&table_stack);
+        // The rounded card is the list and nothing else (its corners are the list's corners); the header stands over it
+        // and scrolls sideways with it, on the same adjustment.
         let table_scroller = gtk::ScrolledWindow::new();
         table_scroller.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
         table_scroller.set_min_content_width(0);
         table_scroller.set_vexpand(true);
-        table_scroller.set_child(Some(&grid));
-        // The table is a rounded card, like every other section of a page; its columns scroll inside it.
+        table_scroller.set_child(Some(&table_stack));
+        let head_scroller = gtk::ScrolledWindow::new();
+        head_scroller.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
+        head_scroller.set_min_content_width(0);
+        head_scroller.set_hadjustment(Some(&table_scroller.hadjustment()));
+        head_scroller.set_child(Some(&head));
+        head.set_margin_bottom(4);
         let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        card.add_css_class("card");
+        card.add_css_class("anx-table-card");
         card.set_overflow(gtk::Overflow::Hidden);
         card.set_vexpand(true);
         card.append(&table_scroller);
         // The count sits directly above the header, as on Windows.
         table.append(&count_box);
+        table.append(&head_scroller);
         table.append(&card);
 
         // ---- the inspector
@@ -441,7 +448,10 @@ impl RequestsPage {
         heading.set_xalign(0.0);
         heading.set_ellipsize(gtk::pango::EllipsizeMode::End);
         heading.add_css_class("heading");
+        // Empty until a request is chosen: neither takes room before that.
+        heading.set_visible(false);
         let line = caption();
+        line.set_visible(false);
         line.set_ellipsize(gtk::pango::EllipsizeMode::End);
         line.set_wrap(false);
         let tabs: Vec<gtk::ToggleButton> = TABS
@@ -593,6 +603,8 @@ impl RequestsPage {
             Some(&INSPECTOR_HEIGHT.to_value()),
         );
         under.add_setter(&inspector, "margin-start", Some(&0i32.to_value()));
+        // Under the table, the same 16 px below the divider as elsewhere on the page.
+        under.add_setter(&inspector, "margin-top", Some(&16i32.to_value()));
         under.add_setter(&table, "margin-end", Some(&0i32.to_value()));
         beside.add_breakpoint(under);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -1119,6 +1131,7 @@ impl Inner {
             "requests.shown",
             &[&rows.len().to_string(), &total.to_string()],
         ));
+        self.count.set_visible(true);
         self.placeholder
             .set_label(if !self.filter.borrow().is_empty() || total > 0 {
                 self.text("requests.none")
@@ -1372,6 +1385,8 @@ impl Inner {
             Some(row) => {
                 self.heading.set_label(&row.host);
                 self.line.set_label(&row.sentence());
+                self.heading.set_visible(true);
+                self.line.set_visible(true);
                 self.select.set_visible(false);
                 self.draw_fields(&row, None);
                 let inner = Rc::clone(self);
@@ -1383,6 +1398,8 @@ impl Inner {
     fn clear_inspector(&self) {
         self.heading.set_label("");
         self.line.set_label("");
+        self.heading.set_visible(false);
+        self.line.set_visible(false);
         self.select.set_label(self.text("requests.select"));
         self.select.set_visible(true);
         self.fields.remove_all();

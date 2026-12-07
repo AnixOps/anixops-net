@@ -894,6 +894,17 @@ columnview > header > row > button {{
   box-shadow: none;
 }}
 
+/* A table card (the requests table): the card is the one drawn surface, the list inside it paints nothing and is as round as the card. */
+.anx-table-card {{
+  border-radius: {m["form_radius"]}px;
+  background: @brand_raised;
+  box-shadow: none;
+}}
+
+.anx-table-card listview {{
+  background: transparent;
+}}
+
 .boxed-list > row {{
   min-height: {m["form_row_height"]}px;
 }}
