@@ -1589,25 +1589,10 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
             )
 
         for wording_id in (
-            "requests.table", "requests.filter", "requests.quick_filter", "requests.inspector",
+            "requests.table", "requests.filter", "requests.count", "requests.quick_filter", "requests.inspector",
             "requests.inspector_tabs", "requests.replay", "requests.clear", "requests.scope",
         ):
             named(wording_id)
-        # The count names itself by what it says: "N / M requests", with the two numbers of the sentence.
-        shown = re.compile("^" + re.escape(text("requests.shown")).replace(r"\{0\}", r"\d+").replace(r"\{1\}", r"\d+") + "$")
-        until(
-            "the count of the requests",
-            lambda: next(
-                (
-                    node
-                    for node, _ in walk(app)
-                    if role(node) == "label"
-                    and shown.match(node.get_name() or "")
-                    and node.get_state_set().contains(Atspi.StateType.SHOWING)
-                ),
-                None,
-            ),
-        )
         description = named("requests.table").get_description() or ""
         if "j" not in description or "k" not in description:
             fail(f"the request list does not name its keys: {description!r}")

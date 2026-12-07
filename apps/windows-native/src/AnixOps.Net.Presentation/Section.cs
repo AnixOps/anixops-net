@@ -35,6 +35,7 @@ public static class Sections
         new(Rules, "nav.rules", "page.rules.summary", ""),
         new(Extensions, "nav.extensions", "page.extensions.summary", ""),
         new(Activity, "nav.activity", "page.activity.summary", ""),
+        new(Requests, "nav.requests", "page.requests.summary", ""),
     ];
 
     /// <summary>The section with this id, or null.</summary>

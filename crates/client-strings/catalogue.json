@@ -670,6 +670,7 @@
   "requests.body_open": { "zh": "打开正文", "zh-Hant": "開啟內文", "en": "Open body" },
   "requests.body_save": { "zh": "保存正文", "zh-Hant": "儲存內文", "en": "Save body" },
   "requests.clear": { "zh": "清空请求", "zh-Hant": "清空請求", "en": "Clear requests" },
+  "requests.count": { "zh": "请求数量", "zh-Hant": "請求數量", "en": "Request count" },
   "requests.connection.totals": { "zh": "发送 {0}，接收 {1}", "zh-Hant": "傳送 {0}，接收 {1}", "en": "Sent {0}, received {1}" },
   "requests.connection_raw": { "zh": "连接原始字节", "zh-Hant": "連線原始位元組", "en": "Connection bytes" },
   "requests.connection_raw.empty": { "zh": "此连接未保留字节。", "zh-Hant": "此連線未保留位元組。", "en": "No bytes kept for this connection." },
