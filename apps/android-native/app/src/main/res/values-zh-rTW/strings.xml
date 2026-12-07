@@ -876,7 +876,7 @@
     <string name="mesh_no_links">暫無跨區鏈路</string>
     <string name="mesh_custom_paths">自訂路徑</string>
     <string name="mesh_no_custom_paths">暫無自訂路徑</string>
-    <string name="mesh_add_path">新增路徑</string>
+    <string name="mesh_add_path">新增自訂路徑</string>
     <string name="mesh_path_target_kind">目標類型</string>
     <string name="mesh_path_target">目標</string>
     <string name="mesh_path_choose_target">選擇目標</string>

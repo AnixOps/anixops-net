@@ -307,14 +307,15 @@ shoot_attempt() {
     local previous="" current="" size=0 tries=0 same=0 form_ready
     while :; do
         form_ready=yes
-        # Count a region frame only after the topmost view has exported the sheet's submit control.
+        # Count a region frame only after the topmost view has exported the sheet's submit control (a pending request
+        # has no 提交申请: its page is 撤回申请 only, V1).
         if [ "${form}" = YES ] && ! python3 -c '
 import json
 import sys
 
 with open(sys.argv[1], encoding="utf-8") as layout:
     nodes = json.load(layout)["nodes"]
-sys.exit(not any(node["role"] == "button" and node["name"] == "mesh-region-submit" for node in nodes))
+sys.exit(not any(node["role"] == "button" and node["name"] in ("mesh-region-submit", "mesh-region-withdraw-button") for node in nodes))
 ' "${layout}" 2>/dev/null; then
             form_ready=no
             previous=""
@@ -368,7 +369,7 @@ shoot() {
     if [ -n "${mesh}" ]; then
         file="${out}/mesh-${mesh}-${appearance}.png"
     fi
-    # A sixth argument is a demo variant of the 组网 page (`rejected`: the region change request was refused; `unmanaged`: a member's address is not managed).
+    # A sixth argument is a demo variant of the 组网 page (`rejected`: the region change request was refused; `unmanaged`: a member's address is not managed; `pending` with `region`: the request page of a pending request, 撤回申请 only).
     if [ -n "${mesh}" ] && [ -n "${variant}" ]; then
         file="${out}/mesh-${mesh}-${variant}-${appearance}.png"
     fi
@@ -447,6 +448,7 @@ if [ "${part}" = all ] || [ "${part}" = 2 ]; then
     shoot home light proxy "" paths
     # The region change request sheet (kernel 0.4), and the members with the refused request on the 地区 row.
     shoot home light proxy "" region
+    shoot home light proxy "" region pending
     shoot home light proxy "" members rejected
     shoot home light proxy "" members unmanaged
     shoot home dark

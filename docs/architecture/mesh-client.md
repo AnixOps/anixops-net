@@ -406,7 +406,7 @@
 
 | 标志 | 要求的命令 | 为假时 |
 |---|---|---|
-| `canEditPaths` | `mesh_set_paths` | 自定义路径只读列出：没有「添加路径」、编辑、移除、撤销 |
+| `canEditPaths` | `mesh_set_paths` | 自定义路径只读列出：没有「添加自定义路径」、编辑、移除、撤销 |
 | `canSetPolicy` | `mesh_set_policy` | 「默认选路」只读显示当前值；Windows 的网络设置里不提供该项 |
 | `canSetRelay` | `mesh_set_relay` | 不显示「为其他成员中转」开关 |
 | `canSetHostMode` | `mesh_set_host_mode` | 不显示「宿主模式」开关 |
