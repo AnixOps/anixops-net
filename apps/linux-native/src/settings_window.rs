@@ -23,6 +23,8 @@ use crate::overview_page::control_row;
 use crate::settings::{
     self, Action, Basics, Bundle, Edit, Health, Notifications, OnDemand, Rule, UiPrefs,
 };
+use crate::settings_gateway::Gateway;
+use crate::settings_gateway_page::GatewayGroup;
 use crate::Language;
 
 /// The width of the window, in logical pixels.
@@ -41,7 +43,7 @@ fn text(language: Language, id: &str) -> &'static str {
 
 /// A row with a title on the left and a control at its end. The row is named for a screen reader by its group and
 /// title, so that the control carries the title alone.
-fn row(
+pub(crate) fn row(
     group: &str,
     title: &str,
     control: &impl IsA<gtk::Widget>,
@@ -55,7 +57,7 @@ fn row(
 }
 
 /// A switch that carries the title as its name.
-fn switch(title: &str, name: &str) -> gtk::Switch {
+pub(crate) fn switch(title: &str, name: &str) -> gtk::Switch {
     let switch = gtk::Switch::new();
     switch.set_widget_name(name);
     switch.update_property(&[gtk::accessible::Property::Label(title)]);
@@ -82,7 +84,7 @@ fn popup(title: &str, name: &str, items: &[&str]) -> gtk::DropDown {
 }
 
 /// A push button with its words, named by the title of its row.
-fn push(label: &str, title: &str, name: &str) -> gtk::Button {
+pub(crate) fn push(label: &str, title: &str, name: &str) -> gtk::Button {
     let button = gtk::Button::new();
     // The words of the button are centred by their glyphs, as the name beside it is.
     let words = gtk::Label::new(Some(label));
@@ -115,7 +117,11 @@ fn plain_row(child: &impl IsA<gtk::Widget>, separated: bool) -> gtk::ListBoxRow 
 
 /// A row that names something on the left and has its words on the right, on the baseline of the name. The row is
 /// named for a screen reader by its group and title.
-fn value_row(group: &str, title: &str, separated: bool) -> (gtk::ListBoxRow, gtk::Label) {
+pub(crate) fn value_row(
+    group: &str,
+    title: &str,
+    separated: bool,
+) -> (gtk::ListBoxRow, gtk::Label) {
     let line = crate::overview_page::KeyValue::new(title, separated);
     line.value.set_selectable(true);
     line.root
@@ -131,7 +137,7 @@ fn centred(label: &gtk::Label) -> crate::optical::OpticalBox {
 }
 
 /// A rounded group: the rows in it, its heading above.
-fn group(heading: &str, rows: &[&gtk::ListBoxRow]) -> adw::PreferencesGroup {
+pub(crate) fn group(heading: &str, rows: &[&gtk::ListBoxRow]) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
     group.set_title(heading);
     for row in rows {
@@ -141,7 +147,7 @@ fn group(heading: &str, rows: &[&gtk::ListBoxRow]) -> adw::PreferencesGroup {
 }
 
 /// A sentence under a group, in small quiet letters.
-fn note(words: &str) -> gtk::Label {
+pub(crate) fn note(words: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(words));
     label.set_xalign(0.0);
     label.set_wrap(true);
@@ -151,7 +157,7 @@ fn note(words: &str) -> gtk::Label {
 }
 
 /// A group with the sentence that belongs to it under it.
-fn section(group: &adw::PreferencesGroup, words: Option<&gtk::Label>) -> gtk::Box {
+pub(crate) fn section(group: &adw::PreferencesGroup, words: Option<&gtk::Label>) -> gtk::Box {
     let section = gtk::Box::new(gtk::Orientation::Vertical, 6);
     section.append(group);
     if let Some(words) = words {
@@ -184,6 +190,7 @@ struct Widgets {
     auto_connect: gtk::Switch,
     version: gtk::Label,
     block_quic: gtk::Switch,
+    gateway: GatewayGroup,
     on_demand_enabled: gtk::Switch,
     rules: gtk::ListBox,
     other_wifi: gtk::DropDown,
@@ -356,8 +363,10 @@ impl SettingsWindow {
         restore_done.set_visible(false);
         let recovery_section = section(&recovery_group, Some(&restore_note));
         recovery_section.append(&restore_done);
+        let gateway = GatewayGroup::new(language);
         let network = page(&[
             &section(&traffic_group, Some(&quic_note)),
+            &gateway.section,
             &section(&on_demand_group, Some(&on_demand_note)),
             &rules_section,
             &recovery_section,
@@ -590,6 +599,7 @@ impl SettingsWindow {
             start_after_login.clone().upcast(),
             auto_connect.clone().upcast(),
             block_quic.clone().upcast(),
+            gateway.switch.clone().upcast(),
             on_demand_enabled.clone().upcast(),
             other_wifi.clone().upcast(),
             other.clone().upcast(),
@@ -607,6 +617,7 @@ impl SettingsWindow {
             auto_connect,
             version,
             block_quic,
+            gateway,
             on_demand_enabled,
             rules,
             other_wifi,
@@ -726,6 +737,9 @@ impl Inner {
         });
         wire(&w.block_quic, |_, on| {
             (settings::SET_BLOCK_QUIC, json!({ "enabled": on }))
+        });
+        wire(&w.gateway.switch, |_, on| {
+            (crate::settings_gateway::SET, json!({ "enabled": on }))
         });
         wire(&w.crash_reports, |_, on| {
             (settings::SET_CRASH_REPORTS, json!({ "enabled": on }))
@@ -889,7 +903,8 @@ impl Inner {
 
     /// Why a change did not work, in the core's words.
     fn fail(&self, problem: &str) {
-        let words = client_strings::format(self.language, "settings.failed", &[problem]);
+        let problem = crate::settings_gateway::failure_text(self.language, problem);
+        let words = client_strings::format(self.language, "settings.failed", &[&problem]);
         self.say(&self.widgets.notice, &words);
     }
 
@@ -937,6 +952,12 @@ impl Inner {
                     ASK,
                 )?),
                 on_demand: OnDemand::read(&link.ask(settings::ON_DEMAND, json!({}), ASK)?),
+                // A core without the gateway (or one that refuses) leaves the group off, not the window unreachable.
+                gateway: Gateway::read(
+                    &link
+                        .ask(crate::settings_gateway::STATUS, json!({}), ASK)
+                        .unwrap_or(Value::Null),
+                ),
             })
         });
         let this = Rc::clone(this);
@@ -981,6 +1002,7 @@ impl Inner {
         set(&w.start_after_login, bundle.basics.start_after_login);
         set(&w.auto_connect, bundle.basics.auto_connect);
         set(&w.block_quic, bundle.basics.block_quic);
+        w.gateway.apply(&bundle.gateway);
         set(&w.on_demand_enabled, bundle.on_demand.enabled());
         set(&w.notifications, bundle.notifications.any());
         set(&w.crash_reports, bundle.health.crash_reports);

@@ -20,6 +20,7 @@ pub mod overview;
 pub mod proxies;
 pub mod sections;
 pub mod settings;
+pub mod settings_gateway;
 pub mod subscriptions;
 
 #[cfg(all(feature = "gui", target_os = "linux"))]
@@ -50,6 +51,8 @@ pub mod optical;
 pub mod overview_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod proxies_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod settings_gateway_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod settings_window;
 #[cfg(all(feature = "gui", target_os = "linux"))]

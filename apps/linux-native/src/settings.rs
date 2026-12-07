@@ -340,6 +340,7 @@ pub struct Bundle {
     pub health: Health,
     pub notifications: Notifications,
     pub on_demand: OnDemand,
+    pub gateway: crate::settings_gateway::Gateway,
 }
 
 /// The sentence for the core's own words for its state; words it does not know are shown as they are.
