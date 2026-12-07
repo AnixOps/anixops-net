@@ -28,9 +28,9 @@ pub mod settings_update;
 pub mod subscriptions;
 
 #[cfg(all(feature = "gui", target_os = "linux"))]
-pub mod agent_confirm_dialog;
-#[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod activity_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod agent_confirm_dialog;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod connection_list;
 #[cfg(all(feature = "gui", target_os = "linux"))]
