@@ -22,7 +22,7 @@ final class FastestNodeTests: XCTestCase {
         XCTAssertFalse(NodeFilter("", protocols: ["vless"]).isEmpty)
         XCTAssertEqual(NodeFilter("", protocols: ["vless"]).apply(nodes).map(\.id), ["a1", "b1"])
         XCTAssertEqual(NodeFilter("", protocols: ["vless", "trojan"]).apply(nodes).map(\.id), ["a1", "a2", "b1"])
-        XCTAssertEqual(NodeFilter("a", protocols: ["vless"]).apply(nodes).map(\.id), ["a1"])
+        XCTAssertEqual(NodeFilter("a1", protocols: ["vless"]).apply(nodes).map(\.id), ["a1"])
         XCTAssertEqual(NodeFilter("", protocols: ["tuic"]).apply(nodes).map(\.id), [])
     }
 

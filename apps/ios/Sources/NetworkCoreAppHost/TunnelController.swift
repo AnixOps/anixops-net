@@ -63,10 +63,10 @@ final class TunnelController {
     /// Delay test results by `latencyKey(group:node:)`.
     private(set) var latencies: [String: NodeLatency] = [:]
     /// A pick of the fastest node is running (`pickFastest`), so the button does not start a second one.
-    private(set) var pickingFastest = false
+    var pickingFastest = false
     /// Whether the app picks the fastest node of the active subscription by itself every 30 minutes
     /// (`FastestNode.AutoPick`).
-    private(set) var autoFastest = UserDefaults.standard.bool(forKey: FastestNode.AutoPick.storageKey)
+    var autoFastest = UserDefaults.standard.bool(forKey: FastestNode.AutoPick.storageKey)
     /// When the last automatic pick ran; nil until one has, so turning the setting on picks at once.
     @ObservationIgnored var lastAutoFastest: Date?
     /// Groups being downloaded now.
