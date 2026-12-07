@@ -205,16 +205,6 @@ final class EntryInvariantTests: XCTestCase {
             before.name = "audit-before-\(name)"
             before.lifetime = .keepAlways
             activity.add(before)
-            // Evidence only, never a decision: is each registered element on screen at the moment of the audit.
-            for proof in proofs where proof.page == name {
-                let probe = app.descendants(matching: .any).matching(identifier: proof.identifier).firstMatch
-                print("AUDIT-PRE page=\(name) id=\(proof.identifier) exists=\(probe.exists) "
-                    + "frame=\(probe.exists ? probe.frame : .null) hittable=\(probe.exists ? probe.isHittable : false)")
-            }
-            let tree = XCTAttachment(string: app.debugDescription)
-            tree.name = "audit-tree-\(name)"
-            tree.lifetime = .keepAlways
-            activity.add(tree)
             try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast)) { issue in
                 // Evidence only, never a decision: where the element and the bars are, and what the audit said.
                 print("AUDIT-ISSUE \(name) type=\(issue.auditType.rawValue) "
@@ -245,6 +235,14 @@ final class EntryInvariantTests: XCTestCase {
                 navigationBarButtons.append(element)
                 return true
             }
+        }
+        // Evidence only, never a decision, and only AFTER the audit: is each registered element on screen. Taken before
+        // the audit (query plus `debugDescription` snapshot, PR #538 first run, job 146783262811) the audit reported the
+        // custom paths Dynamic Type issue without its element, which no registration can match; no earlier run did.
+        for proof in proofs where proof.page == name {
+            let probe = app.descendants(matching: .any).matching(identifier: proof.identifier).firstMatch
+            print("AUDIT-POST page=\(name) id=\(proof.identifier) exists=\(probe.exists) "
+                + "frame=\(probe.exists ? probe.frame : .null) hittable=\(probe.exists ? probe.isHittable : false)")
         }
         // Prove usable before filtering: each dropped button exists, can be hit and says what it is.
         for button in navigationBarButtons {
