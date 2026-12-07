@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace AnixOps.Net.App;
@@ -27,6 +28,9 @@ public sealed partial class SettingsWindow : Window
 
     // Every row of a group is this tall, whatever its end holds; the buttons are compact so none is taller.
     private const double RowHeight = 44;
+
+    // The most requests of AI tools the list shows, newest first (the core keeps 200).
+    private const int AgentLogRows = 5;
 
     private static readonly TimeSpan AskPatience = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PressPatience = TimeSpan.FromSeconds(120);
@@ -54,6 +58,8 @@ public sealed partial class SettingsWindow : Window
     private readonly ToggleSwitch notifications = new();
     private readonly ToggleSwitch crashReports = new();
     private readonly ToggleSwitch metrics = new();
+    private readonly ToggleSwitch agentRead = new();
+    private readonly ComboBox agentContent = new();
 
     // The values and the buttons.
     private readonly TextBlock version = ValueText("Settings.Version");
@@ -73,6 +79,10 @@ public sealed partial class SettingsWindow : Window
     private readonly Button restore = new();
     private readonly Button validate = new();
     private readonly Button restart = new();
+    private readonly Button agentCopy = new();
+    private readonly Button agentClear = new();
+    private readonly TextBlock agentConfiguration = Note("Settings.AgentConfig");
+    private readonly StackPanel agentLogRows = new();
     private readonly TextBlock restoreDone = Note("Settings.RestoreDone");
     private readonly TextBlock validateResult = Note("Settings.ValidateResult");
     private readonly TextBlock restartDone = Note("Settings.RestartDone");
@@ -84,6 +94,9 @@ public sealed partial class SettingsWindow : Window
     private UpdateState updateState = new(UpdateKind.Idle);
     private Button? addRule;
     private OnDemandRules rules = OnDemandRules.Read(Empty);
+    private AgentAccess agent = AgentAccess.Off;
+    private IReadOnlyList<AgentLogEntry> shownLog = [];
+    private bool agentLogDrawn;
     private UiPrefs prefs;
     private bool drawing;
     private bool asking;
@@ -465,7 +478,18 @@ public sealed partial class SettingsWindow : Window
             Card(
                 Row(s["settings.cli_location"], cliLocation),
                 Row(s["settings.cli_copy"], Push(cliCopy, s["settings.cli_copy"], s["settings.cli_copy"], "Settings.CliCopy", CopyCliCommand, coreNeeded: false))),
-            Note("Settings.CliNote", s[CliTool.NoteWording(cliOnPath)]));
+            Note("Settings.CliNote", s[CliTool.NoteWording(cliOnPath)]),
+            Heading(s["settings.group.agent"]),
+            Card(Row(s["settings.agent_access"], Switch(agentRead, s["settings.agent_access"], "Settings.AgentAccess", on => Send(Settings.SetAgentAccess, AgentAccess.Args(on, agent.Content))))),
+            Note("Settings.AgentNote", s["settings.agent_access.note"]),
+            Heading(s["settings.group.agent_setup"]),
+            Card(
+                Row(s["settings.agent_content"], AgentContentChoice()),
+                Row(s["settings.agent_config"], AgentCopyButton()),
+                AgentConfigurationRow()),
+            Heading(s["settings.agent_log"]),
+            AgentLogCard(),
+            Note("Settings.AgentLogNote", s["settings.agent_log.note"]));
 
         var panels = new (string Id, UIElement Panel)[]
         {
@@ -501,6 +525,151 @@ public sealed partial class SettingsWindow : Window
         }
         return metricsAddressRow;
     }
+
+    private ComboBox AgentContentChoice()
+    {
+        var names = AgentAccess.Levels.Select(level => strings[Settings.AgentContentWording(level)]);
+        Choice(agentContent, strings["settings.agent_content"], "Settings.AgentContent", names, at =>
+            Send(Settings.SetAgentAccess, AgentAccess.Args(agent.Read, AgentAccess.Levels[at])));
+        // Needs the core, and a read switch that is on: Show and Apply decide.
+        agentContent.IsEnabled = false;
+        return agentContent;
+    }
+
+    /// <summary>The button that copies the configuration. It works without the core: the text is made from the window's own path.</summary>
+    private Button AgentCopyButton()
+    {
+        Push(agentCopy, strings["settings.agent_config.copy"], strings["settings.agent_config"], "Settings.AgentConfigCopy", CopyAgentConfiguration);
+        needsCore.Remove(agentCopy);
+        return agentCopy;
+    }
+
+    /// <summary>The configuration text, in a row of its own under the button's row.</summary>
+    private UIElement AgentConfigurationRow()
+    {
+        agentConfiguration.Text = Settings.AgentConfiguration(AgentToolPath());
+        agentConfiguration.IsTextSelectionEnabled = true;
+        agentConfiguration.FontFamily = (FontFamily)Application.Current.Resources["BrandMonoFontFamily"];
+        agentConfiguration.Margin = new Thickness(0);
+        var holder = new Grid { Padding = new Thickness(16, 10, 16, 10) };
+        UiGeometry.SetRole(holder, "row");
+        holder.Children.Add(agentConfiguration);
+        return holder;
+    }
+
+    /// <summary>The program that serves AI tools, beside the window's own program (the installer puts them in one folder).</summary>
+    private static string AgentToolPath() => System.IO.Path.Combine(AppContext.BaseDirectory, "anixops-mcp.exe");
+
+    private Border AgentLogCard()
+    {
+        AutomationProperties.SetAutomationId(agentLogRows, "Settings.AgentLog");
+        AutomationProperties.SetName(agentLogRows, strings["settings.agent_log"]);
+        Push(agentClear, strings["settings.agent_log.clear"], strings["settings.agent_log.clear"], "Settings.AgentLogClear", () => Send(Settings.ClearAgentAccessLog, Empty));
+        agentClear.HorizontalAlignment = HorizontalAlignment.Left;
+        var clearRow = new Grid { Padding = new Thickness(16, 12, 16, 12) };
+        UiGeometry.SetRole(clearRow, "row");
+        clearRow.Children.Add(agentClear);
+        var column = new StackPanel();
+        column.Children.Add(agentLogRows);
+        column.Children.Add(new Border { Style = (Style)Root.Resources["SettingsHairline"] });
+        column.Children.Add(clearRow);
+        DrawAgentLog([]);
+        return new Border { Style = (Style)Root.Resources["SettingsCard"], Child = column };
+    }
+
+    private DispatcherTimer? copiedTimer;
+
+    private void CopyAgentConfiguration()
+    {
+        try
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(agentConfiguration.Text);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            // Kept after this window is gone.
+            Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
+        }
+        catch (Exception problem) when (problem is COMException or UnauthorizedAccessException)
+        {
+            // Another program holds the clipboard; the text is selectable and can be copied by hand.
+            return;
+        }
+        agentCopy.Content = strings["settings.agent_config.copied"];
+        copiedTimer?.Stop();
+        copiedTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+        copiedTimer.Tick += (_, _) =>
+        {
+            copiedTimer?.Stop();
+            agentCopy.Content = strings["settings.agent_config.copy"];
+        };
+        copiedTimer.Start();
+    }
+
+    /// <summary>The list of the AI tools' requests, newest first. Drawn again only when it changed.</summary>
+    private void DrawAgentLog(IReadOnlyList<AgentLogEntry> entries)
+    {
+        if (agentLogDrawn && entries.SequenceEqual(shownLog))
+        {
+            return;
+        }
+        agentLogDrawn = true;
+        shownLog = entries;
+        agentLogRows.Children.Clear();
+        if (entries.Count == 0)
+        {
+            var empty = new Grid { Padding = new Thickness(16, 12, 16, 12) };
+            UiGeometry.SetRole(empty, "row");
+            empty.Children.Add(new TextBlock
+            {
+                Text = strings["settings.agent_log.empty"],
+                Style = (Style)Application.Current.Resources["SecondaryBodyTextStyle"],
+            });
+            agentLogRows.Children.Add(empty);
+        }
+        var first = true;
+        foreach (var entry in entries)
+        {
+            var row = new Grid { Padding = new Thickness(16, 10, 16, 10), MinHeight = RowHeight, ColumnSpacing = 16 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            UiGeometry.SetRole(row, "row");
+            var time = new TextBlock
+            {
+                Text = Settings.AgentLogTime(entry.AtMs),
+                VerticalAlignment = VerticalAlignment.Center,
+                Style = (Style)Application.Current.Resources["SecondaryBodyTextStyle"],
+            };
+            var call = new TextBlock
+            {
+                Text = entry.Call,
+                VerticalAlignment = VerticalAlignment.Center,
+                FontFamily = (FontFamily)Application.Current.Resources["BrandMonoFontFamily"],
+                Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"],
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            var outcome = new TextBlock
+            {
+                Text = strings[Settings.AgentOutcomeWording(entry.Outcome)],
+                VerticalAlignment = VerticalAlignment.Center,
+                Style = (Style)Application.Current.Resources["OpticalBodyTextStyle"],
+            };
+            Grid.SetColumn(call, 1);
+            Grid.SetColumn(outcome, 2);
+            row.Children.Add(time);
+            row.Children.Add(call);
+            row.Children.Add(outcome);
+            if (!first)
+            {
+                agentLogRows.Children.Add(new Border { Style = (Style)Root.Resources["SettingsHairline"] });
+            }
+            first = false;
+            agentLogRows.Children.Add(row);
+        }
+    }
+
+    /// <summary>The content level is offered while reading is on, and while there is a core to tell.</summary>
+    private void UpdateAgentControls() => agentContent.IsEnabled = Connected && agent.Read;
 
     private StackPanel MetricsCard(UIElement switchRow, UIElement addressRow)
     {
@@ -579,6 +748,7 @@ public sealed partial class SettingsWindow : Window
         {
             control.IsEnabled = connected;
         }
+        UpdateAgentControls();
         ruleRows.IsHitTestVisible = connected;
         if (addRule is not null)
         {
@@ -616,10 +786,12 @@ public sealed partial class SettingsWindow : Window
             var health = SettingsHealth.Read(await core.AskAsync(Settings.Health, null, AskPatience));
             var alerts = await core.AskAsync(Settings.Notifications, Settings.NotificationAsk(strings.Language), AskPatience);
             var wifi = OnDemandRules.Read(await core.AskAsync(Settings.OnDemand, Empty, AskPatience));
+            var access = AgentAccess.From(await core.AskAsync(Settings.AgentAccessRead, Empty, AskPatience));
+            var log = AgentLogEntry.ReadAll(await core.AskAsync(Settings.AgentAccessLog, Empty, AskPatience), AgentLogRows);
             // An answer that a change has overtaken says what was, not what is.
             if (mine == epoch && !closed)
             {
-                Apply(basics, health, Settings.NotificationsOn(alerts), wifi);
+                Apply(basics, health, Settings.NotificationsOn(alerts), wifi, access, log);
             }
         }
         catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
@@ -656,7 +828,7 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    private void Apply(SettingsBasics basics, SettingsHealth health, bool alerts, OnDemandRules wifi)
+    private void Apply(SettingsBasics basics, SettingsHealth health, bool alerts, OnDemandRules wifi, AgentAccess access, IReadOnlyList<AgentLogEntry> log)
     {
         drawing = true;
         try
@@ -670,6 +842,12 @@ public sealed partial class SettingsWindow : Window
             Put(notifications, alerts);
             Put(crashReports, health.CrashReports);
             Put(metrics, health.MetricsEnabled);
+            agent = access;
+            Put(agentRead, access.Read);
+            Put(agentContent, AgentAccess.Levels.ToList().IndexOf(access.Content));
+            UpdateAgentControls();
+            agentClear.IsEnabled = Connected;
+            DrawAgentLog(log);
             Put(integrity, Settings.IntegrityState(strings, health.Integrity));
             Put(coldStart, Settings.ColdStart(strings, health.ColdStartMs));
             var address = health.MetricsError is { } problem ? problem : health.MetricsAddress;
