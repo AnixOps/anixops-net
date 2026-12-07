@@ -2213,6 +2213,10 @@ struct MeshAddRowLabel: View {
             Text(title)
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
+                // The text's own frame takes the rest of the row, as the notice and region status texts do: hugging its
+                // laid-out width (1 pt under 17 pt per character, 67.67 / 118 pt) the system audit reported it as clipped
+                // in nearly every run; texts with room to spare in their own frame are not reported.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .modifier(OptionalAccessibilityIdentifier(identifier: textIdentifier))
         }
         .font(.body)
