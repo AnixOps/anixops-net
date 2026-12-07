@@ -376,6 +376,9 @@ public sealed partial class ExtensionsPage : Page
         }
         if (single)
         {
+            // BodyTextBlockStyle wraps; a one-line value must not, or a long one (a fingerprint) breaks
+            // into several lines and its first baseline leaves the name's.
+            block.TextWrapping = TextWrapping.NoWrap;
             block.TextTrimming = TextTrimming.CharacterEllipsis;
         }
         if (!double.IsPositiveInfinity(maxWidth))
@@ -559,7 +562,7 @@ public sealed partial class ExtensionsPage : Page
             TextButton(strings["extensions.root_remove"], "Extensions.RootRemove", () => _ = ActAsync(Extensions.RootRemoveCommand), Connected && trusted));
         var customRow = Row(
             Label(strings["extensions.custom_root_fingerprint"]),
-            Named(Label(fingerprint ?? "—", true, maxWidth: 280), "Extensions.CustomRootFingerprint"),
+            Named(Label(fingerprint ?? "—", true, maxWidth: 280), "Extensions.CustomRootFingerprint", fingerprint ?? "—"),
             TextButton(strings["extensions.custom_root_import"], "Extensions.CustomRootImport", () => _ = ImportRootAsync(), Connected));
         var note = new TextBlock
         {
