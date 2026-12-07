@@ -80,6 +80,13 @@ class Core(
         controlRequest(buildJsonObject { put("cmd", "close_connection"); put("id", id) })
     }
 
+    /**
+     * The open connections [query] leaves (`connections`, the shared view: it matches where a connection goes, the
+     * rule that matched and the route it takes), newest first; an empty query leaves them all.
+     */
+    suspend fun searchConnections(query: String): ConnectionSearch =
+        call("connections", ConnectionSearch.serializer(), args("query" to JsonPrimitive(query)))
+
     suspend fun closeAllConnections() {
         controlRequest(buildJsonObject { put("cmd", "close_all") })
     }
@@ -340,6 +347,16 @@ class Core(
     suspend fun importSubscription(location: String): OperationResult =
         call("import_subscription", OperationResult.serializer(), args("location" to JsonPrimitive(location)))
 
+    /**
+     * Imports a subscription or node list the user pasted as text (`import_subscription_text`): the content is read
+     * here and sent as it is, so nothing is fetched. [name] labels the source; it cannot be updated, having no link.
+     */
+    suspend fun importSubscriptionText(name: String, content: String): OperationResult = call(
+        "import_subscription_text",
+        OperationResult.serializer(),
+        args("name" to JsonPrimitive(name), "content" to JsonPrimitive(content)),
+    )
+
     suspend fun selectSubscription(id: String): OperationResult =
         call("select_subscription", OperationResult.serializer(), args("id" to JsonPrimitive(id)))
 
@@ -568,6 +585,9 @@ class Core(
         call("current_network", CurrentNetwork.serializer(), args("ask" to JsonPrimitive(false)))
 
     suspend fun validateConfiguration(): OperationResult = call("validate_configuration", OperationResult.serializer())
+
+    /** Checks that the saved configuration can run on the embedded engine (`check_profile_runtime`). */
+    suspend fun checkProfile(): OperationResult = call("check_profile_runtime", OperationResult.serializer())
 
     suspend fun restartCore(): OperationResult = call("restart_service", OperationResult.serializer())
 
