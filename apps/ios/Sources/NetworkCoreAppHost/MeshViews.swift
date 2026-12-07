@@ -1191,8 +1191,13 @@ struct MeshNoticeRow: View {
                     .foregroundStyle(brand.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .uiGeometry(role: .text, name: "notice", style: .subheadline)
-                    .accessibilityIdentifier("mesh-notice-text")
                     .modifier(MeshNoticeTextSelection())
+                    // One element that is the sentence: without this the identifier landed on an unlabelled wrapper
+                    // node (CI DT-PROOF-NODE type=other label="" value=""), so the audit's text and the named node differed.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(text))
+                    .accessibilityAddTraits(.isStaticText)
+                    .accessibilityIdentifier("mesh-notice-text")
                 if let dismiss {
                     Button(action: dismiss) {
                         Image(systemName: "xmark")
