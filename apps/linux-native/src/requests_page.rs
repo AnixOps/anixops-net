@@ -237,6 +237,7 @@ fn toggle(label: &str) -> gtk::ToggleButton {
 fn linked(name: &str, buttons: &[&gtk::ToggleButton]) -> gtk::Box {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     line.add_css_class("linked");
+    line.set_accessible_role(gtk::AccessibleRole::Group);
     line.update_property(&[gtk::accessible::Property::Label(name)]);
     for button in buttons {
         line.append(*button);
@@ -535,6 +536,7 @@ impl RequestsPage {
         }
         let inspector = gtk::Box::new(gtk::Orientation::Vertical, 8);
         inspector.set_width_request(INSPECTOR);
+        inspector.set_accessible_role(gtk::AccessibleRole::Group);
         inspector.update_property(&[gtk::accessible::Property::Label(text("requests.inspector"))]);
         inspector.append(&heading);
         inspector.append(&line);
