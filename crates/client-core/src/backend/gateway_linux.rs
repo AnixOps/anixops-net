@@ -250,7 +250,7 @@ impl Host for LinuxHost {
     }
 
     fn firewall(&self, lans: &[String], tunnels: &[String]) -> Firewall {
-        let (Some(lan), Some(tunnel)) = (lans.first(), tunnels.first()) else {
+        let (false, Some(tunnel)) = (lans.is_empty(), tunnels.first()) else {
             return Firewall::ok();
         };
         let nft = Self::tool_output("nft", &["list", "ruleset"]);
@@ -265,7 +265,7 @@ impl Host for LinuxHost {
             ufw,
             firewalld,
             TABLE,
-            lan,
+            lans,
             tunnel,
         )
     }
