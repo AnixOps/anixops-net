@@ -68,6 +68,8 @@ data class SettingsActions(
     /** Explains, then asks for location "all the time", for named rules in the background. */
     val allowBackgroundLocation: () -> Unit = {},
     val setOnDemandEnabled: (Boolean) -> Unit = {},
+    val setTheme: (AppTheme) -> Unit = {},
+    val setAutoFastest: (Boolean) -> Unit = {},
     val addWifiRule: (String) -> Unit = {},
     val setWifiRule: (ssid: String, action: String) -> Unit = { _, _ -> },
     val removeWifiRule: (String) -> Unit = {},
@@ -110,9 +112,17 @@ fun SettingsScreen(
 ) {
     val enabled = !state.busy
     Page(stringResource(R.string.nav_settings), modifier) {
-        GeneralSection(mode, actions)
-        state.onDemand?.let { settings ->
-            Section(stringResource(R.string.settings_connection)) {
+        GeneralSection(mode, state.theme, actions)
+        Section(stringResource(R.string.settings_connection)) {
+            SwitchRow(
+                stringResource(R.string.settings_auto_fastest),
+                stringResource(R.string.settings_auto_fastest_hint),
+                checked = state.autoFastest,
+                enabled = true,
+                onChange = actions.setAutoFastest,
+            )
+            state.onDemand?.let { settings ->
+                RowDivider()
                 SwitchRow(
                     stringResource(R.string.wifi_rules_enabled),
                     hint = null,
@@ -236,7 +246,7 @@ fun PrivacyScreen(state: SettingsState, actions: SettingsActions, onBack: () -> 
 }
 
 @Composable
-private fun GeneralSection(mode: AppMode, actions: SettingsActions) {
+private fun GeneralSection(mode: AppMode, theme: AppTheme, actions: SettingsActions) {
     Section(stringResource(R.string.settings_general)) {
         Row(
             Modifier.testTag(ROW_TAG).fillMaxWidth().heightIn(min = RowMinHeight).padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xxs),
@@ -256,6 +266,31 @@ private fun GeneralSection(mode: AppMode, actions: SettingsActions) {
                 }
             }
         }
+        var choosing by remember { mutableStateOf(false) }
+        Box(Modifier.testTag(APPEARANCE_TAG)) {
+            InfoRow(
+                stringResource(R.string.settings_appearance),
+                stringResource(themeLabel(theme)),
+                divider = true,
+                onClick = { choosing = true },
+            )
+            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                AppTheme.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(themeLabel(option))) },
+                        onClick = {
+                            choosing = false
+                            actions.setTheme(option)
+                        },
+                        trailingIcon = if (option == theme) {
+                            { Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.settings_appearance_current)) }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
         actions.openLanguageSettings?.let { open ->
             val locale = LocalConfiguration.current.locales[0]
             InfoRow(
@@ -267,6 +302,15 @@ private fun GeneralSection(mode: AppMode, actions: SettingsActions) {
         }
     }
 }
+
+@StringRes
+private fun themeLabel(theme: AppTheme): Int = when (theme) {
+    AppTheme.System -> R.string.appearance_system
+    AppTheme.Light -> R.string.appearance_light
+    AppTheme.Dark -> R.string.appearance_dark
+}
+
+internal const val APPEARANCE_TAG = "settings-appearance"
 
 @StringRes
 private fun notificationLabel(kind: NotificationKind): Int = when (kind) {

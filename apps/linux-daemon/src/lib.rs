@@ -311,6 +311,10 @@ impl Daemon {
                 // Never one of the windows the core asks for this user's settings (docs/mcp-desktop.md).
                 return client_service::serve_agent(self.client.clone(), reader, writer);
             }
+            if hello.role == Role::Cli {
+                // The command-line tool: its own requests only, never one of the windows asked for settings.
+                return client_service::serve_cli(self.client.clone(), reader, writer);
+            }
             return self
                 .windows
                 .serve_greeted(self.client.clone(), reader, writer);

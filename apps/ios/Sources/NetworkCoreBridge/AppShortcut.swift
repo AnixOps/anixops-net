@@ -86,6 +86,9 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
     public static let testLatency = AppShortcut(
         id: "proxies.test", title: "测试延迟", key: "t", modifiers: [.command, .shift], group: .app
     )
+    public static let pickFastest = AppShortcut(
+        id: "proxies.fastest", title: "选择最快节点", key: "t", modifiers: [.command, .option], group: .app
+    )
     public static let updateSubscription = AppShortcut(
         id: "proxies.update", title: "更新订阅", key: "r", modifiers: .command, group: .app
     )
@@ -123,7 +126,7 @@ public struct AppShortcut: Equatable, Identifiable, Sendable {
     /// Every fixed shortcut, in the order the shortcut list shows them. The page shortcuts are listed by the
     /// caller, which knows the pages' names.
     public static let all: [AppShortcut] = [
-        palette, shortcuts, settings, importNodes, toggle, dashboard, testLatency, updateSubscription, editRules,
+        palette, shortcuts, settings, importNodes, toggle, dashboard, testLatency, pickFastest, updateSubscription, editRules,
         lookUpExitIP, importPlugin, addMapping, pauseRequests, requestDetails, requestSources, requestColumns,
         clearFilters,
     ]

@@ -24,7 +24,7 @@ while IFS= read -r path; do
     # screenshot comparison, ui_geometry.py, the Windows shims, apt-install.sh) stay in the run-everything rule.
     # Jobs that always run (the `changes` job's checks, ui-rules, ci-summary) need no flag.
     .github/scripts/linux-native-a11y.py | .github/scripts/linux-native-screenshots.sh | .github/scripts/linux-mcp-e2e.py \
-      | .github/scripts/linux-mesh-only-e2e.py)
+      | .github/scripts/linux-cli-e2e.py | .github/scripts/linux-mesh-only-e2e.py)
       linux_native=true ;;
     .github/scripts/native-msi-lifecycle.ps1) windows_native=true ;;
     # The Apple jobs (macOS screenshots and UI tests, iOS screenshots and UI tests, Swift package job).
