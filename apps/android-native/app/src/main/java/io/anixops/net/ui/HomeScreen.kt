@@ -315,30 +315,11 @@ private fun ConnectionsSection(state: UiState, actions: HomeActions) {
 private fun TrafficRankingSection(entries: List<ConnectionEntry>) {
     val ranking = topTraffic(entries)
     if (ranking.isEmpty()) return
-    val palette = LocalBrandPalette.current
     val top = ranking.first().bytes.toFloat()
     Section(stringResource(R.string.home_ranking), modifier = Modifier.testTag(RANKING_TAG)) {
         ranking.forEachIndexed { index, rank ->
             if (index > 0) RowDivider()
-            Column(
-                modifier = Modifier
-                    .testTag(ROW_ITEM_TAG)
-                    .fillMaxWidth()
-                    .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
-                    Text(
-                        rank.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(formatBytes(rank.bytes), style = MaterialTheme.typography.bodyMedium, color = palette.text2)
-                }
-                ShareBar(rank.bytes / top)
-            }
+            ShareRow(rank.name, formatBytes(rank.bytes), rank.bytes / top)
         }
     }
 }
@@ -349,44 +330,61 @@ private fun ExitSplitSection(entries: List<ConnectionEntry>) {
     val unknown = stringResource(R.string.home_exit_unknown)
     val split = exitDistribution(entries, unknown)
     if (split.isEmpty()) return
-    val palette = LocalBrandPalette.current
     Section(stringResource(R.string.home_exit_split), modifier = Modifier.testTag(EXIT_SPLIT_TAG)) {
         split.forEachIndexed { index, exit ->
             if (index > 0) RowDivider()
-            Column(
-                modifier = Modifier
-                    .testTag(ROW_ITEM_TAG)
-                    .fillMaxWidth()
-                    .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
-                    Text(
-                        exit.exit,
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        pluralStringResource(R.plurals.home_connection_count, exit.connections, exit.connections) +
-                            " · " + percent(exit.share),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.text2,
-                    )
-                }
-                ShareBar(exit.share)
-            }
+            ShareRow(
+                exit.exit,
+                pluralStringResource(R.plurals.home_connection_count, exit.connections, exit.connections) +
+                    " · " + percent(exit.share),
+                exit.share,
+            )
         }
+    }
+}
+
+/**
+ * A name and its figure in one style on one line, like every other key-value row; the bar is a picture laid over the
+ * row's bottom padding, so it does not make the row taller than its text block and the text stays centred.
+ */
+@Composable
+private fun ShareRow(name: String, figure: String, fraction: Float) {
+    Box(
+        Modifier
+            .testTag(ROW_ITEM_TAG)
+            .fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(BrandSpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
+        ) {
+            Text(
+                name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(figure, style = MaterialTheme.typography.bodyLarge, color = LocalBrandPalette.current.text2)
+        }
+        ShareBar(
+            fraction,
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = BrandSpacing.md, end = BrandSpacing.md, bottom = BrandSpacing.xs),
+        )
     }
 }
 
 /** A thin bar filled to [fraction] (0 to 1); the figures next to it say the same, so it is no more than a picture. */
 @Composable
-private fun ShareBar(fraction: Float) {
+private fun ShareBar(fraction: Float, modifier: Modifier = Modifier) {
     val palette = LocalBrandPalette.current
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .height(ShareBarHeight)
             .clip(CircleShape)
@@ -403,6 +401,9 @@ private fun ShareBar(fraction: Float) {
 }
 
 private val ShareBarHeight = 4.dp
+
+/** The close button's own 4 dp of reach past its icon: with this the row's trailing inset equals its leading one (G7). */
+private val CloseButtonInset = BrandSpacing.md - 4.dp
 
 /** A share as a whole percent, under 1 % as such. */
 internal fun percent(share: Float): String {
@@ -421,7 +422,7 @@ private fun ConnectionRow(connection: ConnectionSnapshot, onClose: () -> Unit) {
             .testTag(ROW_ITEM_TAG)
             .fillMaxWidth()
             .heightIn(min = RowMinHeight)
-            .padding(start = BrandSpacing.md, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
+            .padding(start = BrandSpacing.md, end = CloseButtonInset, top = BrandSpacing.xs, bottom = BrandSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
