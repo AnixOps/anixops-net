@@ -216,6 +216,33 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertTrue(chinese.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) })
     }
 
+    func testRejoinCommandsCoverTheJoinedNetworksTheStartConfigCarries() throws {
+        let office = MeshNetwork(name: "office", config: "{}", joined: true)
+        let home = MeshNetwork(name: "a b", config: "{}", joined: true)
+        let left = MeshNetwork(name: "left", config: "{}", joined: false)
+        let nokey = MeshNetwork(name: "nokey", config: "{}", joined: true)
+        let outbounds: [String: [String: JSONValue]] = [
+            office.outboundKey: ["type": .string("mesh")],
+            home.outboundKey: ["type": .string("mesh")],
+            left.outboundKey: ["type": .string("mesh")],
+        ]
+        let commands = MeshNetworkLibrary.rejoinCommands([office, home, left, nokey], outbounds: outbounds)
+        XCTAssertEqual(
+            commands.map { String(decoding: $0.request, as: UTF8.self) },
+            [#"{"cmd":"mesh_join","network":"a b"}"#, #"{"cmd":"mesh_join","network":"office"}"#]
+        )
+        XCTAssertTrue(MeshNetworkLibrary.rejoinCommands([office], outbounds: [:]).isEmpty)
+        XCTAssertTrue(MeshNetworkLibrary.rejoinCommands([], outbounds: outbounds).isEmpty)
+    }
+
+    func testRejoinRefusalIsOnlyAnErrorAnswerOrNone() {
+        XCTAssertTrue(MeshNetworkLibrary.rejoinRefused(answer: nil))
+        XCTAssertTrue(MeshNetworkLibrary.rejoinRefused(answer: Data(#"{"ok":false,"error":{"code":"x"}}"#.utf8)))
+        XCTAssertTrue(MeshNetworkLibrary.rejoinRefused(answer: Data("nope".utf8)))
+        XCTAssertFalse(MeshNetworkLibrary.rejoinRefused(answer: Data(#"{"ok":true}"#.utf8)))
+        XCTAssertFalse(MeshNetworkLibrary.rejoinRefused(answer: Data(#"{"joined":true}"#.utf8)))
+    }
+
     func testTheReleaseGateKeepsJoinedNetworksOutOfTheTunnel() throws {
         let joined = MeshNetwork(name: "a", config: #"{"config_version":1}"#, joined: true)
         XCTAssertNil(MeshNetworkLibrary.gatedProfileValue([joined], enabled: false))
