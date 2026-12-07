@@ -7,6 +7,7 @@ members = [
     "crates/app-log",
     "crates/app-notifications",
     "crates/anx-license",
+    "crates/client-cli",
     "crates/client-core",
     "crates/client-health",
     "crates/client-ipc",

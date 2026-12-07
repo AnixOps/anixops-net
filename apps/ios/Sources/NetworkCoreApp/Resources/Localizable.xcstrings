@@ -28180,7 +28180,135 @@
           }
         }
       }
+    },
+  "选择最快节点": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Pick fastest node"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "選擇最快節點"
+        }
+      }
     }
+  },
+  "每 30 分钟自动选择最快节点": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Pick the fastest node every 30 minutes"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "每 30 分鐘自動選擇最快節點"
+        }
+      }
+    }
+  },
+  "清除协议筛选": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Clear protocol filter"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "清除協定篩選"
+        }
+      }
+    }
+  },
+  "排序与筛选": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Sort and filter"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "排序與篩選"
+        }
+      }
+    }
+  },
+  "已切换到最快节点“%@”，%lld 毫秒。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Switched to the fastest node “%@”, %lld ms."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已切換到最快節點「%@」，%lld 毫秒。"
+        }
+      }
+    }
+  },
+  "当前节点“%@”已是最快，%lld 毫秒。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The current node “%@” is already the fastest, %lld ms."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "目前節點「%@」已是最快，%lld 毫秒。"
+        }
+      }
+    }
+  },
+  "没有节点测速成功，请检查网络后重试。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No node answered the delay test. Check the network and try again."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "沒有節點測速成功，請檢查網路後重試。"
+        }
+      }
+    }
+  },
+  "这个订阅按规则分流，节点由策略组决定，不能选择最快节点。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This subscription routes by rules and its policy groups choose the nodes, so a fastest node cannot be picked."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "這個訂閱依規則分流，節點由策略組決定，不能選擇最快節點。"
+        }
+      }
+    }
+  }
   },
   "version": "1.0"
 }

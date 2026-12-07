@@ -22,6 +22,8 @@ import androidx.core.content.edit
 import io.anixops.net.AnixApplication
 import io.anixops.net.R
 import io.anixops.net.core.ConnectionState
+import io.anixops.net.ui.AppViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -201,6 +203,7 @@ class AnxVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        stopAutoFastest()
         if (running === this) {
             running = null
         }
@@ -251,7 +254,31 @@ class AnxVpnService : VpnService() {
         remember(VpnWant.Connected)
         foreground(R.string.notification_connected)
         ConnectTile.refresh(this)
+        startAutoFastest()
         return START_STICKY
+    }
+
+    /** The job that picks the fastest node every half hour while connected, when the user turned that on (S6). */
+    private var autoFastest: Job? = null
+
+    private fun startAutoFastest() {
+        autoFastest?.cancel()
+        val app = application as AnixApplication
+        val loop = AutoFastestLoop(
+            enabled = { app.getSharedPreferences(AppViewModel.PREFERENCES, MODE_PRIVATE).getBoolean(AutoFastest.KEY, false) },
+            now = System::currentTimeMillis,
+            pick = {
+                // Debug mode's direct exit has no node to pick.
+                val snapshot = app.core.snapshot()
+                if (snapshot.state == ConnectionState.Connected && !snapshot.directEgress) app.core.selectFastestNode()
+            },
+        )
+        autoFastest = app.scope.launch { loop.run() }
+    }
+
+    private fun stopAutoFastest() {
+        autoFastest?.cancel()
+        autoFastest = null
     }
 
     /**
@@ -297,6 +324,7 @@ class AnxVpnService : VpnService() {
     /** The tunnel is closed; waits for the network (the Wi-Fi rules) or stops. */
     private fun closed(waitForNetwork: Boolean) {
         connected = false
+        stopAutoFastest()
         if (waitForNetwork && !revoked) {
             remember(VpnWant.Waiting)
             if (show(R.string.notification_waiting)) {
@@ -456,6 +484,7 @@ class AnxVpnService : VpnService() {
     override fun onRevoke() {
         revoked = true
         connected = false
+        stopAutoFastest()
         remember(VpnWant.None)
         val app = application as AnixApplication
         app.scope.launch { runCatching { app.core.disconnect() } }

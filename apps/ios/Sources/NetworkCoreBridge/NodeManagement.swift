@@ -235,17 +235,21 @@ public enum NodeSort: String, CaseIterable, Identifiable {
     }
 }
 
-/// The search box of the node list. Words must all appear in the node's name, server or protocol, ignoring case;
-/// `/pattern/` is a regular expression on the name, as Loon and Clash filters are written (for example `/香港|HK/`).
+/// The search box of the node list, with the protocol choice beside it. Words must all appear in the node's name,
+/// server or protocol, ignoring case; `/pattern/` is a regular expression on the name, as Loon and Clash filters are
+/// written (for example `/香港|HK/`). A non-empty `protocols` keeps only nodes of those protocols (`NodeProtocols`).
 public struct NodeFilter: Equatable {
     public let query: String
+    /// The protocols to keep, as `NodeProtocols.key(of:)` writes them; empty keeps every protocol.
+    public let protocols: Set<String>
 
-    public init(_ query: String) {
+    public init(_ query: String, protocols: Set<String> = []) {
         self.query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.protocols = protocols
     }
 
     public var isEmpty: Bool {
-        query.isEmpty
+        query.isEmpty && protocols.isEmpty
     }
 
     /// The regular expression of a `/pattern/` query, nil for words or an invalid pattern.
@@ -257,7 +261,10 @@ public struct NodeFilter: Equatable {
     }
 
     public func matches(_ node: NativeImportReport.Node) -> Bool {
-        guard !isEmpty else {
+        if !protocols.isEmpty, !protocols.contains(NodeProtocols.key(of: node)) {
+            return false
+        }
+        guard !query.isEmpty else {
             return true
         }
         if let pattern {

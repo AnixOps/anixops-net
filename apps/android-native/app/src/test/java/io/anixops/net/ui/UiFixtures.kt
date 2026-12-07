@@ -1,5 +1,6 @@
 package io.anixops.net.ui
 
+import io.anixops.net.core.ConnectionEntry
 import io.anixops.net.core.ConnectionSnapshot
 import io.anixops.net.core.DebugMapping
 import io.anixops.net.core.DecryptDomain
@@ -57,6 +58,11 @@ internal object UiFixtures {
             ConnectionSnapshot(3, "tcp", "api.example.org", "api.example.org:443", "GEOIP", listOf("DIRECT"), upload = 512, download = 2_048),
         ),
         probe = NetworkProbe(exitIp = "198.51.100.24", exitLocation = "JP"),
+        connectionEntries = listOf(
+            ConnectionEntry(1, "www.example.com:443", "tcp", "DOMAIN-SUFFIX,example.com", listOf("东京 01"), upload = 4_096, download = 1_048_576),
+            ConnectionEntry(2, "203.0.113.8:443", "udp", "MATCH", listOf("东京 01"), upload = 2_048, download = 65_536),
+            ConnectionEntry(3, "api.example.org:443", "tcp", "GEOIP,CN", listOf("DIRECT"), upload = 512, download = 2_048),
+        ),
     )
 
     val decryptingState = connectedState.copy(snapshot = snapshot.copy(httpsDecryptionEnabled = true))
