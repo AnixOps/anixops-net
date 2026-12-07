@@ -547,7 +547,12 @@ impl Client {
         self.backend().stop_engine();
         // Fake-IP needs the system's DNS queries to reach the engine through the device.
         let fake_ip = desktop_dns::custom::current().is_ok_and(|saved| saved.fake_ip);
-        let fd = crate::backend::tun_helper::open(TunnelInterface::proxy().mtu, fake_ip)?;
+        let (fd, dns_warning) =
+            crate::backend::tun_helper::open(TunnelInterface::proxy().mtu, fake_ip)?;
+        // A failed DNS step leaves the TUN up; Fake-IP is then not in effect (`tun_helper::fake_ip_in_effect`).
+        if let Some(warning) = dns_warning {
+            self.backend().log(app_log::Level::Warn, &warning);
+        }
         engine::attach_tunnel(fd);
         Ok(())
     }

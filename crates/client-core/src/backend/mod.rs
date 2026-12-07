@@ -3177,6 +3177,9 @@ pub fn format_delay(delay: Duration) -> String {
 /// files are process-wide and set only once. They go to one folder that no test removes, so a test never writes
 /// into a folder another test is removing (on Windows that fails with "Access is denied").
 #[cfg(test)]
+pub(crate) static SHARED_DNS_FILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
 fn pin_shared_test_files() {
     let dir =
         std::env::temp_dir().join(format!("anixops-net-backend-shared-{}", std::process::id()));
@@ -3213,8 +3216,21 @@ mod tests {
     #[cfg(not(target_os = "android"))]
     #[test]
     fn fake_ip_is_saved_on_desktop_and_reaches_the_engine_config() {
+        let _lock = SHARED_DNS_FILE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let (mut backend, dir) = backend("fake-ip");
         let mut text = backend.custom_dns().unwrap();
+        let original = text.clone();
+        // Puts the process-wide setting back even when an assertion below panics.
+        struct Restore<'a>(&'a mut Backend, desktop_dns::custom::DnsText);
+        impl Drop for Restore<'_> {
+            fn drop(&mut self) {
+                let _ = self.0.save_custom_dns(&self.1);
+            }
+        }
+        let mut backend = Restore(&mut backend, original);
+        let backend = &mut *backend.0;
         text.fake_ip = true;
         backend.save_custom_dns(&text).expect("Fake-IP is accepted");
         assert!(backend.custom_dns().unwrap().fake_ip);
