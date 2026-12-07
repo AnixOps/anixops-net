@@ -91,6 +91,11 @@ pub struct Restore {
     pub changes: Vec<Change>,
     /// The source filter was installed and is to be removed.
     pub filter: bool,
+    /// The machine-wide forwarding setting when the gateway came on (Linux `conf/all/forwarding`). Writing that
+    /// setting sets it on every interface, so when it differs at the end someone else (Docker) turned routing on
+    /// meanwhile, and the per-interface forwarding is then left on as theirs.
+    #[serde(default)]
+    pub global_forwarding: Option<String>,
 }
 
 const RESTORE_VERSION: u32 = 1;
@@ -129,6 +134,11 @@ pub trait Host {
     fn firewall(&self, lans: &[String], tunnels: &[String]) -> Firewall;
     /// Whether this process may change the settings at all.
     fn privileged(&self) -> bool;
+    /// The machine-wide forwarding setting, where the system has one that a program elsewhere may switch on for all
+    /// interfaces at once.
+    fn global_forwarding(&self) -> Option<String> {
+        None
+    }
 }
 
 /// What the page needs to know about the gateway, as `gateway_status` answers it.
@@ -140,6 +150,9 @@ pub struct Status {
     pub lan_addresses: Vec<String>,
     pub forwarding: &'static str,
     pub firewall: Firewall,
+    /// Why the gateway was turned off by itself since it was last on: `settings_changed` (a forwarding setting of a local
+    /// interface was changed by something else; the gateway is not applied again against it).
+    pub ended: Option<&'static str>,
 }
 
 impl Status {
@@ -153,6 +166,7 @@ impl Status {
             "forwarding": self.forwarding,
             "firewall": if self.firewall.blocks { "may_block" } else { "ok" },
             "firewallHint": self.firewall.hint,
+            "ended": self.ended,
         })
     }
 }
@@ -191,11 +205,17 @@ struct Applied {
 pub struct Gateway {
     dir: PathBuf,
     applied: Option<Applied>,
+    /// Why it went off by itself the last time ([`Status::ended`]); cleared when it is turned on or off by the user.
+    ended: Option<&'static str>,
 }
 
 impl Gateway {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir, applied: None }
+        Self {
+            dir,
+            applied: None,
+            ended: None,
+        }
     }
 
     pub fn is_on(&self) -> bool {
@@ -212,6 +232,7 @@ impl Gateway {
         if self.applied.is_some() {
             return Ok(());
         }
+        self.ended = None;
         // A file left by a crash is put back first, so that "what it was" is never what an earlier run set.
         self.recover(host)?;
         let lans = host.lans();
@@ -234,6 +255,7 @@ impl Gateway {
             version: RESTORE_VERSION,
             changes,
             filter: true,
+            global_forwarding: host.global_forwarding(),
         };
         // Written before the first change: a crash from here on is recoverable.
         write_restore(&self.restore_path(), &restore)?;
@@ -270,6 +292,11 @@ impl Gateway {
     /// Puts everything back. Nothing to undo is not an error. A step that fails leaves the restore file, which the
     /// next [`Gateway::recover`] takes up again.
     pub fn disable(&mut self, host: &dyn Host) -> Result<(), String> {
+        self.ended = None;
+        self.disable_inner(host)
+    }
+
+    fn disable_inner(&mut self, host: &dyn Host) -> Result<(), String> {
         let Some(applied) = self.applied.take() else {
             return self.recover(host);
         };
@@ -310,23 +337,37 @@ impl Gateway {
     }
 
     /// While on: whether the interfaces and settings are still what was applied. A different set of local interfaces
-    /// (the user changed network) or a setting that was reset (a TUN device made again) applies the gateway anew; the
-    /// TUN device gone ends it. Answers whether it is still on.
+    /// (the user changed network) or a TUN device made again (its settings are back at the defaults) applies the
+    /// gateway anew; the TUN device gone ends it. A forwarding setting of a local interface that something else
+    /// changed ends it too, with the reason in [`Status::ended`]: applying it again every few seconds would fight
+    /// that program. Answers whether it is still on.
     pub fn keep(&mut self, host: &dyn Host) -> Result<bool, String> {
         let Some(applied) = self.applied.clone() else {
             return Ok(false);
         };
         let lans: Vec<String> = host.lans().into_iter().map(|lan| lan.name).collect();
         let tunnels = host.tunnels();
-        let drifted = applied
-            .restore
-            .changes
-            .iter()
-            .any(|change| host.read(&change.target).as_deref() != Some(change.after.as_str()));
-        if lans == applied.lans && tunnels == applied.tunnels && !drifted {
+        let same_devices = lans == applied.lans && tunnels == applied.tunnels;
+        let tunnel_targets: Vec<String> = host
+            .wants(&[], &applied.tunnels)
+            .into_iter()
+            .map(|want| want.target)
+            .collect();
+        let drifted = |own_tunnel: bool| {
+            applied.restore.changes.iter().any(|change| {
+                tunnel_targets.contains(&change.target) == own_tunnel
+                    && host.read(&change.target).as_deref() != Some(change.after.as_str())
+            })
+        };
+        if same_devices && drifted(false) {
+            self.disable_inner(host)?;
+            self.ended = Some("settings_changed");
+            return Ok(false);
+        }
+        if same_devices && !drifted(true) {
             return Ok(true);
         }
-        self.disable(host)?;
+        self.disable_inner(host)?;
         if lans.is_empty() || tunnels.is_empty() {
             return Ok(false);
         }
@@ -336,6 +377,21 @@ impl Gateway {
 
     /// The page's view.
     pub fn status(&self, host: &dyn Host, conditions: Conditions) -> Status {
+        let (mut status, ask) = self.status_without_firewall(host, conditions);
+        if let Some((lans, tunnels)) = ask {
+            status.firewall = host.firewall(&lans, &tunnels);
+        }
+        status
+    }
+
+    /// The page's view without the firewall check, which runs the machine's firewall tools and can take seconds: the
+    /// caller that holds the gateway's lock lets go of it and then asks `host.firewall` with the interfaces returned
+    /// (`None` when there is nothing to ask).
+    pub fn status_without_firewall(
+        &self,
+        host: &dyn Host,
+        conditions: Conditions,
+    ) -> (Status, Option<(Vec<String>, Vec<String>)>) {
         let privileged = host.privileged();
         let reason = conditions.reason(privileged);
         let lans = host.lans();
@@ -359,18 +415,21 @@ impl Gateway {
             }
             None => "off",
         };
-        let firewall = if self.applied.is_some() && !lan_names.is_empty() && !tunnels.is_empty() {
-            host.firewall(&lan_names, &tunnels)
-        } else {
-            Firewall::ok()
-        };
-        Status {
+        let ask = (self.applied.is_some() && !lan_names.is_empty() && !tunnels.is_empty())
+            .then(|| (lan_names, tunnels));
+        let status = Status {
             on: self.applied.is_some(),
             reason,
             lan_addresses: lan_addresses(&lans),
             forwarding,
-            firewall,
-        }
+            firewall: Firewall::ok(),
+            ended: if self.applied.is_some() {
+                None
+            } else {
+                self.ended
+            },
+        };
+        (status, ask)
     }
 }
 
@@ -411,7 +470,16 @@ pub fn plan_changes(
 /// filter. Every step is tried; the first error is returned.
 pub fn undo(host: &dyn Host, restore: &Restore) -> Result<(), String> {
     let mut first: Option<String> = None;
+    // The machine-wide setting was switched on by someone else meanwhile (it sets every interface): the interfaces'
+    // forwarding is theirs now and stays.
+    let global_changed = restore
+        .global_forwarding
+        .as_ref()
+        .is_some_and(|before| host.global_forwarding().is_some_and(|now| now != *before));
     for change in restore.changes.iter().rev() {
+        if global_changed && change.target.ends_with("/forwarding") {
+            continue;
+        }
         if host.read(&change.target).as_deref() == Some(change.after.as_str()) {
             if let Err(error) = host.write(&change.target, &change.before) {
                 first.get_or_insert(error);
@@ -458,11 +526,13 @@ fn write_restore(path: &Path, restore: &Restore) -> Result<(), String> {
     })
 }
 
-/// Whether the text of `nft list ruleset` has a forward chain whose policy is drop, other than this program's own
-/// table (`own_table`). iptables-nft and ufw/firewalld on nftables show up this way.
+/// Whether the text of `nft list ruleset` has a forward chain of another table (not `own_table`) that drops what is
+/// forwarded: a policy of drop, or a policy of accept whose last rule is an unconditional drop or reject (how
+/// firewalld's nftables backend ends `filter_FORWARD`). iptables-nft and ufw show up this way too.
 pub fn nft_forward_drops(ruleset: &str, own_table: &str) -> bool {
     let mut table = String::new();
     let mut in_forward = false;
+    let mut last_rule = "";
     for line in ruleset.lines() {
         let trimmed = line.trim();
         if trimmed.starts_with("table ") {
@@ -472,14 +542,34 @@ pub fn nft_forward_drops(ruleset: &str, own_table: &str) -> bool {
             in_forward = false;
         } else if trimmed.starts_with("type filter hook forward") {
             in_forward = true;
+            last_rule = "";
             if !table.ends_with(own_table) && trimmed.contains("policy drop") {
                 return true;
             }
         } else if in_forward && trimmed == "}" {
             in_forward = false;
+            if !table.ends_with(own_table) && ends_the_chain(last_rule) {
+                return true;
+            }
+        } else if in_forward && !trimmed.is_empty() {
+            last_rule = trimmed;
         }
     }
     false
+}
+
+/// Whether a rule matches nothing and then drops or rejects (`drop`, `counter packets 3 bytes 8 drop`, `reject with
+/// icmpx admin-prohibited`).
+fn ends_the_chain(rule: &str) -> bool {
+    let mut words = rule.split_whitespace().peekable();
+    if words.peek() == Some(&"counter") {
+        words.next();
+        if words.peek() == Some(&"packets") {
+            // `packets N bytes M`
+            words.nth(3);
+        }
+    }
+    matches!(words.next(), Some("drop" | "reject"))
 }
 
 /// Whether the text of `iptables -S FORWARD` says the policy is DROP (legacy iptables, and Docker's).
@@ -532,7 +622,10 @@ pub fn detect_firewall(
     lans: &[String],
     tunnel: &str,
 ) -> Firewall {
-    let drops = nft.is_some_and(|text| nft_forward_drops(text, own_table))
+    // firewalld forwards only what its policies allow (a final reject in `filter_FORWARD` of its table, or in the
+    // iptables backend); a machine where it runs is reported as possibly blocking whatever the rules look like.
+    let drops = firewalld_running
+        || nft.is_some_and(|text| nft_forward_drops(text, own_table))
         || iptables.is_some_and(iptables_forward_drops);
     if !drops {
         return Firewall::ok();
@@ -564,6 +657,7 @@ pub(crate) mod fake {
         pub fail_write: RefCell<Option<String>>,
         pub lans: RefCell<Vec<Lan>>,
         pub tunnels: RefCell<Vec<String>>,
+        pub global: RefCell<Option<String>>,
     }
 
     impl Fake {
@@ -587,6 +681,7 @@ pub(crate) mod fake {
                     addresses: vec!["192.168.1.10".parse().unwrap()],
                 }]),
                 tunnels: RefCell::new(vec!["tun0".into()]),
+                global: RefCell::new(Some("0".into())),
             }
         }
 
@@ -651,6 +746,9 @@ pub(crate) mod fake {
         }
         fn privileged(&self) -> bool {
             true
+        }
+        fn global_forwarding(&self) -> Option<String> {
+            self.global.borrow().clone()
         }
     }
 }
@@ -879,6 +977,68 @@ mod tests {
     }
 
     #[test]
+    fn a_setting_of_a_local_interface_changed_by_others_ends_the_gateway_with_a_reason() {
+        let dir = folder("outside");
+        let host = Fake::new();
+        let mut gateway = Gateway::new(dir.clone());
+        gateway.enable(&host).unwrap();
+        let conditions = Conditions {
+            connected: true,
+            tun: true,
+        };
+        assert_eq!(gateway.status(&host, conditions).ended, None);
+        // Something else (NetworkManager, the user) switches forwarding off on the local interface.
+        host.settings
+            .borrow_mut()
+            .insert("eth0:forwarding".into(), "0".into());
+        let writes = host.writes.borrow().len();
+        assert!(!gateway.keep(&host).unwrap());
+        assert!(!gateway.is_on());
+        assert!(!*host.filter.borrow(), "the filter went with it");
+        assert_eq!(
+            gateway.status(&host, conditions).ended,
+            Some("settings_changed")
+        );
+        assert_eq!(
+            gateway.status(&host, conditions).to_json()["ended"],
+            "settings_changed"
+        );
+        // It is not applied again behind the other program's back: later checks write nothing.
+        let after = host.writes.borrow().len();
+        assert!(after > writes);
+        assert!(!gateway.keep(&host).unwrap());
+        assert_eq!(host.writes.borrow().len(), after);
+        // Turning it on again clears the reason.
+        gateway.enable(&host).unwrap();
+        assert_eq!(gateway.status(&host, conditions).ended, None);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn forwarding_someone_else_turned_on_for_the_whole_machine_is_not_switched_back() {
+        let dir = folder("docker");
+        let host = Fake::new();
+        let mut gateway = Gateway::new(dir.clone());
+        gateway.enable(&host).unwrap();
+        let file: Restore =
+            serde_json::from_str(&fs::read_to_string(dir.join(RESTORE_FILE)).unwrap()).unwrap();
+        assert_eq!(file.global_forwarding.as_deref(), Some("0"));
+        // Docker switches the machine-wide setting on, which sets every interface.
+        *host.global.borrow_mut() = Some("1".into());
+        gateway.disable(&host).unwrap();
+        assert_eq!(
+            host.get("eth0:forwarding"),
+            "1",
+            "left on: it is theirs now"
+        );
+        assert_eq!(host.get("tun0:forwarding"), "1");
+        // The reverse path filter has nothing to do with it and goes back.
+        assert_eq!(host.get("eth0:rp_filter"), "1");
+        assert!(!*host.filter.borrow());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn the_switch_is_available_only_connected_in_tun_mode_with_the_right_to_change_settings() {
         let can = |connected, tun, privileged| Conditions { connected, tun }.reason(privileged);
         assert_eq!(can(false, true, true), Some("not_connected"));
@@ -952,6 +1112,55 @@ mod tests {
         assert!(!iptables_forward_drops("-P FORWARD ACCEPT\n"));
     }
 
+    /// firewalld's nftables backend: the base chain accepts by policy and ends in a reject.
+    const NFT_FIREWALLD: &str = "table inet firewalld {\n\tchain filter_FORWARD {\n\t\ttype filter hook forward priority filter + 10; policy accept;\n\t\tct state { established, related } accept\n\t\tct status dnat accept\n\t\tiifname \"lo\" accept\n\t\tjump filter_FORWARD_POLICIES_pre\n\t\treject with icmpx admin-prohibited\n\t}\n}\n";
+    const NFT_OWN_REJECT: &str = "table ip anixops_net_gateway {\n\tchain forward {\n\t\ttype filter hook forward priority -10; policy accept;\n\t\tiifname \"eth0\" oifname \"anxtun0\" counter packets 3 bytes 180 drop\n\t}\n}\n";
+
+    #[test]
+    fn a_forward_chain_that_ends_in_a_reject_or_drop_blocks_even_with_an_accept_policy() {
+        // firewalld (nftables backend): policy accept, final reject.
+        assert!(nft_forward_drops(NFT_FIREWALLD, "anixops_net_gateway"));
+        // A closing counted drop is the same; a drop that matches something first is not terminal.
+        let counted = NFT_FIREWALLD.replace(
+            "reject with icmpx admin-prohibited",
+            "counter packets 4 bytes 336 drop",
+        );
+        assert!(nft_forward_drops(&counted, "anixops_net_gateway"));
+        let matched = NFT_FIREWALLD.replace(
+            "reject with icmpx admin-prohibited",
+            "iifname \"docker0\" drop",
+        );
+        assert!(!nft_forward_drops(&matched, "anixops_net_gateway"));
+        // The program's own table never counts, however it ends.
+        assert!(!nft_forward_drops(NFT_OWN_REJECT, "anixops_net_gateway"));
+        let own_final = NFT_OWN_REJECT.replace("iifname \"eth0\" oifname \"anxtun0\" ", "");
+        assert!(!nft_forward_drops(&own_final, "anixops_net_gateway"));
+    }
+
+    #[test]
+    fn a_running_firewalld_is_reported_whatever_its_rules_look_like() {
+        let lans = vec!["eth0".to_string()];
+        let from_rules = detect_firewall(
+            Some(NFT_FIREWALLD),
+            None,
+            false,
+            true,
+            "anixops_net_gateway",
+            &lans,
+            "anxtun0",
+        );
+        assert!(from_rules.blocks);
+        assert!(from_rules
+            .hint
+            .as_deref()
+            .unwrap()
+            .starts_with("sudo firewall-cmd --direct"));
+        // Its rules could not be listed (iptables backend, no nft): still reported.
+        let unlisted = detect_firewall(None, None, false, true, "t", &lans, "anxtun0");
+        assert!(unlisted.blocks);
+        assert!(unlisted.hint.unwrap().contains("-i eth0 -o anxtun0"));
+    }
+
     #[test]
     fn the_hint_names_every_lan_interface_the_gateway_serves() {
         let lans = vec!["enp3s0".to_string(), "wlan0".to_string()];
@@ -995,7 +1204,7 @@ mod tests {
                 Some(NFT_ACCEPT),
                 Some("-P FORWARD ACCEPT"),
                 true,
-                true,
+                false,
                 "t",
                 &lans,
                 "anxtun0"

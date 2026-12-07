@@ -17,12 +17,16 @@ namespace, 192.168.77.2/24) with the host as its default gateway. The daemon con
 - on and then disconnecting turns it off by itself;
 - a forward chain that drops (the distribution's firewall) makes the status say `may_block` with a command to copy, and the
   program changes nothing of it;
-- a daemon killed while the gateway is on leaves the restore file, and the next one puts everything back.
+- a daemon killed while the gateway is on leaves the restore file, and the next one puts everything back;
+- the filter is a kill switch: traffic from the device to a second namespace reached through the host (a Docker-like
+  interface with forwarding on, not the TUN device) is dropped and counted, and after the daemon (the owner of the TUN
+  device) is killed with the gateway on, nothing from the device is forwarded out of any other interface.
 """
 
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import struct
@@ -34,6 +38,11 @@ import time
 NS = "anxgwdev"
 HOST_IF, DEV_IF = "gwlan0", "gwdev0"
 HOST_IP, DEV_IP = "192.168.77.1", "192.168.77.2"
+# A second namespace behind the host (what Docker, a VPN or the uplink are for the gateway): not the TUN device.
+NS2 = "anxgwoth"
+OTH_HOST_IF, OTH_IF = "gwoth0", "gwoth1"
+OTH_HOST_IP, OTH_IP = "10.99.0.1", "10.99.0.2"
+OTH_PORT = 9099
 SPOOF_IP = "8.8.4.4"
 TABLE = "anixops_net_gateway"
 PROC = "/proc/sys/net/ipv4"
@@ -51,6 +60,16 @@ def undo_firewall() -> None:
     while firewall_rules:
         hint = firewall_rules.pop()
         sh("sh", "-c", hint.replace("iptables -I FORWARD", "iptables -D FORWARD"))
+
+
+def allow_other_path() -> None:
+    """Where the host's own firewall drops forwarded packets (a runner with Docker), lets the device's packets towards the
+    second namespace through it, so that only the gateway's filter can be what stops them."""
+    if shutil.which("iptables") is None:
+        return
+    rule = f"iptables -I FORWARD -i {HOST_IF} -o {OTH_HOST_IF} -j ACCEPT"
+    if sh("sh", "-c", rule).returncode == 0:
+        firewall_rules.append(rule)
 
 
 def sh(*command: str, check: bool = False, timeout: int = 30) -> subprocess.CompletedProcess:
@@ -83,7 +102,9 @@ class Daemon:
     def start(self) -> None:
         if os.path.exists(self.endpoint):
             os.unlink(self.endpoint)
-        self.process = subprocess.Popen([self.program, "--dir", self.data, "--socket", self.endpoint])
+        # The test's veth is not a physical device, which the daemon otherwise requires of the local network.
+        env = dict(os.environ, ANIXOPS_GATEWAY_EXTRA_LANS=HOST_IF)
+        self.process = subprocess.Popen([self.program, "--dir", self.data, "--socket", self.endpoint], env=env)
         deadline = time.monotonic() + 60
         while not os.path.exists(self.endpoint):
             if self.process.poll() is not None or time.monotonic() > deadline:
@@ -184,13 +205,20 @@ def dns_answered(source: str = "", wait: float = 3.0) -> bool:
     return done.stdout.strip() == "answered"
 
 
-def drop_counter() -> int:
+def drop_counter(kill_switch: bool = False) -> int:
+    """The packets counted by a counting drop rule of the filter.
+
+    By default the rule that drops what the LAN sends into the tunnel (LAN interface(s) in, tunnel out) after the
+    private-source accept; with `kill_switch` the rule that drops what the LAN sends anywhere but the tunnel.
+    nft prints a single name bare and several in braces."""
     rules = sh("nft", "list", "table", "ip", TABLE).stdout
-    # The rule that drops what the LAN sends into the tunnel (LAN interface(s) in, tunnel out) after the private-source accept.
-    # nft prints a single name bare and several in braces.
-    found = re.search(r'iifname (?:\{[^}]*\}|"[^"]*") oifname (?:\{ )?"anxtun\d+"(?: \})? counter packets (\d+) bytes \d+ drop', rules)
+    negation = "!= " if kill_switch else ""
+    found = re.search(
+        r'iifname (?:\{[^}]*\}|"[^"]*") oifname ' + negation + r'(?:\{ )?"anxtun\d+"(?: \})? counter packets (\d+) bytes \d+ drop',
+        rules,
+    )
     if not found:
-        raise Failure(f"the filter has no counting drop rule:\n{rules}")
+        raise Failure(f"the filter has no counting {'kill switch' if kill_switch else 'tunnel'} drop rule:\n{rules}")
     return int(found.group(1))
 
 
@@ -215,6 +243,34 @@ def path_report(tun: str) -> str:
         done = sh(*command)
         lines.append(f"$ {' '.join(command)}\n{(done.stdout + done.stderr).strip()}")
     return "\n".join(lines)
+
+
+def reaches_other(wait: float = 3.0) -> bool:
+    """A UDP datagram from the device to the second namespace (through the host, not the TUN device); whether it arrived."""
+    listener = subprocess.Popen(
+        ["ip", "netns", "exec", NS2, "python3", "-c",
+         "import socket,sys\n"
+         "s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\n"
+         f"s.bind(('{OTH_IP}',{OTH_PORT}))\n"
+         "s.settimeout(float(sys.argv[1]))\n"
+         "print('ready',flush=True)\n"
+         "try:\n"
+         "  s.recvfrom(64); print('got')\n"
+         "except socket.timeout: print('none')\n",
+         str(wait)],
+        stdout=subprocess.PIPE, text=True)
+    try:
+        if listener.stdout.readline().strip() != "ready":
+            raise Failure("the listener in the second namespace did not start")
+        sh("ip", "netns", "exec", NS, "python3", "-c",
+           "import socket\n"
+           "s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\n"
+           f"s.bind(('{DEV_IP}',0))\n"
+           f"for _ in range(3): s.sendto(b'x',('{OTH_IP}',{OTH_PORT}))\n", timeout=10)
+        return listener.stdout.readline().strip() == "got"
+    finally:
+        listener.kill()
+        listener.wait()
 
 
 def run(daemon: Daemon) -> None:
@@ -244,6 +300,21 @@ def run(daemon: Daemon) -> None:
         ("ip", "route", "add", "default", "via", HOST_IP),
     ):
         sh("ip", "netns", "exec", NS, *command, check=True)
+    # The second namespace behind the host, on an interface that forwards (as Docker's or a VPN's would).
+    sh("ip", "netns", "add", NS2, check=True)
+    sh("ip", "link", "add", OTH_HOST_IF, "type", "veth", "peer", "name", OTH_IF, check=True)
+    sh("ip", "link", "set", OTH_IF, "netns", NS2, check=True)
+    sh("ip", "addr", "add", f"{OTH_HOST_IP}/24", "dev", OTH_HOST_IF, check=True)
+    sh("ip", "link", "set", OTH_HOST_IF, "up", check=True)
+    for command in (
+        ("ip", "addr", "add", f"{OTH_IP}/24", "dev", OTH_IF),
+        ("ip", "link", "set", OTH_IF, "up"),
+        ("ip", "link", "set", "lo", "up"),
+        ("ip", "route", "add", "default", "via", OTH_HOST_IP),
+    ):
+        sh("ip", "netns", "exec", NS2, *command, check=True)
+    with open(f"{PROC}/conf/{OTH_HOST_IF}/forwarding", "w") as handle:
+        handle.write("1")
     fwd_path = f"{PROC}/conf/{HOST_IF}/forwarding"
     rp_path = f"{PROC}/conf/{HOST_IF}/rp_filter"
     # A strict filter, as many distributions have it, to see it made loose and put back.
@@ -319,10 +390,21 @@ def run(daemon: Daemon) -> None:
 
     # A public source address on the local network's interface is dropped by the filter.
     before = drop_counter()
-    dns_answered(source=SPOOF_IP, wait=2)
+    if dns_answered(source=SPOOF_IP, wait=2):
+        raise Failure("a DNS question from a public source address was answered")
     if drop_counter() <= before:
         raise Failure("a packet from a public source address was not dropped by the filter")
-    print("[gateway] a public source address is dropped")
+    print("[gateway] a public source address is dropped and not answered")
+
+    # Kill switch: what the device sends to anything but the TUN device (here a second namespace behind an interface that
+    # forwards, as Docker's would) is dropped by the filter, not routed.
+    allow_other_path()
+    before = drop_counter(kill_switch=True)
+    if reaches_other():
+        raise Failure("traffic from the device reached the second namespace through the host: it was forwarded to another interface")
+    if drop_counter(kill_switch=True) <= before:
+        raise Failure("the filter's kill switch did not count the device's packets to another interface")
+    print("[gateway] traffic from the device to another interface is dropped")
 
     undo_firewall()
 
@@ -369,6 +451,23 @@ def run(daemon: Daemon) -> None:
     daemon.stop(signal.SIGKILL)
     if not os.path.exists(os.path.join(daemon.data, "gateway-restore.json")) or read(fwd_path) != "1":
         raise Failure("the kill left no restore file or the settings were already back")
+    # The TUN device went with the daemon (or is removed here if it stayed), and the gateway was not undone: only the
+    # filter stands between the device and the machine's other interfaces, and it must not let anything out of them.
+    for _ in range(20):
+        if not tun_devices():
+            break
+        time.sleep(0.25)
+    for device in tun_devices():
+        sh("ip", "link", "del", device, check=True)
+    if read(fwd_path) != "1" or not table_present():
+        raise Failure("the gateway's settings or table were undone before the check of the kill switch")
+    allow_other_path()
+    before = drop_counter(kill_switch=True)
+    if reaches_other():
+        raise Failure("with the TUN device gone, traffic from the device was forwarded out of another interface")
+    if drop_counter(kill_switch=True) <= before:
+        raise Failure("with the TUN device gone, the filter did not drop the device's packets to another interface")
+    print("[gateway] with the TUN device gone nothing from the device leaves through another interface")
     daemon.start()
     poll(lambda: read(fwd_path) == forward_before and read(rp_path) == rp_before and not table_present(),
          lambda: daemon.failure("the next daemon did not put the settings back"), timeout=20)
@@ -397,7 +496,9 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             pass
         sh("ip", "link", "del", HOST_IF)
+        sh("ip", "link", "del", OTH_HOST_IF)
         sh("ip", "netns", "del", NS)
+        sh("ip", "netns", "del", NS2)
         sh("nft", "delete", "table", "ip", "gwtestfw")
         sh("nft", "delete", "table", "ip", TABLE)
         for device in tun_devices():

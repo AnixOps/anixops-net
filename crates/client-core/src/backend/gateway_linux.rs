@@ -7,7 +7,10 @@
 //!   from the TUN device with other addresses as their source;
 //! - an nftables table of its own (`ip anixops_net_gateway`) lets only private source addresses from the local network
 //!   into the TUN device and only private destinations back out, and drops the rest between them. No address
-//!   translation;
+//!   translation. It is also the kill switch: whatever comes in from a local-network interface and does not leave
+//!   through the TUN device is dropped (and the other way round), so a forwarding interface never routes the local
+//!   network to Docker, a VPN or the uplink, and nothing leaks out of the physical interface when the TUN device is
+//!   gone;
 //! - the machine's own firewall is only looked at (`ufw`, firewalld, iptables, other nftables tables): a forward policy
 //!   of drop there is reported with a command to copy, never changed.
 //!
@@ -15,6 +18,7 @@
 
 use std::ffi::CStr;
 use std::net::Ipv4Addr;
+use std::path::Path;
 use std::time::Duration;
 
 use super::gateway::{detect_firewall, is_private_ipv4, Firewall, Host, Lan, Want, PRIVATE_RANGES};
@@ -26,6 +30,10 @@ pub const TABLE: &str = "anixops_net_gateway";
 const TUNNEL_PREFIX: &str = "anxtun";
 const TIMEOUT: Duration = Duration::from_secs(10);
 const CONF: &str = "/proc/sys/net/ipv4/conf";
+const SYS_NET: &str = "/sys/class/net";
+/// Names (comma separated) of interfaces that count as the local network although they are not physical devices, for a
+/// bridged network (`br0` over the real card) or a test; each must still have a private IPv4 address.
+pub const EXTRA_LANS_ENV: &str = "ANIXOPS_GATEWAY_EXTRA_LANS";
 
 /// Interfaces that are not the local network: loopback, ours, containers, virtual machines and other tunnels.
 const SKIPPED_PREFIXES: [&str; 12] = [
@@ -60,6 +68,16 @@ fn skipped(name: &str) -> bool {
         .any(|prefix| name.starts_with(prefix))
 }
 
+/// Whether `name` is a physical network device (its `device` link in sysctl's class directory exists: PCI, USB, SDIO)
+/// or a Wi-Fi interface. Bridges, veth pairs, VLANs, dummy and tunnel devices have neither, so a virtual interface that
+/// happens to have a private address (a container network, a VPN) is never offered as the local network.
+pub fn is_physical(sys_net: &Path, name: &str) -> bool {
+    let dir = sys_net.join(name);
+    ["device", "wireless", "phy80211"]
+        .iter()
+        .any(|entry| dir.join(entry).exists())
+}
+
 /// Ethernet and Wi-Fi names first.
 fn rank(name: &str) -> u8 {
     if name.starts_with("en") || name.starts_with("eth") || name.starts_with("wl") {
@@ -90,6 +108,8 @@ pub fn ruleset(lans: &[String], tunnels: &[String]) -> String {
          \t\tiifname {{ {lans} }} oifname {{ {tunnels} }} counter drop\n\
          \t\tiifname {{ {tunnels} }} oifname {{ {lans} }} ip daddr {{ {private} }} accept\n\
          \t\tiifname {{ {tunnels} }} oifname {{ {lans} }} counter drop\n\
+         \t\tiifname {{ {lans} }} oifname != {{ {tunnels} }} counter drop\n\
+         \t\tiifname {{ {tunnels} }} oifname != {{ {lans} }} counter drop\n\
          \t}}\n\
          }}\n"
     )
@@ -169,8 +189,14 @@ impl LinuxHost {
 impl Host for LinuxHost {
     fn lans(&self) -> Vec<Lan> {
         let mut lans: Vec<Lan> = Vec::new();
+        let extra = std::env::var(EXTRA_LANS_ENV).unwrap_or_default();
         for (name, address) in Self::interfaces() {
             if skipped(&name) || !valid_name(&name) || !is_private_ipv4(address) {
+                continue;
+            }
+            if !is_physical(Path::new(SYS_NET), &name)
+                && !extra.split(',').any(|n| n.trim() == name)
+            {
                 continue;
             }
             match lans.iter_mut().find(|lan| lan.name == name) {
@@ -186,7 +212,7 @@ impl Host for LinuxHost {
     }
 
     fn tunnels(&self) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir("/sys/class/net")
+        let mut names: Vec<String> = std::fs::read_dir(SYS_NET)
             .map(|entries| {
                 entries
                     .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
@@ -339,6 +365,46 @@ mod tests {
         );
         assert!(rules.contains("hook forward"));
         assert!(!rules.contains("hook input"));
+    }
+
+    #[test]
+    fn the_ruleset_is_a_kill_switch_between_the_local_network_and_the_tunnel() {
+        let rules = ruleset(&["eth0".into(), "wlan0".into()], &["anxtun0".into()]);
+        // Nothing from the local network leaves except through the tunnel (not to Docker, a VPN or the uplink, and
+        // nothing is left to leave by when the TUN device is gone); nothing from the tunnel reaches anything but it.
+        assert!(rules
+            .contains("iifname { \"eth0\", \"wlan0\" } oifname != { \"anxtun0\" } counter drop"));
+        assert!(rules
+            .contains("iifname { \"anxtun0\" } oifname != { \"eth0\", \"wlan0\" } counter drop"));
+        // They come after the accepts, so the allowed pairs are decided first.
+        let accept = rules.find("ip saddr").unwrap();
+        let kill = rules.find("oifname != { \"anxtun0\" }").unwrap();
+        assert!(accept < kill);
+    }
+
+    #[test]
+    fn only_physical_and_wifi_devices_are_the_local_network() {
+        let root = std::env::temp_dir().join(format!("anixops-sysnet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (name, entry) in [
+            ("enp3s0", Some("device")),
+            ("wlan0", Some("wireless")),
+            ("wlp2s0", Some("phy80211")),
+            ("macvlan0", None),
+            ("dummy0", None),
+        ] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+            if let Some(entry) = entry {
+                std::fs::create_dir_all(root.join(name).join(entry)).unwrap();
+            }
+        }
+        for good in ["enp3s0", "wlan0", "wlp2s0"] {
+            assert!(is_physical(&root, good), "{good}");
+        }
+        for bad in ["macvlan0", "dummy0", "missing"] {
+            assert!(!is_physical(&root, bad), "{bad}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
