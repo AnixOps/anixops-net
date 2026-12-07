@@ -176,6 +176,13 @@
     </plurals>
     <string name="settings_general">通用</string>
     <string name="settings_language">语言</string>
+    <string name="settings_appearance">外观</string>
+    <string name="settings_appearance_current">当前</string>
+    <string name="appearance_system">跟随系统</string>
+    <string name="appearance_light">浅色</string>
+    <string name="appearance_dark">深色</string>
+    <string name="settings_auto_fastest">每 30 分钟自动选最快的节点</string>
+    <string name="settings_auto_fastest_hint">连接期间测试节点并切换到最快的一个。调试模式使用直连出口时不生效。</string>
     <string name="notifications">通知</string>
     <string name="notifications_note">通过系统通知提醒，系统里关掉本应用的通知后不会显示。</string>
     <string name="notifications_scripts">脚本通知</string>

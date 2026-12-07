@@ -173,6 +173,13 @@
     </plurals>
     <string name="settings_general">通用</string>
     <string name="settings_language">語言</string>
+    <string name="settings_appearance">外觀</string>
+    <string name="settings_appearance_current">目前</string>
+    <string name="appearance_system">跟隨系統</string>
+    <string name="appearance_light">淺色</string>
+    <string name="appearance_dark">深色</string>
+    <string name="settings_auto_fastest">每 30 分鐘自動選最快的節點</string>
+    <string name="settings_auto_fastest_hint">連線期間測試節點並切換到最快的一個。除錯模式使用直連出口時不生效。</string>
     <string name="notifications">通知</string>
     <string name="notifications_note">透過系統通知提醒，系統裡關閉本應用的通知後不會顯示。</string>
     <string name="notifications_scripts">腳本通知</string>
