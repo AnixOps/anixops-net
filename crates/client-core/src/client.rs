@@ -525,7 +525,12 @@ impl Client {
         let host = Self::gateway_host().ok_or_else(|| UNAVAILABLE.to_string())?;
         self.gateway_reconcile();
         let conditions = self.gateway_conditions();
-        let status = lock(&self.gateway).status(host.as_ref(), conditions);
+        // The firewall tools can take seconds: they run after the gateway's lock is let go.
+        let (mut status, ask) =
+            lock(&self.gateway).status_without_firewall(host.as_ref(), conditions);
+        if let Some((lans, tunnels)) = ask {
+            status.firewall = host.firewall(&lans, &tunnels);
+        }
         Ok(status.to_json())
     }
 

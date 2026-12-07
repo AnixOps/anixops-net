@@ -377,6 +377,21 @@ impl Gateway {
 
     /// The page's view.
     pub fn status(&self, host: &dyn Host, conditions: Conditions) -> Status {
+        let (mut status, ask) = self.status_without_firewall(host, conditions);
+        if let Some((lans, tunnels)) = ask {
+            status.firewall = host.firewall(&lans, &tunnels);
+        }
+        status
+    }
+
+    /// The page's view without the firewall check, which runs the machine's firewall tools and can take seconds: the
+    /// caller that holds the gateway's lock lets go of it and then asks `host.firewall` with the interfaces returned
+    /// (`None` when there is nothing to ask).
+    pub fn status_without_firewall(
+        &self,
+        host: &dyn Host,
+        conditions: Conditions,
+    ) -> (Status, Option<(Vec<String>, Vec<String>)>) {
         let privileged = host.privileged();
         let reason = conditions.reason(privileged);
         let lans = host.lans();
@@ -400,23 +415,21 @@ impl Gateway {
             }
             None => "off",
         };
-        let firewall = if self.applied.is_some() && !lan_names.is_empty() && !tunnels.is_empty() {
-            host.firewall(&lan_names, &tunnels)
-        } else {
-            Firewall::ok()
-        };
-        Status {
+        let ask = (self.applied.is_some() && !lan_names.is_empty() && !tunnels.is_empty())
+            .then(|| (lan_names, tunnels));
+        let status = Status {
             on: self.applied.is_some(),
             reason,
             lan_addresses: lan_addresses(&lans),
             forwarding,
-            firewall,
+            firewall: Firewall::ok(),
             ended: if self.applied.is_some() {
                 None
             } else {
                 self.ended
             },
-        }
+        };
+        (status, ask)
     }
 }
 
