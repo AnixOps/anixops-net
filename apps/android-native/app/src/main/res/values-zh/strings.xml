@@ -39,6 +39,9 @@
     <string name="mode_proxy_hint">订阅、节点和分流规则，日常上网用</string>
     <string name="settings_about">关于</string>
     <string name="settings_version">版本</string>
+    <string name="settings_update">软件更新</string>
+    <string name="settings_update_play">通过 Google Play</string>
+    <string name="settings_update_download">打开下载页</string>
 
     <string name="notification_channel_vpn">连接状态</string>
     <string name="notification_channel_notices">通知</string>

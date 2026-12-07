@@ -612,6 +612,13 @@ private fun rememberSettingsActions(
         createDiagnostics = { storage(settings::createDiagnostics) },
         openTerms = openTerms,
         openPrivacy = openPrivacy,
+        openDownloadPage = {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateHint.DOWNLOAD_PAGE)))
+            } catch (error: ActivityNotFoundException) {
+                // No browser: nothing opens.
+            }
+        },
     )
 }
 
@@ -673,6 +680,7 @@ private fun systemAccess(context: Context): SystemAccess {
         locationOn = location == null || LocationManagerCompat.isLocationEnabled(location),
         backgroundLocation = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
             permitted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+        updateSource = UpdateHint.sourceOf(UpdateHint.installerOf(context)),
     )
 }
 

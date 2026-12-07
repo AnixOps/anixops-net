@@ -81,6 +81,8 @@ data class SettingsActions(
     val createDiagnostics: () -> Unit = {},
     val openTerms: () -> Unit = {},
     val openPrivacy: () -> Unit = {},
+    /** Opens the download page in the browser; offered only when the app did not come from Google Play. */
+    val openDownloadPage: () -> Unit = {},
     val openLogs: () -> Unit = {},
     val openTraffic: () -> Unit = {},
     /** The sub-pages of the first screen; each is a [SettingsPage]. */
@@ -138,6 +140,22 @@ fun SettingsScreen(
         }
         Section(stringResource(R.string.settings_about)) {
             InfoRow(stringResource(R.string.settings_version), version)
+            // Static, no network: Google Play updates its own installs; any other install opens the download page.
+            Box(Modifier.testTag(UPDATE_TAG)) {
+                when (state.system.updateSource) {
+                    UpdateSource.GooglePlay -> InfoRow(
+                        stringResource(R.string.settings_update),
+                        stringResource(R.string.settings_update_play),
+                        divider = true,
+                    )
+                    UpdateSource.Other -> InfoRow(
+                        stringResource(R.string.settings_update),
+                        stringResource(R.string.settings_update_download),
+                        divider = true,
+                        onClick = actions.openDownloadPage,
+                    )
+                }
+            }
             InfoRow(
                 stringResource(R.string.terms),
                 stringResource(R.string.terms_version, termsVersion),
@@ -153,6 +171,9 @@ fun SettingsScreen(
         }
     }
 }
+
+/** The test tag of the update row of 设置 › 关于. */
+const val UPDATE_TAG = "settings.update"
 
 /** A row that opens a sub-page: [summary] (if any) and a chevron at the end. */
 @Composable
