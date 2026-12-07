@@ -674,7 +674,8 @@ def self_test() -> None:
         assert len(scan(manifest, "windows", [folder])["placeholder_hits"]) == 2
 
     assert pretag(manifest, {}, "v1.2.0", ["windows"])
-    assert pretag(manifest, {}, "v1.2.0", ["android"]) and not pretag(mobile, {}, "v1.2.0", ["ios"]) == []
+    assert pretag(manifest, {}, "v1.2.0", ["android"])
+    assert not pretag(mobile, {}, "v1.2.0", ["ios"])
     assert not pretag({**manifest, "features": manifest["features"][:1]}, {}, "v1.2.0", ["windows", "linux"])
     assert pretag({**manifest, "features": manifest["features"][:1]}, {"page.unfinished": {}}, "v1.2.0", ["linux"])
     assert not pretag({**manifest, "features": manifest["features"][:1]}, {"page.unfinished": {}}, "v1.2.0", [])
