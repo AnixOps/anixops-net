@@ -833,6 +833,12 @@
     <string name="code_error_tun_on_failed">TUN 模式開啟失敗，連線保持原狀</string>
     <string name="code_error_tun_off_failed">TUN 模式關閉失敗，連線保持原狀</string>
     <string name="code_error_tun_switch_lost">TUN 模式切換失敗，且連線未能恢復，請重新連線</string>
+    <string name="code_error_gateway_failed">網關模式開啟失敗</string>
+    <string name="code_error_gateway_needs_tun">網關模式需要開啟 TUN 模式</string>
+    <string name="code_error_gateway_no_lan">沒有可用的區域網路介面</string>
+    <string name="code_error_gateway_no_privilege">沒有修改轉送設定的權限</string>
+    <string name="code_error_gateway_no_tunnel">網關模式需要已啟用的 TUN 裝置</string>
+    <string name="code_error_gateway_not_connected">請先連線</string>
     <string name="code_error_mesh_gated">此設定檔包含目前版本尚未開放的組網項目，請移除後再連線</string>
     <string name="code_config_core_routing_import_rule_skipped">略過了規則</string>
     <string name="code_config_core_routing_import_group_skipped">略過了策略組</string>

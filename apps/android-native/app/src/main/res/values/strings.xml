@@ -872,6 +872,12 @@
     <string name="code_error_tun_on_failed">TUN mode could not be turned on. The connection is unchanged.</string>
     <string name="code_error_tun_off_failed">TUN mode could not be turned off. The connection is unchanged.</string>
     <string name="code_error_tun_switch_lost">TUN mode could not be switched and the connection did not come back. Connect again.</string>
+    <string name="code_error_gateway_failed">Gateway mode could not be turned on.</string>
+    <string name="code_error_gateway_needs_tun">Gateway mode needs TUN mode.</string>
+    <string name="code_error_gateway_no_lan">No local network interface is available.</string>
+    <string name="code_error_gateway_no_privilege">No permission to change forwarding settings.</string>
+    <string name="code_error_gateway_no_tunnel">Gateway mode needs a TUN device that is up.</string>
+    <string name="code_error_gateway_not_connected">Connect first.</string>
     <string name="code_error_mesh_gated">This profile contains mesh settings that are not yet available in this version. Remove them and connect again.</string>
     <string name="code_config_core_routing_import_rule_skipped">Rule skipped</string>
     <string name="code_config_core_routing_import_group_skipped">Policy group skipped</string>
