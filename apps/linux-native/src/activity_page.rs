@@ -307,6 +307,8 @@ impl ActivityPage {
         hosts.add_css_class("boxed-list");
         hosts.set_valign(gtk::Align::Start);
         let traffic = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        // A plain box is generic and has no name on the accessibility bus; a group carries the section's name.
+        traffic.set_accessible_role(gtk::AccessibleRole::Group);
         traffic.update_property(&[gtk::accessible::Property::Label(text(
             "activity.traffic_stats",
         ))]);
