@@ -186,6 +186,10 @@ trap cleanup EXIT
 trap 'touch "${out}/.incomplete"' ERR
 
 log "setup: booting ${device} (${type})"
+# Boot without waiting and remove the simulator's background jobs (widgets, posters, Spotlight, Siri, Health, ...) before
+# they start: the first `simctl launch` used to wait behind them for up to 121 s. See ios-sim-quiet.sh.
+source "$(dirname "$0")/ios-sim-quiet.sh"
+ios_sim_boot_quiet "${device}" "${scratch}/quiet-boot.log"
 TMO_STDOUT=/dev/stdout tmo 450 "simctl bootstatus -b (boot of the simulator)" xcrun simctl bootstatus "${device}" -b
 log "setup: booted; status bar and install"
 tmo 210 "simctl status_bar override" xcrun simctl status_bar "${device}" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
