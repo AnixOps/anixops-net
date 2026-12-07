@@ -1227,7 +1227,9 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
                             if role(n) == "toggle button"
                             and n.get_name() in strip_names
                             and showing(n)
-                            and n.get_state_set().contains(Atspi.StateType.CHECKED)
+                            # GTK 4 reports a toggle button that is on as pressed (GTK_ACCESSIBLE_STATE_PRESSED).
+                            and (n.get_state_set().contains(Atspi.StateType.PRESSED)
+                                 or n.get_state_set().contains(Atspi.StateType.CHECKED))
                         }
                     )
                 ),
