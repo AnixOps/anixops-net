@@ -234,6 +234,7 @@ internal static class RulesDialogs
             var question = new RuleTest(host.Text, port.Text, protocol.SelectedIndex == 1, process.Text);
             MeshDialogs.Say(bar, null);
             result.Text = "";
+            AutomationProperties.SetName(result, strings["rules.test_result"]);
             if (question.Problem is { } mistake)
             {
                 MeshDialogs.Say(bar, strings[mistake]);
@@ -250,6 +251,8 @@ internal static class RulesDialogs
                 else if (lines is not null)
                 {
                     result.Text = string.Join("\n", lines);
+                    // A text block's name is what it shows: the answer is read out, and a test finds it, by its name.
+                    AutomationProperties.SetName(result, result.Text);
                 }
             }
             finally

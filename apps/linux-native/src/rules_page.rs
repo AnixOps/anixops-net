@@ -436,18 +436,12 @@ impl RulesPage {
         warning_title.set_widget_name("rules-import-warnings");
         warning_title.add_css_class("heading");
         let warnings = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        warnings.set_margin_start(12);
-        warnings.set_margin_end(12);
         warnings.append(&warning_title);
         warnings.append(&warning_text);
         warnings.set_visible(false);
 
         let count = quiet("");
-        count.set_margin_start(12);
-        count.set_margin_end(12);
         let error = problem_label();
-        error.set_margin_start(12);
-        error.set_margin_end(12);
 
         let columns = [
             (text("rules.col.kind").to_owned(), 14, false),
@@ -460,11 +454,7 @@ impl RulesPage {
         table.set_selection_mode(gtk::SelectionMode::Single);
         let empty = quiet("");
         empty.set_margin_top(12);
-        empty.set_margin_start(12);
-        empty.set_margin_end(12);
         let table_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        table_box.set_margin_start(12);
-        table_box.set_margin_end(12);
         table_box.append(&header(&columns));
         table_box.append(&table);
         table_box.append(&empty);
@@ -477,14 +467,15 @@ impl RulesPage {
         hits_head.set_xalign(0.0);
         hits_head.add_css_class("heading");
         let hits_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        hits_box.set_margin_start(12);
-        hits_box.set_margin_end(12);
         hits_box.append(&hits_head);
         hits_box.append(&hits_list);
         hits_box.append(&hits_note);
 
         let left = gtk::Box::new(gtk::Orientation::Vertical, 12);
         left.set_hexpand(true);
+        // The gutter is the column's own, so the scroller's content starts 12 px in from the window.
+        left.set_margin_start(12);
+        left.set_margin_end(12);
         left.append(&warnings);
         left.append(&count);
         left.append(&error);
