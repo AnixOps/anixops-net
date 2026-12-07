@@ -110,37 +110,20 @@ fn header(columns: &[(String, i32, bool)]) -> gtk::Box {
 }
 
 /// One row of a table: the cells and, but for the first row, the line above it that a boxed list does not draw
-/// itself (it would take height from the row and move its text off the middle). The text is centred by its glyphs
-/// ([`crate::optical::OpticalBox`]), as the other tables' rows are.
+/// itself (it would take height from the row and move its text off the middle).
 fn table_row(cells: &[gtk::Widget], separated: bool, name: &str) -> gtk::ListBoxRow {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    line.set_margin_start(12);
+    line.set_margin_end(12);
+    // The line box of a label puts the glyphs a little above the middle: three pixels of room above the line bring the
+    // text, which is what the eye reads, to the middle of the row (measured by the screenshots' geometry check).
+    line.set_margin_top(3);
     line.set_valign(gtk::Align::Center);
     for widget in cells {
         line.append(widget);
     }
-    let labels: Vec<gtk::Label> = cells
-        .iter()
-        .filter_map(|widget| widget.clone().downcast::<gtk::Label>().ok())
-        .collect();
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    content.set_valign(gtk::Align::Fill);
-    content.set_vexpand(true);
-    content.set_margin_top(5);
-    content.set_margin_bottom(5);
-    content.set_margin_start(12);
-    content.set_margin_end(12);
-    if let Some((first, others)) = labels.split_first() {
-        let centred = crate::optical::OpticalBox::new(&line, first);
-        let also: Vec<&gtk::Label> = others.iter().collect();
-        centred.count_also(&also);
-        centred.set_valign(gtk::Align::Fill);
-        centred.set_vexpand(true);
-        content.append(&centred);
-    } else {
-        content.append(&line);
-    }
     let outer = gtk::Overlay::new();
-    outer.set_child(Some(&content));
+    outer.set_child(Some(&line));
     if separated {
         let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
         separator.set_valign(gtk::Align::Start);
@@ -286,6 +269,8 @@ struct Inner {
 
     root: gtk::Box,
     toolbar: gtk::Box,
+    /// What a narrow window takes out of the toolbar.
+    narrow_hidden: [gtk::Widget; 2],
     stack: gtk::Stack,
     tabs: Vec<(Tab, gtk::ToggleButton)>,
     trouble: gtk::Label,
@@ -422,14 +407,20 @@ impl RulesPage {
             "rules-device-add",
             text("rules.device_add"),
         );
+        // The search and the inspector's button stand in boxes of their own: a narrow window hides the boxes (the header bar
+        // has no room for them), and the page shows and hides the controls themselves with its tabs.
+        let search_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        search_slot.append(&search);
+        let inspector_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        inspector_slot.append(&inspector_toggle);
         let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         for widget in [
-            search.upcast_ref::<gtk::Widget>(),
+            search_slot.upcast_ref::<gtk::Widget>(),
             add.upcast_ref(),
             test.upcast_ref(),
             edit.upcast_ref(),
             clear.upcast_ref(),
-            inspector_toggle.upcast_ref(),
+            inspector_slot.upcast_ref(),
             update.upcast_ref(),
             data_add.upcast_ref(),
             device_add.upcast_ref(),
@@ -759,6 +750,7 @@ impl RulesPage {
             syncing: Cell::new(false),
             root,
             toolbar,
+            narrow_hidden: [search_slot.upcast(), inspector_slot.upcast()],
             stack,
             tabs,
             trouble,
@@ -820,6 +812,12 @@ impl RulesPage {
     /// The buttons that act on the page, for the window's header bar.
     pub fn toolbar(&self) -> &gtk::Box {
         &self.inner.toolbar
+    }
+
+    /// The parts of the toolbar a narrow window hides: the search and the inspector's button, which the header bar has
+    /// no room for beside the others (the inspector stands under the table there anyway).
+    pub fn narrow_hidden(&self) -> &[gtk::Widget; 2] {
+        &self.inner.narrow_hidden
     }
 
     /// Asks the core again for what the open tab shows; the window calls it when the page comes up.

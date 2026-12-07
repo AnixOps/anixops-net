@@ -1297,6 +1297,10 @@ impl SimpleComponent for Shell {
             adw::LengthUnit::Sp,
         ));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+        // The rules page's header bar has no room for its search and the inspector's button in a narrow window.
+        for part in rules.narrow_hidden() {
+            narrow.add_setter(part, "visible", Some(&false.to_value()));
+        }
         window.add_breakpoint(narrow);
 
         for (list, is_footer) in [(&pages, false), (&footer, true)] {
