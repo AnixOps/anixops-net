@@ -1331,11 +1331,17 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         ready("settings.validate")
         ready("settings.restart_core")
 
+        def dropdown(wording_id: str):
+            """The drop-down under that name: GTK 4 does not report it as a combo box, and the title of its row is a label."""
+            wanted = text(wording_id)
+            return next((n for n, _ in walk(app) if role(n) != "label" and n.get_name() == wanted
+                         and n.get_state_set().contains(Atspi.StateType.SHOWING)), None)
+
         # External tool access: off at first, and the content level waits for reading to be on.
         until("the access switch", lambda: ready("settings.agent_access"))
         if agent_access() != {"read": False, "act": False, "content": "summary"}:
             fail(f"AI tool access is not off by default: {agent_access()}")
-        content = until("the content level", lambda: named("settings.agent_content"))
+        content = until("the content level", lambda: dropdown("settings.agent_content"))
         if content.get_state_set().contains(Atspi.StateType.SENSITIVE):
             fail("the content level is offered while reading is off")
         core_ask(endpoint, "clear_agent_access_log", {})
@@ -1347,7 +1353,7 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         operate("settings.agent_access")
         until("the daemon to allow AI tools to read", lambda: agent_access()["read"] is True)
         until("the content level to be offered", lambda: (lambda n: n is not None and n.get_state_set().contains(Atspi.StateType.SENSITIVE))(
-            named("settings.agent_content")))
+            dropdown("settings.agent_content")))
         if agent_access()["act"] is not False:
             fail("turning reading on allowed actions")
         allowed = mcp_get_status()
