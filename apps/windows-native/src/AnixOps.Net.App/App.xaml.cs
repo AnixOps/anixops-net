@@ -14,6 +14,26 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        // A test run that keeps its screenshots keeps what an unhandled exception said, too (a window that closes by
+        // itself leaves no other trace).
+        UnhandledException += (_, error) =>
+        {
+            try
+            {
+                var folder = Environment.GetEnvironmentVariable("ANIXOPS_NET_SCREENSHOTS");
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    System.IO.Directory.CreateDirectory(folder);
+                    System.IO.File.AppendAllText(
+                        System.IO.Path.Combine(folder, "app-crash.txt"),
+                        $"{DateTime.UtcNow:O} {error.Message}{Environment.NewLine}{error.Exception}{Environment.NewLine}");
+                }
+            }
+            catch (System.IO.IOException)
+            {
+                // Nothing more can be done for it.
+            }
+        };
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

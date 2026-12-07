@@ -144,8 +144,10 @@ public sealed partial class MainWindow : Window
         item.KeyboardAcceleratorTextOverride = "Ctrl+,";
         AutomationProperties.SetAutomationId(item, "Menu.Settings");
         item.Click += (_, _) => OpenSettings(null);
-        MainMenuFlyout.Items.Add(item);
-        UiLanguage.Apply(MainMenuFlyout, strings.Language);
+        var menu = new MenuFlyout();
+        menu.Items.Add(item);
+        UiLanguage.Apply(menu, strings.Language);
+        MainMenu.Flyout = menu;
         // VK_OEM_COMMA.
         var accelerator = new KeyboardAccelerator { Key = (Windows.System.VirtualKey)0xBC, Modifiers = Windows.System.VirtualKeyModifiers.Control };
         accelerator.Invoked += (_, args) =>

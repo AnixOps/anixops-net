@@ -55,21 +55,6 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Style="{StaticResource CaptionTextBlockStyle}" />
             </StackPanel>
-            <!-- The app menu: where the settings window opens from (Ctrl+, does the same). It stands left of the caption buttons. -->
-            <Button
-                x:Name="MainMenu"
-                Margin="0,0,150,0"
-                Padding="10,4"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                AutomationProperties.AutomationId="Menu.Main"
-                Background="Transparent"
-                BorderThickness="0">
-                <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE712;" />
-                <Button.Flyout>
-                    <MenuFlyout x:Name="MainMenuFlyout" />
-                </Button.Flyout>
-            </Button>
         </Grid>
 
         <NavigationView
@@ -84,6 +69,19 @@
             OpenPaneLength="220"
             PaneDisplayMode="Auto"
             SelectionChanged="OnSelectionChanged">
+            <!-- The app menu: where the settings window opens from (Ctrl+, does the same). The menu is made in code. -->
+            <NavigationView.PaneFooter>
+                <Button
+                    x:Name="MainMenu"
+                    Margin="4,0,4,8"
+                    Padding="10,6"
+                    HorizontalAlignment="Left"
+                    AutomationProperties.AutomationId="Menu.Main"
+                    Background="Transparent"
+                    BorderThickness="0">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE712;" />
+                </Button>
+            </NavigationView.PaneFooter>
             <Frame x:Name="PageFrame" />
         </NavigationView>
     </Grid>
