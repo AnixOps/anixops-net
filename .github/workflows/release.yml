@@ -605,6 +605,7 @@ jobs:
           cargo build --locked --release --target "${TARGET}" -p anixops-netd -p client-mcp
           release_bin="target/${TARGET}/release"
           unit=apps/linux-daemon/packaging/anixops-netd.service
+          policy=apps/linux-daemon/packaging/io.anixops.net.gateway.policy
 
           version="${VERSION}"
           stem="anixops-net-linux-${version}-${TARGET}"
@@ -632,6 +633,7 @@ jobs:
           install -m 0755 "${release_bin}/anixops-net" "${staging}/bin/anixops-net"
           install -m 0755 "${release_bin}/anixops-netd" "${release_bin}/anixops-mcp" "${staging}/bin/"
           install -Dm0644 "${unit}" "${staging}/lib/systemd/system/anixops-netd.service"
+          install -Dm0644 "${policy}" "${staging}/share/polkit-1/actions/io.anixops.net.gateway.policy"
           install -m 0644 apps/linux-native/data/anixops-net.png "${staging}/share/icons/hicolor/256x256/apps/anixops-net.png"
           desktop_entry anixops-net > "${staging}/share/applications/io.anixops.net.desktop"
           install -m 0644 LICENSE "${staging}/LICENSE"
@@ -649,6 +651,7 @@ jobs:
           install -m 0755 "${release_bin}/anixops-net" "${deb_root}/usr/bin/anixops-net"
           install -m 0755 "${release_bin}/anixops-netd" "${release_bin}/anixops-mcp" "${deb_root}/usr/bin/"
           install -Dm0644 "${unit}" "${deb_root}/usr/lib/systemd/system/anixops-netd.service"
+          install -Dm0644 "${policy}" "${deb_root}/usr/share/polkit-1/actions/io.anixops.net.gateway.policy"
           install -m 0644 apps/linux-native/data/anixops-net.png "${deb_root}/usr/share/icons/hicolor/256x256/apps/anixops-net.png"
           desktop_entry /usr/bin/anixops-net > "${deb_root}/usr/share/applications/io.anixops.net.desktop"
           # Debian copyright file (DEP-5): the client's own license, and where the third-party notices are.
@@ -681,7 +684,7 @@ jobs:
           Priority: optional
           Architecture: amd64
           Depends: libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), init-system-helpers (>= 1.54), nftables, iproute2
-          Recommends: systemd, systemd-resolved
+          Recommends: systemd, systemd-resolved, polkitd | policykit-1
           Installed-Size: ${installed_size}
           Maintainer: AnixOps <noreply@github.com>
           Homepage: https://github.com/AnixOps/anixops-net
@@ -701,6 +704,9 @@ jobs:
           done
           cmp "${unit}" "${dist_dir}/deb-inspection/usr/lib/systemd/system/anixops-netd.service"
           cmp "${unit}" "${dist_dir}/${stem}/lib/systemd/system/anixops-netd.service"
+          # The polkit action that gateway mode asks (the administrator's password to turn it on).
+          cmp "${policy}" "${dist_dir}/deb-inspection/usr/share/polkit-1/actions/io.anixops.net.gateway.policy"
+          cmp "${policy}" "${dist_dir}/${stem}/share/polkit-1/actions/io.anixops.net.gateway.policy"
           # Both packages carry the license notices.
           deb_listing="$(dpkg-deb -c "${output_dir}/${deb_name}" | awk '{ print $NF }')"
           for notice in ./usr/share/doc/anixops-net/copyright ./usr/share/doc/anixops-net/THIRD_PARTY_NOTICES.txt; do

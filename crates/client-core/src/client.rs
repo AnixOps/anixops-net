@@ -264,6 +264,8 @@ pub struct Client {
     agent: Mutex<agent::AgentMemory>,
     /// See [`Config::shared_service`].
     shared_service: bool,
+    /// Gateway mode (Windows, Linux): in memory only, off after every start and disconnect.
+    gateway: Mutex<crate::backend::gateway::Gateway>,
     /// Counts the starts of the engine for the mesh alone; a route watch ends once a newer start began
     /// ([`Client::watch_mesh_routes`]).
     #[cfg(target_os = "android")]
@@ -419,6 +421,7 @@ impl Client {
             }));
         }
         let backend = Backend::open(Store::new(dir), session);
+        let gateway_dir = backend.lan_share_dir();
         let auto_connect = backend.auto_connect();
         let shared = Arc::new(Mutex::new(backend));
         // The endpoint skips the engine while another command holds the backend, rather than waiting on it.
@@ -442,6 +445,7 @@ impl Client {
             delays: Mutex::new(HashMap::new()),
             agent: Mutex::new(agent::AgentMemory::default()),
             shared_service,
+            gateway: Mutex::new(crate::backend::gateway::Gateway::new(gateway_dir)),
             #[cfg(target_os = "android")]
             mesh_watch: Arc::new(AtomicU64::new(0)),
             #[cfg(any(target_os = "linux", windows))]
@@ -467,6 +471,7 @@ impl Client {
         self.start_on_demand();
         self.start_monitor();
         self.start_mesh_host();
+        self.start_gateway_watch();
     }
 
     /// Call when the user's session becomes reachable after the client was opened (a window connected to
@@ -482,9 +487,129 @@ impl Client {
     pub fn shutdown(&self) {
         #[cfg(any(target_os = "linux", windows))]
         self.mesh_ending.store(true, Ordering::Release);
+        self.gateway_off();
         self.backend().shutdown();
         #[cfg(windows)]
         self.drop_mesh_firewall();
+    }
+
+    /// The host side of the gateway: the interfaces and settings of this machine. `None` where the platform has no
+    /// gateway mode.
+    #[cfg(target_os = "linux")]
+    fn gateway_host() -> Option<Box<dyn crate::backend::gateway::Host>> {
+        Some(Box::new(crate::backend::gateway_linux::LinuxHost))
+    }
+
+    #[cfg(windows)]
+    fn gateway_host() -> Option<Box<dyn crate::backend::gateway::Host>> {
+        Some(Box::new(crate::backend::gateway_windows::WindowsHost))
+    }
+
+    #[cfg(not(any(target_os = "linux", windows)))]
+    fn gateway_host() -> Option<Box<dyn crate::backend::gateway::Host>> {
+        None
+    }
+
+    fn gateway_conditions(&self) -> crate::backend::gateway::Conditions {
+        let backend = self.backend();
+        crate::backend::gateway::Conditions {
+            connected: backend.engine_running(),
+            tun: backend.tun_engine_up(),
+        }
+    }
+
+    /// What the gateway page shows (`gateway_status`).
+    pub fn gateway_status(&self) -> Result<Value, String> {
+        let host = Self::gateway_host().ok_or_else(|| UNAVAILABLE.to_string())?;
+        self.gateway_reconcile();
+        let conditions = self.gateway_conditions();
+        let status = lock(&self.gateway).status(host.as_ref(), conditions);
+        Ok(status.to_json())
+    }
+
+    /// Turns the gateway on or off (`set_gateway`) and answers the status.
+    pub fn set_gateway(&self, on: bool) -> Result<Value, String> {
+        let host = Self::gateway_host().ok_or_else(|| UNAVAILABLE.to_string())?;
+        self.backend().log(
+            LogLevel::Info,
+            &format!("gateway mode switch to {on} asked"),
+        );
+        let result = if on {
+            match self.gateway_conditions().reason(host.privileged()) {
+                Some("not_connected") => Err(refusal::coded(
+                    "error.gateway_not_connected",
+                    "connect first: gateway mode needs a connection",
+                )),
+                Some("needs_tun") => Err(refusal::coded(
+                    "error.gateway_needs_tun",
+                    "gateway mode needs TUN mode",
+                )),
+                Some(_) => Err(refusal::coded(
+                    "error.gateway_no_privilege",
+                    "this program may not change the forwarding settings",
+                )),
+                None => lock(&self.gateway).enable(host.as_ref()),
+            }
+        } else {
+            lock(&self.gateway).disable(host.as_ref())
+        };
+        let (level, outcome) = match &result {
+            Ok(()) => (LogLevel::Info, format!("gateway mode switch to {on} done")),
+            Err(error) => (
+                LogLevel::Error,
+                format!("gateway mode switch to {on} refused: {error}"),
+            ),
+        };
+        self.backend().log(level, &outcome);
+        result?;
+        self.gateway_status()
+    }
+
+    /// Puts everything the gateway changed back (a disconnect, a TUN switch, the end of the service).
+    fn gateway_off(&self) {
+        let Some(host) = Self::gateway_host() else {
+            return;
+        };
+        let result = lock(&self.gateway).disable(host.as_ref());
+        if let Err(error) = result {
+            self.backend().log(LogLevel::Error, &error);
+        }
+    }
+
+    /// Ends the gateway when what it needs is gone (the engine stopped, TUN mode went off), takes up what a crash left,
+    /// and applies it anew when the local interfaces or the TUN device changed.
+    fn gateway_reconcile(&self) {
+        let Some(host) = Self::gateway_host() else {
+            return;
+        };
+        let conditions = self.gateway_conditions();
+        let outcome = {
+            let mut gateway = lock(&self.gateway);
+            if !gateway.is_on() && !gateway.leftovers() {
+                return;
+            }
+            if gateway.is_on() && conditions.reason(host.privileged()).is_none() {
+                gateway.keep(host.as_ref()).map(|_| ())
+            } else {
+                gateway.disable(host.as_ref())
+            }
+        };
+        if let Err(error) = outcome {
+            self.backend().log(LogLevel::Error, &error);
+        }
+    }
+
+    fn start_gateway_watch(self: &Arc<Self>) {
+        if Self::gateway_host().is_none() {
+            return;
+        }
+        let client = self.clone();
+        let _ = thread::Builder::new()
+            .name("gateway".into())
+            .spawn(move || loop {
+                client.gateway_reconcile();
+                thread::sleep(Duration::from_secs(2));
+            });
     }
 
     /// Keeps the `anixops://` links among `urls` for the interface; answers whether there were any, so the
@@ -592,6 +717,7 @@ impl Client {
     /// Stops the engine and closes the system VPN, if the platform has one, or the desktop's TUN mode device. With
     /// a mesh network joined, the system VPN stays for the mesh alone instead ([`Client::open_mesh_only`]).
     fn close_tunnel(&self) {
+        self.gateway_off();
         if self.platform.has_system_vpn() {
             let mesh_only = {
                 let mut backend = self.backend();
@@ -1003,6 +1129,8 @@ impl Client {
         // The app log says what was asked and how it ended, so a switch that did not take explains itself.
         self.backend()
             .log(LogLevel::Info, &format!("TUN mode switch to {on} asked"));
+        // The device is made again: the gateway goes off first, and is switched on again by the user.
+        self.gateway_off();
         let result = self.switch_tun_mode(on, &Client::open_tunnel);
         let outcome = match &result {
             Ok(done) => format!("TUN mode switch to {on} done: {}", done.message),
@@ -2269,6 +2397,13 @@ fn handler(name: &str) -> Option<Handler> {
             }
             json(access)
         },
+        // Gateway mode (设置 › 网络): other devices on the local network use this computer as their router. Never
+        // saved; off after a disconnect.
+        "gateway_status" => |client, _| client.gateway_status(),
+        "set_gateway" => |client, args| {
+            let Enabled { enabled } = parse(args)?;
+            client.set_gateway(enabled)
+        },
         "set_block_quic" => |client, args| {
             let Enabled { enabled } = parse(args)?;
             json(client.backend().set_block_quic(enabled)?)
@@ -3160,6 +3295,34 @@ mod tests {
         let result = client.switch_tun_mode(false, &never);
         assert_eq!(code_of(&result), "tun.off_next");
         assert!(!client.backend().tun_mode());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_gateway_is_off_and_refused_while_disconnected() {
+        let (client, dir) = direct_client("gateway");
+        let status = client.invoke("gateway_status", Value::Null);
+        if cfg!(any(target_os = "linux", windows)) {
+            let status = status.unwrap();
+            assert_eq!(status["on"], false);
+            assert_eq!(status["available"], false);
+            assert_eq!(status["reason"], "not_connected");
+            assert_eq!(status["dns"], "198.18.0.2");
+            let refused = client
+                .invoke("set_gateway", serde_json::json!({ "enabled": true }))
+                .unwrap_err();
+            assert!(
+                refused.starts_with("error.gateway_not_connected: "),
+                "{refused}"
+            );
+            // Off is always allowed, and changes nothing.
+            let off = client
+                .invoke("set_gateway", serde_json::json!({ "enabled": false }))
+                .unwrap();
+            assert_eq!(off["on"], false);
+        } else {
+            assert!(status.is_err());
+        }
         let _ = fs::remove_dir_all(dir);
     }
 

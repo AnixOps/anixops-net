@@ -60,8 +60,8 @@ pub fn connect(endpoint: &str) -> io::Result<Stream> {
     UnixStream::connect(endpoint)
 }
 
-/// The user id of the program at the other end, as the kernel recorded it when the connection was made.
-pub fn peer_uid(stream: &Stream) -> io::Result<u32> {
+/// The process id and user id of the program at the other end, as the kernel recorded them when the connection was made.
+pub fn peer_credentials(stream: &Stream) -> io::Result<(u32, u32)> {
     let mut credentials = libc::ucred {
         pid: 0,
         uid: 0,
@@ -80,10 +80,15 @@ pub fn peer_uid(stream: &Stream) -> io::Result<u32> {
         )
     };
     if result == 0 {
-        Ok(credentials.uid)
+        Ok((credentials.pid as u32, credentials.uid))
     } else {
         Err(io::Error::last_os_error())
     }
+}
+
+/// The user id of the program at the other end, as the kernel recorded it when the connection was made.
+pub fn peer_uid(stream: &Stream) -> io::Result<u32> {
+    peer_credentials(stream).map(|(_, uid)| uid)
 }
 
 #[cfg(test)]
@@ -108,6 +113,7 @@ mod tests {
         let stream = listener.accept().unwrap();
         // SAFETY: getuid has no preconditions.
         assert_eq!(peer_uid(&stream).unwrap(), unsafe { libc::getuid() });
+        assert_eq!(peer_credentials(&stream).unwrap().0, std::process::id());
     }
 
     #[test]

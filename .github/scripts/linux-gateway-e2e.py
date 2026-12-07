@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""Gateway mode (网关模式) through the real Linux daemon, with a device in a network namespace as its client.
+
+Usage (as root: the daemon makes a TUN device, writes sysctl settings and an nftables table): linux-gateway-e2e.py <anixops-netd>
+
+The namespace `anxgwdev` is the device on the local network: a veth pair (`gwlan0` on the host, 192.168.77.1/24, `gwdev0` in the
+namespace, 192.168.77.2/24) with the host as its default gateway. The daemon connects in TUN mode, and the test checks:
+
+- before the gateway is on the status says available, the device gets no answer from the tunnel's DNS (198.18.0.2), and
+  nothing of the gateway is on the machine (no table, forwarding off on `gwlan0`);
+- on: forwarding is on for `gwlan0` and the TUN device only (the global `ip_forward` is as it was), strict reverse path
+  filtering is loose, the table `ip anixops_net_gateway` has the private-source rule and no address translation, the restore
+  file names what was changed, and the device's DNS question to 198.18.0.2 is answered by the engine: its packets reach the
+  engine through the TUN device (a forwarded packet the engine's stack refused would stay unanswered);
+- a packet from a public source address on the local network's interface is dropped by the filter (its counter counts);
+- off: every setting is as it was, the table and the restore file are gone;
+- on and then disconnecting turns it off by itself;
+- a forward chain that drops (the distribution's firewall) makes the status say `may_block` with a command to copy, and the
+  program changes nothing of it;
+- a daemon killed while the gateway is on leaves the restore file, and the next one puts everything back.
+"""
+
+import json
+import os
+import re
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+NS = "anxgwdev"
+HOST_IF, DEV_IF = "gwlan0", "gwdev0"
+HOST_IP, DEV_IP = "192.168.77.1", "192.168.77.2"
+SPOOF_IP = "8.8.4.4"
+TABLE = "anixops_net_gateway"
+PROC = "/proc/sys/net/ipv4"
+
+
+class Failure(Exception):
+    pass
+
+
+def sh(*command: str, check: bool = False, timeout: int = 30) -> subprocess.CompletedProcess:
+    done = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    if check and done.returncode != 0:
+        raise Failure(f"{' '.join(command)}: {done.stderr.strip()}")
+    return done
+
+
+def read(path: str) -> str:
+    with open(path) as handle:
+        return handle.read().strip()
+
+
+def tail(path: str, lines: int = 60) -> str:
+    try:
+        with open(path, errors="replace") as handle:
+            return "".join(handle.readlines()[-lines:])
+    except OSError as error:
+        return f"(could not be read: {error})"
+
+
+class Daemon:
+    def __init__(self, program: str, folder: str):
+        self.program = program
+        self.data = os.path.join(folder, "data")
+        self.endpoint = os.path.join(folder, "core.sock")
+        self.process = None
+
+    def start(self) -> None:
+        if os.path.exists(self.endpoint):
+            os.unlink(self.endpoint)
+        self.process = subprocess.Popen([self.program, "--dir", self.data, "--socket", self.endpoint])
+        deadline = time.monotonic() + 60
+        while not os.path.exists(self.endpoint):
+            if self.process.poll() is not None or time.monotonic() > deadline:
+                raise self.failure("the daemon did not start listening")
+            time.sleep(0.2)
+
+    def stop(self, sig: int = signal.SIGTERM) -> None:
+        if self.process is None:
+            return
+        self.process.send_signal(sig)
+        try:
+            self.process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+        self.process = None
+
+    def failure(self, message: str) -> Failure:
+        log = tail(os.path.join(self.data, "logs", "app.log"))
+        return Failure(f"{message}\n--- the daemon's app.log (last lines):\n{log}")
+
+    def ask(self, command: str, args: dict, refused_ok: bool = False):
+        def send(channel: socket.socket, message: dict) -> None:
+            payload = json.dumps(message).encode()
+            channel.sendall(struct.pack(">I", len(payload)) + payload)
+
+        def receive(channel: socket.socket) -> dict:
+            def exactly(count: int) -> bytes:
+                data = b""
+                while len(data) < count:
+                    more = channel.recv(count - len(data))
+                    if not more:
+                        raise self.failure(f"the daemon closed the channel while {command} waited")
+                    data += more
+                return data
+
+            (length,) = struct.unpack(">I", exactly(4))
+            return json.loads(exactly(length))
+
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as channel:
+            channel.settimeout(120)
+            channel.connect(self.endpoint)
+            send(channel, {"type": "hello", "protocol": 1, "role": "window", "version": "0.0.0"})
+            if receive(channel).get("type") != "hello":
+                raise self.failure("the daemon did not introduce itself")
+            send(channel, {"type": "request", "id": 1, "command": command, "args": args})
+            while True:
+                message = receive(channel)
+                if message.get("type") == "response" and message.get("id") == 1:
+                    if "error" in message:
+                        if refused_ok:
+                            return {"error": message["error"]}
+                        raise self.failure(f"the daemon refused {command}: {message['error']}")
+                    return message.get("ok")
+
+    def gateway(self) -> dict:
+        return self.ask("gateway_status", {})
+
+
+def poll(done, failure, timeout: float = 60.0):
+    deadline = time.monotonic() + timeout
+    while True:
+        value = done()
+        if value:
+            return value
+        if time.monotonic() > deadline:
+            raise failure()
+        time.sleep(0.25)
+
+
+def tun_devices() -> list:
+    names = []
+    for line in sh("ip", "-o", "link", "show").stdout.splitlines():
+        fields = line.split(": ")
+        if len(fields) > 1 and fields[1].split("@")[0].startswith("anxtun"):
+            names.append(fields[1].split("@")[0])
+    return names
+
+
+def table_present() -> bool:
+    return sh("nft", "list", "table", "ip", TABLE).returncode == 0
+
+
+def dns_answered(source: str = "", wait: float = 3.0) -> bool:
+    """A DNS question from the namespace to the tunnel's DNS address; whether anything answered it."""
+    program = (
+        "import socket,struct,sys\n"
+        "s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\n"
+        "s.settimeout(float(sys.argv[2]))\n"
+        "if sys.argv[1]: s.bind((sys.argv[1],0))\n"
+        "q=struct.pack('>HHHHHH',0x4e43,0x0100,1,0,0,0)+b'\\x07example\\x03com\\x00'+struct.pack('>HH',1,1)\n"
+        "s.sendto(q,('198.18.0.2',53))\n"
+        "try:\n"
+        "  d,_=s.recvfrom(2048); print('answered' if d[:2]==b'\\x4e\\x43' else 'other')\n"
+        "except socket.timeout: print('silent')\n"
+    )
+    done = sh("ip", "netns", "exec", NS, "python3", "-c", program, source, str(wait), timeout=30)
+    return done.stdout.strip() == "answered"
+
+
+def drop_counter() -> int:
+    rules = sh("nft", "list", "table", "ip", TABLE).stdout
+    found = re.search(r'oifname \{ "anxtun\d+" \} counter packets (\d+) bytes \d+ drop', rules)
+    if not found:
+        raise Failure(f"the filter has no counting drop rule:\n{rules}")
+    return int(found.group(1))
+
+
+def run(daemon: Daemon) -> None:
+    if os.geteuid() != 0:
+        raise Failure("run as root")
+    for program in ("ip", "nft", "python3"):
+        if sh("which", program).returncode != 0:
+            raise Failure(f"{program} is not installed")
+    if not os.path.exists("/dev/net/tun"):
+        raise Failure("/dev/net/tun is not there")
+    if tun_devices() or table_present():
+        raise Failure("a TUN device or the gateway's table is there before the test")
+
+    global_forward = read(f"{PROC}/ip_forward")
+
+    # The device on the local network.
+    sh("ip", "netns", "add", NS, check=True)
+    sh("ip", "link", "add", HOST_IF, "type", "veth", "peer", "name", DEV_IF, check=True)
+    sh("ip", "link", "set", DEV_IF, "netns", NS, check=True)
+    sh("ip", "addr", "add", f"{HOST_IP}/24", "dev", HOST_IF, check=True)
+    sh("ip", "link", "set", HOST_IF, "up", check=True)
+    for command in (
+        ("ip", "addr", "add", f"{DEV_IP}/24", "dev", DEV_IF),
+        ("ip", "addr", "add", f"{SPOOF_IP}/32", "dev", DEV_IF),
+        ("ip", "link", "set", DEV_IF, "up"),
+        ("ip", "link", "set", "lo", "up"),
+        ("ip", "route", "add", "default", "via", HOST_IP),
+    ):
+        sh("ip", "netns", "exec", NS, *command, check=True)
+    fwd_path = f"{PROC}/conf/{HOST_IF}/forwarding"
+    rp_path = f"{PROC}/conf/{HOST_IF}/rp_filter"
+    # A strict filter, as many distributions have it, to see it made loose and put back.
+    with open(rp_path, "w") as handle:
+        handle.write("1")
+    forward_before, rp_before = read(fwd_path), read(rp_path)
+    if forward_before != "0":
+        raise Failure(f"forwarding is on for {HOST_IF} before the test: {forward_before}")
+
+    daemon.start()
+    daemon.ask("set_direct_egress", {"enabled": True})
+    daemon.ask("connect", {})
+    daemon.ask("set_tun_mode", {"enabled": True})
+    poll(lambda: tun_devices(), lambda: daemon.failure("no TUN device came up"))
+    tun = tun_devices()[0]
+    poll(lambda: daemon.gateway().get("available"), lambda: daemon.failure(f"the gateway is not available: {daemon.gateway()}"))
+    status = daemon.gateway()
+    if status["on"] or status["reason"] is not None or status["dns"] != "198.18.0.2":
+        raise Failure(f"unexpected status before: {status}")
+    if DEV_IP[:-2] not in "".join(status["lanAddresses"]) and HOST_IP not in status["lanAddresses"]:
+        raise Failure(f"the local address is not offered: {status['lanAddresses']}")
+    if dns_answered(wait=2):
+        raise Failure("the device got an answer before the gateway was on")
+    if table_present() or read(fwd_path) != "0":
+        raise Failure("something of the gateway is there before it is on")
+    print("[gateway] off: available, nothing forwarded, nothing changed")
+
+    # On.
+    status = daemon.ask("set_gateway", {"enabled": True})
+    if not status["on"] or status["forwarding"] != "on":
+        raise Failure(f"the gateway did not come on: {status}")
+    if read(fwd_path) != "1" or read(f"{PROC}/conf/{tun}/forwarding") != "1":
+        raise Failure("per-interface forwarding is not on for the local interface and the TUN device")
+    if read(rp_path) != "2":
+        raise Failure(f"reverse path filtering was not made loose: {read(rp_path)}")
+    if read(f"{PROC}/ip_forward") != global_forward:
+        raise Failure("the global ip_forward was changed")
+    rules = sh("nft", "list", "table", "ip", TABLE).stdout
+    for needle in ("192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8", HOST_IF, tun):
+        if needle not in rules:
+            raise Failure(f"the filter lacks {needle}:\n{rules}")
+    if re.search(r"masquerade|snat|dnat", rules):
+        raise Failure(f"the filter translates addresses:\n{rules}")
+    restore = json.load(open(os.path.join(daemon.data, "gateway-restore.json")))
+    if not any(change["target"].endswith(f"{HOST_IF}/forwarding") and change["before"] == "0" for change in restore["changes"]):
+        raise Failure(f"the restore file does not say what was changed: {restore}")
+    if not dns_answered(wait=8):
+        raise Failure("the tunnel's DNS did not answer the device: its packets did not reach the engine through the TUN device")
+    print("[gateway] on: per-interface forwarding, loose rp_filter, private-source table, the engine answers the device's DNS")
+
+    # A public source address on the local network's interface is dropped by the filter.
+    before = drop_counter()
+    dns_answered(source=SPOOF_IP, wait=2)
+    if drop_counter() <= before:
+        raise Failure("a packet from a public source address was not dropped by the filter")
+    print("[gateway] a public source address is dropped")
+
+    # Off.
+    status = daemon.ask("set_gateway", {"enabled": False})
+    if status["on"] or read(fwd_path) != forward_before or read(rp_path) != rp_before:
+        raise Failure("turning it off did not put the settings back")
+    if table_present() or os.path.exists(os.path.join(daemon.data, "gateway-restore.json")):
+        raise Failure("the table or the restore file is left after turning it off")
+    if read(f"{PROC}/ip_forward") != global_forward:
+        raise Failure("the global ip_forward changed")
+    print("[gateway] off: every setting is back, table and restore file are gone")
+
+    # On, then the connection ends.
+    daemon.ask("set_gateway", {"enabled": True})
+    daemon.ask("disconnect", {})
+    poll(lambda: not table_present() and read(fwd_path) == forward_before,
+         lambda: daemon.failure("disconnecting did not turn the gateway off"), timeout=20)
+    print("[gateway] a disconnect turns it off")
+    refused = daemon.ask("set_gateway", {"enabled": True}, refused_ok=True)
+    if "error.gateway_not_connected" not in str(refused):
+        raise Failure(f"turning it on while disconnected was not refused with its code: {refused}")
+
+    # A forward chain of the distribution that drops: reported with a command, never changed.
+    daemon.ask("connect", {})
+    poll(lambda: tun_devices(), lambda: daemon.failure("no TUN device came up again"))
+    poll(lambda: daemon.gateway().get("available"), lambda: daemon.failure("not available again"))
+    daemon.ask("set_gateway", {"enabled": True})
+    sh("nft", "add", "table", "ip", "gwtestfw", check=True)
+    sh("nft", "add", "chain", "ip", "gwtestfw", "fwd", "{ type filter hook forward priority 0 ; policy drop ; }", check=True)
+    try:
+        status = poll(lambda: (lambda s: s if s["firewall"] == "may_block" else None)(daemon.gateway()),
+                      lambda: daemon.failure(f"a dropping forward chain was not reported: {daemon.gateway()}"), timeout=15)
+        if HOST_IF not in (status["firewallHint"] or ""):
+            raise Failure(f"the hint does not name the interface: {status['firewallHint']}")
+        if "gwtestfw" not in sh("nft", "list", "ruleset").stdout:
+            raise Failure("the user's table was changed")
+    finally:
+        sh("nft", "delete", "table", "ip", "gwtestfw")
+    print("[gateway] a dropping forward chain is reported with a command to copy and left alone")
+
+    # A daemon that dies while the gateway is on.
+    daemon.stop(signal.SIGKILL)
+    if not os.path.exists(os.path.join(daemon.data, "gateway-restore.json")) or read(fwd_path) != "1":
+        raise Failure("the kill left no restore file or the settings were already back")
+    daemon.start()
+    poll(lambda: read(fwd_path) == forward_before and read(rp_path) == rp_before and not table_present(),
+         lambda: daemon.failure("the next daemon did not put the settings back"), timeout=20)
+    if os.path.exists(os.path.join(daemon.data, "gateway-restore.json")):
+        raise Failure("the restore file is left after recovery")
+    print("[gateway] a killed daemon is recovered by the next one")
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print("usage: linux-gateway-e2e.py <anixops-netd>")
+        return 64
+    folder = tempfile.mkdtemp(prefix="anx-gateway-")
+    daemon = Daemon(os.path.abspath(sys.argv[1]), folder)
+    try:
+        run(daemon)
+        print("gateway e2e ok")
+        return 0
+    except Failure as failure:
+        print(f"FAILED: {failure}")
+        return 1
+    finally:
+        try:
+            daemon.stop()
+        except Exception:  # noqa: BLE001
+            pass
+        sh("ip", "link", "del", HOST_IF)
+        sh("ip", "netns", "del", NS)
+        sh("nft", "delete", "table", "ip", "gwtestfw")
+        sh("nft", "delete", "table", "ip", TABLE)
+        for device in tun_devices():
+            sh("ip", "link", "del", device)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

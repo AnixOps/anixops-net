@@ -2229,6 +2229,18 @@ jobs:
           bash .github/scripts/apt-install.sh nftables
           sudo python3 .github/scripts/linux-mesh-only-e2e.py target/release/anixops-netd
 
+      # Gateway mode (docs/system-proxy.md) through the real daemon as root, with a device in a network namespace as the
+      # client: forwarding per interface, the private-source table, the engine answering the device's DNS through the TUN
+      # device, off / disconnect / crash recovery put everything back, and a dropping firewall is reported, not changed.
+      - name: Gateway mode through the daemon, a device in a network namespace
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/apt-install.sh nftables
+          sudo modprobe tun || true
+          sudo python3 .github/scripts/linux-gateway-e2e.py target/release/anixops-netd
+
       - name: Upload screenshots
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
