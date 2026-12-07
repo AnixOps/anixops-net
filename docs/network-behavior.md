@@ -145,6 +145,9 @@ AnixOps Net 各平台客户端（iOS、macOS、Android、Windows、Linux，开�
 ## 只在用户点开时打开的链接
 
 - 用户协议、隐私政策等页面里的 `github.com` 链接，只有你点了才由系统浏览器打开，App 自己不请求。
+- Android 的“设置 › 关于 › 软件更新”：不是从 Google Play 安装的版本显示“打开下载页”，指向 `anixops.github.io`
+  上的项目下载页，只有你点了才由系统浏览器打开；App 自己不检查更新，也没有安装应用的权限。从 Google Play 安装的版本只显示
+  “通过 Google Play”，不提供链接。
 
 ## 用户自己的配置
 
