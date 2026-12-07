@@ -189,7 +189,8 @@ mod tests {
             *authority.1.lock().unwrap(),
             vec![("io.anixops.net.gateway".to_string(), 4242, 1000)]
         );
-        assert_eq!(*inner.0.lock().unwrap(), vec!["set_gateway"]);
+        // The daemon first asks the core whether it would refuse anyway, then forwards the request.
+        assert_eq!(*inner.0.lock().unwrap(), vec!["gateway_status", "set_gateway"]);
     }
 
     #[test]
@@ -224,7 +225,8 @@ mod tests {
             .invoke("set_gateway", serde_json::json!({ "enabled": true }))
             .unwrap_err();
         assert!(refused.starts_with("error.gateway_not_authorized: "));
-        assert!(inner.0.lock().unwrap().is_empty());
+        // Only the status question reached the core; the request itself did not.
+        assert_eq!(*inner.0.lock().unwrap(), vec!["gateway_status"]);
     }
 
     #[test]
