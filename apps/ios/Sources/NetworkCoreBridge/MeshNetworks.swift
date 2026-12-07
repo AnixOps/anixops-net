@@ -148,7 +148,7 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
 /// region is assigned by the network, and the name other members show is the device name.
 public struct MeshNetworkDraft: Equatable {
     public enum Security: String, CaseIterable {
-        /// The default: managed network, secure mode (forward secrecy).
+        /// Managed network, secure mode (forward secrecy).
         case forwardSecrecy = "forward_secrecy"
         /// A network in migration that runs the older mode (no forward secrecy), encrypted.
         case standard
@@ -162,6 +162,8 @@ public struct MeshNetworkDraft: Equatable {
         /// The address is empty: the kernel gives none to a network the device joins on its own.
         case addressMissing
         case address
+        /// No encryption mode is chosen: the form starts without one and never picks one for the user.
+        case encryptionMissing
     }
 
     /// The default listening port of mesh members.
@@ -174,7 +176,8 @@ public struct MeshNetworkDraft: Equatable {
     /// The IPv4 virtual address with its prefix, such as `10.144.144.5/24`. Required: the kernel gives none to a
     /// network the device joins on its own (only a panel allocates addresses, to the networks it manages).
     public var address = ""
-    public var security = Security.forwardSecrecy
+    /// Nil until the user chooses: nothing is preselected, detected or assumed.
+    public var security: Security?
 
     public init() {}
 
@@ -194,7 +197,10 @@ public struct MeshNetworkDraft: Equatable {
         for line in lines where Self.peer(line) == nil {
             return .peer(line)
         }
-        return addressProblem
+        if let addressProblem {
+            return addressProblem
+        }
+        return security == nil ? .encryptionMissing : nil
     }
 
     /// What is wrong with the virtual address alone: `.addressMissing` while it is empty, `.address` while it is not an
@@ -215,7 +221,7 @@ public struct MeshNetworkDraft: Equatable {
 
     /// The saved network (configuration without the secret); nil while `problem` is not nil.
     public func network() -> MeshNetwork? {
-        guard problem == nil else {
+        guard problem == nil, let security else {
             return nil
         }
         var network: [String: Any] = ["name": name.trimmingCharacters(in: .whitespaces)]

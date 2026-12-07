@@ -34,8 +34,11 @@ data class MeshNetworkDraft(
      * the device joins on its own (only a panel allocates addresses, to the networks it manages).
      */
     val address: String = "",
-    /** The default: forward secrecy. Off is the older mode of a network in migration, still encrypted. */
-    val forwardSecrecy: Boolean = true,
+    /**
+     * The encryption mode: true is forward secrecy, false the older mode of a network in migration (still encrypted).
+     * Null until the user chooses: nothing is preselected, detected or assumed, and the form is not valid without it.
+     */
+    val forwardSecrecy: Boolean? = null,
 ) {
     sealed interface Problem {
         data object Name : Problem
@@ -45,6 +48,8 @@ data class MeshNetworkDraft(
         /** The address is empty. */
         data object AddressMissing : Problem
         data object Address : Problem
+        /** No encryption mode is chosen. */
+        data object EncryptionMissing : Problem
     }
 
     data class Peer(val server: String, val port: Int, val transport: String)
@@ -68,6 +73,7 @@ data class MeshNetworkDraft(
             val address = address.trim()
             if (address.isEmpty()) return Problem.AddressMissing
             if (!validAddress(address)) return Problem.Address
+            if (forwardSecrecy == null) return Problem.EncryptionMissing
             return null
         }
 
@@ -77,6 +83,7 @@ data class MeshNetworkDraft(
     /** `save_mesh_network`'s `config`, secret included; null while [problem] is not null. */
     fun config(): JsonObject? {
         if (problem != null) return null
+        val forwardSecrecy = forwardSecrecy ?: return null
         return buildJsonObject {
             put("config_version", 1)
             putJsonObject("network") {

@@ -987,6 +987,7 @@
     <string name="mesh_add_problem_peer">對端位址無效：%1$s</string>
     <string name="mesh_add_problem_address">虛擬位址無效，格式如 10.144.144.5/24。</string>
     <string name="mesh_add_problem_address_missing">須填寫虛擬位址，格式如 10.144.144.5/24。</string>
+    <string name="mesh_add_problem_encryption_missing">須選擇加密模式。</string>
     <string name="mesh_remove_network">移除網路</string>
     <string name="mesh_remove_confirm">移除網路「%1$s」？</string>
     <string name="mesh_remove_message">本機退出該網路並刪除其金鑰。</string>

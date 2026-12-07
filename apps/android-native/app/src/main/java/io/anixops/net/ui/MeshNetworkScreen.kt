@@ -42,7 +42,8 @@ fun MeshNetworkScreen(
     var secret by rememberSaveable { mutableStateOf("") }
     var peers by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
-    var forwardSecrecy by rememberSaveable { mutableStateOf(true) }
+    // Null until the user taps a mode: nothing is preselected.
+    var forwardSecrecy by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val draft = MeshNetworkDraft(name, secret, peers, address, forwardSecrecy)
     val duplicate = draft.networkName in taken
     BackTo(onBack)
@@ -109,13 +110,15 @@ fun MeshNetworkScreen(
                 ) { Text(label) }
             }
         }
-        if (!forwardSecrecy) Note(stringResource(R.string.mesh_add_standard_note))
+        if (forwardSecrecy == false) Note(stringResource(R.string.mesh_add_standard_note))
         // 加入 stays off until the form is valid. A field left empty is not a mistake yet: only what was typed and is
-        // wrong is said (the address says its own, in its field).
+        // wrong is said (the address says its own, in its field). The missing encryption mode is said once everything
+        // before it is valid.
         val typed = draft.problem
         val problem = when {
             typed is MeshNetworkDraft.Problem.Peer -> problemText(typed)
             typed == MeshNetworkDraft.Problem.Name && name.isNotBlank() -> problemText(typed)
+            typed == MeshNetworkDraft.Problem.EncryptionMissing -> problemText(typed)
             duplicate -> stringResource(R.string.mesh_add_duplicate)
             else -> null
         }
@@ -143,4 +146,5 @@ private fun problemText(problem: MeshNetworkDraft.Problem?): String? = when (pro
     is MeshNetworkDraft.Problem.Peer -> stringResource(R.string.mesh_add_problem_peer, problem.line)
     MeshNetworkDraft.Problem.AddressMissing -> stringResource(R.string.mesh_add_problem_address_missing)
     MeshNetworkDraft.Problem.Address -> stringResource(R.string.mesh_add_problem_address)
+    MeshNetworkDraft.Problem.EncryptionMissing -> stringResource(R.string.mesh_add_problem_encryption_missing)
 }

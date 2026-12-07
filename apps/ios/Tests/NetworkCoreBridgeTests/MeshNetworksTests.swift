@@ -8,13 +8,15 @@ final class MeshNetworksTests: XCTestCase {
         name: String = "office",
         secret: String = "s3cret",
         peers: String = "203.0.113.10:11010",
-        address: String = "10.144.144.5/24"
+        address: String = "10.144.144.5/24",
+        security: MeshNetworkDraft.Security? = .forwardSecrecy
     ) -> MeshNetworkDraft {
         var draft = MeshNetworkDraft()
         draft.name = name
         draft.secret = secret
         draft.peers = peers
         draft.address = address
+        draft.security = security
         return draft
     }
 
@@ -43,6 +45,18 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertEqual(draft(address: "10.144.144.300/24").problem, .address)
         XCTAssertNil(draft(address: "10.144.144.5/24").problem)
         XCTAssertNil(draft(name: "办公室").problem)
+    }
+
+    func testDraftWithoutAnEncryptionModeIsInvalid() {
+        // The form starts without a mode and never picks one.
+        XCTAssertNil(MeshNetworkDraft().security)
+        XCTAssertEqual(draft(security: nil).problem, .encryptionMissing)
+        XCTAssertNil(draft(security: nil).network())
+        XCTAssertNil(draft(security: .forwardSecrecy).problem)
+        XCTAssertNil(draft(security: .standard).problem)
+        // Every earlier problem is still said first.
+        XCTAssertEqual(draft(address: "", security: nil).problem, .addressMissing)
+        XCTAssertEqual(draft(name: "", security: nil).problem, .name)
     }
 
     func testASavedNetworkWithoutAnAddressIsMissingOne() {

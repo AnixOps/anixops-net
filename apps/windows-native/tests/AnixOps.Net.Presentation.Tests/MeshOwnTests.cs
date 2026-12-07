@@ -336,6 +336,20 @@ public sealed class MeshOwnTests
         Assert.NotNull(new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", false).Config());
     }
 
+    [Fact]
+    public void TheEncryptionModeIsChosenByTheUser()
+    {
+        // The form starts without a mode and never picks one.
+        var none = new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", null);
+        Assert.Equal(MeshFormProblem.EncryptionMissing, none.Problem);
+        Assert.Null(none.Config());
+        Assert.Null(none with { Standard = false }.Problem);
+        Assert.Null(none with { Standard = true }.Problem);
+        // Every earlier problem is still said first.
+        Assert.Equal(MeshFormProblem.AddressMissing, none with { Address = "" }.Problem);
+        Assert.Equal(MeshFormProblem.Name, none with { Name = "" }.Problem);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

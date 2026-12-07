@@ -230,7 +230,8 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         var security = new ComboBox { Header = strings["mesh.security"], HorizontalAlignment = HorizontalAlignment.Stretch };
         security.Items.Add(strings["mesh.security.forward_secrecy"]);
         security.Items.Add(strings["mesh.add.standard"]);
-        security.SelectedIndex = 0;
+        // No selection until the user picks a mode: nothing is preselected.
+        security.SelectedIndex = -1;
         AutomationProperties.SetAutomationId(security, "Mesh.Add.Security");
         AutomationProperties.SetName(security, strings["mesh.security"]);
         var standardNote = MeshDialogs.Note(strings["mesh.add.standard_note"], "Mesh.Add.StandardNote");
@@ -252,23 +253,30 @@ internal sealed class MeshNetworkDialog : ContentDialog, IDirtyDialog
         column.Children.Add(bar);
         Content = column;
 
-        MeshNetworkForm Form() => new(name.Text, secret.Password, peers.Text, address.Text, security.SelectedIndex == 1);
+        MeshNetworkForm Form() => new(
+            name.Text,
+            secret.Password,
+            peers.Text,
+            address.Text,
+            security.SelectedIndex switch { 0 => false, 1 => true, _ => null });
         state = () => string.Join("\n", name.Text, secret.Password, peers.Text, address.Text, security.SelectedIndex);
         initial = state();
 
-        // Joining needs a form the kernel takes: the button stays off until every field is valid. The address is the last
-        // field of the form that can keep it off, so its problem is said at once; the others are said on pressing the button.
+        // Joining needs a form the kernel takes: the button stays off until every field is valid. The address and the
+        // encryption mode are the last fields of the form that can keep it off, so their problems are said at once; the
+        // others are said on pressing the button.
         void Refresh()
         {
             var problem = Form().Problem;
             IsPrimaryButtonEnabled = problem is null;
-            var addressProblem = problem is MeshFormProblem.Address or MeshFormProblem.AddressMissing;
-            MeshDialogs.Say(bar, addressProblem ? MeshNetworkForm.Text(strings, problem!.Value, null) : null);
+            var said = problem is MeshFormProblem.Address or MeshFormProblem.AddressMissing or MeshFormProblem.EncryptionMissing;
+            MeshDialogs.Say(bar, said ? MeshNetworkForm.Text(strings, problem!.Value, null) : null);
         }
         name.TextChanged += (_, _) => Refresh();
         secret.PasswordChanged += (_, _) => Refresh();
         peers.TextChanged += (_, _) => Refresh();
         address.TextChanged += (_, _) => Refresh();
+        security.SelectionChanged += (_, _) => Refresh();
         Refresh();
 
         MeshDialogs.OnPrimary(

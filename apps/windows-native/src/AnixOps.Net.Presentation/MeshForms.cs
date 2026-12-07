@@ -16,6 +16,7 @@ public enum MeshFormProblem
     Peer,
     Address,
     AddressMissing,
+    EncryptionMissing,
 }
 
 /// <summary>A peer line read: `[tcp://|udp://]host[:port]`.</summary>
@@ -30,8 +31,8 @@ public sealed record MeshPeer(string Server, int Port, string Transport);
 /// <param name="Secret">The network's secret.</param>
 /// <param name="Peers">One peer per line.</param>
 /// <param name="Address">The IPv4 virtual address with its prefix. Required: the kernel gives none to a network the device joins on its own.</param>
-/// <param name="Standard">The network runs the older mode without forward secrecy.</param>
-public sealed record MeshNetworkForm(string Name, string Secret, string Peers, string Address, bool Standard)
+/// <param name="Standard">The encryption mode: true runs the older mode without forward secrecy, false forward secrecy. Null until the user chooses: nothing is preselected, detected or assumed, and the form is not valid without it.</param>
+public sealed record MeshNetworkForm(string Name, string Secret, string Peers, string Address, bool? Standard)
 {
     /// <summary>The default listening port of mesh members.</summary>
     public const int DefaultPort = 11010;
@@ -89,6 +90,10 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         {
             return MeshFormProblem.Address;
         }
+        if (Standard is null)
+        {
+            return MeshFormProblem.EncryptionMissing;
+        }
         return null;
     }
 
@@ -100,6 +105,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         MeshFormProblem.Peers => strings["mesh.add.problem_peers"],
         MeshFormProblem.Peer => strings.Format("mesh.add.problem_peer", line ?? ""),
         MeshFormProblem.AddressMissing => strings["mesh.add.problem_address_missing"],
+        MeshFormProblem.EncryptionMissing => strings["mesh.add.problem_encryption_missing"],
         _ => strings["mesh.add.problem_address"],
     };
 
@@ -109,7 +115,7 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
     /// </summary>
     public JsonElement? Config()
     {
-        if (Problem is not null)
+        if (Problem is not null || Standard is not { } standard)
         {
             return null;
         }
@@ -117,8 +123,8 @@ public sealed record MeshNetworkForm(string Name, string Secret, string Peers, s
         {
             ["name"] = TrimmedName,
             ["secret"] = Secret,
-            ["kind"] = Standard ? "legacy" : "managed",
-            ["secure_mode"] = !Standard,
+            ["kind"] = standard ? "legacy" : "managed",
+            ["secure_mode"] = !standard,
         };
         var node = new JsonObject { ["role"] = "access" };
         node["address"] = Address.Trim();

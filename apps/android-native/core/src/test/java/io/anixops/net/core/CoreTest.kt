@@ -629,7 +629,7 @@ class CoreTest {
     fun meshNetworksGoThroughTheBackendAndAnswerRefusals() = runTest {
         val transport = Recording("""{"ok":{"ok":false,"error":{"code":"secret_mismatch","detail":"x"}}}""")
         val core = Core(transport, StandardTestDispatcher(testScheduler))
-        val draft = MeshNetworkDraft(name = "office", secret = "k", peers = "203.0.113.10", address = "10.144.144.5/24")
+        val draft = MeshNetworkDraft(name = "office", secret = "k", peers = "203.0.113.10", address = "10.144.144.5/24", forwardSecrecy = true)
         assertEquals(MeshRefusal("secret_mismatch", "x"), core.saveMeshNetwork(draft.config()!!))
         core.setMeshJoined("office", false)
         core.removeMeshNetwork("office")

@@ -48,13 +48,20 @@ struct MeshNetworkSheet: View {
                     TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "10.144.144.5/24"))
                         .plainTextEntry(url: true)
                         .accessibilityIdentifier("mesh-add-address")
-                    Picker("加密模式", selection: $draft.security) {
-                        Text("前向保密").tag(MeshNetworkDraft.Security.forwardSecrecy)
-                        Text("标准").tag(MeshNetworkDraft.Security.standard)
+                } footer: {
+                    if let note = addressNote {
+                        Label(note, systemImage: "exclamationmark.circle.fill")
+                            .foregroundStyle(brand.danger)
                     }
+                }
+                .listRowBackground(brand.surface)
+                Section {
+                    securityPicker
+                } header: {
+                    Text("加密模式")
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
-                        if let error = error ?? addressNote {
+                        if let error = error ?? encryptionNote {
                             Label(error, systemImage: "exclamationmark.circle.fill")
                                 .foregroundStyle(brand.danger)
                         }
@@ -131,12 +138,7 @@ struct MeshNetworkSheet: View {
                 TextField("虚拟地址", text: $draft.address, prompt: Text(verbatim: "10.144.144.5/24"))
                     .plainTextEntry(url: true)
                     .accessibilityIdentifier("mesh-add-address")
-                Picker("加密模式", selection: $draft.security) {
-                    Text("前向保密").tag(MeshNetworkDraft.Security.forwardSecrecy)
-                    Text("标准").tag(MeshNetworkDraft.Security.standard)
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("row-add-security")
+                securityPicker
                 if draft.security == .standard {
                     Text("标准模式未启用前向保密。")
                         .foregroundStyle(brand.text2)
@@ -144,7 +146,7 @@ struct MeshNetworkSheet: View {
                 }
             }
             .listRowBackground(brand.surface)
-            if let error = error ?? addressNote {
+            if let error = error ?? fieldNote {
                 Section {
                     Label {
                         Text(error)
@@ -160,6 +162,17 @@ struct MeshNetworkSheet: View {
     }
     #endif
 
+    /// The encryption mode: two choices and none selected until the user taps one (segmented, so that "nothing chosen"
+    /// is the control's own empty state and not an option of its own).
+    private var securityPicker: some View {
+        Picker("加密模式", selection: $draft.security) {
+            Text("前向保密").tag(Optional(MeshNetworkDraft.Security.forwardSecrecy))
+            Text("标准").tag(Optional(MeshNetworkDraft.Security.standard))
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("row-add-security")
+    }
+
     /// The address problem, said under the field while 加入 is off: a typed address that is no address, or an empty one
     /// once the rest of the form is valid. Nothing for a field that is still to be filled in.
     private var addressNote: String? {
@@ -167,6 +180,16 @@ struct MeshNetworkSheet: View {
             return nil
         }
         return Self.text(problem)
+    }
+
+    /// The missing encryption mode, said once everything before it is valid (the same rule as an empty address).
+    private var encryptionNote: String? {
+        draft.problem == .encryptionMissing ? Self.text(.encryptionMissing) : nil
+    }
+
+    /// What the Mac's sheet says in its one error row.
+    private var fieldNote: String? {
+        addressNote ?? encryptionNote
     }
 
     private func submit() {
@@ -209,6 +232,8 @@ struct MeshNetworkSheet: View {
             return String(localized: "须填写虚拟地址，格式如 10.144.144.5/24。")
         case .address:
             return String(localized: "虚拟地址无效，格式如 10.144.144.5/24。")
+        case .encryptionMissing:
+            return String(localized: "须选择加密模式。")
         }
     }
 }

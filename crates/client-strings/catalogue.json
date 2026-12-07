@@ -214,6 +214,7 @@
   "mesh.add.peers_hint": { "zh": "每行一个地址，可带 tcp:// 或 udp://，默认端口 11010。", "zh-Hant": "每行一個位址，可帶 tcp:// 或 udp://，預設連接埠 11010。", "en": "One address per line, optionally with tcp:// or udp://. The default port is 11010." },
   "mesh.add.problem_address": { "zh": "虚拟地址无效，格式如 10.144.144.5/24。", "zh-Hant": "虛擬位址無效，格式如 10.144.144.5/24。", "en": "The virtual address is not valid. Use a form such as 10.144.144.5/24." },
   "mesh.add.problem_address_missing": { "zh": "须填写虚拟地址，格式如 10.144.144.5/24。", "zh-Hant": "須填寫虛擬位址，格式如 10.144.144.5/24。", "en": "A virtual address is required. Use a form such as 10.144.144.5/24." },
+  "mesh.add.problem_encryption_missing": { "zh": "须选择加密模式。", "zh-Hant": "須選擇加密模式。", "en": "Choose an encryption mode." },
   "mesh.add.problem_name": { "zh": "网络名称须为 1–64 个字符，不含斜杠。", "zh-Hant": "網路名稱須為 1–64 個字元，不含斜線。", "en": "The network name must be 1–64 characters without a slash." },
   "mesh.add.problem_peer": { "zh": "对端地址无效：{0}", "zh-Hant": "對端位址無效：{0}", "en": "The peer address is not valid: {0}" },
   "mesh.add.problem_peers": { "zh": "缺少对端地址。", "zh-Hant": "缺少對端位址。", "en": "A peer address is missing." },

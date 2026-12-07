@@ -18,7 +18,8 @@ class MeshNetworksTest {
         secret: String = "s3cret",
         peers: String = "203.0.113.10:11010",
         address: String = "10.144.144.5/24",
-    ) = MeshNetworkDraft(name, secret, peers, address)
+        forwardSecrecy: Boolean? = true,
+    ) = MeshNetworkDraft(name, secret, peers, address, forwardSecrecy)
 
     @Test
     fun problemsComeInFormOrder() {
@@ -54,6 +55,19 @@ class MeshNetworksTest {
         assertNull(MeshNetworkDraft.peer("[not-v6]:1"))
         assertNull(MeshNetworkDraft.peer("[1:2:3:4:5:6:7:8:9]"))
         assertNull(MeshNetworkDraft.peer("[1::2::3]"))
+    }
+
+    @Test
+    fun aDraftWithoutAnEncryptionModeIsInvalid() {
+        // The form starts without a mode and never picks one.
+        assertNull(MeshNetworkDraft().forwardSecrecy)
+        assertEquals(MeshNetworkDraft.Problem.EncryptionMissing, draft(forwardSecrecy = null).problem)
+        assertNull(draft(forwardSecrecy = null).config())
+        assertNull(draft(forwardSecrecy = true).problem)
+        assertNull(draft(forwardSecrecy = false).problem)
+        // Every earlier problem is still said first.
+        assertEquals(MeshNetworkDraft.Problem.AddressMissing, draft(address = "", forwardSecrecy = null).problem)
+        assertEquals(MeshNetworkDraft.Problem.Name, draft(name = "", forwardSecrecy = null).problem)
     }
 
     @Test

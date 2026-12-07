@@ -700,7 +700,7 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     listen.set_input_purpose(gtk::InputPurpose::Digits);
     address_group.add(&listen);
 
-    // Forward secrecy or the standard mode: two ways, one chosen.
+    // Forward secrecy or the standard mode: two ways, one chosen by the user. Neither radio is active at first.
     let security = group(Some(&words.get("mesh.security")));
     let (secure_row, secure) = radio_row(
         &words.get("mesh.security.forward_secrecy"),
@@ -712,7 +712,6 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
         "mesh-add-security-standard",
         Some(&secure),
     );
-    secure.set_active(true);
     security.add(&secure_row);
     security.add(&standard_row);
     standard.connect_toggled({
@@ -726,12 +725,13 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     });
 
     let form = {
-        let (name, secret, address, listen, peers, standard) = (
+        let (name, secret, address, listen, peers, secure, standard) = (
             name.clone(),
             secret.clone(),
             address.clone(),
             listen.clone(),
             peers.clone(),
+            secure.clone(),
             standard.clone(),
         );
         move || NetworkForm {
@@ -740,7 +740,13 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
             peers: typed(&peers),
             address: address.text().to_string(),
             listen: listen.text().to_string(),
-            standard: standard.is_active(),
+            standard: if standard.is_active() {
+                Some(true)
+            } else if secure.is_active() {
+                Some(false)
+            } else {
+                None
+            },
         }
     };
     let blank = form();
@@ -761,7 +767,8 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     );
     frame.fill(&[&identity, &peers_group, &address_group, &security]);
     // The form joins only when the kernel takes it: the button stays off until every field is valid. The address is the
-    // field that can be the last one wrong, so its problem is said at once; the others are said on pressing the button.
+    // field that can be the last one wrong, so its problem is said at once, and so is the encryption mode left unchosen;
+    // the others are said on pressing the button.
     if let Some(button) = &frame.primary {
         let refresh: Rc<dyn Fn()> = Rc::new({
             let (button, form, frame) = (button.clone(), form.clone(), frame.clone());
@@ -771,7 +778,8 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
                 match problem {
                     Some(
                         problem @ (mesh_own::FormProblem::AddressMissing
-                        | mesh_own::FormProblem::Address),
+                        | mesh_own::FormProblem::Address
+                        | mesh_own::FormProblem::EncryptionMissing),
                     ) => frame.say(Some(NetworkForm::problem_text(&words, &problem).as_str())),
                     _ => frame.say(None),
                 }
@@ -788,6 +796,10 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
         }
         let again = refresh.clone();
         peers.buffer().connect_changed(move |_| again());
+        for radio in [&secure, &standard] {
+            let again = refresh.clone();
+            radio.connect_toggled(move |_| again());
+        }
         refresh();
     }
     if let Some(button) = &frame.primary {

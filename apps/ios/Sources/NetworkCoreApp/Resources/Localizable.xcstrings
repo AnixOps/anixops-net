@@ -24229,6 +24229,22 @@
         }
       }
     },
+    "须选择加密模式。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an encryption mode."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "須選擇加密模式。"
+          }
+        }
+      }
+    },
     "须填写虚拟地址，格式如 10.144.144.5/24。": {
       "localizations": {
         "en": {

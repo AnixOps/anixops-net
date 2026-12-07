@@ -582,6 +582,8 @@ pub enum FormProblem {
     /// The virtual address is empty: the kernel gives none to a network the device joins on its own.
     AddressMissing,
     Address,
+    /// No encryption mode is chosen.
+    EncryptionMissing,
     /// The listening port is not a number from 1 to 65535.
     Port,
 }
@@ -607,8 +609,9 @@ pub struct NetworkForm {
     pub address: String,
     /// The listening port (TCP and UDP, the same number), or empty for the core's default.
     pub listen: String,
-    /// The network runs the older mode without forward secrecy.
-    pub standard: bool,
+    /// The encryption mode: `Some(true)` runs the older mode without forward secrecy, `Some(false)` forward secrecy.
+    /// `None` until the user chooses: nothing is preselected, detected or assumed, and the form is not valid without it.
+    pub standard: Option<bool>,
 }
 
 impl NetworkForm {
@@ -656,6 +659,9 @@ impl NetworkForm {
         if !valid_address(address) {
             return Some(FormProblem::Address);
         }
+        if self.standard.is_none() {
+            return Some(FormProblem::EncryptionMissing);
+        }
         if self.listen_port().is_none() && !self.listen.trim().is_empty() {
             return Some(FormProblem::Port);
         }
@@ -676,6 +682,7 @@ impl NetworkForm {
             FormProblem::Peer(line) => words.fmt("mesh.add.problem_peer", &[line]),
             FormProblem::AddressMissing => words.get("mesh.add.problem_address_missing"),
             FormProblem::Address => words.get("mesh.add.problem_address"),
+            FormProblem::EncryptionMissing => words.get("mesh.add.problem_encryption_missing"),
             FormProblem::Port => words.get("mesh.add.problem_port"),
         }
     }
@@ -687,6 +694,7 @@ impl NetworkForm {
         if self.problem().is_some() {
             return None;
         }
+        let standard = self.standard?;
         let mut node = Map::new();
         node.insert("role".into(), json!("access"));
         node.insert("address".into(), json!(self.address.trim()));
@@ -713,8 +721,8 @@ impl NetworkForm {
             "network": {
                 "name": self.trimmed_name(),
                 "secret": self.secret,
-                "kind": if self.standard { "legacy" } else { "managed" },
-                "secure_mode": !self.standard,
+                "kind": if standard { "legacy" } else { "managed" },
+                "secure_mode": !standard,
             },
             "node": Value::Object(node),
             "peers": peers,
@@ -1290,7 +1298,7 @@ mod tests {
             peers: peers.into(),
             address: address.into(),
             listen: String::new(),
-            standard,
+            standard: Some(standard),
         }
     }
 
@@ -1870,6 +1878,24 @@ mod tests {
     }
 
     #[test]
+    fn the_encryption_mode_is_chosen_by_the_user() {
+        // The form starts without a mode and never picks one.
+        let mut none = form("office", "s", "a.example", "10.0.0.5/24", false);
+        none.standard = None;
+        assert_eq!(none.problem(), Some(FormProblem::EncryptionMissing));
+        assert_eq!(none.config(), None);
+        for mode in [false, true] {
+            none.standard = Some(mode);
+            assert_eq!(none.problem(), None);
+            assert!(none.config().is_some());
+        }
+        // Every earlier problem is still said first.
+        let mut early = form("office", "s", "a.example", "", false);
+        early.standard = None;
+        assert_eq!(early.problem(), Some(FormProblem::AddressMissing));
+    }
+
+    #[test]
     fn every_problem_has_a_sentence_in_every_language() {
         for language in Language::ALL {
             let words = words(language);
@@ -1880,6 +1906,7 @@ mod tests {
                 FormProblem::Peer("x y".into()),
                 FormProblem::AddressMissing,
                 FormProblem::Address,
+                FormProblem::EncryptionMissing,
             ] {
                 let sentence = NetworkForm::problem_text(&words, &problem);
                 assert!(!sentence.is_empty());
