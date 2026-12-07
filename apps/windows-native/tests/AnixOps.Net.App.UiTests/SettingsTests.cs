@@ -144,8 +144,8 @@ public sealed class SettingsTests
         Assert.Contains(app.Elements(), element => element.Current.Name == strings["settings.cli_copy"] && element.Current.AutomationId != "Settings.CliCopy");
         Assert.EndsWith("anixops.exe", app.Find("Settings.CliLocation").Current.Name);
         Press(app, "Settings.CliCopy");
-        Wait(() => app.Elements().Any(element => element.Current.Name == strings["settings.cli_copied"]), () => "the button did not say it copied");
-        Assert.Equal(strings["settings.cli_copy"], app.Find("Settings.CliCopy").Current.Name);
+        app.WaitForName("Settings.CliCopy", strings["settings.cli_copied"]);
+        app.WaitForName("Settings.CliCopy", strings["settings.cli_copy"]);
     }
 
     [Fact]

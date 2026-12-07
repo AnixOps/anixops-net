@@ -74,22 +74,33 @@ mod tests {
         );
     }
 
+    /// A PATH in the separator of the platform the tests run on, which is not always `:`.
+    fn joined(folders: &[&str]) -> std::ffi::OsString {
+        std::env::join_paths(folders).unwrap()
+    }
+
     #[test]
     fn the_path_is_searched_for_the_tool() {
-        let present = |path: &Path| path == Path::new("/usr/bin/anixops");
+        // Compared by parts, as the separator between a folder and a file name is the platform's.
+        let present = |path: &Path| {
+            path.parent() == Some(Path::new("/usr/bin"))
+                && path.file_name() == Some(OsStr::new(TOOL))
+        };
         assert!(on_path(
-            Some(OsStr::new("/usr/local/bin:/usr/bin")),
+            Some(joined(&["/usr/local/bin", "/usr/bin"]).as_os_str()),
             present
         ));
         assert!(!on_path(
-            Some(OsStr::new("/usr/local/bin:/opt/bin")),
+            Some(joined(&["/usr/local/bin", "/opt/bin"]).as_os_str()),
             present
         ));
         assert!(!on_path(Some(OsStr::new("")), present));
         assert!(!on_path(None, present));
         // An empty entry is the current folder to a shell, which is not where the tool is looked for.
-        assert!(!on_path(Some(OsStr::new(":/opt/bin")), |path| path
-            == Path::new("anixops")));
+        assert!(!on_path(
+            Some(joined(&["", "/opt/bin"]).as_os_str()),
+            |path| path == Path::new(TOOL)
+        ));
     }
 
     #[test]

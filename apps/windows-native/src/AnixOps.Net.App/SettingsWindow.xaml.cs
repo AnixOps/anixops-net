@@ -812,8 +812,9 @@ public sealed partial class SettingsWindow : Window
             return;
         }
         // The button says so in its own place and goes back after a moment (no toast); its name for assistive
-        // technology stays.
+        // technology says it too, so that it is read from the one button and not looked for among its parts.
         cliCopy.Content = strings["settings.cli_copied"];
+        AutomationProperties.SetName(cliCopy, strings["settings.cli_copied"]);
         _ = RestoreCopyLabel();
     }
 
@@ -823,6 +824,7 @@ public sealed partial class SettingsWindow : Window
         if (!closed)
         {
             cliCopy.Content = strings["settings.cli_copy"];
+            AutomationProperties.SetName(cliCopy, strings["settings.cli_copy"]);
         }
     }
 
