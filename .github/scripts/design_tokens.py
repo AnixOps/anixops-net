@@ -727,6 +727,37 @@ headerbar box.end > button.image-button:checked {{
   box-shadow: 0 1px 2px @brand_shadow;
 }}
 
+/* Compact toggle chip: the height of a segment, a capsule that is a raised fill and, chosen, the soft accent. */
+button.toggle.chip {{
+  min-height: {fit(m["button_height"], 2, 0)}px;
+  padding: 2px 12px;
+  border: none;
+  border-radius: 9999px;
+  background: @brand_raised;
+  box-shadow: none;
+  font-weight: 400;
+}}
+
+button.toggle.chip:checked {{
+  background: @brand_soft;
+  color: @accent_bg_color;
+}}
+
+.linked > button.toggle {{
+  font-weight: 400;
+}}
+
+/* The five tabs of the inspector in one row: the same segments, with less padding and the caption size. */
+.linked.anx-tabs > button.toggle {{
+  padding: 2px 5px;
+  font-size: 11px;
+}}
+
+/* A table header that is a plain label (a column that does not sort): the text colour of the header buttons. */
+label.anx-header {{
+  color: @brand_text;
+}}
+
 /* Pop-up button (GtkDropDown): the button above, with the arrow in a small accent block. */
 dropdown arrow {{
   min-width: 16px;
