@@ -287,6 +287,7 @@ final class EntryInvariantTests: XCTestCase {
     private static let registrations: [Registration] = [
         Registration(page: policyViewport, identifier: "mesh-paths-header", label: "自定义路径"),
         Registration(page: customPathsViewport, identifier: "mesh-paths-header", label: "自定义路径"),
+        Registration(page: customPathsViewport, identifier: "mesh-path-add-label", label: "添加自定义路径"),
         Registration(page: policyViewport, identifier: "mesh-region-status-text", label: "至亚太的延迟持续较低，可申请变更至亚太。"),
         Registration(page: policyViewport, identifier: "mesh-notice-text", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。"),
     ]
