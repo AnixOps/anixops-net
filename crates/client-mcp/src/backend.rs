@@ -222,6 +222,11 @@ pub trait Backend {
     /// the engine is not running.
     fn engine(&self, request: &Value) -> Result<Value, BackendError>;
 
+    /// Tells the app that this program refused tool `tool` itself, because the user's settings do not allow it,
+    /// so that the app's access log lists the request too. The app checks the settings again. Nothing to do
+    /// for a backend without an access log.
+    fn refused(&self, _tool: &str) {}
+
     /// Takes `action` once the user has confirmed it in the app, and answers when it is done. The app checks the
     /// user's settings again and shows the confirmation itself; this program cannot confirm anything.
     fn act(&self, _action: &Action) -> Result<(), BackendError> {

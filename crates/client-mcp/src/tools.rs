@@ -77,6 +77,7 @@ pub fn call(backend: &dyn Backend, name: &str, arguments: &Value) -> Option<Resu
 fn run(backend: &dyn Backend, name: &str, arguments: &Value) -> Result<Value, String> {
     let access = backend.access().map_err(|error| error.message())?;
     if !access.read {
+        backend.refused(name);
         return Err(ACCESS_OFF.to_string());
     }
     let arguments = if arguments.is_null() {
@@ -120,6 +121,7 @@ fn act(
     arguments: Value,
 ) -> Result<Value, String> {
     if !access.act {
+        backend.refused(name);
         return Err(ACT_OFF.to_string());
     }
     let take = |action: Action| backend.act(&action).map_err(|error| error.message());

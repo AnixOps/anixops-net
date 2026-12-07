@@ -24,14 +24,24 @@ pub const ENGINE: &str = "agent.engine";
 /// ([`Confirmation`]), unless the user allowed actions of its kind for 15 minutes.
 pub const ACT: &str = "agent.act";
 
+/// A tool call this program refused itself, because the user's settings do not allow it (`{ "tool": name }`).
+/// The core checks the settings again and, when they do refuse it, records it in the access log; it answers
+/// nothing else.
+pub const REFUSED: &str = "agent.refused";
+
 /// Every request of an AI tool.
-pub const CALLS: [&str; 6] = [ACCESS, STATUS, NODES, LOGS, ENGINE, ACT];
+pub const CALLS: [&str; 7] = [ACCESS, STATUS, NODES, LOGS, ENGINE, ACT, REFUSED];
 
 /// How long a grant of 「15 分钟内允许此类操作」 lasts.
 pub const GRANT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 /// How long a window's confirmation waits for the user before it counts as no answer.
 pub const CONFIRMATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefusedArgs {
+    pub tool: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LogsArgs {
@@ -99,7 +109,8 @@ mod channel {
     use serde_json::{json, Value};
 
     use super::{
-        error_from_core, ActArgs, EngineArgs, LogsArgs, ACCESS, ACT, ENGINE, LOGS, NODES, STATUS,
+        error_from_core, ActArgs, EngineArgs, LogsArgs, RefusedArgs, ACCESS, ACT, ENGINE, LOGS,
+        NODES, REFUSED, STATUS,
     };
     use crate::backend::{Access, Action, Backend, BackendError, LogLine, NodeGroup, Status};
 
@@ -250,6 +261,16 @@ mod channel {
                     request: request.clone()
                 }),
             )
+        }
+
+        fn refused(&self, tool: &str) {
+            // Best effort: the tool is refused whether or not the core could be told.
+            let _: Result<Value, BackendError> = self.ask(
+                REFUSED,
+                json!(RefusedArgs {
+                    tool: tool.to_string()
+                }),
+            );
         }
 
         fn act(&self, action: &Action) -> Result<(), BackendError> {
