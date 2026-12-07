@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace AnixOps.Net.App;
 
@@ -58,6 +59,8 @@ public sealed partial class SettingsWindow : Window
     private readonly TextBlock coreStatus = ValueText("Settings.CoreStatus");
     private readonly TextBlock systemProxy = ValueText("Settings.SystemProxyStatus");
     private readonly TextBlock metricsAddress = ValueText("Settings.MetricsAddress");
+    private readonly TextBlock cliLocation = ValueText("Settings.CliLocation");
+    private readonly Button cliCopy = new();
     private readonly Button restore = new();
     private readonly Button validate = new();
     private readonly Button restart = new();
@@ -67,6 +70,8 @@ public sealed partial class SettingsWindow : Window
     private readonly StackPanel ruleRows = new();
     private readonly UIElement metricsRow;
 
+    private string cliTool = "";
+    private bool cliOnPath;
     private Button? addRule;
     private OnDemandRules rules = OnDemandRules.Read(Empty);
     private UiPrefs prefs;
@@ -279,7 +284,7 @@ public sealed partial class SettingsWindow : Window
         return box;
     }
 
-    private Button Push(Button button, string label, string title, string id, Action pressed)
+    private Button Push(Button button, string label, string title, string id, Action pressed, bool coreNeeded = true)
     {
         button.Content = label;
         button.MinWidth = 96;
@@ -288,7 +293,10 @@ public sealed partial class SettingsWindow : Window
         button.VerticalAlignment = VerticalAlignment.Center;
         Name(button, title, id);
         button.Click += (_, _) => pressed();
-        needsCore.Add(button);
+        if (coreNeeded)
+        {
+            needsCore.Add(button);
+        }
         return button;
     }
 
@@ -379,6 +387,11 @@ public sealed partial class SettingsWindow : Window
             Note("Settings.CrashReportsNote", s["settings.crash_reports.note"]));
 
         // 高级
+        // The command-line tool (docs/desktop-cli.md) needs no core: where it is, and the command to copy.
+        cliTool = CliTool.Path(AppContext.BaseDirectory);
+        cliOnPath = CliTool.OnPath(Environment.GetEnvironmentVariable("PATH"), File.Exists);
+        cliLocation.MaxWidth = 360;
+        cliLocation.Text = cliTool;
         // The address and the hairline above it show and hide together: a hairline left over would be a row's worth of padding.
         var metricsAddressRow = new StackPanel();
         metricsAddressRow.Children.Add(new Border { Style = (Style)Root.Resources["SettingsHairline"] });
@@ -398,7 +411,12 @@ public sealed partial class SettingsWindow : Window
                 Style = (Style)Root.Resources["SettingsCard"],
                 Child = MetricsCard(Row(s["settings.metrics"], Switch(metrics, s["settings.metrics"], "Settings.Metrics", on => Send(Settings.SetMetrics, Settings.MetricsArgs(on)))), metricsAddressRow),
             },
-            Note("Settings.MetricsNote", s["settings.metrics.note"]));
+            Note("Settings.MetricsNote", s["settings.metrics.note"]),
+            Heading(s["settings.cli_group"]),
+            Card(
+                Row(s["settings.cli_location"], cliLocation),
+                Row(s["settings.cli_copy"], Push(cliCopy, s["settings.cli_copy"], s["settings.cli_copy"], "Settings.CliCopy", CopyCliCommand, coreNeeded: false))),
+            Note("Settings.CliNote", s[CliTool.NoteWording(cliOnPath)]));
 
         var panels = new (string Id, UIElement Panel)[]
         {
@@ -776,6 +794,36 @@ public sealed partial class SettingsWindow : Window
         restoreDone.Text = "";
         await ChangeAsync(Settings.Restore, Empty, PressPatience, _ => restoreDone.Text = strings["settings.restore.done"]);
         restoreDone.Visibility = string.IsNullOrEmpty(restoreDone.Text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void CopyCliCommand()
+    {
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(CliTool.Command(cliTool, cliOnPath));
+            Clipboard.SetContent(package);
+            // Kept after this window is gone.
+            Clipboard.Flush();
+        }
+        catch (Exception problem) when (problem is COMException or UnauthorizedAccessException)
+        {
+            // Another program holds the clipboard: nothing was copied, and the button does not say it was.
+            return;
+        }
+        // The button says so in its own place and goes back after a moment (no toast); its name for assistive
+        // technology stays.
+        cliCopy.Content = strings["settings.cli_copied"];
+        _ = RestoreCopyLabel();
+    }
+
+    private async Task RestoreCopyLabel()
+    {
+        await Task.Delay(TimeSpan.FromMilliseconds(1500));
+        if (!closed)
+        {
+            cliCopy.Content = strings["settings.cli_copy"];
+        }
     }
 
     private async void ValidateConfiguration()

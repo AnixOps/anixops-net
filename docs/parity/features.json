@@ -5251,6 +5251,52 @@
    "android": {
     "status": "not-checked-yet"
    }
+  },
+  {
+   "id": "D1",
+   "title": "命令行工具 anixops：设置里的安装说明与复制命令",
+   "core_commands": [],
+   "inventory_1_0_4": {
+    "windows": "new",
+    "linux": "new"
+   },
+   "windows": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "Settings.CliCopy",
+      "kind": "button",
+      "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.cli_copy",
+      "kind": "button",
+      "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
   }
  ]
 }

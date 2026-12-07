@@ -20,6 +20,7 @@ pub mod overview;
 pub mod proxies;
 pub mod sections;
 pub mod settings;
+pub mod settings_cli;
 pub mod subscriptions;
 
 #[cfg(all(feature = "gui", target_os = "linux"))]
