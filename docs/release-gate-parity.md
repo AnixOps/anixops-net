@@ -53,7 +53,8 @@
 | 发布（`release.yml`，tag、`release-tag.yml` 派发、手动触发；rc 与正式版相同） | 打包后的 MSI／ZIP／deb／tarball 经检查，**任何**必需入口缺失或包内有占位，对应打包任务失败；不上传、不证明、不发布 |
 | 创建 tag 前（`release-tag.yml` 的验证步骤） | 清单里该平台必需入口的 `status` 不全是 `pass`，或文案目录里还有占位 id，验证失败，不创建 tag |
 | 拉取请求（`ci.yml`） | 只阻断回退：main 的清单里为 `pass` 的入口不得不再通过；占位文案不得新增位置；清单不得删项、放宽或把 `pass` 改回别的值 |
-| 拉取请求改动 `release.yml` 或清单 | 额外对打包产物运行同一检查，按拉取请求规则只阻断回退（见下） |
+| 拉取请求改动 `release.yml` 或清单，且带 `ci:release` 标签 | 额外对打包产物运行同一检查，按拉取请求规则只阻断回退（见下）；没有该标签的 PR 不打包、不跑这一检查，由合并后的运行补上 |
+| main 的 push、每天的 `schedule`（`release.yml`） | 对打包产物运行同一检查，用拉取请求（回退）模式：对比推送前的提交（schedule 对比 head 的父提交），已通过的入口不得回退；尚未对等不算失败；不上传、不证明、不发布。失败自动开 `release-validation-failure` issue |
 
 拉取请求里入口已经通过而清单仍写 `fail`，摘要会提示改成 `pass`，不阻断。这样新功能合并后，闸门随之收紧。
 
@@ -64,7 +65,7 @@
 - 策略为该 tag 扣留的平台（`withhold`）不构建、不上传、不出现在发布说明的下载行里，因此也不要求它过闸门。
 - 策略没有扣留的桌面平台一定会构建，必须通过闸门：`release.yml` 的包级检查（打包产物与安装后的窗口）不通过则打包任务失败，不会被证明或发布；`release-tag.yml` 的打 tag 前清单检查读取同一份策略（`release-platforms.py resolve`，合入受保护的 main 策略），对未扣留的平台逐项检查清单与占位文案，不通过则不打 tag。
 - 没有任何输入、环境变量或标签可以跳过闸门；绕开它的唯一办法是在策略里扣留该平台，而这要改动受审的 `release-platforms.json`，扣留的平台不会发布。推送 tag 触发的发布与手动触发读取同一份策略。
-- 闸门模式按事件决定（`release.yml` 的 `ENFORCE`，即 `github.event_name != 'pull_request'`）：tag 推送、`release-tag.yml` 派发和手动触发用发布模式，必需入口缺一项就失败；`pull_request` 只是验证打包本身，不上传到 Release、不发布，所以用拉取请求（回退）模式。这不是绕过：发布路径从不运行在 `pull_request` 事件上，当前尚未对等的桌面状态在发布模式下必然失败，这是正确的。
+- 闸门模式按事件决定（`release.yml` 的 `ENFORCE`，即 `release-policy` 的 `validation` 输出不是 `true`）：tag 推送、`release-tag.yml` 派发和手动触发用发布模式，必需入口缺一项就失败；`pull_request`、main 的 push 和 `schedule` 只是验证打包本身，不上传到 Release、不证明、不发布，所以用拉取请求（回退）模式（main 上因此不会因为尚未对等的状态永久变红，而回退照样失败）。这不是绕过：发布路径从不运行在这些事件上，当前尚未对等的桌面状态在发布模式下必然失败，这是正确的。`ci:release` 标签只让 PR 多跑打包和闸门，不能跳过任何检查。
 
 ## 拉取请求的基线
 
