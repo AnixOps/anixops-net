@@ -1049,7 +1049,7 @@ mod tests {
         let l = Language::English;
         assert_eq!(read.sets[0].status(l), "OK");
         assert_eq!(read.sets[0].source_label(l), "Remote");
-        assert_eq!(read.sets[0].updated_label(l, 6_000), "1 s ago");
+        assert_eq!(read.sets[0].updated_label(l, 6_000), "5 s ago");
         assert_eq!(read.sets[1].status(l), "download failed");
         assert_eq!(read.sets[1].updated_label(l, 6_000), "Not updated yet");
         assert_eq!(

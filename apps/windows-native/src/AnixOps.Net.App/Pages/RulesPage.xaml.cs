@@ -47,10 +47,10 @@ public sealed partial class RulesPage : Page
     private RuleDocument document = RuleDocument.Parse("");
     private bool haveRules;
     private RuleHits? hits;
-    private IReadOnlyList<string> warnings = [];
+    private IReadOnlyList<string> warnings = Array.Empty<string>();
     private RuleSets sets = RuleSets.Empty;
-    private IReadOnlyList<DataList> dataLists = [];
-    private IReadOnlyList<DeviceName> devices = [];
+    private IReadOnlyList<DataList> dataLists = Array.Empty<DataList>();
+    private IReadOnlyList<DeviceName> devices = Array.Empty<DeviceName>();
     private DnsPreset preset = DnsPreset.System;
     private CustomDns dns = CustomDns.Empty;
     private bool dnsLoaded;
@@ -64,11 +64,11 @@ public sealed partial class RulesPage : Page
     private bool dnsSaved;
 
     // What the lists show now, so that an unchanged answer does not rebuild them (and lose the selection and scrolling).
-    private IReadOnlyList<RuleRow> ruleRows = [];
-    private IReadOnlyList<HitRow> hitRows = [];
-    private IReadOnlyList<RuleSetRow> setRows = [];
-    private IReadOnlyList<PairRow> dataRows = [];
-    private IReadOnlyList<PairRow> deviceRows = [];
+    private IReadOnlyList<RuleRow> ruleRows = Array.Empty<RuleRow>();
+    private IReadOnlyList<HitRow> hitRows = Array.Empty<HitRow>();
+    private IReadOnlyList<RuleSetRow> setRows = Array.Empty<RuleSetRow>();
+    private IReadOnlyList<PairRow> dataRows = Array.Empty<PairRow>();
+    private IReadOnlyList<PairRow> deviceRows = Array.Empty<PairRow>();
 
     public RulesPage()
     {
@@ -375,7 +375,7 @@ public sealed partial class RulesPage : Page
         }
         catch (Exception error) when (Failed(error))
         {
-            warnings = [];
+            warnings = Array.Empty<string>();
         }
         try
         {
@@ -484,7 +484,7 @@ public sealed partial class RulesPage : Page
             selected = null;
         }
 
-        IReadOnlyList<HitRow> hitsShown = hits is null ? [] : RuleRows.Hits(hits);
+        IReadOnlyList<HitRow> hitsShown = hits is null ? Array.Empty<HitRow>() : RuleRows.Hits(hits);
         if (Replace(ref hitRows, hitsShown))
         {
             HitList.ItemsSource = hitsShown;

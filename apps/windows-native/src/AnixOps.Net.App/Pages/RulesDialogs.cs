@@ -204,7 +204,7 @@ internal static class RulesDialogs
         var host = Field(strings["rules.test_input"], "Rules.TestInput");
         var port = Field(strings["rules.test.port"], "Rules.TestPort");
         port.PlaceholderText = "443";
-        var protocol = Choice(strings["rules.test.protocol"], "Rules.TestProtocol", [strings["rules.test.tcp"], strings["rules.test.udp"]], strings["rules.test.tcp"]);
+        var protocol = Choice(strings["rules.test.protocol"], "Rules.TestProtocol", new[] { strings["rules.test.tcp"], strings["rules.test.udp"] }, strings["rules.test.tcp"]);
         var process = Field(strings["rules.test.process"], "Rules.TestProcess");
         var run = new Button { Content = strings["rules.test_run"], Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         AutomationProperties.SetName(run, strings["rules.test_run"]);
