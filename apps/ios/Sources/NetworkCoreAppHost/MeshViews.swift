@@ -2216,6 +2216,9 @@ struct MeshAddRowLabel: View {
             Text(title)
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
+                // The text gets its natural width before the row's flexible space: without it SwiftUI gave 「添加路径」
+                // 67.67 pt of its ~68 pt, a third of a point short, and the system audit flagged it as clipped now and then.
+                .layoutPriority(1)
                 .modifier(OptionalAccessibilityIdentifier(identifier: textIdentifier))
         }
         .font(.body)

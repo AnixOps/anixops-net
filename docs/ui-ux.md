@@ -326,7 +326,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
    |---|---|---|---|---|
    | Mesh policy viewport | `mesh-paths-header` | 「自定义路径」分区标题 | dynamicType | 滚动后标题进入策略视口，同一误报；证明为标题高度的默认 / AX3 比值 ≥ 1.5 |
    | custom paths viewport | `mesh-paths-header` | 「自定义路径」分区标题 | dynamicType | 同上 |
-   | custom paths viewport | `mesh-path-add-label` | 「添加路径」行里的文字（`MeshAddRowLabel`，`.font(.body)`，`lineLimit(nil)` + 纵向 `fixedSize`，无固定字号或字号上限） | dynamicType、textClipped | 合并 main #482（`canEditPaths`）后该行进入视口，报 “unsupported”，给文字加标识后另报 “Text clipped”；证明为高度比 ≥ 1.5（20.3 → 48），textClipped 另需宽度比 ≥ 0.85 × 高度比（或换行时高度比 ≥ 1.8 × 参照单行文字的高度比）且 frame 在窗口内、栏之间 |
+   | custom paths viewport | `mesh-path-add-label` | 「添加路径」行里的文字（`MeshAddRowLabel`，`.font(.body)`，`lineLimit(nil)` + 纵向 `fixedSize`，无固定字号或字号上限） | dynamicType | 合并 main #482（`canEditPaths`）后该行进入视口，报 “unsupported”；证明为高度比 ≥ 1.5（20.3 → 48）。曾另报 “Text clipped”，根因是文字框 67.67 pt 比自然宽度约 68 pt 少 1/3 pt、系统审计时报时不报；文字加 `.layoutPriority(1)` 拿到完整宽度后删去该登记 |
    | Mesh policy viewport | `mesh-region-status-text` | 地区建议文字「至亚太的延迟持续较低，可申请变更至亚太。」（`MeshRegionSheet` 整行按钮里的状态文字，`.subheadline` 文字样式，可随字号缩放） | dynamicType | “partially unsupported” 误报，字体已是文字样式，无可改的根因；证明为该文字高度比 ≥ 1.5，演示文字固定 |
    | Mesh policy viewport | `mesh-notice-text` | 提示文字「至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。」（`MeshNoticeRow` 里的文字，`.subheadline` 文字样式，可随字号缩放；行容器 `.accessibilityElement(children: .contain)`，文字保留自己的标识） | dynamicType | 同一误报，无可改的根因；证明为该文字高度比 ≥ 1.5；只登记策略视口：自定义路径视口是否报告取决于滚动位置，而登记必须正好出现 1 次 |
    - 证据：run 47672899104 的实测高度（默认 / AX1 / AX3 / AX5）：默认选路、跨区链路 40.3 / 53.7 / 68 / 83.3，自定义路径 44 / 57 / 71.3 / 85.7（当时临时加了 prominence），添加路径 20.3 / 33.7 / 48 / 63.3。文字随字号放大，判定为审计误报。更早的用例用了无效的字号名，不作依据。
