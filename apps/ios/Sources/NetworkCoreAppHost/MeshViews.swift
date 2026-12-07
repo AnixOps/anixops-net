@@ -1060,7 +1060,7 @@ struct MeshPage: View {
                     Button {
                         addingPath = true
                     } label: {
-                        MeshAddRowLabel("添加自定义路径", textIdentifier: "mesh-path-add-label")
+                        MeshAddRowLabel("添加自定义路径")
                     }
                     .disabled(model.busy)
                     .accessibilityIdentifier("mesh-path-add")
