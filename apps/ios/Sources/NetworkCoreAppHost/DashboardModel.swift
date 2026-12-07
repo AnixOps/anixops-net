@@ -322,6 +322,26 @@ final class DashboardModel {
 /// Demo data for screenshots (`TunnelController.loadDemo()`): a minute of traffic, the busiest hosts and three
 /// policy groups, as the engine would answer.
 extension DashboardModel {
+    /// The last session of the "disconnected with a saved last session" demo (`-AnixOpsDemoSession last-session`):
+    /// fixed totals and hosts, ending at the demo's fixed clock after 4521 s (the connected demo's duration), kept
+    /// in memory only. The live values stay empty, as after a real disconnect.
+    func loadDemoLastSession() {
+        let end = TunnelController.demoClock
+        lastSession = LastSessionSummary(
+            upload: 86_400_000,
+            download: 1_932_000_000,
+            startedAt: end.addingTimeInterval(-Double(ConnectElapsed.demoSeconds)),
+            endedAt: end,
+            topHosts: [
+                HostTraffic(host: "youtube.com", bytes: 1_240_000_000, connections: 9, outbound: "香港 01"),
+                HostTraffic(host: "github.com", bytes: 312_000_000, connections: 6, outbound: "日本 01"),
+                HostTraffic(host: "icloud.com", bytes: 148_000_000, connections: 4, outbound: "DIRECT"),
+                HostTraffic(host: "openai.com", bytes: 96_000_000, connections: 5, outbound: "美国 01"),
+                HostTraffic(host: "telegram.org", bytes: 41_000_000, connections: 3, outbound: "新加坡 01"),
+            ]
+        )
+    }
+
     func loadDemo() {
         traffic = RuntimeControl.Traffic(
             uploadTotal: 86_400_000,

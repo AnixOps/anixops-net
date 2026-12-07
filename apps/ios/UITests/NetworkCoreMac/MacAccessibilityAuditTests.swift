@@ -19,7 +19,7 @@ final class MacAccessibilityAuditTests: XCTestCase {
     /// Same page list as `MacEntryInvariantTests` ("section" or "section:subpage"); `home` is the overview, whose
     /// notice area and charts are on the page.
     private static let proxyPages = [
-        "home", "proxies", "proxies:groups", "rules:mine", "rules:sets", "rules:dns", "extensions:plugin", "extensions:mappings",
+        "home", "proxies", "proxies:groups", "rules:mine", "rules:sets", "rules:dns", "rules:tools", "extensions:plugin", "extensions:mappings",
         "extensions:decryption", "activity", "requests",
     ]
     private static let debugPages = ["activity", "extensions", "exit"]
@@ -63,6 +63,8 @@ final class MacAccessibilityAuditTests: XCTestCase {
         "palette": 2, // the focused search field (`textFieldPlainStyleFocused`) and the home page's bar underneath
         "mesh region sheet": 1, // the focused 申请理由 field (`textFieldRoundedFocusedInSheet`)
         "mesh network sheet": 1, // the focused 名称 field (`textFieldRoundedFocusedInSheet`)
+        "proxy rules:tools": 1, // the focused 域名或 IP field (`textFieldPlainStyleFocused`): the page is opened by launch
+        // argument, so the sidebar never takes focus and AppKit makes the first text field of the Form first responder
     ]
 
     override func setUp() {
@@ -79,6 +81,17 @@ final class MacAccessibilityAuditTests: XCTestCase {
                 app.terminate()
             }
         }
+        finish(failures)
+    }
+
+    /// The overview with nothing configured (`-AnixOpsDemoVariant unconfigured`, screenshot `home-empty-*`): the system
+    /// empty state and the status bar's "暂无订阅" line.
+    func testEmptyOverviewPassesTheAccessibilityAudit() throws {
+        var failures: [String] = []
+        let app = try launch(mode: "proxy", page: "home", extra: ["-AnixOpsDemoVariant", "unconfigured"])
+        XCTAssertTrue(app.buttons["导入节点"].waitForExistence(timeout: 5), "proxy home empty: no 导入节点 button")
+        audit(app, state: "proxy home empty", failures: &failures)
+        app.terminate()
         finish(failures)
     }
 

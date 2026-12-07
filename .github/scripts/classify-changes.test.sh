@@ -69,7 +69,12 @@ expect apps/android-native/app/build.gradle.kts "rust android_native"
 expect apps/windows-native/src/App.cs windows_native
 expect TERMS.md "apple android_native"
 expect PRIVACY.md "apple android_native"
+# The parity manifest is read by the native jobs; its scripts are shared with the release workflow.
+expect docs/parity/features.json "windows_native linux_native"
+expect .github/scripts/parity_gate.py all
+expect .github/scripts/parity-gate-linux.py all
 # Documentation only.
+expect docs/release-gate-parity.md none
 expect docs/ui-ux.md none
 expect README.md none
 expect LICENSE none

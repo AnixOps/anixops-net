@@ -17,6 +17,15 @@
 - `ui-selfcheck.yml`（PR 描述自查）只在 PR 上运行，不在队列里；如要把它设为必需检查，把它单独加进 ruleset 的 required checks。
 - main 的 push 运行不再跳过任何 Apple job（队列只验证编译和单元测试），并运行合并后的 UI 测试和截图比对；Apple 缓存仍由每天 02:17 UTC 的 `schedule` 全量运行（main）刷新（各 `save-if` 同时允许 push 和 schedule）。`ci:apple` 标签需在推送 commit 前加好，加标签不会触发 CI，re-run 也看不到后加的标签。release 闸门只接受 main 的 push / workflow_dispatch 运行（所有 job 都成功），不接受 schedule；合并队列的运行里合并后的 Apple job 是跳过的，所以不能单独作为发布依据。
 
+## 桌面功能对等闸门（docs/release-gate-parity.md）
+
+闸门本身由 GitHub Actions 运行，以下是 CI 做不到、需要维护者决定或确认的事项：
+
+- [ ] 1.0.4 在核心里没有处理函数的功能（E7 局域网共享、E11 证书安装、S15 驱动安装）：由维护者决定补实现还是调整清单。
+- [ ] 首次启动页和 HTTPS 解密确认页（G1、G2、G3）需要全新状态，CI 只核对字面量；功能补齐后在真机上走一遍首次启动。
+- [ ] Linux 的 TUN 需要 polkit 提权，CI 只检查开关入口和核心状态，真实建网卡仍需在带桌面会话的机器上确认。
+- [ ] 决定桌面版 1.2.0 何时恢复发布：清单里 Windows 和 Linux 的必需入口全部为 `pass` 后，再删去 `.github/release-platforms.json` 里对应的扣留条目，并用 `release-tag.yml` 的干跑确认；未扣留的平台一律要过闸门，没有跳过的办法。
+
 ## 仓库迁移后的设置（2026-10-26）
 
 客户端于 2026-10-26 从内核仓库迁入本仓库。迁移后需要维护者在本仓库完成：

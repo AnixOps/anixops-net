@@ -77,13 +77,13 @@ reset_state() {
 
 shoot() {
     # A fourth argument opens the command palette (`palette`) or the import sheet (`import`) over the page and
-    # names the picture after it.
+    # names the picture after it; `home-empty` is the overview with nothing configured (`home-empty-light`).
     # For the section `settings`, the fifth argument is a tab of the Settings window (`general`, `connection`,
     # `appearance`, `notifications`, `privacy`, `advanced`; none means `general`). It opens beside the main window
     # (`-AnixOpsSettingsTab`) and the picture is of that window. Otherwise a fifth argument opens a page of 组网 (`overview`, `members`,
     # `subnets`, `paths`, `own`, and the sheets `region`, `network`, `path-add`), and names the picture after it.
     # For the sections `proxies` and `rules` the fifth argument opens a child of the sidebar folder
-    # (`-AnixOpsSubpage`): `groups` for 策略组, `mine`, `sets` and `dns` for 规则. The demo then has a subscription with
+    # (`-AnixOpsSubpage`): `groups` for 策略组, `mine`, `sets`, `dns` and `tools` for 规则. The demo then has a subscription with
     # rules and policy groups. No fifth argument on `proxies` is the first subscription, with a node selected and the
     # inspector open.
     local section="$1" appearance="$2" mode="${3:-proxy}" overlay="${4:-}" subpage="${5:-}" variant="${6:-}"
@@ -98,7 +98,7 @@ shoot() {
     if [ -n "${variant}" ]; then
         file="${out}/${section}-${subpage}-${variant}-${appearance}.png"
     fi
-    local show_palette=NO show_import=NO sheet=NO
+    local show_palette=NO show_import=NO sheet=NO demo_variant=""
     # The Settings window is not a section of the main window: the main window opens on the overview and the
     # window finder looks for the narrow Settings window instead.
     local section_arg="${section}" settings_tab=none window=main
@@ -113,6 +113,8 @@ shoot() {
     case "${overlay}" in
         palette) show_palette=YES ;;
         import) show_import=YES ;;
+        # The overview with nothing configured (`-AnixOpsDemoVariant unconfigured`): the empty state, no subscription.
+        home-empty) demo_variant=unconfigured ;;
     esac
     # The row 成员 and 子网 select at launch, so the picture shows the inspector (docs/mesh-ui.md); so does the
     # path `lon-host` of 路径 (the `edit` variant, which opens its editor in the inspector).
@@ -150,7 +152,7 @@ shoot() {
     local launched
     launched="$(date +%s)"
     open -n "${app}" --args -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO -NSTextInsertionPointBlinkPeriodOn 100000000 -NSTextInsertionPointBlinkPeriodOff 0 -AnixOpsReadyFile "${ready}" -AnixOpsDemo YES -AnixOpsGeometry "${shot}" -AnixOpsGeometryForm "${geo_form}" -AnixOpsGeometrySheet "${geo_sheet}" -AnixOpsMode "${mode}" -AnixOpsSection "${section_arg}" -AnixOpsSettingsTab "${settings_tab}" -appearance "${appearance}" \
-        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
+        -AnixOpsPalette "${show_palette}" -AnixOpsImport "${show_import}" -AnixOpsMesh "${subpage}" -AnixOpsSubpage "${subpage}" -AnixOpsMeshVariant "${variant}" -AnixOpsMeshSelect "${select}" -AnixOpsDemoVariant "${demo_variant}" -AppleLanguages "(${language})" -terms-accepted-version "${accepted}"
     local id=""
     export ANIXOPS_WINDOW="${window}"
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -295,6 +297,42 @@ PY
     sleep 1
 }
 
+# Reduce Transparency and Reduce Motion are off for the pictures. The macos-26 runner image stores both as 1 in
+# com.apple.universalaccess, but universalaccessd applies them only about 7 minutes after boot ("System appearance
+# change" in the WallpaperAgent log, then universalaccessd opens its HID connections, the window server compiles
+# shaders). Until then the window server draws with transparency; afterwards the sidebar's scroll pocket turns into a
+# flat strip and the toolbar subtitle gets dimmer, with identical view and layer trees. So whichever shot happened to
+# be taken at that moment, in the run or in the baseline, differed (probe runs 47702731231 and 47705463536; failing
+# runs 47669899088, 47674279930, 47669953475, 47646393347, 47698113476). The people who use the app have both off, so
+# "off" is the state the pictures show. The values are written, the preference daemon restarted, and the state is
+# read back through NSWorkspace; it must be off within 30 s, or the pictures are not taken (no retry).
+a11y_dir="$(mktemp -d "${TMPDIR:-/tmp}/anixops-a11y.XXXXXX")"
+cat > "${a11y_dir}/a11y.swift" <<'SWIFT'
+import AppKit
+let workspace = NSWorkspace.shared
+print("reduceTransparency=\(workspace.accessibilityDisplayShouldReduceTransparency) reduceMotion=\(workspace.accessibilityDisplayShouldReduceMotion)")
+SWIFT
+if ! swiftc -O -o "${a11y_dir}/a11y" "${a11y_dir}/a11y.swift"; then
+    echo "::error::the accessibility state helper did not compile; cannot tell whether Reduce Transparency is off" >&2
+    exit 1
+fi
+echo "accessibility before: defaults reduceTransparency=$(defaults read com.apple.universalaccess reduceTransparency 2>/dev/null || echo unset) reduceMotion=$(defaults read com.apple.universalaccess reduceMotion 2>/dev/null || echo unset); system $("${a11y_dir}/a11y")" >&2
+defaults write com.apple.universalaccess reduceTransparency -bool false
+defaults write com.apple.universalaccess reduceMotion -bool false
+killall cfprefsd 2>/dev/null || true
+a11y_state=""
+for _ in $(seq 1 30); do
+    a11y_state="$("${a11y_dir}/a11y")"
+    [ "${a11y_state}" = "reduceTransparency=false reduceMotion=false" ] && break
+    sleep 1
+done
+rm -rf "${a11y_dir}"
+if [ "${a11y_state}" != "reduceTransparency=false reduceMotion=false" ]; then
+    echo "::error::Reduce Transparency / Reduce Motion are not off after 30 s (${a11y_state}); the pictures would change when the system applies them mid-run" >&2
+    exit 1
+fi
+echo "accessibility after: ${a11y_state}" >&2
+
 # What the window server has BEHIND the app window is part of the picture: the macOS 26 sidebar and toolbar are
 # Liquid Glass (NSContainerConcentricGlassEffectView, CABackdropLayer with a variable blur, the scroll pocket under
 # the title bar), and they composite the desktop wallpaper and every other window behind the app window. Nothing in
@@ -397,6 +435,7 @@ shoot proxies light proxy policy-groups groups
 shoot rules light proxy "" mine
 shoot rules light proxy "" sets
 shoot rules light proxy "" dns
+shoot rules light proxy "" tools
 shoot extensions light
 # 扩展 with the first plugin selected and its inspector open (`-AnixOpsSubpage plugin`); the demo has made-up plugins.
 shoot extensions light proxy "" plugin
@@ -447,6 +486,10 @@ shoot settings light debug
 shoot home light choose
 # The command palette (⌘K) over the overview.
 shoot home light proxy palette
+# The overview with nothing configured: the system empty state (暂无节点 / 导入节点) and the status bar without a
+# subscription.
+shoot home light proxy home-empty
+shoot home dark proxy home-empty
 # The import sheet over the overview: in dark mode a sheet must stand apart from the black window behind it.
 shoot home light proxy import
 shoot home dark proxy import

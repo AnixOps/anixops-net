@@ -1247,8 +1247,9 @@ pub fn notices(status: &Value) -> Value {
         let code = opt_text(failure, "code").unwrap_or("other");
         let detail = failure.get("detail").cloned().unwrap_or(Value::Null);
         let (id, action) = match code {
-            "unencrypted_refused" => ("mesh.notice.unencrypted_refused", Some("network_settings")),
-            "secret_mismatch" => ("mesh.notice.secret_mismatch", None),
+            "unencrypted_refused" => ("mesh.notice.unencrypted_refused", None),
+            "secret_mismatch" => ("mesh.notice.secret_mismatch", Some("network_settings")),
+            "handshake_refused" => ("mesh.notice.handshake_refused", Some("network_settings")),
             "security_mismatch" => ("mesh.notice.security_mismatch", Some("network_settings")),
             "port_in_use" => ("mesh.notice.port_in_use", None),
             "tun_in_use" => ("mesh.notice.tun_in_use", None),
@@ -1584,6 +1585,47 @@ mod tests {
         assert_eq!(some["canSetHostMode"], false);
         // Advertising needs the withdraw command as well.
         assert_eq!(some["canAdvertise"], false);
+    }
+
+    #[test]
+    fn a_refused_handshake_has_its_own_notice_and_action() {
+        // mesh-status.md (握手阶段被拒的记录): `detail` is the peer's underlay address, for people only.
+        let cases = [
+            ("secret_mismatch", Some("network_settings")),
+            ("handshake_refused", Some("network_settings")),
+            ("security_mismatch", Some("network_settings")),
+            ("unencrypted_refused", None),
+        ];
+        for (code, action) in cases {
+            let status = json!({
+                "network": {
+                    "state": "joining",
+                    "failure": { "code": code, "detail": "203.0.113.7:11010" },
+                },
+            });
+            let shown = notices(&status);
+            assert_eq!(shown.as_array().map(Vec::len), Some(1), "{code}");
+            assert_eq!(shown[0]["id"], format!("mesh.notice.{code}"), "{code}");
+            assert_eq!(shown[0]["key"], format!("failure:{code}"), "{code}");
+            assert_eq!(shown[0]["values"], json!(["203.0.113.7:11010"]), "{code}");
+            assert_eq!(shown[0]["action"], json!(action), "{code}");
+            assert_eq!(shown[0]["notify"], false, "{code}");
+        }
+        // An address the kernel could not tell is an empty string, shown as it is; no detail adds no value.
+        let bare = json!({ "network": { "state": "joining", "failure": { "code": "handshake_refused" } } });
+        assert_eq!(notices(&bare)[0]["values"], json!([]));
+        // `unencrypted_refused` may come with neighbours: the network runs and the notice stays.
+        let running = json!({
+            "network": { "state": "joined", "failure": { "code": "unencrypted_refused", "detail": "203.0.113.7:11010" } },
+        });
+        assert_eq!(
+            notices(&running)[0]["id"],
+            "mesh.notice.unencrypted_refused"
+        );
+        // A code this client does not know still reads as a join failure.
+        let unknown =
+            json!({ "network": { "state": "joining", "failure": { "code": "later_code" } } });
+        assert_eq!(notices(&unknown)[0]["id"], "mesh.notice.join_failed");
     }
 
     #[test]

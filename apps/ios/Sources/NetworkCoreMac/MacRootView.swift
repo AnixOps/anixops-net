@@ -448,6 +448,12 @@ private struct MacSidebarStatus: View {
         return tunnel.nodeName ?? String(localized: "暂无节点")
     }
 
+    private var captionRepeatsTitle: Bool {
+        guard tunnel.appMode != .debug, tunnel.nodeName == nil else { return false }
+        if case .unconfigured = tunnel.phase { return true }
+        return false
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Divider()
@@ -459,10 +465,13 @@ private struct MacSidebarStatus: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(tunnel.phase.title)
                         .font(.callout.weight(.semibold))
-                    Text(caption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    // With nothing imported the state already reads 暂无节点; the same words again below it add nothing.
+                    if !captionRepeatsTitle {
+                        Text(caption)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
