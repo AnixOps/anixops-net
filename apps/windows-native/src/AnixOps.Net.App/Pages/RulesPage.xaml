@@ -110,7 +110,7 @@
             HorizontalAlignment="Left"
             SelectionChanged="OnTab"
             ui:UiGeometry.Role="page-content">
-            <SelectorBarItem x:Name="TabMine" AutomationProperties.AutomationId="Rules.TabMine" IsSelected="True" />
+            <SelectorBarItem x:Name="TabMine" AutomationProperties.AutomationId="Rules.TabMine" />
             <SelectorBarItem x:Name="TabSets" AutomationProperties.AutomationId="Rules.TabSets" />
             <SelectorBarItem x:Name="TabData" AutomationProperties.AutomationId="Rules.TabData" />
             <SelectorBarItem x:Name="TabDns" AutomationProperties.AutomationId="Rules.TabDns" />

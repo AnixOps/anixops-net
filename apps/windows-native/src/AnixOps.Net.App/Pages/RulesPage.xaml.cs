@@ -615,7 +615,7 @@ public sealed partial class RulesPage : Page
     private void OnTab(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         var wanted = TabButtons().FirstOrDefault(entry => entry.Button == sender.SelectedItem).Tab;
-        if (sender.SelectedItem is null || drawing || wanted == tab)
+        if (sender.SelectedItem is null || !active || drawing || wanted == tab)
         {
             return;
         }
