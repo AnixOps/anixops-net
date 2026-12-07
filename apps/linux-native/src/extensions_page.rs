@@ -190,25 +190,31 @@ fn format(language: Language, id: &str, values: &[&str]) -> String {
     client_strings::format(language, id, values)
 }
 
-/// A label that a screen reader reads by `name`, with what it shows as its description.
-fn named_label(name: &str, value: &str) -> gtk::Label {
+/// A value at the end of a row. A screen reader reads the row by its name and gets the value as its description (a
+/// label is named by its own text, whatever name it is given).
+fn named_label(value: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(value));
     label.set_xalign(1.0);
     label.set_selectable(true);
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
     label.set_valign(gtk::Align::BaselineFill);
     label.add_css_class("mesh-quiet");
-    label.update_property(&[
-        gtk::accessible::Property::Label(name),
-        gtk::accessible::Property::Description(value),
-    ]);
     label
+}
+
+fn describe(row: &gtk::ListBoxRow, value: &str) {
+    row.update_property(&[gtk::accessible::Property::Description(value)]);
 }
 
 fn set_named(label: &gtk::Label, value: &str) {
     if label.label() != value {
         label.set_label(value);
-        label.update_property(&[gtk::accessible::Property::Description(value)]);
+        if let Some(row) = label
+            .ancestor(gtk::ListBoxRow::static_type())
+            .and_then(|row| row.downcast::<gtk::ListBoxRow>().ok())
+        {
+            describe(&row, value);
+        }
     }
 }
 
@@ -272,6 +278,7 @@ fn list_row_as(title: &str, plain: bool) -> (gtk::ListBoxRow, gtk::Box) {
     let row = gtk::ListBoxRow::new();
     row.set_activatable(false);
     row.set_height_request(50);
+    row.update_property(&[gtk::accessible::Property::Label(title)]);
     row.set_child(Some(&outer));
     (row, line)
 }
@@ -535,17 +542,19 @@ impl ExtensionsPage {
         decrypt.update_property(&[gtk::accessible::Property::Label(t("extensions.decrypt"))]);
         let (decrypt_row, decrypt_line) = list_row_as(t("extensions.decrypt"), true);
         decrypt_line.append(&decrypt);
-        let root_value = named_label(t("extensions.root_status"), "—");
+        let root_value = named_label("—");
         let trust = text_button(t("extensions.root_trust"));
         let untrust = text_button(t("extensions.root_remove"));
         let (root_row, root_line) = list_row(t("extensions.root_status"));
+        describe(&root_row, "—");
         root_line.append(&root_value);
         root_line.append(&trust);
         root_line.append(&untrust);
-        let print_value = named_label(t("extensions.custom_root_fingerprint"), "—");
+        let print_value = named_label("—");
         print_value.set_max_width_chars(28);
         let import_root = text_button(t("extensions.custom_root_import"));
         let (print_row, print_line) = list_row(t("extensions.custom_root_fingerprint"));
+        describe(&print_row, "—");
         print_line.append(&print_value);
         print_line.append(&import_root);
         https.list.append(&decrypt_row);
@@ -576,11 +585,13 @@ impl ExtensionsPage {
         required.update_property(&[gtk::accessible::Property::Label(t(
             "extensions.lan_auth_required",
         ))]);
-        let user_value = named_label(t("extensions.lan_auth_user"), "—");
+        let user_value = named_label("—");
         let (user_row, user_line) = list_row(t("extensions.lan_auth_user"));
+        describe(&user_row, "—");
         user_line.append(&user_value);
-        let password_value = named_label(t("extensions.lan_auth_password"), "—");
+        let password_value = named_label("—");
         let (password_row, password_line) = list_row(t("extensions.lan_auth_password"));
+        describe(&password_row, "—");
         password_line.append(&password_value);
         phone.list.append(&user_row);
         phone.list.append(&password_row);
@@ -590,20 +601,23 @@ impl ExtensionsPage {
         qr_picture.set_halign(gtk::Align::Start);
         qr_picture.set_can_shrink(false);
         qr_picture.set_visible(false);
-        qr_picture.update_property(&[gtk::accessible::Property::Label(t("extensions.phone_qr"))]);
         let qr_idle = gtk::Label::new(Some(t("extensions.phone_qr.idle")));
         qr_idle.set_xalign(0.0);
         qr_idle.set_wrap(true);
         qr_idle.add_css_class("caption");
         qr_idle.add_css_class("mesh-quiet");
-        qr_idle.update_property(&[
+        let phone_note = note(t("extensions.phone.note"));
+        phone.root.append(&phone_note);
+        // The picture or the sentence that stands in its place: one group, which carries the name.
+        let qr_group = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        qr_group.set_accessible_role(gtk::AccessibleRole::Group);
+        qr_group.update_property(&[
             gtk::accessible::Property::Label(t("extensions.phone_qr")),
             gtk::accessible::Property::Description(t("extensions.phone_qr.idle")),
         ]);
-        let phone_note = note(t("extensions.phone.note"));
-        phone.root.append(&phone_note);
-        phone.root.append(&qr_picture);
-        phone.root.append(&qr_idle);
+        qr_group.append(&qr_picture);
+        qr_group.append(&qr_idle);
+        phone.root.append(&qr_group);
         let copy = text_button(t("extensions.lan_auth_copy"));
         let regenerate = text_button(t("extensions.lan_auth_regenerate"));
         // The switch is in the heading, with its name: a list whose first row has only a switch cannot be told from
