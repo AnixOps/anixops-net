@@ -670,7 +670,7 @@ public sealed partial class ExtensionsPage : Page
             Style = (Style)Application.Current.Resources["OpticalCaptionTextStyle"],
             TextWrapping = TextWrapping.Wrap,
         });
-        var qr = new Microsoft.UI.Xaml.Controls.Image { Width = 160, Height = 160, HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Start, Margin = new Thickness(16, 8, 16, 12) };
+        var qr = new Microsoft.UI.Xaml.Controls.Image { Width = 160, Height = 160, HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Left, Margin = new Thickness(16, 8, 16, 12) };
         var idle = Label(strings["extensions.phone_qr.idle"], true, false);
         idle.Margin = new Thickness(16, 8, 16, 12);
         idle.TextWrapping = TextWrapping.Wrap;

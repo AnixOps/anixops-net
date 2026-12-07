@@ -196,6 +196,7 @@ fn named_label(name: &str, value: &str) -> gtk::Label {
     label.set_xalign(1.0);
     label.set_selectable(true);
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    label.set_valign(gtk::Align::BaselineFill);
     label.add_css_class("mesh-quiet");
     label.update_property(&[
         gtk::accessible::Property::Label(name),
@@ -215,6 +216,7 @@ fn quiet(value: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(value));
     label.set_xalign(1.0);
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    label.set_valign(gtk::Align::BaselineFill);
     label.add_css_class("mesh-quiet");
     label
 }
@@ -230,19 +232,68 @@ fn title_label(value: &str) -> gtk::Label {
     label
 }
 
-/// A row of a list: its name at the start, then what is put into the returned box.
+/// A row of a list: its name at the start, then what is put into the returned box. The name and what follows are
+/// in one box, which an [`crate::optical::OpticalBox`] centres by the glyphs of the name (as the overview's rows
+/// are); texts sit on the name's baseline, controls are centred. The line above the row is drawn with the row, over
+/// its top edge, so it takes no height; [`tidy`] hides it on the first row of a list. `plain` makes the name a text
+/// of its own (a row whose only control carries the accessible name).
 fn list_row(title: &str) -> (gtk::ListBoxRow, gtk::Box) {
+    list_row_as(title, false)
+}
+
+fn list_row_as(title: &str, plain: bool) -> (gtk::ListBoxRow, gtk::Box) {
+    let name = title_label(title);
+    name.set_valign(gtk::Align::BaselineFill);
+    if plain {
+        name.set_accessible_role(gtk::AccessibleRole::Label);
+    }
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    line.set_margin_top(5);
-    line.set_margin_bottom(5);
-    line.set_margin_start(12);
-    line.set_margin_end(12);
-    line.append(&title_label(title));
+    line.append(&name);
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.set_valign(gtk::Align::Fill);
+    content.set_vexpand(true);
+    content.set_margin_top(5);
+    content.set_margin_bottom(5);
+    content.set_margin_start(12);
+    content.set_margin_end(12);
+    let centred = crate::optical::OpticalBox::new(&line, &name);
+    centred.set_valign(gtk::Align::Fill);
+    centred.set_vexpand(true);
+    content.append(&centred);
+    let outer = gtk::Overlay::new();
+    outer.set_child(Some(&content));
+    let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
+    separator.set_widget_name("list-separator");
+    separator.set_valign(gtk::Align::Start);
+    separator.set_can_target(false);
+    outer.add_overlay(&separator);
     let row = gtk::ListBoxRow::new();
     row.set_activatable(false);
     row.set_height_request(50);
-    row.set_child(Some(&line));
+    row.set_child(Some(&outer));
     (row, line)
+}
+
+/// Shows the line above every row of a list but the first.
+fn tidy(list: &gtk::ListBox) {
+    let mut index = 0;
+    let mut next = list.first_child();
+    while let Some(widget) = next {
+        next = widget.next_sibling();
+        let Some(row) = widget.downcast_ref::<gtk::ListBoxRow>() else {
+            continue;
+        };
+        if let Some(outer) = row.child().and_then(|c| c.downcast::<gtk::Overlay>().ok()) {
+            let mut inner = outer.first_child();
+            while let Some(part) = inner {
+                inner = part.next_sibling();
+                if part.widget_name() == "list-separator" {
+                    part.set_visible(index > 0);
+                }
+            }
+        }
+        index += 1;
+    }
 }
 
 fn note(value: &str) -> gtk::Label {
@@ -479,7 +530,7 @@ impl ExtensionsPage {
         let decrypt = gtk::Switch::new();
         decrypt.set_valign(gtk::Align::Center);
         decrypt.update_property(&[gtk::accessible::Property::Label(t("extensions.decrypt"))]);
-        let (decrypt_row, decrypt_line) = list_row(t("extensions.decrypt"));
+        let (decrypt_row, decrypt_line) = list_row_as(t("extensions.decrypt"), true);
         decrypt_line.append(&decrypt);
         let root_value = named_label(t("extensions.root_status"), "—");
         let trust = text_button(t("extensions.root_trust"));
@@ -497,6 +548,7 @@ impl ExtensionsPage {
         https.list.append(&decrypt_row);
         https.list.append(&root_row);
         https.list.append(&print_row);
+        tidy(&https.list);
         let https_note = note(&format!(
             "{} {}",
             t("extensions.decrypt.note"),
@@ -521,7 +573,7 @@ impl ExtensionsPage {
         required.update_property(&[gtk::accessible::Property::Label(t(
             "extensions.lan_auth_required",
         ))]);
-        let (required_row, required_line) = list_row(t("extensions.lan_auth_required"));
+        let (required_row, required_line) = list_row_as(t("extensions.lan_auth_required"), true);
         required_line.append(&required);
         let user_value = named_label(t("extensions.lan_auth_user"), "—");
         let (user_row, user_line) = list_row(t("extensions.lan_auth_user"));
@@ -532,6 +584,7 @@ impl ExtensionsPage {
         phone.list.append(&required_row);
         phone.list.append(&user_row);
         phone.list.append(&password_row);
+        tidy(&phone.list);
         let qr_picture = gtk::Picture::new();
         qr_picture.set_size_request(160, 160);
         qr_picture.set_halign(gtk::Align::Start);
@@ -953,6 +1006,7 @@ impl Inner {
         if rows.is_empty() {
             let (row, _) = list_row(empty);
             list.append(&row);
+            tidy(list);
             return;
         }
         let total = rows.len();
@@ -989,6 +1043,7 @@ impl Inner {
             row.set_child(Some(&more));
             list.append(&row);
         }
+        tidy(list);
     }
 
     fn draw(self: &Rc<Self>) {
