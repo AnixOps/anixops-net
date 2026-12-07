@@ -650,7 +650,9 @@ impl ExtensionsPage {
         clamp.set_maximum_size(COLUMN);
         clamp.set_child(Some(&column));
         let root = gtk::ScrolledWindow::new();
-        root.set_hscrollbar_policy(gtk::PolicyType::Never);
+        // External: the page never asks the window for more width than a narrow one has (the stack takes the widest minimum of
+        // its pages); rows that do not fit are cut at the edge, not wider than the window.
+        root.set_hscrollbar_policy(gtk::PolicyType::External);
         root.set_child(Some(&clamp));
 
         let inner = Rc::new(Inner {
