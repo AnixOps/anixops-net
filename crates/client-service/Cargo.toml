@@ -8,6 +8,7 @@ description = "The client core as a background service: answers the windows conn
 
 [dependencies]
 app-notifications = { path = "../app-notifications" }
+client-cli = { path = "../client-cli" }
 client-core = { path = "../client-core" }
 client-ipc = { path = "../client-ipc" }
 client-mcp = { path = "../client-mcp" }

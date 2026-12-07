@@ -602,7 +602,7 @@ jobs:
           rustup target add "${TARGET}" --toolchain "${RUST_TOOLCHAIN}"
           test -f Cargo.lock
           cargo build --locked --release --target "${TARGET}" -p anixops-net-native --features gui
-          cargo build --locked --release --target "${TARGET}" -p anixops-netd -p client-mcp
+          cargo build --locked --release --target "${TARGET}" -p anixops-netd -p client-mcp -p client-cli
           release_bin="target/${TARGET}/release"
           unit=apps/linux-daemon/packaging/anixops-netd.service
 
@@ -630,7 +630,7 @@ jobs:
           staging="${dist_dir}/staging/${stem}"
           mkdir -p "${staging}/bin" "${staging}/share/applications" "${staging}/share/icons/hicolor/256x256/apps"
           install -m 0755 "${release_bin}/anixops-net" "${staging}/bin/anixops-net"
-          install -m 0755 "${release_bin}/anixops-netd" "${release_bin}/anixops-mcp" "${staging}/bin/"
+          install -m 0755 "${release_bin}/anixops-netd" "${release_bin}/anixops-mcp" "${release_bin}/anixops" "${staging}/bin/"
           install -Dm0644 "${unit}" "${staging}/lib/systemd/system/anixops-netd.service"
           install -m 0644 apps/linux-native/data/anixops-net.png "${staging}/share/icons/hicolor/256x256/apps/anixops-net.png"
           desktop_entry anixops-net > "${staging}/share/applications/io.anixops.net.desktop"
@@ -647,7 +647,7 @@ jobs:
           mkdir -p "${deb_root}/DEBIAN" "${deb_root}/usr/bin" "${deb_root}/usr/share/applications" \
             "${deb_root}/usr/share/icons/hicolor/256x256/apps" "${deb_root}/usr/share/doc/anixops-net"
           install -m 0755 "${release_bin}/anixops-net" "${deb_root}/usr/bin/anixops-net"
-          install -m 0755 "${release_bin}/anixops-netd" "${release_bin}/anixops-mcp" "${deb_root}/usr/bin/"
+          install -m 0755 "${release_bin}/anixops-netd" "${release_bin}/anixops-mcp" "${release_bin}/anixops" "${deb_root}/usr/bin/"
           install -Dm0644 "${unit}" "${deb_root}/usr/lib/systemd/system/anixops-netd.service"
           install -m 0644 apps/linux-native/data/anixops-net.png "${deb_root}/usr/share/icons/hicolor/256x256/apps/anixops-net.png"
           desktop_entry /usr/bin/anixops-net > "${deb_root}/usr/share/applications/io.anixops.net.desktop"
@@ -695,7 +695,7 @@ jobs:
           dpkg-deb --info "${output_dir}/${deb_name}" >/dev/null
           dpkg-deb --extract "${output_dir}/${deb_name}" "${dist_dir}/deb-inspection"
           tar -xzf "${output_dir}/${archive_name}" -C "${dist_dir}"
-          for binary in anixops-net anixops-netd anixops-mcp; do
+          for binary in anixops-net anixops-netd anixops-mcp anixops; do
             test -x "${dist_dir}/deb-inspection/usr/bin/${binary}"
             test -x "${dist_dir}/${stem}/bin/${binary}"
           done
@@ -739,7 +739,7 @@ jobs:
                 release_run_url: $release_run_url,
                 runner: "ubuntu-latest",
                 rust_toolchain: $rust_toolchain,
-                source: "apps/linux-native+apps/linux-daemon+crates/client-mcp",
+                source: "apps/linux-native+apps/linux-daemon+crates/client-mcp+crates/client-cli",
                 checksum: {algorithm: "sha256", file_name: ($artifact_name + ".sha256"), value: $checksum_value},
                 runtime_dependencies: ["GTK >= 4.14", "libadwaita >= 1.5", "systemd"],
                 system_mutation_policy: "systemd-core-and-user-session-proxy",
@@ -1049,12 +1049,13 @@ jobs:
             "-p:Version=$major.$minor.$patch" "-p:FileVersion=$major.$minor.$patch.$msiBuild"
           if ($LASTEXITCODE -ne 0) { throw "Windows native app publish failed." }
           $guiPath = Join-Path $appDir "AnixOpsNet.exe"
-          cargo build --locked --release --target $env:TARGET -p anixops-net-service -p client-mcp
-          if ($LASTEXITCODE -ne 0) { throw "Windows service or MCP build failed." }
+          cargo build --locked --release --target $env:TARGET -p anixops-net-service -p client-mcp -p client-cli
+          if ($LASTEXITCODE -ne 0) { throw "Windows service, MCP or command-line build failed." }
           $releaseDir = (Resolve-Path "target/$env:TARGET/release").Path
           $servicePath = Join-Path $releaseDir "anixops-net-service.exe"
           $mcpPath = Join-Path $releaseDir "anixops-mcp.exe"
-          foreach ($binaryPath in @($guiPath, $servicePath, $mcpPath)) {
+          $cliPath = Join-Path $releaseDir "anixops.exe"
+          foreach ($binaryPath in @($guiPath, $servicePath, $mcpPath, $cliPath)) {
             if (-not (Test-Path $binaryPath -PathType Leaf)) { throw "Missing $binaryPath" }
           }
           Copy-Item $licensePath (Join-Path $appDir "LICENSE.txt")
@@ -1095,6 +1096,7 @@ jobs:
             -d "AppDir=$appDir" `
             -d "ServiceExe=$servicePath" `
             -d "McpExe=$mcpPath" `
+            -d "CliExe=$cliPath" `
             -d "WintunDir=$(Split-Path $wintunPath)" `
             -o $archivePath
           if ($LASTEXITCODE -ne 0) { throw "Windows MSI build failed." }
@@ -1123,12 +1125,12 @@ jobs:
           New-Item -ItemType Directory -Force -Path $portableStageDir | Out-Null
           Copy-Item (Join-Path $appDir "*") $portableStageDir -Recurse
           Get-ChildItem $portableStageDir -Recurse -File -Filter *.pdb | Remove-Item
-          Copy-Item @($servicePath, $mcpPath, $wintunPath, $wintunLicensePath) $portableStageDir
+          Copy-Item @($servicePath, $mcpPath, $cliPath, $wintunPath, $wintunLicensePath) $portableStageDir
           Copy-Item installer/windows-native/PORTABLE-README.txt (Join-Path $portableStageDir "README.txt")
           Compress-Archive -Path $portableStageDir -DestinationPath $portableArchivePath -CompressionLevel Optimal
           $portableInspectionDir = Join-Path $distDir "portable-inspection"
           Expand-Archive -Path $portableArchivePath -DestinationPath $portableInspectionDir
-          foreach ($binary in @("AnixOpsNet.exe", "anixops-net-service.exe", "anixops-mcp.exe", "wintun.dll")) {
+          foreach ($binary in @("AnixOpsNet.exe", "anixops-net-service.exe", "anixops-mcp.exe", "anixops.exe", "wintun.dll")) {
             if (-not (Test-Path (Join-Path $portableInspectionDir "$portableStem/$binary") -PathType Leaf)) {
               throw "Portable ZIP does not contain $binary."
             }
@@ -1175,6 +1177,7 @@ jobs:
               [ordered]@{ path = "AnixOpsNet.exe"; kind = "binary"; required = $true; source = "apps/windows-native" },
               [ordered]@{ path = "anixops-net-service.exe"; kind = "binary"; required = $true; source = "apps/windows-service" },
               [ordered]@{ path = "anixops-mcp.exe"; kind = "binary"; required = $true; source = "crates/client-mcp" },
+              [ordered]@{ path = "anixops.exe"; kind = "binary"; required = $true; source = "crates/client-cli" },
               [ordered]@{ path = "wintun.dll"; kind = "runtime"; required = $true; source = "wintun.net/builds/wintun-0.14.1.zip:bin/amd64" },
               [ordered]@{ path = "wintun-LICENSE.txt"; kind = "documentation"; required = $true; source = "wintun.net/builds/wintun-0.14.1.zip:LICENSE.txt" },
               [ordered]@{ path = "LICENSE.txt"; kind = "documentation"; required = $true; source = "LICENSE" },
@@ -1182,7 +1185,7 @@ jobs:
             )
             install_model = "wix-per-machine-msi"
             system_mutation_policy = "windows-service-and-user-session"
-            source_identity = "apps/windows-native+apps/windows-service+crates/client-mcp+installer/windows-native"
+            source_identity = "apps/windows-native+apps/windows-service+crates/client-mcp+crates/client-cli+installer/windows-native"
             signing = [ordered]@{
               signing_policy = "unsigned-no-authenticode-with-github-attestation"
               signing_status = "not-signed-by-policy"
@@ -1238,6 +1241,7 @@ jobs:
               [ordered]@{ path = "$portableStem/AnixOpsNet.exe"; kind = "binary"; required = $true; source = "apps/windows-native" },
               [ordered]@{ path = "$portableStem/anixops-net-service.exe"; kind = "binary"; required = $true; source = "apps/windows-service" },
               [ordered]@{ path = "$portableStem/anixops-mcp.exe"; kind = "binary"; required = $true; source = "crates/client-mcp" },
+              [ordered]@{ path = "$portableStem/anixops.exe"; kind = "binary"; required = $true; source = "crates/client-cli" },
               [ordered]@{ path = "$portableStem/wintun.dll"; kind = "runtime"; required = $true; source = "wintun.net/builds/wintun-0.14.1.zip:bin/amd64" },
               [ordered]@{ path = "$portableStem/wintun-LICENSE.txt"; kind = "documentation"; required = $true; source = "wintun.net/builds/wintun-0.14.1.zip:LICENSE.txt" },
               [ordered]@{ path = "$portableStem/LICENSE.txt"; kind = "documentation"; required = $true; source = "LICENSE" },
@@ -1246,7 +1250,7 @@ jobs:
             )
             install_model = "manual-extract"
             system_mutation_policy = "foreground-core-and-user-session"
-            source_identity = "apps/windows-native+apps/windows-service+crates/client-mcp+installer/windows-native"
+            source_identity = "apps/windows-native+apps/windows-service+crates/client-mcp+crates/client-cli+installer/windows-native"
             signing = [ordered]@{
               signing_policy = "unsigned-no-authenticode-with-github-attestation"
               signing_status = "not-signed-by-policy"
