@@ -1,11 +1,10 @@
 # 请求详情里的正文预览
 
 请求详情（抓包、调试回放）把正文按内容显示：JSON、表单、图片、Protobuf / gRPC，认不出的显示十六进制。十六进制永远是可选视图之一，好看的视图不会挡住原始字节。
-解析器处理的是网络上来的不可信数据，三套实现遵守同一份规则和上限，打印出的文字逐字一致，测试用同一组样例：
+解析器处理的是网络上来的不可信数据，各平台实现遵守同一份规则和上限，打印出的文字逐字一致，测试用同一组样例：
 
 | 平台 | 实现 | 测试 |
 |---|---|---|
-| 桌面（Windows、Linux 共用界面） | `apps/windows-gui/ui/src/binary-view.ts`、`body-view.ts`、`pages/BodyViewer.tsx` | `binary-view.test.ts` |
 | iOS、macOS | `apps/ios/Sources/NetworkCoreBridge/CaptureBinary.swift`、`CaptureBody.swift`，界面在 `NetworkCoreAppHost/ExchangeInspector.swift` | `CaptureBinaryTests.swift` |
 | Android | `apps/android-native/app/src/main/java/io/anixops/net/ui/CaptureBinary.kt`、`BodyText.kt`、`RequestDetailScreen.kt` | `CaptureBinaryTest.kt` |
 
