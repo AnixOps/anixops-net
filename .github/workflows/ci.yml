@@ -1814,6 +1814,15 @@ jobs:
           ANIXOPS_NET_TUN_TESTS: "1"
         run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TunModeTests" --logger "console;verbosity=normal"
 
+      # The window's TUN switch against the same service: turned on in the window while connected, the core
+      # reconnects and makes the adapter; turned off while connected, the adapter goes and the connection stays. A step of its own
+      # for the same reason: it changes this machine's routes for a few seconds.
+      - name: TUN switch in the window
+        env:
+          ANIXOPS_NET_TUN_TESTS: "1"
+          ANIXOPS_NET_SCREENSHOTS: ${{ runner.temp }}\windows-native-screenshots
+        run: dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TheTunSwitchMakesAndRemovesTheServicesAdapterWhileConnected" --logger "console;verbosity=normal"
+
       # 组网 with the proxy off: saving and joining a network starts an engine for the mesh alone (it answers
       # with its tunnel, its adapter is up, the network's subnet is routed to it, no default route is added) and
       # leaving the network stops it. A step of its own because it makes the Wintun adapter.
@@ -2055,6 +2064,8 @@ jobs:
         shell: bash
         env:
           GSK_RENDERER: cairo
+          # Opt-in trace of the routing and TUN controls (stderr), so a lost click explains itself.
+          ANIXOPS_NET_TRACE: network
         run: |
           set -euo pipefail
           # The daemon only answers users who are signed in at the machine (a login record or a runtime
@@ -2068,6 +2079,69 @@ jobs:
             python3 .github/scripts/linux-native-a11y.py target/release/anixops-net \
             crates/client-strings/catalogue.json target/release/anixops-netd \
             "${RUNNER_TEMP}/linux-native-screenshots"
+
+      # The live TUN switch, which the step above cannot check: its daemon runs as the runner's user and cannot
+      # make a device. Here the daemon runs as root, as the systemd unit runs it (packaging/anixops-netd.service),
+      # and the window is a user signed in at the machine (the runtime folder the login manager would keep). While
+      # connected, TUN on must make the device with its routes, off must remove it, and a device that cannot be
+      # configured must go back to off with the connection kept and a coded refusal. Strict: no outcome is
+      # tolerated. The device, the helper link and the daemon are removed on every exit.
+      - name: The TUN switch while connected, against the daemon as root
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        env:
+          GSK_RENDERER: cairo
+          # Opt-in trace of the routing and TUN controls (stderr), so a lost click explains itself.
+          ANIXOPS_NET_TRACE: network
+        run: |
+          set -euo pipefail
+          uid=$(id -u)
+          if [[ ! -e "/run/systemd/users/${uid}" && ! -e "/run/user/${uid}" ]]; then
+            sudo install -d -m 0700 -o "${uid}" "/run/user/${uid}"
+          fi
+          sudo modprobe tun || true
+          test -c /dev/net/tun || { echo "::error::/dev/net/tun is missing on this runner"; exit 1; }
+          run="${RUNNER_TEMP}/tun-live"
+          sudo rm -rf "${run}"
+          mkdir -p "${run}"
+          log="${run}/daemon.log"
+          pidfile="${run}/daemon.pid"
+          cleanup() {
+            set +e
+            if [[ -s "${pidfile}" ]]; then
+              sudo kill -TERM "$(cat "${pidfile}")" 2>/dev/null
+              for _ in $(seq 1 50); do
+                sudo kill -0 "$(cat "${pidfile}")" 2>/dev/null || break
+                sleep 0.2
+              done
+              sudo kill -KILL "$(cat "${pidfile}")" 2>/dev/null
+            fi
+            for device in $(ip -o link show | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -E '^(anxtun|anxblock)'); do
+              sudo ip link del "${device}"
+            done
+            echo "--- daemon log"; cat "${log}" 2>/dev/null
+            echo "--- daemon app log (connect / switch outcomes)"; sudo tail -n 80 "${run}/data/logs/app.log" 2>/dev/null
+            sudo rm -rf "${run}"
+          }
+          trap cleanup EXIT
+          endpoint="${run}/sock/core.sock"
+          sudo bash -c 'echo $$ > "$1"; exec "${@:2}"' _ "${pidfile}" \
+            "${PWD}/target/release/anixops-netd" --dir "${run}/data" --socket "${endpoint}" >"${log}" 2>&1 &
+          for _ in $(seq 1 100); do
+            [[ -S "${endpoint}" ]] && break
+            sleep 0.2
+          done
+          test -S "${endpoint}" || { echo "::error::the daemon did not start listening"; exit 1; }
+          xvfb-run -a --server-args="-screen 0 1280x800x24" dbus-run-session -- \
+            python3 .github/scripts/linux-native-a11y.py --live-tun target/release/anixops-net \
+            crates/client-strings/catalogue.json "${endpoint}"
+          # Nothing of the test is left once the daemon is stopped.
+          cleanup
+          trap - EXIT
+          if ip -o link show | grep -qE ': (anxtun|anxblock)'; then
+            echo "::error::a TUN device is left behind"
+            exit 1
+          fi
 
       # The feature-parity gate (docs/release-gate-parity.md) against the window and daemon this job built: every feature of the last
       # final release that docs/parity/features.json lists is looked for through the accessibility interface. Here it blocks only a

@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use app_log::Level as LogLevel;
 use app_notifications::{Notice, Settings as NotificationSettings};
 use client_health::Health;
 use desktop_mitm::mappings;
@@ -988,6 +989,96 @@ impl Client {
             }
             self.backend().connect()
         };
+        if result.is_err() {
+            self.close_tunnel();
+        }
+        result
+    }
+
+    /// Turns desktop TUN mode on or off. Disconnected, the switch is saved for the next connection. Connected,
+    /// it is saved and the connection is opened again the new way as one step; when that does not work (the
+    /// adapter cannot be made, the password is refused), the switch goes back and the connection is opened
+    /// again the way it was, and the refusal says why.
+    pub fn set_tun_mode(&self, on: bool) -> Result<OperationResult, String> {
+        // The app log says what was asked and how it ended, so a switch that did not take explains itself.
+        self.backend()
+            .log(LogLevel::Info, &format!("TUN mode switch to {on} asked"));
+        let result = self.switch_tun_mode(on, &Client::open_tunnel);
+        let outcome = match &result {
+            Ok(done) => format!("TUN mode switch to {on} done: {}", done.message),
+            Err(error) => format!("TUN mode switch to {on} refused: {error}"),
+        };
+        let level = if result.is_ok() {
+            LogLevel::Info
+        } else {
+            LogLevel::Error
+        };
+        self.backend().log(level, &outcome);
+        result
+    }
+
+    /// [`Client::set_tun_mode`] with the step that opens the TUN device as a value, so that a test makes it fail.
+    fn switch_tun_mode(
+        &self,
+        on: bool,
+        open: &dyn Fn(&Client) -> Result<(), String>,
+    ) -> Result<OperationResult, String> {
+        let previous = {
+            let mut backend = self.backend();
+            if !backend.engine_running() {
+                return backend.set_tun_mode(on);
+            }
+            backend.tun_mode()
+        };
+        let applied = || {
+            if on {
+                OperationResult::coded("tun.on", "TUN mode is on")
+            } else {
+                OperationResult::coded("tun.off", "TUN mode is off")
+            }
+        };
+        if previous == on {
+            return Ok(applied());
+        }
+        self.backend().stage_tun_mode(on)?;
+        let cause = match self.reconnect_for_tun(on, open) {
+            Ok(()) => return Ok(applied()),
+            Err(cause) => cause,
+        };
+        // The switch goes back and the connection runs on as it was.
+        let mut restored = self.backend().stage_tun_mode(previous);
+        if restored.is_ok() {
+            restored = self.reconnect_for_tun(previous, open);
+        }
+        let cause = refusal::split(&cause).map_or(cause.as_str(), |(_, english)| english);
+        let (code, message) = match (on, restored) {
+            (true, Ok(())) => (
+                "error.tun_on_failed",
+                format!("TUN mode could not be turned on, the connection is as before: {cause}"),
+            ),
+            (false, Ok(())) => (
+                "error.tun_off_failed",
+                format!("TUN mode could not be turned off, the connection is as before: {cause}"),
+            ),
+            (_, Err(again)) => (
+                "error.tun_switch_lost",
+                format!("TUN mode could not be switched ({cause}), and the connection did not come back: {again}"),
+            ),
+        };
+        if code == "error.tun_switch_lost" {
+            self.backend().record_error(&message);
+        }
+        Err(refusal::coded(code, message))
+    }
+
+    /// Stops the running engine and starts it again the way `to_tun` says: the TUN device opened first, or none.
+    fn reconnect_for_tun(
+        &self,
+        to_tun: bool,
+        open: &dyn Fn(&Client) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.backend().stop_for_tun_switch(to_tun);
+        let result = open(self).and_then(|()| self.backend().connect().map(|_| ()));
         if result.is_err() {
             self.close_tunnel();
         }
@@ -2160,7 +2251,7 @@ fn handler(name: &str) -> Option<Handler> {
             if !cfg!(any(target_os = "linux", windows)) {
                 return Err(UNAVAILABLE.to_string());
             }
-            json(client.backend().set_tun_mode(enabled)?)
+            json(client.set_tun_mode(enabled)?)
         },
         // What AI tools may read (设置 › 高级 › 外部工具访问): only a window reads and changes it here; an AI tool
         // reads it through `Client::agent`.
@@ -3024,6 +3115,110 @@ mod tests {
                 {"nodeId": "b", "delayMs": null, "error": "timed out"},
             ])
         );
+    }
+
+    /// A client whose engine can run without a node or a device: direct connections on any free port.
+    fn direct_client(name: &str) -> (Arc<Client>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "anixops-net-client-tun-{name}-{}-{}",
+            std::process::id(),
+            unix_seconds()
+        ));
+        let client = Client::open(
+            Config {
+                dir: dir.clone(),
+                executable: dir.join("anixops-net"),
+                shared_service: false,
+            },
+            Arc::new(NoPlatform),
+        );
+        {
+            let mut backend = client.backend();
+            backend.set_direct_egress(true).unwrap();
+            backend.listen_on_any_port();
+        }
+        (client, dir)
+    }
+
+    fn code_of(result: &Result<OperationResult, String>) -> String {
+        match result {
+            Ok(done) => done.code.unwrap_or_default().to_string(),
+            Err(refusal) => refusal::split(refusal)
+                .map(|(code, _)| code.to_string())
+                .unwrap_or_default(),
+        }
+    }
+
+    #[test]
+    fn tun_mode_switched_while_disconnected_is_kept_for_the_next_connection() {
+        let (client, dir) = direct_client("off");
+        let never = |_: &Client| -> Result<(), String> { Err("no device".to_string()) };
+        let result = client.switch_tun_mode(true, &never);
+        assert!(code_of(&result).starts_with("tun.on_next"), "{result:?}");
+        assert!(client.backend().tun_mode());
+        assert!(!client.backend().engine_running());
+        let result = client.switch_tun_mode(false, &never);
+        assert_eq!(code_of(&result), "tun.off_next");
+        assert!(!client.backend().tun_mode());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn tun_mode_switched_while_connected_reconnects_in_one_step() {
+        let (client, dir) = direct_client("live");
+        client.backend().connect().unwrap();
+        assert!(client.backend().engine_running());
+        let opened = std::cell::Cell::new(0);
+        let open = |_: &Client| -> Result<(), String> {
+            opened.set(opened.get() + 1);
+            Ok(())
+        };
+        let result = client.switch_tun_mode(true, &open);
+        assert_eq!(code_of(&result), "tun.on", "{result:?}");
+        assert!(client.backend().tun_mode());
+        assert!(client.backend().engine_running());
+        assert_eq!(opened.get(), 1);
+        // The same value again changes nothing and does not reconnect.
+        assert_eq!(code_of(&client.switch_tun_mode(true, &open)), "tun.on");
+        assert_eq!(opened.get(), 1);
+        let result = client.switch_tun_mode(false, &open);
+        assert_eq!(code_of(&result), "tun.off", "{result:?}");
+        assert!(!client.backend().tun_mode());
+        assert!(client.backend().engine_running());
+        let _ = client.backend().disconnect();
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn tun_mode_that_cannot_open_goes_back_and_the_connection_runs_on() {
+        let (client, dir) = direct_client("rollback");
+        client.backend().connect().unwrap();
+        // The device cannot be made whenever TUN mode is asked for.
+        let open = |client: &Client| -> Result<(), String> {
+            if client.backend().tun_mode() {
+                Err("wintun.dll could not be loaded".to_string())
+            } else {
+                Ok(())
+            }
+        };
+        let result = client.switch_tun_mode(true, &open);
+        assert_eq!(code_of(&result), "error.tun_on_failed", "{result:?}");
+        let message = result.unwrap_err();
+        assert!(
+            message.contains("wintun.dll could not be loaded"),
+            "{message}"
+        );
+        assert!(!client.backend().tun_mode(), "the switch went back");
+        assert!(
+            client.backend().engine_running(),
+            "the engine runs as before"
+        );
+        // What is saved is the old value as well.
+        let saved = client.backend().snapshot();
+        assert!(!saved.tun_mode_enabled);
+        assert_eq!(saved.connection, "Connected");
+        let _ = client.backend().disconnect();
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
