@@ -39,6 +39,7 @@ public sealed class SettingsTests
         [SettingsTabs.Network] =
         [
             ("Settings.BlockQuic", "settings.block_quic"),
+            ("Settings.Gateway", "settings.gateway"),
             ("Settings.OnDemand.Enabled", "settings.on_demand.enabled"),
             ("Settings.OnDemand.OtherWifi", "settings.on_demand.other_wifi"),
             ("Settings.OnDemand.Other", "settings.on_demand.other"),
@@ -153,6 +154,32 @@ public sealed class SettingsTests
         await second.AskAsync("set_block_quic", """{ "enabled": true }""");
         Wait(() => StateOf(app, "Settings.BlockQuic") == ToggleState.On, () => "the window did not follow the core");
         await second.AskAsync("set_block_quic", """{ "enabled": false }""");
+    }
+
+    [Fact]
+    public async Task TheGatewaySwitchWaitsForAConnectionAndSaysWhy()
+    {
+        if (!ServiceProcess.Available())
+        {
+            return;
+        }
+        using var service = ServiceProcess.Start();
+        await using var second = await SecondWindow.JoinAsync(service.PipeName);
+        var strings = Strings.For("en");
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Settings, "--pipe", service.PipeName);
+        Wait(() => app.SettingsWindow() is not null, () => "the settings window did not open");
+        Wait(() => app.Find("Settings.AutoConnect").Current.IsEnabled, () => "the settings did not turn on with the core");
+        Press(app, "Settings.Tab." + SettingsTabs.Network);
+        var gateway = app.Find("Settings.Gateway");
+        Assert.Equal(strings["settings.gateway"], gateway.Current.Name);
+        Assert.True(gateway.TryGetCurrentPattern(TogglePattern.Pattern, out _), "the gateway switch is a toggle");
+        Wait(() => app.Find("Settings.GatewayReason").Current.Name == strings["gateway.reason.not_connected"], () => "the reason was not shown");
+        Assert.False(app.Find("Settings.Gateway").Current.IsEnabled, "the gateway can be turned on while nothing is connected");
+        var status = await second.AskAsync("gateway_status");
+        Assert.False(status.GetProperty("on").GetBoolean());
+        Assert.False(status.GetProperty("available").GetBoolean());
+        Assert.Equal("not_connected", status.GetProperty("reason").GetString());
+        Assert.Equal("198.18.0.2", status.GetProperty("dns").GetString());
     }
 
     private static async Task WaitForCore(SecondWindow second, string name, bool expected)
