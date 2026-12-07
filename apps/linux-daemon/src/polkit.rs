@@ -190,7 +190,10 @@ mod tests {
             vec![("io.anixops.net.gateway".to_string(), 4242, 1000)]
         );
         // The daemon first asks the core whether it would refuse anyway, then forwards the request.
-        assert_eq!(*inner.0.lock().unwrap(), vec!["gateway_status", "set_gateway"]);
+        assert_eq!(
+            *inner.0.lock().unwrap(),
+            vec!["gateway_status", "set_gateway"]
+        );
     }
 
     #[test]
