@@ -43,6 +43,11 @@ skip=()
 if [ "${#only[@]}" -eq 0 ]; then
     skip+=("-skip-testing:AuditReproUITests")
 fi
+# The feature-parity gate (ParityGateTests) is its own job (apple-mac-parity); it runs only when asked for by name.
+parity_skip=("-skip-testing:NetworkCoreMacUITests/ParityGateTests")
+for test in "$@"; do
+    case "${test}" in *ParityGateTests*) parity_skip=() ;; esac
+done
 status=0
 TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_APP="${app}" xcodebuild test-without-building \
     -xctestrun "${xctestrun}" \
@@ -50,6 +55,7 @@ TEST_RUNNER_ANIXOPS_TERMS="${terms}" TEST_RUNNER_ANIXOPS_APP="${app}" xcodebuild
     -resultBundlePath "${result}" \
     -skip-testing:NetworkCoreMacUITests/SystemColourContrastTests \
     ${skip[@]+"${skip[@]}"} \
+    ${parity_skip[@]+"${parity_skip[@]}"} \
     ${only[@]+"${only[@]}"} || status=$?
 
 # Pictures the tests attach (the accessibility audit attaches every page and every element it reports); they
