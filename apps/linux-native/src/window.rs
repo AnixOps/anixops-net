@@ -1315,6 +1315,8 @@ impl SimpleComponent for Shell {
         let status = adw::StatusPage::new();
         status.set_widget_name("page");
         let stack = gtk::Stack::new();
+        // The page that is shown sets the width, not the widest of all of them.
+        stack.set_hhomogeneous(false);
         stack.add_named(overview.widget(), Some(OVERVIEW_PAGE));
         stack.add_named(proxies.widget(), Some(PROXIES_PAGE));
         stack.add_named(mesh.widget(), Some(MESH_PAGE));

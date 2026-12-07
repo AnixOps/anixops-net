@@ -93,20 +93,39 @@ pub(crate) fn text_row(line: &str, monospace: bool, name: Option<&str>) -> gtk::
     label.set_wrap(true);
     label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     label.set_selectable(false);
-    label.set_margin_top(8);
-    label.set_margin_bottom(8);
-    label.set_margin_start(12);
-    label.set_margin_end(12);
     if monospace {
         label.add_css_class("monospace");
         label.add_css_class("caption");
     }
+    // The glyphs of the text are centred in the row, as the rows of the other pages are (see [`crate::optical`]).
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.set_valign(gtk::Align::Fill);
+    content.set_vexpand(true);
+    content.set_margin_top(8);
+    content.set_margin_bottom(8);
+    content.set_margin_start(12);
+    content.set_margin_end(12);
+    let centred = crate::optical::OpticalBox::new(&label, &label);
+    centred.set_valign(gtk::Align::Fill);
+    centred.set_vexpand(true);
+    content.append(&centred);
     let row = gtk::ListBoxRow::new();
+    // The row has no padding or border of the toolkit's (see `anx-textrow` in the style).
+    row.add_css_class("anx-textrow");
     row.set_activatable(false);
     row.set_selectable(false);
-    row.set_child(Some(&label));
+    row.set_height_request(40);
+    row.set_child(Some(&content));
     row.update_property(&[gtk::accessible::Property::Label(name.unwrap_or(line))]);
     row
+}
+
+/// A row of controls that scrolls sideways in a window narrower than it is, rather than widening the page.
+fn scrolling(row: &gtk::Box) -> gtk::ScrolledWindow {
+    let scroller = gtk::ScrolledWindow::new();
+    scroller.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
+    scroller.set_child(Some(row));
+    scroller
 }
 
 /// The tone class of a row's status: libadwaita's own colours, which follow the scheme.
@@ -154,8 +173,8 @@ struct Inner {
     hosts_title: gtk::Label,
     // The log
     entries: RefCell<Value>,
-    level: gtk::DropDown,
-    module: gtk::DropDown,
+    level: adw::ComboRow,
+    module: adw::ComboRow,
     module_names: RefCell<Vec<String>>,
     syncing_filters: Cell<bool>,
     search: gtk::SearchEntry,
@@ -245,7 +264,7 @@ impl ActivityPage {
         capture.append(&heading(text("activity.capture_section"), true));
         capture.append(&capture_group);
         capture.append(&capture_text);
-        capture.append(&buttons);
+        capture.append(&scrolling(&buttons));
         capture.append(&notice);
 
         // ---- saved sessions
@@ -301,9 +320,18 @@ impl ActivityPage {
 
         // ---- the log
         let level_names: Vec<&str> = LEVELS.iter().map(|(_, id)| text(id)).collect();
-        let level = gtk::DropDown::from_strings(&level_names);
+        // The two choices are rows of one rounded group: a combo row centres its choice in the row as the other rows do.
+        let level = adw::ComboRow::new();
+        level.set_title(text("activity.log_level"));
+        level.set_model(Some(&gtk::StringList::new(&level_names)));
+        level.add_css_class("mesh-combo");
         level.update_property(&[gtk::accessible::Property::Label(text("activity.log_level"))]);
-        let module = gtk::DropDown::from_strings(&[text("activity.log_module.all")]);
+        let module = adw::ComboRow::new();
+        module.set_title(text("activity.log_module"));
+        module.set_model(Some(&gtk::StringList::new(&[text(
+            "activity.log_module.all",
+        )])));
+        module.add_css_class("mesh-combo");
         module.update_property(&[gtk::accessible::Property::Label(text(
             "activity.log_module",
         ))]);
@@ -315,14 +343,12 @@ impl ActivityPage {
         ))]);
         let copy = gtk::Button::with_label(text("activity.logs_copy"));
         let clear_log = gtk::Button::with_label(text("activity.logs_clear"));
-        // The search has a line of its own and the two choices share the next: all three in one line were wider than
+        // The search has a line of its own and the two choices are a group under it: all in one line were wider than
         // a narrow window, and the widest page sets the minimum width of the page stack.
-        level.set_hexpand(true);
-        module.set_hexpand(true);
-        let choices = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        choices.set_homogeneous(true);
-        choices.append(&level);
-        choices.append(&module);
+        search.set_width_chars(1);
+        let choices = adw::PreferencesGroup::new();
+        choices.add(&level);
+        choices.add(&module);
         let filters = gtk::Box::new(gtk::Orientation::Vertical, 8);
         filters.append(&search);
         filters.append(&choices);
@@ -334,7 +360,7 @@ impl ActivityPage {
         let log_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
         log_box.append(&heading(text("activity.logs"), false));
         log_box.append(&filters);
-        log_box.append(&log_buttons);
+        log_box.append(&scrolling(&log_buttons));
         log_box.append(&log);
 
         let column = gtk::Box::new(gtk::Orientation::Vertical, 24);
@@ -351,7 +377,8 @@ impl ActivityPage {
         clamp.set_maximum_size(COLUMN);
         clamp.set_child(Some(&column));
         let root = gtk::ScrolledWindow::new();
-        root.set_hscrollbar_policy(gtk::PolicyType::Never);
+        // A page whose content is wider than the window scrolls sideways, and does not set the width of the page stack.
+        root.set_hscrollbar_policy(gtk::PolicyType::Automatic);
         root.set_child(Some(&clamp));
 
         let inner = Rc::new(Inner {

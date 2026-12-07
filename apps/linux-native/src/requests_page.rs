@@ -288,6 +288,7 @@ impl RequestsPage {
         ))]);
         let search = gtk::SearchEntry::new();
         search.set_hexpand(true);
+        search.set_width_chars(1);
         search.set_placeholder_text(Some(text("requests.filter")));
         search.update_property(&[gtk::accessible::Property::Label(text("requests.filter"))]);
         // The search and the tools are one row, the scope under it: together they were wider than a narrow window, and the
@@ -554,9 +555,16 @@ impl RequestsPage {
         root.set_margin_bottom(12);
         root.set_margin_start(16);
         root.set_margin_end(16);
-        root.append(&bar);
+        // A row of several controls scrolls sideways in a window narrower than it is, rather than widening the page.
+        let bar_scroller = gtk::ScrolledWindow::new();
+        bar_scroller.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
+        bar_scroller.set_child(Some(&bar));
+        root.append(&bar_scroller);
         scope_box.set_halign(gtk::Align::Start);
-        root.append(&scope_box);
+        let scope_scroller = gtk::ScrolledWindow::new();
+        scope_scroller.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
+        scope_scroller.set_child(Some(&scope_box));
+        root.append(&scope_scroller);
         root.append(&quick_scroller);
         root.append(&notice);
         root.append(&body);
