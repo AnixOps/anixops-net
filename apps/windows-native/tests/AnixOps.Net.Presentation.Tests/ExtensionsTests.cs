@@ -18,11 +18,11 @@ public sealed class ExtensionsTests
     }
 
     [Fact]
-    public void TheStepsComeInOrderAndEndWhenAllIsDone()
+    public void TheStepsAreReadFromTheCoreView()
     {
-        Assert.Equal(new[] { "connect", "certificate", "decryption", "domains", "capture" }, Extensions.SetupSteps(false, false, false, 0, false));
-        Assert.Empty(Extensions.SetupSteps(true, null, true, 1, true));
-        Assert.Equal(new[] { "capture" }, Extensions.SetupSteps(true, true, true, 1, false));
+        Assert.Equal(new[] { "connect", "capture" }, Extensions.ReadSteps(Json("""{ "steps": ["connect", "capture"] }""")));
+        Assert.Empty(Extensions.ReadSteps(Json("{}")));
+        Assert.Equal(JsonValueKind.Null, Extensions.SetupArgs(true, null, true, 2, false).GetProperty("trusted").ValueKind);
     }
 
     [Fact]

@@ -304,33 +304,35 @@ public static class Extensions
     /// <summary>The domains the core decrypts: enabled lines that are not exclusions.</summary>
     public static int DecryptedDomains(IEnumerable<ExtDomain> domains) => domains.Count(domain => domain.Enabled && !domain.Exclude);
 
+    public const string SetupCommand = "decrypt_setup";
+
     /// <summary>
-    /// The steps still to do before HTTPS requests show up, in the order they have to happen: <c>connect</c>,
-    /// <c>certificate</c>, <c>decryption</c>, <c>domains</c> and <c>capture</c>. The same decision as the core's
-    /// <c>decrypt_setup</c> view (crates/client-view/src/decrypt.rs).
+    /// What the core's <c>decrypt_setup</c> view is asked about: the state the page knows. Which steps are still to do
+    /// is the core's to say (crates/client-view/src/decrypt.rs), not the page's.
     /// </summary>
-    public static IReadOnlyList<string> SetupSteps(bool connected, bool? trusted, bool decrypting, int domains, bool capturing)
+    public static JsonElement SetupArgs(bool connected, bool? trusted, bool decrypting, int domains, bool capturing) =>
+        Make(new Dictionary<string, object?>
+        {
+            ["connected"] = connected,
+            ["trusted"] = trusted,
+            ["decrypting"] = decrypting,
+            ["domains"] = domains,
+            ["capturing"] = capturing,
+        });
+
+    /// <summary>The steps the core says are still to do, in order.</summary>
+    public static IReadOnlyList<string> ReadSteps(JsonElement answer)
     {
         var steps = new List<string>();
-        if (!connected)
+        if (answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("steps", out var list) && list.ValueKind == JsonValueKind.Array)
         {
-            steps.Add("connect");
-        }
-        if (trusted == false)
-        {
-            steps.Add("certificate");
-        }
-        if (!decrypting)
-        {
-            steps.Add("decryption");
-        }
-        if (domains == 0)
-        {
-            steps.Add("domains");
-        }
-        if (!capturing)
-        {
-            steps.Add("capture");
+            foreach (var step in list.EnumerateArray())
+            {
+                if (step.ValueKind == JsonValueKind.String && step.GetString() is { Length: > 0 } name)
+                {
+                    steps.Add(name);
+                }
+            }
         }
         return steps;
     }

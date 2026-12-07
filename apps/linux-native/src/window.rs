@@ -1892,6 +1892,7 @@ impl SimpleComponent for Shell {
         if section.id == sections::MESH && mesh_shown.kind == mesh::PageKind::Network {
             self.waiting.store(false, Ordering::SeqCst);
         }
+        let was_extensions = widgets.stack.visible_child_name().as_deref() == Some(EXTENSIONS_PAGE);
         widgets.stack.set_visible_child_name(match section.id {
             sections::OVERVIEW => OVERVIEW_PAGE,
             sections::PROXIES => PROXIES_PAGE,
@@ -1899,6 +1900,10 @@ impl SimpleComponent for Shell {
             sections::MESH => MESH_PAGE,
             _ => PLACEHOLDER_PAGE,
         });
+        if section.id == sections::EXTENSIONS && !was_extensions {
+            // The page asks the daemon again each time it is shown.
+            widgets.extensions.refresh();
+        }
         widgets.status.set_icon_name(Some(section.icon));
         widgets.status.set_title(self.text(section.title));
         let description = format!(

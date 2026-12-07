@@ -474,33 +474,39 @@ pub fn decrypted_domains(domains: &[Domain]) -> usize {
         .count()
 }
 
-/// The steps still to do before HTTPS requests show up, in the order they have to happen: `connect`,
-/// `certificate`, `decryption`, `domains` and `capture`. The same decision as the core's `decrypt_setup` view
-/// (`crates/client-view/src/decrypt.rs`).
-pub fn setup_steps(
+pub const SETUP: &str = "decrypt_setup";
+
+/// What the core's `decrypt_setup` view is asked about: the state the page knows. The decision of which steps
+/// are still to do is the core's (`crates/client-view/src/decrypt.rs`), not the page's.
+pub fn setup_args(
     connected: bool,
     trusted: Option<bool>,
     decrypting: bool,
     domains: usize,
     capturing: bool,
-) -> Vec<&'static str> {
-    let mut steps = Vec::new();
-    if !connected {
-        steps.push("connect");
-    }
-    if trusted == Some(false) {
-        steps.push("certificate");
-    }
-    if !decrypting {
-        steps.push("decryption");
-    }
-    if domains == 0 {
-        steps.push("domains");
-    }
-    if !capturing {
-        steps.push("capture");
-    }
-    steps
+) -> Value {
+    json!({
+        "connected": connected,
+        "trusted": trusted,
+        "decrypting": decrypting,
+        "domains": domains,
+        "capturing": capturing,
+    })
+}
+
+/// The steps the core says are still to do, in order.
+pub fn read_steps(answer: &Value) -> Vec<String> {
+    answer
+        .get("steps")
+        .and_then(Value::as_array)
+        .map(|steps| {
+            steps
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The wording id of the sentence for a setup step.
@@ -602,13 +608,16 @@ mod tests {
     }
 
     #[test]
-    fn the_steps_come_in_order_and_end_when_all_is_done() {
+    fn the_steps_are_read_from_the_core_view() {
         assert_eq!(
-            setup_steps(false, Some(false), false, 0, false),
-            ["connect", "certificate", "decryption", "domains", "capture"]
+            read_steps(&json!({ "steps": ["connect", "capture"] })),
+            ["connect", "capture"]
         );
-        assert_eq!(setup_steps(true, None, true, 1, true), Vec::<&str>::new());
-        assert_eq!(setup_steps(true, Some(true), true, 1, false), ["capture"]);
+        assert!(read_steps(&json!({})).is_empty());
+        assert_eq!(
+            setup_args(true, None, true, 2, false)["trusted"],
+            Value::Null
+        );
     }
 
     #[test]

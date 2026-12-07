@@ -5,6 +5,7 @@ using AnixOps.Net.Presentation;
 using AnixOps.Net.Session;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
@@ -57,6 +58,7 @@ public sealed partial class ExtensionsPage : Page
     private IReadOnlyList<ExtRedirect> redirects = [];
     private ExtLanAuth? auth;
     private string? shareUrl;
+    private IReadOnlyList<string> setupSteps = [];
     private ToggleSwitch? decryptSwitch;
 
     public ExtensionsPage()
@@ -206,10 +208,18 @@ public sealed partial class ExtensionsPage : Page
             var credentials = await AskAsync(Extensions.AuthCommand);
             var share = await AskAsync(Extensions.ControlCommand, ControlRequest("lan_share"));
             var capture = await AskAsync(Extensions.ControlCommand, Extensions.CaptureStatus());
+            // Which steps are still to do is the core's to say (its decrypt_setup view); the page tells it what it knows.
+            var setup = await AskAsync(Extensions.SetupCommand, Extensions.SetupArgs(
+                snapshot is { } sn && Extensions.Connected(sn),
+                status is { } st ? Extensions.ReadRoot(st).Trusted : null,
+                snapshot is { } sd && Extensions.Decrypting(sd),
+                domainList is { } dm ? Extensions.DecryptedDomains(Extensions.ReadDomains(dm)) : 0,
+                capture is { } cp && Extensions.CaptureOn(cp)));
             if (!active || mine != era || changing)
             {
                 return;
             }
+            setupSteps = setup is { } steps ? Extensions.ReadSteps(steps) : setupSteps;
             if (snapshot is { } shot)
             {
                 decrypting = Extensions.Decrypting(shot);
@@ -311,7 +321,7 @@ public sealed partial class ExtensionsPage : Page
             var expandedKey = string.Join(',', expanded.Order());
             if (Fresh("plugins", pluginList, expandedKey)) { DrawPlugins(); }
             if (Fresh("https", snapshot is null ? "" : decrypting.ToString(), status, print, domainList is null ? "" : "d")) { DrawHttps(); }
-            if (Fresh("setup", connected.ToString(), root?.Trusted.ToString(), decrypting.ToString(), domainList, capturing.ToString())) { DrawSetup(); }
+            if (Fresh("setup", connected.ToString(), string.Join(",", setupSteps))) { DrawSetup(); }
             if (Fresh("domains", domainList, expandedKey)) { DrawDomains(); }
             if (Fresh("results", resultList, expandedKey)) { DrawResults(); }
             if (Fresh("mappings", mappingList, expandedKey)) { DrawMappings(); }
@@ -387,7 +397,7 @@ public sealed partial class ExtensionsPage : Page
         for (var index = 0; index < ends.Length; index++)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(ends[index], index + 1);
+            Grid.SetColumn((FrameworkElement)ends[index], index + 1);
             row.Children.Add(ends[index]);
         }
         return row;
@@ -543,7 +553,8 @@ public sealed partial class ExtensionsPage : Page
 
     private void DrawSetup()
     {
-        var steps = Extensions.SetupSteps(connected, root is null ? null : root.Trusted, decrypting, Extensions.DecryptedDomains(domains), capturing);
+        // While the core does not answer there is no view to read: the first step is to connect.
+        IReadOnlyList<string> steps = connected ? setupSteps : ["connect"];
         var text = steps.Count == 0
             ? strings["extensions.setup.ready"]
             : string.Join("\n", steps.Select((step, index) => (index + 1) + ". " + strings[Extensions.StepWording(step)]));
@@ -659,7 +670,7 @@ public sealed partial class ExtensionsPage : Page
             Style = (Style)Application.Current.Resources["OpticalCaptionTextStyle"],
             TextWrapping = TextWrapping.Wrap,
         });
-        var qr = new Microsoft.UI.Xaml.Controls.Image { Width = 160, Height = 160, HorizontalAlignment = HorizontalAlignment.Start, Margin = new Thickness(16, 8, 16, 12) };
+        var qr = new Microsoft.UI.Xaml.Controls.Image { Width = 160, Height = 160, HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Start, Margin = new Thickness(16, 8, 16, 12) };
         var idle = Label(strings["extensions.phone_qr.idle"], true, false);
         idle.Margin = new Thickness(16, 8, 16, 12);
         idle.TextWrapping = TextWrapping.Wrap;

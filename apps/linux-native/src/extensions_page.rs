@@ -43,6 +43,8 @@ struct State {
     auth: Option<ext::LanAuth>,
     share: Option<String>,
     qr: Option<String>,
+    /// The steps the core's `decrypt_setup` view says are still to do.
+    steps: Vec<String>,
 }
 
 /// The daemon's answers of one round, each `None` when it did not give one.
@@ -60,6 +62,7 @@ struct Fetched {
     share: Option<Value>,
     capture: Option<Value>,
     qr: Option<Value>,
+    setup: Option<Value>,
 }
 
 fn fetch(link: &CoreLink, previous_share: Option<String>) -> Fetched {
@@ -79,6 +82,7 @@ fn fetch(link: &CoreLink, previous_share: Option<String>) -> Fetched {
             share: None,
             capture: None,
             qr: None,
+            setup: None,
         };
     }
     let ask = |command: &str, args: Value| link.ask(command, args, ASK_PATIENCE).ok();
@@ -91,20 +95,38 @@ fn fetch(link: &CoreLink, previous_share: Option<String>) -> Fetched {
         }
         _ => None,
     };
+    let snapshot = ask(ext::SNAPSHOT, json!({}));
+    let root = ask(ext::ROOT_STATUS, json!({}));
+    let domains = ask(ext::DOMAINS, json!({}));
+    let capture = ask(ext::CONTROL, ext::control("capture"));
+    // Which steps are still to do is the core's to say; the page only tells it what it knows.
+    let setup = ask(
+        ext::SETUP,
+        ext::setup_args(
+            snapshot.as_ref().is_some_and(ext::connected),
+            root.as_ref().map(|root| ext::read_root(root).trusted),
+            snapshot.as_ref().is_some_and(ext::decrypting),
+            domains
+                .as_ref()
+                .map_or(0, |list| ext::decrypted_domains(&ext::read_domains(list))),
+            capture.as_ref().is_some_and(ext::capture_on),
+        ),
+    );
     Fetched {
         link_up,
-        snapshot: ask(ext::SNAPSHOT, json!({})),
-        root: ask(ext::ROOT_STATUS, json!({})),
+        snapshot,
+        root,
         fingerprint: ask(ext::ROOT_FINGERPRINT, json!({})),
         plugins: ask(ext::PLUGINS, json!({})),
-        domains: ask(ext::DOMAINS, json!({})),
+        domains,
         results: ask(ext::RESULTS, json!({})),
         mappings: ask(ext::MAPPINGS, json!({})),
         redirects: ask(ext::REDIRECTS, json!({})),
         auth: ask(ext::AUTH, json!({})),
-        capture: ask(ext::CONTROL, ext::control("capture")),
+        capture,
         share,
         qr,
+        setup,
     }
 }
 
@@ -880,6 +902,9 @@ impl Inner {
             state.auth = Some(ext::read_auth(auth));
         }
         state.capturing = fetched.capture.as_ref().is_some_and(ext::capture_on);
+        if let Some(setup) = &fetched.setup {
+            state.steps = ext::read_steps(setup);
+        }
         let share = fetched.share.as_ref().and_then(ext::share_url);
         if share != state.share {
             state.qr = None;
@@ -926,7 +951,7 @@ impl Inner {
     ) {
         clear(list);
         if rows.is_empty() {
-            let (row, line) = list_row(empty);
+            let (row, _) = list_row(empty);
             list.append(&row);
             return;
         }
@@ -1065,13 +1090,13 @@ impl Inner {
 
     fn draw_setup(&self, connected: bool) {
         let state = self.state.borrow();
-        let steps = ext::setup_steps(
-            connected,
-            state.root.map(|root| root.trusted),
-            state.decrypting,
-            ext::decrypted_domains(&state.domains),
-            state.capturing,
-        );
+        // While the core does not answer there is no view to read: the first step is to connect.
+        let waiting = [String::from("connect")];
+        let steps = if connected {
+            &state.steps
+        } else {
+            &waiting[..]
+        };
         let body = if steps.is_empty() {
             self.t("extensions.setup.ready").to_owned()
         } else {
