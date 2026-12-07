@@ -14,9 +14,7 @@ public partial class App : Application
     public App()
     {
         AppTrace.Hook();
-        AppTrace.Write("app constructor");
         InitializeComponent();
-        AppTrace.Write("app resources loaded");
         // A test run that keeps its screenshots keeps what an unhandled exception said, too (a window that closes by
         // itself leaves no other trace).
         UnhandledException += (_, error) => AppTrace.Write($"xaml unhandled: {error.Message} {error.Exception}");
@@ -24,7 +22,6 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        AppTrace.Write("launched");
         var launch = Launch.Parse(Environment.GetCommandLineArgs().Skip(1));
         // What the user chose in the settings; the command line wins over it.
         var prefs = UiPrefs.Load(UiPrefs.DefaultPath());
@@ -37,12 +34,9 @@ public partial class App : Application
             new UserRootStore());
         var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
         var core = new CoreLink(version, session, launch.Pipe ?? Channel.DefaultPipeName);
-        AppTrace.Write("making the main window");
         window = new MainWindow(launch, strings, core, prefs);
-        AppTrace.Write("main window made");
         window.Closed += async (_, _) => await core.DisposeAsync();
         window.Activate();
-        AppTrace.Write("main window active");
         core.Start();
     }
 }

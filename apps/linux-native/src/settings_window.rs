@@ -62,6 +62,17 @@ fn switch(title: &str, name: &str) -> gtk::Switch {
     switch
 }
 
+/// A push button that opens an address in the browser, named by the title of its row. A plain button, so that a
+/// screen reader and the accessibility test find it like every other control of the window.
+fn open_link(url: &'static str, label: &str, title: &str, name: &str) -> gtk::Button {
+    let button = push(label, title, name);
+    button.connect_clicked(move |button| {
+        let window = button.root().and_downcast::<gtk::Window>();
+        gtk::UriLauncher::new(url).launch(window.as_ref(), gtk::gio::Cancellable::NONE, |_| {});
+    });
+    button
+}
+
 /// A pop-up of choices that carries the title as its name.
 fn popup(title: &str, name: &str, items: &[&str]) -> gtk::DropDown {
     let popup = gtk::DropDown::from_strings(items);
@@ -255,15 +266,19 @@ impl SettingsWindow {
 
         let about = t("settings.group.about");
         let (version_row, version) = value_row(about, t("settings.version"), false);
-        let terms = gtk::LinkButton::with_label(settings::TERMS_URL, t("settings.view"));
-        terms.set_widget_name("terms");
-        terms.update_property(&[gtk::accessible::Property::Label(t("settings.terms"))]);
+        let terms = open_link(
+            settings::TERMS_URL,
+            t("settings.view"),
+            t("settings.terms"),
+            "terms",
+        );
         let terms_row = row(about, t("settings.terms"), &terms, true);
-        let privacy = gtk::LinkButton::with_label(settings::PRIVACY_URL, t("settings.view"));
-        privacy.set_widget_name("privacy-policy");
-        privacy.update_property(&[gtk::accessible::Property::Label(t(
-            "settings.privacy_policy",
-        ))]);
+        let privacy = open_link(
+            settings::PRIVACY_URL,
+            t("settings.view"),
+            t("settings.privacy_policy"),
+            "privacy-policy",
+        );
         let privacy_row = row(about, t("settings.privacy_policy"), &privacy, true);
         let about_group = group(about, &[&version_row, &terms_row, &privacy_row]);
         let general = page(&[&section(&startup_group, None), &section(&about_group, None)]);
