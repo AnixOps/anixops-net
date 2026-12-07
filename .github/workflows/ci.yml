@@ -1736,6 +1736,12 @@ jobs:
           $mcp = Join-Path $env:GITHUB_WORKSPACE "target\x86_64-pc-windows-gnu\release\anixops-mcp.exe"
           if (-not (Test-Path $mcp)) { throw "$mcp was not built" }
           "ANIXOPS_NET_MCP_EXE=$mcp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          # The command-line tool (docs/desktop-cli.md), installed beside the service and put on the system PATH.
+          cargo build --locked --release -p client-cli --bin anixops
+          if ($LASTEXITCODE -ne 0) { throw "anixops did not build" }
+          $cli = Join-Path $env:GITHUB_WORKSPACE "target\x86_64-pc-windows-gnu\release\anixops.exe"
+          if (-not (Test-Path $cli)) { throw "$cli was not built" }
+          "ANIXOPS_NET_CLI_EXE=$cli" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           # TUN mode: the service loads wintun.dll from its own folder, here as in the installation.
           $wintunDir = Join-Path $env:RUNNER_TEMP "native-wintun"
           $wintun = & .github/scripts/fetch-wintun.ps1 -Destination $wintunDir
@@ -1877,6 +1883,7 @@ jobs:
               -d "AppDir=$app" `
               -d "ServiceExe=$env:ANIXOPS_NET_SERVICE_EXE" `
               -d "McpExe=$env:ANIXOPS_NET_MCP_EXE" `
+              -d "CliExe=$env:ANIXOPS_NET_CLI_EXE" `
               -d "WintunDir=$env:ANIXOPS_NET_WINTUN_DIR" `
               -o (Join-Path $out "anixops-net-$version.msi")
             if ($LASTEXITCODE -ne 0) { throw "the installer $version was not built" }
@@ -2216,6 +2223,17 @@ jobs:
           cargo build --locked -p client-mcp --bin anixops-mcp --release
           python3 .github/scripts/linux-mcp-e2e.py target/release/anixops-netd target/release/anixops-mcp
 
+      # The command-line tool against the same daemon (docs/desktop-cli.md): not running is 69, status and
+      # `status -q` (3 while not connected), import, nodes without addresses, mode, select, usage and data errors, the
+      # three languages, and the command-line role reaching its own requests only.
+      - name: anixops against the daemon
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p client-cli --bin anixops --release
+          python3 .github/scripts/linux-cli-e2e.py target/release/anixops-netd target/release/anixops
+
       # 组网 with the proxy off, through the real daemon as root (docs/architecture/mesh-client.md): saving and joining a
       # network starts an engine for the mesh alone on a TUN device of its own (it answers with its tunnel, the device is
       # up, the network's subnet is routed to it, no default route is added, the inbound guard is in place) and leaving
@@ -2309,6 +2327,11 @@ jobs:
           gradle-version: "8.14.3"
           cache-read-only: ${{ !((github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main') }}
 
+      # The feature-parity gate on Android (docs/release-gate-parity.md): the entries of docs/parity/features.json that
+      # the instrumented ParityGateTest walks, packed into the assets of the test APK (generated here, never committed).
+      - name: Plan of the feature-parity gate
+        run: .github/scripts/parity-ci.sh plan android apps/android-native/app/src/androidTest/assets/parity-plan.json
+
       - name: Build the app and its smoke test
         run: gradle -p apps/android-native --no-daemon -Panixops.abis=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest
 
@@ -2383,9 +2406,43 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           # The action runs each input line in its own shell and shuts down the emulator before the next step.
-          script: >-
-            gradle -p apps/android-native --no-daemon -Panixops.abis=x86_64 :app:connectedDebugAndroidTest ||
-            { status=$?; timeout -k 2s 15s adb logcat -d -v threadtime 'AnixOpsSmoke:I' 'AndroidRuntime:E' '*:S' | tail -n 140 || true; exit "$status"; }
+          #
+          # Line 1 is the smoke test alone, line 3 the feature-parity gate alone (its test class prints the report to
+          # logcat, line 4 keeps it). The parity run never decides: the evaluate step below judges the report, and
+          # a run that printed none is a failure there.
+          script: |
+            gradle -p apps/android-native --no-daemon -Panixops.abis=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=io.anixops.net.SmokeTest :app:connectedDebugAndroidTest || { status=$?; timeout -k 2s 15s adb logcat -d -v threadtime 'AnixOpsSmoke:I' 'AndroidRuntime:E' '*:S' | tail -n 140 || true; exit "$status"; }
+            adb logcat -c
+            gradle -p apps/android-native --no-daemon -Panixops.abis=x86_64 -Pandroid.testInstrumentationRunnerArguments.class=io.anixops.net.ParityGateTest :app:connectedDebugAndroidTest || true
+            timeout -k 2s 30s adb logcat -d -v brief 'AnixOpsParity:I' '*:S' > apps/android-native/app/build/parity-android.logcat || true
+
+      # The feature-parity gate (docs/release-gate-parity.md) on the emulator: the report the runner printed, judged
+      # like the desktops' in pull request mode (an entry that passed on the base must still pass; entries not there
+      # yet are listed, not failures). Entries only become `pass` in the manifest after a report says so.
+      - name: Feature-parity gate on Android
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          report="${RUNNER_TEMP}/parity-android"
+          mkdir -p "${report}"
+          python3 -I .github/scripts/parity_gate.py collect --platform android --from logcat \
+            --input apps/android-native/app/build/parity-android.logcat --out "${report}/android-report.json"
+          .github/scripts/parity-ci.sh evaluate android "${report}/android-report.json" "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload the Android parity report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-android-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/parity-android/*.json
+            apps/android-native/app/build/parity-android.logcat
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload the smoke test report
         if: ${{ failure() }}
@@ -2395,6 +2452,138 @@ jobs:
           path: apps/android-native/app/build/reports/androidTests
           if-no-files-found: ignore
           retention-days: 3
+
+  # The feature-parity gate of iOS and macOS (docs/release-gate-parity.md): XCUITest ParityGateTests walks the entries
+  # of docs/parity/features.json for the platform on the demo data and attaches a report; parity_gate.py judges it.
+  # Layer 2 (post-merge) like the other Apple UI tests: it runs on push to main, the nightly schedule and manual runs,
+  # never in the merge queue, and on a pull request only with the label ci:apple. Only a regression fails it.
+  apple-ios-parity:
+    name: iOS feature-parity gate
+    runs-on: macos-26
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    needs: [changes, ios-xcode-build]
+    # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
+    if: ${{ needs.changes.outputs.apple_post == 'true' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Download the built products
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apple-products-${{ github.sha }}
+          path: ${{ runner.temp }}
+
+      - name: Unpack the built products
+        shell: bash
+        run: |
+          mkdir -p apps/ios/build/Build
+          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
+
+      - name: Run the iOS parity walk
+        shell: bash
+        run: |
+          set -uo pipefail
+          out="${RUNNER_TEMP}/parity-ios"
+          mkdir -p "${out}"
+          .github/scripts/parity-ci.sh plan ios "${out}/plan.json"
+          # The plan travels in the environment (xcodebuild hands TEST_RUNNER_ variables to the tests), so the test
+          # process reads and writes no file.
+          export TEST_RUNNER_ANIXOPS_PARITY_PLAN="$(python3 -I -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8")), separators=(",", ":"), ensure_ascii=False))' "${out}/plan.json")"
+          status=0
+          .github/scripts/ios-ui-tests.sh apps/ios/build/Build/Products/Debug-iphonesimulator/NetworkCoreApp.app apps/ios/build/Build/Products "${out}/ios-parity.xcresult" NetworkCoreAppUITests/ParityGateTests || status=$?
+          echo "the walk ended with status ${status}; the report decides, not the status"
+          xcrun xcresulttool export attachments --path "${out}/ios-parity.xcresult" --output-path "${out}/attachments" || true
+          python3 -I .github/scripts/parity_gate.py collect --platform ios --from attachments --input "${out}/attachments" --out "${out}/ios-report.json"
+          python3 -I .github/scripts/parity_gate.py scan --manifest docs/parity/features.json --platform ios \
+            --report "${out}/ios-scan.json" apps/ios/build/Build/Products/Debug-iphonesimulator/NetworkCoreApp.app
+
+      - name: Feature-parity gate on iOS
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PARITY_SCAN: ${{ runner.temp }}/parity-ios/ios-scan.json
+        run: .github/scripts/parity-ci.sh evaluate ios "${RUNNER_TEMP}/parity-ios/ios-report.json" "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload the iOS parity report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-ios-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/parity-ios/*.json
+            ${{ runner.temp }}/parity-ios/ios-parity.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
+  apple-mac-parity:
+    name: macOS feature-parity gate
+    runs-on: macos-26
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    needs: [changes, ios-xcode-build]
+    # Layer 2 (post-merge): not run in the merge queue; see the Classify step.
+    if: ${{ needs.changes.outputs.apple_post == 'true' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Download the built products
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apple-products-${{ github.sha }}
+          path: ${{ runner.temp }}
+
+      - name: Unpack the built products
+        shell: bash
+        run: |
+          mkdir -p apps/ios/build/Build
+          tar -C apps/ios/build/Build -xzf "${RUNNER_TEMP}/apple-products.tgz"
+
+      - name: Run the macOS parity walk
+        shell: bash
+        run: |
+          set -uo pipefail
+          out="${RUNNER_TEMP}/parity-macos"
+          mkdir -p "${out}"
+          .github/scripts/parity-ci.sh plan macos "${out}/plan.json"
+          export TEST_RUNNER_ANIXOPS_PARITY_PLAN="$(python3 -I -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8")), separators=(",", ":"), ensure_ascii=False))' "${out}/plan.json")"
+          status=0
+          .github/scripts/mac-ui-tests.sh "apps/ios/build/Build/Products/Debug/AnixOps Net.app" apps/ios/build/Build/Products "${out}/mac-parity.xcresult" NetworkCoreMacUITests/ParityGateTests || status=$?
+          echo "the walk ended with status ${status}; the report decides, not the status"
+          # mac-ui-tests.sh exports the attachments next to the result bundle.
+          python3 -I .github/scripts/parity_gate.py collect --platform macos --from attachments --input "${out}/mac-parity-attachments" --out "${out}/macos-report.json"
+          python3 -I .github/scripts/parity_gate.py scan --manifest docs/parity/features.json --platform macos \
+            --report "${out}/macos-scan.json" "apps/ios/build/Build/Products/Debug/AnixOps Net.app"
+
+      - name: Feature-parity gate on macOS
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PARITY_SCAN: ${{ runner.temp }}/parity-macos/macos-scan.json
+        run: .github/scripts/parity-ci.sh evaluate macos "${RUNNER_TEMP}/parity-macos/macos-report.json" "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload the macOS parity report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parity-macos-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/parity-macos/*.json
+            ${{ runner.temp }}/parity-macos/mac-parity.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
 
   ci-summary:
     name: CI summary
@@ -2422,6 +2611,8 @@ jobs:
       - apple-ios-screenshots-shoot
       - apple-ios-screenshots
       - apple-ios-tests
+      - apple-ios-parity
+      - apple-mac-parity
     steps:
       - name: Check required jobs
         shell: bash
@@ -2433,7 +2624,7 @@ jobs:
         run: |
           set -euo pipefail
           # Layer 2 (post-merge): the Apple UI tests and screenshot comparisons.
-          post_jobs="apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests"
+          post_jobs="apple-mac-ui-tests apple-mac-screenshots apple-ios-screenshots-shoot apple-ios-screenshots apple-ios-tests apple-ios-parity apple-mac-parity"
           echo "${RESULTS}" | jq -r 'to_entries[] | "\(.key)=\(.value.result)"' | tee "${RUNNER_TEMP}/results.txt"
           # Layer 1 jobs must pass everywhere. The post-merge jobs are required on push to main, the schedule and
           # manual runs; on a pull request (run there with the label ci:apple) a failure is shown, not required.
@@ -2551,6 +2742,8 @@ jobs:
       - apple-ios-screenshots-shoot
       - apple-ios-screenshots
       - apple-ios-tests
+      - apple-ios-parity
+      - apple-mac-parity
     if: ${{ always() && needs.changes.outputs.apple_post == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     permissions:
       contents: read

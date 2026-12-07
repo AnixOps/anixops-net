@@ -40,6 +40,13 @@ struct NetworkCoreAppMain: App {
                     }
                     await tunnel.refreshDueSubscriptions()
                 }
+                // The 30-minute pick of the fastest node, when turned on (清单 S6); it runs while the app is open.
+                .task {
+                    while !Task.isCancelled {
+                        await tunnel.runAutoFastestIfDue()
+                        try? await Task.sleep(for: .seconds(60))
+                    }
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

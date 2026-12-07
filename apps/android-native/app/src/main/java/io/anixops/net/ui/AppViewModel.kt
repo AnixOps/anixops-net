@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.anixops.net.core.ConnectionEntry
 import io.anixops.net.core.ConnectionSnapshot
 import io.anixops.net.core.Core
 import io.anixops.net.core.CoreException
@@ -11,6 +12,7 @@ import io.anixops.net.core.NetworkProbe
 import io.anixops.net.core.OperationResult
 import io.anixops.net.core.Overview
 import io.anixops.net.core.RuntimeSnapshot
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -45,7 +47,23 @@ data class UiState(
     val busy: Boolean = false,
     val notice: String? = null,
     val nodeCount: Int = 0,
+    /** What the search of the open connections holds. */
+    val connectionQuery: String = "",
+    /** The ids the search leaves, newest first; null while the search is empty. */
+    val matchedConnections: List<Long>? = null,
+    /** The open connections as the shared view lists them (routes by name), for the ranking and the exit split. */
+    val connectionEntries: List<ConnectionEntry> = emptyList(),
 )
+
+/**
+ * The connections the list shows: all of them newest first, or only those a search left ([matched], newest first;
+ * a connection that closed since is dropped).
+ */
+fun visibleConnections(connections: List<ConnectionSnapshot>, matched: List<Long>?): List<ConnectionSnapshot> {
+    if (matched == null) return connections.asReversed()
+    val byId = connections.associateBy { it.id }
+    return matched.mapNotNull(byId::get)
+}
 
 /** Where debug mode's traffic leaves: straight out, or through the nodes and rules of proxy mode. */
 enum class DebugExit(val key: String) {
@@ -179,6 +197,39 @@ class AppViewModel(
         refresh()
     }
 
+    private var matching: Job? = null
+
+    /** Searches the open connections for [query]; blank shows them all. */
+    fun setConnectionQuery(query: String) {
+        _state.update { it.copy(connectionQuery = query, matchedConnections = if (query.isBlank()) null else it.matchedConnections) }
+        matching?.cancel()
+        if (query.isBlank()) return
+        matching = viewModelScope.launch { readMatches(query) }
+    }
+
+    private suspend fun readEntries(connected: Boolean) {
+        val entries = if (connected) {
+            try {
+                core.searchConnections("").connections
+            } catch (error: CoreException) {
+                return
+            }
+        } else {
+            emptyList()
+        }
+        _state.update { it.copy(connectionEntries = entries) }
+    }
+
+    private suspend fun readMatches(query: String) {
+        val found = try {
+            core.searchConnections(query.trim()).connections.map { it.id }
+        } catch (error: CoreException) {
+            return
+        }
+        // The search may have changed while the engine answered.
+        _state.update { if (it.connectionQuery == query) it.copy(matchedConnections = found) else it }
+    }
+
     fun showNotice(text: String) = _state.update { it.copy(notice = text) }
 
     fun clearNotice() = _state.update { it.copy(notice = null) }
@@ -220,6 +271,9 @@ class AppViewModel(
             _debugExit.value = DebugExit.Node
         }
         knownNodes = data.nodeCount
+        // The connections come and go: the routes by name and a search are read again with them.
+        readEntries(connected)
+        _state.value.connectionQuery.takeIf { it.isNotBlank() && connected }?.let { readMatches(it) }
         syncDirectEgress(data.snapshot.directEgress, data.nodeCount)
         // The exit address once per connection: it costs a request through the tunnel.
         if (connected && !wasConnected) {

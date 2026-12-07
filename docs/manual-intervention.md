@@ -315,6 +315,14 @@ CI 只跑归属记录、启动恢复、卸载恢复和断开步骤的单元测�
 - [ ] 冷启动同时带 `anixops://import` 链接（导入页弹出）或首次引导页时，记录启动补问是否出现；如果对话框没出现，
   随后的插件总开关、添加域名是否也不再弹框（已知风险：根视图已有弹出内容时对话框可能无法显示）。
 
+## Windows / Linux 命令行工具 anixops
+
+代码与自动测试见 `docs/desktop-cli.md`。CI 以管理员身份运行 MSI 生命周期，无法验证「未提权终端」；以下只能真机验收：
+
+- [ ] Windows：标准用户（非管理员）打开新的终端，`anixops status` 能连上服务（管道 ACL 允许本机登录用户），`anixops connect` 能连接。
+- [ ] Windows：安装 MSI 后新开终端，`anixops --version` 可直接运行；卸载后新开终端找不到 `anixops`，系统 PATH 里没有安装目录。
+- [ ] Linux：纯 SSH 会话（没有图形会话、没有 polkit 代理）里 TUN 模式的 `anixops connect` 退出码 1 并提示改用系统代理，不挂起。
+
 ## macOS 命令行工具
 
 `anixops` 的解析、退出码和套接字通道有单元测试，CI 还在构建好的 App 里运行工具检查帮助、版本和退出码

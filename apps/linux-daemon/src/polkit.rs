@@ -162,7 +162,10 @@ mod tests {
         }
     }
 
-    struct Says(bool, Mutex<Vec<(String, u32, Option<u64>, u32)>>);
+    /// Every question the authority was asked: action, pid, process start time, uid.
+    type Asked = Vec<(String, u32, Option<u64>, u32)>;
+
+    struct Says(bool, Mutex<Asked>);
 
     impl Authority for Says {
         fn check(
