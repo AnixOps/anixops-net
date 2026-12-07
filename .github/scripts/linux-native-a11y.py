@@ -1165,12 +1165,20 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
                 )
 
             def ready(wording_id: str, roles=controls, formatted: str | None = None):
-                return until(
-                    f"the control {wording_id!r} on the tab {tab!r} to be ready",
-                    lambda: (lambda found: found if found is not None and found.get_state_set().contains(Atspi.StateType.SENSITIVE) else None)(
-                        named(wording_id, roles, formatted)
-                    ),
-                )
+                try:
+                    return until(
+                        f"the control {wording_id!r} on the tab {tab!r} to be ready",
+                        lambda: (lambda found: found if found is not None and found.get_state_set().contains(Atspi.StateType.SENSITIVE) else None)(
+                            named(wording_id, roles, formatted)
+                        ),
+                    )
+                except SystemExit:
+                    # What the tree holds under that name, to say why it was not found.
+                    wanted = formatted if formatted is not None else text(wording_id)
+                    for node, _ in walk(app):
+                        if wanted in (node.get_name() or ""):
+                            print(f"  in the tree: {role(node)!r} {node.get_name()!r} showing={showing(node)}", file=sys.stderr)
+                    raise
 
             def operate(wording_id: str, **more) -> None:
                 action = ready(wording_id, **more).get_action_iface()
