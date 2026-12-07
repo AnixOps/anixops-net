@@ -1293,12 +1293,78 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         until("the install check", lambda: label(text("settings.integrity")))
         until("the startup time", lambda: label(text("settings.cold_start")))
 
+    def agent_access() -> dict:
+        return core_ask(endpoint, "agent_access", {})
+
+    def mcp_tool():
+        """The program AI tools run, next to the window's own (built here when the job did not build it yet)."""
+        program = os.path.join(os.path.dirname(os.path.abspath(binary)), "anixops-mcp")
+        if not os.path.exists(program):
+            subprocess.run(["cargo", "build", "--locked", "-p", "client-mcp", "--bin", "anixops-mcp", "--release"],
+                           check=True, timeout=1800)
+        if not os.path.exists(program):
+            fail(f"{program} does not exist")
+        return program
+
+    def mcp_get_status() -> dict:
+        """What an AI tool gets from `get_status` while the daemon is the one the window talks to."""
+        lines = [
+            {"jsonrpc": "2.0", "id": 0, "method": "initialize",
+             "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "ci", "version": "1"}}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_status", "arguments": {}}},
+        ]
+        done = subprocess.run([mcp_tool(), "--socket", endpoint], input="".join(json.dumps(line) + "\n" for line in lines),
+                              capture_output=True, text=True, timeout=120)
+        if done.returncode != 0:
+            fail(f"anixops-mcp ended with {done.returncode}: {done.stderr}")
+        for line in done.stdout.splitlines():
+            message = json.loads(line)
+            if message.get("id") == 1:
+                return message["result"]
+        fail(f"anixops-mcp gave no result for get_status: {done.stdout}")
+
     def advanced(app, text, named, ready, operate, flips, label):
         until("the core's state", lambda: label(text("settings.core_status")))
         until("the system proxy's state", lambda: label(text("settings.system_proxy_status")))
         flips("settings.metrics", lambda: bool(health()["metricsEnabled"]))
         ready("settings.validate")
         ready("settings.restart_core")
+
+        # External tool access: off at first, and the content level waits for reading to be on.
+        until("the access switch", lambda: ready("settings.agent_access"))
+        if agent_access() != {"read": False, "act": False, "content": "summary"}:
+            fail(f"AI tool access is not off by default: {agent_access()}")
+        content = until("the content level", lambda: named("settings.agent_content", roles=("combo box",)))
+        if content.get_state_set().contains(Atspi.StateType.SENSITIVE):
+            fail("the content level is offered while reading is off")
+        core_ask(endpoint, "clear_agent_access_log", {})
+        denied = mcp_get_status()
+        if denied.get("isError") is not True or "has not allowed access by AI tools" not in denied["content"][0]["text"]:
+            fail(f"an AI tool was answered while the switch was off: {denied}")
+        until("the log to list the refused request", lambda: label(text("settings.agent_log.outcome.refused")))
+        # The window's switch is what lets AI tools in: on, the tool reads the state; off, it is refused again.
+        operate("settings.agent_access")
+        until("the daemon to allow AI tools to read", lambda: agent_access()["read"] is True)
+        until("the content level to be offered", lambda: (lambda n: n is not None and n.get_state_set().contains(Atspi.StateType.SENSITIVE))(
+            named("settings.agent_content", roles=("combo box",))))
+        if agent_access()["act"] is not False:
+            fail("turning reading on allowed actions")
+        allowed = mcp_get_status()
+        if allowed.get("isError") is not False or '"connection"' not in allowed["content"][0]["text"]:
+            fail(f"an AI tool was not answered after the window's switch was turned on: {allowed}")
+        until("the log to list the answered request", lambda: label(text("settings.agent_log.outcome.allowed")))
+        operate("settings.agent_access")
+        until("the daemon to refuse AI tools again", lambda: agent_access()["read"] is False)
+        again = mcp_get_status()
+        if again.get("isError") is not True:
+            fail(f"an AI tool was answered after the window's switch was turned off: {again}")
+        # The configuration is copied; the log is cleared from the window.
+        operate("settings.agent_config")
+        until("the copy button to say it copied", lambda: label(text("settings.agent_config.copied")))
+        operate("settings.agent_log.clear")
+        until("the daemon's log to be empty", lambda: core_ask(endpoint, "agent_access_log", {}) == [])
+        until("the line that says nothing was asked", lambda: label(text("settings.agent_log.empty")))
 
     for tab, body in (("general", general), ("network", network), ("appearance", appearance),
                       ("notifications", notifications), ("privacy", privacy), ("advanced", advanced)):

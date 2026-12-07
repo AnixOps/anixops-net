@@ -57,6 +57,10 @@ public sealed class SettingsTests
             ("Settings.Validate", "settings.validate"),
             ("Settings.RestartCore", "settings.restart_core"),
             ("Settings.Metrics", "settings.metrics"),
+            ("Settings.AgentAccess", "settings.agent_access"),
+            ("Settings.AgentContent", "settings.agent_content"),
+            ("Settings.AgentConfigCopy", "settings.agent_config"),
+            ("Settings.AgentLogClear", "settings.agent_log.clear"),
         ],
     };
 
@@ -115,7 +119,8 @@ public sealed class SettingsTests
             {
                 var element = app.Find(id);
                 Assert.Equal(strings[name], element.Current.Name);
-                if (id is not ("Settings.Terms" or "Settings.PrivacyPolicy" or "Settings.Appearance" or "Settings.Language"))
+                // Copying the configuration needs no core: the text is made from the window's own path.
+                if (id is not ("Settings.Terms" or "Settings.PrivacyPolicy" or "Settings.Appearance" or "Settings.Language" or "Settings.AgentConfigCopy"))
                 {
                     Assert.False(element.Current.IsEnabled, $"'{id}' is on without a core");
                 }
@@ -155,12 +160,52 @@ public sealed class SettingsTests
         await second.AskAsync("set_block_quic", """{ "enabled": false }""");
     }
 
-    private static async Task WaitForCore(SecondWindow second, string name, bool expected)
+    [Fact]
+    public async Task TheAgentAccessSwitchReachesTheCoreAndTheLogIsListed()
+    {
+        if (!ServiceProcess.Available())
+        {
+            return;
+        }
+        using var service = ServiceProcess.Start();
+        await using var second = await SecondWindow.JoinAsync(service.PipeName);
+        using var app = AppSession.Start("--language", "en", "--page", Sections.Settings, "--pipe", service.PipeName);
+        Wait(() => app.SettingsWindow() is not null, () => "the settings window did not open");
+        Wait(() => app.Find("Settings.AutoConnect").Current.IsEnabled, () => "the settings did not turn on with the core");
+        Press(app, "Settings.Tab." + SettingsTabs.Advanced);
+
+        // Off until the user turns it on, and the content level waits for it.
+        Wait(() => app.Find("Settings.AgentAccess").Current.IsEnabled, () => "the agent switch did not turn on with the core");
+        Assert.Equal(ToggleState.Off, StateOf(app, "Settings.AgentAccess"));
+        Assert.False(app.Find("Settings.AgentContent").Current.IsEnabled, "the content level is offered while reading is off");
+        var configuration = app.Find("Settings.AgentConfig").Current.Name;
+        Assert.Contains("mcpServers", configuration);
+        Assert.Contains("anixops-mcp.exe", configuration);
+        Press(app, "Settings.AgentConfigCopy");
+
+        ((TogglePattern)app.Find("Settings.AgentAccess").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+        await WaitForCore(second, "read", true, "agent_access");
+        Wait(() => app.Find("Settings.AgentContent").Current.IsEnabled, () => "the content level was not offered with reading on");
+        // The switch keeps the content level the core holds; the action switch stays off.
+        var access = await second.AskAsync("agent_access");
+        Assert.Equal("summary", access.GetProperty("content").GetString());
+        Assert.False(access.GetProperty("act").GetBoolean());
+
+        // The core's access log shows in the list; clearing it empties the core's.
+        Assert.Equal(JsonValueKind.Array, (await second.AskAsync("agent_access_log")).ValueKind);
+        Press(app, "Settings.AgentLogClear");
+
+        ((TogglePattern)app.Find("Settings.AgentAccess").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+        await WaitForCore(second, "read", false, "agent_access");
+        Wait(() => !app.Find("Settings.AgentContent").Current.IsEnabled, () => "the content level stayed on with reading off");
+    }
+
+    private static async Task WaitForCore(SecondWindow second, string name, bool expected, string command = "runtime_snapshot")
     {
         var deadline = DateTime.UtcNow + Patience;
         while (true)
         {
-            var answer = await second.AskAsync("runtime_snapshot");
+            var answer = await second.AskAsync(command);
             if (answer.TryGetProperty(name, out var value) && value.ValueKind == (expected ? JsonValueKind.True : JsonValueKind.False))
             {
                 return;

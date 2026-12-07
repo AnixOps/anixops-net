@@ -5251,6 +5251,121 @@
    "android": {
     "status": "not-checked-yet"
    }
+  },
+  {
+   "id": "D2",
+   "title": "AI 代理访问（MCP）：设置页的读取开关、请求内容、配置拷贝与访问记录",
+   "core_commands": [
+    "agent_access",
+    "set_agent_access",
+    "agent_access_log",
+    "clear_agent_access_log"
+   ],
+   "inventory_1_0_4": {
+    "windows": "new",
+    "linux": "new"
+   },
+   "windows": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "Settings.AgentAccess",
+      "kind": "switch",
+      "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "unverified"
+     },
+     {
+      "locator": "Settings.AgentContent",
+      "kind": "choice",
+      "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     },
+     {
+      "locator": "Settings.AgentConfigCopy",
+      "kind": "button",
+      "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "Settings.AgentLog",
+      "kind": "list",
+      "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "status": "unverified"
+     }
+    ]
+   },
+   "linux": {
+    "since": "1.2.0",
+    "entries": [
+     {
+      "locator": "settings.agent_access",
+      "kind": "switch",
+      "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "ack": {
+       "type": "toggle",
+       "persist": true
+      },
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.agent_content",
+      "kind": "choice",
+      "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.agent_config",
+      "kind": "button",
+      "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.agent_log",
+      "kind": "list",
+      "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "status": "unverified"
+     }
+    ]
+   },
+   "ios": {
+    "status": "not-checked-yet"
+   },
+   "macos": {
+    "status": "not-checked-yet"
+   },
+   "android": {
+    "status": "not-checked-yet"
+   }
   }
  ]
 }

@@ -122,4 +122,61 @@ public sealed class SettingsTests
         }
         Assert.Equal(UiPrefs.Default, UiPrefs.Load(file));
     }
+
+    [Fact]
+    public void TheAgentAccessIsReadAndTheThreeLevelsAreKnown()
+    {
+        Assert.Equal(new AgentAccess(true, false, "headers"), AgentAccess.From(Json("""{ "read": true, "act": false, "content": "headers" }""")));
+        Assert.Equal(new AgentAccess(true, true, "bodies"), AgentAccess.From(Json("""{ "read": true, "act": true, "content": "bodies" }""")));
+        // A core that says nothing, or a level that does not exist, is the narrowest, with everything off.
+        Assert.Equal(AgentAccess.Off, AgentAccess.From(Json("{}")));
+        Assert.Equal("summary", AgentAccess.From(Json("""{ "read": true, "content": "everything" }""")).Content);
+        Assert.Equal(["summary", "headers", "bodies"], AgentAccess.Levels);
+        foreach (var language in Strings.Languages)
+        {
+            var strings = Strings.For(language);
+            Assert.All(AgentAccess.Levels, level => Assert.NotEmpty(strings[Settings.AgentContentWording(level)]));
+            Assert.All(new[] { "allowed", "granted", "denied", "no_answer", "refused" }, outcome => Assert.NotEmpty(strings[Settings.AgentOutcomeWording(outcome)]));
+        }
+    }
+
+    [Fact]
+    public void ChangingTheAgentAccessSendsReadAndContentAndLeavesTheActionSwitchToTheCore()
+    {
+        Assert.Equal("""{"read":true,"content":"headers"}""", AgentAccess.Args(true, "headers").GetRawText());
+        Assert.Equal("""{"read":true,"content":"summary","act":true}""", AgentAccess.Args(true, "summary", true).GetRawText());
+        Assert.Equal("set_agent_access", Settings.SetAgentAccess);
+        Assert.Equal("agent_access", Settings.AgentAccessRead);
+    }
+
+    [Fact]
+    public void TheAccessLogIsListedNewestFirstAndSkipsWhatItCannotRead()
+    {
+        var entries = AgentLogEntry.ReadAll(Json("""
+            [ { "at_ms": 1000, "call": "status", "outcome": "allowed" },
+              { "at_ms": 2000, "call": "connect", "outcome": "denied" },
+              { "call": "broken" },
+              { "at_ms": 3000, "call": "nodes", "outcome": "refused" } ]
+            """));
+        Assert.Equal(["nodes", "connect", "status"], entries.Select(entry => entry.Call));
+        Assert.Equal("denied", entries[1].Outcome);
+        Assert.Single(AgentLogEntry.ReadAll(Json("""[ { "at_ms": 1, "call": "a", "outcome": "allowed" }, { "at_ms": 2, "call": "b", "outcome": "allowed" } ]"""), 1));
+        Assert.Empty(AgentLogEntry.ReadAll(Json("null")));
+        Assert.Equal("01-01 00:00:01", Settings.AgentLogTime(1000, TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void TheConfigurationNamesTheProgramByItsFullPathEscapedAsJson()
+    {
+        var plain = Settings.AgentConfiguration(@"C:\Program Files\AnixOps Net\anixops-mcp.exe");
+        Assert.Equal(
+            "{\n  \"mcpServers\": {\n    \"anixops-net\": {\n      \"command\": \"C:\\\\Program Files\\\\AnixOps Net\\\\anixops-mcp.exe\"\n    }\n  }\n}",
+            plain);
+        using var parsed = JsonDocument.Parse(plain);
+        Assert.Equal(@"C:\Program Files\AnixOps Net\anixops-mcp.exe", parsed.RootElement.GetProperty("mcpServers").GetProperty("anixops-net").GetProperty("command").GetString());
+        // A quote or a non-ASCII letter in the path still gives a configuration that reads back as the path.
+        var odd = "C:\\Users\\\"Zoë\"\\anixops-mcp.exe";
+        using var again = JsonDocument.Parse(Settings.AgentConfiguration(odd));
+        Assert.Equal(odd, again.RootElement.GetProperty("mcpServers").GetProperty("anixops-net").GetProperty("command").GetString());
+    }
 }

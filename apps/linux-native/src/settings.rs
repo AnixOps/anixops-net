@@ -65,6 +65,10 @@ pub const SET_METRICS: &str = "set_metrics";
 pub const VALIDATE: &str = "validate_configuration";
 pub const RESTART: &str = "restart_service";
 pub const RESTORE: &str = "restore_network_settings";
+pub const AGENT_ACCESS: &str = "agent_access";
+pub const SET_AGENT_ACCESS: &str = "set_agent_access";
+pub const AGENT_ACCESS_LOG: &str = "agent_access_log";
+pub const CLEAR_AGENT_ACCESS_LOG: &str = "clear_agent_access_log";
 
 /// What the core says about itself and the preferences in its `runtime_snapshot`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -333,13 +337,157 @@ pub fn ssid_valid(ssid: &str) -> bool {
     !ssid.trim().is_empty() && ssid.len() <= 32
 }
 
-/// Everything the window shows that the core holds, as one answer of the four questions it asks.
+/// Everything the window shows that the core holds, as one answer of the questions it asks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bundle {
     pub basics: Basics,
     pub health: Health,
     pub notifications: Notifications,
     pub on_demand: OnDemand,
+    pub agent: AgentAccess,
+    pub agent_log: Vec<AgentLogEntry>,
+}
+
+/// What the user lets AI tools do, as the core holds it (`agent_access`, changed by `set_agent_access`). Off by
+/// default. The core keeps one for the whole machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentAccess {
+    /// AI tools may read the client's state.
+    pub read: bool,
+    /// AI tools may ask for actions, each confirmed by the user.
+    pub act: bool,
+    /// How much of a captured request they see: one of [`AgentAccess::LEVELS`].
+    pub content: String,
+}
+
+impl Default for AgentAccess {
+    /// Everything off, as the core starts.
+    fn default() -> Self {
+        Self {
+            read: false,
+            act: false,
+            content: "summary".to_owned(),
+        }
+    }
+}
+
+impl AgentAccess {
+    /// The levels in the order the pop-up offers them.
+    pub const LEVELS: [&'static str; 3] = ["summary", "headers", "bodies"];
+
+    pub fn read(answer: &Value) -> Self {
+        let flag = |name: &str| answer.get(name).and_then(Value::as_bool) == Some(true);
+        let content = answer
+            .get("content")
+            .and_then(Value::as_str)
+            .filter(|level| Self::LEVELS.contains(level))
+            .unwrap_or("summary");
+        Self {
+            read: flag("read"),
+            act: flag("act"),
+            content: content.to_owned(),
+        }
+    }
+
+    /// The position of the level in the pop-up.
+    pub fn level_index(&self) -> u32 {
+        Self::LEVELS
+            .iter()
+            .position(|level| *level == self.content)
+            .unwrap_or(0) as u32
+    }
+
+    /// The arguments of `set_agent_access`. The action switch is left out (the core keeps what it holds) unless
+    /// it is given.
+    pub fn args(read: bool, content: &str, act: Option<bool>) -> Value {
+        let mut args = json!({ "read": read, "content": content });
+        if let (Some(act), Some(map)) = (act, args.as_object_mut()) {
+            map.insert("act".to_owned(), Value::Bool(act));
+        }
+        args
+    }
+}
+
+/// One request of an AI tool and what came of it, from `agent_access_log`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentLogEntry {
+    /// Unix time in milliseconds.
+    pub at_ms: u64,
+    /// The request: `status`, `nodes`, `logs`, an engine command, or an action's kind.
+    pub call: String,
+    /// `allowed`, `granted`, `denied`, `no_answer` or `refused`.
+    pub outcome: String,
+}
+
+impl AgentLogEntry {
+    /// The entries of the core's log (oldest first), newest first, at most `most` of them; what cannot be read
+    /// is left out.
+    pub fn read_all(answer: &Value, most: usize) -> Vec<Self> {
+        let Some(items) = answer.as_array() else {
+            return Vec::new();
+        };
+        items
+            .iter()
+            .rev()
+            .filter_map(|item| {
+                Some(Self {
+                    at_ms: item.get("at_ms")?.as_u64()?,
+                    call: item
+                        .get("call")?
+                        .as_str()
+                        .filter(|call| !call.is_empty())?
+                        .to_owned(),
+                    outcome: item
+                        .get("outcome")
+                        .and_then(Value::as_str)
+                        .unwrap_or("refused")
+                        .to_owned(),
+                })
+            })
+            .take(most)
+            .collect()
+    }
+}
+
+/// The wording id of a level of request content; the narrowest for one that is not known.
+pub fn agent_content_wording(level: &str) -> &'static str {
+    match level {
+        "headers" => "settings.agent_content.headers",
+        "bodies" => "settings.agent_content.bodies",
+        _ => "settings.agent_content.summary",
+    }
+}
+
+/// The wording id of what came of one request of an AI tool.
+pub fn agent_outcome_wording(outcome: &str) -> &'static str {
+    match outcome {
+        "allowed" => "settings.agent_log.outcome.allowed",
+        "granted" => "settings.agent_log.outcome.granted",
+        "denied" => "settings.agent_log.outcome.denied",
+        "no_answer" => "settings.agent_log.outcome.no_answer",
+        _ => "settings.agent_log.outcome.refused",
+    }
+}
+
+/// The configuration to give an AI tool: the program that serves it, by its full path. It is made from the
+/// window's own path alone, and the path is written as JSON text, so a quote or a backslash in it is escaped.
+pub fn agent_configuration(tool: &str) -> String {
+    let command = Value::String(tool.to_owned()).to_string();
+    format!(
+        "{{\n  \"mcpServers\": {{\n    \"anixops-net\": {{\n      \"command\": {command}\n    }}\n  }}\n}}"
+    )
+}
+
+/// The program that serves AI tools, beside the window's own program (the package puts them in one folder); the
+/// bare name, found by the AI tool's search path, when the window cannot tell where it is.
+pub fn agent_tool_path() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|folder| folder.join("anixops-mcp")))
+        .map_or_else(
+            || "anixops-mcp".to_owned(),
+            |path| path.to_string_lossy().into_owned(),
+        )
 }
 
 /// The sentence for the core's own words for its state; words it does not know are shown as they are.
@@ -507,6 +655,111 @@ mod tests {
                 "Advanced"
             ]
         );
+    }
+
+    #[test]
+    fn the_agent_access_is_read_with_everything_off_by_default() {
+        let read = AgentAccess::read(&json!({ "read": true, "act": false, "content": "headers" }));
+        assert_eq!(
+            read,
+            AgentAccess {
+                read: true,
+                act: false,
+                content: "headers".to_owned()
+            }
+        );
+        assert_eq!(read.level_index(), 1);
+        assert_eq!(AgentAccess::read(&Value::Null), AgentAccess::default());
+        assert_eq!(AgentAccess::read(&json!({})), AgentAccess::default());
+        // A level that does not exist is the narrowest.
+        let odd = AgentAccess::read(&json!({ "read": true, "content": "everything" }));
+        assert_eq!((odd.content.as_str(), odd.level_index()), ("summary", 0));
+        assert_eq!(
+            AgentAccess::read(&json!({ "content": "bodies" })).level_index(),
+            2
+        );
+    }
+
+    #[test]
+    fn changing_the_agent_access_sends_read_and_content_and_leaves_the_action_switch_to_the_core() {
+        assert_eq!(
+            AgentAccess::args(true, "headers", None),
+            json!({ "read": true, "content": "headers" })
+        );
+        assert_eq!(
+            AgentAccess::args(false, "summary", Some(true)),
+            json!({ "read": false, "content": "summary", "act": true })
+        );
+        assert_eq!(SET_AGENT_ACCESS, "set_agent_access");
+        assert_eq!(AGENT_ACCESS, "agent_access");
+    }
+
+    #[test]
+    fn the_access_log_is_listed_newest_first_and_skips_what_it_cannot_read() {
+        let entries = AgentLogEntry::read_all(
+            &json!([
+                { "at_ms": 1000, "call": "status", "outcome": "allowed" },
+                { "at_ms": 2000, "call": "connect", "outcome": "denied" },
+                { "call": "broken" },
+                { "at_ms": 3000, "call": "nodes", "outcome": "refused" },
+            ]),
+            50,
+        );
+        let calls: Vec<&str> = entries.iter().map(|entry| entry.call.as_str()).collect();
+        assert_eq!(calls, ["nodes", "connect", "status"]);
+        assert_eq!(entries[1].outcome, "denied");
+        assert_eq!(
+            AgentLogEntry::read_all(
+                &json!([
+                    { "at_ms": 1, "call": "a", "outcome": "allowed" },
+                    { "at_ms": 2, "call": "b", "outcome": "allowed" },
+                ]),
+                1
+            )
+            .len(),
+            1
+        );
+        assert!(AgentLogEntry::read_all(&Value::Null, 50).is_empty());
+    }
+
+    #[test]
+    fn every_level_and_outcome_has_wording_in_every_language() {
+        for language in Language::ALL {
+            for level in AgentAccess::LEVELS {
+                assert!(!text(language, agent_content_wording(level)).is_empty());
+            }
+            for outcome in ["allowed", "granted", "denied", "no_answer", "refused"] {
+                assert!(!text(language, agent_outcome_wording(outcome)).is_empty());
+            }
+        }
+        // Words the core does not use fall back to the narrowest level and to "not permitted".
+        assert_eq!(agent_content_wording("x"), "settings.agent_content.summary");
+        assert_eq!(
+            agent_outcome_wording("x"),
+            "settings.agent_log.outcome.refused"
+        );
+    }
+
+    #[test]
+    fn the_agent_configuration_names_the_program_by_its_full_path_escaped_as_json() {
+        let plain = agent_configuration("/usr/bin/anixops-mcp");
+        assert_eq!(
+            plain,
+            "{\n  \"mcpServers\": {\n    \"anixops-net\": {\n      \"command\": \"/usr/bin/anixops-mcp\"\n    }\n  }\n}"
+        );
+        // A space, a quote or a backslash in the path still gives a configuration that reads back as the path.
+        for path in [
+            "/opt/Anix Ops/bin/anixops-mcp",
+            "/home/z\"o\\e/anixops-mcp",
+            "/home/zoë/anixops-mcp",
+        ] {
+            let parsed: Value = serde_json::from_str(&agent_configuration(path)).expect("JSON");
+            assert_eq!(
+                parsed["mcpServers"]["anixops-net"]["command"].as_str(),
+                Some(path)
+            );
+        }
+        assert!(agent_tool_path().ends_with("anixops-mcp"));
     }
 
     #[test]
