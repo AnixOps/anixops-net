@@ -45,6 +45,8 @@ pub struct Network {
     pub routing: Routing,
     /// Every application is carried through the TUN device (the next connection, or the running one).
     pub tun: bool,
+    /// HTTPS decryption is on (`enable_https_mitm` / `disable_https_mitm`).
+    pub decrypt: bool,
 }
 
 impl Network {
@@ -61,6 +63,10 @@ impl Network {
                 _ => Routing::Rule,
             },
             tun: answer.get("tunModeEnabled").and_then(Value::as_bool) == Some(true),
+            decrypt: answer
+                .get("httpsDecryptionEnabled")
+                .and_then(Value::as_bool)
+                == Some(true),
         }
     }
 }
@@ -70,6 +76,7 @@ impl Network {
 pub enum Change {
     Routing(Routing),
     Tun(bool),
+    Decrypt(bool),
 }
 
 /// Whether the opt-in trace of the routing and TUN controls is on: `ANIXOPS_NET_TRACE` holds `network` (or
@@ -107,6 +114,7 @@ impl Change {
         match self {
             Change::Routing(mode) => network.routing = mode,
             Change::Tun(on) => network.tun = on,
+            Change::Decrypt(on) => network.decrypt = on,
         }
     }
 }
@@ -123,7 +131,9 @@ pub fn queue(waiting: &mut Vec<Change>, change: Change) {
     let same = |other: &Change| {
         matches!(
             (other, change),
-            (Change::Routing(_), Change::Routing(_)) | (Change::Tun(_), Change::Tun(_))
+            (Change::Routing(_), Change::Routing(_))
+                | (Change::Tun(_), Change::Tun(_))
+                | (Change::Decrypt(_), Change::Decrypt(_))
         )
     };
     waiting.retain(|other| !same(other));
@@ -136,6 +146,8 @@ impl Change {
         match self {
             Change::Routing(mode) => ("set_routing_mode", json!({ "mode": mode.name() })),
             Change::Tun(enabled) => ("set_tun_mode", json!({ "enabled": enabled })),
+            Change::Decrypt(true) => ("enable_https_mitm", json!({})),
+            Change::Decrypt(false) => ("disable_https_mitm", json!({})),
         }
     }
 }
@@ -162,6 +174,9 @@ pub struct Shown {
     pub tun_sensitive: bool,
     /// What TUN mode does.
     pub tun_note: String,
+    /// The name of the HTTPS decryption switch, and whether it is on.
+    pub decrypt_title: String,
+    pub decrypt_on: bool,
     /// Why the user's last change did not work, in the core's words.
     pub error: Option<String>,
 }
@@ -193,6 +208,8 @@ pub fn shown(
         tun_enabled: ready,
         tun_sensitive: known,
         tun_note: text("network.tun.note"),
+        decrypt_title: text("overview.decrypt"),
+        decrypt_on: network.is_some_and(|network| network.decrypt),
         error: failure.map(str::to_owned),
     }
 }
@@ -202,7 +219,11 @@ mod tests {
     use super::*;
 
     fn network(routing: Routing, tun: bool) -> Network {
-        Network { routing, tun }
+        Network {
+            routing,
+            tun,
+            decrypt: false,
+        }
     }
 
     #[test]
