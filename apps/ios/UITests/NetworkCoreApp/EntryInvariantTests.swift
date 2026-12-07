@@ -367,7 +367,11 @@ final class EntryInvariantTests: XCTestCase {
                 widths.append(element.exists ? element.frame.width : 0)
                 let reference = app.descendants(matching: .any).matching(identifier: "mesh-paths-header").firstMatch
                 referenceHeights.append(reference.exists ? reference.frame.height : 0)
-                labels.append(element.exists ? element.label : "")
+                // A selectable text (`.textSelection`) is exposed as a text view: its words are its value, its label is
+                // empty. Read the words from whichever carries them; the comparison below is unchanged.
+                let words = element.exists ? (element.label.isEmpty ? (element.value as? String ?? "") : element.label) : ""
+                labels.append(words)
+                print("DT-PROOF-NODE page=\(page) id=\(registration.identifier) type=\(element.exists ? element.elementType.rawValue : -1) label=\(element.exists ? element.label : "-") value=\(element.exists ? String(describing: element.value ?? "nil") : "-")")
                 if !args.isEmpty, element.exists {
                     ax3Frame = element.frame
                     window = app.windows.firstMatch.frame
