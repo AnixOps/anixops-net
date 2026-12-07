@@ -299,8 +299,10 @@ def run(daemon: Daemon) -> None:
     status = daemon.gateway()
     if status["firewall"] == "may_block":
         hint = status["firewallHint"] or ""
-        if HOST_IF not in hint or tun not in hint:
-            raise Failure(f"the firewall hint does not name the interfaces: {hint!r}")
+        # The hint covers every interface the gateway serves (the device's gwlan0 here, not only the runner's uplink), both ways.
+        for needle in (f"-i {HOST_IF} -o {tun}", f"-i {tun} -o {HOST_IF}"):
+            if needle not in hint:
+                raise Failure(f"the firewall hint does not allow {needle!r}: {hint!r}")
         print(f"[gateway] the host's firewall drops forwarded packets; running the reported command: {hint}")
         done = subprocess.run(["sh", "-c", hint], capture_output=True, text=True, timeout=30)
         if done.returncode != 0:
@@ -352,8 +354,9 @@ def run(daemon: Daemon) -> None:
     try:
         status = poll(lambda: (lambda s: s if s["firewall"] == "may_block" else None)(daemon.gateway()),
                       lambda: daemon.failure(f"a dropping forward chain was not reported: {daemon.gateway()}"), timeout=15)
-        if HOST_IF not in (status["firewallHint"] or ""):
-            raise Failure(f"the hint does not name the interface: {status['firewallHint']}")
+        hint = status["firewallHint"] or ""
+        if HOST_IF not in hint or tun not in hint:
+            raise Failure(f"the hint does not name the interface and the TUN device: {hint}")
         if "gwtestfw" not in sh("nft", "list", "ruleset").stdout:
             raise Failure("the user's table was changed")
     finally:
