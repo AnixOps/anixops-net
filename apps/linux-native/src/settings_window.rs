@@ -511,7 +511,9 @@ impl SettingsWindow {
                 button.clipboard().set_text(&configuration);
                 words.set_label(copied);
                 let words = words.clone();
-                glib::timeout_add_seconds_local_once(2, move || words.set_label(copy));
+                glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+                    words.set_label(copy)
+                });
             }
         });
         let agent_copy_row = row(

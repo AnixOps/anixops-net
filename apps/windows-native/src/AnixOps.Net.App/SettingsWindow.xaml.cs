@@ -529,7 +529,7 @@ public sealed partial class SettingsWindow : Window
         }
         agentCopy.Content = strings["settings.agent_config.copied"];
         copiedTimer?.Stop();
-        copiedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        copiedTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
         copiedTimer.Tick += (_, _) =>
         {
             copiedTimer?.Stop();
