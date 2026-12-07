@@ -106,6 +106,22 @@ def until(what: str, probe):
     fail(f"timed out waiting for {what}" + (f" ({last.message})" if last else ""))
 
 
+def settled(what: str, probe, attempts: int = 20):
+    """Calls probe until it completes without an accessibility error and returns its result, which may be None.
+
+    Unlike `until`, a None result is a valid answer (used where absence is meaningful). A node that vanishes while
+    a form is rebuilt makes the walk raise; that is retried with a fresh walk, and only a tree that keeps changing
+    through every attempt fails."""
+    last = None
+    for _ in range(attempts):
+        try:
+            return probe()
+        except GLib.Error as error:
+            last = error
+            time.sleep(0.1)
+    fail(f"the accessibility tree kept changing while looking for {what} ({last.message})")
+
+
 def application(pid: int) -> Atspi.Accessible | None:
     desktop = Atspi.get_desktop(0)
     for app in children(desktop):
@@ -2307,8 +2323,14 @@ def check_rules(binary: str, wording: dict) -> None:
             until("what importing left out", lambda: showing(text("rules.import_warnings")))
 
             # Choosing a rule shows its inspector with the fields named.
-            lists = [node for node, _ in walk(app) if role(node) == "list" and node.get_name() == text("rules.list")]
-            first = next(item for item in children(lists[0]) if role(item) == "list item")
+            lists = settled(
+                "the table of rules",
+                lambda: [node for node, _ in walk(app) if role(node) == "list" and node.get_name() == text("rules.list")],
+            )
+            first = settled(
+                "the first rule of the table",
+                lambda: next(item for item in children(lists[0]) if role(item) == "list item"),
+            )
             selection = lists[0].get_selection_iface()
             if selection is None or not selection.select_child(0):
                 fail("a rule of the table could not be chosen through the accessibility interface")
@@ -2320,7 +2342,10 @@ def check_rules(binary: str, wording: dict) -> None:
             for tool, confirm in (("rules.add", "rules.add.confirm"), ("rules.my_edit", "rules.my_save"), ("rules.test", "rules.test_run")):
                 press(text(tool))
                 until(f"the form of {text(tool)!r}", lambda confirm=confirm: showing(text(confirm), buttons))
-                node = showing(text("action.cancel"), buttons) or showing(text("action.close"), buttons)
+                node = settled(
+                    "the cancel or close button of the form",
+                    lambda: showing(text("action.cancel"), buttons) or showing(text("action.close"), buttons),
+                )
                 if node is not None and node.get_action_iface() is not None:
                     node.get_action_iface().do_action(0)
                 else:
