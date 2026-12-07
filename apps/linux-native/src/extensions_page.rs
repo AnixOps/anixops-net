@@ -639,6 +639,11 @@ impl ExtensionsPage {
         column.set_margin_bottom(24);
         column.set_margin_start(16);
         column.set_margin_end(16);
+        // What the page is for, always: the window's own check finds the page by this sentence.
+        let intro = gtk::Label::new(Some(t("page.extensions.summary")));
+        intro.set_xalign(0.0);
+        intro.add_css_class("mesh-quiet");
+        column.append(&intro);
         column.append(&summary);
         column.append(&error);
         for part in [
