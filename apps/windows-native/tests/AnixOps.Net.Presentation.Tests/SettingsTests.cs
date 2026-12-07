@@ -12,6 +12,12 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void EveryTabHasItsOwnIcon()
+    {
+        Assert.Equal(SettingsTabs.All.Count, SettingsTabs.All.Select(SettingsTabs.Glyph).Distinct().Count());
+    }
+
+    [Fact]
     public void TheTabsAreTheSixOfTheMacSettingsAndAllHaveWording()
     {
         Assert.Equal(6, SettingsTabs.All.Count);

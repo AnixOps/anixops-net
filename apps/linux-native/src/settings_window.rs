@@ -494,7 +494,8 @@ impl SettingsWindow {
         let strip = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         strip.set_halign(gtk::Align::Center);
         strip.set_margin_bottom(8);
-        let mut first: Option<gtk::ToggleButton> = None;
+        // The buttons are not a GTK group: the tab opened on is checked by `select`, one place that sets the
+        // page, the title and every button together, so the checked button is always the page shown.
         let mut buttons: Vec<(&'static str, gtk::ToggleButton)> = Vec::new();
         for id in settings::TABS {
             let name = t(settings::tab_wording(id));
@@ -515,30 +516,49 @@ impl SettingsWindow {
             button.add_css_class("flat");
             button.set_widget_name(&format!("settings-tab-{id}"));
             button.update_property(&[gtk::accessible::Property::Label(name)]);
-            if let Some(first) = &first {
-                button.set_group(Some(first));
-            } else {
-                first = Some(button.clone());
-            }
-            button.connect_toggled({
-                let (stack, title) = (stack.clone(), title.clone());
-                move |button| {
-                    if button.is_active() {
-                        stack.set_visible_child_name(id);
-                        title.set_title(name);
-                    }
-                }
-            });
             strip.append(&button);
             buttons.push((id, button));
+        }
+        let current: Rc<Cell<&'static str>> = Rc::new(Cell::new(settings::TABS[0]));
+        let busy = Rc::new(Cell::new(false));
+        let select: Rc<dyn Fn(&'static str)> = Rc::new({
+            let (stack, title, buttons) = (stack.clone(), title.clone(), buttons.clone());
+            let (current, busy) = (current.clone(), busy.clone());
+            move |wanted: &'static str| {
+                current.set(wanted);
+                stack.set_visible_child_name(wanted);
+                title.set_title(t(settings::tab_wording(wanted)));
+                busy.set(true);
+                for (id, button) in &buttons {
+                    let on = *id == wanted;
+                    if button.is_active() != on {
+                        button.set_active(on);
+                    }
+                }
+                busy.set(false);
+            }
+        });
+        for (id, button) in &buttons {
+            let (select, current, busy, id) = (select.clone(), current.clone(), busy.clone(), *id);
+            button.connect_toggled(move |button| {
+                if busy.get() {
+                    return;
+                }
+                if button.is_active() {
+                    select(id);
+                } else if current.get() == id {
+                    // Pressing the tab that is shown must not uncheck it.
+                    busy.set(true);
+                    button.set_active(true);
+                    busy.set(false);
+                }
+            });
         }
         let chosen = tab
             .and_then(|wanted| buttons.iter().find(|(id, _)| *id == wanted))
             .or_else(|| buttons.first());
-        if let Some((id, button)) = chosen {
-            stack.set_visible_child_name(id);
-            title.set_title(t(settings::tab_wording(id)));
-            button.set_active(true);
+        if let Some((id, _)) = chosen {
+            select(*id);
         }
 
         let bar = adw::HeaderBar::new();

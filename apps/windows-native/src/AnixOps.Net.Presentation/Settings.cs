@@ -29,8 +29,8 @@ public static class SettingsTabs
         Appearance => "",
         Notifications => "",
         Privacy => "",
-        Advanced => "",
-        _ => "",
+        Advanced => "\uEC7A",
+        _ => "\uE713",
     };
 }
 

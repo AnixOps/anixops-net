@@ -24,6 +24,9 @@ public sealed partial class SettingsWindow : Window
     private const int InitialWidth = 640;
     private const int InitialHeight = 620;
 
+    // Every row of a group is this tall, whatever its end holds; the buttons are compact so none is taller.
+    private const double RowHeight = 44;
+
     private static readonly TimeSpan AskPatience = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PressPatience = TimeSpan.FromSeconds(120);
     private static readonly JsonElement Empty = JsonSerializer.SerializeToElement(new { });
@@ -108,7 +111,12 @@ public sealed partial class SettingsWindow : Window
             presenter.IsMaximizable = false;
         }
 
+        // Nothing to say yet: a note with no words takes no room (the stack still puts its spacing around one that shows).
+        restoreDone.Visibility = Visibility.Collapsed;
+        validateResult.Visibility = Visibility.Collapsed;
+        restartDone.Visibility = Visibility.Collapsed;
         metricsRow = BuildPanels();
+        metricsRow.Visibility = Visibility.Collapsed;
         Select(tab is not null && SettingsTabs.All.Contains(tab) ? tab : SettingsTabs.General);
         DrawRules();
         Show();
@@ -211,7 +219,7 @@ public sealed partial class SettingsWindow : Window
     /// <summary>One line of a card: the title and what is set at its end.</summary>
     private Grid Row(string title, UIElement control)
     {
-        var row = new Grid { Padding = new Thickness(16, 12, 16, 12), ColumnSpacing = 16 };
+        var row = new Grid { Padding = new Thickness(16, 10, 16, 10), MinHeight = RowHeight, ColumnSpacing = 16 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         UiGeometry.SetRole(row, "row");
@@ -275,6 +283,8 @@ public sealed partial class SettingsWindow : Window
     {
         button.Content = label;
         button.MinWidth = 96;
+        button.MinHeight = 28;
+        button.Padding = new Thickness(12, 3, 12, 3);
         button.VerticalAlignment = VerticalAlignment.Center;
         Name(button, title, id);
         button.Click += (_, _) => pressed();
@@ -284,7 +294,7 @@ public sealed partial class SettingsWindow : Window
 
     private HyperlinkButton Link(string uri, string title, string id)
     {
-        var link = new HyperlinkButton { Content = strings["settings.view"], NavigateUri = new Uri(uri), VerticalAlignment = VerticalAlignment.Center };
+        var link = new HyperlinkButton { Content = strings["settings.view"], NavigateUri = new Uri(uri), VerticalAlignment = VerticalAlignment.Center, MinHeight = 28, Padding = new Thickness(0, 3, 0, 3) };
         Name(link, title, id);
         return link;
     }

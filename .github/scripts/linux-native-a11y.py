@@ -1215,6 +1215,23 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
                     (n for n, _ in walk(app) if role(n) == "label" and (n.get_name() or "") == wanted and showing(n)), None
                 )
 
+            strip_names = {text(f"settings.tab.{t}") for t in ("general", "network", "appearance", "notifications", "privacy", "advanced")}
+            # The tab the window opened on is the checked one of the strip, and no other tab is.
+            until(
+                f"the tab {tab!r} to be the checked one of the strip",
+                lambda: (lambda tabs: tabs if tabs == [text(f"settings.tab.{tab}")] else None)(
+                    sorted(
+                        {
+                            n.get_name()
+                            for n, _ in walk(app)
+                            if role(n) == "toggle button"
+                            and n.get_name() in strip_names
+                            and showing(n)
+                            and n.get_state_set().contains(Atspi.StateType.CHECKED)
+                        }
+                    )
+                ),
+            )
             body(app, text, named, ready, operate, flips, label)
             if shots:
                 picture = os.path.join(shots, f"settings-{tab}-zh-light.png")
