@@ -1424,7 +1424,7 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
     try:
         app = until("the requests window on the accessibility bus", lambda: application(window.pid))
 
-        def named(wording_id: str):
+        def named(wording_id: str, roles: tuple[str, ...] = ()):
             return until(
                 f"the control {text(wording_id)!r} on the requests page",
                 lambda: next(
@@ -1433,6 +1433,7 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
                         for node, _ in walk(app)
                         if node.get_name() == text(wording_id)
                         and node.get_state_set().contains(Atspi.StateType.SHOWING)
+                        and (not roles or role(node) in roles)
                     ),
                     None,
                 ),
@@ -1451,7 +1452,8 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
         for tab, wording_id in (
             ("timeline", "requests.messages"), ("response", "requests.body"), ("connection", "requests.connection_raw"),
         ):
-            press_action = named(f"requests.tab.{tab}").get_action_iface()
+            # The tab button itself: the flow box cell that holds it takes the same name from its content.
+            press_action = named(f"requests.tab.{tab}", ("toggle button",)).get_action_iface()
             if press_action is None or not press_action.do_action(0):
                 fail(f"the tab {tab!r} could not be chosen through the accessibility interface")
             named(wording_id)
