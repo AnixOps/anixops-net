@@ -1,0 +1,1212 @@
+//! The settings window: a window of its own over the main window, opened from the main window's menu and with
+//! Ctrl+, as the macOS Settings are. A strip of tabs under the title (icon above the name), and one page of rounded
+//! groups for each. What the pages say is decided in [`crate::settings`]; this draws it and sends the changes.
+//!
+//! The window asks the core for everything it shows every two seconds while it is open (and at once when it opens
+//! and after each change it made). A change goes to the core on another thread; while one is out an older answer
+//! is dropped, so that it cannot put the state from before the change back on the controls. A switch is only
+//! written when its value differs (GtkSwitch::set_active ends a running toggle animation even for the same value,
+//! which would swallow a click).
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use adw::prelude::*;
+use client_window::CoreLink;
+use gtk::{gio, glib};
+use serde_json::{json, Value};
+
+use crate::launch::Appearance;
+use crate::overview_page::control_row;
+use crate::settings::{
+    self, Action, Basics, Bundle, Edit, Health, Notifications, OnDemand, Rule, UiPrefs,
+};
+use crate::Language;
+
+/// The width of the window, in logical pixels.
+const WIDTH: i32 = 640;
+/// The tallest a page gets before it scrolls.
+const TALLEST: i32 = 680;
+/// How often the core is asked while the window is open.
+const REFRESH_SECONDS: u32 = 2;
+/// How long the core gets to answer a read, and to take a change.
+const ASK: Duration = Duration::from_secs(10);
+const CHANGE: Duration = Duration::from_secs(120);
+
+fn text(language: Language, id: &str) -> &'static str {
+    client_strings::text(language, id)
+}
+
+/// A row with a title on the left and a control at its end. The row is named for a screen reader by its group and
+/// title, so that the control carries the title alone.
+fn row(
+    group: &str,
+    title: &str,
+    control: &impl IsA<gtk::Widget>,
+    separated: bool,
+) -> gtk::ListBoxRow {
+    let row = control_row(title, control, separated);
+    row.update_property(&[gtk::accessible::Property::Label(&format!(
+        "{group}, {title}"
+    ))]);
+    row
+}
+
+/// A switch that carries the title as its name.
+fn switch(title: &str, name: &str) -> gtk::Switch {
+    let switch = gtk::Switch::new();
+    switch.set_widget_name(name);
+    switch.update_property(&[gtk::accessible::Property::Label(title)]);
+    switch
+}
+
+/// A pop-up of choices that carries the title as its name.
+fn popup(title: &str, name: &str, items: &[&str]) -> gtk::DropDown {
+    let popup = gtk::DropDown::from_strings(items);
+    popup.set_widget_name(name);
+    popup.update_property(&[gtk::accessible::Property::Label(title)]);
+    popup
+}
+
+/// A push button with its words, named by the title of its row.
+fn push(label: &str, title: &str, name: &str) -> gtk::Button {
+    let button = gtk::Button::with_label(label);
+    button.set_widget_name(name);
+    button.update_property(&[gtk::accessible::Property::Label(title)]);
+    button
+}
+
+/// A row of a list that holds one widget and no control of its own: 50 px high like the others, with the line above
+/// it that every row but the first has.
+fn plain_row(child: &impl IsA<gtk::Widget>, separated: bool) -> gtk::ListBoxRow {
+    let outer = gtk::Overlay::new();
+    outer.set_child(Some(child));
+    if separated {
+        let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
+        separator.set_valign(gtk::Align::Start);
+        separator.set_can_target(false);
+        outer.add_overlay(&separator);
+    }
+    let row = gtk::ListBoxRow::new();
+    row.set_activatable(false);
+    row.set_selectable(false);
+    row.set_height_request(50);
+    row.set_child(Some(&outer));
+    row
+}
+
+/// The words on the right of a row.
+fn value_label() -> gtk::Label {
+    let label = gtk::Label::new(None);
+    label.set_xalign(1.0);
+    label.set_selectable(true);
+    label.add_css_class("numeric");
+    label
+}
+
+/// A rounded group: the rows in it, its heading above.
+fn group(heading: &str, rows: &[&gtk::ListBoxRow]) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::new();
+    group.set_title(heading);
+    for row in rows {
+        group.add(*row);
+    }
+    group
+}
+
+/// A sentence under a group, in small quiet letters.
+fn note(words: &str) -> gtk::Label {
+    let label = gtk::Label::new(Some(words));
+    label.set_xalign(0.0);
+    label.set_wrap(true);
+    label.add_css_class("caption");
+    label.add_css_class("mesh-quiet");
+    label
+}
+
+/// A group with the sentence that belongs to it under it.
+fn section(group: &adw::PreferencesGroup, words: Option<&gtk::Label>) -> gtk::Box {
+    let section = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    section.append(group);
+    if let Some(words) = words {
+        section.append(words);
+    }
+    section
+}
+
+/// A page: a column of sections that scrolls when it is taller than [`TALLEST`].
+fn page(sections: &[&gtk::Box]) -> gtk::ScrolledWindow {
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 16);
+    column.set_margin_top(16);
+    column.set_margin_bottom(20);
+    column.set_margin_start(20);
+    column.set_margin_end(20);
+    for section in sections {
+        column.append(*section);
+    }
+    let scroller = gtk::ScrolledWindow::new();
+    scroller.set_hscrollbar_policy(gtk::PolicyType::Never);
+    scroller.set_propagate_natural_height(true);
+    scroller.set_max_content_height(TALLEST);
+    scroller.set_child(Some(&column));
+    scroller
+}
+
+struct Widgets {
+    notice: gtk::Label,
+    start_after_login: gtk::Switch,
+    auto_connect: gtk::Switch,
+    version: gtk::Label,
+    block_quic: gtk::Switch,
+    on_demand_enabled: gtk::Switch,
+    rules: gtk::ListBox,
+    other_wifi: gtk::DropDown,
+    other: gtk::DropDown,
+    restore: gtk::Button,
+    restore_done: gtk::Label,
+    appearance: gtk::DropDown,
+    language: gtk::DropDown,
+    notifications: gtk::Switch,
+    crash_reports: gtk::Switch,
+    integrity: gtk::Label,
+    cold_start: gtk::Label,
+    core_status: gtk::Label,
+    system_proxy: gtk::Label,
+    validate: gtk::Button,
+    validate_result: gtk::Label,
+    restart: gtk::Button,
+    restart_done: gtk::Label,
+    metrics: gtk::Switch,
+    metrics_address: gtk::Label,
+    metrics_row: gtk::ListBoxRow,
+    /// Everything that needs the core.
+    needs_core: Vec<gtk::Widget>,
+}
+
+struct Inner {
+    window: adw::ApplicationWindow,
+    language: Language,
+    link: Arc<CoreLink>,
+    widgets: Widgets,
+    /// Set while the window puts the core's state on the controls: that is not the user's change.
+    syncing: Cell<bool>,
+    /// Counts the changes sent; an answer asked before one says nothing about the state after it.
+    epoch: Cell<u64>,
+    /// A question is out; the next one waits for its answer.
+    asking: Cell<bool>,
+    closed: Cell<bool>,
+    last: RefCell<Option<Bundle>>,
+    /// The Wi-Fi rules as the list shows them.
+    shown_rules: RefCell<Vec<Rule>>,
+    prefs: Cell<UiPrefs>,
+}
+
+/// The settings window, for the main window to open.
+pub struct SettingsWindow {
+    inner: Rc<Inner>,
+}
+
+impl SettingsWindow {
+    /// Builds the window over `parent`, on the tab `tab` (one of [`settings::TABS`]).
+    pub fn new(
+        parent: &adw::ApplicationWindow,
+        language: Language,
+        appearance: Appearance,
+        link: Arc<CoreLink>,
+        tab: Option<&str>,
+    ) -> Self {
+        let t = |id: &str| text(language, id);
+
+        // ---- 通用: what happens at launch, and the version and the texts.
+        let start_after_login = switch(t("settings.start_after_login"), "start-after-login");
+        let auto_connect = switch(t("settings.auto_connect"), "auto-connect");
+        let startup = t("settings.group.startup");
+        let login_row = row(
+            startup,
+            t("settings.start_after_login"),
+            &start_after_login,
+            false,
+        );
+        login_row.set_activatable(true);
+        login_row.connect_activate({
+            let switch = start_after_login.clone();
+            move |_| switch.set_active(!switch.is_active())
+        });
+        let connect_row = row(startup, t("settings.auto_connect"), &auto_connect, true);
+        connect_row.set_activatable(true);
+        connect_row.connect_activate({
+            let switch = auto_connect.clone();
+            move |_| switch.set_active(!switch.is_active())
+        });
+        let startup_group = group(startup, &[&login_row, &connect_row]);
+
+        let about = t("settings.group.about");
+        let version = value_label();
+        let version_row = row(about, t("settings.version"), &version, false);
+        let terms = gtk::LinkButton::with_label(settings::TERMS_URL, t("settings.view"));
+        terms.set_widget_name("terms");
+        terms.update_property(&[gtk::accessible::Property::Label(t("settings.terms"))]);
+        let terms_row = row(about, t("settings.terms"), &terms, true);
+        let privacy = gtk::LinkButton::with_label(settings::PRIVACY_URL, t("settings.view"));
+        privacy.set_widget_name("privacy-policy");
+        privacy.update_property(&[gtk::accessible::Property::Label(t(
+            "settings.privacy_policy",
+        ))]);
+        let privacy_row = row(about, t("settings.privacy_policy"), &privacy, true);
+        let about_group = group(about, &[&version_row, &terms_row, &privacy_row]);
+        let general = page(&[&section(&startup_group, None), &section(&about_group, None)]);
+
+        // ---- 网络: QUIC, the rules by network, recovery.
+        let traffic = t("settings.group.traffic");
+        let block_quic = switch(t("settings.block_quic"), "block-quic");
+        let quic_row = row(traffic, t("settings.block_quic"), &block_quic, false);
+        quic_row.set_activatable(true);
+        quic_row.connect_activate({
+            let switch = block_quic.clone();
+            move |_| switch.set_active(!switch.is_active())
+        });
+        let traffic_group = group(traffic, &[&quic_row]);
+        let quic_note = note(t("settings.block_quic.note"));
+
+        let by_network = t("settings.group.on_demand");
+        let on_demand_enabled = switch(t("settings.on_demand.enabled"), "on-demand-enabled");
+        let enabled_row = row(
+            by_network,
+            t("settings.on_demand.enabled"),
+            &on_demand_enabled,
+            false,
+        );
+        enabled_row.set_activatable(true);
+        enabled_row.connect_activate({
+            let switch = on_demand_enabled.clone();
+            move |_| switch.set_active(!switch.is_active())
+        });
+        let choices: Vec<&str> = Action::ALL
+            .iter()
+            .map(|action| t(action.wording()))
+            .collect();
+        let other_wifi = popup(
+            t("settings.on_demand.other_wifi"),
+            "on-demand-other-wifi",
+            &choices,
+        );
+        let other_wifi_row = row(
+            by_network,
+            t("settings.on_demand.other_wifi"),
+            &other_wifi,
+            true,
+        );
+        let other = popup(t("settings.on_demand.other"), "on-demand-other", &choices);
+        let other_row = row(by_network, t("settings.on_demand.other"), &other, true);
+        let on_demand_group = group(by_network, &[&enabled_row, &other_wifi_row, &other_row]);
+        let on_demand_note = note(t("settings.on_demand.note"));
+
+        // The Wi-Fi rules: a list of rows, the last of them the button that adds one.
+        let rules = gtk::ListBox::new();
+        rules.set_widget_name("on-demand-rules");
+        rules.set_selection_mode(gtk::SelectionMode::None);
+        rules.add_css_class("boxed-list");
+        rules.update_property(&[gtk::accessible::Property::Label(t("settings.on_demand"))]);
+        let rules_heading = gtk::Label::new(Some(t("settings.on_demand.heading")));
+        rules_heading.set_xalign(0.0);
+        rules_heading.add_css_class("heading");
+        let rules_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        rules_section.append(&rules_heading);
+        rules_section.append(&rules);
+
+        let recovery = t("settings.group.recovery");
+        let restore = push(
+            t("settings.restore"),
+            t("settings.restore_network"),
+            "restore-network",
+        );
+        let restore_row = row(recovery, t("settings.restore_network"), &restore, false);
+        let recovery_group = group(recovery, &[&restore_row]);
+        let restore_note = note(t("settings.restore.note"));
+        let restore_done = note("");
+        restore_done.set_visible(false);
+        let recovery_section = section(&recovery_group, Some(&restore_note));
+        recovery_section.append(&restore_done);
+        let network = page(&[
+            &section(&traffic_group, Some(&quic_note)),
+            &section(&on_demand_group, Some(&on_demand_note)),
+            &rules_section,
+            &recovery_section,
+        ]);
+
+        // ---- 外观: the colour scheme and the language.
+        let look = t("settings.tab.appearance");
+        let appearance_names = [
+            t("settings.follow_system"),
+            t("settings.appearance.light"),
+            t("settings.appearance.dark"),
+        ];
+        let appearance_popup = popup(t("settings.appearance"), "appearance", &appearance_names);
+        let appearance_row = row(look, t("settings.appearance"), &appearance_popup, false);
+        let language_names = [
+            t("settings.follow_system"),
+            Language::Chinese.name(),
+            Language::TraditionalChinese.name(),
+            Language::English.name(),
+        ];
+        let language_popup = popup(t("settings.language"), "language", &language_names);
+        let language_row = row(look, t("settings.language"), &language_popup, true);
+        let look_group = group(look, &[&appearance_row, &language_row]);
+        let language_note = note(t("settings.language.note"));
+        let appearance_page = page(&[&section(&look_group, Some(&language_note))]);
+
+        // ---- 通知
+        let alerts = t("settings.tab.notifications");
+        let notifications = switch(t("settings.notifications"), "notifications");
+        let notifications_row = row(alerts, t("settings.notifications"), &notifications, false);
+        notifications_row.set_activatable(true);
+        notifications_row.connect_activate({
+            let switch = notifications.clone();
+            move |_| switch.set_active(!switch.is_active())
+        });
+        let alerts_group = group(alerts, &[&notifications_row]);
+        let alerts_note = note(t("settings.notifications.note"));
+        let notifications_page = page(&[&section(&alerts_group, Some(&alerts_note))]);
+
+        // ---- 隐私
+        let privacy_heading = t("settings.tab.privacy");
+        let crash_reports = switch(t("settings.crash_reports"), "crash-reports");
+        let crash_row = row(
+            privacy_heading,
+            t("settings.crash_reports"),
+            &crash_reports,
+            false,
+        );
+        crash_row.set_activatable(true);
+        crash_row.connect_activate({
+            let switch = crash_reports.clone();
+            move |_| switch.set_active(!switch.is_active())
+        });
+        let integrity = value_label();
+        let integrity_row = row(privacy_heading, t("settings.integrity"), &integrity, true);
+        let cold_start = value_label();
+        let cold_row = row(privacy_heading, t("settings.cold_start"), &cold_start, true);
+        let privacy_group = group(privacy_heading, &[&crash_row, &integrity_row, &cold_row]);
+        let crash_note = note(t("settings.crash_reports.note"));
+        let privacy_page = page(&[&section(&privacy_group, Some(&crash_note))]);
+
+        // ---- 高级: the core, and the metrics.
+        let core_heading = t("settings.group.core");
+        let core_status = value_label();
+        let core_row = row(core_heading, t("settings.core_status"), &core_status, false);
+        let system_proxy = value_label();
+        let proxy_row = row(
+            core_heading,
+            t("settings.system_proxy_status"),
+            &system_proxy,
+            true,
+        );
+        let validate = push(
+            t("settings.validate.run"),
+            t("settings.validate"),
+            "validate-configuration",
+        );
+        let validate_row = row(core_heading, t("settings.validate"), &validate, true);
+        let restart = push(
+            t("settings.restart.run"),
+            t("settings.restart"),
+            "restart-core",
+        );
+        let restart_row = row(core_heading, t("settings.restart"), &restart, true);
+        let core_group = group(
+            core_heading,
+            &[&core_row, &proxy_row, &validate_row, &restart_row],
+        );
+        let validate_result = note("");
+        validate_result.set_visible(false);
+        validate_result.set_selectable(true);
+        let restart_done = note("");
+        restart_done.set_visible(false);
+        let core_section = section(&core_group, Some(&validate_result));
+        core_section.append(&restart_done);
+
+        let metrics_heading = t("settings.group.metrics");
+        let metrics = switch(t("settings.metrics"), "metrics");
+        let metrics_row_switch = row(metrics_heading, t("settings.metrics"), &metrics, false);
+        metrics_row_switch.set_activatable(true);
+        metrics_row_switch.connect_activate({
+            let switch = metrics.clone();
+            move |_| switch.set_active(!switch.is_active())
+        });
+        let metrics_address = value_label();
+        let metrics_row = row(
+            metrics_heading,
+            t("settings.metrics.address"),
+            &metrics_address,
+            true,
+        );
+        metrics_row.set_visible(false);
+        let metrics_group = group(metrics_heading, &[&metrics_row_switch, &metrics_row]);
+        let metrics_note = note(t("settings.metrics.note"));
+        let advanced = page(&[&core_section, &section(&metrics_group, Some(&metrics_note))]);
+
+        // ---- the window
+        let notice = gtk::Label::new(None);
+        notice.set_widget_name("settings-notice");
+        notice.set_xalign(0.0);
+        notice.set_wrap(true);
+        notice.set_selectable(true);
+        notice.add_css_class("error");
+        notice.set_margin_top(8);
+        notice.set_margin_start(20);
+        notice.set_margin_end(20);
+        notice.set_visible(false);
+
+        let pages: Vec<(&str, gtk::ScrolledWindow)> = vec![
+            ("general", general),
+            ("network", network),
+            ("appearance", appearance_page),
+            ("notifications", notifications_page),
+            ("privacy", privacy_page),
+            ("advanced", advanced),
+        ];
+        let stack = gtk::Stack::new();
+        stack.set_vhomogeneous(false);
+        stack.set_hhomogeneous(true);
+        stack.set_interpolate_size(true);
+        for (id, scroller) in &pages {
+            stack.add_named(scroller, Some(*id));
+        }
+        let title = adw::WindowTitle::new("", "");
+
+        // The tabs: an icon above the name, one chosen at a time.
+        let strip = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        strip.set_halign(gtk::Align::Center);
+        strip.set_margin_bottom(8);
+        let mut first: Option<gtk::ToggleButton> = None;
+        let mut buttons: Vec<(&'static str, gtk::ToggleButton)> = Vec::new();
+        for id in settings::TABS {
+            let name = t(settings::tab_wording(id));
+            let icon = gtk::Image::from_icon_name(settings::tab_icon(id));
+            icon.set_pixel_size(20);
+            icon.set_accessible_role(gtk::AccessibleRole::Presentation);
+            let label = gtk::Label::new(Some(name));
+            label.add_css_class("caption");
+            let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            content.set_margin_start(10);
+            content.set_margin_end(10);
+            content.set_margin_top(4);
+            content.set_margin_bottom(4);
+            content.append(&icon);
+            content.append(&label);
+            let button = gtk::ToggleButton::new();
+            button.set_child(Some(&content));
+            button.add_css_class("flat");
+            button.set_widget_name(&format!("settings-tab-{id}"));
+            button.update_property(&[gtk::accessible::Property::Label(name)]);
+            if let Some(first) = &first {
+                button.set_group(Some(first));
+            } else {
+                first = Some(button.clone());
+            }
+            button.connect_toggled({
+                let (stack, title) = (stack.clone(), title.clone());
+                move |button| {
+                    if button.is_active() {
+                        stack.set_visible_child_name(id);
+                        title.set_title(name);
+                    }
+                }
+            });
+            strip.append(&button);
+            buttons.push((id, button));
+        }
+        let chosen = tab
+            .and_then(|wanted| buttons.iter().find(|(id, _)| *id == wanted))
+            .or_else(|| buttons.first());
+        if let Some((id, button)) = chosen {
+            stack.set_visible_child_name(id);
+            title.set_title(t(settings::tab_wording(id)));
+            button.set_active(true);
+        }
+
+        let bar = adw::HeaderBar::new();
+        bar.set_title_widget(Some(&title));
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        body.append(&notice);
+        body.append(&stack);
+        let view = adw::ToolbarView::new();
+        view.add_top_bar(&bar);
+        view.add_top_bar(&strip);
+        view.set_content(Some(&body));
+
+        let window = adw::ApplicationWindow::builder()
+            .default_width(WIDTH)
+            .width_request(WIDTH)
+            .resizable(false)
+            .title(t("nav.settings"))
+            .build();
+        window.set_transient_for(Some(parent));
+        window.set_content(Some(&view));
+
+        let needs_core: Vec<gtk::Widget> = vec![
+            start_after_login.clone().upcast(),
+            auto_connect.clone().upcast(),
+            block_quic.clone().upcast(),
+            on_demand_enabled.clone().upcast(),
+            other_wifi.clone().upcast(),
+            other.clone().upcast(),
+            restore.clone().upcast(),
+            notifications.clone().upcast(),
+            crash_reports.clone().upcast(),
+            validate.clone().upcast(),
+            restart.clone().upcast(),
+            metrics.clone().upcast(),
+            rules.clone().upcast(),
+        ];
+        let widgets = Widgets {
+            notice,
+            start_after_login,
+            auto_connect,
+            version,
+            block_quic,
+            on_demand_enabled,
+            rules,
+            other_wifi,
+            other,
+            restore,
+            restore_done,
+            appearance: appearance_popup,
+            language: language_popup,
+            notifications,
+            crash_reports,
+            integrity,
+            cold_start,
+            core_status,
+            system_proxy,
+            validate,
+            validate_result,
+            restart,
+            restart_done,
+            metrics,
+            metrics_address,
+            metrics_row,
+            needs_core,
+        };
+        let prefs = UiPrefs {
+            appearance,
+            language: UiPrefs::load().language,
+        };
+        let inner = Rc::new(Inner {
+            window,
+            language,
+            link,
+            widgets,
+            syncing: Cell::new(false),
+            epoch: Cell::new(0),
+            asking: Cell::new(false),
+            closed: Cell::new(false),
+            last: RefCell::new(None),
+            shown_rules: RefCell::new(Vec::new()),
+            prefs: Cell::new(prefs),
+        });
+        Inner::connect(&inner);
+        Inner::draw_rules(&inner, &[]);
+        Inner::show_unreachable(&inner, true);
+        inner.syncing.set(true);
+        inner.widgets.appearance.set_selected(match appearance {
+            Appearance::System => 0,
+            Appearance::Light => 1,
+            Appearance::Dark => 2,
+        });
+        inner.widgets.language.set_selected(match prefs.language {
+            None => 0,
+            Some(Language::Chinese) => 1,
+            Some(Language::TraditionalChinese) => 2,
+            Some(Language::English) => 3,
+        });
+        inner.syncing.set(false);
+        Self { inner }
+    }
+
+    /// The window.
+    pub fn window(&self) -> &adw::ApplicationWindow {
+        &self.inner.window
+    }
+
+    /// Shows the window and asks the core what it holds now.
+    pub fn present(&self) {
+        self.inner.window.present();
+        Inner::refresh(&self.inner);
+    }
+
+    /// Tells the window the version of the core it is connected to (`None` while there is none).
+    pub fn set_core(&self, version: Option<&str>) {
+        self.inner
+            .widgets
+            .version
+            .set_label(version.unwrap_or("\u{2013}"));
+    }
+}
+
+impl Inner {
+    fn t(&self, id: &str) -> &'static str {
+        text(self.language, id)
+    }
+
+    /// Hooks the controls up to the core.
+    fn connect(this: &Rc<Self>) {
+        let w = &this.widgets;
+        // A switch that takes effect at once: the command and its arguments for the value the user chose.
+        let wire = |switch: &gtk::Switch, make: fn(&Rc<Inner>, bool) -> (&'static str, Value)| {
+            let weak = Rc::downgrade(this);
+            switch.connect_active_notify(move |switch| {
+                let Some(this) = weak.upgrade() else { return };
+                if this.syncing.get() {
+                    return;
+                }
+                let (command, args) = make(&this, switch.is_active());
+                Inner::send(&this, command, args, |_, _| {});
+            });
+        };
+        wire(&w.start_after_login, |this, on| {
+            (
+                settings::SAVE_PREFERENCES,
+                json!({ "preferences": {
+                    "startAfterLogin": on,
+                    "autoConnect": this.widgets.auto_connect.is_active(),
+                } }),
+            )
+        });
+        wire(&w.auto_connect, |this, on| {
+            (
+                settings::SAVE_PREFERENCES,
+                json!({ "preferences": {
+                    "startAfterLogin": this.widgets.start_after_login.is_active(),
+                    "autoConnect": on,
+                } }),
+            )
+        });
+        wire(&w.block_quic, |_, on| {
+            (settings::SET_BLOCK_QUIC, json!({ "enabled": on }))
+        });
+        wire(&w.crash_reports, |_, on| {
+            (settings::SET_CRASH_REPORTS, json!({ "enabled": on }))
+        });
+        wire(&w.metrics, |_, on| {
+            (settings::SET_METRICS, json!({ "enabled": on }))
+        });
+        wire(&w.notifications, |this, on| {
+            (
+                settings::NOTIFICATIONS,
+                Notifications::args(this.language, on),
+            )
+        });
+        wire(&w.on_demand_enabled, |this, on| {
+            (settings::ON_DEMAND, this.rules_update(Edit::Enabled(on)))
+        });
+
+        for (popup, other_wifi) in [(&w.other_wifi, true), (&w.other, false)] {
+            let weak = Rc::downgrade(this);
+            popup.connect_selected_notify(move |popup| {
+                let Some(this) = weak.upgrade() else { return };
+                if this.syncing.get() {
+                    return;
+                }
+                let action = Action::ALL
+                    .get(popup.selected() as usize)
+                    .copied()
+                    .unwrap_or(Action::Connect);
+                let edit = if other_wifi {
+                    Edit::OtherWifi(action)
+                } else {
+                    Edit::Other(action)
+                };
+                Inner::send(
+                    &this,
+                    settings::ON_DEMAND,
+                    this.rules_update(edit),
+                    |_, _| {},
+                );
+            });
+        }
+
+        // Buttons that run something in the core and say what came of it under their group.
+        w.restore.connect_clicked({
+            let weak = Rc::downgrade(this);
+            move |_| {
+                let Some(this) = weak.upgrade() else { return };
+                Inner::send(&this, settings::RESTORE, json!({}), |this, result| {
+                    if result.is_ok() {
+                        this.say(&this.widgets.restore_done, this.t("settings.restore.done"));
+                    }
+                });
+            }
+        });
+        w.validate.connect_clicked({
+            let weak = Rc::downgrade(this);
+            move |_| {
+                let Some(this) = weak.upgrade() else { return };
+                Inner::send(&this, settings::VALIDATE, json!({}), |this, result| {
+                    if let Ok(answer) = result {
+                        let words = settings::validate_result(this.language, answer);
+                        this.say(&this.widgets.validate_result, &words);
+                    }
+                });
+            }
+        });
+        w.restart.connect_clicked({
+            let weak = Rc::downgrade(this);
+            move |_| {
+                let Some(this) = weak.upgrade() else { return };
+                Inner::send(&this, settings::RESTART, json!({}), |this, result| {
+                    if result.is_ok() {
+                        this.say(&this.widgets.restart_done, this.t("settings.restart.done"));
+                    }
+                });
+            }
+        });
+
+        // The window's own settings.
+        w.appearance.connect_selected_notify({
+            let weak = Rc::downgrade(this);
+            move |popup| {
+                let Some(this) = weak.upgrade() else { return };
+                if this.syncing.get() {
+                    return;
+                }
+                let appearance = match popup.selected() {
+                    1 => Appearance::Light,
+                    2 => Appearance::Dark,
+                    _ => Appearance::System,
+                };
+                let mut prefs = this.prefs.get();
+                prefs.appearance = appearance;
+                this.prefs.set(prefs);
+                adw::StyleManager::default().set_color_scheme(match appearance {
+                    Appearance::System => adw::ColorScheme::Default,
+                    Appearance::Light => adw::ColorScheme::ForceLight,
+                    Appearance::Dark => adw::ColorScheme::ForceDark,
+                });
+                if let Err(problem) = prefs.save() {
+                    this.fail(&problem);
+                }
+            }
+        });
+        w.language.connect_selected_notify({
+            let weak = Rc::downgrade(this);
+            move |popup| {
+                let Some(this) = weak.upgrade() else { return };
+                if this.syncing.get() {
+                    return;
+                }
+                let mut prefs = this.prefs.get();
+                prefs.language = match popup.selected() {
+                    1 => Some(Language::Chinese),
+                    2 => Some(Language::TraditionalChinese),
+                    3 => Some(Language::English),
+                    _ => None,
+                };
+                this.prefs.set(prefs);
+                if let Err(problem) = prefs.save() {
+                    this.fail(&problem);
+                }
+            }
+        });
+
+        this.window.connect_destroy({
+            let weak = Rc::downgrade(this);
+            move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.closed.set(true);
+                }
+            }
+        });
+        // The core is asked again while the window is open.
+        glib::timeout_add_seconds_local(REFRESH_SECONDS, {
+            let weak = Rc::downgrade(this);
+            move || match weak.upgrade() {
+                Some(this) if !this.closed.get() => {
+                    if this.window.is_visible() {
+                        Inner::refresh(&this);
+                    }
+                    glib::ControlFlow::Continue
+                }
+                _ => glib::ControlFlow::Break,
+            }
+        });
+    }
+
+    /// The arguments of `on_demand_settings` that make `edit` to the rules as they are shown.
+    fn rules_update(&self, edit: Edit) -> Value {
+        match self.last.borrow().as_ref() {
+            Some(bundle) => bundle.on_demand.update(edit),
+            None => OnDemand::read(&Value::Null).update(edit),
+        }
+    }
+
+    fn say(&self, label: &gtk::Label, words: &str) {
+        label.set_label(words);
+        label.set_visible(!words.is_empty());
+    }
+
+    /// Why a change did not work, in the core's words.
+    fn fail(&self, problem: &str) {
+        let words = client_strings::format(self.language, "settings.failed", &[problem]);
+        self.say(&self.widgets.notice, &words);
+    }
+
+    /// Sends a change to the core on another thread. `after` sees the answer on this one; the controls are put
+    /// back to what the core holds, whether it took the change or not.
+    fn send(
+        this: &Rc<Self>,
+        command: &'static str,
+        args: Value,
+        after: impl Fn(&Rc<Inner>, &Result<Value, String>) + 'static,
+    ) {
+        this.epoch.set(this.epoch.get() + 1);
+        let link = Arc::clone(&this.link);
+        let task = gio::spawn_blocking(move || link.ask(command, args, CHANGE));
+        let this = Rc::clone(this);
+        glib::spawn_future_local(async move {
+            let result = task.await.unwrap_or_else(|_| Err("closed".to_owned()));
+            match &result {
+                Ok(_) => this.say(&this.widgets.notice, ""),
+                Err(problem) => this.fail(problem),
+            }
+            after(&this, &result);
+            // A change moves the epoch again, so that what was asked before it is not drawn.
+            this.epoch.set(this.epoch.get() + 1);
+            Inner::refresh(&this);
+        });
+    }
+
+    /// Asks the core for everything the window shows, unless a question is still out.
+    fn refresh(this: &Rc<Self>) {
+        if this.asking.get() || this.closed.get() {
+            return;
+        }
+        this.asking.set(true);
+        let epoch = this.epoch.get();
+        let link = Arc::clone(&this.link);
+        let language = this.language;
+        let task = gio::spawn_blocking(move || -> Result<Bundle, String> {
+            Ok(Bundle {
+                basics: Basics::read(&link.ask(settings::SNAPSHOT, json!({}), ASK)?),
+                health: Health::read(&link.ask(settings::HEALTH, json!({}), ASK)?),
+                notifications: Notifications::read(&link.ask(
+                    settings::NOTIFICATIONS,
+                    Notifications::ask(language),
+                    ASK,
+                )?),
+                on_demand: OnDemand::read(&link.ask(settings::ON_DEMAND, json!({}), ASK)?),
+            })
+        });
+        let this = Rc::clone(this);
+        glib::spawn_future_local(async move {
+            let result = task.await.unwrap_or_else(|_| Err("closed".to_owned()));
+            this.asking.set(false);
+            if this.closed.get() || this.epoch.get() != epoch {
+                return;
+            }
+            match result {
+                Ok(bundle) => {
+                    Inner::show_unreachable(&this, false);
+                    Inner::apply(&this, &bundle);
+                    *this.last.borrow_mut() = Some(bundle);
+                }
+                Err(_) => Inner::show_unreachable(&this, true),
+            }
+        });
+    }
+
+    /// Without the core nothing can be changed: the controls wait, and the window says why.
+    fn show_unreachable(this: &Rc<Self>, unreachable: bool) {
+        for widget in &this.widgets.needs_core {
+            widget.set_sensitive(!unreachable);
+        }
+        if unreachable {
+            this.say(&this.widgets.notice, this.t("settings.unreachable"));
+        } else if this.widgets.notice.text() == this.t("settings.unreachable") {
+            this.say(&this.widgets.notice, "");
+        }
+    }
+
+    /// Puts what the core holds on the controls. Only a change is written to a switch or a pop-up.
+    fn apply(this: &Rc<Self>, bundle: &Bundle) {
+        let w = &this.widgets;
+        this.syncing.set(true);
+        let set = |switch: &gtk::Switch, wanted: bool| {
+            if switch.is_active() != wanted {
+                switch.set_active(wanted);
+            }
+        };
+        set(&w.start_after_login, bundle.basics.start_after_login);
+        set(&w.auto_connect, bundle.basics.auto_connect);
+        set(&w.block_quic, bundle.basics.block_quic);
+        set(&w.on_demand_enabled, bundle.on_demand.enabled());
+        set(&w.notifications, bundle.notifications.any());
+        set(&w.crash_reports, bundle.health.crash_reports);
+        set(&w.metrics, bundle.health.metrics_enabled);
+        let choose = |popup: &gtk::DropDown, action: Action| {
+            let at = Action::ALL
+                .iter()
+                .position(|candidate| *candidate == action)
+                .unwrap_or(0) as u32;
+            if popup.selected() != at {
+                popup.set_selected(at);
+            }
+        };
+        choose(&w.other_wifi, bundle.on_demand.other_wifi());
+        choose(&w.other, bundle.on_demand.other());
+        this.syncing.set(false);
+
+        let language = this.language;
+        w.core_status
+            .set_label(&settings::core_state(language, &bundle.basics.core_label));
+        w.system_proxy
+            .set_label(&settings::proxy_state(language, &bundle.basics.proxy_label));
+        w.integrity.set_label(&settings::integrity_state(
+            language,
+            &bundle.health.integrity,
+        ));
+        w.cold_start
+            .set_label(&settings::cold_start(language, bundle.health.cold_start_ms));
+        let address = bundle
+            .health
+            .metrics_address
+            .clone()
+            .or_else(|| bundle.health.metrics_error.clone());
+        w.metrics_row.set_visible(address.is_some());
+        w.metrics_address
+            .set_label(address.as_deref().unwrap_or_default());
+
+        let rules = bundle.on_demand.rules();
+        if *this.shown_rules.borrow() != rules {
+            // Rebuilt only when the rules differ, so that a pop-up the user has open is not torn down.
+            Inner::draw_rules(this, &rules);
+        }
+    }
+
+    /// Fills the list of Wi-Fi rules: a row for each rule, or the line that says there are none, and the button that
+    /// adds one at the end.
+    fn draw_rules(this: &Rc<Self>, rules: &[Rule]) {
+        let list = &this.widgets.rules;
+        while let Some(child) = list.first_child() {
+            list.remove(&child);
+        }
+        let t = |id: &str| text(this.language, id);
+        let heading = t("settings.on_demand.heading");
+        if rules.is_empty() {
+            let empty = gtk::Label::new(Some(t("settings.on_demand.empty")));
+            empty.set_xalign(0.0);
+            empty.add_css_class("mesh-quiet");
+            empty.set_margin_start(12);
+            empty.set_margin_end(12);
+            list.append(&plain_row(&empty, false));
+        }
+        let choices: Vec<&str> = Action::ALL
+            .iter()
+            .map(|action| t(action.wording()))
+            .collect();
+        for rule in rules {
+            let popup = popup(&rule.ssid, "on-demand-rule-action", &choices);
+            popup.set_selected(
+                Action::ALL
+                    .iter()
+                    .position(|action| *action == rule.action)
+                    .unwrap_or(0) as u32,
+            );
+            popup.connect_selected_notify({
+                let (weak, ssid) = (Rc::downgrade(this), rule.ssid.clone());
+                move |popup| {
+                    let Some(this) = weak.upgrade() else { return };
+                    if this.syncing.get() {
+                        return;
+                    }
+                    let action = Action::ALL
+                        .get(popup.selected() as usize)
+                        .copied()
+                        .unwrap_or(Action::Connect);
+                    let args = this.rules_update(Edit::Set(ssid.clone(), action));
+                    Inner::send(&this, settings::ON_DEMAND, args, |_, _| {});
+                }
+            });
+            let remove_label =
+                client_strings::format(this.language, "settings.on_demand.remove", &[&rule.ssid]);
+            let remove = gtk::Button::from_icon_name("user-trash-symbolic");
+            remove.add_css_class("flat");
+            remove.set_tooltip_text(Some(&remove_label));
+            remove.update_property(&[gtk::accessible::Property::Label(&remove_label)]);
+            remove.connect_clicked({
+                let (weak, ssid) = (Rc::downgrade(this), rule.ssid.clone());
+                move |_| {
+                    let Some(this) = weak.upgrade() else { return };
+                    let args = this.rules_update(Edit::Remove(ssid.clone()));
+                    Inner::send(&this, settings::ON_DEMAND, args, |_, _| {});
+                }
+            });
+            let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            controls.append(&popup);
+            controls.append(&remove);
+            let line = row(
+                heading,
+                &rule.ssid,
+                &controls,
+                !list.first_child().is_none(),
+            );
+            list.append(&line);
+        }
+        // The button that adds a rule.
+        let add_label = t("settings.on_demand_add");
+        let add = gtk::Button::with_label(add_label);
+        add.set_widget_name("on-demand-add");
+        add.add_css_class("flat");
+        add.set_halign(gtk::Align::Start);
+        add.set_valign(gtk::Align::Center);
+        add.update_property(&[gtk::accessible::Property::Label(add_label)]);
+        add.connect_clicked({
+            let weak = Rc::downgrade(this);
+            move |button| {
+                if let Some(this) = weak.upgrade() {
+                    Inner::ask_for_rule(&this, button);
+                }
+            }
+        });
+        let holder = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        holder.set_margin_start(6);
+        holder.set_margin_end(6);
+        holder.append(&add);
+        list.append(&plain_row(&holder, !rules.is_empty()));
+        *this.shown_rules.borrow_mut() = rules.to_vec();
+    }
+
+    /// The question that takes a Wi-Fi name and what to do on it.
+    fn ask_for_rule(this: &Rc<Self>, over: &gtk::Button) {
+        let t = |id: &str| text(this.language, id);
+        let entry = gtk::Entry::new();
+        entry.set_placeholder_text(Some(t("settings.on_demand.name")));
+        entry.set_activates_default(true);
+        entry.update_property(&[gtk::accessible::Property::Label(t(
+            "settings.on_demand.name",
+        ))]);
+        let choices: Vec<&str> = Action::ALL
+            .iter()
+            .map(|action| t(action.wording()))
+            .collect();
+        let action = gtk::DropDown::from_strings(&choices);
+        action.update_property(&[gtk::accessible::Property::Label(t("settings.on_demand"))]);
+        let form = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        form.append(&entry);
+        form.append(&action);
+        let dialog = adw::AlertDialog::new(Some(t("settings.on_demand_add")), None);
+        dialog.set_extra_child(Some(&form));
+        dialog.add_response("cancel", t("action.cancel"));
+        dialog.add_response("add", t("settings.on_demand_add"));
+        dialog.set_response_appearance("add", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("add"));
+        dialog.set_close_response("cancel");
+        dialog.connect_response(None, {
+            let weak = Rc::downgrade(this);
+            move |_, response| {
+                let Some(this) = weak.upgrade() else { return };
+                let ssid = entry.text().to_string();
+                if response != "add" || !settings::ssid_valid(&ssid) {
+                    return;
+                }
+                let action = Action::ALL
+                    .get(action.selected() as usize)
+                    .copied()
+                    .unwrap_or(Action::Connect);
+                let args = this.rules_update(Edit::Add(ssid, action));
+                Inner::send(&this, settings::ON_DEMAND, args, |_, _| {});
+            }
+        });
+        dialog.present(Some(over));
+    }
+}
+
+/// Opens the settings window over the main window, or brings the one that is open to the front. One window at a
+/// time; it is made again when it was closed, with the tab asked for.
+pub struct Opener {
+    parent: adw::ApplicationWindow,
+    language: Language,
+    link: Arc<CoreLink>,
+    appearance: Appearance,
+    current: Rc<RefCell<Option<Rc<SettingsWindow>>>>,
+    version: RefCell<Option<String>>,
+}
+
+impl Opener {
+    pub fn new(
+        parent: &adw::ApplicationWindow,
+        language: Language,
+        appearance: Appearance,
+        link: Arc<CoreLink>,
+    ) -> Self {
+        Self {
+            parent: parent.clone(),
+            language,
+            link,
+            appearance,
+            current: Rc::new(RefCell::new(None)),
+            version: RefCell::new(None),
+        }
+    }
+
+    /// Opens the window on `tab` and returns it.
+    pub fn open(&self, tab: Option<&str>) -> adw::ApplicationWindow {
+        if let Some(open) = self.current.borrow().as_ref() {
+            open.present();
+            return open.window().clone();
+        }
+        let appearance = match adw::StyleManager::default().color_scheme() {
+            adw::ColorScheme::ForceLight => Appearance::Light,
+            adw::ColorScheme::ForceDark => Appearance::Dark,
+            _ => self.appearance,
+        };
+        let window = Rc::new(SettingsWindow::new(
+            &self.parent,
+            self.language,
+            appearance,
+            Arc::clone(&self.link),
+            tab,
+        ));
+        window.set_core(self.version.borrow().as_deref());
+        window.window().connect_destroy({
+            let current = Rc::clone(&self.current);
+            move |_| {
+                // Dropped on idle: the window that is destroyed may be the one this call came from.
+                let current = Rc::clone(&current);
+                glib::idle_add_local_once(move || {
+                    current.borrow_mut().take();
+                });
+            }
+        });
+        let shown = window.window().clone();
+        *self.current.borrow_mut() = Some(Rc::clone(&window));
+        window.present();
+        shown
+    }
+
+    /// Tells the open window which core it is connected to.
+    pub fn set_core(&self, version: Option<&str>) {
+        let version = version.map(str::to_owned);
+        if *self.version.borrow() == version {
+            return;
+        }
+        if let Some(open) = self.current.borrow().as_ref() {
+            open.set_core(version.as_deref());
+        }
+        *self.version.borrow_mut() = version;
+    }
+
+    /// Closes the window that is open, if any.
+    pub fn close(&self) {
+        let open = self
+            .current
+            .borrow()
+            .as_ref()
+            .map(|open| open.window().clone());
+        if let Some(window) = open {
+            window.destroy();
+        }
+    }
+}

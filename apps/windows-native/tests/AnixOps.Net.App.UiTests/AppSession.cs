@@ -39,7 +39,22 @@ public sealed class AppSession : IDisposable
     {
         this.process = process;
         Window = window;
+        // The settings are a window of their own, and a process's main window is the one on top: remember which was first.
+        mainHandle = window.Current.NativeWindowHandle;
     }
+
+    private readonly int mainHandle;
+
+    /// <summary>Every top-level window of the app: the main window, and the settings window while it is open.</summary>
+    public IReadOnlyList<AutomationElement> Windows() =>
+        AutomationElement.RootElement
+            .FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id))
+            .Cast<AutomationElement>()
+            .ToList();
+
+    /// <summary>The settings window, or null while it is not open.</summary>
+    public AutomationElement? SettingsWindow() =>
+        Windows().FirstOrDefault(window => window.Current.NativeWindowHandle != mainHandle);
 
     /// <summary>The app's main window.</summary>
     public AutomationElement Window { get; }
@@ -53,6 +68,8 @@ public sealed class AppSession : IDisposable
             // The window then answers the request for the layout of each picture (LayoutDump in the app).
             start.Environment[LayoutVariable] = "1";
         }
+        // The colour scheme and language a test picks in the settings go to a file of its own, not the user's.
+        start.Environment["ANIXOPS_NET_UI_PREFS"] = Path.Combine(Path.GetTempPath(), "anixops-ui-" + Guid.NewGuid().ToString("N") + ".json");
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
@@ -92,7 +109,7 @@ public sealed class AppSession : IDisposable
     {
         var condition = new PropertyCondition(AutomationElement.AutomationIdProperty, automationId);
         AutomationElement? found = null;
-        Wait(() => (found = Window.FindFirst(TreeScope.Descendants, condition)) is not null, $"no element '{automationId}'");
+        Wait(() => (found = Windows().Select(window => window.FindFirst(TreeScope.Descendants, condition)).FirstOrDefault(element => element is not null)) is not null, $"no element '{automationId}'");
         return found!;
     }
 
@@ -100,7 +117,7 @@ public sealed class AppSession : IDisposable
     public void WaitUntilGone(string automationId)
     {
         var condition = new PropertyCondition(AutomationElement.AutomationIdProperty, automationId);
-        Wait(() => Window.FindFirst(TreeScope.Descendants, condition) is null, $"'{automationId}' is still there");
+        Wait(() => Windows().All(window => window.FindFirst(TreeScope.Descendants, condition) is null), $"'{automationId}' is still there");
     }
 
     /// <summary>Selects a sidebar entry the way assistive technology does.</summary>
@@ -141,14 +158,14 @@ public sealed class AppSession : IDisposable
 
     /// <summary>Every element under the window, in tree order.</summary>
     public IReadOnlyList<AutomationElement> Elements() =>
-        Window.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().ToList();
+        Windows().SelectMany(window => window.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>()).ToList();
 
     /// <summary>
     /// Saves a picture of the window as <paramref name="name"/>.png, if a screenshot directory is set, and the layout of
     /// what is on it as <paramref name="name"/>.layout.json (ui_geometry.py). <paramref name="form"/> declares a picture
     /// of a dialog, a form that a button sends: the dialog is what is measured.
     /// </summary>
-    public string? Screenshot(string name, bool form = false)
+    public string? Screenshot(string name, bool form = false, bool settings = false)
     {
         var directory = Environment.GetEnvironmentVariable(ScreenshotsVariable);
         if (string.IsNullOrEmpty(directory))
@@ -156,7 +173,8 @@ public sealed class AppSession : IDisposable
             return null;
         }
         Directory.CreateDirectory(directory);
-        var handle = process.MainWindowHandle;
+        var target = settings ? SettingsWindow() ?? throw new InvalidOperationException($"{name}: the settings window is not open") : Window;
+        var handle = new IntPtr(target.Current.NativeWindowHandle);
         // The picture is a copy of the screen, so whatever lies over the window is in it: on the runner it was the
         // host's console. The window is held on top while it is photographed, and checked to be what is on the screen.
         SetWindowPos(handle, HwndTopmost, 0, 0, 0, 0, NoMove | NoSize | ShowWindowFlag);
@@ -167,7 +185,7 @@ public sealed class AppSession : IDisposable
             Thread.Sleep(800);
             // The visible frame of the window, not its UIA bounds: those include the invisible resize border, which shows the
             // desktop. The dump takes its origin from the same rectangle (left, top, width, height of the request).
-            var bounds = VisibleFrame(handle) ?? Window.Current.BoundingRectangle;
+            var bounds = VisibleFrame(handle) ?? target.Current.BoundingRectangle;
             var path = Path.Combine(directory, name + ".png");
             // The picture and the layout are of the same moment, and the layout must be what the picture shows: a
             // screen copy can be of a frame the compositor has not yet replaced (a dialog that is open in the visual
@@ -179,7 +197,7 @@ public sealed class AppSession : IDisposable
                 WaitUncovered(handle, process.Id, bounds, name);
                 using var bitmap = SettledCapture(handle, bounds);
                 bitmap.Save(path, ImageFormat.Png);
-                WriteLayout(path, bounds, bitmap.Size, form);
+                WriteLayout(handle, path, bounds, bitmap.Size, form);
                 var missing = TextWithoutInk(bitmap, Path.ChangeExtension(path, null) + ".layout.json");
                 if (missing is null)
                 {
@@ -405,14 +423,14 @@ public sealed class AppSession : IDisposable
         return new System.Windows.Rect(frame.Left, frame.Top, frame.Right - frame.Left, frame.Bottom - frame.Top);
     }
 
-    private void WriteLayout(string picture, System.Windows.Rect bounds, Size size, bool form)
+    private static void WriteLayout(IntPtr window, string picture, System.Windows.Rect bounds, Size size, bool form)
     {
         var request = string.Join('|', (int)bounds.Left, (int)bounds.Top, size.Width, size.Height, form ? 1 : 0, picture);
         var text = Marshal.StringToHGlobalUni(request);
         try
         {
             var copy = new CopyData { Tag = new IntPtr(LayoutTag), Size = request.Length * 2, Data = text };
-            if (SendMessageTimeout(process.MainWindowHandle, CopyDataMessage, IntPtr.Zero, ref copy, AbortIfHung, 30000, out var answer) == IntPtr.Zero)
+            if (SendMessageTimeout(window, CopyDataMessage, IntPtr.Zero, ref copy, AbortIfHung, 30000, out var answer) == IntPtr.Zero)
             {
                 throw new InvalidOperationException($"the window did not answer the layout request for {picture}");
             }

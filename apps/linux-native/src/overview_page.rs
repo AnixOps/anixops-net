@@ -59,7 +59,11 @@ fn row(title: &str) -> adw::ActionRow {
 /// name and the control are in one box, which an [`crate::optical::OpticalBox`] centres by the glyphs of the
 /// name (a name with a descender, like "Routing mode", sits above the middle of a plain row). The control is
 /// centred in the box, which is the middle of the row.
-fn control_row(title: &str, control: &impl IsA<gtk::Widget>, separated: bool) -> gtk::ListBoxRow {
+pub(crate) fn control_row(
+    title: &str,
+    control: &impl IsA<gtk::Widget>,
+    separated: bool,
+) -> gtk::ListBoxRow {
     let name = gtk::Label::new(Some(title));
     name.set_xalign(0.0);
     name.set_hexpand(true);

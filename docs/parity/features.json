@@ -4118,7 +4118,10 @@
       "locator": "Settings.Appearance",
       "kind": "choice",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.appearance"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4129,7 +4132,10 @@
       "locator": "settings.appearance",
       "kind": "choice",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.appearance"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4158,7 +4164,10 @@
       "locator": "Settings.Language",
       "kind": "choice",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.appearance"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4169,7 +4178,10 @@
       "locator": "settings.language",
       "kind": "choice",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.appearance"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4204,7 +4216,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4219,7 +4231,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4254,7 +4266,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Settings.AutoUpdateSubscriptions",
@@ -4279,7 +4291,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "settings.auto_update_subscriptions",
@@ -4390,13 +4402,19 @@
       "locator": "Settings.CoreStatus",
       "kind": "text",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Settings.SystemProxyStatus",
       "kind": "text",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4407,13 +4425,19 @@
       "locator": "settings.core_status",
       "kind": "text",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "settings.system_proxy_status",
       "kind": "text",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4444,8 +4468,11 @@
       "locator": "Settings.Validate",
       "kind": "button",
       "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4456,8 +4483,11 @@
       "locator": "settings.validate",
       "kind": "button",
       "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4488,8 +4518,11 @@
       "locator": "Settings.RestartCore",
       "kind": "button",
       "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4497,11 +4530,14 @@
     "since": "1.0.4",
     "entries": [
      {
-      "locator": "settings.restart_core",
+      "locator": "settings.restart",
       "kind": "button",
       "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4532,8 +4568,11 @@
       "locator": "Settings.RestoreNetwork",
       "kind": "button",
       "page": "settings",
+      "open": [
+       "Settings.Tab.network"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4544,8 +4583,11 @@
       "locator": "settings.restore_network",
       "kind": "button",
       "page": "settings",
+      "open": [
+       "settings.tab.network"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4576,11 +4618,14 @@
       "locator": "Settings.Notifications",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "Settings.Tab.notifications"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4591,11 +4636,14 @@
       "locator": "settings.notifications",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "settings.tab.notifications"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4627,11 +4675,14 @@
       "locator": "Settings.CrashReports",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "Settings.Tab.privacy"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4642,11 +4693,14 @@
       "locator": "settings.crash_reports",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "settings.tab.privacy"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4677,7 +4731,10 @@
       "locator": "Settings.Integrity",
       "kind": "text",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.privacy"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4688,7 +4745,10 @@
       "locator": "settings.integrity",
       "kind": "text",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.privacy"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4719,11 +4779,14 @@
       "locator": "Settings.Metrics",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4734,11 +4797,14 @@
       "locator": "settings.metrics",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4813,11 +4879,14 @@
       "locator": "Settings.BlockQuic",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "Settings.Tab.network"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4828,11 +4897,14 @@
       "locator": "settings.block_quic",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "settings.tab.network"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4864,13 +4936,19 @@
       "locator": "Settings.OnDemand",
       "kind": "list",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.network"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Settings.OnDemandAdd",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.network"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4881,13 +4959,19 @@
       "locator": "settings.on_demand",
       "kind": "list",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.network"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "settings.on_demand_add",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.network"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4916,7 +5000,7 @@
       "locator": "Settings.Terms",
       "kind": "link",
       "page": "settings",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4927,7 +5011,7 @@
       "locator": "settings.terms",
       "kind": "link",
       "page": "settings",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },

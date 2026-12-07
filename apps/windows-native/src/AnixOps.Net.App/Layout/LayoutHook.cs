@@ -18,7 +18,7 @@ internal sealed class LayoutHook
     private const uint SubclassId = 0x41585A4C;
 
     // The delegate is kept here: native code holds only its address.
-    private static LayoutHook? installed;
+    private static readonly List<LayoutHook> installed = [];
 
     private readonly Window window;
     private readonly string language;
@@ -38,11 +38,12 @@ internal sealed class LayoutHook
     /// <summary>Answers the requests of the tests that started this window.</summary>
     public static void Install(Window window, string language)
     {
-        installed = new LayoutHook(window, language);
-        if (!SetWindowSubclass(installed.handle, installed.procedure, new UIntPtr(SubclassId), UIntPtr.Zero))
+        var hook = new LayoutHook(window, language);
+        if (!SetWindowSubclass(hook.handle, hook.procedure, new UIntPtr(SubclassId), UIntPtr.Zero))
         {
             throw new InvalidOperationException("the layout hook was not installed");
         }
+        installed.Add(hook);
     }
 
     private IntPtr Procedure(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)

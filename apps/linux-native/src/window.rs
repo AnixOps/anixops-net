@@ -37,6 +37,8 @@ use crate::overview_page::OverviewPage;
 use crate::proxies::{self, Action, Busy, Proxies};
 use crate::proxies_page::{Asked, ProxiesPage};
 use crate::sections::{self, Section};
+use crate::settings::UiPrefs;
+use crate::settings_window::Opener;
 use crate::subscriptions::{self, Change, Subscription};
 use crate::{Language, APP_ID};
 
@@ -222,6 +224,8 @@ enum Show {
     Core(LinkState),
     /// Time to ask the daemon how things are.
     Tick,
+    /// The daemon tells the window to show a notification: its title and its words.
+    Notice(String, String),
     /// The daemon's answer to that.
     Overview(Result<Overview, String>),
     /// The daemon's routing mode and TUN mode.
@@ -308,6 +312,8 @@ struct ShellWidgets {
     emptied: u32,
     status: adw::StatusPage,
     core: gtk::Label,
+    /// Opens the settings window, a window of its own (the menu and Ctrl+,).
+    settings: std::rc::Rc<Opener>,
 }
 
 /// The names of the two things the page area shows.
@@ -1004,10 +1010,26 @@ fn mesh_sender(
 fn link(socket: Option<String>, sender: &ComponentSender<Shell>) -> CoreLink {
     let desktop = Desktop::from_env();
     let executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("anixops-net"));
-    // No login entry while this is the preview: the window that starts after login is still the old one.
-    let session = LocalSession::new(desktop, None, executable);
-    // What the daemon tells the window without being asked (notifications) is shown once the pages are.
-    let end = WindowEnd::new(desktop, Box::new(session), |_, _| {});
+    // The login entry is an autostart file of this user's session, which the window writes for the daemon.
+    let session = LocalSession::new(
+        desktop,
+        client_session::autostart::autostart_dir(),
+        executable,
+    );
+    // What the daemon tells the window without being asked: a notification, handed to the window's own thread.
+    let notices = sender.input_sender().clone();
+    let end = WindowEnd::new(desktop, Box::new(session), move |name, payload| {
+        if name == "notice" {
+            let field = |key: &str| {
+                payload
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            let _ = notices.send(Show::Notice(field("title"), field("body")));
+        }
+    });
     let mut options = LinkOptions::new(env!("CARGO_PKG_VERSION"));
     if let Some(socket) = socket {
         options.endpoint = socket;
@@ -1096,8 +1118,17 @@ impl SimpleComponent for Shell {
         window: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
+        // What the settings window saved applies where the command line says nothing.
+        let saved = UiPrefs::load();
+        let appearance = match launch.appearance {
+            Appearance::System => saved.appearance,
+            chosen => chosen,
+        };
         let model = Shell {
-            language: launch.language.unwrap_or_else(desktop_language),
+            language: launch
+                .language
+                .or(saved.language)
+                .unwrap_or_else(desktop_language),
             current: sections::position(launch.page).unwrap_or(0),
             core: LinkState::Connecting,
             link: Arc::new(link(launch.socket, &sender)),
@@ -1158,7 +1189,7 @@ impl SimpleComponent for Shell {
         };
 
         let style = adw::StyleManager::default();
-        style.set_color_scheme(match launch.appearance {
+        style.set_color_scheme(match appearance {
             Appearance::System => adw::ColorScheme::Default,
             Appearance::Light => adw::ColorScheme::ForceLight,
             Appearance::Dark => adw::ColorScheme::ForceDark,
@@ -1207,7 +1238,6 @@ impl SimpleComponent for Shell {
         core.set_margin_top(4);
         core.set_margin_bottom(10);
         let foot = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        foot.append(&footer);
         foot.append(&core);
         sidebar_view.add_bottom_bar(&foot);
         let sidebar = adw::NavigationPage::new(&sidebar_view, model.text("app.name"));
@@ -1262,7 +1292,37 @@ impl SimpleComponent for Shell {
         stack.add_named(mesh.widget(), Some(MESH_PAGE));
         stack.add_named(&status, Some(PLACEHOLDER_PAGE));
         let content_view = adw::ToolbarView::new();
-        content_view.add_top_bar(&adw::HeaderBar::new());
+        // The settings are a window of their own: the main menu has the entry, and Ctrl+, opens it.
+        let settings = std::rc::Rc::new(Opener::new(
+            &window,
+            model.language,
+            appearance,
+            Arc::clone(&model.link),
+        ));
+        let open_settings = gio::SimpleAction::new("settings", None);
+        open_settings.connect_activate({
+            let settings = std::rc::Rc::clone(&settings);
+            move |_, _| {
+                settings.open(None);
+            }
+        });
+        window.add_action(&open_settings);
+        if let Some(application) = gio::Application::default()
+            .and_then(|application| application.downcast::<gtk::Application>().ok())
+        {
+            application.set_accels_for_action("win.settings", &["<Control>comma"]);
+        }
+        let main_menu = gio::Menu::new();
+        main_menu.append(Some(model.text("nav.settings")), Some("win.settings"));
+        let menu_button = gtk::MenuButton::new();
+        menu_button.set_icon_name("open-menu-symbolic");
+        menu_button.set_menu_model(Some(&main_menu));
+        menu_button.set_widget_name("main-menu");
+        menu_button.set_tooltip_text(Some(model.text("menu.main")));
+        menu_button.update_property(&[gtk::accessible::Property::Label(model.text("menu.main"))]);
+        let content_bar = adw::HeaderBar::new();
+        content_bar.pack_end(&menu_button);
+        content_view.add_top_bar(&content_bar);
         content_view.set_content(Some(&stack));
         let content = adw::NavigationPage::new(&content_view, "");
 
@@ -1310,7 +1370,16 @@ impl SimpleComponent for Shell {
             emptied: 0,
             status,
             core,
+            settings: std::rc::Rc::clone(&settings),
         };
+        // The settings window goes with the main window.
+        window.connect_close_request({
+            let settings = std::rc::Rc::clone(&settings);
+            move |_| {
+                settings.close();
+                glib::Propagation::Proceed
+            }
+        });
         // The overview follows the daemon for as long as the window lives.
         glib::timeout_add_seconds_local(REFRESH_SECONDS, {
             let sender = sender.clone();
@@ -1331,6 +1400,9 @@ impl SimpleComponent for Shell {
         .row_at_index(at);
         gtk::prelude::GtkWindowExt::set_focus(&window, chosen.as_ref());
 
+        // `--page settings` and `--settings-tab` open the settings window over the main one. A screenshot of it is
+        // of that window, and the main window goes with it.
+        let settings_window = launch.settings.then(|| settings.open(launch.settings_tab));
         if launch.subscriptions {
             widgets.proxies.open_subscriptions();
         }
@@ -1343,11 +1415,19 @@ impl SimpleComponent for Shell {
         if let Some(file) = launch.screenshot {
             // The page the screenshot is of, not the sidebar, when only one of them fits.
             split.set_show_content(true);
-            let window = window.clone();
+            let main_window = window.clone();
+            let window = settings_window.clone().unwrap_or_else(|| window.clone());
+            if settings_window.is_some() {
+                window.connect_destroy(move |_| main_window.destroy());
+            }
             // What the picture's layout file says about it. The node's details are a dialog with a button
             // that saves them, a form; the pages are not.
             let meta = Meta {
-                page: launch.page,
+                page: if launch.settings {
+                    sections::SETTINGS
+                } else {
+                    launch.page
+                },
                 language: model.language.id(),
                 form: launch.node || launch.mesh_dialog.is_some(),
             };
@@ -1407,6 +1487,13 @@ impl SimpleComponent for Shell {
                 self.list(&sender);
                 self.list_connections(&sender);
                 self.refresh_mesh(&sender);
+            }
+            Show::Notice(title, body) => {
+                let notice = gio::Notification::new(&title);
+                notice.set_body(Some(&body));
+                if let Some(application) = gio::Application::default() {
+                    application.send_notification(None, &notice);
+                }
             }
             Show::Tick => {
                 self.refresh(&sender);
@@ -1901,6 +1988,10 @@ impl SimpleComponent for Shell {
         );
         widgets.status.set_description(Some(&description));
         widgets.core.set_label(&self.core_text());
+        widgets.settings.set_core(match &self.core {
+            LinkState::Connected { core_version } => Some(core_version.as_str()),
+            _ => None,
+        });
     }
 }
 
