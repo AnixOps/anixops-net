@@ -336,6 +336,7 @@ public sealed partial class SettingsWindow : Window
             Heading(s["settings.group.traffic"]),
             Card(Row(s["settings.block_quic"], Switch(blockQuic, s["settings.block_quic"], "Settings.BlockQuic", on => Send(Settings.SetBlockQuic, Settings.BlockQuicArgs(on))))),
             Note("Settings.BlockQuicNote", s["settings.block_quic.note"]),
+            GatewayBlock(),
             Heading(s["settings.group.on_demand"]),
             Card(
                 Row(s["settings.on_demand.enabled"], Switch(onDemandEnabled, s["settings.on_demand.enabled"], "Settings.OnDemand.Enabled", on => Send(Settings.OnDemand, rules.Update(new OnDemandEdit.Enabled(on))))),
@@ -512,6 +513,7 @@ public sealed partial class SettingsWindow : Window
         {
             control.IsEnabled = connected;
         }
+        GatewayCoreChanged(connected);
         ruleRows.IsHitTestVisible = connected;
         if (addRule is not null)
         {
@@ -549,10 +551,12 @@ public sealed partial class SettingsWindow : Window
             var health = SettingsHealth.Read(await core.AskAsync(Settings.Health, null, AskPatience));
             var alerts = await core.AskAsync(Settings.Notifications, Settings.NotificationAsk(strings.Language), AskPatience);
             var wifi = OnDemandRules.Read(await core.AskAsync(Settings.OnDemand, Empty, AskPatience));
+            // A core without the gateway (or one that refuses) leaves the group off, not the window unreachable.
+            var gateway = await AskGatewayAsync();
             // An answer that a change has overtaken says what was, not what is.
             if (mine == epoch && !closed)
             {
-                Apply(basics, health, Settings.NotificationsOn(alerts), wifi);
+                Apply(basics, health, Settings.NotificationsOn(alerts), wifi, gateway);
             }
         }
         catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
@@ -589,7 +593,7 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    private void Apply(SettingsBasics basics, SettingsHealth health, bool alerts, OnDemandRules wifi)
+    private void Apply(SettingsBasics basics, SettingsHealth health, bool alerts, OnDemandRules wifi, SettingsGateway gateway)
     {
         drawing = true;
         try
@@ -612,6 +616,7 @@ public sealed partial class SettingsWindow : Window
             Put(onDemandEnabled, wifi.Enabled);
             Put(otherWifi, Settings.Actions.ToList().IndexOf(wifi.OtherWifi));
             Put(other, Settings.Actions.ToList().IndexOf(wifi.Other));
+            ApplyGateway(gateway);
             DrawRules();
         }
         finally
@@ -762,7 +767,7 @@ public sealed partial class SettingsWindow : Window
         {
             if (!closed)
             {
-                Say(strings.Format("settings.failed", error.Message));
+                Say(strings.Format("settings.failed", SettingsGateway.FailureText(strings, error.Message)));
             }
         }
         // The core's state as it is after this, whether it took the change or not.
