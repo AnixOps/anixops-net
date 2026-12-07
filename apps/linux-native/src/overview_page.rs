@@ -90,9 +90,13 @@ pub(crate) fn control_row(
         let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
         separator.set_valign(gtk::Align::Start);
         separator.set_can_target(false);
+        // The divider is inset by the section's padding, as the dividers of the key-value rows are.
+        separator.set_margin_start(12);
         outer.add_overlay(&separator);
     }
     let root = gtk::ListBoxRow::new();
+    // Its divider is the overlay's, not the stylesheet's inset line, and the row has no padding of the toolkit's.
+    root.add_css_class("anx-keyvalue");
     root.set_activatable(false);
     root.update_property(&[gtk::accessible::Property::Label(title)]);
     root.set_height_request(50);
