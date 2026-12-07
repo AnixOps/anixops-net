@@ -28,6 +28,9 @@ public sealed partial class SettingsWindow : Window
     // Every row of a group is this tall, whatever its end holds; the buttons are compact so none is taller.
     private const double RowHeight = 44;
 
+    // The most requests of AI tools the list shows, newest first (the core keeps 200).
+    private const int AgentLogRows = 5;
+
     private static readonly TimeSpan AskPatience = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PressPatience = TimeSpan.FromSeconds(120);
     private static readonly JsonElement Empty = JsonSerializer.SerializeToElement(new { });
@@ -410,12 +413,13 @@ public sealed partial class SettingsWindow : Window
             },
             Note("Settings.MetricsNote", s["settings.metrics.note"]),
             Heading(s["settings.group.agent"]),
+            Card(Row(s["settings.agent_access"], Switch(agentRead, s["settings.agent_access"], "Settings.AgentAccess", on => Send(Settings.SetAgentAccess, AgentAccess.Args(on, agent.Content))))),
+            Note("Settings.AgentNote", s["settings.agent_access.note"]),
+            Heading(s["settings.group.agent_setup"]),
             Card(
-                Row(s["settings.agent_access"], Switch(agentRead, s["settings.agent_access"], "Settings.AgentAccess", on => Send(Settings.SetAgentAccess, AgentAccess.Args(on, agent.Content)))),
                 Row(s["settings.agent_content"], AgentContentChoice()),
                 Row(s["settings.agent_config"], AgentCopyButton()),
                 AgentConfigurationRow()),
-            Note("Settings.AgentNote", s["settings.agent_access.note"]),
             Heading(s["settings.agent_log"]),
             AgentLogCard(),
             Note("Settings.AgentLogNote", s["settings.agent_log.note"]));
@@ -716,7 +720,7 @@ public sealed partial class SettingsWindow : Window
             var alerts = await core.AskAsync(Settings.Notifications, Settings.NotificationAsk(strings.Language), AskPatience);
             var wifi = OnDemandRules.Read(await core.AskAsync(Settings.OnDemand, Empty, AskPatience));
             var access = AgentAccess.From(await core.AskAsync(Settings.AgentAccessRead, Empty, AskPatience));
-            var log = AgentLogEntry.ReadAll(await core.AskAsync(Settings.AgentAccessLog, Empty, AskPatience));
+            var log = AgentLogEntry.ReadAll(await core.AskAsync(Settings.AgentAccessLog, Empty, AskPatience), AgentLogRows);
             // An answer that a change has overtaken says what was, not what is.
             if (mine == epoch && !closed)
             {

@@ -30,8 +30,8 @@ use crate::Language;
 const WIDTH: i32 = 640;
 /// The tallest a page gets before it scrolls.
 const TALLEST: i32 = 680;
-/// The most requests of AI tools the list shows (the core keeps 200).
-const AGENT_LOG_ROWS: usize = 30;
+/// The most requests of AI tools the list shows, newest first (the core keeps 200).
+const AGENT_LOG_ROWS: usize = 5;
 /// How often the core is asked while the window is open.
 const REFRESH_SECONDS: u32 = 2;
 /// How long the core gets to answer a read, and to take a change.
@@ -492,10 +492,10 @@ impl SettingsWindow {
         let agent_content = popup(t("settings.agent_content"), "agent-content", &levels);
         agent_content.set_sensitive(false);
         let agent_content_row = row(
-            agent_heading,
+            t("settings.group.agent_setup"),
             t("settings.agent_content"),
             &agent_content,
-            true,
+            false,
         );
         let configuration = settings::agent_configuration(&settings::agent_tool_path());
         let copy_words = gtk::Label::new(Some(t("settings.agent_config.copy")));
@@ -514,7 +514,12 @@ impl SettingsWindow {
                 glib::timeout_add_seconds_local_once(2, move || words.set_label(copy));
             }
         });
-        let agent_copy_row = row(agent_heading, t("settings.agent_config"), &agent_copy, true);
+        let agent_copy_row = row(
+            t("settings.group.agent_setup"),
+            t("settings.agent_config"),
+            &agent_copy,
+            true,
+        );
         let agent_config = gtk::Label::new(Some(&configuration));
         agent_config.set_widget_name("agent-config");
         agent_config.set_xalign(0.0);
@@ -527,14 +532,11 @@ impl SettingsWindow {
         agent_config.set_margin_start(12);
         agent_config.set_margin_end(12);
         let agent_config_row = plain_row(&agent_config, true);
-        let agent_group = group(
-            agent_heading,
-            &[
-                &agent_read_row,
-                &agent_content_row,
-                &agent_copy_row,
-                &agent_config_row,
-            ],
+        let agent_group = group(agent_heading, &[&agent_read_row]);
+        let setup_heading = t("settings.group.agent_setup");
+        let agent_setup_group = group(
+            setup_heading,
+            &[&agent_content_row, &agent_copy_row, &agent_config_row],
         );
         let agent_note = note(t("settings.agent_access.note"));
         let agent_log = gtk::ListBox::new();
@@ -554,6 +556,7 @@ impl SettingsWindow {
             &core_section,
             &section(&metrics_group, Some(&metrics_note)),
             &section(&agent_group, Some(&agent_note)),
+            &section(&agent_setup_group, None),
             &agent_log_section,
         ]);
 
