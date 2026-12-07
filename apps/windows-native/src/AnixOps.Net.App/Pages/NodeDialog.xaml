@@ -43,6 +43,7 @@
                     KeyDown="OnBoxKeyDown"
                     MaxLength="5" />
                 <TextBlock
+                    TextLineBounds="Full"
                     x:Name="NoteText"
                     AutomationProperties.AutomationId="Node.Note"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -50,6 +51,7 @@
                     TextWrapping="Wrap" />
                 <!-- Selectable, so that the reason can be copied into a message asking for help. -->
                 <TextBlock
+                    TextLineBounds="Full"
                     x:Name="ProblemText"
                     AutomationProperties.AutomationId="Node.Problem"
                     AutomationProperties.LiveSetting="Polite"
@@ -59,6 +61,7 @@
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
                 <TextBlock
+                    TextLineBounds="Full"
                     x:Name="KeepText"
                     AutomationProperties.AutomationId="Node.Keep"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -94,6 +97,7 @@
                     AutomationProperties.AutomationId="Node.Checkup.Throughput"
                     Toggled="OnThroughput" />
                 <TextBlock
+                    TextLineBounds="Full"
                     x:Name="CheckupNote"
                     AutomationProperties.AutomationId="Node.Checkup.Note"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -113,6 +117,7 @@
                         Visibility="Collapsed" />
                 </StackPanel>
                 <TextBlock
+                    TextLineBounds="Full"
                     x:Name="CheckupProblem"
                     AutomationProperties.AutomationId="Node.Checkup.Problem"
                     AutomationProperties.LiveSetting="Polite"
@@ -133,6 +138,7 @@
                     AutomationProperties.HeadingLevel="Level2"
                     Style="{StaticResource BodyStrongTextBlockStyle}" />
                 <TextBlock
+                    TextLineBounds="Full"
                     x:Name="NoLinkText"
                     AutomationProperties.AutomationId="Node.NoLink"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -150,6 +156,7 @@
                     Stretch="Uniform"
                     Visibility="Collapsed" />
                 <TextBlock
+                    TextLineBounds="Full"
                     x:Name="LinkText"
                     AutomationProperties.AutomationId="Node.Link"
                     FontFamily="{StaticResource BrandMonoFontFamily}"
@@ -180,6 +187,7 @@
                 Style="{StaticResource BodyStrongTextBlockStyle}"
                 TextWrapping="Wrap" />
             <TextBlock
+                TextLineBounds="Full"
                 x:Name="QuestionNote"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{StaticResource OpticalBodyTextStyle}"

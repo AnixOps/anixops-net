@@ -55,7 +55,7 @@ Windows 和 Linux 采用 macOS 风格：控件仍是原生控件（同一个类�
 - Windows 的样式在 `apps/windows-native/src/AnixOps.Net.App/Theme/`：`MacStyle.xaml`（全局：胶囊开关 38 × 22、旋钮 18，开 = 强调色，没有「开 / 关」文字；推送按钮 24 高、6 圆角；强调按钮；28 × 28 无边框工具按钮；文本框 24 高；胶囊搜索框 28 高；弹出按钮；分段控件；分组表单 10 圆角；工具栏 52、标题 15 半粗体加 11 的副标题；状态栏 24；检查器 300）、`MacSidebar.xaml`（只合并进 NavigationView：圆角 8 的强调色选中胶囊、白字白图标、无选中条、小号灰色分组标题）、`MacTable.xaml`（只合并进表格的 ListView：行高 26、选中胶囊、无斑马纹、列标题 11）。系统的 `DefaultButtonStyle`、`AccentButtonStyle` 键和隐式样式指向这里的样式，没有迁移的页面自动得到新外观。
 - 高对比度：Mac* 画刷换成系统颜色，侧栏和表格的字典没有高对比度条目，沿用系统的。需要「减少透明度」时 Mica 回退为纯色。
 - 已知的取舍：ComboBox 只换尺寸、圆角、填充和边框，下拉按钮的 ⌃⌄ 块需要复制整个系统模板，不做；侧栏不画内嵌圆角面板（NavigationView 的内容区在同一控件里），只有项是内嵌胶囊；分组标题用 label-2（不用 #8E8E93，对比度不够 4.5:1）；表格里次要文字用行的前景色（选中行里是白色），不做半透明；窗口标题栏保持系统的 32 高，页面自带 52 高的工具栏。
-- 门禁：ui_lint 的 U19–U22 阻断（上文）；U1、U2、U3、U11、U12 照旧读这三个文件；截图几何检查（G3、G4、G5、G6、G7、G8、G9、G11，Windows 与 Linux 另有 G12）、`ui_contrast.py`、`windows:UiTests` 照旧。Windows 的 `ui-ux#mac-style-windows` 是 PR 自查项；Linux 的 GTK 样式落地前，`ui_lint` 的 U10 对 GTK CSS 照旧阻断，Linux 的 `ui-ux#mac-style-linux` 是自查项。
+- 门禁：ui_lint 的 U19–U23 阻断（上文）；U1、U2、U3、U11、U12 照旧读这三个文件；截图几何检查（G3、G4、G5、G6、G7、G8、G9、G11，Windows 与 Linux 另有 G12）、`ui_contrast.py`、`windows:UiTests` 照旧。Windows 的 `ui-ux#mac-style-windows` 是 PR 自查项；Linux 的 GTK 样式落地前，`ui_lint` 的 U10 对 GTK CSS 照旧阻断，Linux 的 `ui-ux#mac-style-linux` 是自查项。
 - 已迁移：外壳（侧栏、连接开关、状态栏）、概览、代理。请求页、组网页、设置、对话框尚未迁移，它们通过全局样式自动得到按钮、开关和文本框的新外观；迁移时一并换成工具栏、表格和分组表单。
 
 ## 作用范围对应的位置
@@ -359,6 +359,7 @@ CI 的 “UI lint” 步骤运行 `.github/scripts/ui_lint.py`（几秒钟，在
 | U20 开关无文字（Windows） | XAML `ToggleSwitch` 的 `OnContent` / `OffContent` 非空，或 `Style` 不是 `MacSwitchStyle`；C# 里 `OnContent` / `OffContent` 赋的不是 `string.Empty` 或 `""`；`MacSwitchStyle` 模板里有 `OnContentPresenter` / `OffContentPresenter` | 开关不写「开 / 关」，名称用 `Header` 或 `AutomationProperties.Name`，状态由系统播报 |
 | U21 模板只在主题里（Windows） | `Theme/Mac*.xaml` 之外的 `ControlTemplate`、C# 的 `.Template =`、`XamlReader`；引用系统默认外观的 `DefaultToggleSwitchStyle`、`DefaultTextBoxStyle`、`DefaultComboBoxStyle`、`DefaultAutoSuggestBoxStyle`、`DefaultRadioButtonsStyle` | 控件的外观改在 `Theme/Mac*.xaml`；页面用样式键或隐式样式 |
 | U22 令牌尺寸（Windows） | 页面里字面量的 `CornerRadius="N"`（N 不为 0）；ListViewItem 样式里低于 26 的字面量 `MinHeight` / `Height`；带 `ui:UiGeometry.Role="page-content"` 的元素距侧边不足 24（Margin 加 Padding，资源按令牌计） | 圆角、行高、边距取 `BrandTokens.xaml` 的 `Mac*` 资源（`MacFormRadius`、`MacTableRowHeight`、`MacPageMargin`、`MacToolbarPadding`） |
+| U23 换行文字不用紧行框（Windows） | Windows 的 TextBlock 换行（`TextWrapping` 为 `Wrap` / `WrapWholeWords`，或 `MaxLines` 大于 1）又用了 `TextLineBounds="Tight"`，无论写在元素上还是来自它的样式（`BasedOn` 逐级解析）；样式本身同时设置两者也算。Tight 把每行的框切在基线上，换行后第二行画在第一行上（PR 509 的订阅行）；截图几何检查只比较不同元素，查不出同一个 TextBlock 内部的重叠 | 换行的文字用 `TextLineBounds="Full"`（行首留白用上边距抵消，G6、G9、G12 照旧检查），或改成一行加 `TextTrimming` |
 
 U9 和 U18 只读 `project.yml` 里 NetworkCoreMac 目标编译的 Swift 文件，并按 `#if os(macOS)` 取 macOS 的分支。
 

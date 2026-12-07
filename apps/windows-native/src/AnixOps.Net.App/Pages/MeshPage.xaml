@@ -312,6 +312,7 @@
 
                     <!-- No service, no mesh in the core, no network, or waiting for the first answer. -->
                     <TextBlock
+                        TextLineBounds="Full"
                         x:Name="MessageText"
                         Margin="0,32,0,0"
                         HorizontalAlignment="Center"
@@ -322,6 +323,7 @@
                         TextWrapping="Wrap"
                         Visibility="Collapsed" />
                     <TextBlock
+                        TextLineBounds="Full"
                         x:Name="MessageDetail"
                         HorizontalAlignment="Center"
                         AutomationProperties.AutomationId="Mesh.MessageDetail"
@@ -407,6 +409,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
+                                    TextLineBounds="Full"
                                     x:Name="SecurityLabel"
                                     VerticalAlignment="Center"
                                     TextWrapping="Wrap"
@@ -436,6 +439,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
+                                    TextLineBounds="Full"
                                     x:Name="DomainLabel"
                                     VerticalAlignment="Center"
                                     TextWrapping="Wrap"
@@ -486,6 +490,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
+                                    TextLineBounds="Full"
                                     x:Name="AddressLabel"
                                     VerticalAlignment="Center"
                                     TextWrapping="Wrap"
@@ -536,6 +541,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
+                                    TextLineBounds="Full"
                                     x:Name="RegionLabel"
                                     VerticalAlignment="Center"
                                     TextWrapping="Wrap"
@@ -673,6 +679,7 @@
                             Style="{StaticResource MeshCard}"
                             Visibility="Collapsed" />
                         <TextBlock
+                            TextLineBounds="Full"
                             x:Name="MembersEmpty"
                             Margin="0,24,0,0"
                             HorizontalAlignment="Center"
@@ -692,12 +699,14 @@
                             </StackPanel>
                         </Border>
                         <TextBlock
+                            TextLineBounds="Full"
                             x:Name="SubnetsRefused"
                             AutomationProperties.AutomationId="Mesh.SubnetsRefused"
                             Style="{StaticResource MeshNote}"
                             TextWrapping="Wrap"
                             Visibility="Collapsed" />
                         <TextBlock
+                            TextLineBounds="Full"
                             x:Name="SubnetsEmpty"
                             Margin="0,24,0,0"
                             HorizontalAlignment="Center"

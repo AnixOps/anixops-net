@@ -97,6 +97,11 @@ G1, G2, G9, G10), read from the source on every platform:
                       MinHeight or Height under 26 in the style of a ListViewItem, an element with the geometry role page-content
                       inset from the side by less than 24 (Margin plus Padding; a resource counts as the token). Radii, row
                       heights and gutters are Mac* resources of BrandTokens.xaml.
+  U23 tight-wrap      a Windows TextBlock that wraps and is laid out with `TextLineBounds="Tight"`: TextWrapping Wrap or
+                      WrapWholeWords, or MaxLines above 1, with Tight set on the element or by its style (BasedOn followed). Tight
+                      cuts each line box at the baseline, so the second line of a wrapped text is drawn over the first (the
+                      subscription row of PR 509); the screenshot checks compare different elements and miss it. A style
+                      that sets both is reported too. Use Full, or one line with TextTrimming. Checked by `check_tight_wrap`.
 
 U7 and U8 read the string tables, not the code: Localizable.xcstrings and InfoPlist.xcstrings (Apple), i18n-en.ts and
 i18n-zh-hant.ts with their Chinese keys (desktop), values*/strings.xml (Android) and client-strings catalogue.json
@@ -1422,6 +1427,65 @@ def check_mac_style(root: Path, files: list[str]) -> list[str]:
     return found
 
 
+TIGHT_STYLE = re.compile(r"<Style\b([^>]*?)(?:/>|>(.*?)</Style>)", re.S)
+
+
+def check_tight_wrap(root: Path, files: list[str]) -> list[str]:
+    """U23: a Windows TextBlock that wraps must not use TextLineBounds="Tight" (set on it or by its style)."""
+    found: list[str] = []
+    xamls = {p: (root / p).read_text(encoding="utf-8") for p in files if p.startswith(WIN_APP) and p.endswith(".xaml")}
+    cleaned = {p: re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m.group(0)), t, flags=re.S) for p, t in xamls.items()}
+    styles: dict[str, tuple[str | None, dict[str, str]]] = {}
+    for text in cleaned.values():
+        for style in TIGHT_STYLE.finditer(text):
+            head = {a.group(1): (a.group(2) if a.group(2) is not None else a.group(3)) for a in XAML_ATTR.finditer(style.group(1))}
+            if "x:Key" in head:
+                based = re.search(r"StaticResource\s+(\w+)", head.get("BasedOn", ""))
+                setters = {s.group(1): s.group(2) or "" for s in XAML_SETTER.finditer((style.group(2) or ""))}
+                styles[head["x:Key"]] = (based.group(1) if based else None, setters)
+
+    def resolved(key: str | None) -> dict[str, str]:
+        chain: list[dict[str, str]] = []
+        seen: set[str] = set()
+        while key and key in styles and key not in seen:
+            seen.add(key)
+            chain.append(styles[key][1])
+            key = styles[key][0]
+        out: dict[str, str] = {}
+        for setters in reversed(chain):
+            out.update(setters)
+        return out
+
+    def wraps(props: dict[str, str]) -> bool:
+        lines = props.get("MaxLines", "")
+        return props.get("TextWrapping", "NoWrap") in ("Wrap", "WrapWholeWords") or (NUMBER.fullmatch(lines) is not None and float(lines) > 1)
+
+    for path, text in cleaned.items():
+        lines = xamls[path].splitlines()
+
+        def at(offset: int, message: str) -> None:
+            number = text.count("\n", 0, offset) + 1
+            found.append(f"{path}:{number}: {message}\n    {lines[number - 1].strip()[:160]}")
+
+        for style in TIGHT_STYLE.finditer(text):
+            setters = {s.group(1): s.group(2) or "" for s in XAML_SETTER.finditer((style.group(2) or ""))}
+            head = style.group(1)
+            if "TextBlock" in head and setters.get("TextLineBounds") == "Tight" and wraps(setters):
+                at(style.start(), "U23 tight-wrap a style that sets TextLineBounds Tight and wraps; the lines of a wrapped text are drawn "
+                                  "over each other. Use Full, or one line with TextTrimming")
+        for tag in XAML_TAG.finditer(text):
+            if tag.group(1).split(":")[-1] != "TextBlock":
+                continue
+            attrs = {a.group(1): (a.group(2) if a.group(2) is not None else a.group(3)) for a in XAML_ATTR.finditer(tag.group(2))}
+            ref = re.search(r"StaticResource\s+(\w+)", attrs.get("Style", ""))
+            props = {**resolved(ref.group(1) if ref else None), **{k: v for k, v in attrs.items() if k in ("TextLineBounds", "TextWrapping", "MaxLines")}}
+            if props.get("TextLineBounds") == "Tight" and wraps(props):
+                at(tag.start(), "U23 tight-wrap a TextBlock that wraps with TextLineBounds Tight (its own or its style's): Tight cuts each "
+                                "line box at the baseline, so the second line is drawn over the first. Use TextLineBounds=\"Full\", "
+                                "or one line with TextTrimming")
+    return found
+
+
 def run(root: Path) -> int:
     findings: list[str] = []
     files = tracked(root)
@@ -1440,6 +1504,7 @@ def run(root: Path) -> int:
     findings.extend(accent_assets(root, files))
     findings.extend(check_structure(root, files))
     findings.extend(check_mac_style(root, files))
+    findings.extend(check_tight_wrap(root, files))
     findings.extend(check_copy(copy_entries(root, files)))
     for finding in findings:
         print(finding)
@@ -1899,6 +1964,33 @@ def self_test() -> int:
             if rule != expect:
                 failed += 1
                 print(f"self-test: mac style {list(override.values())[:1]!r} gave {rule}, expected {expect}")
+    # U23: a wrapping TextBlock with Tight line bounds, on its own or through its style.
+    tight_cases = [
+        ('<TextBlock Text="a" TextLineBounds="Tight" />', False),
+        ('<TextBlock Text="a" TextLineBounds="Tight" TextWrapping="Wrap" />', True),
+        ('<TextBlock Text="a" TextLineBounds="Tight" TextWrapping="WrapWholeWords" />', True),
+        ('<TextBlock Text="a" TextLineBounds="Tight" MaxLines="2" />', True),
+        ('<TextBlock Text="a" TextLineBounds="Tight" MaxLines="1" />', False),
+        ('<TextBlock Text="a" TextLineBounds="Full" TextWrapping="Wrap" />', False),
+        ('<TextBlock Text="a" TextWrapping="Wrap" />', False),
+        ('<Grid.Resources><Style x:Key="T" TargetType="TextBlock"><Setter Property="TextLineBounds" Value="Tight" /></Style></Grid.Resources>'
+         '<TextBlock Style="{StaticResource T}" TextWrapping="Wrap" />', True),
+        ('<Grid.Resources><Style x:Key="T" TargetType="TextBlock"><Setter Property="TextLineBounds" Value="Tight" /></Style>'
+         '<Style x:Key="U" BasedOn="{StaticResource T}" TargetType="TextBlock" /></Grid.Resources>'
+         '<TextBlock Style="{StaticResource U}" TextWrapping="Wrap" />', True),
+        ('<Grid.Resources><Style x:Key="T" TargetType="TextBlock"><Setter Property="TextLineBounds" Value="Tight" /></Style></Grid.Resources>'
+         '<TextBlock Style="{StaticResource T}" TextLineBounds="Full" TextWrapping="Wrap" />', False),
+        ('<Style x:Key="T" TargetType="TextBlock"><Setter Property="TextLineBounds" Value="Tight" />'
+         '<Setter Property="TextWrapping" Value="Wrap" /></Style>', True),
+    ]
+    for text, expect in tight_cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / page).parent.mkdir(parents=True, exist_ok=True)
+            (base / page).write_text(text, encoding="utf-8")
+            if bool(check_tight_wrap(base, [page])) != expect:
+                failed += 1
+                print(f"self-test: tight-wrap {text[:70]!r} expected {'a finding' if expect else 'none'}")
     conditions = [("os(macOS)", True), ("os(iOS)", False), ("!os(macOS)", False), ("os(iOS) || os(macOS)", True),
                   ("canImport(UIKit)", False), ("canImport(AppKit)", True), ("DEBUG", True), ("DEBUG && os(iOS)", False),
                   ("compiler(>=6.2)", True), ("targetEnvironment(simulator)", True)]

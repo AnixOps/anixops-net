@@ -81,6 +81,7 @@
                                 Text="{x:Bind Title, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis" />
                             <TextBlock
+                                TextLineBounds="Full"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource OpticalCaptionTextStyle}"
                                 Text="{x:Bind Details, Mode=OneWay}"
@@ -107,6 +108,7 @@
         </ListView>
 
         <TextBlock
+            TextLineBounds="Full"
             x:Name="NoticeText"
             Grid.Row="2"
             Margin="0,48,0,0"

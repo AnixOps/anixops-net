@@ -9,6 +9,7 @@
 
     <StackPanel Width="440" Spacing="16">
         <TextBlock
+            TextLineBounds="Full"
             x:Name="Body"
             AutomationProperties.AutomationId="Mesh.Remove.Body"
             Style="{StaticResource OpticalBodyTextStyle}"

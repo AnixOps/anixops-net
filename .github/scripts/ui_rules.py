@@ -47,7 +47,7 @@ WINDOWS_TESTS = "apps/windows-native/tests/"
 # Check id -> a path in the repository (file or directory) that implements it. A check is only listed here when it
 # runs and blocks in CI; --check fails when the path is missing, so a deleted check cannot stay registered.
 CHECKS = {
-    **{f"ui_lint:U{n}": SCRIPTS + "ui_lint.py" for n in range(1, 23)},
+    **{f"ui_lint:U{n}": SCRIPTS + "ui_lint.py" for n in range(1, 24)},
     "apple_strings": SCRIPTS + "apple_strings.py",
     "neutral_terms": SCRIPTS + "neutral_terms.py",
     "no_presets": SCRIPTS + "no_presets.py",

@@ -369,7 +369,7 @@ WinUI 3 没有自带的数据表格控件，请求列表要自己做虚拟化表
 - macOS 风格（用户决定 2026-12-06，规格见 `docs/ui-ux.md`「Windows / Linux 的 macOS 风格」）：控件仍是 WinUI 原生控件，外观由
   `Theme/MacStyle.xaml`、`MacSidebar.xaml`、`MacTable.xaml` 的样式、模板和主题资源决定，数值和颜色由 `design_tokens.py` 的
   `MAC_*` 表生成到 `BrandTokens.xaml`；此前「用系统自带的控件样式」只适用于这三个文件以外尚未迁移的页面。高对比度回退为系统颜色。
-  窗口标题按钮保持系统的。ui_lint 的 U19–U22 阻断。
+  窗口标题按钮保持系统的。ui_lint 的 U19–U22 阻断；U23 另禁止换行的 TextBlock 用 `TextLineBounds="Tight"`。
 - 每个可操作控件有 `AutomationId`（侧栏是 `Nav.<页面 id>`，页面标题是 `Page.Title`）。`AnixOps.Net.App.UiTests` 启动
   构建出的程序，经 UI Automation 逐页切换、核对名称，并检查能接收键盘焦点的控件都有名称。
 - 截图由同一批测试按 页面 × 语言 × 深浅色 生成，作为 CI 产物上传。入库做基线比对要等页面有了真实内容。
