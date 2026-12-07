@@ -96,6 +96,14 @@ public sealed class AppSession : IDisposable
         return found!;
     }
 
+    /// <summary>The bounds of the element with this automation id, once layout has given it a size.</summary>
+    public System.Windows.Rect WaitForBounds(string automationId)
+    {
+        var element = Find(automationId);
+        Wait(() => !element.Current.BoundingRectangle.IsEmpty, $"'{automationId}' has no bounds");
+        return element.Current.BoundingRectangle;
+    }
+
     /// <summary>Waits until no element has this automation id: a closed pane, a folded row.</summary>
     public void WaitUntilGone(string automationId)
     {

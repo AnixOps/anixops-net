@@ -73,7 +73,7 @@ public sealed class RequestsTests
         const double MinimumWidth = 96;
         const double SingleLineHeight = 20;
         using var app = AppSession.Start("--language", language, "--page", Sections.Requests);
-        var bounds = app.Find("Requests.PathHeader").Current.BoundingRectangle;
+        var bounds = app.WaitForBounds("Requests.PathHeader");
         Assert.True(bounds.Width >= MinimumWidth, $"the Path header is {bounds.Width} wide, less than {MinimumWidth}");
         Assert.True(bounds.Height <= SingleLineHeight, $"the Path header is {bounds.Height} tall, it wraps");
     }

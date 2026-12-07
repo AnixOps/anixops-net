@@ -101,10 +101,14 @@ impl BodyPanel {
         }
         save.set_sensitive(false);
         open.set_sensitive(false);
-        let tools = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        // The mode on its own line: the three together are wider than the inspector.
+        mode.set_halign(gtk::Align::Start);
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        buttons.append(&save);
+        buttons.append(&open);
+        let tools = gtk::Box::new(gtk::Orientation::Vertical, 8);
         tools.append(&mode);
-        tools.append(&save);
-        tools.append(&open);
+        tools.append(&buttons);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
         root.append(&tools);
         root.append(&scroller);
@@ -359,6 +363,8 @@ impl RequestsPage {
         });
         let list = gtk::ListView::new(Some(selection.clone()), Some(factory));
         list.add_css_class("rich-list");
+        // The table is a rounded card, like every other section of a page.
+        list.add_css_class("card");
         list.update_property(&[
             gtk::accessible::Property::Label(text("requests.table")),
             gtk::accessible::Property::Description("j, k"),
@@ -405,17 +411,26 @@ impl RequestsPage {
             button.set_group(Some(&tabs[0]));
         }
         tabs[0].set_active(true);
-        let tab_box = linked(
-            text("requests.inspector_tabs"),
-            &tabs.iter().collect::<Vec<_>>(),
-        );
-        // The tabs are wider than the inspector: they scroll sideways, so that they do not set the width of the page.
-        let tab_scroller = gtk::ScrolledWindow::new();
-        tab_scroller.set_hscrollbar_policy(gtk::PolicyType::Automatic);
-        tab_scroller.set_vscrollbar_policy(gtk::PolicyType::Never);
-        tab_scroller.set_propagate_natural_height(true);
-        tab_scroller.set_child(Some(&tab_box));
+        // The tabs are wider than the inspector: they wrap onto a second line instead of widening the page.
+        let tab_scroller = gtk::FlowBox::new();
+        tab_scroller.set_selection_mode(gtk::SelectionMode::None);
+        tab_scroller.set_min_children_per_line(1);
+        tab_scroller.set_max_children_per_line(5);
+        tab_scroller.set_column_spacing(4);
+        tab_scroller.set_row_spacing(4);
+        tab_scroller.set_homogeneous(false);
+        tab_scroller.update_property(&[gtk::accessible::Property::Label(text(
+            "requests.inspector_tabs",
+        ))]);
+        for button in &tabs {
+            tab_scroller.append(button);
+        }
+        for child in tabs.iter().filter_map(|button| button.parent()) {
+            child.set_focusable(false);
+        }
         let stack = gtk::Stack::new();
+        // Only the tab in view sets the width of the inspector.
+        stack.set_hhomogeneous(false);
 
         let select = caption();
         select.set_label(text("requests.select"));
@@ -519,7 +534,7 @@ impl RequestsPage {
         body.set_resize_end_child(false);
         body.set_shrink_start_child(true);
         body.set_shrink_end_child(true);
-        body.set_position(560);
+        body.set_position(440);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
         root.set_margin_top(12);
         root.set_margin_bottom(12);

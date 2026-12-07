@@ -36,7 +36,7 @@ internal sealed class LayoutDump
 
     private static readonly HashSet<string> Roles =
     [
-        "page-content", "section", "row", "text", "icon", "switch", "checkbox", "radio", "button", "badge", "separator", "other",
+        "page-content", "section", "row", "text", "icon", "switch", "checkbox", "radio", "button", "badge", "separator", "chart", "table", "other",
     ];
 
     private readonly string language;
