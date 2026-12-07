@@ -484,10 +484,14 @@ public sealed partial class MainWindow : Window
         }
         if (section.Id == Sections.Activity)
         {
+            PageFrame.Navigate(typeof(ActivityPage), new ActivityPage.Model(strings, core), transition);
+        }
+        else if (section.Id == Sections.Requests)
+        {
             demoRequests ??= DemoRequests.Make(launch.DemoRows);
             PageFrame.Navigate(
                 typeof(RequestsPage),
-                new RequestsPage.Model(strings, demoRequests, Demo: launch.DemoRows > 0, launch.Measure),
+                new RequestsPage.Model(strings, core, demoRequests, Demo: launch.DemoRows > 0, launch.Measure),
                 transition);
         }
         else if (section.Id == Sections.Proxies)

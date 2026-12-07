@@ -33,24 +33,12 @@
    "id": "page.unfinished"
   },
   {
-   "file": "apps/windows-native/src/AnixOps.Net.App/Pages/RequestsPage.xaml.cs",
-   "id": "page.unfinished"
-  },
-  {
-   "file": "apps/windows-native/src/AnixOps.Net.App/Pages/RequestsPage.xaml.cs",
-   "id": "requests.demo"
-  },
-  {
    "file": "apps/windows-native/src/AnixOps.Net.App/Pages/SectionPage.xaml",
    "id": "Page.Unfinished"
   },
   {
    "file": "crates/client-strings/catalogue.json",
    "id": "page.unfinished"
-  },
-  {
-   "file": "crates/client-strings/catalogue.json",
-   "id": "requests.demo"
   }
  ],
  "features": [
@@ -6303,6 +6291,9 @@
       "locator": "Activity.Capture",
       "kind": "switch",
       "page": "activity",
+      "needs": [
+       "connected"
+      ],
       "ack": {
        "type": "toggle",
        "persist": false
@@ -6318,6 +6309,9 @@
       "locator": "activity.capture",
       "kind": "switch",
       "page": "activity",
+      "needs": [
+       "connected"
+      ],
       "ack": {
        "type": "toggle",
        "persist": false
@@ -6471,25 +6465,25 @@
      {
       "locator": "Requests.Table",
       "kind": "list",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "Requests.Filter",
       "kind": "field",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "Requests.Count",
       "kind": "text",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "Requests.QuickFilter",
       "kind": "choice",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      }
     ]
@@ -6500,25 +6494,25 @@
      {
       "locator": "requests.table",
       "kind": "list",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "requests.filter",
       "kind": "field",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "requests.count",
       "kind": "text",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "requests.quick_filter",
       "kind": "choice",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      }
     ]
@@ -6651,13 +6645,13 @@
      {
       "locator": "Requests.Inspector",
       "kind": "view",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "Requests.InspectorTabs",
       "kind": "choice",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      }
     ]
@@ -6668,13 +6662,13 @@
      {
       "locator": "requests.inspector",
       "kind": "view",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "requests.inspector_tabs",
       "kind": "choice",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      }
     ]
@@ -6759,8 +6753,11 @@
      {
       "locator": "Requests.Messages",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Timeline"
+      ]
      }
     ]
    },
@@ -6770,8 +6767,11 @@
      {
       "locator": "requests.messages",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "requests.tab.timeline"
+      ]
      }
     ]
    },
@@ -6831,8 +6831,11 @@
      {
       "locator": "Requests.Frames",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Timeline"
+      ]
      }
     ]
    },
@@ -6842,8 +6845,11 @@
      {
       "locator": "requests.frames",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "requests.tab.timeline"
+      ]
      }
     ]
    },
@@ -6903,8 +6909,11 @@
      {
       "locator": "Requests.Timeline",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Timeline"
+      ]
      }
     ]
    },
@@ -6914,8 +6923,11 @@
      {
       "locator": "requests.timeline",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "requests.tab.timeline"
+      ]
      }
     ]
    },
@@ -6977,15 +6989,21 @@
      {
       "locator": "Requests.Body",
       "kind": "view",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Response"
+      ]
      },
      {
       "locator": "Requests.BodySave",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Response"
+      ]
      }
     ]
    },
@@ -6995,15 +7013,21 @@
      {
       "locator": "requests.body",
       "kind": "view",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "requests.tab.response"
+      ]
      },
      {
       "locator": "requests.body_save",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "requests.tab.response"
+      ]
      }
     ]
    },
@@ -7091,13 +7115,16 @@
      {
       "locator": "Requests.ConnectionRaw",
       "kind": "view",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Connection"
+      ]
      },
      {
       "locator": "Requests.DecryptHost",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "status": "fail"
      }
@@ -7109,13 +7136,16 @@
      {
       "locator": "requests.connection_raw",
       "kind": "view",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "requests.tab.connection"
+      ]
      },
      {
       "locator": "requests.decrypt_host",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "status": "fail"
      }
@@ -7394,7 +7424,7 @@
      {
       "locator": "Requests.Replay",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "status": "fail"
      }
@@ -7406,7 +7436,7 @@
      {
       "locator": "requests.replay",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "status": "fail"
      }
@@ -9586,7 +9616,7 @@
      {
       "locator": "Requests.Replay",
       "kind": "shortcut",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "accelerator": "Ctrl+R",
       "status": "fail"
@@ -9594,7 +9624,7 @@
      {
       "locator": "Requests.Table",
       "kind": "shortcut",
-      "page": "activity",
+      "page": "requests",
       "accelerator": "j,k",
       "status": "fail"
      }
@@ -9606,7 +9636,7 @@
      {
       "locator": "requests.replay",
       "kind": "shortcut",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "accelerator": "Ctrl+R",
       "status": "fail"
@@ -9614,7 +9644,7 @@
      {
       "locator": "requests.table",
       "kind": "shortcut",
-      "page": "activity",
+      "page": "requests",
       "accelerator": "j,k",
       "status": "fail"
      }

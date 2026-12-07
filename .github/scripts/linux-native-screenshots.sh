@@ -44,10 +44,13 @@ MESH_OWN_HEIGHT=1500
 # 添加网络 is as high as its groups (about 800px with its header and its footer), taller than the usual window leaves
 # it room for; the window is 900px so that nothing of it is cut off.
 MESH_ADD_HEIGHT=900
+# The activity page is five sections (the session, the capture, the saved sessions, the traffic statistics and the log) of
+# about 1300px with the margin: a window of the usual height cuts it at the bottom, where the status bar is.
+ACTIVITY_HEIGHT=1500
 # The rules page with its demo rules: the header, the tabs, the table of seven rules, and the nine busiest rules under it.
 RULES_HEIGHT=1100
-export RULES_HEIGHT MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
-pages=(overview proxies rules extensions activity)
+export ACTIVITY_HEIGHT RULES_HEIGHT MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
+pages=(overview proxies rules extensions activity requests)
 # Settings is a window of its own with six tabs, not a page: a picture of each tab, as its window (640 wide).
 settings_tabs=(general network appearance notifications privacy advanced)
 languages=(zh zh-Hant en)
@@ -69,7 +72,9 @@ shoot() {
 for language in "${languages[@]}"; do
   for theme in "${themes[@]}"; do
     for page in "${pages[@]}"; do
-      shoot "${out}/${page}-${language}-${theme}.png" --language "${language}" --theme "${theme}" --page "${page}"
+      extra=()
+      [[ "${page}" == activity ]] && extra=(--size "1080x${ACTIVITY_HEIGHT}")
+      shoot "${out}/${page}-${language}-${theme}.png" --language "${language}" --theme "${theme}" --page "${page}" ${extra[@]+"${extra[@]}"}
     done
   done
 done
@@ -158,7 +163,7 @@ def size(path: Path) -> tuple[int, int]:
 
 
 files = sorted(out.glob("*.png"))
-# Five pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
+# Six pages in three languages and two themes, the narrow and the doubled picture, and the demo mesh page in two themes,
 # each as the table and as the loading state, and the segments of the subnets and the paths and the pane of a
 # member's details, the segment of this device (as it is, with a request that waits and with one that was refused) and
 # the four forms over the page, and the page while no engine runs.
@@ -173,7 +178,7 @@ mesh = [
 ]
 settings = [path for path in files if path.name.startswith("settings-")]
 # The rules page in demo mode: four tabs in two themes, and the table in English.
-expected = 5 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
+expected = 6 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
 if len(files) != expected or len(mesh) not in (0, 26) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}
@@ -193,6 +198,7 @@ for path in files:
 MARGIN = 24
 # What each demo picture is asked to be (width, height): the members', the subnets', the paths' and the details'.
 asked = {
+    "activity-": (1080, int(os.environ["ACTIVITY_HEIGHT"])),
     "mesh-members-": (1080, int(os.environ["MESH_HEIGHT"])),
     "mesh-subnets-": (1080, int(os.environ["MESH_SUBNETS_HEIGHT"])),
     "mesh-paths-": (1080, int(os.environ["MESH_PATHS_HEIGHT"])),

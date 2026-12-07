@@ -38,7 +38,7 @@ SETTLE = 8.0
 CORE_WAIT = 60.0
 FIRST_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.9:11111#Test"
 SECOND_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.10:11111#Second"
-PAGES = {"overview", "proxies", "rules", "extensions", "activity", "settings"}
+PAGES = {"overview", "proxies", "rules", "extensions", "activity", "requests", "settings"}
 
 
 def wait_for(probe, timeout: float):
