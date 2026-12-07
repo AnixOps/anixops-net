@@ -498,6 +498,30 @@ pub fn stamp(ms: i64, offset: i64) -> String {
     )
 }
 
+/// A time the core wrote as `2026-12-07 20:36 UTC` on the local clock, `2026-12-07 22:36`, by the offset in seconds
+/// east of UTC; `None` for anything else.
+pub fn local_from_core(text: &str, offset: i64) -> Option<String> {
+    let text = text.trim().strip_suffix("UTC")?.trim_end();
+    let (date, time) = text.split_once(' ')?;
+    let mut date = date.split('-').map(|part| part.parse::<i64>().ok());
+    let (year, month, day) = (date.next()??, date.next()??, date.next()??);
+    let mut time = time.split(':').map(|part| part.parse::<i64>().ok());
+    let (hour, minute) = (time.next()??, time.next()??);
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 {
+        return None;
+    }
+    // Days since 1970-01-01 from the civil date (Howard Hinnant's algorithm).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = if month > 2 { month - 3 } else { month + 9 };
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    let seconds = days * 86_400 + hour * 3600 + minute * 60;
+    Some(stamp(seconds * 1000, offset))
+}
+
 // ---- bodies
 
 /// How a body is shown.
@@ -739,6 +763,19 @@ mod tests {
         assert_eq!(stamp(0, 0), "1970-01-01 00:00");
         assert_eq!(stamp(1_796_635_800_000, 0), "2026-12-07 09:30");
         assert_eq!(duration(1200), "1.20 s");
+    }
+
+    #[test]
+    fn a_time_of_the_core_moves_to_the_local_clock() {
+        assert_eq!(
+            local_from_core("2026-12-07 20:36 UTC", 8 * 3600).as_deref(),
+            Some("2026-12-08 04:36")
+        );
+        assert_eq!(
+            local_from_core("1970-01-01 00:00 UTC", 0).as_deref(),
+            Some("1970-01-01 00:00")
+        );
+        assert_eq!(local_from_core("yesterday", 0), None);
     }
 
     #[test]

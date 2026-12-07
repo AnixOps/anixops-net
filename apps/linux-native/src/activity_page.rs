@@ -212,8 +212,9 @@ impl ActivityPage {
         let last_error = KeyValue::new(text("activity.last_error"), true);
         let subscription = KeyValue::new(text("activity.subscription"), true);
         for value in [&last_error.value, &subscription.value] {
-            value.set_wrap(true);
-            value.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+            // A value stays on its line: what does not fit is cut at the end, and the tooltip has all of it.
+            value.set_wrap(false);
+            value.set_ellipsize(gtk::pango::EllipsizeMode::End);
             value.set_max_width_chars(40);
             value.set_selectable(true);
         }
@@ -695,16 +696,25 @@ impl Inner {
         } else {
             error
         });
+        self.last_error
+            .value
+            .set_tooltip_text(Some(self.last_error.value.label().as_str()));
         let failure = word("subscriptionError");
         let updated = word("subscriptionLastUpdated");
         let line = if !failure.is_empty() {
             self.format("activity.subscription.error", &[failure])
         } else if !updated.is_empty() {
-            self.format("subscriptions.updated", &[updated])
+            // The core writes the time in UTC; the page shows it on the local clock.
+            let local = crate::capture::local_from_core(updated, local_offset());
+            self.format(
+                "subscriptions.updated",
+                &[local.as_deref().unwrap_or(updated)],
+            )
         } else {
             self.text("activity.subscription.never").to_owned()
         };
         self.subscription.value.set_label(&line);
+        self.subscription.value.set_tooltip_text(Some(&line));
         self.config_button.set_sensitive(!self.checking.get());
         self.diagnostics.set_sensitive(true);
     }

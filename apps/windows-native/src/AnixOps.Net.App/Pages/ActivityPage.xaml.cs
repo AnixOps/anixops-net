@@ -91,6 +91,18 @@ public sealed partial class ActivityPage : Page
         }
     }
 
+    /// <summary>A time the core wrote as <c>2026-12-07 20:36 UTC</c>, on the local clock as <c>2026-12-08 04:36</c>; anything else as it is.</summary>
+    private static string LocalFromCore(string written)
+    {
+        var text = written.Trim();
+        if (text.EndsWith("UTC", StringComparison.Ordinal) &&
+            DateTime.TryParseExact(text[..^3].TrimEnd(), "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var utc))
+        {
+            return TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        }
+        return written;
+    }
+
     private void Words(Strings words)
     {
         Heading.Text = words["nav.activity"];
@@ -254,7 +266,7 @@ public sealed partial class ActivityPage : Page
         var updated = J.Text(shot, "subscriptionLastUpdated");
         SubscriptionText.Text = failure.Length > 0
             ? strings.Format("activity.subscription.error", failure)
-            : updated.Length > 0 ? strings.Format("subscriptions.updated", updated) : strings["activity.subscription.never"];
+            : updated.Length > 0 ? strings.Format("subscriptions.updated", LocalFromCore(updated)) : strings["activity.subscription.never"];
         if (ConfigText.Text.Length == 0)
         {
             ConfigText.Text = strings["activity.config_check.idle"];

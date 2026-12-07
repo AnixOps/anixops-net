@@ -32,7 +32,7 @@ const CELLS: [(&str, bool); 7] = [
     ("duration", true),
 ];
 /// The width of the inspector, in logical pixels.
-const INSPECTOR: i32 = 300;
+const INSPECTOR: i32 = 340;
 const TABS: [&str; 5] = ["overview", "request", "response", "timeline", "connection"];
 const SCOPES: [&str; 4] = ["all", "active", "ended", "failed"];
 /// The columns of the table that can order it, with the wording of their names.
@@ -313,10 +313,10 @@ impl RequestsPage {
             "requests.quick_filter",
         ))]);
         for button in &quick {
-            button.add_css_class("pill");
+            button.add_css_class("chip");
             quick_box.append(button);
         }
-        // The pills scroll sideways in a window narrower than they are, rather than widening the page.
+        // The chips scroll sideways in a window narrower than they are, rather than widening the page.
         let quick_scroller = gtk::ScrolledWindow::new();
         quick_scroller.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
         quick_scroller.set_child(Some(&quick_box));
@@ -340,8 +340,10 @@ impl RequestsPage {
             if index == 0 {
                 let method = gtk::Label::new(Some(text("column.method")));
                 method.set_xalign(0.0);
+                // As the other headers: a caption in the text colour, set in by the padding of their buttons.
                 method.add_css_class("caption");
-                method.add_css_class("mesh-quiet");
+                method.add_css_class("anx-header");
+                method.set_margin_start(12);
                 Self::size_column(&method, "method");
                 head.append(&method);
             }
@@ -434,23 +436,13 @@ impl RequestsPage {
             button.set_group(Some(&tabs[0]));
         }
         tabs[0].set_active(true);
-        // The tabs are wider than the inspector: they wrap onto a second line instead of widening the page.
-        let tab_scroller = gtk::FlowBox::new();
-        tab_scroller.set_selection_mode(gtk::SelectionMode::None);
-        tab_scroller.set_min_children_per_line(1);
-        tab_scroller.set_max_children_per_line(5);
-        tab_scroller.set_column_spacing(4);
-        tab_scroller.set_row_spacing(4);
-        tab_scroller.set_homogeneous(false);
-        tab_scroller.update_property(&[gtk::accessible::Property::Label(text(
-            "requests.inspector_tabs",
-        ))]);
-        for button in &tabs {
-            tab_scroller.append(button);
-        }
-        for child in tabs.iter().filter_map(|button| button.parent()) {
-            child.set_focusable(false);
-        }
+        // The tabs are one linked row, the same segmented control as the scopes; the inspector is as wide as the row.
+        let tab_scroller = linked(
+            text("requests.inspector_tabs"),
+            &tabs.iter().collect::<Vec<_>>(),
+        );
+        tab_scroller.set_halign(gtk::Align::Start);
+        tab_scroller.add_css_class("anx-tabs");
         let stack = gtk::Stack::new();
         // Only the tab in view sets the width of the inspector.
         stack.set_hhomogeneous(false);

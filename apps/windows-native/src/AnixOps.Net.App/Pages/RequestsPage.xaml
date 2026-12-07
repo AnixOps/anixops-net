@@ -113,8 +113,11 @@
                 x:Name="FilterBox"
                 MaxWidth="240"
                 HorizontalAlignment="Stretch"
+                VerticalAlignment="Center"
                 Grid.Column="7"
                 AutomationProperties.AutomationId="Requests.Filter"
+                IsSpellCheckEnabled="False"
+                Style="{StaticResource MacSearchBoxStyle}"
                 TextChanged="OnFilterChanged" />
         </Grid>
 
