@@ -115,14 +115,11 @@ fn table_row(cells: &[gtk::Widget], separated: bool, name: &str) -> gtk::ListBox
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     line.set_margin_start(12);
     line.set_margin_end(12);
+    // The line box of a label puts the glyphs a little above the middle: three pixels of room above the line bring the
+    // text, which is what the eye reads, to the middle of the row (measured by the screenshots' geometry check).
+    line.set_margin_top(3);
     line.set_valign(gtk::Align::Center);
     for widget in cells {
-        // The line box of a label puts the glyphs a little above the middle: three pixels of room above each label bring
-        // the text, which is what the eye reads, to the middle of the row (measured by the screenshots' geometry check).
-        // The room is on the labels and not on the line, so that a button in the row stays centred on the row.
-        if widget.is::<gtk::Label>() {
-            widget.set_margin_top(3);
-        }
         line.append(widget);
     }
     let outer = gtk::Overlay::new();
@@ -1399,6 +1396,10 @@ impl Inner {
         let button = gtk::Button::from_icon_name("user-trash-symbolic");
         button.add_css_class("flat");
         button.set_valign(gtk::Align::Center);
+        // The row's line has 3 px above it (see `table_row`) and the row's 1 px separator takes 1 px from the bottom of
+        // its 40 px, so 2 px below the 24 px button give a 26 px line content whose top lands at 188: the button's centre
+        // is the row's centre (200) and the 16 px labels, centred in 26 px, keep their glyphs on the row's centre.
+        button.set_margin_bottom(2);
         button.set_tooltip_text(Some(&wording));
         button.update_property(&[gtk::accessible::Property::Label(&wording)]);
         button
