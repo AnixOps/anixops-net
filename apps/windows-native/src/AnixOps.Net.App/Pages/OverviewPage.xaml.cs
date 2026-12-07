@@ -39,6 +39,7 @@ public sealed partial class OverviewPage : Page
     // The routing mode and TUN mode as the core last said them; a change of either is out; why the last one
     // did not work; and whether the page itself is setting the controls (which is not the user's change).
     private NetworkMode? network;
+    private bool decrypt;
     private bool changing;
     private string? networkFailure;
     private bool drawing;
@@ -90,6 +91,8 @@ public sealed partial class OverviewPage : Page
         RoutingLabel.Text = strings["network.routing"];
         TunLabel.Text = strings["network.tun"];
         TunNote.Text = strings["network.tun.note"];
+        DecryptLabel.Text = strings["overview.decrypt"];
+        AutomationProperties.SetName(DecryptSwitch, strings["overview.decrypt"]);
         // A radio button is named by what it says, and the group by what it chooses.
         AutomationProperties.SetName(RoutingChoices, strings["network.routing"]);
         AutomationProperties.SetName(TunSwitch, strings["network.tun"]);
@@ -194,6 +197,7 @@ public sealed partial class OverviewPage : Page
                 if (!changing)
                 {
                     network = NetworkMode.Read(snapshot);
+                    decrypt = Extensions.Decrypting(snapshot);
                 }
             }
         }
@@ -275,6 +279,23 @@ public sealed partial class OverviewPage : Page
             return;
         }
         _ = ChangeNetworkAsync(NetworkMode.SetTunCommand, NetworkMode.TunArgs(TunSwitch.IsOn));
+    }
+
+    private async void OnDecryptToggled(object sender, RoutedEventArgs e)
+    {
+        if (drawing || !active || strings is null || DecryptSwitch.IsOn == decrypt)
+        {
+            return;
+        }
+        var wanted = DecryptSwitch.IsOn;
+        if (wanted && !await ExtensionsDialogs.ConsentAsync(strings, XamlRoot, ActualTheme))
+        {
+            drawing = true;
+            DecryptSwitch.IsOn = false;
+            drawing = false;
+            return;
+        }
+        _ = ChangeNetworkAsync(wanted ? Extensions.EnableCommand : Extensions.DisableCommand, JsonSerializer.SerializeToElement(new { }));
     }
 
     /// <summary>
@@ -520,9 +541,14 @@ public sealed partial class OverviewPage : Page
             {
                 RoutingChoices.SelectedIndex = shown.Routing is { } mode ? NetworkMode.Modes.ToList().IndexOf(mode) : -1;
                 TunSwitch.IsOn = shown.TunOn;
+                if (DecryptSwitch.IsOn != decrypt)
+                {
+                    DecryptSwitch.IsOn = decrypt;
+                }
             }
             RoutingChoices.IsEnabled = shown.RoutingEnabled;
             TunSwitch.IsEnabled = shown.TunEnabled;
+            DecryptSwitch.IsEnabled = shown.TunEnabled;
         }
         finally
         {
