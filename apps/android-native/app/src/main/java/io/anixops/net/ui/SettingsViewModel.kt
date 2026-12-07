@@ -1,6 +1,8 @@
 package io.anixops.net.ui
 
+import android.content.SharedPreferences
 import androidx.annotation.StringRes
+import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.anixops.net.R
@@ -10,6 +12,7 @@ import io.anixops.net.core.HealthStatus
 import io.anixops.net.core.NotificationSettings
 import io.anixops.net.core.OnDemandSettings
 import io.anixops.net.core.WifiRule
+import io.anixops.net.platform.AutoFastest
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +33,10 @@ data class SettingsState(
     /** What the system allows the app, read by the page each time it shows. */
     val system: SystemAccess = SystemAccess(),
     val busy: Boolean = false,
+    /** The colours the app uses (S2); kept on this device, so it is known from the first frame. */
+    val theme: AppTheme = AppTheme.System,
+    /** Pick the fastest node every 30 minutes while connected (S6). */
+    val autoFastest: Boolean = false,
 )
 
 /**
@@ -60,8 +67,17 @@ sealed interface SettingsEvent {
     data class Saved(val location: String) : SettingsEvent
 }
 
-class SettingsViewModel(private val core: Core) : ViewModel() {
-    private val _state = MutableStateFlow(SettingsState())
+class SettingsViewModel(
+    private val core: Core,
+    /** Where the colours and the automatic pick are kept; null where nothing is kept (tests). */
+    private val preferences: SharedPreferences? = null,
+) : ViewModel() {
+    private val _state = MutableStateFlow(
+        SettingsState(
+            theme = AppTheme.of(preferences?.getString(AppTheme.KEY, null)),
+            autoFastest = preferences?.getBoolean(AutoFastest.KEY, false) == true,
+        ),
+    )
     val state: StateFlow<SettingsState> = _state.asStateFlow()
 
     private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
@@ -80,6 +96,20 @@ class SettingsViewModel(private val core: Core) : ViewModel() {
             if (health != null) _state.update { it.copy(health = health) }
             delay(POLL_MILLIS)
         }
+    }
+
+    /** Uses the light or the dark colours, or the system's; applies at once and is kept. */
+    fun setTheme(theme: AppTheme) {
+        if (theme == _state.value.theme) return
+        preferences?.edit { putString(AppTheme.KEY, theme.key) }
+        _state.update { it.copy(theme = theme) }
+    }
+
+    /** Turns the automatic pick of the fastest node on or off; the VPN service reads it every minute. */
+    fun setAutoFastest(enabled: Boolean) {
+        if (enabled == _state.value.autoFastest) return
+        preferences?.edit { putBoolean(AutoFastest.KEY, enabled) }
+        _state.update { it.copy(autoFastest = enabled) }
     }
 
     fun setSystemAccess(access: SystemAccess) {

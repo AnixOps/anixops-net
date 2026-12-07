@@ -609,6 +609,8 @@ private fun rememberSettingsActions(
         validateConfiguration = settings::validateConfiguration,
         restartCore = settings::restartCore,
         setCrashReports = settings::setCrashReports,
+        setTheme = settings::setTheme,
+        setAutoFastest = settings::setAutoFastest,
         createDiagnostics = { storage(settings::createDiagnostics) },
         openTerms = openTerms,
         openPrivacy = openPrivacy,

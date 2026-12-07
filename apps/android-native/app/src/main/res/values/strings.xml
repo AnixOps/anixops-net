@@ -195,6 +195,13 @@
     </plurals>
     <string name="settings_general">General</string>
     <string name="settings_language">Language</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_current">Current</string>
+    <string name="appearance_system">Follow system</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_dark">Dark</string>
+    <string name="settings_auto_fastest">Pick the fastest node every 30 minutes</string>
+    <string name="settings_auto_fastest_hint">While connected, tests the nodes and switches to the fastest one. Not used with the direct exit in debug mode.</string>
     <string name="notifications">Notifications</string>
     <string name="notifications_note">Shown as system notifications; nothing appears when the system has this app\'s notifications turned off.</string>
     <string name="notifications_scripts">Script notifications</string>

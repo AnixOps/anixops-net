@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -76,7 +77,8 @@ class SmokeTest {
 
         // The 通知 row appears once `notification_settings` has answered; its switches live on the sub-page.
         waitFor(R.string.notifications)
-        compose.onNodeWithText(text(R.string.notifications)).performClick()
+        // The appearance and auto-fastest rows push it below the fold; a click on an off-screen node does nothing.
+        compose.onNodeWithText(text(R.string.notifications)).performScrollTo().performClick()
         waitFor(R.string.notifications_scripts)
     }
 
