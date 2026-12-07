@@ -20,7 +20,13 @@ namespace, 192.168.77.2/24) with the host as its default gateway. The daemon con
 - a daemon killed while the gateway is on leaves the restore file, and the next one puts everything back;
 - the filter is a kill switch: traffic from the device to a second namespace reached through the host (a Docker-like
   interface with forwarding on, not the TUN device) is dropped and counted, and after the daemon (the owner of the TUN
-  device) is killed with the gateway on, nothing from the device is forwarded out of any other interface.
+  device) is killed with the gateway on, nothing from the device is forwarded out of any other interface;
+- positive control: before the gateway is on (forwarding switched on by hand for the device's interface, no filter) the
+  second namespace IS reachable from the device, so that the drops asserted later are the filter's doing;
+- LAN to LAN: a packet the device sends to another address on its own local network, through the host (hairpin), is
+  dropped and counted by the same kill switch, and (where a third namespace on the LAN can be made) never arrives;
+- the TUN device deleted while the daemon is alive: the device's traffic to another interface is dropped, and within
+  seconds the gateway ends by itself and forwarding, the table and the restore file are put back.
 """
 
 import json
@@ -43,6 +49,9 @@ NS2 = "anxgwoth"
 OTH_HOST_IF, OTH_IF = "gwoth0", "gwoth1"
 OTH_HOST_IP, OTH_IP = "10.99.0.1", "10.99.0.2"
 OTH_PORT = 9099
+# A third namespace on the device's own local network (a macvlan on the device's veth): the target of a hairpin.
+NS3 = "anxgwlan2"
+LAN2_IF, LAN2_IP = "gwdev0m", "192.168.77.3"
 SPOOF_IP = "8.8.4.4"
 TABLE = "anixops_net_gateway"
 PROC = "/proc/sys/net/ipv4"
@@ -273,6 +282,66 @@ def reaches_other(wait: float = 3.0) -> bool:
         listener.wait()
 
 
+def lan_neighbour_made() -> bool:
+    """Makes a third namespace on the device's local network (the target of a hairpin); whether it could be made."""
+    sh("ip", "netns", "add", NS3)
+    made = sh("ip", "netns", "exec", NS, "ip", "link", "add", "link", DEV_IF, "name", LAN2_IF, "type", "macvlan", "mode", "private")
+    if made.returncode != 0:
+        print(f"[gateway] no macvlan here ({made.stderr.strip()}): the hairpin is checked by the filter's counter only")
+        return False
+    for command in (
+        ("ip", "link", "set", LAN2_IF, "netns", NS3),
+    ):
+        if sh("ip", "netns", "exec", NS, *command).returncode != 0:
+            return False
+    for command in (
+        ("ip", "addr", "add", f"{LAN2_IP}/24", "dev", LAN2_IF),
+        ("ip", "link", "set", LAN2_IF, "up"),
+        ("ip", "link", "set", "lo", "up"),
+    ):
+        if sh("ip", "netns", "exec", NS3, *command).returncode != 0:
+            return False
+    # The device reaches that address through the host (the hairpin), not directly on the link.
+    return sh("ip", "netns", "exec", NS, "ip", "route", "add", f"{LAN2_IP}/32", "via", HOST_IP, "dev", DEV_IF).returncode == 0
+
+
+def reaches_neighbour(wait: float = 3.0) -> bool:
+    """A UDP datagram from the device to the third namespace on its own local network, through the host; whether it arrived."""
+    listener = subprocess.Popen(
+        ["ip", "netns", "exec", NS3, "python3", "-c",
+         "import socket,sys\n"
+         "s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\n"
+         f"s.bind(('{LAN2_IP}',{OTH_PORT}))\n"
+         "s.settimeout(float(sys.argv[1]))\n"
+         "print('ready',flush=True)\n"
+         "try:\n"
+         "  s.recvfrom(64); print('got')\n"
+         "except socket.timeout: print('none')\n",
+         str(wait)],
+        stdout=subprocess.PIPE, text=True)
+    try:
+        if listener.stdout.readline().strip() != "ready":
+            raise Failure("the listener in the third namespace did not start")
+        sh("ip", "netns", "exec", NS, "python3", "-c",
+           "import socket\n"
+           "s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\n"
+           f"s.bind(('{DEV_IP}',0))\n"
+           f"for _ in range(3): s.sendto(b'x',('{LAN2_IP}',{OTH_PORT}))\n", timeout=10)
+        return listener.stdout.readline().strip() == "got"
+    finally:
+        listener.kill()
+        listener.wait()
+
+
+def hairpin_firewall() -> None:
+    """Where the host's own firewall drops forwarded packets, lets the hairpin through it (as allow_other_path does)."""
+    if shutil.which("iptables") is None:
+        return
+    rule = f"iptables -I FORWARD -i {HOST_IF} -o {HOST_IF} -j ACCEPT"
+    if sh("sh", "-c", rule).returncode == 0:
+        firewall_rules.append(rule)
+
+
 def run(daemon: Daemon) -> None:
     if os.geteuid() != 0:
         raise Failure("run as root")
@@ -315,6 +384,7 @@ def run(daemon: Daemon) -> None:
         sh("ip", "netns", "exec", NS2, *command, check=True)
     with open(f"{PROC}/conf/{OTH_HOST_IF}/forwarding", "w") as handle:
         handle.write("1")
+    neighbour = lan_neighbour_made()
     fwd_path = f"{PROC}/conf/{HOST_IF}/forwarding"
     rp_path = f"{PROC}/conf/{HOST_IF}/rp_filter"
     # A strict filter, as many distributions have it, to see it made loose and put back.
@@ -345,6 +415,27 @@ def run(daemon: Daemon) -> None:
     if table_present() or read(fwd_path) != "0":
         raise Failure("something of the gateway is there before it is on")
     print("[gateway] off: available, nothing forwarded, nothing changed")
+
+    # Positive control: with forwarding switched on by hand for the device's interface and no filter (the gateway is
+    # off), the second namespace (and the third, on the device's own network) IS reachable from the device. The drops
+    # asserted below are then the filter's doing, not a network that never worked.
+    allow_other_path()
+    with open(fwd_path, "w") as handle:
+        handle.write("1")
+    try:
+        if not reaches_other():
+            raise Failure("positive control: the second namespace is not reachable from the device even without the gateway")
+        if neighbour:
+            hairpin_firewall()
+            if not reaches_neighbour():
+                raise Failure("positive control: the third namespace on the device's network is not reachable through the host without the gateway")
+    finally:
+        with open(fwd_path, "w") as handle:
+            handle.write(forward_before)
+        undo_firewall()
+    if read(fwd_path) != "0" or table_present():
+        raise Failure("the positive control left something behind")
+    print("[gateway] without the gateway the other namespaces are reachable from the device (the drops below are the filter's)")
 
     # On.
     status = daemon.ask("set_gateway", {"enabled": True})
@@ -405,6 +496,22 @@ def run(daemon: Daemon) -> None:
     if drop_counter(kill_switch=True) <= before:
         raise Failure("the filter's kill switch did not count the device's packets to another interface")
     print("[gateway] traffic from the device to another interface is dropped")
+
+    # LAN to LAN: the device's packet for another address on its own network goes in and out of the same local
+    # interface (a hairpin); only the TUN device is a way out, so it is dropped and counted by the same kill switch.
+    hairpin_firewall()
+    before = drop_counter(kill_switch=True)
+    if neighbour:
+        if reaches_neighbour():
+            raise Failure("a packet from the device reached another device on the local network through the host (hairpin)")
+    else:
+        sh("ip", "netns", "exec", NS, "python3", "-c",
+           "import socket\n"
+           "s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\n"
+           f"for _ in range(3): s.sendto(b'x',('{LAN2_IP}',{OTH_PORT}))\n", timeout=10)
+    if drop_counter(kill_switch=True) <= before:
+        raise Failure("the filter did not count the device's hairpin packets (LAN to LAN)")
+    print("[gateway] LAN to LAN through the host is dropped")
 
     undo_firewall()
 
@@ -475,6 +582,33 @@ def run(daemon: Daemon) -> None:
         raise Failure("the restore file is left after recovery")
     print("[gateway] a killed daemon is recovered by the next one")
 
+    # The TUN device deleted while the daemon is alive: the filter holds at once, and the gateway ends by itself.
+    daemon.ask("set_direct_egress", {"enabled": True})
+    daemon.ask("connect", {})
+    daemon.ask("set_tun_mode", {"enabled": True})
+    poll(lambda: tun_devices(), lambda: daemon.failure("no TUN device came up for the deletion check"))
+    poll(lambda: daemon.gateway().get("available"), lambda: daemon.failure("not available for the deletion check"))
+    daemon.ask("set_gateway", {"enabled": True})
+    if not table_present() or read(fwd_path) != "1":
+        raise Failure("the gateway did not come on for the deletion check")
+    allow_other_path()
+    before = drop_counter(kill_switch=True)
+    for device in tun_devices():
+        sh("ip", "link", "del", device, check=True)
+    delivered = reaches_other()
+    # The daemon notices within a couple of seconds and takes the filter away with the gateway, so the counter is read
+    # only while the table is still there; the datagram must not have arrived either way.
+    if delivered:
+        raise Failure("with the TUN device deleted under a running daemon, traffic from the device was forwarded out of another interface")
+    if table_present() and drop_counter(kill_switch=True) <= before:
+        raise Failure("with the TUN device deleted, the filter did not count the device's packets to another interface")
+    poll(lambda: not daemon.gateway()["on"] and read(fwd_path) == forward_before and read(rp_path) == rp_before and not table_present(),
+         lambda: daemon.failure(f"the gateway did not end and put everything back after the TUN device was deleted: {daemon.gateway()}"), timeout=15)
+    if os.path.exists(os.path.join(daemon.data, "gateway-restore.json")):
+        raise Failure("the restore file is left after the TUN device was deleted")
+    undo_firewall()
+    print("[gateway] a TUN device deleted under a running daemon: dropped, then the gateway ends and everything is back")
+
 
 def main() -> int:
     if len(sys.argv) != 2:
@@ -499,6 +633,7 @@ def main() -> int:
         sh("ip", "link", "del", OTH_HOST_IF)
         sh("ip", "netns", "del", NS)
         sh("ip", "netns", "del", NS2)
+        sh("ip", "netns", "del", NS3)
         sh("nft", "delete", "table", "ip", "gwtestfw")
         sh("nft", "delete", "table", "ip", TABLE)
         for device in tun_devices():

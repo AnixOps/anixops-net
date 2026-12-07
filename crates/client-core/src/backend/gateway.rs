@@ -130,6 +130,11 @@ pub trait Host {
     /// Installs the source filter where the system has one; answers whether there is something to remove again.
     fn install_filter(&self, lans: &[String], tunnels: &[String]) -> Result<bool, String>;
     fn remove_filter(&self) -> Result<(), String>;
+    /// Removes a filter left behind with no restore file to say so (a persistent filter that outlived the file). Only
+    /// called when no gateway is applied and no file is waiting; most systems have nothing to do.
+    fn clear_stale_filter(&self) -> Result<(), String> {
+        Ok(())
+    }
     /// Whether the machine's own firewall may drop what is forwarded between `lans` and `tunnels`.
     fn firewall(&self, lans: &[String], tunnels: &[String]) -> Firewall;
     /// Whether this process may change the settings at all.
@@ -327,10 +332,13 @@ impl Gateway {
         }
         let path = self.restore_path();
         let Ok(text) = fs::read_to_string(&path) else {
+            // No file: whatever persistent filter is still there belongs to no gateway.
+            let _ = host.clear_stale_filter();
             return Ok(());
         };
         let Ok(restore) = serde_json::from_str::<Restore>(&text) else {
             let _ = fs::remove_file(&path);
+            let _ = host.clear_stale_filter();
             return Ok(());
         };
         undo(host, &restore)?;
@@ -483,19 +491,38 @@ pub fn undo(host: &dyn Host, restore: &Restore) -> Result<(), String> {
         .global_forwarding
         .as_ref()
         .is_some_and(|before| host.global_forwarding().is_some_and(|now| now != *before));
+    // Whether every forwarding setting is confirmed back to what it was: only then is the filter let go. A write that
+    // failed, or a setting left on because the machine-wide switch is someone else's now, keeps the filter in place
+    // (fail closed: forwarding that is still on stays limited to the LAN and the tunnel).
+    let mut settled = true;
     for change in restore.changes.iter().rev() {
         if global_changed && host.is_interface_forwarding(&change.target) {
+            settled = false;
             continue;
         }
         if host.read(&change.target).as_deref() == Some(change.after.as_str()) {
-            if let Err(error) = host.write(&change.target, &change.before) {
-                first.get_or_insert(error);
+            match host.write(&change.target, &change.before) {
+                Ok(()) => {
+                    if host.read(&change.target).as_deref() != Some(change.before.as_str()) {
+                        settled = false;
+                    }
+                }
+                Err(error) => {
+                    settled = false;
+                    first.get_or_insert(error);
+                }
             }
         }
     }
     if restore.filter {
-        if let Err(error) = host.remove_filter() {
-            first.get_or_insert(error);
+        if settled {
+            if let Err(error) = host.remove_filter() {
+                first.get_or_insert(error);
+            }
+        } else {
+            first.get_or_insert_with(|| {
+                "forwarding could not be put back everywhere, so the filter stays".to_string()
+            });
         }
     }
     first.map_or(Ok(()), Err)
@@ -665,6 +692,8 @@ pub(crate) mod fake {
         pub lans: RefCell<Vec<Lan>>,
         pub tunnels: RefCell<Vec<String>>,
         pub global: RefCell<Option<String>>,
+        /// Writes of the value "0" (putting forwarding back) fail.
+        pub fail_restore: RefCell<bool>,
     }
 
     impl Fake {
@@ -689,6 +718,7 @@ pub(crate) mod fake {
                 }]),
                 tunnels: RefCell::new(vec!["tun0".into()]),
                 global: RefCell::new(Some("0".into())),
+                fail_restore: RefCell::new(false),
             }
         }
 
@@ -731,6 +761,9 @@ pub(crate) mod fake {
                 if value == "1" && target.starts_with("tun0") {
                     return Err(error);
                 }
+            }
+            if *self.fail_restore.borrow() && value == "0" {
+                return Err("restore refused".into());
             }
             self.writes
                 .borrow_mut()
@@ -1035,7 +1068,8 @@ mod tests {
         assert_eq!(file.global_forwarding.as_deref(), Some("0"));
         // Docker switches the machine-wide setting on, which sets every interface.
         *host.global.borrow_mut() = Some("1".into());
-        gateway.disable(&host).unwrap();
+        // The forwarding stays on (it is theirs now), so the filter stays too and the turn-off says so.
+        assert!(gateway.disable(&host).is_err());
         assert_eq!(
             host.get("eth0:forwarding"),
             "1",
@@ -1044,7 +1078,36 @@ mod tests {
         assert_eq!(host.get("tun0:forwarding"), "1");
         // The reverse path filter has nothing to do with it and goes back.
         assert_eq!(host.get("eth0:rp_filter"), "1");
+        assert!(*host.filter.borrow(), "forwarding is still on: fail closed");
+        // Once the machine-wide switch is off again the next attempt puts everything back, the filter last.
+        *host.global.borrow_mut() = Some("0".into());
+        gateway.disable(&host).unwrap();
+        assert_eq!(host.get("eth0:forwarding"), "0");
         assert!(!*host.filter.borrow());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_filter_stays_while_a_forwarding_setting_could_not_be_put_back() {
+        let dir = folder("failed-restore");
+        let host = Fake::new();
+        let mut gateway = Gateway::new(dir.clone());
+        gateway.enable(&host).unwrap();
+        *host.fail_restore.borrow_mut() = true;
+        let error = gateway.disable(&host).unwrap_err();
+        assert!(error.starts_with("error.gateway_failed: "), "{error}");
+        assert!(*host.filter.borrow(), "forwarding is still on: fail closed");
+        assert!(
+            dir.join(RESTORE_FILE).exists(),
+            "the file keeps the filter's undo"
+        );
+        // The next start takes the file up again and, with the writes working, ends with the filter gone.
+        *host.fail_restore.borrow_mut() = false;
+        let mut next = Gateway::new(dir.clone());
+        next.recover(&host).unwrap();
+        assert_eq!(host.get("eth0:forwarding"), "0");
+        assert!(!*host.filter.borrow());
+        assert!(!dir.join(RESTORE_FILE).exists());
         fs::remove_dir_all(dir).unwrap();
     }
 
