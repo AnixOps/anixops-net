@@ -152,9 +152,13 @@ impl KeyValue {
             let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
             separator.set_valign(gtk::Align::Start);
             separator.set_can_target(false);
+            // The divider is inset by the section's padding, as the dividers of the other rows are.
+            separator.set_margin_start(12);
             outer.add_overlay(&separator);
         }
         let root = gtk::ListBoxRow::new();
+        // Its divider is the overlay's, not the stylesheet's inset line.
+        root.add_css_class("anx-keyvalue");
         root.set_activatable(false);
         // A screen reader names the row by what it names, as it did the libadwaita row.
         root.update_property(&[gtk::accessible::Property::Label(title)]);

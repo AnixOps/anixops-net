@@ -28,5 +28,6 @@ CI 分三层（详见 [docs/release-strategy.md](docs/release-strategy.md)、[do
 - 线程在 PR 其余检查全绿后用自动合并（auto-merge）把 PR 送进队列，不再直接合并。
 - 需要提前看 Apple 的 UI 测试和截图结果时，给 PR 加 `ci:apple` 标签，所有 Apple job（编译、UI 测试、截图）会在 PR 上运行（UI 测试和截图结果只供参考，不是必需检查）。标签要在推送 commit 之前加好：
   重新运行（re-run）使用原事件载荷，看不到之后才加的标签；加标签本身不会触发 CI。
+- `release.yml`（打包 Windows MSI / Linux 包并在安装后的包上跑功能对等闸门，15–45 分钟）同样分层：PR 上只跑 Release policy（快速）；给 PR 加 `ci:release` 标签（同样要在推送 commit 之前加好，re-run 看不到后加的标签；加标签本身会启动一次运行）才在 PR 上跑打包和闸门。合并后（main 的 push、每天 04:43 UTC 的 `schedule`）运行完整打包和闸门，只验证、不证明、不发布，闸门沿用 PR 的回退模式（已通过的入口不得回退，尚未对等不算失败）；失败自动开标签为 `release-validation-failure` 的 issue，点名自上次全绿以来合入的 PR，全绿的运行会评论并关闭它。tag 和手动触发始终跑完整打包和强制闸门，不放宽。
 - 队列失败的 PR 会被移出队列，修好后重新入队。
 - main 的 push 运行不再跳过任何 Apple job（队列不再验证它们）；截图基线只从全绿的 main 运行升级。
