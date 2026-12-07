@@ -62,6 +62,13 @@ final class TunnelController {
     private(set) var subscriptions = SubscriptionGroups()
     /// Delay test results by `latencyKey(group:node:)`.
     private(set) var latencies: [String: NodeLatency] = [:]
+    /// A pick of the fastest node is running (`pickFastest`), so the button does not start a second one.
+    private(set) var pickingFastest = false
+    /// Whether the app picks the fastest node of the active subscription by itself every 30 minutes
+    /// (`FastestNode.AutoPick`).
+    private(set) var autoFastest = UserDefaults.standard.bool(forKey: FastestNode.AutoPick.storageKey)
+    /// When the last automatic pick ran; nil until one has, so turning the setting on picks at once.
+    @ObservationIgnored var lastAutoFastest: Date?
     /// Groups being downloaded now.
     private(set) var updatingGroups: Set<String> = []
     /// Set once `subscriptions` holds what the Keychain has (`readSavedSubscriptions()`). Before that, or when the
@@ -1165,12 +1172,14 @@ final class TunnelController {
     }
 
     /// HTTP delay test of every node of every group through its own protocol, a few at a time (`NodeDelayFFI`).
-    func testLatency() async {
+    /// `groupID` and `nodeIDs` narrow the test to one group and to some of its nodes (picking the fastest node).
+    func testLatency(groupID: String? = nil, nodeIDs: Set<String>? = nil) async {
         // Read once for the whole test: ANX nodes that need a license fail without it.
         let licenses = Self.delayTestLicenses()
-        let nodes = subscriptions.groups.flatMap { group -> [(String, NativeImportReport.Node)] in
+        let nodes = subscriptions.groups.filter { groupID == nil || $0.id == groupID }
+            .flatMap { group -> [(String, NativeImportReport.Node)] in
             let origin = AnxLicense.origin(ofSubscription: group.library.subscriptionURL)
-            return group.library.nodes.map { node in
+            return group.library.nodes.filter { nodeIDs?.contains($0.id) ?? true }.map { node in
                 (
                     Self.latencyKey(group: group.id, node: node.id),
                     node.standalone(among: group.library.nodes).licensed(by: licenses, origin: origin)

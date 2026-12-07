@@ -182,6 +182,7 @@ private struct MacSubscriptionPage: View {
     @State private var sortOrder: [KeyPathComparator<MacNodeRow>] = []
     @AppStorage("mac.table.nodes.columns.v3") private var columns: Data?
     @State private var query = ""
+    @State private var protocolFilter: Set<String> = []
     @State private var showsInspector = true
     @State private var inspectorFits = true
     @State private var testing = false
@@ -226,6 +227,16 @@ private struct MacSubscriptionPage: View {
                     }
                     .disabled(testing)
                     Button {
+                        pickFastest(group)
+                    } label: {
+                        Label("选择最快节点", systemImage: "bolt")
+                    }
+                    .disabled(testing || tunnel.pickingFastest || isRouted(group))
+                    ProtocolFilterMenu(
+                        protocols: NodeProtocols.available(in: group.library.nodes),
+                        selected: $protocolFilter
+                    )
+                    Button {
                         update(group)
                     } label: {
                         Label("更新订阅", systemImage: "arrow.clockwise")
@@ -240,6 +251,7 @@ private struct MacSubscriptionPage: View {
                 \.macPageCommands,
                 MacPageCommands(
                     testLatency: testing ? nil : { testLatency() },
+                    pickFastest: testing || tunnel.pickingFastest || isRouted(group) ? nil : { pickFastest(group) },
                     updateSubscription: updating || !group.isUpdatable ? nil : { update(group) },
                     resetColumns: { columns = nil },
                     restoreOrder: sortOrder.isEmpty ? nil : { sortOrder = [] }
@@ -316,7 +328,7 @@ private struct MacSubscriptionPage: View {
 
     private func rows(_ group: SubscriptionGroup, routed: Bool) -> [MacNodeRow] {
         let active = tunnel.subscriptions.activeID == group.id
-        let nodes = NodeFilter(query).apply(group.library.nodes)
+        let nodes = NodeFilter(query, protocols: protocolFilter).apply(group.library.nodes)
         return nodes.map { node in
             MacNodeRow(
                 node: node,
@@ -409,6 +421,10 @@ private struct MacSubscriptionPage: View {
                 testLatency()
             }
             .disabled(testing)
+            Button("选择最快节点") {
+                pickFastest(group)
+            }
+            .disabled(testing || tunnel.pickingFastest || routed)
             Divider()
             Button("编辑…") {
                 selection = [node.id]
@@ -480,6 +496,14 @@ private struct MacSubscriptionPage: View {
             .disabled(sortOrder.isEmpty)
             MacResetColumnsButton(stored: $columns)
             Divider()
+            Toggle(isOn: Binding(
+                get: { tunnel.autoFastest },
+                set: { tunnel.setAutoFastest($0) }
+            )) {
+                Text("每 30 分钟自动选择最快节点")
+            }
+            .toggleStyle(.switch)
+            Divider()
             nodeDeletion(group)
             Button(role: .destructive) {
                 deletingGroup = true
@@ -547,6 +571,19 @@ private struct MacSubscriptionPage: View {
         Task {
             await tunnel.testLatency()
             testing = false
+        }
+    }
+
+    /// Tests the nodes the table shows (the search and the protocol filter narrow them), then switches to the fastest.
+    private func pickFastest(_ group: SubscriptionGroup) {
+        let ids: Set<String>? = NodeFilter(query, protocols: protocolFilter).isEmpty
+            ? nil
+            : Set(NodeFilter(query, protocols: protocolFilter).apply(group.library.nodes).map(\.id))
+        testing = true
+        Task {
+            let outcome = await tunnel.pickFastest(inGroup: group.id, among: ids)
+            testing = false
+            notice = outcome.message
         }
     }
 
