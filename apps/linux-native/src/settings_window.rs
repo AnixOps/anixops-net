@@ -1054,9 +1054,7 @@ impl Inner {
         }
         // The button that adds a rule.
         let add_label = t("settings.on_demand_add");
-        let add = gtk::Button::new();
-        let add_words = gtk::Label::new(Some(add_label));
-        add.set_child(Some(&centred(&add_words)));
+        let add = gtk::Button::with_label(add_label);
         add.set_widget_name("on-demand-add");
         add.add_css_class("flat");
         add.set_halign(gtk::Align::Start);
