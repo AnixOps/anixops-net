@@ -1,7 +1,8 @@
 //! Gateway mode on Windows (`gateway.rs` has the logic): the core runs as LocalSystem in the service, so it changes the
-//! forwarding of the interfaces itself, as `mesh_dns.rs` changes name resolution: PowerShell cmdlets
-//! (`Get-NetIPInterface`, `Set-NetIPInterface -Forwarding`), values through the environment, never through the script's
-//! text, every call bounded.
+//! forwarding of the interfaces itself, natively and without a child process: `GetIpInterfaceEntry` and
+//! `SetIpInterfaceEntry` on the interface's index (found from its alias in the adapter list, so an alias with characters
+//! PowerShell reads as wildcards, such as `Ethernet [1]`, means exactly that adapter). Both calls take milliseconds, which
+//! matters: the gateway's lock is held across them every two seconds and on every status question.
 //!
 //! Forwarding is per interface (the local network's adapters and the TUN adapter `AnixOps Net`), IPv4 only; the global
 //! `IPEnableRouter` registry switch is not used (it needs a restart and makes every interface forward). What it was is
@@ -11,32 +12,24 @@
 //! checks that need a real machine.
 
 use std::net::Ipv4Addr;
-use std::time::Duration;
-
-use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR};
+use windows_sys::Win32::Foundation::{CloseHandle, ERROR_BUFFER_OVERFLOW, HANDLE, NO_ERROR};
 use windows_sys::Win32::NetworkManagement::IpHelper::{
-    GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
-    IF_TYPE_SOFTWARE_LOOPBACK, IP_ADAPTER_ADDRESSES_LH,
+    GetAdaptersAddresses, GetIpInterfaceEntry, SetIpInterfaceEntry, GAA_FLAG_SKIP_ANYCAST,
+    GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IF_TYPE_SOFTWARE_LOOPBACK,
+    IP_ADAPTER_ADDRESSES_LH, MIB_IPINTERFACE_ROW,
 };
 use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_UNSPEC, SOCKADDR, SOCKADDR_IN};
+use windows_sys::Win32::Security::{
+    GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 use super::gateway::{is_private_ipv4, Firewall, Host, Lan, Want};
 use super::mesh_dns::ADAPTER_NAME;
-use super::system_programs::{powershell, run};
 
-const TIMEOUT: Duration = Duration::from_secs(20);
 const IF_TYPE_TUNNEL: u32 = 131;
 const PREFIX: &str = "forwarding:";
-
-/// Reads (`get`) or sets (`set`) the IPv4 forwarding of the interface `ANIXOPS_GW_ALIAS`.
-pub const SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
-$alias = $env:ANIXOPS_GW_ALIAS
-if ($env:ANIXOPS_GW_ACTION -eq 'set') {
-  Set-NetIPInterface -InterfaceAlias $alias -AddressFamily IPv4 -Forwarding $env:ANIXOPS_GW_VALUE
-} else {
-  [string](Get-NetIPInterface -InterfaceAlias $alias -AddressFamily IPv4).Forwarding
-}"#;
 
 /// The wanted settings: IPv4 forwarding enabled on each interface.
 pub fn wants(lans: &[String], tunnels: &[String]) -> Vec<Want> {
@@ -62,6 +55,8 @@ pub fn skipped(alias: &str, if_type: u32) -> bool {
 
 struct Adapter {
     alias: String,
+    /// The interface index of the IPv4 stack, which `GetIpInterfaceEntry` takes.
+    index: u32,
     if_type: u32,
     addresses: Vec<Ipv4Addr>,
 }
@@ -117,6 +112,7 @@ fn adapters() -> Vec<Adapter> {
             }
             found.push(Adapter {
                 alias: wide(current.FriendlyName),
+                index: current.Anonymous1.Anonymous.IfIndex,
                 if_type: current.IfType,
                 addresses,
             });
@@ -137,21 +133,70 @@ unsafe fn wide(text: *const u16) -> String {
     String::from_utf16_lossy(std::slice::from_raw_parts(text, len))
 }
 
-fn call(action: &str, alias: &str, value: &str) -> Result<String, String> {
-    let mut command = powershell(SCRIPT)?;
-    command
-        .env("ANIXOPS_GW_ACTION", action)
-        .env("ANIXOPS_GW_ALIAS", alias)
-        .env("ANIXOPS_GW_VALUE", value);
-    let output = run(command, TIMEOUT)?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+/// The index of the adapter called `alias` (compared as Windows does, ignoring case), `None` when there is none now.
+fn index_of(adapters: &[Adapter], alias: &str) -> Option<u32> {
+    adapters
+        .iter()
+        .find(|adapter| adapter.alias.to_lowercase() == alias.to_lowercase())
+        .map(|adapter| adapter.index)
+}
+
+fn interface_row(alias: &str) -> Result<MIB_IPINTERFACE_ROW, String> {
+    let index = index_of(&adapters(), alias).ok_or_else(|| format!("{alias}: no such adapter"))?;
+    // SAFETY: the row is plain data, all zero is a valid value; the call fills it for the family and index set.
+    let mut row: MIB_IPINTERFACE_ROW = unsafe { std::mem::zeroed() };
+    row.Family = AF_INET;
+    row.InterfaceIndex = index;
+    // SAFETY: `row` is valid for reads and writes.
+    let result = unsafe { GetIpInterfaceEntry(&mut row) };
+    if result == NO_ERROR {
+        Ok(row)
     } else {
-        Err(format!(
-            "{alias}: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))
+        Err(format!("{alias}: GetIpInterfaceEntry failed ({result})"))
     }
+}
+
+fn get_forwarding(alias: &str) -> Result<bool, String> {
+    interface_row(alias).map(|row| u8::from(row.ForwardingEnabled) != 0)
+}
+
+fn set_forwarding(alias: &str, enabled: bool) -> Result<(), String> {
+    let mut row = interface_row(alias)?;
+    row.ForwardingEnabled = enabled as _;
+    // Documented for IPv4: the site prefix length of a row read back must be zero before it is set.
+    row.SitePrefixLength = 0;
+    // SAFETY: `row` is valid for reads and writes.
+    let result = unsafe { SetIpInterfaceEntry(&mut row) };
+    if result == NO_ERROR {
+        Ok(())
+    } else {
+        Err(format!("{alias}: SetIpInterfaceEntry failed ({result})"))
+    }
+}
+
+/// Whether this process runs with an elevated token (the service as LocalSystem, or an administrator's elevated
+/// program): only then may it change the interfaces' forwarding.
+fn elevated() -> bool {
+    let mut token: HANDLE = std::ptr::null_mut();
+    // SAFETY: the pseudo handle of this process needs no closing; `token` is valid for the handle written.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        return false;
+    }
+    let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+    let mut written = 0_u32;
+    // SAFETY: `elevation` is valid for writes of its own size; the token handle is closed once.
+    let read = unsafe {
+        let read = GetTokenInformation(
+            token,
+            TokenElevation,
+            (&mut elevation as *mut TOKEN_ELEVATION).cast(),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut written,
+        );
+        CloseHandle(token);
+        read
+    };
+    read != 0 && elevation.TokenIsElevated != 0
 }
 
 pub struct WindowsHost;
@@ -198,9 +243,9 @@ impl Host for WindowsHost {
 
     fn read(&self, target: &str) -> Option<String> {
         let alias = target.strip_prefix(PREFIX)?;
-        call("get", alias, "")
+        get_forwarding(alias)
             .ok()
-            .filter(|value| !value.is_empty())
+            .map(|on| if on { "Enabled" } else { "Disabled" }.to_string())
     }
 
     fn write(&self, target: &str, value: &str) -> Result<(), String> {
@@ -210,7 +255,7 @@ impl Host for WindowsHost {
         if value != "Enabled" && value != "Disabled" {
             return Err(format!("{value} is not a forwarding value"));
         }
-        call("set", alias, value).map(|_| ())
+        set_forwarding(alias, value == "Enabled")
     }
 
     fn install_filter(&self, _: &[String], _: &[String]) -> Result<bool, String> {
@@ -226,7 +271,7 @@ impl Host for WindowsHost {
     }
 
     fn privileged(&self) -> bool {
-        true
+        elevated()
     }
 }
 
@@ -250,11 +295,24 @@ mod tests {
     }
 
     #[test]
-    fn the_script_takes_every_value_from_the_environment() {
-        assert!(SCRIPT.contains("$env:ANIXOPS_GW_ALIAS"));
-        assert!(SCRIPT.contains("-Forwarding $env:ANIXOPS_GW_VALUE"));
-        assert!(SCRIPT.contains("-AddressFamily IPv4"));
-        assert!(!SCRIPT.contains("IPEnableRouter"));
+    fn an_alias_is_resolved_to_its_index_literally() {
+        let adapter = |alias: &str, index| Adapter {
+            alias: alias.into(),
+            index,
+            if_type: 6,
+            addresses: Vec::new(),
+        };
+        let list = [
+            adapter("Ethernet [1]", 7),
+            adapter("Wi-Fi", 12),
+            adapter("Ethernet", 3),
+        ];
+        assert_eq!(index_of(&list, "Ethernet [1]"), Some(7));
+        assert_eq!(index_of(&list, "wi-fi"), Some(12));
+        // No wildcard reading: a pattern is not an adapter, and a prefix is not the adapter.
+        assert_eq!(index_of(&list, "Ethernet*"), None);
+        assert_eq!(index_of(&list, "Eth"), None);
+        assert_eq!(index_of(&[], "Ethernet"), None);
     }
 
     #[test]
