@@ -600,8 +600,8 @@ pub(crate) fn frame_tailed(
         outer.add_overlay(&separator);
     }
     let row = gtk::ListBoxRow::new();
-    // The overlay's line is the row's only divider: the stylesheet draws none for it.
-    row.add_css_class("anx-keyvalue");
+    // The overlay's line is the row's only divider: the stylesheet draws none for it (the row keeps its padding).
+    row.add_css_class("anx-own-divider");
     row.set_activatable(false);
     row.set_height_request(height);
     row.set_child(Some(&outer));
@@ -718,7 +718,7 @@ fn skeleton_row(widths: &[i32; 4], separated: bool) -> gtk::ListBoxRow {
         outer.add_overlay(&separator);
     }
     let row = gtk::ListBoxRow::new();
-    row.add_css_class("anx-keyvalue");
+    row.add_css_class("anx-own-divider");
     row.set_activatable(false);
     row.set_focusable(false);
     row.set_height_request(ROW_HEIGHT);

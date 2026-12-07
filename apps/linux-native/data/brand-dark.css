@@ -343,13 +343,18 @@ columnview > header > row > button {
   min-height: 34px;
 }
 
-/* Every row that draws its own divider (an overlay separator) carries `anx-keyvalue`, so a row has exactly one divider: its own, or the inset line below, never both. It centres its content between equal margins: no padding or border of the
+/* A key-value row draws its own divider (an overlay separator) and centres its content between equal margins: no padding or border of the
    toolkit's row, which would take more room under the content than over it. */
-list.boxed-list > row.anx-keyvalue,
-list.boxed-list > row.anx-keyvalue:not(:first-child) {
+list.boxed-list > row.anx-keyvalue {
   padding: 0;
   border: none;
   border-width: 0;
+}
+
+/* A row has exactly one divider: its own or the inset line below, never both. A key-value row, and any other row that draws its own
+   line (an overlay separator, class `anx-own-divider`, which keeps the row's padding), gets none from the stylesheet. */
+list.boxed-list > row.anx-keyvalue:not(:first-child),
+list.boxed-list > row.anx-own-divider:not(:first-child) {
   background-image: none;
 }
 
