@@ -1419,6 +1419,7 @@ impl SimpleComponent for Shell {
             let window = settings_window.clone().unwrap_or_else(|| window.clone());
             if settings_window.is_some() {
                 window.connect_destroy(move |_| {
+                    eprintln!("anixops-net: trace settings destroyed");
                     main_window.destroy();
                     // The picture is done: the application ends with it, whatever else still holds a window.
                     if let Some(application) = gio::Application::default() {
@@ -2104,9 +2105,11 @@ fn draw_after_paint(window: adw::ApplicationWindow, file: PathBuf, meta: Meta, d
             if let Some(id) = handler.borrow_mut().take() {
                 clock.disconnect(id);
             }
+            eprintln!("anixops-net: trace drawing {}", file.display());
             if let Err(problem) = draw(&window, &file, meta) {
                 shot_failed(&file, &problem);
             }
+            eprintln!("anixops-net: trace drawn, destroying");
             // Not `close`: with a dialog over the window, that closes the dialog and leaves the window
             // open.
             window.destroy();

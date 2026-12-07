@@ -45,6 +45,9 @@ public sealed class AppSession : IDisposable
 
     private readonly int mainHandle;
 
+    /// <summary>The app's main window.</summary>
+    public AutomationElement Window { get; }
+
     /// <summary>Every top-level window of the app: the main window, and the settings window while it is open.</summary>
     public IReadOnlyList<AutomationElement> Windows() =>
         SettingsWindow() is { } settings ? [Window, settings] : [Window];
