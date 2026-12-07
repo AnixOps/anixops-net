@@ -112,8 +112,7 @@
         <StackPanel
             x:Name="Tabs"
             Grid.Row="2"
-            Margin="0,12,0,0"
-            Padding="{StaticResource MacToolbarPadding}"
+            Margin="24,12,24,0"
             Orientation="Horizontal"
             Spacing="8"
             ui:UiGeometry.Role="page-content">
