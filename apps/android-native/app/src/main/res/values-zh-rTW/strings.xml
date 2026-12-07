@@ -1067,4 +1067,43 @@
     <plurals name="mesh_notice_partial">
         <item quantity="other">%1$d 台成員無法連線：%2$s。</item>
     </plurals>
+    <string name="timeline">時間軸</string>
+    <string name="timeline_started">開始</string>
+    <string name="timeline_ended">結束</string>
+    <string name="timeline_messages">收發訊息數</string>
+    <string name="timeline_same_connection">同一連線上的請求</string>
+    <string name="timeline_same_connection_note">時間相對於本請求的開始。點按請求可開啟。</string>
+    <string name="timeline_this_request">本請求</string>
+    <string name="messages_events">事件</string>
+    <string name="messages_websocket">WebSocket 訊息</string>
+    <plurals name="messages_count">
+        <item quantity="other">%d 則訊息</item>
+    </plurals>
+    <string name="messages_empty">尚無訊息</string>
+    <plurals name="messages_missed">
+        <item quantity="other">更早的 %d 則訊息未保留。</item>
+    </plurals>
+    <string name="messages_note">擷取會為每個請求保留最近 512 則訊息，每則保留前 4 KiB。點按一則可查看全文。</string>
+    <string name="messages_up">送出</string>
+    <string name="messages_down">收到</string>
+    <string name="messages_cut">這則訊息只保留了開頭部分。</string>
+    <string name="messages_kind_event">事件</string>
+    <string name="messages_kind_text">文字</string>
+    <string name="messages_kind_binary">二進位</string>
+    <string name="messages_kind_close">關閉</string>
+    <string name="messages_kind_close_code">關閉 %1$d</string>
+    <string name="frames">HTTP/2 影格</string>
+    <plurals name="frames_count">
+        <item quantity="other">%d 個影格</item>
+    </plurals>
+    <string name="frames_link_all">全部</string>
+    <string name="frames_link_app">本機一側</string>
+    <string name="frames_link_origin">伺服器一側</string>
+    <string name="frames_notable">僅重設和錯誤</string>
+    <string name="frames_notable_hint">RST_STREAM、GOAWAY 和帶錯誤碼的影格</string>
+    <string name="frames_empty">沒有影格</string>
+    <plurals name="frames_limited">
+        <item quantity="other">只列出最近 %1$d 個影格；縮小範圍可查看其他影格。</item>
+    </plurals>
+    <string name="frames_note">整條連線的影格標頭，分本機一側和伺服器一側。不保留影格的內容。</string>
 </resources>

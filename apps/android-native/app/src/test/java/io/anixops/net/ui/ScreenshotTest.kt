@@ -18,6 +18,12 @@ import io.anixops.net.core.DecryptHost
 import io.anixops.net.core.Delay
 import io.anixops.net.core.DnsText
 import io.anixops.net.core.FilterError
+import io.anixops.net.core.FrameLog
+import io.anixops.net.core.H2Frame
+import io.anixops.net.core.MessageLog
+import io.anixops.net.core.StreamMessage
+import io.anixops.net.core.StreamMessages
+import io.anixops.net.core.TimelineEntry
 import io.anixops.net.core.LogEntry
 import io.anixops.net.core.LogsView
 import io.anixops.net.core.MappingText
@@ -378,6 +384,24 @@ class ScreenshotTest {
         "en",
         dark = true,
         requests = requestsState.copy(opened = openedRequest),
+    )
+
+    @Test
+    fun requestStreamPhoneLightZh() = captureRequests(
+        "request-stream-phone-light-zh",
+        TALL_PHONE,
+        "zh-rCN",
+        dark = false,
+        requests = requestsState.copy(opened = streamRequest),
+    )
+
+    @Test
+    fun requestStreamPhoneDarkEn() = captureRequests(
+        "request-stream-phone-dark-en",
+        TALL_PHONE,
+        "en",
+        dark = true,
+        requests = requestsState.copy(opened = streamRequest.copy(frameNotable = true)),
     )
 
     @Test
@@ -920,6 +944,45 @@ class ScreenshotTest {
             ),
             requestBody = BodyText("", 0),
             responseBody = BodyText(BodyText.text(PROFILE_JSON.toByteArray(), "application/json"), PROFILE_JSON.length.toLong()),
+        )
+
+        /** An HTTP/2 event stream that is still under way: its messages, the frames of its connection, its neighbours. */
+        val streamRequest = OpenedRequest(
+            row = requestRows[1].copy(
+                method = "GET", url = "https://api.example.com/v1/events", path = "/v1/events", httpVersion = "HTTP/2",
+                endedAtMs = null, state = "in_progress", messageCount = 3, responseContentType = "text/event-stream", status = 200,
+            ),
+            exchange = CaptureExchange(
+                startedAtMs = NOW - 2_400,
+                method = "GET",
+                url = "https://api.example.com/v1/events",
+                status = 200,
+                request = CaptureMessage(headers = listOf(listOf("accept", "text/event-stream"))),
+                response = CaptureMessage(headers = listOf(listOf("content-type", "text/event-stream"))),
+                messages = StreamMessages(seen = 3),
+            ),
+            requestBody = BodyText("", 0),
+            responseBody = BodyText("", 0),
+            messages = MessageLog(
+                messages = listOf(
+                    StreamMessage(index = 0, atMs = NOW - 2_300, kind = "sse", label = "ready", size = 17, text = "{\"session\":\"a1\"}"),
+                    StreamMessage(index = 1, atMs = NOW - 1_300, kind = "sse", label = "price", size = 24, text = "{\"sym\":\"EX\",\"px\":12.5}"),
+                    StreamMessage(index = 2, atMs = NOW - 300, kind = "sse", size = 4, text = "ping"),
+                ),
+                seen = 3,
+            ),
+            frames = FrameLog(
+                frames = listOf(
+                    H2Frame(index = 0, atMs = NOW - 2_400, link = "app", dir = "up", type = "HEADERS", flags = listOf("END_HEADERS"), stream = 5, length = 41),
+                    H2Frame(index = 1, atMs = NOW - 2_350, link = "origin", dir = "down", type = "WINDOW_UPDATE", stream = 5, length = 4, value = 65_535),
+                    H2Frame(index = 2, atMs = NOW - 300, link = "origin", dir = "down", type = "RST_STREAM", stream = 3, length = 4, error = "CANCEL"),
+                ),
+                seen = 3,
+            ),
+            timeline = listOf(
+                TimelineEntry(0, "GET", 200, "https://api.example.com/v1/config", NOW - 2_900, NOW - 2_850, -500, false),
+                TimelineEntry(1, "GET", 200, "https://api.example.com/v1/events", NOW - 2_400, null, 0, true),
+            ),
         )
 
         val replayDraft = ReplayDraft(
