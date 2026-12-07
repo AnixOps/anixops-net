@@ -497,20 +497,28 @@ pub enum FirewallTool {
     Other,
 }
 
-/// The command that lets the forwarded packets through between `lan` and `tunnel`, for the user to run: never run by
-/// the program.
-pub fn firewall_hint(tool: FirewallTool, lan: &str, tunnel: &str) -> String {
-    match tool {
-        FirewallTool::Ufw => format!(
-            "sudo ufw route allow in on {lan} out on {tunnel} && sudo ufw route allow in on {tunnel} out on {lan}"
-        ),
-        FirewallTool::Firewalld => format!(
-            "sudo firewall-cmd --direct --add-rule ipv4 filter FORWARD 0 -i {lan} -o {tunnel} -j ACCEPT && sudo firewall-cmd --direct --add-rule ipv4 filter FORWARD 0 -i {tunnel} -o {lan} -j ACCEPT"
-        ),
-        FirewallTool::Other => format!(
-            "sudo iptables -I FORWARD -i {lan} -o {tunnel} -j ACCEPT && sudo iptables -I FORWARD -i {tunnel} -o {lan} -j ACCEPT"
-        ),
-    }
+/// The command that lets the forwarded packets through between every local-network interface the gateway serves
+/// (`lans`: the ones it enabled forwarding on, not only the default-route one) and `tunnel`, for the user to run: never
+/// run by the program. One pair of rules per interface, so a host with several network cards names each of them.
+pub fn firewall_hint(tool: FirewallTool, lans: &[String], tunnel: &str) -> String {
+    let commands: Vec<String> = lans
+        .iter()
+        .flat_map(|lan| match tool {
+            FirewallTool::Ufw => [
+                format!("sudo ufw route allow in on {lan} out on {tunnel}"),
+                format!("sudo ufw route allow in on {tunnel} out on {lan}"),
+            ],
+            FirewallTool::Firewalld => [
+                format!("sudo firewall-cmd --direct --add-rule ipv4 filter FORWARD 0 -i {lan} -o {tunnel} -j ACCEPT"),
+                format!("sudo firewall-cmd --direct --add-rule ipv4 filter FORWARD 0 -i {tunnel} -o {lan} -j ACCEPT"),
+            ],
+            FirewallTool::Other => [
+                format!("sudo iptables -I FORWARD -i {lan} -o {tunnel} -j ACCEPT"),
+                format!("sudo iptables -I FORWARD -i {tunnel} -o {lan} -j ACCEPT"),
+            ],
+        })
+        .collect();
+    commands.join(" && ")
 }
 
 /// The firewall verdict from what the machine's tools said. `nft`, `iptables`: the texts of `nft list ruleset` and
@@ -521,7 +529,7 @@ pub fn detect_firewall(
     ufw_active: bool,
     firewalld_running: bool,
     own_table: &str,
-    lan: &str,
+    lans: &[String],
     tunnel: &str,
 ) -> Firewall {
     let drops = nft.is_some_and(|text| nft_forward_drops(text, own_table))
@@ -538,7 +546,7 @@ pub fn detect_firewall(
     };
     Firewall {
         blocks: true,
-        hint: Some(firewall_hint(tool, lan, tunnel)),
+        hint: Some(firewall_hint(tool, lans, tunnel)),
     }
 }
 
@@ -945,14 +953,26 @@ mod tests {
     }
 
     #[test]
+    fn the_hint_names_every_lan_interface_the_gateway_serves() {
+        let lans = vec!["enp3s0".to_string(), "wlan0".to_string()];
+        let hint = firewall_hint(FirewallTool::Other, &lans, "anxtun0");
+        for lan in ["enp3s0", "wlan0"] {
+            assert!(hint.contains(&format!("-i {lan} -o anxtun0")));
+            assert!(hint.contains(&format!("-i anxtun0 -o {lan}")));
+        }
+        assert_eq!(hint.matches("sudo iptables").count(), 4);
+    }
+
+    #[test]
     fn the_hint_names_the_tool_the_machine_uses_and_is_never_run() {
-        let ufw = detect_firewall(Some(NFT_DROP), None, true, false, "t", "eth0", "anxtun0");
+        let lans = vec!["eth0".to_string()];
+        let ufw = detect_firewall(Some(NFT_DROP), None, true, false, "t", &lans, "anxtun0");
         assert!(ufw.blocks);
         assert_eq!(
             ufw.hint.as_deref(),
             Some("sudo ufw route allow in on eth0 out on anxtun0 && sudo ufw route allow in on anxtun0 out on eth0")
         );
-        let firewalld = detect_firewall(Some(NFT_DROP), None, false, true, "t", "eth0", "anxtun0");
+        let firewalld = detect_firewall(Some(NFT_DROP), None, false, true, "t", &lans, "anxtun0");
         assert!(firewalld
             .hint
             .unwrap()
@@ -963,7 +983,7 @@ mod tests {
             false,
             false,
             "t",
-            "eth0",
+            &lans,
             "anxtun0",
         );
         assert!(docker
@@ -977,7 +997,7 @@ mod tests {
                 true,
                 true,
                 "t",
-                "eth0",
+                &lans,
                 "anxtun0"
             ),
             Firewall::ok()
