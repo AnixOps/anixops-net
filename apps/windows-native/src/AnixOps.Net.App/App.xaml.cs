@@ -19,7 +19,9 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var launch = Launch.Parse(Environment.GetCommandLineArgs().Skip(1));
-        var strings = Strings.For(launch.Language ?? Strings.Preferred(CultureInfo.CurrentUICulture.Name));
+        // What the user chose in the settings; the command line wins over it.
+        var prefs = UiPrefs.Load(UiPrefs.DefaultPath());
+        var strings = Strings.For(launch.Language ?? prefs.Language ?? Strings.Preferred(CultureInfo.CurrentUICulture.Name));
         // What the core asks of this user's session is answered here: the window runs as the user, without
         // administrator rights, and the core runs as a system service.
         var session = new SessionHandler(
@@ -28,7 +30,7 @@ public partial class App : Application
             new UserRootStore());
         var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
         var core = new CoreLink(version, session, launch.Pipe ?? Channel.DefaultPipeName);
-        window = new MainWindow(launch, strings, core);
+        window = new MainWindow(launch, strings, core, prefs);
         window.Closed += async (_, _) => await core.DisposeAsync();
         window.Activate();
         core.Start();

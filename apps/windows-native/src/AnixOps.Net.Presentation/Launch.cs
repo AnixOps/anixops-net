@@ -13,7 +13,8 @@ public enum Appearance
 /// How the app was started. The options exist so that tests and screenshots can fix what otherwise follows
 /// the system: <c>--language zh|zh-Hant|en</c>, <c>--theme light|dark</c>, <c>--page &lt;id&gt;</c>,
 /// <c>--demo-rows &lt;count&gt;</c>, <c>--measure &lt;file&gt;</c>, <c>--pipe &lt;name&gt;</c>, <c>--demo-mesh</c> (no value) and
-/// <c>--mesh-variant pending|rejected|paths|joining|offline</c>.
+/// <c>--mesh-variant pending|rejected|paths|joining|offline</c> and
+/// <c>--settings-tab general|network|appearance|notifications|privacy|advanced</c>.
 /// </summary>
 /// <param name="Language">The language asked for, or null to follow Windows.</param>
 /// <param name="Appearance">The colours asked for.</param>
@@ -23,6 +24,8 @@ public enum Appearance
 /// <param name="Pipe">The name of the core service's pipe (without <c>\\.\pipe\</c>), or null for the installed service's.</param>
 /// <param name="DemoMesh">The mesh page shows the made-up network of <see cref="MeshDemo"/> instead of the core's own, and its
 /// sidebar entry is always there. Nothing that changes state is sent.</param>
+/// <param name="Settings">The settings window opens over the main window (<c>--page settings</c>, or <c>--settings-tab</c>): settings is a window and not a page.</param>
+/// <param name="SettingsTab">The tab the settings window opens on (<c>--settings-tab</c>), or null for the first.</param>
 /// <param name="MeshVariant">With <see cref="DemoMesh"/>: <c>pending</c> or <c>rejected</c> for the demo network whose region change
 /// request is waiting or was refused, <c>paths</c> for the one with cross-region links and custom paths, <c>joining</c> for a network that is still being joined and has no members yet, <c>offline</c> for the core's placeholder while no engine runs; null for the plain one.</param>
 /// <param name="DemoRules">The rules page shows made-up rules, hits and rule sets instead of the core's (<c>--demo-rules</c>, no value); nothing that changes state is sent.</param>
@@ -37,7 +40,9 @@ public sealed record Launch(
     bool DemoMesh = false,
     string? MeshVariant = null,
     bool DemoRules = false,
-    string? RulesTab = null)
+    string? RulesTab = null,
+    bool Settings = false,
+    string? SettingsTab = null)
 {
     /// <summary>The most demo requests that can be asked for.</summary>
     public const int MostDemoRows = 1_000_000;
@@ -56,6 +61,8 @@ public sealed record Launch(
         string? meshVariant = null;
         var demoRules = false;
         string? rulesTab = null;
+        var settings = false;
+        string? settingsTab = null;
         using var rest = arguments.GetEnumerator();
         while (rest.MoveNext())
         {
@@ -78,7 +85,7 @@ public sealed record Launch(
                 demoRules = value is null || value == "true";
                 continue;
             }
-            if (name is not ("--language" or "--theme" or "--page" or "--demo-rows" or "--measure" or "--pipe" or "--mesh-variant" or "--rules-tab"))
+            if (name is not ("--language" or "--theme" or "--page" or "--demo-rows" or "--measure" or "--pipe" or "--mesh-variant" or "--rules-tab" or "--settings-tab"))
             {
                 continue;
             }
@@ -101,6 +108,13 @@ public sealed record Launch(
                 case "--theme" when value == "dark":
                     appearance = Appearance.Dark;
                     break;
+                case "--page" when value == Sections.Settings:
+                    settings = true;
+                    break;
+                case "--settings-tab" when SettingsTabs.All.Contains(value):
+                    settings = true;
+                    settingsTab = value;
+                    break;
                 case "--page" when Sections.Find(value) is not null:
                     page = value;
                     break;
@@ -122,6 +136,6 @@ public sealed record Launch(
                     break;
             }
         }
-        return new Launch(language, appearance, page, demoRows, measure, pipe, demoMesh, meshVariant, demoRules, rulesTab);
+        return new Launch(language, appearance, page, demoRows, measure, pipe, demoMesh, meshVariant, demoRules, rulesTab, settings, settingsTab);
     }
 }

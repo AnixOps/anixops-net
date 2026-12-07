@@ -889,6 +889,15 @@ list.boxed-list > row.anx-keyvalue {{
   background-repeat: no-repeat;
 }}
 
+/* The tabs of the settings window: the chosen one is a soft grey rounded fill, no outline and no accent colour. */
+button.settings-tab {{
+  border-radius: 8px;
+}}
+
+button.settings-tab:checked {{
+  background: alpha(currentColor, 0.10);
+}}
+
 /* Header bar and toolbar in one: {m["header_height"]} high, the title {m["title_size"]} semibold with the subtitle {m["subtitle_size"]} under it. */
 headerbar {{
   min-height: {m["header_height"]}px;

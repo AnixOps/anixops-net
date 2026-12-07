@@ -201,11 +201,13 @@ final class EntryInvariantTests: XCTestCase {
         var navigationBarButtons: [XCUIElement] = []
         var provenIssues: [String: Int] = [:]
         try XCTContext.runActivity(named: "Audit: \(name)") { activity in
-            let before = XCTAttachment(screenshot: app.screenshot())
-            before.name = "audit-before-\(name)"
-            before.lifetime = .keepAlways
-            activity.add(before)
-            try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast)) { issue in
+            // One handler for both passes, so the same issues fail, are filtered and are counted as in one audit.
+            var passStart = Date().timeIntervalSince1970
+            var firstIssue: Double?
+            let handle: (XCUIAccessibilityAuditIssue) -> Bool = { issue in
+                if firstIssue == nil {
+                    firstIssue = Date().timeIntervalSince1970
+                }
                 // Evidence only, never a decision: where the element and the bars are, and what the audit said.
                 print("AUDIT-ISSUE \(name) type=\(issue.auditType.rawValue) "
                     + "element=\(issue.element?.label ?? "-") frame=\(issue.element?.frame ?? .null) "
@@ -235,6 +237,42 @@ final class EntryInvariantTests: XCTestCase {
                 navigationBarButtons.append(element)
                 return true
             }
+            // The audit used to be one call of every type except `.contrast`, which took 10-17.5 s on hosted VMs and
+            // sometimes hit the system's 15-18 s limit (Code=-56, docs/ui-ux.md). Same launch, same screen state, two
+            // calls; the union of the types is exactly the old set (asserted below).
+            let dynamicTypePass: XCUIAccessibilityAuditType = [.dynamicType]
+            let restPass = XCUIAccessibilityAuditType.all.subtracting([.contrast, .dynamicType])
+            XCTAssertEqual(dynamicTypePass.union(restPass), XCUIAccessibilityAuditType.all.subtracting(.contrast),
+                           "The two audit passes must cover every type but .contrast")
+            for (label, types) in [("dynamicType", dynamicTypePass), ("rest", restPass)] {
+                passStart = Date().timeIntervalSince1970
+                firstIssue = nil
+                var failure: Error?
+                do {
+                    try app.performAccessibilityAudit(for: types, handle)
+                } catch {
+                    failure = error
+                }
+                print("AUDIT-TIMING page=\(name) pass=\(label) start=\(passStart) "
+                    + "firstIssue=\(firstIssue.map { "\($0)" } ?? "-") end=\(Date().timeIntervalSince1970)")
+                if let failure {
+                    throw failure
+                }
+            }
+            // Diagnostics only after both audits: queries or snapshots taken before an audit changed its results
+            // (PR #538 first run, job 146783262811).
+            let after = XCTAttachment(screenshot: app.screenshot())
+            after.name = "audit-after-\(name)"
+            after.lifetime = .keepAlways
+            activity.add(after)
+        }
+        // Evidence only, never a decision, and only AFTER the audit: is each registered element on screen. Taken before
+        // the audit (query plus `debugDescription` snapshot, PR #538 first run, job 146783262811) the audit reported the
+        // custom paths Dynamic Type issue without its element, which no registration can match; no earlier run did.
+        for proof in proofs where proof.page == name {
+            let probe = app.descendants(matching: .any).matching(identifier: proof.identifier).firstMatch
+            print("AUDIT-POST page=\(name) id=\(proof.identifier) exists=\(probe.exists) "
+                + "frame=\(probe.exists ? probe.frame : .null) hittable=\(probe.exists ? probe.isHittable : false)")
         }
         // Evidence only, never a decision, and only AFTER the audit: is each registered element on screen. Taken before
         // the audit (query plus `debugDescription` snapshot, PR #538 first run, job 146783262811) the audit reported the

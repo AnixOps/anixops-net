@@ -1,6 +1,6 @@
 //! How the window is started. The options fix the surroundings for tests and screenshots; a user starts the
 //! window without any: `--language zh|zh-Hant|en`, `--theme light|dark`, `--page <id>`, `--size <w>x<h>`,
-//! `--screenshot <file.png>`, `--socket <path>`, `--show subscriptions|groups|node|connections`, `--demo-mesh` (a switch that takes no
+//! `--screenshot <file.png>`, `--socket <path>`, `--settings-tab general|network|appearance|notifications|privacy|advanced`, `--show subscriptions|groups|node|connections`, `--demo-mesh` (a switch that takes no
 //! value) and `--mesh-variant pending|rejected|joining|paths|paths-empty|offline`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>` and
 //! `--mesh-dialog settings|add|region|path-edit|remove`. What is not understood is ignored.
 
@@ -30,6 +30,11 @@ pub struct Launch {
     pub appearance: Appearance,
     /// The id of the page to open on.
     pub page: &'static str,
+    /// Open the settings window over the main window (`--page settings`, or `--settings-tab`). Settings is a window of
+    /// its own and not a page, so the id is taken here and the page stays the overview.
+    pub settings: bool,
+    /// The tab the settings window opens on (`--settings-tab`); `None` is the first.
+    pub settings_tab: Option<&'static str>,
     /// The size to open at; `None` is the usual size.
     pub size: Option<(i32, i32)>,
     /// Draw the window into this PNG once it is shown, then quit.
@@ -69,6 +74,8 @@ impl Default for Launch {
             language: None,
             appearance: Appearance::System,
             page: sections::OVERVIEW,
+            settings: false,
+            settings_tab: None,
             size: None,
             screenshot: None,
             socket: None,
@@ -126,6 +133,7 @@ impl Launch {
                     | "--mesh-select"
                     | "--mesh-dialog"
                     | "--rules-tab"
+                    | "--settings-tab"
             ) {
                 continue;
             }
@@ -145,8 +153,16 @@ impl Launch {
                     _ => {}
                 },
                 "--page" => {
-                    if let Some(section) = sections::find(&value) {
+                    if value == sections::SETTINGS {
+                        launch.settings = true;
+                    } else if let Some(section) = sections::find(&value) {
                         launch.page = section.id;
+                    }
+                }
+                "--settings-tab" => {
+                    if let Some(tab) = crate::settings::TABS.into_iter().find(|tab| *tab == value) {
+                        launch.settings = true;
+                        launch.settings_tab = Some(tab);
                     }
                 }
                 "--size" => {
@@ -329,8 +345,27 @@ mod tests {
         ]);
         assert_eq!(launch.language, Some(Language::TraditionalChinese));
         assert_eq!(launch.appearance, Appearance::Light);
-        assert_eq!(launch.page, sections::SETTINGS);
+        // Settings is a window, not a page: the page stays the overview.
+        assert!(launch.settings);
+        assert_eq!(launch.page, sections::OVERVIEW);
         assert_eq!(launch.size, Some((420, 700)));
+    }
+
+    #[test]
+    fn the_settings_window_and_its_tab_are_options() {
+        assert!(!Launch::default().settings);
+        assert_eq!(Launch::default().settings_tab, None);
+        let launch = Launch::parse(["--settings-tab", "advanced"]);
+        assert!(launch.settings);
+        assert_eq!(launch.settings_tab, Some("advanced"));
+        let launch = Launch::parse(["--page", "settings"]);
+        assert!(launch.settings);
+        assert_eq!(launch.settings_tab, None);
+        // A tab that is not there opens nothing.
+        assert_eq!(
+            Launch::parse(["--settings-tab", "elsewhere"]),
+            Launch::default()
+        );
     }
 
     #[test]
