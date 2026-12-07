@@ -1388,6 +1388,15 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
             print(f"[activity] snapshot: {core_ask(endpoint, 'runtime_snapshot', {}).get('connection')!r}; "
                   f"capture: {core_ask(endpoint, 'runtime_control', {'request': {'cmd': 'capture'}})!r}; "
                   f"switch role {role(switch_node)!r} states {switch_node.get_state_set().get_states()!r}", flush=True)
+            # What the page itself drew: the labels it writes in draw_session, draw_capture and capture_unavailable,
+            # and the notice, so that the log says which of them ran.
+            drawn = []
+            for node, _ in walk(app):
+                if role(node) == "label" and node.get_state_set().contains(Atspi.StateType.SHOWING):
+                    label = node.get_name() or ""
+                    if label:
+                        drawn.append(label)
+            print(f"[activity] labels shown: {drawn!r}", flush=True)
         until("the capture switch to be enabled", switch_enabled)
         switch = control("activity.capture")
         action = switch.get_action_iface()

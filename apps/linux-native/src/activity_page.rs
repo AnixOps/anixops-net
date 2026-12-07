@@ -185,6 +185,9 @@ struct Inner {
     clear_log: gtk::Button,
     // Which questions are out, and the count of ticks
     refreshing: Cell<bool>,
+    /// The slower questions (sessions, statistics, log) are being asked: they have their own flag so that a slow
+    /// answer never holds back the state and the capture switch.
+    refreshing_slow: Cell<bool>,
     ticks: Cell<u32>,
     checking: Cell<bool>,
     capture: Cell<Status>,
@@ -421,6 +424,7 @@ impl ActivityPage {
             copy,
             clear_log,
             refreshing: Cell::new(false),
+            refreshing_slow: Cell::new(false),
             ticks: Cell::new(0),
             checking: Cell::new(false),
             capture: Cell::new(Status::default()),
@@ -653,12 +657,15 @@ impl Inner {
             }
             let tick = inner.ticks.get();
             inner.ticks.set(tick.wrapping_add(1));
-            if tick.is_multiple_of(SLOW_TICKS) {
+            inner.refreshing.set(false);
+            // Each of these can take as long as the patience (the daemon reads the session key, the statistics, the
+            // log); the state and the capture switch must not wait for them, so they run on their own.
+            if tick.is_multiple_of(SLOW_TICKS) && !inner.refreshing_slow.replace(true) {
                 inner.list_sessions().await;
                 inner.traffic().await;
                 inner.logs().await;
+                inner.refreshing_slow.set(false);
             }
-            inner.refreshing.set(false);
         });
     }
 
