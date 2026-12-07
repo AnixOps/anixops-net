@@ -11,6 +11,7 @@ anx-license = { path = "../anx-license" }
 app-log = { path = "../app-log" }
 app-notifications = { path = "../app-notifications" }
 base64 = "0.22"
+client-cli = { path = "../client-cli" }
 client-health = { path = "../client-health" }
 client-mcp = { path = "../client-mcp" }
 client-session = { path = "../client-session" }

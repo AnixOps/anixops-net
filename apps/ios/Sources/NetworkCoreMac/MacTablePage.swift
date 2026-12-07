@@ -56,6 +56,8 @@ extension View {
 /// name. nil where the page has no such action.
 struct MacPageCommands {
     var testLatency: (() -> Void)?
+    /// 选择最快节点: tests the subscription's nodes, then switches to the fastest.
+    var pickFastest: (() -> Void)?
     var updateSubscription: (() -> Void)?
     var editRules: (() -> Void)?
     var lookUpExitIP: (() -> Void)?
