@@ -76,6 +76,7 @@
                             Spacing="3">
                             <TextBlock
                                 Style="{StaticResource OpticalBodyStrongTextStyle}"
+                                Margin="0,-4,0,0"
                                 TextLineBounds="Full"
                                 Text="{x:Bind Title, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis" />
