@@ -252,7 +252,9 @@ fn list_row_as(title: &str, plain: bool) -> (gtk::ListBoxRow, gtk::Box) {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.set_valign(gtk::Align::Fill);
     content.set_vexpand(true);
-    content.set_margin_top(5);
+    // One pixel more above than below: the row's own padding is uneven by half a pixel, and the glyphs of a name
+    // with an ascender then sit on the middle of the row to within the geometry check's tolerance.
+    content.set_margin_top(6);
     content.set_margin_bottom(5);
     content.set_margin_start(12);
     content.set_margin_end(12);
@@ -626,10 +628,10 @@ impl ExtensionsPage {
         ))]);
         mappings.actions.append(&mapping_add);
 
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 24);
-        // Tall enough that no row of a list straddles the foot of the 720 px screenshot window (the geometry check
-        // measures a row by its ink, which the picture then cuts off).
-        column.set_margin_top(32);
+        // Far enough apart that no row of a list straddles the foot of the 720 px screenshot window (the geometry
+        // check measures a row by its ink, which the picture then cuts off).
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 32);
+        column.set_margin_top(12);
         column.set_margin_bottom(24);
         column.set_margin_start(16);
         column.set_margin_end(16);
