@@ -1590,8 +1590,24 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         # The configuration is copied; the log is cleared from the window.
         operate("settings.agent_config")
         until("the copy button to say it copied", lambda: label(text("settings.agent_config.copied")))
-        operate("settings.agent_log.clear")
-        until("the daemon's log to be empty", lambda: core_ask(endpoint, "agent_access_log", {}) == [])
+        # The window rebuilds the log's list (and so the clear button) when the daemon's log changed since its last
+        # poll, and a GtkButton fires `clicked` 250 ms after an accessibility "click" action: a button that is
+        # replaced inside that gap never clicks. The refused request just above is such a change, so the press is
+        # repeated on a freshly found button until the daemon's log is empty, a bounded number of times.
+        cleared = []
+        for attempt in range(1, 6):
+            operate("settings.agent_log.clear")
+            deadline = time.monotonic() + 4.0
+            while time.monotonic() < deadline:
+                cleared = core_ask(endpoint, "agent_access_log", {})
+                if cleared == []:
+                    break
+                time.sleep(0.1)
+            if cleared == []:
+                break
+        if cleared != []:
+            fail(f"the daemon's log was not empty after 5 presses of {text('settings.agent_log.clear')!r}; "
+                 f"agent_access_log returned {cleared!r}")
         until("the line that says nothing was asked", lambda: label(text("settings.agent_log.empty")))
 
     for tab, body in (("general", general), ("network", network), ("appearance", appearance),
