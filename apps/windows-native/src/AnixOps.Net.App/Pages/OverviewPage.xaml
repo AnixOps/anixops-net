@@ -181,7 +181,7 @@
                     x:Name="TunNote"
                     AutomationProperties.AutomationId="Overview.TunNote"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{StaticResource OpticalCaptionTextStyle}"
+                    Style="{StaticResource OpticalCaptionFullTextStyle}"
                     TextWrapping="Wrap" />
                 <!-- Selectable, so that the reason can be copied into a message asking for help. -->
                 <TextBlock
@@ -190,7 +190,7 @@
                     AutomationProperties.LiveSetting="Polite"
                     Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                     IsTextSelectionEnabled="True"
-                    Style="{StaticResource OpticalBodyTextStyle}"
+                    Style="{StaticResource OpticalBodyFullTextStyle}"
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
 
