@@ -34,6 +34,24 @@ public sealed partial class MainWindow : Window
     private bool meshAttention;
     private InfoBadge? meshBadge;
 
+    // The connection at the foot of the sidebar: what the core says, what the user asked for that it has not finished,
+    // and the subscriptions under the proxies entry. Asked every two seconds while the core service is there.
+    private static readonly TimeSpan ConnectionPatience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan PressPatience = TimeSpan.FromSeconds(120);
+    private static readonly JsonElement NoArgs = JsonSerializer.SerializeToElement(new Dictionary<string, string>());
+    private readonly DispatcherTimer connectionTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private Overview? connection;
+    private Pending connectionPending;
+    private string? connectionFailure;
+    private int connectionAsked;
+    private bool connectionBusy;
+    private bool drawingConnection;
+    private NavigationViewItem? proxiesItem;
+    private IReadOnlyList<string> subscriptionNames = [];
+
+    /// <summary>The tag of a subscription entry of the sidebar: the proxies page, with the nodes of that subscription.</summary>
+    private sealed record SubscriptionTag(string Heading);
+
     public MainWindow(Launch launch, Strings strings, CoreLink core)
     {
         this.strings = strings;
@@ -90,9 +108,25 @@ public sealed partial class MainWindow : Window
                 Icon = new FontIcon { Glyph = section.Glyph },
             };
             AutomationProperties.SetAutomationId(item, section.AutomationId);
+            // The look's pill (docs/ui-ux.md): radius and inset from the tokens; the colours are the sidebar's resources.
+            item.CornerRadius = (CornerRadius)Application.Current.Resources["MacPillRadius"];
+            item.Margin = (Thickness)Application.Current.Resources["MacSidebarItemMargin"];
             if (section.Id == Sections.Mesh)
             {
                 meshItem = item;
+            }
+            if (section.Id == Sections.Proxies)
+            {
+                proxiesItem = item;
+            }
+            if (section.Id == Sections.Activity)
+            {
+                // A small grey heading over the pages that observe: activity and requests.
+                Navigation.MenuItems.Add(new NavigationViewItemHeader
+                {
+                    Content = strings["nav.observe"],
+                    FontSize = (double)Application.Current.Resources["MacTypeSecondarySize"],
+                });
             }
             (section.Footer ? Navigation.FooterMenuItems : Navigation.MenuItems).Add(item);
             // The mesh page can be opened on only where its entry shows: with a mesh in the core, or in demo mode.
@@ -105,13 +139,19 @@ public sealed partial class MainWindow : Window
         Navigation.SelectedItem = first ?? Navigation.MenuItems[0];
 
         Show(core.Status);
+        AutomationProperties.SetName(ConnectionSwitch, strings["overview.connect"]);
+        DrawConnection();
         core.Changed += OnCoreChanged;
         meshTimer.Tick += (_, _) => CheckMesh();
         meshTimer.Start();
+        connectionTimer.Tick += (_, _) => AskConnection();
+        connectionTimer.Start();
+        AskConnection();
         Closed += (_, _) =>
         {
             core.Changed -= OnCoreChanged;
             meshTimer.Stop();
+            connectionTimer.Stop();
         };
     }
 
@@ -197,7 +237,148 @@ public sealed partial class MainWindow : Window
     {
         Show(core.Status);
         CheckMesh();
+        if (core.Status.State != LinkState.Connected)
+        {
+            // What a core that is gone said last is not what the one that comes back will say.
+            connectionAsked++;
+            connection = null;
+            connectionFailure = null;
+            ApplySubscriptions([]);
+        }
+        DrawConnection();
+        AskConnection();
     });
+
+    private OverviewShown ConnectionShown() =>
+        Overview.Show(strings, core.Status.State != LinkState.Unavailable, connection, connectionPending, connectionFailure);
+
+    private void DrawConnection()
+    {
+        var shown = ConnectionShown();
+        ConnectionHeadline.Text = shown.Headline;
+        ConnectionNode.Text = connectionFailure ?? shown.Node;
+        var on = connectionPending == Pending.Connecting
+            || (connectionPending == Pending.Nothing && connection?.State == ConnectionState.Connected);
+        ConnectionDotOn.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        ConnectionDotOff.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        drawingConnection = true;
+        try
+        {
+            ConnectionSwitch.IsOn = on;
+            ConnectionSwitch.IsEnabled = shown.Enabled;
+        }
+        finally
+        {
+            drawingConnection = false;
+        }
+    }
+
+    /// <summary>Asks the core for the connection and the subscriptions; an answer that does not come leaves what was known.</summary>
+    private async void AskConnection()
+    {
+        if (connectionBusy || connectionPending != Pending.Nothing || core.Status.State != LinkState.Connected)
+        {
+            return;
+        }
+        connectionBusy = true;
+        var mine = ++connectionAsked;
+        try
+        {
+            var answer = await core.AskAsync(Overview.Command, patience: ConnectionPatience);
+            if (mine == connectionAsked && core.Status.State == LinkState.Connected)
+            {
+                connection = Overview.Read(answer);
+            }
+            var listed = Subscriptions.Read(await core.AskAsync(Subscriptions.Command, NoArgs, ConnectionPatience));
+            if (mine == connectionAsked && core.Status.State == LinkState.Connected)
+            {
+                ApplySubscriptions(listed.Select(sub => sub.Pasted ? strings["proxies.group.pasted"] : sub.Name).ToList());
+            }
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            // The link says so itself when the core is gone; a slow answer is asked for again.
+        }
+        finally
+        {
+            connectionBusy = false;
+        }
+        DrawConnection();
+    }
+
+    /// <summary>The switch at the foot of the sidebar: it connects and disconnects as the overview's button does.</summary>
+    private async void OnConnectionToggled(object sender, RoutedEventArgs e)
+    {
+        if (drawingConnection || connectionPending != Pending.Nothing)
+        {
+            return;
+        }
+        var shown = ConnectionShown();
+        var press = ConnectionSwitch.IsOn ? Press.Connect : Press.Disconnect;
+        if (!shown.Enabled || press != shown.Press)
+        {
+            DrawConnection();
+            return;
+        }
+        connectionPending = Overview.PendingFor(press);
+        connectionFailure = null;
+        DrawConnection();
+        string? problem = null;
+        try
+        {
+            await core.AskAsync(Overview.CommandFor(press), patience: PressPatience);
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            problem = error.Message;
+        }
+        try
+        {
+            connection = Overview.Read(await core.AskAsync(Overview.Command, patience: ConnectionPatience));
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            // Asked again at the next tick.
+        }
+        connectionPending = Pending.Nothing;
+        connectionFailure = core.Status.State == LinkState.Connected ? problem : null;
+        DrawConnection();
+    }
+
+    /// <summary>Makes the subscriptions under the proxies entry the ones the core lists. A subscription that was chosen and is
+    /// gone leaves the proxies entry chosen.</summary>
+    private void ApplySubscriptions(IReadOnlyList<string> names)
+    {
+        if (proxiesItem is null || names.SequenceEqual(subscriptionNames))
+        {
+            return;
+        }
+        var chosen = (Navigation.SelectedItem as NavigationViewItem)?.Tag as SubscriptionTag;
+        subscriptionNames = names;
+        proxiesItem.MenuItems.Clear();
+        NavigationViewItem? again = null;
+        for (var index = 0; index < names.Count; index++)
+        {
+            var child = new NavigationViewItem
+            {
+                Content = names[index],
+                Tag = new SubscriptionTag(names[index]),
+                Icon = new FontIcon { Glyph = "\uE71B" },
+                CornerRadius = (CornerRadius)Application.Current.Resources["MacPillRadius"],
+                Margin = (Thickness)Application.Current.Resources["MacSidebarItemMargin"],
+            };
+            AutomationProperties.SetAutomationId(child, $"Nav.Proxies.Subscription.{index}");
+            proxiesItem.MenuItems.Add(child);
+            if (chosen?.Heading == names[index])
+            {
+                again = child;
+            }
+        }
+        if (chosen is not null)
+        {
+            Navigation.SelectedItem = again ?? proxiesItem;
+        }
+    }
 
     private void Show(LinkStatus status)
     {
@@ -214,11 +395,17 @@ public sealed partial class MainWindow : Window
 
     private void OnSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        var transition = args.RecommendedNavigationTransitionInfo ?? new EntranceNavigationTransitionInfo();
+        if (args.SelectedItem is NavigationViewItem { Tag: SubscriptionTag subscription })
+        {
+            // A subscription under the proxies entry: the proxies page with that subscription's nodes.
+            PageFrame.Navigate(typeof(ProxiesPage), new ProxiesPage.Model(strings, core, subscription.Heading), transition);
+            return;
+        }
         if (args.SelectedItem is not NavigationViewItem { Tag: string id } || Sections.Find(id) is not { } section)
         {
             return;
         }
-        var transition = args.RecommendedNavigationTransitionInfo ?? new EntranceNavigationTransitionInfo();
         if (section.Id == Sections.Activity)
         {
             demoRequests ??= DemoRequests.Make(launch.DemoRows);

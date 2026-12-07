@@ -11,7 +11,7 @@
         <TextBlock
             x:Name="Body"
             AutomationProperties.AutomationId="Mesh.Remove.Body"
-            Style="{StaticResource OpticalBodyTextStyle}"
+            Style="{StaticResource OpticalBodyFullTextStyle}"
             TextWrapping="Wrap" />
         <InfoBar
             x:Name="Problem"
