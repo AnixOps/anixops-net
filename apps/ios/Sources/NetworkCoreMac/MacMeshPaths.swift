@@ -4,7 +4,7 @@ import SwiftUI
 // 路径 of 组网 on the Mac (docs/mesh-ui.md, 桌面 Mac 的侧栏子页): a grouped form. 默认选路 is one row with a segmented
 // choice, 跨区链路 a table of the pairs of regions (link, state with its dot, border members, latency, loss; ten
 // rows, then 显示全部) with the automatic detour as a row of the group, 自定义路径 a table of the paths the user
-// added (five rows, then 显示全部) with 添加路径 in the section's header. A selected path is edited in the window's
+// added (five rows, then 显示全部) with 添加自定义路径 in the section's header. A selected path is edited in the window's
 // inspector; 编辑 and 移除 are in the row's context menu, and Delete removes the selected path. The answers are the
 // mesh page's own (`MeshView.paths`, `notices`); the rows only draw them. Colour shows status (the dot, the
 // notice's icon); every font is the system's text style, so the rows have one height and the icons follow the text.
@@ -256,7 +256,7 @@ struct MacMeshPaths: View {
                         Button {
                             addPath()
                         } label: {
-                            Label("添加路径", systemImage: "plus")
+                            Label("添加自定义路径", systemImage: "plus")
                         }
                         .buttonStyle(.borderless)
                         // A section header draws its content in secondary grey; the action keeps the system accent.

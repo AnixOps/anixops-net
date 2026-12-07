@@ -149,11 +149,11 @@ final class EntryInvariantTests: XCTestCase {
             }
             let add = revealMeshRow("mesh-path-add", in: app, centred: true)
             // The text of the button when it is exposed as its own element, the button itself otherwise.
-            let text = add.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "添加路径")).firstMatch
+            let text = add.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "添加自定义路径")).firstMatch
             let target = text.exists ? text : add
-            let addSample = Sample(size: size, element: "添加路径", label: target.exists ? target.label : "", frame: target.exists ? target.frame : .zero, found: target.exists)
+            let addSample = Sample(size: size, element: "添加自定义路径", label: target.exists ? target.label : "", frame: target.exists ? target.frame : .zero, found: target.exists)
             samples.append(addSample)
-            print("DT-MEASURE size=\(size) element=添加路径 height=\(addSample.frame.height) frame=\(addSample.frame) label=\(addSample.label) found=\(addSample.found)")
+            print("DT-MEASURE size=\(size) element=添加自定义路径 height=\(addSample.frame.height) frame=\(addSample.frame) label=\(addSample.label) found=\(addSample.found)")
             let window = app.windows.firstMatch.frame
             let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : window.minY
             let bottom = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : window.maxY
@@ -168,7 +168,7 @@ final class EntryInvariantTests: XCTestCase {
         func sample(_ size: String, _ element: String) -> Sample? {
             samples.first { $0.size == size && $0.element == element }
         }
-        for element in headers + ["添加路径"] {
+        for element in headers + ["添加自定义路径"] {
             for size in sizes.map(\.name) {
                 let s = sample(size, element)
                 XCTAssertEqual(s?.found, true, "\(size): 找不到「\(element)」")
@@ -287,7 +287,7 @@ final class EntryInvariantTests: XCTestCase {
     private static let registrations: [Registration] = [
         Registration(page: policyViewport, identifier: "mesh-paths-header", label: "自定义路径"),
         Registration(page: customPathsViewport, identifier: "mesh-paths-header", label: "自定义路径"),
-        Registration(page: customPathsViewport, identifier: "mesh-path-add-label", label: "添加路径"),
+        Registration(page: customPathsViewport, identifier: "mesh-path-add-label", label: "添加自定义路径"),
         Registration(page: policyViewport, identifier: "mesh-region-status-text", label: "至亚太的延迟持续较低，可申请变更至亚太。"),
         Registration(page: policyViewport, identifier: "mesh-notice-text", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。"),
     ]

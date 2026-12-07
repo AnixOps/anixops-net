@@ -1,7 +1,7 @@
 import NetworkCoreBridge
 import SwiftUI
 
-/// 添加路径 on phones (docs/mesh-ui.md, 路径): target kind, target, waypoints in order, and the path it gives.
+/// 添加自定义路径 on phones (docs/mesh-ui.md, 路径): target kind, target, waypoints in order, and the path it gives.
 /// A path to a subnet names who advertises it. Kernel 0.5.
 struct MeshPathSheet: View {
     let status: [String: Any]?
@@ -157,7 +157,7 @@ struct MeshPathSheet: View {
                 .padding(.vertical, 12)
                 .background(brand.bg)
             }
-            .navigationTitle("添加路径")
+            .navigationTitle("添加自定义路径")
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -179,7 +179,7 @@ struct MeshPathSheet: View {
             inlineBody
         } else {
             MeshSheetFrame(
-                title: editing == nil ? "添加路径" : "编辑路径",
+                title: editing == nil ? "添加自定义路径" : "编辑路径",
                 confirm: "保存",
                 confirmIdentifier: "mesh-path-save",
                 confirmDisabled: saving || target.isEmpty,

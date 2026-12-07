@@ -267,7 +267,7 @@
   "mesh.own.roles": { "zh": "角色", "zh-Hant": "角色", "en": "Roles" },
   "mesh.own.running": { "zh": "运行", "zh-Hant": "執行", "en": "Running" },
   "mesh.path.active": { "zh": "生效", "zh-Hant": "生效", "en": "Active" },
-  "mesh.path.add": { "zh": "添加路径", "zh-Hant": "新增路徑", "en": "Add path" },
+  "mesh.path.add": { "zh": "添加自定义路径", "zh-Hant": "新增自訂路徑", "en": "Add custom path" },
   "mesh.path.advertiser": { "zh": "由 {0} 通告", "zh-Hant": "由 {0} 通告", "en": "Advertised by {0}" },
   "mesh.path.down": { "zh": "下移", "zh-Hant": "下移", "en": "Move down" },
   "mesh.path.edit": { "zh": "编辑路径", "zh-Hant": "編輯路徑", "en": "Edit path" },

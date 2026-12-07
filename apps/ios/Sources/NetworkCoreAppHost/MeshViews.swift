@@ -367,7 +367,7 @@ struct MeshPage: View {
     @State private var adding = MeshPage.Segment.launchSheet == "network"
     /// The network whose removal waits for confirmation (T1), by name.
     @State private var removing: String?
-    /// 添加路径 (a panel on phones).
+    /// 添加自定义路径 (a panel on phones).
     @State private var addingPath = MeshPage.Segment.launchSheet == "path-add"
     /// The region request sheet (kernel 0.4), with the region it opens on; nil target is the first one.
     #if os(iOS)
@@ -1060,7 +1060,7 @@ struct MeshPage: View {
                     Button {
                         addingPath = true
                     } label: {
-                        MeshAddRowLabel("添加路径", textIdentifier: "mesh-path-add-label")
+                        MeshAddRowLabel("添加自定义路径", textIdentifier: "mesh-path-add-label")
                     }
                     .disabled(model.busy)
                     .accessibilityIdentifier("mesh-path-add")
@@ -2210,20 +2210,12 @@ struct MeshAddRowLabel: View {
         HStack(spacing: 8) {
             Image(systemName: "plus")
                 .accessibilityHidden(true)
-            // One line at its full natural width when it fits, wrapped otherwise: with a flexible width SwiftUI gave 「添加路径」
-            // 67.67 pt of its ~68 pt and the system audit flagged it as clipped (CI 2026-12-07, also with layoutPriority).
-            ViewThatFits(in: .horizontal) {
-                titleText.fixedSize(horizontal: true, vertical: false)
-                titleText.lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-            }
-            .layoutPriority(1)
+            Text(title)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .modifier(OptionalAccessibilityIdentifier(identifier: textIdentifier))
         }
         .font(.body)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var titleText: some View {
-        Text(title)
-            .modifier(OptionalAccessibilityIdentifier(identifier: textIdentifier))
     }
 }

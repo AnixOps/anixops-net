@@ -578,7 +578,7 @@ public sealed record MeshShown(
             refusal is null ? null : MeshText.Failure(strings, refusal),
             MembersFor(strings, answers.Members, query, network.State == "joining" && !offline, offline),
             answers.Subnets is { } subnets ? MeshSubnetsShown.From(strings, subnets, query) : null,
-            // 添加路径, 编辑 and 移除 are drawn only while the engine runs mesh_set_paths (capabilities.mesh_commands).
+            // 添加自定义路径, 编辑 and 移除 are drawn only while the engine runs mesh_set_paths (capabilities.mesh_commands).
             answers.Paths is { } paths ? MeshPathsShown.From(strings, paths) with { CanEdit = answers.Region is { CanEditPaths: true } } : null,
             MeshOwnShown.From(strings, MeshOwn.Read(status.Raw), answers.Region, answers.Members.OwnDomain));
     }

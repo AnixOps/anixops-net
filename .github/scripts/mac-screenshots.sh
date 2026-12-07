@@ -124,7 +124,7 @@ shoot() {
         mesh-subnets-*) select="192.168.20.0/24" ;;
         mesh-paths-edit) select="lon-host" ;;
     esac
-    # The sheets of 组网 over the page (添加网络, 添加路径) are pictured with the window's rectangle, as the import
+    # The sheets of 组网 over the page (添加网络, 添加自定义路径) are pictured with the window's rectangle, as the import
     # sheet is: a sheet is a window of its own.
     case "${section}-${subpage}" in
         mesh-network | mesh-path-add) sheet=YES ;;

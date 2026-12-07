@@ -910,7 +910,7 @@
     <string name="mesh_no_links">No cross-region links</string>
     <string name="mesh_custom_paths">Custom paths</string>
     <string name="mesh_no_custom_paths">No custom paths</string>
-    <string name="mesh_add_path">Add path</string>
+    <string name="mesh_add_path">Add custom path</string>
     <string name="mesh_path_target_kind">Target type</string>
     <string name="mesh_path_target">Target</string>
     <string name="mesh_path_choose_target">Choose target</string>

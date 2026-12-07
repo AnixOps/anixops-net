@@ -1734,7 +1734,7 @@ pub struct PathsShown {
     pub loading: bool,
     /// The core did not answer: what is said instead of the sections, with a way to ask again.
     pub failure: Option<String>,
-    /// The engine runs `mesh_set_paths` (`capabilities.mesh_commands`): 添加路径, 编辑 and 移除 are drawn. Without
+    /// The engine runs `mesh_set_paths` (`capabilities.mesh_commands`): 添加自定义路径, 编辑 and 移除 are drawn. Without
     /// it the custom paths are listed read-only.
     pub can_edit: bool,
 }
