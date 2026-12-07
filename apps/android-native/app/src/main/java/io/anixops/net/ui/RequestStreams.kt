@@ -287,12 +287,13 @@ internal fun FramesSection(opened: OpenedRequest, actions: RequestsActions) {
             )
             RowDivider()
             if (drawn.isEmpty()) {
-                Text(
-                    stringResource(R.string.frames_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.text2,
-                    modifier = Modifier.padding(BrandSpacing.md),
-                )
+                Box(Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(BrandSpacing.md)) {
+                    Text(
+                        stringResource(R.string.frames_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.text2,
+                    )
+                }
             }
             drawn.forEachIndexed { index, frame ->
                 if (index > 0) RowDivider()
