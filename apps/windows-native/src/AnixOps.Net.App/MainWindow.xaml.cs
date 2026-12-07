@@ -5,6 +5,7 @@ using AnixOps.Net.App.Pages;
 using AnixOps.Net.Ipc;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Session;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -45,7 +46,6 @@ public sealed partial class MainWindow : Window
         this.launch = launch;
         this.core = core;
         InitializeComponent();
-        AppTrace.Write("main window components");
         if (LayoutDump.Enabled)
         {
             // The UI tests that photograph the window ask it for the layout of the picture (LayoutDump).
@@ -99,9 +99,7 @@ public sealed partial class MainWindow : Window
         ApplyMesh();
         Navigation.SelectedItem = first ?? Navigation.MenuItems[0];
 
-        AppTrace.Write("main window sidebar");
         BuildMenu();
-        AppTrace.Write("main window menu");
         Show(core.Status);
         if (launch.Settings)
         {
@@ -139,15 +137,8 @@ public sealed partial class MainWindow : Window
     }
 
     // The app menu and its shortcut: the settings are a window of their own, not a page.
-    private static bool Skips(string what) =>
-        (Environment.GetEnvironmentVariable("ANIXOPS_NET_BISECT") ?? "").Split(',').Contains(what);
-
     private void BuildMenu()
     {
-        if (Skips("nofooter"))
-        {
-            Navigation.PaneFooter = null!;
-        }
         AutomationProperties.SetName(MainMenu, strings["menu.main"]);
         ToolTipService.SetToolTip(MainMenu, strings["menu.main"]);
         var item = new MenuFlyoutItem { Text = strings["nav.settings"], Icon = new FontIcon { Glyph = "\uE713" } };
@@ -156,23 +147,22 @@ public sealed partial class MainWindow : Window
         item.Click += (_, _) => OpenSettings(null);
         var menu = new MenuFlyout();
         menu.Items.Add(item);
-        if (!Skips("noflyout"))
-        {
-            UiLanguage.Apply(menu, strings.Language);
-            MainMenu.Flyout = menu;
-        }
-        if (Skips("noaccel"))
-        {
-            return;
-        }
-        // VK_OEM_COMMA.
-        var accelerator = new KeyboardAccelerator { Key = (Windows.System.VirtualKey)0xBC, Modifiers = Windows.System.VirtualKeyModifiers.Control };
-        accelerator.Invoked += (_, args) =>
-        {
-            OpenSettings(null);
-            args.Handled = true;
-        };
-        Root.KeyboardAccelerators.Add(accelerator);
+        UiLanguage.Apply(menu, strings.Language);
+        MainMenu.Flyout = menu;
+        // Ctrl+, as a key handler: a KeyboardAccelerator on the root makes Microsoft.UI.Xaml fail fast (0xc000027b) while the window
+        // is shown. VK_OEM_COMMA.
+        Root.AddHandler(
+            UIElement.KeyDownEvent,
+            new KeyEventHandler((_, args) =>
+            {
+                if (args.Key == (Windows.System.VirtualKey)0xBC
+                    && InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+                {
+                    OpenSettings(null);
+                    args.Handled = true;
+                }
+            }),
+            true);
     }
 
     /// <summary>Opens the settings window, or brings the one that is open to the front.</summary>

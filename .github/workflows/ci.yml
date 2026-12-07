@@ -1750,18 +1750,6 @@ jobs:
       - name: Build
         run: dotnet build apps/windows-native/AnixOps.Net.slnx --configuration Release
 
-      # Temporary: which part of the app menu takes the app down (Microsoft.UI.Xaml.dll fails fast with 0xc000027b).
-      - name: Bisect the app crash
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          foreach ($variant in @('', 'noaccel', 'noflyout', 'nofooter', 'noaccel,noflyout,nofooter')) {
-            $env:ANIXOPS_NET_BISECT = $variant
-            Write-Host "=== variant '$variant'"
-            dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TheWindowIsNamedAfterTheApp|FullyQualifiedName~TheSidebarNamesEveryPage" 2>&1 | Select-String -Pattern 'Passed!|Failed!|Total tests|Passed:|Failed:|exited'
-          }
-          Remove-Item Env:ANIXOPS_NET_BISECT
-
       # The UI tests start the built app on the runner's desktop and drive it through UI Automation; they
       # save a picture of every page in both languages and both themes.
       - name: Test
@@ -1769,16 +1757,6 @@ jobs:
         env:
           ANIXOPS_NET_SCREENSHOTS: ${{ runner.temp }}\windows-native-screenshots
         run: dotnet test apps/windows-native/AnixOps.Net.slnx --configuration Release --no-build --logger "console;verbosity=normal"
-
-      # What Windows recorded of an app that ended by itself (the exit code says only that it did).
-      - name: Show why the app ended
-        if: ${{ always() }}
-        shell: pwsh
-        run: |
-          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddHours(-2) } -MaxEvents 400 -ErrorAction SilentlyContinue |
-            Where-Object { $_.ProviderName -in 'Application Error', '.NET Runtime', 'Windows Error Reporting' } |
-            Select-Object -First 10 |
-            ForEach-Object { "$($_.TimeCreated) $($_.ProviderName)`n$($_.Message)`n" }
 
       # What the request list measured about itself with 50,000 rows (the test above holds it to the limits).
       - name: Show the request list measurement
