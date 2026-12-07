@@ -137,8 +137,22 @@ public sealed class AppSession : IDisposable
     {
         var condition = new PropertyCondition(AutomationElement.AutomationIdProperty, automationId);
         AutomationElement? found = null;
-        Wait(() => (found = Windows().Select(window => window.FindFirst(TreeScope.Descendants, condition)).FirstOrDefault(element => element is not null)) is not null, $"no element '{automationId}'");
+        Wait(() => (found = Windows().Select(window => window.FindFirst(TreeScope.Descendants, condition)).FirstOrDefault(element => element is not null)) is not null, () => $"no element '{automationId}'" + Ended());
         return found!;
+    }
+
+    /// <summary>What to add to a failure when the app is no longer running: how it ended.</summary>
+    private string Ended()
+    {
+        try
+        {
+            process.Refresh();
+            return process.HasExited ? $" (the app has exited with code {process.ExitCode})" : " (the app is running)";
+        }
+        catch (InvalidOperationException)
+        {
+            return "";
+        }
     }
 
     /// <summary>Waits until no element has this automation id: a closed pane, a folded row.</summary>

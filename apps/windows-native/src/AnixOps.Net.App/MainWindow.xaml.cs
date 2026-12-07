@@ -45,6 +45,7 @@ public sealed partial class MainWindow : Window
         this.launch = launch;
         this.core = core;
         InitializeComponent();
+        AppTrace.Write("main window components");
         if (LayoutDump.Enabled)
         {
             // The UI tests that photograph the window ask it for the layout of the picture (LayoutDump).
@@ -98,7 +99,9 @@ public sealed partial class MainWindow : Window
         ApplyMesh();
         Navigation.SelectedItem = first ?? Navigation.MenuItems[0];
 
+        AppTrace.Write("main window sidebar");
         BuildMenu();
+        AppTrace.Write("main window menu");
         Show(core.Status);
         if (launch.Settings)
         {
