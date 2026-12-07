@@ -102,19 +102,19 @@
         </Grid>
         <Border Grid.Row="1" Style="{StaticResource MacHairlineStyle}" />
 
-        <!-- The tabs: each is a button that opens its pane; the one that is open has the accent. -->
-        <StackPanel
+        <!-- The tabs: a selector bar, so that the one that is open is reported as selected. -->
+        <SelectorBar
             x:Name="Tabs"
             Grid.Row="2"
             Margin="24,12,24,0"
-            Orientation="Horizontal"
-            Spacing="8"
+            HorizontalAlignment="Left"
+            SelectionChanged="OnTab"
             ui:UiGeometry.Role="page-content">
-            <Button x:Name="TabMine" AutomationProperties.AutomationId="Rules.TabMine" Click="OnTab" Tag="mine" />
-            <Button x:Name="TabSets" AutomationProperties.AutomationId="Rules.TabSets" Click="OnTab" Tag="sets" />
-            <Button x:Name="TabData" AutomationProperties.AutomationId="Rules.TabData" Click="OnTab" Tag="data" />
-            <Button x:Name="TabDns" AutomationProperties.AutomationId="Rules.TabDns" Click="OnTab" Tag="dns" />
-        </StackPanel>
+            <SelectorBarItem x:Name="TabMine" AutomationProperties.AutomationId="Rules.TabMine" IsSelected="True" />
+            <SelectorBarItem x:Name="TabSets" AutomationProperties.AutomationId="Rules.TabSets" />
+            <SelectorBarItem x:Name="TabData" AutomationProperties.AutomationId="Rules.TabData" />
+            <SelectorBarItem x:Name="TabDns" AutomationProperties.AutomationId="Rules.TabDns" />
+        </SelectorBar>
 
         <!-- Selectable, so that the reason can be copied into a message asking for help. -->
         <TextBlock

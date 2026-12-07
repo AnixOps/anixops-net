@@ -160,7 +160,7 @@ public sealed partial class RulesPage : Page
         AutomationProperties.SetName(Tabs, s["rules.tabs"]);
         foreach (var (button, which) in TabButtons())
         {
-            button.Content = s[RuleCommands.TabWording(which)];
+            button.Text = s[RuleCommands.TabWording(which)];
             AutomationProperties.SetName(button, s[RuleCommands.TabWording(which)]);
         }
 
@@ -245,7 +245,7 @@ public sealed partial class RulesPage : Page
         ToolTipService.SetToolTip(control, text);
     }
 
-    private (Button Button, RulesTab Tab)[] TabButtons() =>
+    private (SelectorBarItem Button, RulesTab Tab)[] TabButtons() =>
         [(TabMine, RulesTab.Mine), (TabSets, RulesTab.Sets), (TabData, RulesTab.Data), (TabDns, RulesTab.Dns)];
 
     private (RadioButton Button, DnsPreset Preset)[] PresetButtons() =>
@@ -416,7 +416,10 @@ public sealed partial class RulesPage : Page
             UpdateButton.Visibility = Show(tab == RulesTab.Sets);
             foreach (var (button, which) in TabButtons())
             {
-                button.Style = (Style)Application.Current.Resources[which == tab ? "AccentButtonStyle" : "DefaultButtonStyle"];
+                if (which == tab && Tabs.SelectedItem != button)
+                {
+                    Tabs.SelectedItem = button;
+                }
             }
             TroubleText.Text = trouble ?? "";
             TroubleText.Visibility = Show(trouble is not null);
@@ -609,9 +612,10 @@ public sealed partial class RulesPage : Page
 
     // ---- The user's changes ----
 
-    private void OnTab(object sender, RoutedEventArgs e)
+    private void OnTab(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (sender is not Button { Tag: string id } || RuleCommands.TabFromId(id) is not { } wanted || wanted == tab)
+        var wanted = TabButtons().FirstOrDefault(entry => entry.Button == sender.SelectedItem).Tab;
+        if (sender.SelectedItem is null || drawing || wanted == tab)
         {
             return;
         }

@@ -216,6 +216,38 @@ fn combo(title: &str, choices: &[&str]) -> adw::ComboRow {
     row
 }
 
+/// Shows `value` in a combo row made of `choices`. A value that is not among them (a type or policy
+/// this client does not know) is added at the end of the list, so that it can be seen, kept and saved.
+fn choose(row: &adw::ComboRow, choices: &[&str], value: &str) {
+    let Some(model) = row.model().and_downcast::<gtk::StringList>() else {
+        return;
+    };
+    let known = choices.len() as u32;
+    let wanted = match choices.iter().position(|choice| *choice == value) {
+        Some(position) => position as u32,
+        None => known,
+    };
+    // Drop any earlier unknown entry, then add this one when it is needed.
+    let extras = model.n_items().saturating_sub(known);
+    let keep_extra =
+        wanted == known && extras == 1 && model.string(known).as_deref() == Some(value);
+    if !keep_extra && extras > 0 {
+        model.splice(known, extras, &[]);
+    }
+    if wanted == known && !keep_extra {
+        model.append(value);
+    }
+    if row.selected() != wanted {
+        row.set_selected(wanted);
+    }
+}
+
+/// The text of the entry a combo row shows, whether it is one of the known choices or an added one.
+fn chosen(row: &adw::ComboRow) -> Option<String> {
+    let model = row.model().and_downcast::<gtk::StringList>()?;
+    model.string(row.selected()).map(|text| text.to_string())
+}
+
 /// What a multi-line field is: a text view in a frame of its own, named for a screen reader.
 fn text_field(name: &str, wording: &str, height: i32) -> (gtk::ScrolledWindow, gtk::TextView) {
     let view = gtk::TextView::new();
@@ -1271,19 +1303,8 @@ impl Inner {
             return;
         };
         self.syncing.set(true);
-        let kind = KINDS.iter().position(|kind| *kind == rule.kind);
-        let policy = POLICIES.iter().position(|policy| *policy == rule.policy);
-        let place = |position: Option<usize>| {
-            position
-                .and_then(|position| u32::try_from(position).ok())
-                .unwrap_or(gtk::INVALID_LIST_POSITION)
-        };
-        if self.kind.selected() != place(kind) {
-            self.kind.set_selected(place(kind));
-        }
-        if self.policy.selected() != place(policy) {
-            self.policy.set_selected(place(policy));
-        }
+        choose(&self.kind, &KINDS, &rule.kind);
+        choose(&self.policy, &POLICIES, &rule.policy);
         if self.value.text().as_str() != rule.value {
             self.value.set_text(&rule.value);
         }
@@ -1488,9 +1509,7 @@ impl Inner {
         let Some(index) = self.state.borrow().selected else {
             return;
         };
-        let kind = KINDS.get(self.kind.selected() as usize).copied();
-        let policy = POLICIES.get(self.policy.selected() as usize).copied();
-        let (Some(kind), Some(policy)) = (kind, policy) else {
+        let (Some(kind), Some(policy)) = (chosen(&self.kind), chosen(&self.policy)) else {
             return;
         };
         let value = self.value.text().trim().to_owned();
@@ -1498,7 +1517,7 @@ impl Inner {
             say(&self.error, Some(self.text("rules.value.empty")));
             return;
         }
-        let mut rule = Rule::new(kind, &value, policy);
+        let mut rule = Rule::new(&kind, &value, &policy);
         rule.no_resolve = self.no_resolve.is_active();
         let mut document = self.state.borrow().document.clone();
         if !document.replace(index, rule) || document.text() == self.state.borrow().saved {

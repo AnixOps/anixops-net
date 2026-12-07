@@ -32,6 +32,14 @@ public sealed class RulesTests
         ((InvokePattern)invoke).Invoke();
     }
 
+    private static void Choose(AppSession app, string automationId)
+    {
+        app.Select(automationId);
+        var tab = app.Find(automationId);
+        Assert.True(tab.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selection), $"'{automationId}' cannot be selected");
+        Assert.True(((SelectionItemPattern)selection).Current.IsSelected, $"'{automationId}' is not reported as selected");
+    }
+
     [Theory]
     [InlineData("zh", "light")]
     [InlineData("zh", "dark")]
@@ -90,13 +98,13 @@ public sealed class RulesTests
     public void TheTabsSwitchThePage()
     {
         using var app = Start("en", "light");
-        Press(app, "Rules.TabSets");
+        Choose(app, "Rules.TabSets");
         app.Find("Rules.RuleSets");
-        Press(app, "Rules.TabData");
+        Choose(app, "Rules.TabData");
         app.Find("Rules.DataLists");
-        Press(app, "Rules.TabDns");
+        Choose(app, "Rules.TabDns");
         app.Find("Rules.DnsPreset");
-        Press(app, "Rules.TabMine");
+        Choose(app, "Rules.TabMine");
         app.Find("Rules.List");
     }
 
