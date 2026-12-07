@@ -13,9 +13,9 @@ import XCTest
 /// `TEST_RUNNER_ANIXOPS_TERMS`, so no case stops at the consent screen.
 final class MacEntryInvariantTests: XCTestCase {
     /// A page is a section, or a section and the child of its sidebar folder (`-AnixOpsSubpage`): 代理 › 策略组 and the
-    /// three pages of 规则 (macos-structure.md X1).
+    /// four pages of 规则 (macos-structure.md X1).
     private static let proxyPages = [
-        "home", "proxies", "proxies:groups", "rules:mine", "rules:sets", "rules:dns", "extensions:plugin", "extensions:mappings",
+        "home", "proxies", "proxies:groups", "rules:mine", "rules:sets", "rules:dns", "rules:tools", "extensions:plugin", "extensions:mappings",
         "extensions:decryption", "activity", "requests",
     ]
     private static let debugPages = ["activity", "extensions", "exit"]
@@ -45,7 +45,7 @@ final class MacEntryInvariantTests: XCTestCase {
         }
     }
 
-    /// The sidebar lists the objects: every subscription and 策略组 under 代理, 我的规则, 规则集 and DNS under 规则.
+    /// The sidebar lists the objects: every subscription and 策略组 under 代理, 我的规则, 规则集, DNS and 规则工具 under 规则.
     func testSidebarListsTheObjects() throws {
         let proxies = try launch(mode: "proxy", page: "proxies")
         for identifier in ["sidebar-proxies", "sidebar-proxies-subscription", "sidebar-proxies-groups"] {
@@ -53,7 +53,7 @@ final class MacEntryInvariantTests: XCTestCase {
         }
         proxies.terminate()
         let rules = try launch(mode: "proxy", page: "rules:mine")
-        for identifier in ["sidebar-rules", "sidebar-rules-mine", "sidebar-rules-sets", "sidebar-rules-dns"] {
+        for identifier in ["sidebar-rules", "sidebar-rules-mine", "sidebar-rules-sets", "sidebar-rules-dns", "sidebar-rules-tools"] {
             assertOne(identifier, in: rules, on: "proxy rules")
         }
         rules.terminate()

@@ -46,10 +46,12 @@ public struct DashboardLayout: Equatable, Sendable {
         self.hidden = hidden
     }
 
-    /// The cards a new install shows: throughput, the latency path, active connections, today's traffic, where the
-    /// traffic goes, rule hits and events. The others stay one tap away in the edit sheet.
+    /// The cards a new install shows: throughput, traffic, the latency path, active connections, where the traffic
+    /// goes, rule hits and events. Usage stays second, as in 1.0.4, so that when disconnected the last session
+    /// shows above the connect-to-see placeholders. The others stay one tap away in the edit sheet. Only an empty
+    /// (never edited) saved layout reads this; a saved custom layout keeps its own order.
     public static let defaultShown: [DashboardCard] = [
-        .speed, .latency, .connections, .usage, .topHosts, .rules, .events,
+        .speed, .usage, .latency, .connections, .topHosts, .rules, .events,
     ]
 
     /// The layout of a saved string; an empty string (never edited) gives the default three cards.

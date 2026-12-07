@@ -138,6 +138,7 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 | L6–L9 链路时延 | `LatencyPath` / `LatencyPathView`：网关和 DNS 两跳取内核 `path_latency`（DNS 显示最快的服务器，悬停列出全部服务器与失败原因），节点一跳用实测值；网关点开是带地址、延迟或失败原因和测量时间的浮层，DNS 点开 DNS 设置，节点点开代理页，目标一段无链接；失败的一跳写“无法测量”，节点到目标一段内核不提供，画虚线并写“无法测量” | 标识 `activity.latency.hop.*`；`DashboardModel.pathProbe` 每 5 秒一次 |
 | L10、L11 活跃连接 | `ConnectionsSummary`、`RouteBreakdown`：代理、直连、拒绝三类；前三个来源在有进程信息时是应用，否则是站点；流量去向卡增加“按应用” | `activity.card.connections` |
 | L12 流量带 | `TrafficRibbon`：今天 / 7 天，代理与直连分段（`TrafficStats.Hour.direct`） | `activity.card.traffic` |
+| L2、L3 上次连接 | iOS 活动页断开时，流量卡和主要主机卡显示上一次连接的累计流量与主要站点，标注“上次连接”，只读；站点行仅在应用仍保留断开前的请求列表时可点并打开按该站点筛过的请求页，应用重启后列表已无数据，站点行改为纯文本行（版式相同，无按钮、无置灰、无箭头；数值只在有目标时链接） | `DashboardCards.swift`，标识 `activity.card.lastSession`、`activity.card.lastSessionHosts` |
 | L13 规则命中 | `RuleHitSummary`：标明“自规则载入起累计” | `activity.card.ruleHits` |
 | L14 事件 | `EventsLine`、`AllEventsView` | `activity.events` |
 | L14 固定顺序 | macOS 活动页卡片不重排；iOS 保留“编辑活动” | `MacActivityDashboardPage.swift` |
@@ -150,10 +151,10 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 
 | 侧栏项 | 子项 | 内容区 |
 |---|---|---|
-| 概览 | | 概览：顶部一行键值列（状态与时长、节点弹出按钮、模式分段控件、吞吐；网络、DNS、出口 IP、连接数），下面上下两张表（策略组按行数定高，最近事件占剩余高度，列宽按表记忆），没有卡片和渐变（X7）；工具栏是测试延迟、更新订阅、查询出口 IP 和更多菜单（恢复默认列）；底栏是订阅名、已用 / 总量进度条和到期日 |
+| 概览 | | 概览：顶部一行键值列（状态与时长、节点弹出按钮、模式分段控件、吞吐；网络、DNS、出口 IP、连接数），下面上下两张表（策略组按行数定高，最近事件占剩余高度，列宽按表记忆），没有卡片和渐变（X7）；工具栏是测试延迟、更新订阅、查询出口 IP 和更多菜单（恢复默认列）；没有节点时整页是系统空状态（“暂无节点”、“导入节点”按钮），不显示键值列和表；状态列在已连接、无计时时写“安全隧道已建立”，断开时写首次连接被阻止的原因（`offHint`）或“打开开关连接，或按 ⇧⌘C”；底栏是订阅名、已用 / 总量进度条、到期日（过期时写“已过期”，不只靠颜色）、节点数、“更新于 …前”和链接样式的“更新订阅”（与工具栏、命令面板同名），概览不再另设订阅行 |
 | 代理 | 每个订阅一行；策略组 | 订阅：节点表；策略组：策略组表（当前节点是纯文本，在检查器的候选列表里打勾切换） |
 | 组网 | 概览、成员、子网、路径、本机 | 见 `mesh-ui.md` |
-| 规则 | 我的规则、规则集、DNS | 我的规则：我的规则和订阅规则按匹配顺序排成一张表（类型、内容、策略、来源），规则文本在工具栏“编辑规则文本…”打开的 sheet 里编辑；规则集：规则集表（名称、来源、条目、更新于），检查器显示所选规则集的状态，工具栏“立即更新规则集”和“规则测试…”（sheet 内含规则命中），“更多”菜单里是 GeoIP 数据与设备名；DNS：分组表单，服务器、规则和 Hosts 各是一张带 +/− 的列表 |
+| 规则 | 我的规则、规则集、DNS、规则工具 | 我的规则：我的规则和订阅规则按匹配顺序排成一张表（类型、内容、策略、来源），规则文本在工具栏“编辑规则文本…”打开的 sheet 里编辑；规则集：规则集表（名称、来源、条目、更新于），检查器显示所选规则集的状态，工具栏“立即更新规则集”和“规则测试…”（sheet 内含规则命中），“更多”菜单里是 GeoIP 数据与设备名；DNS：分组表单，服务器、规则和 Hosts 各是一张带 +/− 的列表；规则工具：分组表单，已连接时先是规则测试，然后依次是规则命中统计、GeoIP 与 ASN 数据列表、设备名（与 iOS 页共用同一批分区；规则集页工具栏里的“规则测试…”和“GeoIP 数据与设备名…”sheet 保留，没有移走）；诊断菜单的“出站协议”在没有已知出站协议时整行隐藏，不写“未知协议”（L25） |
 | 观察 | 活动、请求 | 见上 |
 | 扩展 | 插件、映射、HTTPS 解密 | 插件：`Table`（名称、来源、主机、脚本、启用开关），右侧检查器显示内容、解密主机和各脚本的允许 / 撤销；映射：`Table`（匹配、类型、目标、启用开关），检查器里就地编辑后点“应用”，新建用 sheet；HTTPS 解密：撑满宽度的分组表单（总开关、根证书、解密域名、手机抓包），解密域名的列表在 sheet 里打开，主窗口不推页。工具栏是“导入插件…”或“添加映射…”、更多菜单（恢复默认列）、检查器开关；右键菜单和 `Delete` 键删除前按名称确认（D2、D7），删除后页面顶部给出“已删除“名称””和“撤销”（D8、D4）；各表的列宽、顺序、显示按表记忆（N17） |
 
@@ -163,9 +164,9 @@ Windows 使用 WinUI 3，Linux 使用 GTK 4／libadwaita。以 macOS 客户端�
 - 内容区不设最大宽度；只有空状态文字块可以封顶（≤ 520，行尾 `// empty-state`）。主窗口默认 1240 × 800，最小 900 × 560，内容区窄于 740 时检查器先收起。
 - 表格行的右键菜单、`Delete` 键与工具栏、检查器一致；删除按 actions.md D2、D7 先确认并写出数量和名称。主窗口不推页：没有 `NavigationLink` 和 `navigationDestination`（U15），`.swipeActions` 只在 iOS（U16）。
 - 底部状态栏 28 pt、`.footnote`：已选 N 项，订阅的已用 / 总量和到期日。
-- 演示数据：截图 `extensions-plugin-light`（`-AnixOpsSubpage plugin`，演示插件，第一个被选中，检查器打开）、`extensions-mappings-light`、`extensions-decryption-light`；截图 `proxies-light`、`proxies-dark`（第一个订阅，选中一个节点，检查器打开）、`policy-groups-light`、`rules-mine-light`、`rules-sets-light`、`rules-dns-light` 由 `-AnixOpsSubpage groups|mine|sets|dns` 打开，此时演示订阅带规则和策略组。
+- 演示数据：截图 `extensions-plugin-light`（`-AnixOpsSubpage plugin`，演示插件，第一个被选中，检查器打开）、`extensions-mappings-light`、`extensions-decryption-light`；截图 `proxies-light`、`proxies-dark`（第一个订阅，选中一个节点，检查器打开）、`policy-groups-light`、`rules-mine-light`、`rules-sets-light`、`rules-dns-light`、`rules-tools-light` 由 `-AnixOpsSubpage groups|mine|sets|dns|tools` 打开，此时演示订阅带规则和策略组。
 
-macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；侧栏里没有设置。macOS 的概览页只留状态、节点、模式、网络、DNS、出口地址、策略组和事件，活动卡片只在活动页出现，避免重复。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
+macOS 侧栏在代理模式下有“观察”分组（L1），里面是活动和请求；侧栏里没有设置。macOS 的概览页只留状态、节点、模式、网络、DNS、出口地址、策略组和事件，活动卡片只在活动页出现，避免重复。“恢复订阅顺序”只在订阅节点表上提供（更多菜单、菜单栏“显示”、命令面板），策略组表的顺序来自配置，不提供。调试模式的“请求”仍是抓包列表（`MacSection.activity`），连接列表页 `MacSection.requests` 只在代理模式。
 
 ### 无障碍标识
 
@@ -206,8 +207,8 @@ anixops-design 的颜色规则 6 和 layout.md「Elevation」：深色页面是�
 
 | 档位 | 页面 |
 |---|---|
-| 宽松：读和做决定的页面 | 概览（iOS、Android、Windows、Linux）、仪表盘、设置、扩展（iOS、Android、Windows、Linux 的改写）、出口、导入、首次启动、订阅详情、组网的路径和本机 |
-| 紧凑：扫读和比较的页面 | macOS 的概览（键值列加两张表）和扩展（插件表、映射表）、代理（节点表）、规则、活动（请求、连接、日志）、请求详情里的头和正文、组网的成员和子网 |
+| 宽松：读和做决定的页面 | 概览（iOS、Android、Windows、Linux）、仪表盘、设置、扩展（iOS、Android、Windows、Linux 的改写）、出口、导入、首次启动、订阅详情、组网的路径和本机、macOS 的规则工具（舒适档：它是分组 `Form` 工具表单，不是列表） |
+| 紧凑：扫读和比较的页面 | macOS 的概览（键值列加两张表）和扩展（插件表、映射表）、代理（节点表）、规则（我的规则、规则集、DNS；规则工具除外）、活动（请求、连接、日志）、请求详情里的头和正文、组网的成员和子网 |
 
 手机上紧凑档的行仍然不低于 44 pt，多出来的信息放在第二行（N5）。
 
@@ -307,6 +308,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
    | 命令面板（palette） | 2 | 焦点在搜索框（`textFieldPlainStyleFocused` = 1，`buttonFocused`、`listFocused` = 0），加上它下面首页的流量条（同首页） |
    | 组网地区表单（mesh region sheet） | 1 | 焦点在申请理由输入框（`textFieldRoundedFocusedInSheet` = 1，`secureFieldFocused` = 1） |
    | 组网添加网络表单（mesh network sheet） | 1 | 焦点在名称输入框（同上） |
+   | 规则工具（proxy rules:tools） | 1 | 焦点在「域名或 IP」输入框（`textFieldPlainStyleFocused` = 1）：测试用启动参数直接打开该页，侧栏没有拿到焦点，AppKit 把表单第一个输入框设为第一响应者 |
 
    `AuditReproTests` 断言登记的缺陷仍然复现：`textFieldPlainStyleFocused` 不再是恰好 1 就以 “系统缺陷已修复，请删除登记” 失败；阴性对照（基线、`toggleEmptyTitle`、`buttonFocused`）必须保持 0，阳性对照（`toggleLabelsHiddenRef`、`progressLinearNoLabel`）必须保持 1。系统缺陷修复后，删掉登记行和对应的复现变体。
 
