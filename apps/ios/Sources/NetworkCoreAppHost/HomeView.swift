@@ -22,12 +22,18 @@ struct HomeView: View {
     /// The top bar's round buttons grow with Dynamic Type.
     @ScaledMetric(relativeTo: .body) private var headerButton: CGFloat = 40
 
-    private static let scrollSpace = "home-scroll"
+    private static let scrollSpace = homeScrollSpace
     private static let headerHeight: CGFloat = 52
 
     private var phase: ConnectPhase {
         ConnectPhase(status: tunnel.connection, hasNode: tunnel.canConnect)
     }
+
+    #if DEBUG
+    private var demoScrollsToLastSession: Bool {
+        TunnelController.isDemo && TunnelController.demoLastSession && dashboard.lastSession != nil
+    }
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -71,17 +77,23 @@ struct HomeView: View {
                     .padding(.bottom, 24)
                 }
                 .coordinateSpace(name: Self.scrollSpace)
+                #if DEBUG
+                // `-AnixOpsDemoSession last-session`: the 上次连接 top hosts card (fifth) sits below the fold, so
+                // the picture scrolls to the first card, so it sits just below the top bar and no card is half-hidden under
+                // it (demo only; the real app never scrolls by itself). The scroll converges on layout instead of
+                // waiting: scrolling to the anchor again is a no-op once it is there, and whenever the content above it
+                // finishes layout or changes height the anchor's position changes, which scrolls again.
                 .task(id: dashboard.lastSession?.endedAt) {
-                    #if DEBUG
-                    // `-AnixOpsDemoSession last-session`: the 上次连接 top hosts card (fifth) sits below the fold, so
-                    // the picture scrolls to the first card, so it sits just below the top bar and no card is half-hidden under
-                    // it (demo only; the real app never scrolls by itself).
-                    if TunnelController.isDemo, TunnelController.demoLastSession, dashboard.lastSession != nil {
-                        try? await Task.sleep(for: .milliseconds(400))
+                    if demoScrollsToLastSession {
                         proxy.scrollTo(lastSessionScrollAnchor, anchor: .top)
                     }
-                    #endif
                 }
+                .onPreferenceChange(LastSessionAnchorKey.self) { _ in
+                    if demoScrollsToLastSession {
+                        proxy.scrollTo(lastSessionScrollAnchor, anchor: .top)
+                    }
+                }
+                #endif
             }
             .onPreferenceChange(HeroBottomKey.self) { bottom in
                 // The card counts as gone once its bottom edge passes under the top bar.
