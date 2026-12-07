@@ -275,6 +275,10 @@ pub struct Client {
     /// The service is stopping (Windows, Linux): the engine for the mesh alone is not started again.
     #[cfg(any(target_os = "linux", windows))]
     mesh_ending: AtomicBool,
+    /// Held for the whole of a TUN mode switch ([`Client::switch_tun_mode`]), which stops the engine and starts
+    /// it again in steps with the backend let go between them. The snapshot and the overview wait for it, so
+    /// that nobody reads the new switch beside the stopped engine; the switch answers only once connected again.
+    tun_switch: Mutex<()>,
 }
 
 /// The wait before the Wi-Fi rules try a connect again after its `failures`-th failure in a row, or `None` to stop:
@@ -448,6 +452,7 @@ impl Client {
             mesh_connecting: AtomicUsize::new(0),
             #[cfg(any(target_os = "linux", windows))]
             mesh_ending: AtomicBool::new(false),
+            tun_switch: Mutex::new(()),
         });
         if auto_connect && !client.platform.has_system_vpn() {
             let starting = client.clone();
@@ -1023,6 +1028,7 @@ impl Client {
         on: bool,
         open: &dyn Fn(&Client) -> Result<(), String>,
     ) -> Result<OperationResult, String> {
+        let _switching = lock(&self.tun_switch);
         let previous = {
             let mut backend = self.backend();
             if !backend.engine_running() {
@@ -1760,11 +1766,16 @@ type Handler = fn(&Client, Value) -> Result<Value, String>;
 /// The handler of the interface command `name`, `None` when this backend has no such command.
 fn handler(name: &str) -> Option<Handler> {
     let handler: Handler = match name {
-        "runtime_snapshot" => |client, _| json(client.backend().snapshot()),
+        "runtime_snapshot" => |client, _| {
+            let _settled = lock(&client.tun_switch);
+            json(client.backend().snapshot())
+        },
         "list_nodes" => |client, _| json(client.backend().nodes()),
         // The overview page in one answer, read under one lock so that its parts agree: the state, the node
         // in use, and the engine's counters while it runs. What they mean is `client-view`'s to say.
         "overview" => |client, _| {
+            // Not while a TUN mode switch has the engine stopped between its two halves.
+            let _settled = lock(&client.tun_switch);
             let backend = client.backend();
             let snapshot = json(backend.snapshot())?;
             let chosen = snapshot.get("selectedNode").and_then(Value::as_str);
@@ -3185,6 +3196,43 @@ mod tests {
         assert_eq!(code_of(&result), "tun.off", "{result:?}");
         assert!(!client.backend().tun_mode());
         assert!(client.backend().engine_running());
+        let _ = client.backend().disconnect();
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn snapshot_and_overview_wait_for_a_tun_switch_to_finish() {
+        let (client, dir) = direct_client("settled");
+        client.backend().connect().unwrap();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let shared = Arc::clone(&client);
+        let open = move |_: &Client| -> Result<(), String> {
+            // Readers ask while the engine is stopped and the switch already saved: they must not answer yet.
+            for command in ["runtime_snapshot", "overview"] {
+                let (sender, client) = (sender.clone(), Arc::clone(&shared));
+                std::thread::spawn(move || {
+                    let _ = sender.send((command, client.invoke(command, Value::Null)));
+                });
+            }
+            Ok(())
+        };
+        // `open` ends inside the switch; the readers are let through when it has connected again.
+        let result = client.switch_tun_mode(true, &open);
+        assert_eq!(code_of(&result), "tun.on", "{result:?}");
+        let mut answered = 0;
+        while let Ok((command, answer)) = receiver.recv_timeout(Duration::from_secs(10)) {
+            let answer = answer.unwrap();
+            if command == "runtime_snapshot" {
+                assert_eq!(answer["tunModeEnabled"], true, "{answer}");
+            } else {
+                assert_eq!(answer["state"], "connected", "{answer}");
+            }
+            answered += 1;
+            if answered == 2 {
+                break;
+            }
+        }
+        assert_eq!(answered, 2);
         let _ = client.backend().disconnect();
         let _ = fs::remove_dir_all(dir);
     }
