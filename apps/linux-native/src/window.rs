@@ -40,6 +40,8 @@ use crate::overview::{self, Overview, Pending, Press};
 use crate::overview_page::OverviewPage;
 use crate::proxies::{self, Action, Busy, Proxies};
 use crate::proxies_page::{Asked, ProxiesPage};
+use crate::rules::Tab as RulesTab;
+use crate::rules_page::{self, RulesPage};
 use crate::sections::{self, Section};
 use crate::settings::UiPrefs;
 use crate::settings_window::Opener;
@@ -316,6 +318,7 @@ struct ShellWidgets {
     proxies: ProxiesPage,
     extensions: ExtensionsPage,
     mesh: MeshPage,
+    rules: RulesPage,
     /// The dot of the mesh row in the sidebar, shown while a notice stands.
     mesh_dot: gtk::Image,
     /// The value of [`Shell::imports`] at which the link's box was last emptied.
@@ -340,6 +343,7 @@ const OVERVIEW_PAGE: &str = "overview";
 const PROXIES_PAGE: &str = "proxies";
 const EXTENSIONS_PAGE: &str = "extensions";
 const MESH_PAGE: &str = "mesh";
+const RULES_PAGE: &str = "rules";
 const PLACEHOLDER_PAGE: &str = "placeholder";
 
 impl Shell {
@@ -1356,6 +1360,16 @@ impl SimpleComponent for Shell {
         if let Some(dialog) = launch.mesh_dialog {
             mesh.open_dialog_on_show(dialog);
         }
+        // The rules page asks the daemon itself; with `--demo-rules` it shows made-up rules and changes nothing.
+        let rules = RulesPage::new(
+            model.language,
+            if launch.demo_rules {
+                rules_page::demo_send()
+            } else {
+                rules_page::link_send(Arc::clone(&model.link))
+            },
+            launch.rules_tab.unwrap_or(RulesTab::Mine),
+        );
         let status = adw::StatusPage::new();
         status.set_widget_name("page");
         let stack = gtk::Stack::new();
@@ -1363,6 +1377,7 @@ impl SimpleComponent for Shell {
         stack.add_named(proxies.widget(), Some(PROXIES_PAGE));
         stack.add_named(extensions.widget(), Some(EXTENSIONS_PAGE));
         stack.add_named(mesh.widget(), Some(MESH_PAGE));
+        stack.add_named(rules.widget(), Some(RULES_PAGE));
         stack.add_named(&status, Some(PLACEHOLDER_PAGE));
         let content_view = adw::ToolbarView::new();
         // The settings are a window of their own: the main menu has the entry, and Ctrl+, opens it.
@@ -1398,6 +1413,8 @@ impl SimpleComponent for Shell {
         let content_bar = adw::HeaderBar::new();
         content_bar.set_title_widget(Some(&title));
         content_bar.pack_end(&menu_button);
+        // The buttons of the rules page are the header bar's while that page is shown.
+        content_bar.pack_end(rules.toolbar());
         content_view.add_top_bar(&content_bar);
         content_view.set_content(Some(&stack));
         // The status bar under the page.
@@ -1422,6 +1439,10 @@ impl SimpleComponent for Shell {
             adw::LengthUnit::Sp,
         ));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+        // The rules page's header bar has no room for its search and the inspector's button in a narrow window.
+        for part in rules.narrow_hidden() {
+            narrow.add_setter(part, "visible", Some(&false.to_value()));
+        }
         window.add_breakpoint(narrow);
 
         for (list, is_footer) in [(&pages, false), (&footer, true)] {
@@ -1450,6 +1471,7 @@ impl SimpleComponent for Shell {
             proxies,
             extensions,
             mesh,
+            rules,
             mesh_dot,
             emptied: 0,
             status,
@@ -2090,8 +2112,13 @@ impl SimpleComponent for Shell {
             sections::PROXIES => PROXIES_PAGE,
             sections::EXTENSIONS => EXTENSIONS_PAGE,
             sections::MESH => MESH_PAGE,
+            sections::RULES => RULES_PAGE,
             _ => PLACEHOLDER_PAGE,
         });
+        widgets
+            .rules
+            .toolbar()
+            .set_visible(section.id == sections::RULES);
         if section.id == sections::EXTENSIONS && !was_extensions {
             // The page asks the daemon again each time it is shown.
             widgets.extensions.refresh();

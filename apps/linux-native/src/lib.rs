@@ -19,6 +19,7 @@ pub mod network;
 pub mod node;
 pub mod overview;
 pub mod proxies;
+pub mod rules;
 pub mod sections;
 pub mod settings;
 pub mod subscriptions;
@@ -53,6 +54,8 @@ pub mod optical;
 pub mod overview_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod proxies_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod rules_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod settings_window;
 #[cfg(all(feature = "gui", target_os = "linux"))]
