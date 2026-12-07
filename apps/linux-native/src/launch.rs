@@ -56,6 +56,11 @@ pub struct Launch {
     /// The form of the mesh page that opens as soon as the page has what it needs: `settings`, `add`, `region`,
     /// `path-edit` (the first custom path) or `remove` (`--mesh-dialog`). For the screenshots.
     pub mesh_dialog: Option<&'static str>,
+    /// Show made-up rules, hits and rule sets and send nothing that changes state (`--demo-rules`): the screenshots of
+    /// the rules page, since the CI core has no engine running.
+    pub demo_rules: bool,
+    /// The tab of the rules page to open on: `mine`, `sets`, `data` or `dns` (`--rules-tab`).
+    pub rules_tab: Option<crate::rules::Tab>,
 }
 
 impl Default for Launch {
@@ -76,6 +81,8 @@ impl Default for Launch {
             mesh_view: None,
             mesh_select: None,
             mesh_dialog: None,
+            demo_rules: false,
+            rules_tab: None,
         }
     }
 }
@@ -101,6 +108,10 @@ impl Launch {
                 launch.demo_mesh = !matches!(value.as_deref(), Some("false" | "0"));
                 continue;
             }
+            if name == "--demo-rules" {
+                launch.demo_rules = !matches!(value.as_deref(), Some("false" | "0"));
+                continue;
+            }
             if !matches!(
                 name,
                 "--language"
@@ -114,6 +125,7 @@ impl Launch {
                     | "--mesh-view"
                     | "--mesh-select"
                     | "--mesh-dialog"
+                    | "--rules-tab"
             ) {
                 continue;
             }
@@ -173,6 +185,7 @@ impl Launch {
                         launch.mesh_dialog = Some(dialog);
                     }
                 }
+                "--rules-tab" => launch.rules_tab = crate::rules::Tab::from_id(&value),
                 "--show" if value == "subscriptions" => launch.subscriptions = true,
                 "--show" if value == "groups" => launch.groups = true,
                 "--show" if value == "node" => launch.node = true,
@@ -231,6 +244,16 @@ mod tests {
         assert!(!Launch::default().connections);
         assert!(Launch::parse(["--show", "connections"]).connections);
         assert!(!Launch::parse(["--show", "connections"]).node);
+    }
+
+    #[test]
+    fn the_rules_tab_and_the_demo_are_options() {
+        assert!(!Launch::default().demo_rules);
+        let launch = Launch::parse(["--demo-rules", "--rules-tab", "dns", "--page", "rules"]);
+        assert!(launch.demo_rules);
+        assert_eq!(launch.rules_tab, Some(crate::rules::Tab::Dns));
+        assert_eq!(launch.page, sections::RULES);
+        assert_eq!(Launch::parse(["--rules-tab", "elsewhere"]).rules_tab, None);
     }
 
     #[test]

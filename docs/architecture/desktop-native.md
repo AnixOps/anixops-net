@@ -445,6 +445,16 @@ Linux 窗口接上守护进程（PR 5b）：
   `ToggleButton` 和 `Switch`），视觉以后统一做成 macOS 的样子。CI：两边都经真实服务 / 守护进程切换后读核心的答复；Windows
   另有一步（`ANIXOPS_NET_TUN_TESTS=1`）打开开关后连接，检查 Wintun 网卡出现、断开后消失；Linux 的守护进程在 CI 里没有
   权限建设备，只检查开关写入核心的状态。parity 清单（`docs/parity/features.json`，PR #505）的 H5、H12 在它合并后改为 done。
+- 规则页（盘点 R1–R9）：四个标签「我的规则 / 规则集 / 数据 / DNS」，结构照 macOS 的表格加检查器，按钮都在页头工具栏，内容里不放按钮。
+  我的规则是一张表（类型、值、策略、命中数）加右侧检查器：选中一条，检查器里改类型、值、策略、「跳过域名解析」，改动立即用 `save_my_rules`
+  存回；增加、删除、整段文字编辑（保存与还原）、规则测试（`test_route`，经 `runtime_control`）是工具栏打开的对话框。第 N 条规则对应
+  `rule_hits.rules[N]`，用户保存后规则与命中列表对不上时命中数显示为破折号，不把别的规则的数字放到这一行。命中清零
+  （`clear_rule_hits`）、导入时跳过的规则（`routing_warnings`）、规则集与更新（`rule_sets`、`update_rule_sets`）、数据列表
+  （`data_sources` 等）、设备名（`devices` 等，不是组网的设备）、DNS 预设（`set_dns_preset`）与自定义 DNS（`custom_dns`、
+  `save_custom_dns`）都用核心已有的命令，窗口三秒问一次当前标签要的内容，核心的拒绝原因原样显示。读取和文字在 Linux 的
+  `rules.rs`、Windows 的 `AnixOps.Net.Presentation/Rules.cs` 与 `RuleRows.cs`，测试对齐；`--demo-rules`、`--rules-tab` 给截图和无障碍检查用
+  假数据，不发任何改变状态的命令。Fake-IP：核心的 `save_custom_dns` 在非 Android 平台拒绝 `fake_ip=true`，开关把这条原因显示出来并退回，
+  见 `docs/manual-intervention.md`。
 - 连接列表（概览页"活动连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
   出口、搜索留下哪些，都由共享部分决定。`crates/client-view` 的 `view.connections` 把引擎的 `connections` 回答变成
   `{ running, total, connections: [{ id, target, network, rule, route, upload, download, startedAtMs }] }`：

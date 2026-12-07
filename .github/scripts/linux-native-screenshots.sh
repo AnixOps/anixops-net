@@ -110,6 +110,15 @@ if [[ -n "${daemon}" ]]; then
   done
 fi
 
+# The rules page with made-up rules, hits and rule sets (`--demo-rules`: the CI core has no engine running): each tab, in
+# both themes. The names are `rules-demo-<tab>-<theme>`.
+for theme in "${themes[@]}"; do
+  for tab in mine sets data dns; do
+    shoot "${out}/rules-demo-${tab}-${theme}.png" --language zh --theme "${theme}" --page rules --demo-rules --rules-tab "${tab}"
+  done
+done
+shoot "${out}/rules-demo-mine-en-light.png" --language en --theme light --page rules --demo-rules
+
 # A narrow window shows one column: the page, with a way back to the sidebar.
 shoot "${out}/narrow-rules-en-light.png" --language en --theme light --page rules --size 420x720
 # Twice the pixels for the same layout.
@@ -146,7 +155,8 @@ mesh = [
     for theme in ("light", "dark")
     if (out / f"mesh-{kind}-{theme}.png").exists()
 ]
-expected = 6 * 3 * 2 + 2 + len(mesh)
+# The rules page in demo mode: four tabs in two themes, and the table in English.
+expected = 6 * 3 * 2 + 2 + 9 + len(mesh)
 if len(files) != expected or len(mesh) not in (0, 26):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}

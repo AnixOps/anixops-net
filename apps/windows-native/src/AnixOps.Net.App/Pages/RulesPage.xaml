@@ -1,0 +1,632 @@
+<Page
+    x:Class="AnixOps.Net.App.Pages.RulesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:p="using:AnixOps.Net.Presentation"
+    xmlns:ui="using:AnixOps.Net.App">
+
+    <Page.Resources>
+        <!-- Text that wraps or stands over other text is laid out from the top of the font's line to its bottom. -->
+        <Style x:Key="OpticalCaptionFullTextStyle" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock" />
+        <Style x:Key="OpticalBodyFullTextStyle" BasedOn="{StaticResource BodyTextBlockStyle}" TargetType="TextBlock" />
+        <Style x:Key="OpticalBodyStrongFullTextStyle" BasedOn="{StaticResource BodyStrongTextBlockStyle}" TargetType="TextBlock" />
+
+        <!-- A card as Windows' own settings pages draw one. The card is a section of the screenshot geometry check and
+             holds no padding of its own: the row inside it has the padding (alignment.md G7). -->
+        <Style x:Key="RulesCard" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="ui:UiGeometry.Role" Value="section" />
+        </Style>
+
+        <!-- The rows of a table: one height, the content stretched over it. -->
+        <Style x:Key="RulesRow" BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="Padding" Value="12,0,12,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="ui:UiGeometry.Role" Value="row" />
+        </Style>
+
+        <!-- A button that has only an icon: 36 by 32, no frame. -->
+        <Style x:Key="RulesIconButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+    </Page.Resources>
+
+    <!-- The rules page: four tabs (my rules, rule sets, data, DNS). My rules are a table with an inspector at its side;
+         the buttons that act on them are the toolbar at the top. What stands here is decided in
+         AnixOps.Net.Presentation.Rules; this draws it. -->
+    <Grid Margin="32,24,32,0" RowSpacing="12" ui:UiGeometry.Role="page-content">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="Heading"
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="Page.Title"
+                AutomationProperties.HeadingLevel="Level1"
+                Style="{StaticResource TitleTextBlockStyle}" />
+            <StackPanel
+                x:Name="Toolbar"
+                Grid.Column="1"
+                Orientation="Horizontal"
+                Spacing="2">
+                <TextBox
+                    x:Name="SearchBox"
+                    Width="210"
+                    Margin="0,0,6,0"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="Rules.Search"
+                    IsSpellCheckEnabled="False"
+                    TextChanged="OnSearchChanged" />
+                <Button x:Name="AddButton" AutomationProperties.AutomationId="Rules.Add" Click="OnAdd" Style="{StaticResource RulesIconButton}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE710;" />
+                </Button>
+                <Button x:Name="TestButton" AutomationProperties.AutomationId="Rules.Test" Click="OnTest" Style="{StaticResource RulesIconButton}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE768;" />
+                </Button>
+                <Button x:Name="EditButton" AutomationProperties.AutomationId="Rules.MyEdit" Click="OnEdit" Style="{StaticResource RulesIconButton}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE70F;" />
+                </Button>
+                <Button x:Name="ClearButton" AutomationProperties.AutomationId="Rules.HitsClear" Click="OnClearHits" IsEnabled="False" Style="{StaticResource RulesIconButton}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE894;" />
+                </Button>
+                <ToggleButton
+                    x:Name="InspectorButton"
+                    Width="36"
+                    Height="32"
+                    Padding="0"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="Rules.Inspector"
+                    Checked="OnInspector"
+                    IsChecked="True"
+                    Unchecked="OnInspector">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE8A0;" />
+                </ToggleButton>
+                <Button x:Name="UpdateButton" AutomationProperties.AutomationId="Rules.RuleSetsUpdate" Click="OnUpdateSets" IsEnabled="False" Style="{StaticResource RulesIconButton}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE72C;" />
+                </Button>
+                <Button x:Name="DataAddButton" AutomationProperties.AutomationId="Rules.DataListAdd" Click="OnDataAdd" Style="{StaticResource RulesIconButton}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE710;" />
+                </Button>
+                <Button x:Name="DeviceAddButton" AutomationProperties.AutomationId="Rules.DeviceAdd" Click="OnDeviceAdd" Style="{StaticResource RulesIconButton}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE710;" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- The tabs: each is a button that opens its pane; the one that is open has the accent. -->
+        <StackPanel
+            x:Name="Tabs"
+            Grid.Row="1"
+            Orientation="Horizontal"
+            Spacing="8">
+            <Button x:Name="TabMine" AutomationProperties.AutomationId="Rules.TabMine" Click="OnTab" Tag="mine" />
+            <Button x:Name="TabSets" AutomationProperties.AutomationId="Rules.TabSets" Click="OnTab" Tag="sets" />
+            <Button x:Name="TabData" AutomationProperties.AutomationId="Rules.TabData" Click="OnTab" Tag="data" />
+            <Button x:Name="TabDns" AutomationProperties.AutomationId="Rules.TabDns" Click="OnTab" Tag="dns" />
+        </StackPanel>
+
+        <!-- Selectable, so that the reason can be copied into a message asking for help. -->
+        <TextBlock
+            x:Name="TroubleText"
+            Grid.Row="2"
+            AutomationProperties.AutomationId="Rules.Trouble"
+            AutomationProperties.LiveSetting="Polite"
+            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+            IsTextSelectionEnabled="True"
+            Style="{StaticResource OpticalBodyFullTextStyle}"
+            TextWrapping="Wrap"
+            Visibility="Collapsed" />
+
+        <Grid Grid.Row="3">
+            <!-- My rules: the table and the hit counts, and the inspector of the rule that is chosen. -->
+            <Grid x:Name="MinePane" ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="InspectorColumn" Width="300" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0" RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <!-- What importing the subscription left out: only there when something was left out. -->
+                    <StackPanel x:Name="WarningsBox" Grid.Row="0" Spacing="4" Visibility="Collapsed">
+                        <TextBlock
+                            x:Name="WarningsTitle"
+                            AutomationProperties.AutomationId="Rules.ImportWarnings"
+                            Style="{StaticResource OpticalBodyStrongFullTextStyle}" />
+                        <TextBlock
+                            x:Name="WarningsText"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            IsTextSelectionEnabled="True"
+                            Style="{StaticResource OpticalCaptionFullTextStyle}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock
+                        x:Name="CountText"
+                        Grid.Row="1"
+                        AutomationProperties.AutomationId="Rules.Count"
+                        AutomationProperties.LiveSetting="Polite"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource OpticalCaptionTextStyle}" />
+                    <TextBlock
+                        x:Name="ErrorText"
+                        Grid.Row="2"
+                        AutomationProperties.AutomationId="Rules.Error"
+                        AutomationProperties.LiveSetting="Polite"
+                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                        IsTextSelectionEnabled="True"
+                        Style="{StaticResource OpticalBodyFullTextStyle}"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+                    <Grid Grid.Row="3" Margin="12,0,12,0" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="80" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ColKind" Grid.Column="0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                        <TextBlock x:Name="ColValue" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                        <TextBlock x:Name="ColPolicy" Grid.Column="2" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                        <TextBlock
+                            x:Name="ColHits"
+                            Grid.Column="3"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource OpticalCaptionTextStyle}"
+                            TextAlignment="Right" />
+                    </Grid>
+                    <ListView
+                        x:Name="RuleList"
+                        Grid.Row="4"
+                        AutomationProperties.AutomationId="Rules.List"
+                        ItemContainerStyle="{StaticResource RulesRow}"
+                        SelectionChanged="OnRuleSelected"
+                        SelectionMode="Single"
+                        ShowsScrollingPlaceholders="False">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="p:RuleRow">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="120" />
+                                        <ColumnDefinition Width="80" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Kind}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Value}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Policy}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Hits}" TextAlignment="Right" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock
+                        x:Name="EmptyText"
+                        Grid.Row="4"
+                        Margin="0,24,0,0"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Top"
+                        AutomationProperties.AutomationId="Rules.Empty"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource OpticalBodyFullTextStyle}"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+                    <!-- The busiest rules and the one that decides the rest. -->
+                    <StackPanel Grid.Row="5" Margin="0,0,0,12" Spacing="6">
+                        <TextBlock
+                            x:Name="HitsTitle"
+                            AutomationProperties.HeadingLevel="Level2"
+                            Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <ListView
+                            x:Name="HitList"
+                            MaxHeight="240"
+                            AutomationProperties.AutomationId="Rules.Hits"
+                            ItemContainerStyle="{StaticResource RulesRow}"
+                            SelectionMode="None">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="p:HitRow">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="120" />
+                                            <ColumnDefinition Width="80" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Rule}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Target}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Count}" TextAlignment="Right" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                        <TextBlock
+                            x:Name="HitsNote"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource OpticalCaptionFullTextStyle}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- The inspector of the chosen rule: its type, value and policy, its hits, and the button that removes it. -->
+                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="12">
+                        <TextBlock
+                            x:Name="InspectorHint"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource OpticalBodyFullTextStyle}"
+                            TextWrapping="Wrap" />
+                        <StackPanel x:Name="InspectorForm" Spacing="12" Visibility="Collapsed">
+                            <Border Style="{StaticResource RulesCard}">
+                                <StackPanel>
+                                    <Grid Padding="12" ColumnSpacing="12" ui:UiGeometry.Role="row">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="KindLabel" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" />
+                                        <ComboBox x:Name="KindBox" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="Rules.Kind" SelectionChanged="OnFieldChanged" />
+                                    </Grid>
+                                    <Grid Padding="12" ColumnSpacing="12" ui:UiGeometry.Role="row">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="ValueLabel" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" />
+                                        <TextBox
+                                            x:Name="ValueBox"
+                                            Grid.Column="1"
+                                            AutomationProperties.AutomationId="Rules.Value"
+                                            IsSpellCheckEnabled="False"
+                                            KeyDown="OnValueKeyDown"
+                                            LostFocus="OnValueLostFocus" />
+                                    </Grid>
+                                    <Grid Padding="12" ColumnSpacing="12" ui:UiGeometry.Role="row">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="PolicyLabel" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" />
+                                        <ComboBox x:Name="PolicyBox" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="Rules.Policy" SelectionChanged="OnFieldChanged" />
+                                    </Grid>
+                                    <Grid Padding="12" ColumnSpacing="12" ui:UiGeometry.Role="row">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="NoResolveLabel" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" />
+                                        <ToggleSwitch
+                                            x:Name="NoResolveSwitch"
+                                            Grid.Column="1"
+                                            MinWidth="0"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="Rules.NoResolve"
+                                            OffContent=""
+                                            OnContent=""
+                                            Toggled="OnNoResolveToggled" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource RulesCard}">
+                                <StackPanel>
+                                    <Grid Padding="12" ColumnSpacing="12" ui:UiGeometry.Role="row">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="StatHitsLabel" Grid.Column="0" Style="{StaticResource OpticalBodyTextStyle}" />
+                                        <TextBlock
+                                            x:Name="StatHits"
+                                            Grid.Column="1"
+                                            AutomationProperties.AutomationId="Rules.StatHits"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Style="{StaticResource OpticalBodyTextStyle}" />
+                                    </Grid>
+                                    <Grid Padding="12" ColumnSpacing="12" ui:UiGeometry.Role="row">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="StatLastLabel" Grid.Column="0" Style="{StaticResource OpticalBodyTextStyle}" />
+                                        <TextBlock
+                                            x:Name="StatLast"
+                                            Grid.Column="1"
+                                            AutomationProperties.AutomationId="Rules.StatLast"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Style="{StaticResource OpticalBodyTextStyle}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <Button x:Name="RemoveButton" AutomationProperties.AutomationId="Rules.Remove" Click="OnRemove" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+
+            <!-- Rule sets. -->
+            <Grid x:Name="SetsPane" RowSpacing="8" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock
+                    x:Name="SetsError"
+                    Grid.Row="0"
+                    AutomationProperties.LiveSetting="Polite"
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                    IsTextSelectionEnabled="True"
+                    Style="{StaticResource OpticalBodyFullTextStyle}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+                <Grid Grid.Row="1" Margin="12,0,12,0" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="90" />
+                        <ColumnDefinition Width="80" />
+                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition Width="220" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SetColName" Grid.Column="0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                    <TextBlock x:Name="SetColSource" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                    <TextBlock x:Name="SetColEntries" Grid.Column="2" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" TextAlignment="Right" />
+                    <TextBlock x:Name="SetColUpdated" Grid.Column="3" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                    <TextBlock x:Name="SetColStatus" Grid.Column="4" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                </Grid>
+                <ListView
+                    x:Name="SetList"
+                    Grid.Row="2"
+                    AutomationProperties.AutomationId="Rules.RuleSets"
+                    ItemContainerStyle="{StaticResource RulesRow}"
+                    SelectionMode="None">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="p:RuleSetRow">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="130" />
+                                    <ColumnDefinition Width="220" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Source}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Entries}" TextAlignment="Right" />
+                                <TextBlock Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Updated}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Status}" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <TextBlock
+                    x:Name="SetsEmpty"
+                    Grid.Row="2"
+                    Margin="0,24,0,0"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Top"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource OpticalBodyFullTextStyle}"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    x:Name="SetsMissing"
+                    Grid.Row="3"
+                    Margin="0,0,0,12"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource OpticalCaptionFullTextStyle}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+            </Grid>
+
+            <!-- Data: the data lists and the device names. -->
+            <ScrollViewer x:Name="DataPane" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel Margin="0,0,0,24" Spacing="8">
+                    <TextBlock
+                        x:Name="DataError"
+                        AutomationProperties.LiveSetting="Polite"
+                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                        IsTextSelectionEnabled="True"
+                        Style="{StaticResource OpticalBodyFullTextStyle}"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+                    <TextBlock x:Name="DataHeading" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock
+                        x:Name="DataNote"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource OpticalCaptionFullTextStyle}"
+                        TextWrapping="Wrap" />
+                    <ListView
+                        x:Name="DataTable"
+                        AutomationProperties.AutomationId="Rules.DataLists"
+                        ItemContainerStyle="{StaticResource RulesRow}"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectionMode="None">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="p:PairRow">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="200" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind First}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Second}" TextTrimming="CharacterEllipsis" />
+                                    <Button
+                                        Grid.Column="2"
+                                        AutomationProperties.Name="{x:Bind RemoveName}"
+                                        Click="OnRemoveData"
+                                        Style="{StaticResource RulesIconButton}"
+                                        Tag="{x:Bind Key}"
+                                        ToolTipService.ToolTip="{x:Bind RemoveName}">
+                                        <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE74D;" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock
+                        x:Name="DataEmpty"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource OpticalBodyFullTextStyle}"
+                        TextWrapping="Wrap" />
+                    <TextBlock x:Name="DevicesHeading" Margin="0,16,0,0" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock
+                        x:Name="DevicesNote"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource OpticalCaptionFullTextStyle}"
+                        TextWrapping="Wrap" />
+                    <ListView
+                        x:Name="DeviceTable"
+                        AutomationProperties.AutomationId="Rules.DeviceNames"
+                        ItemContainerStyle="{StaticResource RulesRow}"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectionMode="None">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="p:PairRow">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="200" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind First}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" Text="{x:Bind Second}" TextTrimming="CharacterEllipsis" />
+                                    <Button
+                                        Grid.Column="2"
+                                        AutomationProperties.Name="{x:Bind RemoveName}"
+                                        Click="OnRemoveDevice"
+                                        Style="{StaticResource RulesIconButton}"
+                                        Tag="{x:Bind Key}"
+                                        ToolTipService.ToolTip="{x:Bind RemoveName}">
+                                        <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE74D;" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock
+                        x:Name="DevicesEmpty"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource OpticalBodyFullTextStyle}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- DNS: the choice, and the custom servers, rules and hosts with the Fake-IP switch. -->
+            <ScrollViewer x:Name="DnsPane" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel Margin="0,0,0,24" MaxWidth="720" HorizontalAlignment="Left" Spacing="8">
+                    <TextBlock x:Name="DnsHeading" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <RadioButtons x:Name="PresetChoices" AutomationProperties.AutomationId="Rules.DnsPreset" MaxColumns="3" SelectionChanged="OnPresetChanged">
+                        <RadioButton x:Name="PresetSystem" AutomationProperties.AutomationId="Rules.DnsPreset.System" />
+                        <RadioButton x:Name="PresetEncrypted" AutomationProperties.AutomationId="Rules.DnsPreset.Encrypted" />
+                        <RadioButton x:Name="PresetCustom" AutomationProperties.AutomationId="Rules.DnsPreset.Custom" />
+                    </RadioButtons>
+                    <TextBlock
+                        x:Name="PresetNote"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource OpticalCaptionFullTextStyle}"
+                        TextWrapping="Wrap" />
+                    <TextBlock x:Name="CustomHeading" Margin="0,16,0,0" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock
+                        x:Name="CustomNote"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource OpticalCaptionFullTextStyle}"
+                        TextWrapping="Wrap" />
+                    <TextBox
+                        x:Name="ServersBox"
+                        MinHeight="88"
+                        AcceptsReturn="True"
+                        AutomationProperties.AutomationId="Rules.CustomDns"
+                        FontFamily="{StaticResource BrandMonoFontFamily}"
+                        IsSpellCheckEnabled="False"
+                        TextWrapping="Wrap" />
+                    <TextBox
+                        x:Name="DnsRulesBox"
+                        MinHeight="88"
+                        AcceptsReturn="True"
+                        AutomationProperties.AutomationId="Rules.CustomDnsRules"
+                        FontFamily="{StaticResource BrandMonoFontFamily}"
+                        IsSpellCheckEnabled="False"
+                        TextWrapping="Wrap" />
+                    <TextBox
+                        x:Name="HostsBox"
+                        MinHeight="88"
+                        AcceptsReturn="True"
+                        AutomationProperties.AutomationId="Rules.CustomDnsHosts"
+                        FontFamily="{StaticResource BrandMonoFontFamily}"
+                        IsSpellCheckEnabled="False"
+                        TextWrapping="Wrap" />
+                    <Border Margin="0,8,0,0" Style="{StaticResource RulesCard}">
+                        <Grid Padding="16" ColumnSpacing="16" ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="FakeIpLabel" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" />
+                            <ToggleSwitch
+                                x:Name="FakeIpSwitch"
+                                Grid.Column="1"
+                                MinWidth="0"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="Rules.FakeIp"
+                                OffContent=""
+                                OnContent=""
+                                Toggled="OnFakeIpToggled" />
+                        </Grid>
+                    </Border>
+                    <TextBlock
+                        x:Name="FakeIpNote"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource OpticalCaptionFullTextStyle}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        x:Name="DnsError"
+                        AutomationProperties.AutomationId="Rules.DnsError"
+                        AutomationProperties.LiveSetting="Polite"
+                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                        IsTextSelectionEnabled="True"
+                        Style="{StaticResource OpticalBodyFullTextStyle}"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button
+                            x:Name="DnsSaveButton"
+                            AutomationProperties.AutomationId="Rules.CustomDnsSave"
+                            Click="OnSaveDns"
+                            Style="{StaticResource AccentButtonStyle}" />
+                        <TextBlock
+                            x:Name="DnsSaved"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="Rules.DnsSaved"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource OpticalBodyTextStyle}"
+                            Visibility="Collapsed" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Page>
