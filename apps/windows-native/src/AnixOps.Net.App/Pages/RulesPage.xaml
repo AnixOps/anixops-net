@@ -126,7 +126,7 @@
         <TextBlock
             x:Name="TroubleText"
             Grid.Row="3"
-            Margin="{StaticResource MacToolbarPadding}"
+            Margin="24,8,24,0"
             AutomationProperties.AutomationId="Rules.Trouble"
             AutomationProperties.LiveSetting="Polite"
             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
@@ -137,7 +137,7 @@
 
         <Grid Grid.Row="4" Margin="0,12,0,0">
             <!-- My rules: the table and the hit counts, and the inspector of the rule that is chosen. -->
-            <Grid x:Name="MinePane" ColumnSpacing="16">
+            <Grid x:Name="MinePane" ColumnSpacing="0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition x:Name="InspectorColumn" Width="300" />
@@ -180,12 +180,12 @@
                         Height="{StaticResource MacTableHeaderHeight}"
                         Margin="{StaticResource MacTableMargin}"
                         Padding="{StaticResource MacTableCellPadding}"
-                        ColumnSpacing="12">
+                        ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="136" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="120" />
                             <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="52" />
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="ColKind" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource MacColumnHeaderTextStyle}" />
                         <TextBlock x:Name="ColValue" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MacColumnHeaderTextStyle}" />
@@ -222,12 +222,12 @@
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="p:RuleRow">
-                                <Grid ColumnSpacing="12">
+                                <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="136" />
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="120" />
                                         <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="52" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Kind}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Value}" TextTrimming="CharacterEllipsis" />
@@ -249,9 +249,10 @@
                         TextWrapping="Wrap"
                         Visibility="Collapsed" />
                     <!-- The busiest rules and the one that decides the rest. -->
-                    <StackPanel Grid.Row="5" Margin="{StaticResource MacPageMargin}" Spacing="6">
+                    <StackPanel Grid.Row="5" Margin="0,16,0,24" Spacing="6">
                         <TextBlock
                             x:Name="HitsTitle"
+                            Margin="{StaticResource MacToolbarPadding}"
                             AutomationProperties.HeadingLevel="Level2"
                             Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <ListView
@@ -273,11 +274,11 @@
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="p:HitRow">
-                                    <Grid ColumnSpacing="12">
+                                    <Grid ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="120" />
                                             <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="52" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Rule}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MacRowTextStyle}" Text="{x:Bind Target}" TextTrimming="CharacterEllipsis" />
@@ -288,6 +289,7 @@
                         </ListView>
                         <TextBlock
                             x:Name="HitsNote"
+                            Margin="{StaticResource MacToolbarPadding}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Style="{StaticResource OpticalCaptionFullTextStyle}"
                             TextWrapping="Wrap" />
@@ -493,18 +495,20 @@
 
             <!-- Data: the data lists and the device names. -->
             <ScrollViewer x:Name="DataPane" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                <StackPanel Margin="{StaticResource MacPageMargin}" Spacing="8">
+                <StackPanel Margin="0,16,0,24" Spacing="8">
                     <TextBlock
                         x:Name="DataError"
+                        Margin="{StaticResource MacToolbarPadding}"
                         AutomationProperties.LiveSetting="Polite"
                         Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                         IsTextSelectionEnabled="True"
                         Style="{StaticResource OpticalBodyFullTextStyle}"
                         TextWrapping="Wrap"
                         Visibility="Collapsed" />
-                    <TextBlock x:Name="DataHeading" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="DataHeading" Margin="{StaticResource MacToolbarPadding}" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
                     <TextBlock
                         x:Name="DataNote"
+                        Margin="{StaticResource MacToolbarPadding}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Style="{StaticResource OpticalCaptionFullTextStyle}"
                         TextWrapping="Wrap" />
@@ -529,7 +533,7 @@
                             <DataTemplate x:DataType="p:PairRow">
                                 <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="200" />
+                                        <ColumnDefinition Width="220" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
@@ -550,12 +554,14 @@
                     </ListView>
                     <TextBlock
                         x:Name="DataEmpty"
+                        Margin="{StaticResource MacToolbarPadding}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Style="{StaticResource OpticalBodyFullTextStyle}"
                         TextWrapping="Wrap" />
-                    <TextBlock x:Name="DevicesHeading" Margin="0,16,0,0" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="DevicesHeading" Margin="24,16,24,0" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
                     <TextBlock
                         x:Name="DevicesNote"
+                        Margin="{StaticResource MacToolbarPadding}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Style="{StaticResource OpticalCaptionFullTextStyle}"
                         TextWrapping="Wrap" />
@@ -580,7 +586,7 @@
                             <DataTemplate x:DataType="p:PairRow">
                                 <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="200" />
+                                        <ColumnDefinition Width="220" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
@@ -601,6 +607,7 @@
                     </ListView>
                     <TextBlock
                         x:Name="DevicesEmpty"
+                        Margin="{StaticResource MacToolbarPadding}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Style="{StaticResource OpticalBodyFullTextStyle}"
                         TextWrapping="Wrap" />
