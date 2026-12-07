@@ -616,7 +616,7 @@ impl Inner {
             }
             let tick = inner.ticks.get();
             inner.ticks.set(tick.wrapping_add(1));
-            if tick % SLOW_TICKS == 0 {
+            if tick.is_multiple_of(SLOW_TICKS) {
                 inner.list_sessions().await;
                 inner.traffic().await;
                 inner.logs().await;

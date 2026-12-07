@@ -30,7 +30,7 @@ public sealed class ActivityTests
             var element = app.Find(locator);
             Assert.False(string.IsNullOrWhiteSpace(element.Current.Name), $"'{locator}' has no name");
         }
-        Assert.Empty(app.Elements().Where(element => element.Current.AutomationId == "Page.Unfinished"));
+        Assert.DoesNotContain(app.Elements(), element => element.Current.AutomationId == "Page.Unfinished");
         app.Screenshot($"activity-no-core-{language}");
     }
 

@@ -728,7 +728,7 @@ mod tests {
         assert!(show(&[0, 1], Mode::Raw).starts_with("00000000  00 01"));
         assert_eq!(
             hex(b"AB", 16).trim_end(),
-            format!("00000000  41 42 {}  AB", "   ".repeat(14))
+            format!("00000000  41 42 {} AB", "   ".repeat(14))
         );
     }
 

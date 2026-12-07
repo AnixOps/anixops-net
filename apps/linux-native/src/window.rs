@@ -304,7 +304,10 @@ struct ShellWidgets {
     overview: OverviewPage,
     proxies: ProxiesPage,
     mesh: MeshPage,
+    /// Held so the page and its timers live as long as the window.
+    #[allow(dead_code)]
     activity: ActivityPage,
+    #[allow(dead_code)]
     requests: RequestsPage,
     /// The dot of the mesh row in the sidebar, shown while a notice stands.
     mesh_dot: gtk::Image,

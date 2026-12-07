@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use adw::prelude::*;
 use client_window::CoreLink;
-use gtk::glib;
+use gtk::{gio, glib};
 use serde_json::{json, Value};
 
 use crate::activity_page::{ask, boxed_list, caption, local_offset, text_row, tone_class};
@@ -21,8 +21,16 @@ use crate::Language;
 
 /// The rows asked for in one page of the core's list.
 const PAGE: u64 = 500;
-/// The most rows the table draws.
-const DRAWN: usize = 500;
+/// The columns of a table row, with whether each is written against the right edge.
+const CELLS: [(&str, bool); 7] = [
+    ("seq", false),
+    ("method", false),
+    ("status", false),
+    ("host", false),
+    ("path", false),
+    ("size", true),
+    ("duration", true),
+];
 /// The width of the inspector, in logical pixels.
 const INSPECTOR: i32 = 380;
 const TABS: [&str; 5] = ["overview", "request", "response", "timeline", "connection"];
@@ -169,8 +177,12 @@ struct Inner {
     inspector_toggle: gtk::ToggleButton,
     notice: gtk::Label,
     // The table
-    list: gtk::ListBox,
+    list: gtk::ListView,
+    store: gio::ListStore,
+    selection: gtk::SingleSelection,
     placeholder: gtk::Label,
+    /// The rows the store holds now, in order.
+    drawn: RefCell<Vec<Row>>,
     headers: Vec<(&'static str, gtk::Button)>,
     count: gtk::Label,
     shown: RefCell<Vec<Row>>,
@@ -322,10 +334,31 @@ impl RequestsPage {
             }
             headers.push((*id, button));
         }
-        let list = gtk::ListBox::new();
-        list.set_selection_mode(gtk::SelectionMode::Single);
-        list.add_css_class("boxed-list");
-        list.set_valign(gtk::Align::Start);
+        // A virtualised list: only the rows near the viewport exist as widgets, so the whole live list is shown.
+        let store = gio::ListStore::new::<glib::BoxedAnyObject>();
+        let selection = gtk::SingleSelection::new(Some(store.clone()));
+        selection.set_autoselect(false);
+        selection.set_can_unselect(true);
+        let factory = gtk::SignalListItemFactory::new();
+        factory.connect_setup(|_, object| {
+            if let Some(item) = object.downcast_ref::<gtk::ListItem>() {
+                item.set_child(Some(&Self::build_row()));
+            }
+        });
+        factory.connect_bind(|_, object| {
+            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            if let (Some(line), Some(boxed)) = (
+                item.child().and_downcast::<gtk::Box>(),
+                item.item().and_downcast::<glib::BoxedAnyObject>(),
+            ) {
+                let row = boxed.borrow::<Row>().clone();
+                Self::fill_row(&line, &row);
+            }
+        });
+        let list = gtk::ListView::new(Some(selection.clone()), Some(factory));
+        list.add_css_class("rich-list");
         list.update_property(&[
             gtk::accessible::Property::Label(text("requests.table")),
             gtk::accessible::Property::Description("j, k"),
@@ -334,11 +367,17 @@ impl RequestsPage {
         placeholder.set_margin_top(24);
         placeholder.set_margin_bottom(24);
         placeholder.set_halign(gtk::Align::Center);
-        list.set_placeholder(Some(&placeholder));
+        placeholder.set_valign(gtk::Align::Start);
         let scroller = gtk::ScrolledWindow::new();
         scroller.set_hscrollbar_policy(gtk::PolicyType::Never);
         scroller.set_vexpand(true);
         scroller.set_child(Some(&list));
+        // The line that says why the list is empty lies over the list, which stays in the tree.
+        placeholder.set_can_target(false);
+        let table_stack = gtk::Overlay::new();
+        table_stack.set_vexpand(true);
+        table_stack.set_child(Some(&scroller));
+        table_stack.add_overlay(&placeholder);
         let count = gtk::Label::new(None);
         count.set_xalign(0.0);
         count.add_css_class("caption");
@@ -347,7 +386,7 @@ impl RequestsPage {
         let table = gtk::Box::new(gtk::Orientation::Vertical, 6);
         table.set_hexpand(true);
         table.append(&head);
-        table.append(&scroller);
+        table.append(&table_stack);
         table.append(&count);
 
         // ---- the inspector
@@ -493,7 +532,10 @@ impl RequestsPage {
             inspector_toggle,
             notice,
             list,
+            store,
+            selection,
             placeholder,
+            drawn: RefCell::new(Vec::new()),
             headers,
             count,
             shown: RefCell::new(Vec::new()),
@@ -727,12 +769,13 @@ impl Inner {
                 });
             }
         }
-        self.list.connect_row_selected({
+        self.selection.connect_selection_changed({
             let weak = weak.clone();
-            move |_, row| {
+            move |selection, _, _| {
                 if let Some(inner) = weak.upgrade() {
                     if !inner.syncing.get() {
-                        let at = row.map(|row| row.index() as usize);
+                        let at = selection.selected();
+                        let at = (at != gtk::INVALID_LIST_POSITION).then_some(at as usize);
                         inner.select_at(at);
                     }
                 }
@@ -761,12 +804,21 @@ impl Inner {
     }
 
     fn step(&self, by: i32) {
-        let current = self.list.selected_row().map_or(-1, |row| row.index());
-        let next = (current + by).clamp(0, (self.shown.borrow().len() as i32 - 1).max(0));
-        if let Some(row) = self.list.row_at_index(next) {
-            self.list.select_row(Some(&row));
-            row.grab_focus();
+        let count = self.store.n_items() as i64;
+        if count == 0 {
+            return;
         }
+        let at = self.selection.selected();
+        let current = if at == gtk::INVALID_LIST_POSITION {
+            -1
+        } else {
+            i64::from(at)
+        };
+        let next = (current + i64::from(by)).clamp(0, count - 1) as u32;
+        if next != at {
+            self.selection.set_selected(next);
+        }
+        self.list.scroll_to(next, gtk::ListScrollFlags::FOCUS, None);
     }
 
     fn mark_sorted(&self) {
@@ -973,21 +1025,35 @@ impl Inner {
             });
         let wanted = self.selected.borrow().clone();
         self.syncing.set(true);
-        self.list.remove_all();
-        let mut chosen = None;
-        for row in rows.iter().take(DRAWN) {
-            let line = self.table_row(row);
-            self.list.append(&line);
-            if wanted
-                .as_ref()
-                .is_some_and(|wanted| wanted.same_request(row))
-            {
-                chosen = Some(line);
+        // Only what changed is replaced, so the scroll position and the focus stay where they are.
+        {
+            let mut drawn = self.drawn.borrow_mut();
+            let common = drawn
+                .iter()
+                .zip(rows.iter())
+                .take_while(|(old, new)| *old == **new)
+                .count();
+            if common != drawn.len() || common != rows.len() {
+                let items: Vec<glib::BoxedAnyObject> = rows[common..]
+                    .iter()
+                    .map(|row| glib::BoxedAnyObject::new((*row).clone()))
+                    .collect();
+                self.store
+                    .splice(common as u32, (drawn.len() - common) as u32, &items);
+                drawn.truncate(common);
+                drawn.extend(rows[common..].iter().map(|row| (*row).clone()));
             }
         }
-        if let Some(line) = &chosen {
-            self.list.select_row(Some(line));
+        let chosen = wanted.as_ref().and_then(|wanted| {
+            rows.iter()
+                .position(|row| wanted.same_request(row))
+                .map(|at| at as u32)
+        });
+        let place = chosen.unwrap_or(gtk::INVALID_LIST_POSITION);
+        if self.selection.selected() != place {
+            self.selection.set_selected(place);
         }
+        self.placeholder.set_visible(rows.is_empty());
         self.syncing.set(false);
         let still = chosen.is_some();
         drop(all);
@@ -997,42 +1063,58 @@ impl Inner {
         }
     }
 
-    fn table_row(&self, row: &Row) -> gtk::ListBoxRow {
+    /// The seven cells of a row, in the order of [`CELLS`].
+    fn build_row() -> gtk::Box {
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         line.set_margin_start(12);
         line.set_margin_end(12);
         line.set_margin_top(8);
         line.set_margin_bottom(8);
-        let cell = |text: &str, column: &str, right: bool| {
-            let label = gtk::Label::new(Some(text));
+        for (column, right) in CELLS {
+            let label = gtk::Label::new(None);
             label.set_xalign(if right { 1.0 } else { 0.0 });
             label.set_ellipsize(gtk::pango::EllipsizeMode::End);
             label.set_single_line_mode(true);
             label.add_css_class("numeric");
             RequestsPage::size_column(&label, column);
-            label
-        };
-        let seq = cell(&row.seq.to_string(), "seq", false);
-        let method = cell(&row.method, "method", false);
-        let status = cell(&row.status_text(), "status", false);
-        if let Some(class) = tone_class(&row.tone) {
-            status.add_css_class(class);
+            line.append(&label);
         }
-        let host = cell(&row.host, "host", false);
-        let path = cell(&row.path, "path", false);
-        let size_cell = cell(&row.size_text(), "size", true);
-        let duration = cell(&row.duration_text(), "duration", true);
-        line.append(&seq);
-        line.append(&method);
-        line.append(&status);
-        line.append(&host);
-        line.append(&path);
-        line.append(&size_cell);
-        line.append(&duration);
-        let list_row = gtk::ListBoxRow::new();
-        list_row.set_child(Some(&line));
-        list_row.update_property(&[gtk::accessible::Property::Label(&row.sentence())]);
-        list_row
+        line
+    }
+
+    /// Puts a request into the cells of a row that [`Self::build_row`] made.
+    fn fill_row(line: &gtk::Box, row: &Row) {
+        let texts = [
+            row.seq.to_string(),
+            row.method.clone(),
+            row.status_text(),
+            row.host.clone(),
+            row.path.clone(),
+            row.size_text(),
+            row.duration_text(),
+        ];
+        let mut cell = line.first_child();
+        for text in &texts {
+            let Some(label) = cell.and_downcast_ref::<gtk::Label>() else {
+                break;
+            };
+            label.set_label(text);
+            let next = label.next_sibling();
+            cell = next;
+        }
+        if let Some(status) = line
+            .first_child()
+            .and_then(|seq| seq.next_sibling())
+            .and_then(|method| method.next_sibling())
+        {
+            for class in ["success", "warning", "error"] {
+                status.remove_css_class(class);
+            }
+            if let Some(class) = tone_class(&row.tone) {
+                status.add_css_class(class);
+            }
+        }
+        line.update_property(&[gtk::accessible::Property::Label(&row.sentence())]);
     }
 
     // ---- the user's actions
