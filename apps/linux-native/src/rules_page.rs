@@ -414,6 +414,9 @@ impl RulesPage {
         let inspector_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         inspector_slot.append(&inspector_toggle);
         let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        // The toolbar is the header bar's end: its icon buttons are the theme's flat 28x28 ones (the rule for the buttons of
+        // `headerbar box.end`), not the 42 px push buttons, which made the header bar wider than a 420 px window.
+        toolbar.add_css_class("end");
         for widget in [
             search_slot.upcast_ref::<gtk::Widget>(),
             add.upcast_ref(),
@@ -1393,6 +1396,9 @@ impl Inner {
         let button = gtk::Button::from_icon_name("user-trash-symbolic");
         button.add_css_class("flat");
         button.set_valign(gtk::Align::Center);
+        // The row's line has three pixels of room above it (see `table_row`) that bring the glyphs to the middle; the
+        // button is not glyphs, so the same room below it brings its centre back to the row's.
+        button.set_margin_bottom(3);
         button.set_tooltip_text(Some(&wording));
         button.update_property(&[gtk::accessible::Property::Label(&wording)]);
         button
