@@ -549,23 +549,17 @@ impl SettingsWindow {
         agent_config.set_selectable(true);
         agent_config.add_css_class("monospace");
         agent_config.add_css_class("caption");
-        agent_config.set_margin_top(10);
-        agent_config.set_margin_bottom(10);
-        agent_config.set_margin_start(12);
-        agent_config.set_margin_end(12);
-        let agent_config_row = plain_row(&agent_config, true);
+        // Under the group like the sentence of a group, not a row of it: a row measures its text block by the first
+        // line of a text, which a configuration of several lines does not fit (G6, G7).
         let agent_group = group(agent_heading, &[&agent_read_row]);
         let setup_heading = t("settings.group.agent_setup");
         let agent_setup_group = group(
             setup_heading,
-            &[
-                &agent_act_row,
-                &agent_content_row,
-                &agent_copy_row,
-                &agent_config_row,
-            ],
+            &[&agent_act_row, &agent_content_row, &agent_copy_row],
         );
         let agent_act_note = note(t("settings.agent_act.note"));
+        let agent_setup_section = section(&agent_setup_group, Some(&agent_act_note));
+        agent_setup_section.append(&agent_config);
         let agent_note = note(t("settings.agent_access.note"));
         let agent_log = gtk::ListBox::new();
         agent_log.set_widget_name("agent-log");
@@ -584,7 +578,7 @@ impl SettingsWindow {
             &core_section,
             &section(&metrics_group, Some(&metrics_note)),
             &section(&agent_group, Some(&agent_note)),
-            &section(&agent_setup_group, Some(&agent_act_note)),
+            &agent_setup_section,
             &agent_log_section,
         ]);
 
