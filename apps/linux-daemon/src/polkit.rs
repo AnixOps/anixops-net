@@ -27,7 +27,9 @@ const NOT_ALLOWED: &str =
 
 /// Whoever decides whether `uid`, running process `pid`, may do `action`.
 pub trait Authority: Send + Sync + 'static {
-    fn check(&self, action: &str, pid: u32, uid: u32) -> Result<(), String>;
+    /// `start` is the process's start time read when the connection was accepted (`None`: it could not be read, which
+    /// is never allowed): reading it only now would name whatever process has this id by then.
+    fn check(&self, action: &str, pid: u32, start: Option<u64>, uid: u32) -> Result<(), String>;
 }
 
 /// `pkcheck` of polkit.
@@ -40,6 +42,11 @@ pub fn start_time(stat: &str) -> Option<u64> {
     let after = &stat[stat.rfind(')')? + 1..];
     // After the name: state is field 3, so the start time (field 22) is the 20th word here.
     after.split_whitespace().nth(19)?.parse().ok()
+}
+
+/// The start time of process `pid` now, read from `/proc`.
+pub fn process_start_time(pid: u32) -> Option<u64> {
+    start_time(&std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)
 }
 
 /// The arguments of `pkcheck` for this question.
@@ -60,16 +67,14 @@ fn program() -> Option<&'static str> {
 }
 
 impl Authority for Pkcheck {
-    fn check(&self, action: &str, pid: u32, uid: u32) -> Result<(), String> {
+    fn check(&self, action: &str, pid: u32, start: Option<u64>, uid: u32) -> Result<(), String> {
         let Some(program) = program() else {
             return Err(
                 "error.gateway_not_authorized: polkit (pkcheck) is needed to turn gateway mode on without administrator rights"
                     .to_string(),
             );
         };
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat"))
-            .map_err(|_| NOT_ALLOWED.to_string())?;
-        let start = start_time(&stat).ok_or_else(|| NOT_ALLOWED.to_string())?;
+        let start = start.ok_or_else(|| NOT_ALLOWED.to_string())?;
         let mut child = Command::new(program)
             .args(pkcheck_args(action, pid, start, uid))
             .env_clear()
@@ -100,6 +105,8 @@ pub struct Guarded {
     pub inner: Arc<dyn Commands>,
     pub authority: Arc<dyn Authority>,
     pub pid: u32,
+    /// The process's start time, read as the connection was accepted (see [`Authority::check`]).
+    pub start: Option<u64>,
     pub uid: u32,
 }
 
@@ -111,7 +118,8 @@ pub fn turns_gateway_on(command: &str, args: &Value) -> bool {
 impl Commands for Guarded {
     fn invoke(&self, command: &str, args: Value) -> Result<Value, String> {
         if self.uid != 0 && turns_gateway_on(command, &args) {
-            self.authority.check(GATEWAY_ACTION, self.pid, self.uid)?;
+            self.authority
+                .check(GATEWAY_ACTION, self.pid, self.start, self.uid)?;
         }
         self.inner.invoke(command, args)
     }
@@ -139,11 +147,20 @@ mod tests {
         }
     }
 
-    struct Says(bool, Mutex<Vec<(String, u32, u32)>>);
+    struct Says(bool, Mutex<Vec<(String, u32, Option<u64>, u32)>>);
 
     impl Authority for Says {
-        fn check(&self, action: &str, pid: u32, uid: u32) -> Result<(), String> {
-            self.1.lock().unwrap().push((action.to_string(), pid, uid));
+        fn check(
+            &self,
+            action: &str,
+            pid: u32,
+            start: Option<u64>,
+            uid: u32,
+        ) -> Result<(), String> {
+            self.1
+                .lock()
+                .unwrap()
+                .push((action.to_string(), pid, start, uid));
             if self.0 {
                 Ok(())
             } else {
@@ -159,6 +176,7 @@ mod tests {
             inner: inner.clone(),
             authority: authority.clone(),
             pid: 4242,
+            start: Some(987654),
             uid,
         };
         (guard, inner, authority)
@@ -172,7 +190,12 @@ mod tests {
             .unwrap();
         assert_eq!(
             *authority.1.lock().unwrap(),
-            vec![("io.anixops.net.gateway".to_string(), 4242, 1000)]
+            vec![(
+                "io.anixops.net.gateway".to_string(),
+                4242,
+                Some(987654),
+                1000
+            )]
         );
         assert_eq!(*inner.0.lock().unwrap(), vec!["set_gateway"]);
     }
