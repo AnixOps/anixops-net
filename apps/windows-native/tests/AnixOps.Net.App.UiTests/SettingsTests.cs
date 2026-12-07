@@ -62,6 +62,7 @@ public sealed class SettingsTests
             ("Settings.AgentContent", "settings.agent_content"),
             ("Settings.AgentConfigCopy", "settings.agent_config"),
             ("Settings.AgentLogClear", "settings.agent_log.clear"),
+            ("Settings.CliCopy", "settings.cli_copy"),
         ],
     };
 
@@ -121,13 +122,36 @@ public sealed class SettingsTests
                 var element = app.Find(id);
                 Assert.Equal(strings[name], element.Current.Name);
                 // Copying the configuration needs no core: the text is made from the window's own path.
-                if (id is not ("Settings.Terms" or "Settings.PrivacyPolicy" or "Settings.Appearance" or "Settings.Language" or "Settings.AgentConfigCopy"))
+                if (id is not ("Settings.Terms" or "Settings.PrivacyPolicy" or "Settings.Appearance" or "Settings.Language" or "Settings.AgentConfigCopy" or "Settings.CliCopy"))
                 {
                     Assert.False(element.Current.IsEnabled, $"'{id}' is on without a core");
                 }
             }
         }
         Assert.Equal(strings["settings.unreachable"], app.Find("Settings.Notice").Current.Name);
+    }
+
+    /// <summary>
+    /// The command-line tool's group (docs/desktop-cli.md) needs no core: the tool's place is shown, and pressing the
+    /// button copies the command and says so on the button, while its name for assistive technology stays.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void TheCommandLineButtonCopiesTheCommandWithoutTheCore(string language)
+    {
+        var strings = Strings.For(language);
+        using var app = AppSession.Start(
+            "--language", language, "--page", Sections.Settings,
+            "--pipe", "AnixOpsNet.Test." + Guid.NewGuid().ToString("N"));
+        Wait(() => app.SettingsWindow() is not null, () => "the settings window did not open");
+        Press(app, "Settings.Tab." + SettingsTabs.Advanced);
+        var button = app.Find("Settings.CliCopy");
+        Assert.True(button.Current.IsEnabled, "the copy button waits for a core it does not need");
+        Assert.Contains(app.Elements(), element => element.Current.Name == strings["settings.cli_copy"] && element.Current.AutomationId != "Settings.CliCopy");
+        Assert.EndsWith("anixops.exe", app.Find("Settings.CliLocation").Current.Name);
+        Press(app, "Settings.CliCopy");
+        app.WaitForName("Settings.CliCopy", strings["settings.cli_copied"]);
+        app.WaitForName("Settings.CliCopy", strings["settings.cli_copy"]);
     }
 
     [Fact]

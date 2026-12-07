@@ -115,3 +115,10 @@ row.mesh-switch-row > box.header > box.title {
   padding-top: 0;
   padding-bottom: 0;
 }
+
+/* A row that holds one line of text (a list of lines): the text is centred in the row by the row's own box, so the
+   row has no padding or border of the toolkit's. */
+list.boxed-list > row.anx-textrow {
+  padding: 0;
+  border-width: 0;
+}

@@ -16,7 +16,7 @@
 #[cfg(target_os = "linux")]
 mod unix;
 #[cfg(target_os = "linux")]
-pub use unix::{connect, peer_uid, Listener, Stream, DEFAULT_ENDPOINT};
+pub use unix::{connect, peer_credentials, peer_uid, Listener, Stream, DEFAULT_ENDPOINT};
 
 #[cfg(windows)]
 mod windows;

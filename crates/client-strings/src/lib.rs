@@ -317,11 +317,11 @@ mod tests {
         assert_eq!(fill("{2} {x} { {0}", &["a"]), "{2} {x} { a");
         assert_eq!(fill("no values", &[]), "no values");
         assert_eq!(
-            format(Language::English, "requests.count", &["1234", "50000"]),
+            format(Language::English, "requests.shown", &["1234", "50000"]),
             "1234 of 50000 requests"
         );
         assert_eq!(
-            format(Language::Chinese, "requests.count", &["1234", "50000"]),
+            format(Language::Chinese, "requests.shown", &["1234", "50000"]),
             "1234 / 50000 条请求"
         );
     }

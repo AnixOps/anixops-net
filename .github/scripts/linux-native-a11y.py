@@ -57,7 +57,8 @@ PAGES = (
     ("proxies", "nav.proxies", "proxies.import.link"),
     ("rules", "nav.rules", "rules.unavailable"),
     ("extensions", "nav.extensions", "page.extensions.summary"),
-    ("activity", "nav.activity", "page.activity.summary"),
+    ("activity", "nav.activity", "activity.capture_section"),
+    ("requests", "nav.requests", "requests.select"),
 )
 WAIT = 20.0
 # The place of the mesh row in the sidebar's first list: right after the proxies. It is visible only while the core has
@@ -103,6 +104,22 @@ def until(what: str, probe):
             last = error
         time.sleep(0.1)
     fail(f"timed out waiting for {what}" + (f" ({last.message})" if last else ""))
+
+
+def settled(what: str, probe, attempts: int = 20):
+    """Calls probe until it completes without an accessibility error and returns its result, which may be None.
+
+    Unlike `until`, a None result is a valid answer (used where absence is meaningful). A node that vanishes while
+    a form is rebuilt makes the walk raise; that is retried with a fresh walk, and only a tree that keeps changing
+    through every attempt fails."""
+    last = None
+    for _ in range(attempts):
+        try:
+            return probe()
+        except GLib.Error as error:
+            last = error
+            time.sleep(0.1)
+    fail(f"the accessibility tree kept changing while looking for {what} ({last.message})")
 
 
 def application(pid: int) -> Atspi.Accessible | None:
@@ -1348,6 +1365,10 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         flips("settings.metrics", lambda: bool(health()["metricsEnabled"]))
         ready("settings.validate")
         ready("settings.restart_core")
+        # The command-line tool (docs/desktop-cli.md): its place is shown, and the copy button says it copied.
+        until("the tool's place", lambda: label(text("settings.cli_location")))
+        operate("settings.cli_copy")
+        until("the copy button to say it copied", lambda: label(text("settings.cli_copied")))
 
         def dropdown(wording_id: str):
             """The combo box named with the title of its row (not with the value it shows)."""
@@ -1606,6 +1627,141 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
         listener.close()
 
 
+def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
+    """The activity and requests pages against the real daemon: every control of the page is there and named, the capture
+    switch reaches the daemon and comes back, and the clear button and the log controls can be pressed."""
+    window = subprocess.Popen(
+        [binary, "--language", "zh", "--theme", "light", "--page", "activity", "--socket", endpoint]
+    )
+    try:
+        app = until("the activity window on the accessibility bus", lambda: application(window.pid))
+        # Capture belongs to the running engine: the daemon refuses it while disconnected, and the switch waits.
+        core_ask(endpoint, "connect", {})
+        # The engine is running before the page is asked: the daemon answers capture only from a running engine.
+        until(
+            "the daemon to be connected before the activity page is used",
+            lambda: core_ask(endpoint, "runtime_snapshot", {}).get("connection") == "Connected",
+        )
+
+        def control(wording_id: str):
+            def probe():
+                for node, _ in walk(app):
+                    if (
+                        node.get_name() == text(wording_id)
+                        and node.get_state_set().contains(Atspi.StateType.SHOWING)
+                        and role(node) != "label"
+                    ):
+                        return node
+                return None
+
+            return until(f"the control {text(wording_id)!r} on the activity page", probe)
+
+        def capturing() -> bool:
+            answer = core_ask(endpoint, "runtime_control", {"request": {"cmd": "capture"}})
+            return bool(answer.get("enabled"))
+
+        for wording_id in (
+            "activity.diagnostics", "activity.capture", "activity.capture_clear", "activity.export",
+            "activity.session_save", "activity.sessions", "activity.logs", "activity.log_level",
+            "activity.logs_clear", "activity.traffic_stats",
+        ):
+            control(wording_id)
+        # The switch is enabled once the daemon has said whether it captures; a person waits for that too.
+        def switch_enabled() -> bool:
+            return control("activity.capture").get_state_set().contains(Atspi.StateType.SENSITIVE)
+
+        deadline = time.monotonic() + WAIT
+        while not switch_enabled() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if not switch_enabled():
+            # What the page was told, for the log: the session and the capture the daemon answers now.
+            switch_node = control("activity.capture")
+            print(f"[activity] snapshot: {core_ask(endpoint, 'runtime_snapshot', {}).get('connection')!r}; "
+                  f"capture: {core_ask(endpoint, 'runtime_control', {'request': {'cmd': 'capture'}})!r}; "
+                  f"switch role {role(switch_node)!r} states {switch_node.get_state_set().get_states()!r}", flush=True)
+            # What the page itself drew: the labels it writes in draw_session, draw_capture and capture_unavailable,
+            # and the notice, so that the log says which of them ran.
+            drawn = []
+            for node, _ in walk(app):
+                if role(node) == "label" and node.get_state_set().contains(Atspi.StateType.SHOWING):
+                    label = node.get_name() or ""
+                    if label:
+                        drawn.append(label)
+            print(f"[activity] labels shown: {drawn!r}", flush=True)
+        until("the capture switch to be enabled", switch_enabled)
+        switch = control("activity.capture")
+        action = switch.get_action_iface()
+        if action is None or not action.do_action(0):
+            fail("the capture switch could not be operated through the accessibility interface")
+        until("the daemon to capture after the switch was turned on", capturing)
+        until("the switch to say it is on", lambda: control("activity.capture").get_state_set().contains(Atspi.StateType.CHECKED))
+        if shots:
+            picture = os.path.join(shots, "activity-capture-zh-light.png")
+            subprocess.run(
+                [binary, "--language", "zh", "--theme", "light", "--page", "activity", "--socket", endpoint,
+                 "--size", "1080x1500", "--screenshot", picture],
+                check=True,
+                timeout=60,
+            )
+        action = control("activity.capture").get_action_iface()
+        if action is None or not action.do_action(0):
+            fail("the capture switch could not be turned off through the accessibility interface")
+        until("the daemon to stop capturing after the switch was turned off", lambda: not capturing())
+    finally:
+        stop(window)
+    window = subprocess.Popen(
+        [binary, "--language", "zh", "--theme", "light", "--page", "requests", "--socket", endpoint]
+    )
+    try:
+        app = until("the requests window on the accessibility bus", lambda: application(window.pid))
+
+        def named(wording_id: str, roles: tuple[str, ...] = ()):
+            wanted = text(wording_id)
+            deadline = time.monotonic() + WAIT
+            while time.monotonic() < deadline:
+                try:
+                    for node, _ in walk(app):
+                        if (
+                            node.get_name() == wanted
+                            and node.get_state_set().contains(Atspi.StateType.SHOWING)
+                            and (not roles or role(node) in roles)
+                        ):
+                            return node
+                except GLib.Error:
+                    pass
+                time.sleep(0.1)
+            # What the tree held under that name, for the log, before failing.
+            for node, _ in walk(app):
+                if wanted in (node.get_name() or ""):
+                    states = node.get_state_set()
+                    print(f"[requests] {role(node)!r} {node.get_name()!r} showing="
+                          f"{states.contains(Atspi.StateType.SHOWING)} sensitive={states.contains(Atspi.StateType.SENSITIVE)}",
+                          flush=True)
+            fail(f"timed out waiting for the control {wanted!r} on the requests page")
+
+        for wording_id in (
+            "requests.table", "requests.filter", "requests.count", "requests.quick_filter", "requests.inspector",
+            "requests.inspector_tabs", "requests.replay", "requests.clear", "requests.scope",
+        ):
+            named(wording_id)
+        description = named("requests.table").get_description() or ""
+        if "j" not in description or "k" not in description:
+            fail(f"the request list does not name its keys: {description!r}")
+        if "Ctrl+R" not in (named("requests.replay").get_description() or ""):
+            fail("the replay button does not name Ctrl+R")
+        for tab, wording_id in (
+            ("timeline", "requests.messages"), ("response", "requests.body"), ("connection", "requests.connection_raw"),
+        ):
+            # The tab button itself: the flow box cell that holds it takes the same name from its content.
+            press_action = named(f"requests.tab.{tab}", ("toggle button",)).get_action_iface()
+            if press_action is None or not press_action.do_action(0):
+                fail(f"the tab {tab!r} could not be chosen through the accessibility interface")
+            named(wording_id)
+    finally:
+        stop(window)
+    return "activity (capture switch) and requests (table, tabs, keys)"
+
+
 def check_extensions(binary: str, endpoint: str, text, shots: str | None) -> str:
     """The extensions page against the real daemon, in a window of its own: what the daemon holds (a decryption
     domain, a mapping, the phone capture's credentials) is on the page, the HTTPS decryption switch asks for the
@@ -1828,6 +1984,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             node = check_node(app, binary, endpoint, text, shots)
             groups = check_groups(app, binary, endpoint, text, press, shots)
             subscriptions = check_subscriptions(app, binary, endpoint, text, press, shots)
+            activity = check_activity(binary, endpoint, text, shots)
             settings = check_settings(binary, endpoint, wording, shots)
             extensions = check_extensions(binary, endpoint, text, shots)
             stop(core)
@@ -1837,7 +1994,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             found("after the daemon started again")
             print(f"[core] not running, found ({line!r}), connected ({', '.join(rates)}), "
                   f"{open_connections}, disconnected, "
-                  f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, {settings}, {extensions}, stopped, found again")
+                  f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, {activity}, {settings}, {extensions}, stopped, found again")
         finally:
             stop(window)
             stop(core)
@@ -2270,8 +2427,14 @@ def check_rules(binary: str, wording: dict) -> None:
             until("what importing left out", lambda: showing(text("rules.import_warnings")))
 
             # Choosing a rule shows its inspector with the fields named.
-            lists = [node for node, _ in walk(app) if role(node) == "list" and node.get_name() == text("rules.list")]
-            first = next(item for item in children(lists[0]) if role(item) == "list item")
+            lists = settled(
+                "the table of rules",
+                lambda: [node for node, _ in walk(app) if role(node) == "list" and node.get_name() == text("rules.list")],
+            )
+            first = settled(
+                "the first rule of the table",
+                lambda: next(item for item in children(lists[0]) if role(item) == "list item"),
+            )
             selection = lists[0].get_selection_iface()
             if selection is None or not selection.select_child(0):
                 fail("a rule of the table could not be chosen through the accessibility interface")
@@ -2283,7 +2446,10 @@ def check_rules(binary: str, wording: dict) -> None:
             for tool, confirm in (("rules.add", "rules.add.confirm"), ("rules.my_edit", "rules.my_save"), ("rules.test", "rules.test_run")):
                 press(text(tool))
                 until(f"the form of {text(tool)!r}", lambda confirm=confirm: showing(text(confirm), buttons))
-                node = showing(text("action.cancel"), buttons) or showing(text("action.close"), buttons)
+                node = settled(
+                    "the cancel or close button of the form",
+                    lambda: showing(text("action.cancel"), buttons) or showing(text("action.close"), buttons),
+                )
                 if node is not None and node.get_action_iface() is not None:
                     node.get_action_iface().do_action(0)
                 else:

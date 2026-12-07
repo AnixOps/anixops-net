@@ -36,6 +36,9 @@ public sealed class Strings
     public string this[string key] =>
         table.TryGetValue(key, out var value) ? value : throw new KeyNotFoundException($"no wording for '{key}' in '{Language}'");
 
+    /// <summary>The wording for a key, or null when there is none.</summary>
+    public string? Find(string key) => table.TryGetValue(key, out var value) ? value : null;
+
     /// <summary>The wording for a key with its placeholders filled in. Numbers are written plainly, without
     /// grouping, so that the same values read the same everywhere.</summary>
     public string Format(string key, params object[] values) =>

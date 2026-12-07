@@ -39,6 +39,9 @@
     <string name="mode_proxy_hint">订阅、节点和分流规则，日常上网用</string>
     <string name="settings_about">关于</string>
     <string name="settings_version">版本</string>
+    <string name="settings_update">软件更新</string>
+    <string name="settings_update_play">通过 Google Play</string>
+    <string name="settings_update_download">打开下载页</string>
 
     <string name="notification_channel_vpn">连接状态</string>
     <string name="notification_channel_notices">通知</string>
@@ -833,6 +836,12 @@
     <string name="code_error_tun_on_failed">TUN 模式开启失败，连接保持原状</string>
     <string name="code_error_tun_off_failed">TUN 模式关闭失败，连接保持原状</string>
     <string name="code_error_tun_switch_lost">TUN 模式切换失败，且连接未能恢复，请重新连接</string>
+    <string name="code_error_gateway_failed">网关模式开启失败</string>
+    <string name="code_error_gateway_needs_tun">网关模式需要开启 TUN 模式</string>
+    <string name="code_error_gateway_no_lan">没有可用的局域网接口</string>
+    <string name="code_error_gateway_no_privilege">没有修改转发设置的权限</string>
+    <string name="code_error_gateway_no_tunnel">网关模式需要已启用的 TUN 设备</string>
+    <string name="code_error_gateway_not_connected">请先连接</string>
     <string name="code_error_mesh_gated">此配置包含当前版本尚未开放的组网设置，请移除后再连接</string>
     <string name="code_config_core_routing_import_rule_skipped">跳过了规则</string>
     <string name="code_config_core_routing_import_group_skipped">跳过了策略组</string>
