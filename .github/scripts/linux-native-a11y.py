@@ -1278,8 +1278,8 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         until("the window to say the network settings were restored", lambda: label(text("settings.restore.done")))
 
     def appearance(app, text, named, ready, operate, flips, label):
-        ready("settings.appearance", roles=None)
-        ready("settings.language", roles=None)
+        ready("settings.appearance", roles=("combo box",))
+        ready("settings.language", roles=("combo box",))
 
     def notifications(app, text, named, ready, operate, flips, label):
         def any_on() -> bool:
@@ -1332,9 +1332,9 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         ready("settings.restart_core")
 
         def dropdown(wording_id: str):
-            """The drop-down under that name: GTK 4 does not report it as a combo box, and the title of its row is a label."""
+            """The combo box named with the title of its row (not with the value it shows)."""
             wanted = text(wording_id)
-            return next((n for n, _ in walk(app) if role(n) != "label" and n.get_name() == wanted
+            return next((n for n, _ in walk(app) if role(n) == "combo box" and n.get_name() == wanted
                          and n.get_state_set().contains(Atspi.StateType.SHOWING)), None)
 
         # External tool access: off at first, and the content level waits for reading to be on.

@@ -57,6 +57,35 @@ fn row(title: &str) -> adw::ActionRow {
     row
 }
 
+/// Names a drop-down by the title of what it chooses. GTK 4 would name its combo box by the selected item (a
+/// screen reader would say "Summary only, combo box" with no hint of what it sets), so the title is set as the name
+/// (again after every change of the selection, which GTK recomputes the name on), tied to the label of the row when
+/// there is one, and the value is kept as the description.
+pub(crate) fn name_dropdown(
+    dropdown: &gtk::DropDown,
+    title: &str,
+    title_label: Option<&gtk::Label>,
+) {
+    use gtk::accessible::{Property, Relation};
+    let apply = {
+        let title = title.to_owned();
+        let label = title_label.cloned();
+        move |dropdown: &gtk::DropDown| {
+            let shown = dropdown
+                .selected_item()
+                .and_downcast::<gtk::StringObject>()
+                .map(|item| item.string().to_string())
+                .unwrap_or_default();
+            dropdown.update_property(&[Property::Label(&title), Property::Description(&shown)]);
+            if let Some(label) = &label {
+                dropdown.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
+            }
+        }
+    };
+    apply(dropdown);
+    dropdown.connect_selected_notify(apply);
+}
+
 /// A row of a group with its name on the left and a control at its end. It is built as [`KeyValue`] is: the
 /// name and the control are in one box, which an [`crate::optical::OpticalBox`] centres by the glyphs of the
 /// name (a name with a descender, like "Routing mode", sits above the middle of a plain row). The control is
@@ -72,6 +101,11 @@ pub(crate) fn control_row(
     name.set_valign(gtk::Align::BaselineFill);
     control.set_halign(gtk::Align::End);
     control.set_valign(gtk::Align::Center);
+    // A drop-down is named by the title of its row, not by the value it shows (GTK 4 names a combo box by its
+    // selected item unless the name is tied to a label).
+    if let Some(dropdown) = control.dynamic_cast_ref::<gtk::DropDown>() {
+        name_dropdown(dropdown, title, Some(&name));
+    }
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     line.append(&name);
     line.append(control);
