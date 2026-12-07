@@ -295,7 +295,7 @@ private struct MacSubscriptionPage: View {
                 isPresented: Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } }),
                 titleVisibility: .visible
             ) {
-                Button(deletion?.hasDependents == true ? LocalizedStringKey("一并删除 \(deletion?.removed.count ?? 0) 个节点") : LocalizedStringKey("删除"), role: .destructive) {
+                Button(deletionConfirmTitle, role: .destructive) {
                     if let pending = deletion {
                         perform(pending)
                     }
@@ -629,6 +629,11 @@ private struct MacSubscriptionPage: View {
             return
         }
         deletion = MacNodeDeletion(groupID: group.id, chosen: chosen, removed: removed)
+    }
+
+    private var deletionConfirmTitle: LocalizedStringKey {
+        guard let pending = deletion, pending.hasDependents else { return "删除" }
+        return "一并删除 \(pending.removed.count) 个节点"
     }
 
     private func perform(_ pending: MacNodeDeletion) {
