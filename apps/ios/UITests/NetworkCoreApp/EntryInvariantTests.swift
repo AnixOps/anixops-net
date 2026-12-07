@@ -442,7 +442,10 @@ final class EntryInvariantTests: XCTestCase {
             (navigationBar.exists ? navigationBar.frame.maxY : 0, tabBar.exists ? tabBar.frame.minY : app.frame.maxY)
         }
         func clear() -> Bool {
-            guard row.exists, row.isHittable else {
+            // A row or control must also be hittable; a selectable text (`.textSelection`) is exposed as a plain
+            // element that is never hittable, so for it only the frame below counts.
+            let interactive = ![XCUIElement.ElementType.other, .staticText, .textView].contains(row.elementType)
+            guard row.exists, row.isHittable || !interactive else {
                 return false
             }
             let (top, bottom) = area()
