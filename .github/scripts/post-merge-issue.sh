@@ -32,7 +32,9 @@ watched_jobs="${WATCHED_JOBS:-apple-mac-ui-tests=macOS UI tests and accessibilit
 apple-mac-screenshots=macOS screenshots and comparison with main
 apple-ios-screenshots-shoot=iOS screenshots (shoot)
 apple-ios-screenshots=iOS screenshots
-apple-ios-tests=iOS UI tests}"
+apple-ios-tests=iOS UI tests
+apple-ios-parity=iOS feature-parity gate
+apple-mac-parity=macOS feature-parity gate}"
 post_jobs=()
 declare -A title_of=()
 while IFS='=' read -r job title; do

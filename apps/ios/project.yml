@@ -230,6 +230,8 @@ targets:
       - path: Sources/NetworkCoreAppHost/TunnelController+Maintenance.swift
       - path: Sources/NetworkCoreAppHost/MaintenanceSections.swift
       - path: Sources/NetworkCoreAppHost/AppLogView.swift
+      - path: Sources/NetworkCoreAppHost/TunnelController+Fastest.swift
+      - path: Sources/NetworkCoreAppHost/NodeFilterViews.swift
       - path: Sources/NetworkCoreAppHost/CaptureViewer.swift
       - path: Sources/NetworkCoreAppHost/EngineCapabilities.swift
       - path: Sources/NetworkCoreAppHost/URLCommandHandler.swift

@@ -90,6 +90,25 @@
     <string name="subscription_scan">掃碼</string>
     <string name="subscription_scan_title">掃描 QR 碼</string>
     <string name="subscription_scan_hint">把訂閱或節點的 QR 碼放進框內</string>
+    <string name="subscription_import_link">連結</string>
+    <string name="subscription_import_text">貼上文字</string>
+    <string name="subscription_text">設定內容或分享連結</string>
+    <string name="subscription_text_hint">貼上訂閱檔案的內容，或每行一條分享連結。貼上匯入的來源無法更新。</string>
+    <string name="subscription_text_name">貼上的設定</string>
+    <string name="proxies_check_profile">檢查設定</string>
+    <string name="proxies_choice">%1$s：%2$s</string>
+    <string name="proxies_protocol">協定</string>
+    <string name="proxies_protocol_all">全部</string>
+    <string name="proxies_sort">排序</string>
+    <string name="proxies_sort_default">預設</string>
+    <string name="proxies_sort_name">名稱</string>
+    <string name="proxies_sort_latency">延遲</string>
+    <string name="home_connections_search">搜尋連線</string>
+    <string name="home_connections_found">%1$d / %2$d</string>
+    <string name="home_connections_none_found">沒有符合搜尋條件的連線。</string>
+    <string name="home_ranking">流量排行</string>
+    <string name="home_exit_split">出口分布</string>
+    <string name="home_exit_unknown">未知出口</string>
     <string name="subscription_camera_denied">沒有相機權限，請在系統設定裡允許本 App 使用相機</string>
     <string name="subscription_use">使用</string>
     <string name="subscription_update">更新</string>
@@ -173,6 +192,13 @@
     </plurals>
     <string name="settings_general">通用</string>
     <string name="settings_language">語言</string>
+    <string name="settings_appearance">外觀</string>
+    <string name="settings_appearance_current">目前</string>
+    <string name="appearance_system">跟隨系統</string>
+    <string name="appearance_light">淺色</string>
+    <string name="appearance_dark">深色</string>
+    <string name="settings_auto_fastest">每 30 分鐘自動選最快的節點</string>
+    <string name="settings_auto_fastest_hint">連線期間測試節點並切換到最快的一個。除錯模式使用直連出口時不生效。</string>
     <string name="notifications">通知</string>
     <string name="notifications_note">透過系統通知提醒，系統裡關閉本應用的通知後不會顯示。</string>
     <string name="notifications_scripts">腳本通知</string>
@@ -1041,4 +1067,43 @@
     <plurals name="mesh_notice_partial">
         <item quantity="other">%1$d 台成員無法連線：%2$s。</item>
     </plurals>
+    <string name="timeline">時間軸</string>
+    <string name="timeline_started">開始</string>
+    <string name="timeline_ended">結束</string>
+    <string name="timeline_messages">收發訊息數</string>
+    <string name="timeline_same_connection">同一連線上的請求</string>
+    <string name="timeline_same_connection_note">時間相對於本請求的開始。點按請求可開啟。</string>
+    <string name="timeline_this_request">本請求</string>
+    <string name="messages_events">事件</string>
+    <string name="messages_websocket">WebSocket 訊息</string>
+    <plurals name="messages_count">
+        <item quantity="other">%d 則訊息</item>
+    </plurals>
+    <string name="messages_empty">尚無訊息</string>
+    <plurals name="messages_missed">
+        <item quantity="other">更早的 %d 則訊息未保留。</item>
+    </plurals>
+    <string name="messages_note">擷取會為每個請求保留最近 512 則訊息，每則保留前 4 KiB。點按一則可查看全文。</string>
+    <string name="messages_up">送出</string>
+    <string name="messages_down">收到</string>
+    <string name="messages_cut">這則訊息只保留了開頭部分。</string>
+    <string name="messages_kind_event">事件</string>
+    <string name="messages_kind_text">文字</string>
+    <string name="messages_kind_binary">二進位</string>
+    <string name="messages_kind_close">關閉</string>
+    <string name="messages_kind_close_code">關閉 %1$d</string>
+    <string name="frames">HTTP/2 影格</string>
+    <plurals name="frames_count">
+        <item quantity="other">%d 個影格</item>
+    </plurals>
+    <string name="frames_link_all">全部</string>
+    <string name="frames_link_app">本機一側</string>
+    <string name="frames_link_origin">伺服器一側</string>
+    <string name="frames_notable">僅重設和錯誤</string>
+    <string name="frames_notable_hint">RST_STREAM、GOAWAY 和帶錯誤碼的影格</string>
+    <string name="frames_empty">沒有影格</string>
+    <plurals name="frames_limited">
+        <item quantity="other">只列出最近 %1$d 個影格；縮小範圍可查看其他影格。</item>
+    </plurals>
+    <string name="frames_note">整條連線的影格標頭，分本機一側和伺服器一側。不保留影格的內容。</string>
 </resources>

@@ -2,8 +2,11 @@ package io.anixops.net.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,11 +26,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
@@ -52,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import io.anixops.net.R
 import io.anixops.net.core.NodeForm
 import io.anixops.net.core.NodeRow
+import io.anixops.net.core.NodeSort
 import io.anixops.net.core.NodeSection
 import io.anixops.net.core.SubscriptionRow
 import io.anixops.net.ui.theme.BrandSpacing
@@ -69,6 +79,11 @@ data class ProxiesActions(
     val edit: (id: String, name: String, server: String, port: String) -> Unit = { _, _, _, _ -> },
     val remove: (String) -> Unit = {},
     val importSubscription: (String) -> Unit = {},
+    /** Imports pasted configuration text: its source's name, then the text. */
+    val importText: (name: String, content: String) -> Unit = { _, _ -> },
+    val setProtocol: (String?) -> Unit = {},
+    val setSort: (NodeSort) -> Unit = {},
+    val checkProfile: () -> Unit = {},
     /** The import form took the link an `anixops://import` link brought. */
     val takeImport: () -> Unit = {},
     val useSubscription: (String) -> Unit = {},
@@ -157,6 +172,7 @@ private fun restoreProxiesDialog(saved: List<String>, subscriptions: List<Subscr
  * 出口 shows the same page under its own [title], with its exit choice in [header]. The nodes are a lazy list, so a
  * subscription with thousands of them composes only the rows on screen, each kept by its node.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProxiesScreen(
     state: ProxiesState,
@@ -210,13 +226,30 @@ fun ProxiesScreen(
                         placeholder = { Text(stringResource(R.string.proxies_search)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
+                    ) {
                         OutlinedButton(onClick = actions.testAll, enabled = !state.testing && view.shown > 0) {
                             Text(stringResource(if (state.testing) R.string.proxies_testing else R.string.proxies_test_all))
                         }
                         OutlinedButton(onClick = actions.selectFastest, enabled = !state.busy && view.total > 0) {
                             Text(stringResource(R.string.proxies_fastest))
                         }
+                        OutlinedButton(
+                            onClick = actions.checkProfile,
+                            enabled = !state.busy,
+                            modifier = Modifier.testTag(CHECK_PROFILE_TAG),
+                        ) {
+                            Text(stringResource(R.string.proxies_check_profile))
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
+                    ) {
+                        ProtocolMenu(state.protocol, state.protocols, actions.setProtocol)
+                        SortMenu(state.sort, actions.setSort)
                     }
                     if (state.loaded && view.shown == 0) {
                         Text(
@@ -282,6 +315,62 @@ fun ProxiesScreen(
         CheckupDialog(checkup, onRun = actions.runCheckup, onDismiss = actions.closeCheckup)
     }
 }
+
+/** The protocol filter (P3): every protocol, or one of those the nodes use. */
+@Composable
+private fun ProtocolMenu(protocol: String?, protocols: List<String>, onChoose: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val all = stringResource(R.string.proxies_protocol_all)
+    Box {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.testTag(PROTOCOL_FILTER_TAG)) {
+            Text(
+                stringResource(R.string.proxies_choice, stringResource(R.string.proxies_protocol), protocol ?: all),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(all) }, onClick = { open = false; onChoose(null) })
+            protocols.forEach { option ->
+                DropdownMenuItem(text = { Text(option) }, onClick = { open = false; onChoose(option) })
+            }
+        }
+    }
+}
+
+/** The node order (P4): the subscription's own, by name, or by delay. */
+@Composable
+private fun SortMenu(sort: NodeSort, onChoose: (NodeSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.testTag(NODE_SORT_TAG)) {
+            Text(
+                stringResource(R.string.proxies_choice, stringResource(R.string.proxies_sort), sortLabel(sort)),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            NodeSort.entries.forEach { option ->
+                DropdownMenuItem(text = { Text(sortLabel(option)) }, onClick = { open = false; onChoose(option) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun sortLabel(sort: NodeSort): String = stringResource(
+    when (sort) {
+        NodeSort.Default -> R.string.proxies_sort_default
+        NodeSort.Name -> R.string.proxies_sort_name
+        NodeSort.Latency -> R.string.proxies_sort_latency
+    },
+)
+
+internal const val PROTOCOL_FILTER_TAG = "proxies-protocol-filter"
+internal const val NODE_SORT_TAG = "proxies-sort"
+internal const val CHECK_PROFILE_TAG = "proxies-check-profile"
+internal const val IMPORT_TEXT_TAG = "proxies-import-text"
 
 /** A subscription's name; pasted links are named in the app's language rather than the core's. */
 @Composable
@@ -500,6 +589,10 @@ private fun ProxiesDialogs(dialog: ProxiesDialog?, actions: ProxiesActions, onCh
                 dismiss()
                 actions.importSubscription(it)
             },
+            onImportText = { name, content ->
+                dismiss()
+                actions.importText(name, content)
+            },
             onDismiss = dismiss,
         )
         ProxiesDialog.Scan -> QrScanner(
@@ -544,31 +637,74 @@ private fun ProxiesDialogs(dialog: ProxiesDialog?, actions: ProxiesActions, onCh
 }
 
 @Composable
-private fun ImportDialog(initial: String, onScan: () -> Unit, onImport: (String) -> Unit, onDismiss: () -> Unit) {
+private fun ImportDialog(
+    initial: String,
+    onScan: () -> Unit,
+    onImport: (String) -> Unit,
+    onImportText: (name: String, content: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var location by rememberSaveable(initial) { mutableStateOf(initial) }
+    var content by rememberSaveable { mutableStateOf("") }
+    var asText by rememberSaveable { mutableStateOf(false) }
+    val name = stringResource(R.string.subscription_text_name)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.subscription_import)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
-                OutlinedTextField(
-                    value = location,
-                    onValueChange = { location = it },
-                    label = { Text(stringResource(R.string.subscription_link)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedButton(onClick = onScan) { Text(stringResource(R.string.subscription_scan)) }
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    listOf(false to R.string.subscription_import_link, true to R.string.subscription_import_text)
+                        .forEachIndexed { index, (text, label) ->
+                            SegmentedButton(
+                                selected = asText == text,
+                                onClick = { asText = text },
+                                shape = SegmentedButtonDefaults.itemShape(index, 2),
+                            ) {
+                                Text(stringResource(label), maxLines = 1)
+                            }
+                        }
+                }
+                if (asText) {
+                    OutlinedTextField(
+                        value = content,
+                        onValueChange = { content = it },
+                        label = { Text(stringResource(R.string.subscription_text)) },
+                        minLines = IMPORT_TEXT_LINES,
+                        maxLines = IMPORT_TEXT_LINES * 2,
+                        modifier = Modifier.fillMaxWidth().testTag(IMPORT_TEXT_TAG),
+                    )
+                    Text(
+                        stringResource(R.string.subscription_text_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalBrandPalette.current.text2,
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = location,
+                        onValueChange = { location = it },
+                        label = { Text(stringResource(R.string.subscription_link)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(onClick = onScan) { Text(stringResource(R.string.subscription_scan)) }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onImport(location) }, enabled = location.isNotBlank()) {
+            TextButton(
+                onClick = { if (asText) onImportText(name, content) else onImport(location) },
+                enabled = if (asText) content.isNotBlank() else location.isNotBlank(),
+            ) {
                 Text(stringResource(R.string.subscription_import_action))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
+
+/** Lines the pasted text's field shows at least. */
+private const val IMPORT_TEXT_LINES = 4
 
 @Composable
 private fun IntervalDialog(subscription: SubscriptionRow, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {

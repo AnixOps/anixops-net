@@ -89,6 +89,9 @@ data class RequestsActions(
     val openConnectionOf: (RequestRow) -> Unit = {},
     val decryptConnectionHost: () -> Unit = {},
     val exportConnection: (String) -> Unit = {},
+    /** Which link's HTTP/2 frames the opened request shows: `app`, `origin`, or null for both. */
+    val setFrameLink: (String?) -> Unit = {},
+    val setFrameNotable: (Boolean) -> Unit = {},
 )
 
 /** Width of a checklist step's number. */

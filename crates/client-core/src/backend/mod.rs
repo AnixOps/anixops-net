@@ -3,6 +3,7 @@
 //! out and does network fetches and delay tests outside the lock.
 
 pub mod agent;
+pub mod cli;
 pub mod engine;
 #[cfg(not(target_os = "android"))]
 pub mod lan_share_auth;
