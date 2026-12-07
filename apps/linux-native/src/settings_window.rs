@@ -514,6 +514,7 @@ impl SettingsWindow {
             let button = gtk::ToggleButton::new();
             button.set_child(Some(&content));
             button.add_css_class("flat");
+            button.add_css_class("settings-tab");
             button.set_widget_name(&format!("settings-tab-{id}"));
             button.update_property(&[gtk::accessible::Property::Label(name)]);
             strip.append(&button);
@@ -579,6 +580,11 @@ impl SettingsWindow {
             .build();
         window.set_transient_for(Some(parent));
         window.set_content(Some(&view));
+        // Focus starts on the tab that is shown, so the keyboard focus ring never marks another tab on open;
+        // the arrow and Tab keys still move between the tabs.
+        if let Some((_, button)) = buttons.iter().find(|(id, _)| *id == current.get()) {
+            window.set_focus(Some(button));
+        }
 
         let needs_core: Vec<gtk::Widget> = vec![
             start_after_login.clone().upcast(),
