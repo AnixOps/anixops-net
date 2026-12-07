@@ -62,10 +62,9 @@ let lastSessionAnchor = "home-last-session"
 /// The id of the first card (吞吐): the demo scrolls to it so it sits fully below the top bar and the 上次连接 cards
 /// below it are fully visible, with no card half-hidden under the bar (the geometry check measures every corner).
 let lastSessionScrollAnchor = "home-last-session-scroll"
-#if DEBUG
 /// The name of the home page's scroll coordinate space, which the first card's position is measured in.
 let homeScrollSpace = "home-scroll"
-
+#if DEBUG
 /// Where the first card (吞吐) is in the home scroll view, so the demo can scroll again when layout above it moves it.
 struct LastSessionAnchorKey: PreferenceKey {
     static let defaultValue: CGFloat? = nil
