@@ -3230,7 +3230,7 @@ mod tests {
                 let _ = self.0.save_custom_dns(&self.1);
             }
         }
-        let mut backend = Restore(&mut backend, original);
+        let backend = Restore(&mut backend, original);
         let backend = &mut *backend.0;
         text.fake_ip = true;
         backend.save_custom_dns(&text).expect("Fake-IP is accepted");
