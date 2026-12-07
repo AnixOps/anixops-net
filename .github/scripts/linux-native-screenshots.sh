@@ -44,7 +44,9 @@ MESH_OWN_HEIGHT=1500
 # 添加网络 is as high as its groups (about 800px with its header and its footer), taller than the usual window leaves
 # it room for; the window is 900px so that nothing of it is cut off.
 MESH_ADD_HEIGHT=900
-export MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
+# The rules page with its demo rules: the header, the tabs, the table of seven rules, and the nine busiest rules under it.
+RULES_HEIGHT=1100
+export RULES_HEIGHT MESH_HEIGHT MESH_SUBNETS_HEIGHT MESH_PATHS_HEIGHT MESH_DETAIL_WIDTH MESH_DETAIL_HEIGHT MESH_OWN_HEIGHT MESH_ADD_HEIGHT
 pages=(overview proxies rules extensions activity)
 # Settings is a window of its own with six tabs, not a page: a picture of each tab, as its window (640 wide).
 settings_tabs=(general network appearance notifications privacy advanced)
@@ -123,6 +125,16 @@ if [[ -n "${daemon}" ]]; then
   done
 fi
 
+# The rules page with made-up rules, hits and rule sets (`--demo-rules`: the CI core has no engine running): each tab, in
+# both themes. The names are `rules-demo-<tab>-<theme>`.
+for theme in "${themes[@]}"; do
+  shoot "${out}/rules-demo-mine-${theme}.png" --language zh --theme "${theme}" --page rules --demo-rules --size "1080x${RULES_HEIGHT}"
+  for tab in sets data dns; do
+    shoot "${out}/rules-demo-${tab}-${theme}.png" --language zh --theme "${theme}" --page rules --demo-rules --rules-tab "${tab}"
+  done
+done
+shoot "${out}/rules-demo-mine-en-light.png" --language en --theme light --page rules --demo-rules --size "1080x${RULES_HEIGHT}"
+
 # A narrow window shows one column: the page, with a way back to the sidebar.
 shoot "${out}/narrow-rules-en-light.png" --language en --theme light --page rules --size 420x720
 # Twice the pixels for the same layout.
@@ -160,7 +172,8 @@ mesh = [
     if (out / f"mesh-{kind}-{theme}.png").exists()
 ]
 settings = [path for path in files if path.name.startswith("settings-")]
-expected = 5 * 3 * 2 + 2 + len(mesh) + len(settings)
+# The rules page in demo mode: four tabs in two themes, and the table in English.
+expected = 5 * 3 * 2 + 2 + 9 + len(mesh) + len(settings)
 if len(files) != expected or len(mesh) not in (0, 26) or len(settings) not in (0, 6 * 3 * 2):
     sys.exit(f"expected {expected} screenshots, found {len(files)}")
 digests = {}
@@ -186,6 +199,7 @@ asked = {
     "mesh-own-": (1080, int(os.environ["MESH_OWN_HEIGHT"])),
     "mesh-add-": (1080, int(os.environ["MESH_ADD_HEIGHT"])),
     "mesh-detail-": (int(os.environ["MESH_DETAIL_WIDTH"]), int(os.environ["MESH_DETAIL_HEIGHT"])),
+    "rules-demo-mine-": (1080, int(os.environ["RULES_HEIGHT"])),
 }
 tall = {
     name: size
