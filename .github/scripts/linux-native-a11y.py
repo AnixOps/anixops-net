@@ -1368,6 +1368,9 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
             "activity.logs_clear", "activity.traffic_stats",
         ):
             control(wording_id)
+        # The switch is enabled once the daemon has said whether it captures; a person waits for that too.
+        until("the capture switch to be enabled",
+              lambda: control("activity.capture").get_state_set().contains(Atspi.StateType.SENSITIVE))
         switch = control("activity.capture")
         action = switch.get_action_iface()
         if action is None or not action.do_action(0):
