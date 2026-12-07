@@ -108,9 +108,24 @@ pub fn turns_gateway_on(command: &str, args: &Value) -> bool {
     command == "set_gateway" && args.get("enabled").and_then(Value::as_bool) == Some(true)
 }
 
+impl Guarded {
+    /// Whether the core would turn the request down for a reason of its own (nothing connected, TUN mode off): that
+    /// answer is given without asking the administrator for a permission that would change nothing.
+    fn core_refuses_anyway(&self) -> bool {
+        let status = self.inner.invoke("gateway_status", Value::Null).ok();
+        matches!(
+            status
+                .as_ref()
+                .and_then(|s| s.get("reason"))
+                .and_then(Value::as_str),
+            Some("not_connected" | "needs_tun")
+        )
+    }
+}
+
 impl Commands for Guarded {
     fn invoke(&self, command: &str, args: Value) -> Result<Value, String> {
-        if self.uid != 0 && turns_gateway_on(command, &args) {
+        if self.uid != 0 && turns_gateway_on(command, &args) && !self.core_refuses_anyway() {
             self.authority.check(GATEWAY_ACTION, self.pid, self.uid)?;
         }
         self.inner.invoke(command, args)
@@ -175,6 +190,31 @@ mod tests {
             vec![("io.anixops.net.gateway".to_string(), 4242, 1000)]
         );
         assert_eq!(*inner.0.lock().unwrap(), vec!["set_gateway"]);
+    }
+
+    #[test]
+    fn a_request_the_core_refuses_for_its_own_reason_is_not_asked_about() {
+        struct Disconnected;
+        impl Commands for Disconnected {
+            fn invoke(&self, command: &str, _: Value) -> Result<Value, String> {
+                match command {
+                    "gateway_status" => Ok(serde_json::json!({ "reason": "not_connected" })),
+                    _ => Err("error.gateway_not_connected: connect first".to_string()),
+                }
+            }
+        }
+        let authority = Arc::new(Says(false, Mutex::new(Vec::new())));
+        let guard = Guarded {
+            inner: Arc::new(Disconnected),
+            authority: authority.clone(),
+            pid: 4242,
+            uid: 1000,
+        };
+        let refused = guard
+            .invoke("set_gateway", serde_json::json!({ "enabled": true }))
+            .unwrap_err();
+        assert!(refused.starts_with("error.gateway_not_connected: "));
+        assert!(authority.1.lock().unwrap().is_empty());
     }
 
     #[test]
