@@ -409,7 +409,8 @@ CI 覆盖文本解析、`dns` 段生成和引擎校验；解析结果与 Fake-IP
 - [ ] Windows（TUN 模式）：分流页 DNS 选“自定义 DNS”，填一个 `direct` 服务器和一条 `DOMAIN-SUFFIX`，保存后连接；`nslookup` 该域名走到填的服务器（看节点日志或抓包）。打开 Fake-IP 再连接，`nslookup example.com` 返回 `198.18.x.x`，浏览器正常打开，`nslookup router.lan` 之类局域网名仍是真实地址。
 - [ ] Windows（系统代理模式）：Fake-IP 打开时浏览器照常上网（Fake-IP 只在 TUN 模式下起作用）。
 - [ ] Android：同上两项，在 VPN 里确认 Fake-IP 返回 `198.18.x.x`，微信、推送等不受影响。
-- [ ] Linux：没有 Fake-IP 开关；自定义 DNS 保存后正在运行的引擎重启，Hosts 里写的名字按填的地址连接。
+- [ ] Linux（TUN 模式，有 systemd-resolved）：打开 Fake-IP 后连接，`resolvectl status anxtun0` 显示 DNS 服务器 198.18.0.2 和 `~.`，`resolvectl query example.com` 返回 `198.18.x.x`，浏览器正常打开；关闭 Fake-IP 后重新连接，解析恢复真实地址。连接中切换 Fake-IP 要重新连接才改变解析路径。
+- [ ] Linux：自定义 DNS 保存后正在运行的引擎重启，Hosts 里写的名字按填的地址连接。
 
 ## Windows 删除服务模式后真机验收（W1）
 

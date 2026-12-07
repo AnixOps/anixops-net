@@ -545,7 +545,9 @@ impl Client {
             return Ok(());
         }
         self.backend().stop_engine();
-        let fd = crate::backend::tun_helper::open(TunnelInterface::proxy().mtu)?;
+        // Fake-IP needs the system's DNS queries to reach the engine through the device.
+        let fake_ip = desktop_dns::custom::current().is_ok_and(|saved| saved.fake_ip);
+        let fd = crate::backend::tun_helper::open(TunnelInterface::proxy().mtu, fake_ip)?;
         engine::attach_tunnel(fd);
         Ok(())
     }

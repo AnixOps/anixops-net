@@ -1565,12 +1565,11 @@ impl Backend {
         &mut self,
         text: &desktop_dns::custom::DnsText,
     ) -> Result<OperationResult, String> {
-        if text.fake_ip && !cfg!(target_os = "android") {
-            return Err(
-                "Fake-IP is not offered on Linux yet: the system proxy already sees domain names, and the TUN mode has no Fake-IP switch yet"
-                    .to_string(),
-            );
-        }
+        // Fake-IP is offered on every platform. It answers DNS with addresses from 198.18.0.0/15 only when the
+        // system's queries reach the engine, which is so in TUN mode (Windows announces the engine as the
+        // adapter's DNS server and blocks DNS elsewhere; Linux points systemd-resolved at it when the device is
+        // opened with Fake-IP on) and in the mobile VPNs. With the system proxy applications send domain names
+        // themselves, so the switch is accepted but does nothing there, and the proxy keeps working as before.
         let settings = text.parse()?;
         let fake_ip_changed = !matches!(desktop_dns::custom::current(), Ok(saved) if saved.fake_ip == settings.fake_ip);
         let in_use = self.state.dns_preset == DnsPreset::Custom || fake_ip_changed;
@@ -3208,6 +3207,28 @@ mod tests {
             )),
         );
         (backend, dir)
+    }
+
+    /// Fake-IP is accepted on desktop, and the engine config then carries `dns.fake_ip` whatever the DNS choice.
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn fake_ip_is_saved_on_desktop_and_reaches_the_engine_config() {
+        let (mut backend, dir) = backend("fake-ip");
+        let mut text = backend.custom_dns().unwrap();
+        text.fake_ip = true;
+        backend.save_custom_dns(&text).expect("Fake-IP is accepted");
+        assert!(backend.custom_dns().unwrap().fake_ip);
+        let settings = desktop_dns::custom::current().unwrap();
+        assert!(settings.fake_ip);
+        for preset in [DnsPreset::System, DnsPreset::Custom] {
+            let envelope = desktop_dns::apply_with("{}", preset, &settings).unwrap();
+            let value: Value = serde_json::from_str(&envelope).unwrap();
+            assert_eq!(value["dns"]["fake_ip"]["enabled"], true, "{preset:?}");
+        }
+        text.fake_ip = false;
+        backend.save_custom_dns(&text).unwrap();
+        assert!(!desktop_dns::custom::current().unwrap().fake_ip);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Whatever engine starts carrying the mesh joins what is saved as joined, and a refusal is only a warning.
