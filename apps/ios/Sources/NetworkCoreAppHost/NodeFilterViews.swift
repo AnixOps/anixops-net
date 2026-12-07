@@ -9,20 +9,22 @@ struct ProtocolFilterMenu: View {
 
     var body: some View {
         Menu {
-            ForEach(protocols, id: \.self) { kind in
-                Toggle(
-                    ProtocolBadge.spokenName(for: kind),
-                    isOn: Binding(
-                        get: { selected.contains(kind) },
-                        set: { on in
-                            if on {
-                                selected.insert(kind)
-                            } else {
-                                selected.remove(kind)
+            Section {
+                ForEach(protocols, id: \.self) { kind in
+                    Toggle(
+                        ProtocolBadge.spokenName(for: kind),
+                        isOn: Binding(
+                            get: { selected.contains(kind) },
+                            set: { on in
+                                if on {
+                                    selected.insert(kind)
+                                } else {
+                                    selected.remove(kind)
+                                }
                             }
-                        }
+                        )
                     )
-                )
+                }
             }
             if !selected.isEmpty {
                 Divider()
