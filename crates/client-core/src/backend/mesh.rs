@@ -1231,23 +1231,15 @@ fn runs_mesh(open: bool) -> bool {
     })
 }
 
-/// Whether `config` leaves the node's virtual address to nobody: the kernel needs `node.address` of every network
-/// the device joins on its own, and only a network a panel manages is given one (`address_allocations`). Such a
-/// network never starts, whatever the engine says, so the page names it at once (`address_missing`).
+/// Whether `config` has no `node.address`. The kernel requires it for every network; a panel's
+/// `address_allocations` are display evidence only and do not stand in for it. Such a network never starts,
+/// whatever the engine says, so the page names it at once (`address_missing`).
 pub fn address_missing(config: &Value) -> bool {
-    let fixed = config
+    !config
         .get("node")
         .and_then(|node| node.get("address"))
         .and_then(Value::as_str)
-        .is_some_and(|address| !address.trim().is_empty());
-    let allocated = [Some(config), config.get("network"), config.get("node")]
-        .into_iter()
-        .flatten()
-        .any(|part| {
-            part.get("address_allocations")
-                .is_some_and(|value| !value.is_null())
-        });
-    !fixed && !allocated
+        .is_some_and(|address| !address.trim().is_empty())
 }
 
 /// The snapshot a window shows while no engine runs, on a build whose engine runs mesh networks: the joined
@@ -2338,7 +2330,7 @@ mod tests {
     }
 
     /// The kernel needs `node.address` of a network the device joins on its own: without one the engine refuses the
-    /// configuration, and the page said "joining" for ever. Only a panel's `address_allocations` stand in for it.
+    /// configuration, and the page said "joining" for ever. A panel's `address_allocations` do not stand in for it.
     #[test]
     fn a_joined_network_without_an_address_is_failed_with_its_reason() {
         let saved = |config: Value, joined: bool| {
@@ -2354,14 +2346,14 @@ mod tests {
         // A blank address is none.
         let blank = offline_status(&saved(with_address(config("a", "s"), "  "), true));
         assert_eq!(blank["network"]["failure"]["code"], "address_missing");
-        // An address, or one a panel allocates, is not missing; a network that is not joined has not failed.
+        // An address is not missing; allocations alone are; a network that is not joined has not failed.
         let fixed = offline_status(&saved(with_address(config("a", "s"), "10.0.0.2/24"), true));
         assert_eq!(fixed["network"]["state"], "joining");
         assert!(fixed["network"].get("failure").is_none());
         let mut allocated = config("a", "s");
         allocated["network"]["address_allocations"] =
             json!([{ "instance_id": "x", "address": "10.0.0.9/24" }]);
-        assert!(!address_missing(&allocated));
+        assert!(address_missing(&allocated));
         let left = offline_status(&saved(config("a", "s"), false));
         assert_eq!(left["network"]["state"], "not_joined");
     }

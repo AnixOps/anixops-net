@@ -57,8 +57,8 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
         return String(data: data, encoding: .utf8)
     }
 
-    /// Whether the configuration leaves the node's virtual address to nobody: no `node.address`, and no
-    /// `address_allocations` a panel would fill in. Such a network never starts (the engine refuses it, code 6), so the page
+    /// Whether the configuration has no `node.address`. The kernel requires it for every network (`address_allocations`
+    /// from a panel are display evidence only), so such a network never starts (the engine refuses it, code 6) and the page
     /// says so instead of waiting for it (`address_missing`). Mirrors client-core's `mesh::address_missing`.
     public var addressMissing: Bool {
         guard let object = (try? JSONSerialization.jsonObject(with: Data(config.utf8))) as? [String: Any] else {
@@ -66,14 +66,7 @@ public struct MeshNetwork: Codable, Equatable, Identifiable {
         }
         let node = object["node"] as? [String: Any]
         let fixed = (node?["address"] as? String).map { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? false
-        let parts: [[String: Any]?] = [object, object["network"] as? [String: Any], node]
-        let allocated = parts.contains { part in
-            guard let value = part?["address_allocations"] else {
-                return false
-            }
-            return !(value is NSNull)
-        }
-        return !fixed && !allocated
+        return !fixed
     }
 
     /// The default path policy a configuration without `routing.policy` runs with.

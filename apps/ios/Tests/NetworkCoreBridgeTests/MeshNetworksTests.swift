@@ -53,8 +53,8 @@ final class MeshNetworksTests: XCTestCase {
         XCTAssertTrue(network(#"{"config_version":1,"network":{"name":"office"},"node":{"role":"access","address":"  "}}"#).addressMissing)
         XCTAssertTrue(network(#"{"config_version":1,"network":{"name":"office"}}"#).addressMissing)
         XCTAssertFalse(network(#"{"config_version":1,"network":{"name":"office"},"node":{"address":"10.0.0.2/24"}}"#).addressMissing)
-        // A panel's allocations stand in for an address.
-        XCTAssertFalse(network(#"{"config_version":1,"network":{"name":"office","address_allocations":[{"address":"10.0.0.9/24"}]},"node":{}}"#).addressMissing)
+        // A panel's allocations do not stand in for an address: the kernel needs node.address.
+        XCTAssertTrue(network(#"{"config_version":1,"network":{"name":"office","address_allocations":[{"address":"10.0.0.9/24"}]},"node":{}}"#).addressMissing)
         XCTAssertFalse(network("not json").addressMissing)
     }
 
