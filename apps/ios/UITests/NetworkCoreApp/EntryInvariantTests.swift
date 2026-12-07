@@ -451,11 +451,17 @@ final class EntryInvariantTests: XCTestCase {
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 30), "The Mesh page did not open")
         var swipes = 0
         while !clear(), swipes < 10 {
-            app.swipeUp()
+            // A row above the free area (near the top of the page, as the notice is once the text is large) is
+            // brought down; anything else, still below or not yet built by the lazy list, is brought up.
+            if row.exists, row.frame.minY < area().top {
+                app.swipeDown()
+            } else {
+                app.swipeUp()
+            }
             swipes += 1
         }
         XCTAssertTrue(row.exists, "Missing Mesh row: \(identifier)")
-        XCTAssertTrue(clear(), "Mesh row not fully visible: \(identifier)")
+        XCTAssertTrue(clear(), "Mesh row not fully visible: \(identifier) frame=\(row.frame) area=\(area()) hittable=\(row.exists && row.isHittable)")
         guard centred else {
             return
         }
