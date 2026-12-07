@@ -730,6 +730,10 @@ def main() -> None:
     k.add_argument("--from", dest="source", choices=("attachments", "logcat"), required=True)
     k.add_argument("--input", required=True)
     k.add_argument("--out", required=True)
+    n = sub.add_parser("plan")
+    n.add_argument("--manifest", required=True)
+    n.add_argument("--platform", choices=OTHER, required=True)
+    n.add_argument("--out", required=True)
     c = sub.add_parser("scan")
     c.add_argument("--manifest", required=True)
     c.add_argument("--platform", choices=PLATFORMS, required=True)
@@ -762,7 +766,13 @@ def main() -> None:
               f"{'harness error: ' + str(found['harness_error']) if found.get('harness_error') else 'report in ' + args.out}")
         return
     manifest = load(args.manifest)
-    if args.command == "static":
+    if args.command == "plan":
+        walked = plan(manifest, args.platform)
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+        with open(args.out, "w", encoding="utf-8") as file:
+            json.dump(walked, file, ensure_ascii=False, indent=1)
+        print(f"{len(walked['entries'])} entries to walk on {args.platform}")
+    elif args.command == "static":
         base = load(args.base) if args.base and os.path.isfile(args.base) else None
         catalogue = load(args.catalogue) if args.catalogue else None
         errors = check_static(manifest, base, catalogue, args.root)
