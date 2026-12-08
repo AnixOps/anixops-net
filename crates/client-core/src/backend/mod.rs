@@ -11,6 +11,8 @@ pub mod gateway_linux;
 #[cfg(windows)]
 pub mod gateway_windows;
 #[cfg(not(target_os = "android"))]
+pub mod lan_share;
+#[cfg(not(target_os = "android"))]
 pub mod lan_share_auth;
 pub mod legacy_windows;
 pub mod mesh;
@@ -1132,6 +1134,31 @@ impl Backend {
         self.store.dir().to_path_buf()
     }
 
+    /// Opens the phone capture share in the engine that has just started, when the user switched it on: with the
+    /// kept credentials, on the saved port. A share the engine refuses (the port is taken) stays off and says why
+    /// in the log; the setting is kept for the next start.
+    #[cfg(not(target_os = "android"))]
+    fn apply_lan_share(&self) {
+        let dir = self.lan_share_dir();
+        let setting = lan_share::load(&dir);
+        if !setting.enabled {
+            return;
+        }
+        let started = desktop_mitm::phone::start_request(u64::from(setting.port))
+            .and_then(|request| {
+                let auth = lan_share_auth::load(&dir)?;
+                desktop_mitm::phone::authorized_start(&request, &auth)
+            })
+            .and_then(|request| self.engine.request(&request))
+            .and_then(desktop_mitm::phone::started);
+        if let Err(error) = started {
+            self.log(LogLevel::Warn, &error);
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    fn apply_lan_share(&self) {}
+
     /// Saved capture sessions and, without a Secret Service, their key (`desktop_mitm::sessions`).
     pub fn capture_dir(&self) -> PathBuf {
         capture_dir(self.store.dir())
@@ -1356,6 +1383,7 @@ impl Backend {
         let address = self
             .engine
             .start(&envelope, &node_id, self.state.listen_port)?;
+        self.apply_lan_share();
         // An engine on a TUN interface carries the joined networks; it may be the process's earlier one, which
         // remembers a network the user left while it ran (the same as the engine for the mesh alone).
         if mesh::supported() && self.engine.carries_mesh() {

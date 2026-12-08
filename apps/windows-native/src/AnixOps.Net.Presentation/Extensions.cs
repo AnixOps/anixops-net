@@ -40,11 +40,17 @@ public sealed record ExtMapping(
 /// <summary>A traffic redirect (<c>traffic_redirects</c>): the engine line and, where the editor made it, its fields.</summary>
 public sealed record ExtRedirect(string Id, string Match, string Target, bool Enabled, string Source, string Ports, string Network, bool HasDraft);
 
-/// <summary>Whether the root certificate exists and this computer trusts it (<c>mitm_root_status</c>).</summary>
-public sealed record ExtRoot(bool Generated, bool Trusted);
+/// <summary>Whether the root certificate exists and this computer trusts it, and its thumbprint in the certificate store (<c>mitm_root_status</c>).</summary>
+public sealed record ExtRoot(bool Generated, bool Trusted, string? Thumbprint = null);
 
 /// <summary>The proxy credentials of the phone capture (<c>lan_share_auth</c>).</summary>
 public sealed record ExtLanAuth(bool Required, string Username, string Password);
+
+/// <summary>
+/// The phone capture share (<c>lan_share</c>): the user's switch (<paramref name="Enabled"/>, kept by the core), whether the
+/// engine really runs it, its port and the addresses to point a phone at.
+/// </summary>
+public sealed record ExtLanShare(bool Enabled, bool Running, int Port, IReadOnlyList<string> Addresses);
 
 /// <summary>Everything the extensions page shows, as the core last said it.</summary>
 public sealed record ExtensionsState(
@@ -97,6 +103,11 @@ public static class Extensions
     public const string AuthCommand = "lan_share_auth";
     public const string RegenerateAuthCommand = "regenerate_lan_share_auth";
     public const string AuthRequiredCommand = "set_lan_share_auth_required";
+    public const string ShareCommand = "lan_share";
+    public const string StartShareCommand = "start_lan_share";
+    public const string StopShareCommand = "stop_lan_share";
+    public const string CertInstallCommand = "install_certificate";
+    public const string CertRemoveCommand = "remove_certificate";
     public const string QrCommand = "phone_qr_code";
     public const string ControlCommand = "runtime_control";
 
@@ -129,6 +140,10 @@ public static class Extensions
     public static JsonElement RemoveDomain(string host) => Make(new Dictionary<string, string> { ["host"] = host });
 
     public static JsonElement Required(bool required) => Make(new Dictionary<string, bool> { ["required"] = required });
+
+    public static JsonElement SharePort(int port) => Make(new Dictionary<string, int> { ["port"] = port });
+
+    public static JsonElement Thumbprint(string thumbprint) => Make(new Dictionary<string, string> { ["thumbprint"] = thumbprint });
 
     public static JsonElement QrText(string text) => Make(new Dictionary<string, string> { ["text"] = text });
 
@@ -231,7 +246,8 @@ public static class Extensions
     /// <summary>Whether the core says the client is connected.</summary>
     public static bool Connected(JsonElement snapshot) => Text(snapshot, "connection") == "Connected";
 
-    public static ExtRoot ReadRoot(JsonElement answer) => new(Flag(answer, "generated"), Flag(answer, "trusted"));
+    public static ExtRoot ReadRoot(JsonElement answer) =>
+        new(Flag(answer, "generated"), Flag(answer, "trusted"), Text(answer, "thumbprint") is { Length: > 0 } print ? print : null);
 
     public static string? ReadFingerprint(JsonElement answer) =>
         answer.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(answer.GetString()) ? answer.GetString() : null;
@@ -296,6 +312,23 @@ public static class Extensions
 
     public static ExtLanAuth ReadAuth(JsonElement answer) =>
         new(Flag(answer, "required", true), Text(answer, "username"), Text(answer, "password"));
+
+    public static ExtLanShare ReadShare(JsonElement answer) =>
+        new(Flag(answer, "enabled"), Flag(answer, "running"), (int)Number(answer, "port"), StringList(answer, "addresses"));
+
+    /// <summary>
+    /// The port the field holds, or null when it is not one the core accepts (1024 to 65535; 0 asks for a free one).
+    /// The core checks it again: this only keeps the page from sending what it will refuse.
+    /// </summary>
+    public static int? ParsePort(string text) =>
+        int.TryParse(text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)
+            && (port == 0 || port is >= 1024 and <= 65535)
+            ? port
+            : null;
+
+    /// <summary>The address a phone is pointed at: the first one the share answered, with its port.</summary>
+    public static string? ShareAddress(ExtLanShare share) =>
+        share.Running && share.Addresses.Count > 0 ? share.Addresses[0] + ":" + share.Port : null;
 
     public static bool CaptureOn(JsonElement answer) => Flag(answer, "enabled");
 
