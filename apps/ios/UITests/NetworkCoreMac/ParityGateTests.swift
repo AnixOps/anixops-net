@@ -5,13 +5,18 @@ import XCTest
 /// unless it is asked for by name.
 final class ParityGateTests: XCTestCase {
     override func setUp() {
-        continueAfterFailure = false
+        // A failure inside the walk must not end the test: the report is what carries it.
+        continueAfterFailure = true
     }
 
     func testWalkTheManifest() throws {
         let gate = ParityGate(platform: "macos") { mode, route in
-            let terms = try XCTUnwrap(ProcessInfo.processInfo.environment["ANIXOPS_TERMS"], "set TEST_RUNNER_ANIXOPS_TERMS")
-            let path = try XCTUnwrap(ProcessInfo.processInfo.environment["ANIXOPS_APP"], "set TEST_RUNNER_ANIXOPS_APP")
+            guard let terms = ProcessInfo.processInfo.environment["ANIXOPS_TERMS"] else {
+                throw ParityLaunchError("set TEST_RUNNER_ANIXOPS_TERMS")
+            }
+            guard let path = ProcessInfo.processInfo.environment["ANIXOPS_APP"] else {
+                throw ParityLaunchError("set TEST_RUNNER_ANIXOPS_APP")
+            }
             // `section` or `section:subpage` (-AnixOpsSection / -AnixOpsSubpage). Settings is its own window, opened
             // with the keyboard from the overview.
             let parts = route.split(separator: ":").map(String.init)
@@ -27,7 +32,9 @@ final class ParityGateTests: XCTestCase {
                 "-terms-accepted-version", terms,
             ]
             app.launch()
-            XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "\(mode) \(route): no window appeared")
+            guard app.windows.firstMatch.waitForExistence(timeout: 30) else {
+                throw ParityLaunchError("\(mode) \(route): no window appeared")
+            }
             if parts[0] == "settings" {
                 app.typeKey(",", modifierFlags: .command)
                 Thread.sleep(forTimeInterval: 1)

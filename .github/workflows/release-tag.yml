@@ -143,22 +143,28 @@ jobs:
           platform_policy="$(python3 -I .github/scripts/release-platforms.py resolve --tag "${VERSION}" --rev "${target}" --main-rev refs/remotes/origin/main)"
           withheld_platforms="$(sed -n 's/^withheld_platforms=//p' <<< "${platform_policy}")"
 
-          # Every desktop platform the policy does not withhold is built and published, so each must already pass the
+          # Every platform the policy does not withhold is built and published, so each must already pass the
           # feature-parity gate on the tagged commit: every feature of the last final release confirmed present in
-          # docs/parity/features.json for every gated platform (Windows and Linux unless withheld; iOS, macOS and
-          # Android always), no placeholder wording in the catalogue. release.yml checks the real packages
-          # again; this stops a tag that is certain to fail it. There is no input that skips this.
-          platforms=""
-          if [ "$(sed -n 's/^build_windows=//p' <<< "${platform_policy}")" = true ]; then platforms="windows"; fi
-          if [ "$(sed -n 's/^build_linux=//p' <<< "${platform_policy}")" = true ]; then platforms="${platforms:+${platforms},}linux"; fi
-          # iOS, macOS and Android cannot be withheld (the policy only withholds Windows and Linux), so all three are
-          # always gated: every required entry of their columns `pass` in the manifest, or covered by a documented exception.
-          platforms="${platforms:+${platforms},}ios,macos,android"
+          # docs/parity/features.json for every gated platform, no placeholder wording in the catalogue. All five
+          # platforms (windows, linux, ios, macos, android) are evaluated the same way: only the ones the tag
+          # publishes are checked (user decision 2026-12-08, docs/release-gate-parity.md), and the mobile platforms
+          # are fully gated on any tag that publishes them. release.yml checks the real packages again; this stops a
+          # tag that is certain to fail it. There is no input that skips this.
+          platforms="$(sed -n 's/^gated_platforms=//p' <<< "${platform_policy}")"
+          if [ -z "${platforms}" ]; then
+            echo "::error::${VERSION} withholds every platform; there is nothing to release."
+            exit 1
+          fi
           git show "${target}:docs/parity/features.json" > "${RUNNER_TEMP}/features.json"
           git show "${target}:crates/client-strings/catalogue.json" > "${RUNNER_TEMP}/catalogue.json"
           python3 -I .github/scripts/parity_gate.py pretag --manifest "${RUNNER_TEMP}/features.json" \
             --catalogue "${RUNNER_TEMP}/catalogue.json" --version "${VERSION}" --platforms "${platforms}"
-          android_summary="$(python3 -I .github/scripts/version.py android-code --tag "${VERSION}" --rev "${target}")"
+          # The Android versionCode must install over the previous release only when this tag publishes the APK.
+          if [ "$(sed -n 's/^build_android=//p' <<< "${platform_policy}")" = true ]; then
+            android_summary="$(python3 -I .github/scripts/version.py android-code --tag "${VERSION}" --rev "${target}")"
+          else
+            android_summary="| Android versionCode | not checked: Android is withheld for ${VERSION} |"
+          fi
           published_prerelease="$(python3 -I .github/scripts/version.py published-prerelease --tag "${VERSION}" --rev "${target}")"
 
           # Same-commit CI on main (or in its merge queue) must have finished successfully, as release.yml's CI
@@ -288,7 +294,10 @@ jobs:
             exit 1
           fi
           python3 -I .github/scripts/stable-core-pin.py --tag "${VERSION}" --rev "${TARGET}"
-          python3 -I .github/scripts/version.py android-code --tag "${VERSION}" --rev "${TARGET}"
+          # Skipped when the policy withholds Android (nothing is published, so no versionCode has to be newer).
+          if [ "$(python3 -I .github/scripts/release-platforms.py resolve --tag "${VERSION}" --rev "${TARGET}" --main-rev refs/remotes/origin/main | sed -n 's/^build_android=//p')" = true ]; then
+            python3 -I .github/scripts/version.py android-code --tag "${VERSION}" --rev "${TARGET}"
+          fi
           python3 -I .github/scripts/version.py published-prerelease --tag "${VERSION}" --rev "${TARGET}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

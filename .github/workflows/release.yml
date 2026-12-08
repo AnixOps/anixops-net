@@ -7,8 +7,8 @@ name: Release
 # iOS signing and TestFlight upload happen only in the private anx repository. Kernel CLI releases stay in AnixOps/networkcore_anixops.
 # Each desktop package must pass the feature-parity gate (docs/release-gate-parity.md) before it is uploaded: every feature of
 # the last final release is in the installed package and no placeholder page is in it. A failing gate fails the package job,
-# so nothing is attested or published. A desktop package is skipped only when .github/release-platforms.json withholds that
-# platform for the tag (release-platforms.py); every platform that is built is gated, and nothing bypasses the gate.
+# so nothing is attested or published. A Windows, Linux or Android package is skipped only when .github/release-platforms.json
+# withholds that platform for the tag (release-platforms.py); every platform that is built is gated, and nothing bypasses the gate.
 #
 # CI tiers (docs/release-strategy.md): merging is blocked by the fast checks only; the slow packaging and the parity gate
 # on the installed packages (15-45 minutes) run after the merge, nightly, and on every tag.
@@ -96,6 +96,7 @@ jobs:
       publish_android: ${{ steps.policy.outputs.publish_android }}
       build_windows: ${{ steps.policy.outputs.build_windows }}
       build_linux: ${{ steps.policy.outputs.build_linux }}
+      build_android: ${{ steps.policy.outputs.build_android }}
       withheld_platforms: ${{ steps.policy.outputs.withheld_platforms }}
       withheld_reason: ${{ steps.policy.outputs.withheld_reason }}
     steps:
@@ -191,6 +192,7 @@ jobs:
             {
               echo "build_windows=true"
               echo "build_linux=true"
+              echo "build_android=true"
               echo "withheld_platforms="
             } >> "${GITHUB_OUTPUT}"
             exit 0
@@ -263,6 +265,7 @@ jobs:
           # Withholding applies to a tag release only; a branch dry run on main builds everything.
           build_windows=true
           build_linux=true
+          build_android=true
           withheld_platforms=""
           withheld_reason=""
           if [ "${is_tag_release}" = true ]; then
@@ -271,11 +274,18 @@ jobs:
               case "${key}" in
                 build_windows) build_windows="${value}" ;;
                 build_linux) build_linux="${value}" ;;
+                build_android) build_android="${value}" ;;
+                # iOS and macOS are built in the private anx repository, which must refuse a tag that withholds them.
+                build_ios|build_macos|gated_platforms) ;;
                 withheld_platforms) withheld_platforms="${value}" ;;
                 withheld_reason) withheld_reason="${value}" ;;
                 *) echo "::error::Unexpected platform policy key ${key}."; exit 1 ;;
               esac
             done <<< "${platform_policy}"
+            # A withheld Android is neither built nor published (no APK, no signing, no versionCode check).
+            if [ "${build_android}" != true ]; then
+              publish_android=false
+            fi
           fi
           {
             echo "version=${RELEASE_VERSION}"
@@ -285,6 +295,7 @@ jobs:
             echo "publish_android=${publish_android}"
             echo "build_windows=${build_windows}"
             echo "build_linux=${build_linux}"
+            echo "build_android=${build_android}"
             echo "withheld_platforms=${withheld_platforms}"
             echo "withheld_reason=${withheld_reason}"
           } >> "${GITHUB_OUTPUT}"
@@ -299,6 +310,7 @@ jobs:
             echo "| Ref name | ${RELEASE_REF_NAME} |"
             echo "| Release kind | ${release_kind} |"
             echo "| Android distribution | ${android_distribution} |"
+            echo "| Build Android APK | ${build_android} |"
             echo "| Publish Android APK | ${publish_android} |"
             echo "| Withheld platforms | ${withheld_platforms:-none} |"
             if [ -n "${withheld_reason}" ]; then
@@ -345,6 +357,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ steps.policy.outputs.version }}
+          BUILD_ANDROID: ${{ steps.policy.outputs.build_android }}
         run: |
           set -euo pipefail
           notes="docs/release-notes/${VERSION}.md"
@@ -360,7 +373,12 @@ jobs:
           # A withheld platform must be announced in the notes with the policy's own sentence.
           python3 -I .github/scripts/release-platforms.py notes --tag "${VERSION}" --main-rev refs/remotes/origin/main
 
-          android_summary="$(python3 -I .github/scripts/version.py android-code --tag "${VERSION}")"
+          # The versionCode only has to beat the previous release when this tag builds and publishes the APK.
+          if [ "${BUILD_ANDROID}" = true ]; then
+            android_summary="$(python3 -I .github/scripts/version.py android-code --tag "${VERSION}")"
+          else
+            android_summary="| Android versionCode | not checked: Android is withheld for ${VERSION} |"
+          fi
           {
             echo "| Release notes | \`${notes}\` |"
             echo "${android_summary}"
@@ -1581,10 +1599,12 @@ jobs:
   #   the only place the ANDROID_KEYSTORE_* secrets live), checks the APK against that SHA-256 and signs it with
   #   the plain-shell sign-apk action. An Android publication fails instead of falling back to a throwaway key, and the
   #   signing certificate must be the one pinned in the ANDROID_RELEASE_CERT_SHA256 variable.
-  # A build check on main or a desktop-only tag verifies the APK with a throwaway key.
+  # A build check on main verifies the APK with a throwaway key. A tag whose policy withholds Android (release-platforms.json)
+  # skips both jobs: no APK is built, signed or attached.
   # docs/manual-intervention.md, 安卓正式签名密钥.
   package-android:
-    if: ${{ needs.release-policy.outputs.validation != 'true' }}
+    # Skipped (not failed) when the tag's policy withholds Android; publish-github-release then requires the skip.
+    if: ${{ needs.release-policy.outputs.validation != 'true' && needs.release-policy.outputs.build_android == 'true' }}
     name: Package Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -1653,6 +1673,7 @@ jobs:
 
   sign-android:
     name: Sign Android APK
+    if: ${{ needs.release-policy.outputs.validation != 'true' && needs.release-policy.outputs.build_android == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs:
@@ -1836,16 +1857,20 @@ jobs:
       - package-windows
       - attest-linux-gui
       - attest-windows
+      - package-android
       - sign-android
     # A job skipped by policy would skip this one too, so the condition is explicit: every needed job must have
-    # succeeded, except the Windows/Linux jobs, which must have been skipped exactly when the policy withheld that
-    # platform. A failed or cancelled job, or a skip the policy did not ask for, blocks the release.
+    # succeeded, except the Windows, Linux and Android jobs, which must have been skipped exactly when the policy
+    # withheld that platform. A failed or cancelled job, or a skip the policy did not ask for, blocks the release.
     if: >-
       ${{ !cancelled()
       && needs.release-policy.outputs.is_tag_release == 'true' && github.ref_type == 'tag'
       && needs.release-policy.result == 'success'
       && needs.release-ci-gate.result == 'success'
-      && needs.sign-android.result == 'success'
+      && (needs.release-policy.outputs.build_android == 'true'
+        && needs.package-android.result == 'success' && needs.sign-android.result == 'success'
+        || needs.release-policy.outputs.build_android == 'false'
+        && needs.package-android.result == 'skipped' && needs.sign-android.result == 'skipped')
       && (needs.release-policy.outputs.build_windows == 'true'
         && needs.package-windows.result == 'success' && needs.attest-windows.result == 'success'
         || needs.release-policy.outputs.build_windows == 'false'
@@ -1900,6 +1925,7 @@ jobs:
           BUILD_LINUX: ${{ needs.release-policy.outputs.build_linux }}
           WITHHELD_PLATFORMS: ${{ needs.release-policy.outputs.withheld_platforms }}
           WITHHELD_REASON: ${{ needs.release-policy.outputs.withheld_reason }}
+          BUILD_ANDROID: ${{ needs.release-policy.outputs.build_android }}
           PUBLISH_ANDROID: ${{ needs.release-policy.outputs.publish_android }}
           ANDROID_APK: anixops-net-${{ needs.release-policy.outputs.version }}-android-arm64.apk
           ANDROID_SIGNING: ${{ needs.sign-android.outputs.signing_kind }}
@@ -1974,8 +2000,18 @@ jobs:
               android_row="| 安卓 | \`${ANDROID_APK}\` | 安卓 8.0 及以上（arm64），下载后直接安装。 |"
               ;;
             false)
-              test "${ANDROID_SIGNING}" = debug
-              android_notice="本版 Android 构建仅用于测试。"
+              case "${BUILD_ANDROID}" in
+                true)
+                  test "${ANDROID_SIGNING}" = debug
+                  android_notice="本版 Android 构建仅用于测试。"
+                  ;;
+                false)
+                  # Withheld by .github/release-platforms.json: no APK was built, signed or attached.
+                  test -z "${ANDROID_SIGNING}"
+                  android_notice="本版不含 Android 安装包；Android 的最新版见下载页。"
+                  ;;
+                *) echo "::error::Missing Android build decision."; exit 1 ;;
+              esac
               ;;
             *) echo "::error::Missing Android distribution decision."; exit 1 ;;
           esac
@@ -2002,8 +2038,12 @@ jobs:
           sed '1{/^# /d}' "docs/release-notes/${VERSION}.md" > release-body.md
           if [ "${expected_assets}" -eq 0 ]; then
             # Notes-only release: nothing is attached, so no download table and no SHA256SUMS.
-            unattached="- 未附带的桌面平台（${WITHHELD_PLATFORMS:-无}）：${WITHHELD_REASON}"
-            android_line="- Android：本版本线仅作测试分发，GitHub Release 不附带安装包。"
+            unattached="- 未附带的平台（${WITHHELD_PLATFORMS:-无}）：${WITHHELD_REASON}"
+            if [ "${BUILD_ANDROID}" = true ]; then
+              android_line="- Android：本版本线仅作测试分发，GitHub Release 不附带安装包。"
+            else
+              android_line="- Android：本版不发布，最新版见下载页。"
+            fi
             apple_line="- iOS：ANX 版通过 TestFlight 分发；macOS：ANX 版在服务商面板下载。两者都不在此处提供。"
             cat >> release-body.md <<EOF
 
