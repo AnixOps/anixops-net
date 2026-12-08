@@ -416,10 +416,15 @@ final class EntryInvariantTests: XCTestCase {
         }
     }
 
+    /// Identifiers of the paths page from top to bottom. `revealMeshElement` only scrolls up to a row that is already
+    /// built (the lazy list has not built rows above the viewport), so one launch must measure from the top down.
+    private static let pageOrder = ["mesh-region-status-text", "mesh-notice-text", "mesh-paths-header", "mesh-path-add-label"]
+
     /// Measures every registration of the page. Each size (default and AX3,
     /// `UICTContentSizeCategoryAccessibilityXL`) is launched once per page and every registered element is revealed and
     /// measured in that launch (before: one launch pair per element, up to 8 launches; the entry job hit its 40-minute
-    /// limit, job 147625040516).
+    /// limit, job 147625040516). The registrations are measured top to bottom in `pageOrder`, so each element is below
+    /// the previous one.
     private func measureProofs(forPage page: String) throws -> [DynamicTypeProof] {
         /// Measurements of one registration, accumulated across the two launches.
         struct Measurement {
@@ -433,7 +438,15 @@ final class EntryInvariantTests: XCTestCase {
             var top: CGFloat = 0
             var bottom: CGFloat = 0
         }
-        let registrations = Self.registrations.filter { $0.page == page }
+        let pageRegistrations = Self.registrations.filter { $0.page == page }
+        let unknown = pageRegistrations.map(\.identifier).filter { !Self.pageOrder.contains($0) }
+        XCTAssert(unknown.isEmpty, "Identifiers missing from pageOrder (add them in their top-to-bottom position): \(unknown)")
+        // Stable sort by position on the page; unknown identifiers go last, in registry order.
+        let registrations = pageRegistrations.enumerated().sorted { lhs, rhs in
+            let l = Self.pageOrder.firstIndex(of: lhs.element.identifier) ?? Self.pageOrder.count
+            let r = Self.pageOrder.firstIndex(of: rhs.element.identifier) ?? Self.pageOrder.count
+            return l != r ? l < r : lhs.offset < rhs.offset
+        }.map(\.element)
         var measurements = Array(repeating: Measurement(), count: registrations.count)
         let sizes: [[String]] = [[], ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]]
         for args in sizes {
