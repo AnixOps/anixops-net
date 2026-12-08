@@ -1689,7 +1689,11 @@ mod tests {
     fn a_configuration_the_engine_cannot_start_is_a_failure_with_a_reason() {
         // The client puts these in while no engine answers: a saved network without `node.address`, and a
         // configuration the engine refused at start.
-        for code in ["address_missing", "config_rejected", "credentials_unavailable"] {
+        for code in [
+            "address_missing",
+            "config_rejected",
+            "credentials_unavailable",
+        ] {
             let status = json!({
                 "network": { "state": "failed", "failure": { "code": code } },
             });
