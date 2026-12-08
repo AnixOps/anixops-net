@@ -88,6 +88,8 @@ struct SettingsView: View {
                     .listRowBackground(brand.surface)
                 BlockQuicSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
+                CoreMaintenanceSection(tunnel: tunnel)
+                    .listRowBackground(brand.surface)
                 ConfigCheckSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
             }

@@ -1,4 +1,5 @@
 import NetworkCoreBridge
+import NetworkExtension
 import SwiftUI
 
 /// 检查配置 (清单 P11, S8): checks the saved nodes, rules and DNS settings and lists what it found, each line with a
@@ -48,21 +49,28 @@ struct ConfigCheckSection: View {
     }
 }
 
-#if os(macOS)
-/// 重启内核 (清单 S9) and 恢复网络设置 (S10) on the Mac. The second is offered where the tunnel sets the system proxy.
+/// 内核状态 (清单 S7) and 重启内核 (S9) on both platforms; 恢复网络设置 (S10) on the Mac, where the tunnel sets the
+/// system proxy. iOS has no system proxy to restore (`X-no-system-proxy`), so it has no such row.
 struct CoreMaintenanceSection: View {
     var tunnel: TunnelController
     @State private var confirmsRestart = false
+    #if os(macOS)
     @State private var restoring = false
     @State private var restoreResult: String?
+    #endif
 
     var body: some View {
         SettingsSection(header: "内核") {
+            LabeledContent("内核状态") {
+                Text(Self.statusText(tunnel.connection))
+                    .accessibilityIdentifier("settings.core_status")
+            }
             Button("重启内核…") {
                 confirmsRestart = true
             }
             .disabled(!tunnel.canRestartCore)
             .accessibilityIdentifier("settings.restart_core")
+            #if os(macOS)
             if tunnel.takeover.usesSystemProxy {
                 Button("恢复网络设置") {
                     restoring = true
@@ -74,8 +82,13 @@ struct CoreMaintenanceSection: View {
                 .disabled(restoring)
                 .accessibilityIdentifier("settings.restore_network")
             }
+            #endif
         } footer: {
+            #if os(macOS)
             Text("重启内核会断开并按已保存的配置重新连接。恢复网络设置会让内核重建对节点的连接并关闭现有连接，网络环境变化后连接异常时使用。")
+            #else
+            Text("重启内核会断开并按已保存的配置重新连接。")
+            #endif
         }
         .confirmationDialog("重启内核？", isPresented: $confirmsRestart, titleVisibility: .visible) {
             Button("重启") {
@@ -86,9 +99,24 @@ struct CoreMaintenanceSection: View {
         } message: {
             Text("进行中的连接会中断，随后自动重新连接。")
         }
+        #if os(macOS)
         .alert(restoreResult ?? "", isPresented: Binding(get: { restoreResult != nil }, set: { if !$0 { restoreResult = nil } })) {
             Button("好", role: .cancel) {}
         }
+        #endif
+    }
+
+    /// What the engine in the tunnel is doing, in words.
+    static func statusText(_ connection: NEVPNStatus) -> String {
+        switch connection {
+        case .connected:
+            return String(localized: "运行中")
+        case .connecting, .reasserting:
+            return String(localized: "正在启动")
+        case .disconnecting:
+            return String(localized: "正在停止")
+        default:
+            return String(localized: "未运行")
+        }
     }
 }
-#endif
