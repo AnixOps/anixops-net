@@ -59,6 +59,7 @@ public sealed partial class SettingsWindow : Window
     private readonly ToggleSwitch crashReports = new();
     private readonly ToggleSwitch metrics = new();
     private readonly ToggleSwitch agentRead = new();
+    private readonly ToggleSwitch agentAct = new();
     private readonly ComboBox agentContent = new();
 
     // The values and the buttons.
@@ -485,9 +486,11 @@ public sealed partial class SettingsWindow : Window
             Note("Settings.AgentNote", s["settings.agent_access.note"]),
             Heading(s["settings.group.agent_setup"]),
             Card(
+                Row(s["settings.agent_act"], Switch(agentAct, s["settings.agent_act"], "Settings.AgentAct", on => Send(Settings.SetAgentAccess, AgentAccess.Args(agent.Read, agent.Content, on)))),
                 Row(s["settings.agent_content"], AgentContentChoice()),
                 Row(s["settings.agent_config"], AgentCopyButton()),
                 AgentConfigurationRow()),
+            Note("Settings.AgentActNote", s["settings.agent_act.note"]),
             Heading(s["settings.agent_log"]),
             AgentLogCard(),
             Note("Settings.AgentLogNote", s["settings.agent_log.note"]));
@@ -669,8 +672,13 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    /// <summary>The content level is offered while reading is on, and while there is a core to tell.</summary>
-    private void UpdateAgentControls() => agentContent.IsEnabled = Connected && agent.Read;
+    /// <summary>The content level and the action switch are offered while reading is on, and while there is a core to tell.</summary>
+    private void UpdateAgentControls()
+    {
+        var offered = Connected && agent.Read;
+        agentContent.IsEnabled = offered;
+        agentAct.IsEnabled = offered;
+    }
 
     private StackPanel MetricsCard(UIElement switchRow, UIElement addressRow)
     {
@@ -848,6 +856,7 @@ public sealed partial class SettingsWindow : Window
             Put(metrics, health.MetricsEnabled);
             agent = access;
             Put(agentRead, access.Read);
+            Put(agentAct, access.Act);
             Put(agentContent, AgentAccess.Levels.ToList().IndexOf(access.Content));
             UpdateAgentControls();
             agentClear.IsEnabled = Connected;

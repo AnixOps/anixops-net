@@ -32,6 +32,9 @@ public partial class App : Application
         var core = new CoreLink(version, session, launch.Pipe ?? Channel.DefaultPipeName);
         window = new MainWindow(launch, strings, core, prefs);
         window.Closed += async (_, _) => await core.DisposeAsync();
+        // An AI tool's action waits for the user's answer in a dialog of the main window.
+        var shown = window;
+        session.Confirmer = new ActionConfirmer(strings, () => shown.Content?.XamlRoot, shown.DispatcherQueue, () => shown.Activate());
         window.Activate();
         core.Start();
     }

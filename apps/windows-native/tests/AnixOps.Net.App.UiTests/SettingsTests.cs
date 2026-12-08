@@ -60,6 +60,7 @@ public sealed class SettingsTests
             ("Settings.RestartCore", "settings.restart_core"),
             ("Settings.Metrics", "settings.metrics"),
             ("Settings.AgentAccess", "settings.agent_access"),
+            ("Settings.AgentAct", "settings.agent_act"),
             ("Settings.AgentContent", "settings.agent_content"),
             ("Settings.AgentConfigCopy", "settings.agent_config"),
             ("Settings.AgentLogClear", "settings.agent_log.clear"),
@@ -230,6 +231,8 @@ public sealed class SettingsTests
         Wait(() => app.Find("Settings.AgentAccess").Current.IsEnabled, () => "the agent switch did not turn on with the core");
         Assert.Equal(ToggleState.Off, StateOf(app, "Settings.AgentAccess"));
         Assert.False(app.Find("Settings.AgentContent").Current.IsEnabled, "the content level is offered while reading is off");
+        Assert.False(app.Find("Settings.AgentAct").Current.IsEnabled, "the action switch is offered while reading is off");
+        Assert.Equal(ToggleState.Off, StateOf(app, "Settings.AgentAct"));
         var configuration = app.Find("Settings.AgentConfig").Current.Name;
         Assert.Contains("mcpServers", configuration);
         Assert.Contains("anixops-mcp.exe", configuration);
@@ -243,13 +246,22 @@ public sealed class SettingsTests
         Assert.Equal("summary", access.GetProperty("content").GetString());
         Assert.False(access.GetProperty("act").GetBoolean());
 
+        // Actions: off until turned on, and each one is then confirmed by the user in a dialog (default off, on the core).
+        Wait(() => app.Find("Settings.AgentAct").Current.IsEnabled, () => "the action switch was not offered with reading on");
+        ((TogglePattern)app.Find("Settings.AgentAct").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+        await WaitForCore(second, "act", true, "agent_access");
+        Assert.Equal("summary", (await second.AskAsync("agent_access")).GetProperty("content").GetString());
+
         // The core's access log shows in the list; clearing it empties the core's.
         Assert.Equal(JsonValueKind.Array, (await second.AskAsync("agent_access_log")).ValueKind);
         Press(app, "Settings.AgentLogClear");
 
         ((TogglePattern)app.Find("Settings.AgentAccess").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
         await WaitForCore(second, "read", false, "agent_access");
+        // Turning reading off turns actions off with it.
+        await WaitForCore(second, "act", false, "agent_access");
         Wait(() => !app.Find("Settings.AgentContent").Current.IsEnabled, () => "the content level stayed on with reading off");
+        Wait(() => !app.Find("Settings.AgentAct").Current.IsEnabled && StateOf(app, "Settings.AgentAct") == ToggleState.Off, () => "the action switch stayed on with reading off");
     }
 
     /// <summary>

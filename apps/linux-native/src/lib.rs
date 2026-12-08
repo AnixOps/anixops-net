@@ -6,6 +6,7 @@
 //! window itself ([`window`], [`overview_page`], [`proxies_page`], [`extensions_page`], [`mesh_page`], [`mesh_detail`], [`mesh_paths_page`], [`mesh_own_page`], [`mesh_dialogs`], [`layout_dump`]) needs GTK 4 and libadwaita and is only built with the `gui`
 //! feature, on Linux.
 
+pub mod agent_confirm;
 pub mod capture;
 pub mod checkup;
 pub mod connections;
@@ -28,6 +29,8 @@ pub mod subscriptions;
 
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod activity_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod agent_confirm_dialog;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod connection_list;
 #[cfg(all(feature = "gui", target_os = "linux"))]
