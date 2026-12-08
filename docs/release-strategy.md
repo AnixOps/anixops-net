@@ -7,7 +7,7 @@
 | 层 | 何时运行 | 是否阻塞 | 内容 |
 | --- | --- | --- | --- |
 | 1. 快速检查 | PR、合并队列、main 的 push、schedule、手动 | `CI summary` 必需（PR 和队列里阻塞合入） | 各平台编译和单元测试：Rust、Swift 包、Windows 原生、Linux 原生、Android 原生和模拟器冒烟、iOS 运行时、“iOS and macOS Xcode build”、“iOS and macOS Release compile”（Apple 的这几个在合并队列和 main 上阻塞；普通 PR 不占 macOS，记为 deferred to merge queue，加 `ci:apple` 标签才在 PR 上跑）；界面规则、`ui_lint`、规则覆盖、UI self-check、第三方声明 |
-| 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；PR 加 `ci:apple` 标签时也在 PR 上跑（不必需） | 在 main 上 `CI summary` 必需；PR 和队列里记为 post-merge | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”、macOS 颜色对比度、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots” |
+| 2. 合并后 | main 的 push、每天的 `schedule`、`workflow_dispatch`；PR 加 `ci:apple` 标签时也在 PR 上跑（不必需） | 在 main 上 `CI summary` 必需；PR 和队列里记为 post-merge | “macOS UI tests and accessibility audit”（分片）、“iOS UI tests (entry)”和“iOS UI tests (mesh-audit)”、macOS 颜色对比度、“macOS screenshots and comparison with main”、iOS 截图分片和合并 job “iOS screenshots” |
 | 3. 发布 tag | 每个 tag（rc 和正式） | `release-tag.yml` 失败即不打 tag | 第 2 层的 job 在目标提交上全部 `success` |
 
 `release.yml`（打包 Windows MSI 和 Linux 包，并在安装后的包上跑功能对等闸门，15–45 分钟）按同样的思路分层，不删任何检查，只改它们什么时候运行：
