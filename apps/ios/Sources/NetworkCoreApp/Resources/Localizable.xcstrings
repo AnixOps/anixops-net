@@ -166,7 +166,7 @@
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Subscriptions update by their own interval, which you can change one by one on the Proxies page."
+          "value": "Subscriptions update by their own interval; change it per subscription on the Proxies page."
         }
       },
       "zh-Hant": {
@@ -262,7 +262,7 @@
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Removes this Mac's trust in the root certificate and deletes it from the login keychain; macOS asks for your login password. The root certificate itself is kept, so you can trust it again later."
+          "value": "Removes this Mac's trust in the root certificate and deletes it from the login keychain; macOS asks for the login password. The root certificate itself is kept, so it can be trusted again later."
         }
       },
       "zh-Hant": {
@@ -310,7 +310,7 @@
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "This Mac still trusts the root certificate through a setting outside your user account, which the app cannot change. Delete it from the System keychain in Keychain Access."
+          "value": "This Mac still trusts the root certificate through a setting outside the current user account, which the app cannot change. Delete it from the System keychain in Keychain Access."
         }
       },
       "zh-Hant": {
@@ -326,7 +326,7 @@
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Trust in the root certificate was removed, but it could not be deleted from the login keychain (%@). You can delete it in Keychain Access."
+          "value": "Trust in the root certificate was removed, but it could not be deleted from the login keychain (%@). Delete it in Keychain Access."
         }
       },
       "zh-Hant": {
