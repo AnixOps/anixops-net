@@ -71,7 +71,7 @@ struct RulesView: View {
 
             Section {
                 ForEach(routing.groups) { group in
-                    groupRow(group, library: library)
+                    groupRow(group, library: library, first: group.id == routing.groups.first?.id)
                         .wholePointHeight()
                         .listRowBackground(brand.surface)
                 }
@@ -143,6 +143,7 @@ struct RulesView: View {
                 Text("直连").tag(ProxyMode.direct)
             }
             .pickerStyle(.segmented)
+            .accessibilityIdentifier("rules.routing_mode")
             .wholePointHeight()
             .listRowBackground(brand.surface)
         } header: {
@@ -154,7 +155,7 @@ struct RulesView: View {
         }
     }
 
-    private func groupRow(_ group: NativeImportReport.Routing.Group, library: NodeLibrary) -> some View {
+    private func groupRow(_ group: NativeImportReport.Routing.Group, library: NodeLibrary, first: Bool) -> some View {
         PolicyGroupCard(
             group: group,
             selected: library.selection(in: group),
@@ -165,7 +166,8 @@ struct RulesView: View {
                     await tunnel.selectMember(member, inGroup: group.id)
                     await loadRuntime()
                 }
-            }
+            },
+            switchIdentifier: first ? "proxies.groups" : nil
         )
     }
 

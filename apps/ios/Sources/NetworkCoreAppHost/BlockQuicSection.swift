@@ -19,6 +19,7 @@ struct BlockQuicSection: View {
                 )
             )
             .switchRowInset()
+            .accessibilityIdentifier("settings.block_quic")
         } header: {
             Text("网络")
         } footer: {

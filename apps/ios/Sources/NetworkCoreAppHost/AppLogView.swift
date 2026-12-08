@@ -45,6 +45,7 @@ struct AppLogView: View {
                         Label("清空日志", systemImage: "trash")
                     }
                     .help(Text("清空日志"))
+                    .accessibilityIdentifier("activity.logs_clear")
                 }
             }
             .confirmationDialog("清空应用日志？", isPresented: $confirmsClear, titleVisibility: .visible) {
@@ -119,6 +120,7 @@ struct AppLogView: View {
                 }
                 .tableStyle(.inset(alternatesRowBackgrounds: false))
                 .accessibilityLabel("应用日志")
+                .accessibilityIdentifier("activity.logs")
             }
         }
         #else
@@ -138,6 +140,7 @@ struct AppLogView: View {
                 Text("\(shown.count) 条")
             }
         }
+        .accessibilityIdentifier("activity.logs")
         #endif
     }
 }

@@ -210,6 +210,7 @@ struct NotificationSettingsSection: View {
                 .switchRowInset()
             Toggle("连接意外断开", isOn: binding(\.connection))
                 .switchRowInset()
+                .accessibilityIdentifier("settings.notifications")
             Toggle("订阅自动更新失败", isOn: binding(\.subscriptions))
                 .switchRowInset()
         } footer: {

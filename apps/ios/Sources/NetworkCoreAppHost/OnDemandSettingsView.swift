@@ -28,6 +28,7 @@ struct OnDemandSections: View {
                         Text("\(settings.wifi.count) 条")
                     }
                 }
+                .accessibilityIdentifier("settings.on_demand")
                 #else
                 // The Settings window has no navigation to push to: the rules are edited in a sheet.
                 LabeledContent("Wi-Fi 规则") {
@@ -40,6 +41,7 @@ struct OnDemandSections: View {
                         .buttonStyle(.bordered)
                     }
                 }
+                .accessibilityIdentifier("settings.on_demand")
                 #endif
             }
         } footer: {
@@ -130,6 +132,7 @@ struct OnDemandWiFiRulesPage: View {
                     Button("添加", action: addRule)
                         .buttonStyle(.bordered)
                         .disabled(!canAdd)
+                        .accessibilityIdentifier("settings.on_demand_add")
                 }
                 Picker("其他 Wi-Fi", selection: $settings.otherWiFi) {
                     actionChoices

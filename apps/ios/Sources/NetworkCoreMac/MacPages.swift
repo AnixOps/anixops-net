@@ -63,6 +63,7 @@ struct MacHomePage: View {
                     Label("更新订阅", systemImage: "arrow.clockwise")
                 }
                 .disabled(!canUpdate)
+                .accessibilityIdentifier("overview.subscription_update")
                 Button {
                     lookUpExitIP()
                 } label: {
@@ -156,15 +157,15 @@ struct MacHomePage: View {
     private var summary: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 12) {
             GridRow {
-                column("状态", index: 0) { statusValue }
+                column("状态", index: 0, id: "overview.state") { statusValue }
                 column("节点", index: 1) { nodeValue }
-                column("模式", index: 2, combined: !modeIsPicker) { modeValue }
-                column("吞吐", index: 3) { throughputValue }
+                column("模式", index: 2, combined: !modeIsPicker, id: "overview.routing_mode") { modeValue }
+                column("吞吐", index: 3, combined: false) { throughputValue }
             }
             GridRow {
                 column("网络", index: 0) { Text(DashboardModel.name(of: dashboard.network.interface)) }
                 column("DNS", index: 1) { dnsValue }
-                column("出口 IP", index: 2) { exitValue }
+                column("出口 IP", index: 2, id: "overview.egress_ip") { exitValue }
                 column("连接", index: 3) { connectionsValue }
             }
         }
@@ -176,6 +177,7 @@ struct MacHomePage: View {
         _ title: LocalizedStringKey,
         index: Int,
         combined: Bool = true,
+        id: String? = nil,
         @ViewBuilder value: () -> Value
     ) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -197,6 +199,7 @@ struct MacHomePage: View {
         }
         // A control is not merged into its title: a merged element has no role ("Unknown role" in the audit).
         .accessibilityElement(children: combined ? .combine : .contain)
+        .accessibilityID(id)
     }
 
     /// The mode column holds a segmented control, unless the profile runs direct.
@@ -288,11 +291,13 @@ struct MacHomePage: View {
                 } icon: {
                     Image(systemName: "arrow.up")
                 }
+                .accessibilityIdentifier("overview.upload")
                 Label {
                     Text(verbatim: TrafficFormat.rate(traffic.downloadRate))
                 } icon: {
                     Image(systemName: "arrow.down")
                 }
+                .accessibilityIdentifier("overview.download")
             }
             .monospacedDigit()
         } else {
@@ -585,6 +590,8 @@ struct MacHomePage: View {
                 Text("暂无订阅。导入后节点显示在“代理”页。")
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("overview.subscription")
     }
 
     @ViewBuilder
@@ -728,10 +735,12 @@ struct MacDiagnosticsMenu: View {
     var body: some View {
         Menu {
             Text(tunnel.runtimeStatus ?? String(localized: "隧道未运行"))
+                .accessibilityIdentifier("activity.session")
             if tunnel.outboundKind != nil {
                 Text("出站协议：\(ProtocolBadge.spokenName(for: tunnel.outboundKind))")
             }
             Text("上次停止原因：\(tunnel.lastDisconnectError ?? String(localized: "无记录"))")
+                .accessibilityIdentifier("activity.last_error")
             Divider()
             Button("立即刷新") {
                 copied = false
@@ -753,6 +762,7 @@ struct MacDiagnosticsMenu: View {
             Label("诊断", systemImage: "stethoscope")
         }
         .help("诊断")
+        .accessibilityIdentifier("activity.diagnostics")
     }
 
     /// Asks the extension for its diagnostics, then copies the report once the answer is in.
@@ -1016,6 +1026,7 @@ struct MacMetricsSection: View {
     var body: some View {
         Section {
             Toggle("Prometheus 指标", isOn: $enabled)
+                .accessibilityIdentifier("settings.metrics")
                 .onChange(of: enabled) { _, on in
                     metrics.setEnabled(on)
                 }

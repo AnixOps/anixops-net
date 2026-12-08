@@ -205,6 +205,7 @@ struct CaptureRequestsView: View {
                     .frame(maxHeight: .infinity, alignment: .top)
             } else {
                 CaptureRequestTable(rows: log.rows, selection: $selection, sortOrder: $sortOrder)
+                    .accessibilityIdentifier("requests.table")
             }
         }
         .inspector(isPresented: $showsInspector) {
@@ -212,6 +213,7 @@ struct CaptureRequestsView: View {
                 if let row = log.rows.first(where: { $0.id == selection }) {
                     CapturedRequestView(tunnel: tunnel, row: row)
                         .id(row.id)
+                        .accessibilityIdentifier("requests.inspector")
                 } else {
                     ContentUnavailableView {
                         Label("选择一条请求", systemImage: "cursorarrow.click.2")
@@ -236,6 +238,7 @@ struct CaptureRequestsView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(summary)
                 .monospacedDigit()
+                .accessibilityIdentifier("requests.count")
             if let capture, capture.enabled, tunnel.viewedCapture == nil {
                 CaptureStatusLine(status: capture)
             }
@@ -384,7 +387,7 @@ struct CaptureRequestsView: View {
             Label("筛选", systemImage: chips.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
         .help("筛选")
-        .accessibilityIdentifier("capture.filterMenu")
+        .accessibilityIdentifier("requests.quick_filter")
         #endif
         if usesTable {
             Button {
@@ -426,6 +429,7 @@ struct CaptureRequestsView: View {
                     Label("保存当前抓包", systemImage: "lock.doc")
                 }
                 .disabled((capture?.connections ?? 0) == 0)
+                .accessibilityIdentifier("activity.session_save")
             }
             Button {
                 showsSessions = true
@@ -469,6 +473,8 @@ struct CaptureRequestsView: View {
         }
         .padding(.top, 4)
         .padding(.bottom, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("requests.quick_filter")
     }
 
     static func title(_ chip: CaptureQuickFilter) -> String {

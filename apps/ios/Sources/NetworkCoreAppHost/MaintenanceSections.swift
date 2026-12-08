@@ -13,7 +13,7 @@ struct ConfigCheckSection: View {
             Button("检查配置") {
                 result = tunnel.checkConfiguration()
             }
-            .accessibilityIdentifier("settings-check-config")
+            .accessibilityIdentifier("settings.validate")
             if let result {
                 ForEach(result.items) { item in
                     Label {
@@ -23,6 +23,7 @@ struct ConfigCheckSection: View {
                         Image(systemName: Self.symbol(item.severity))
                             .foregroundStyle(color(item.severity))
                     }
+                    .accessibilityID(item.id == result.items.first?.id ? "activity.config_check" : nil)
                 }
             }
         } footer: {
@@ -61,7 +62,7 @@ struct CoreMaintenanceSection: View {
                 confirmsRestart = true
             }
             .disabled(!tunnel.canRestartCore)
-            .accessibilityIdentifier("settings-restart-core")
+            .accessibilityIdentifier("settings.restart_core")
             if tunnel.takeover.usesSystemProxy {
                 Button("恢复网络设置") {
                     restoring = true
@@ -71,7 +72,7 @@ struct CoreMaintenanceSection: View {
                     }
                 }
                 .disabled(restoring)
-                .accessibilityIdentifier("settings-restore-network")
+                .accessibilityIdentifier("settings.restore_network")
             }
         } footer: {
             Text("重启内核会断开并按已保存的配置重新连接。恢复网络设置会让内核重建对节点的连接并关闭现有连接，网络环境变化后连接异常时使用。")

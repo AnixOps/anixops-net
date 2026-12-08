@@ -271,6 +271,7 @@ struct MacRequestsPage: View {
             disconnecting = chosen.filter(canDisconnect)
         }
         .disabled(!chosen.contains(where: canDisconnect))
+        .accessibilityIdentifier("connections.close")
     }
 
     // MARK: Table (L17-L19)

@@ -322,3 +322,16 @@ struct GeoLabel: View {
         }
     }
 }
+
+extension View {
+    /// The accessibility identifier, only when there is one: a view shared by several pages names its controls for
+    /// the parity gate on one page and leaves them unnamed on another.
+    @ViewBuilder
+    func accessibilityID(_ identifier: String?) -> some View {
+        if let identifier {
+            accessibilityIdentifier(identifier)
+        } else {
+            self
+        }
+    }
+}
