@@ -387,6 +387,9 @@ pub struct Backend {
     /// What the saved mesh networks say that is asked for every two seconds (a joined one, the listen ports), kept
     /// while their file is unchanged ([`mesh_only::JoinedCache`]).
     mesh_joined: std::sync::Mutex<mesh_only::JoinedCache>,
+    /// The networks the running engine refused to join or save, with the failure the page shows, until the cause goes
+    /// away ([`mesh::with_refusals`]); the engine reports such a network as absent or joining.
+    mesh_refused: std::sync::Mutex<mesh::Refused>,
     /// The saved networks could not be read the last time they were asked for, and it was logged (Windows).
     #[cfg(any(target_os = "linux", windows))]
     mesh_read_failed: std::sync::atomic::AtomicBool,
@@ -485,6 +488,7 @@ impl Backend {
             #[cfg(any(target_os = "linux", windows))]
             mesh_ending: false,
             mesh_joined: std::sync::Mutex::default(),
+            mesh_refused: std::sync::Mutex::default(),
             #[cfg(any(target_os = "linux", windows))]
             mesh_read_failed: std::sync::atomic::AtomicBool::new(false),
             nodes: Vec::new(),
@@ -913,12 +917,52 @@ impl Backend {
             .and_then(|status| mesh::Tunnel::from_status(&status))
     }
 
+    fn mesh_refusals(&self) -> std::sync::MutexGuard<'_, mesh::Refused> {
+        self.mesh_refused
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Keeps what the engine answered to a join or save of `name`: its refusal stays on the page as the network's
+    /// failure until it is removed, left, edited, joined again successfully or run by the engine; any other answer
+    /// ends it. Nothing is kept while no engine runs (the start's own failure is reported on its own).
+    fn note_mesh_answer(&self, name: &str, answer: &Result<Value, String>) {
+        let running = self.engine.is_running() || self.mesh_only.is_running();
+        let mut refused = self.mesh_refusals();
+        match answer.as_ref().ok().and_then(mesh::refusal_code) {
+            Some(code) if running => {
+                refused.insert(name.to_string(), code);
+            }
+            _ => {
+                refused.remove(name);
+            }
+        }
+    }
+
+    /// `status` with the networks the engine refused kept failed ([`mesh::with_refusals`]).
+    fn with_mesh_refusals(&self, status: &mut Value) {
+        let mut refused = self.mesh_refusals();
+        if refused.is_empty() {
+            return;
+        }
+        if let Ok(networks) = mesh::load(self.store.dir()) {
+            mesh::with_refusals(status, &networks, &mut refused);
+        }
+    }
+
     /// Saves a network and joins it ([`mesh::save_network`]), in a running engine at once.
     pub fn save_mesh_network(&mut self, config: Value) -> Result<Value, String> {
         self.mesh_networks_changed();
+        let name = config
+            .pointer("/network/name")
+            .and_then(Value::as_str)
+            .map(str::to_string);
         let answer = mesh::save_network(self.store.dir(), config, |request| {
             self.mesh_request(request)
         });
+        if let Some(name) = name {
+            self.note_mesh_answer(&name, &answer);
+        }
         self.mesh_networks_changed();
         answer
     }
@@ -929,6 +973,14 @@ impl Backend {
         let answer = mesh::set_joined(self.store.dir(), name, joined, |request| {
             self.mesh_request(request)
         });
+        if joined {
+            self.note_mesh_answer(name, &answer);
+        } else if answer
+            .as_ref()
+            .is_ok_and(|answer| mesh::refusal_code(answer).is_none())
+        {
+            self.mesh_refusals().remove(name);
+        }
         self.mesh_networks_changed();
         answer
     }
@@ -938,6 +990,7 @@ impl Backend {
         self.mesh_networks_changed();
         let answer =
             mesh::remove_network(self.store.dir(), name, |request| self.mesh_request(request));
+        self.mesh_refusals().remove(name);
         self.mesh_networks_changed();
         answer
     }
@@ -2375,7 +2428,7 @@ impl Backend {
         request: &serde_json::Value,
     ) -> Result<serde_json::Value, String> {
         if let Some(edit) = mesh::routing_edit(request) {
-            return mesh::save_routing(
+            let answer = mesh::save_routing(
                 self.store.dir(),
                 &edit.network,
                 edit.paths,
@@ -2390,10 +2443,19 @@ impl Backend {
                     }))
                 },
             );
+            // An edit the engine took ends an earlier refusal of this network.
+            if answer
+                .as_ref()
+                .is_ok_and(|answer| mesh::refusal_code(answer).is_none())
+            {
+                self.mesh_refusals().remove(&edit.network);
+            }
+            return answer;
         }
         let mut answer = self.engine_control(request)?;
         if request.get("cmd").and_then(serde_json::Value::as_str) == Some("mesh_status") {
             mesh::mark_saved(self.store.dir(), &mut answer);
+            self.with_mesh_refusals(&mut answer);
             #[cfg(any(target_os = "linux", windows))]
             {
                 answer = self.with_local_issues(answer);
@@ -2441,6 +2503,7 @@ impl Backend {
                     serde_json::from_slice(&answer).map_err(|error| error.to_string())?;
                 mesh::gate_status(&mut status);
                 mesh::mark_saved(self.store.dir(), &mut status);
+                self.with_mesh_refusals(&mut status);
                 #[cfg(any(target_os = "linux", windows))]
                 {
                     status = self.with_local_issues(status);
@@ -2516,6 +2579,8 @@ impl Backend {
         let failure = self.mesh_only.rejected();
         #[cfg(not(any(target_os = "android", target_os = "linux", windows)))]
         let failure = None;
+        // No engine is behind this snapshot: what a running one refused is over with it.
+        self.mesh_refusals().clear();
         mesh_only::with_failure(mesh::offline_status(networks), failure)
     }
 
