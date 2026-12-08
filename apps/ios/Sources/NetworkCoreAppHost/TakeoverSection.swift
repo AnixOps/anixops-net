@@ -57,9 +57,11 @@ struct TakeoverSection: View {
             .pickerStyle(.segmented)
             #endif
             .accessibilityIdentifier("settings.tun")
-            LabeledContent("系统代理") {
+            // Marked text, so the check sees a row with a key and a value, not a row of the picker's kind (alignment G6).
+            GeoLabeledContent("系统代理") {
                 Text(systemProxyStatus)
                     .foregroundStyle(.secondary)
+                    .geometryValue()
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("settings.system_proxy_status")
