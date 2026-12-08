@@ -120,8 +120,11 @@ def validate(manifest: dict) -> list[str]:
             keys: set[str] = set()
             excepted: set[str] = set()
             exceptions = block.get("exceptions", [])
-            if platform in DESKTOP and exceptions:
-                errors.append(f"{fid}/{platform}: exceptions are for iOS, macOS and Android; desktop uses applicable:false")
+            if platform in DESKTOP and any(not user_decided(exception) for exception in exceptions):
+                errors.append(
+                    f"{fid}/{platform}: a desktop exception must be a product decision the user made (user_decision); "
+                    "otherwise desktop uses applicable:false"
+                )
             for exception in exceptions:
                 where = f"{fid}/{platform}/exception {exception.get('id')!r}"
                 if not exception.get("id"):
@@ -130,6 +133,8 @@ def validate(manifest: dict) -> list[str]:
                     errors.append(f"{where}: category {exception.get('category')!r}")
                 if not exception.get("reason") or not exception.get("source"):
                     errors.append(f"{where}: an exception needs a reason and a source (a document)")
+                if "user_decision" in exception and not user_decided(exception):
+                    errors.append(f"{where}: user_decision is only for product-decision exceptions, with when and where")
                 if exception.get("scope"):
                     excepted.add(exception["scope"])
             if not block.get("entries") and not exceptions:
@@ -171,6 +176,19 @@ def validate(manifest: dict) -> list[str]:
     return errors
 
 
+def user_decided(exception: dict) -> bool:
+    """An exception the user decided on: a product decision that says when and where the user made it (a decision card
+    or message). Only such an exception may take the place of entries a platform already has, and only of entries that
+    never passed: a feature that works is not dropped by a decision written here."""
+    decision = exception.get("user_decision")
+    return (
+        exception.get("category") == "product-decision"
+        and isinstance(decision, dict)
+        and bool(decision.get("date"))
+        and bool(decision.get("record"))
+    )
+
+
 def _exception_key(exception: dict) -> tuple[str, str]:
     return exception.get("id", ""), exception.get("scope", "")
 
@@ -186,10 +204,13 @@ def guard(manifest: dict, base: dict) -> list[str]:
             continue
         for platform in PLATFORMS:
             before, after = old.get(platform) or {}, new[fid].get(platform) or {}
-            if before.get("entries") and set(map(_exception_key, after.get("exceptions", []))) - set(
-                map(_exception_key, before.get("exceptions", []))
-            ):
-                # Once a platform has entries to find, a feature leaves the gate by passing, not by a new exception.
+            old_keys = set(map(_exception_key, before.get("exceptions", [])))
+            added = [e for e in after.get("exceptions", []) if _exception_key(e) not in old_keys]
+            # Once a platform has entries to find, a feature leaves the gate by passing, not by a new exception, unless
+            # the user decided the platform does not offer it (user_decided): then it may replace entries that never
+            # passed, and nothing else.
+            decided = bool(added) and all(user_decided(e) for e in added)
+            if before.get("entries") and added and not decided:
                 errors.append(f"{fid}/{platform}: an exception was added to a platform that already has entries")
             if before.get("applicable", True) and not after.get("applicable", True):
                 errors.append(f"{fid}/{platform}: a platform was made not applicable")
@@ -200,8 +221,14 @@ def guard(manifest: dict, base: dict) -> list[str]:
             for entry in before.get("entries", []):
                 key = entry["locator"]
                 if key not in now:
+                    if decided and entry["status"] != "pass":
+                        # Replaced by the exception the user decided on; a passing entry is never replaced (below).
+                        continue
                     # A renamed locator is a reviewed change of the contract, but a removed entry is not.
-                    errors.append(f"{fid}/{platform}/{key}: entry removed (rename it, never drop it)")
+                    errors.append(
+                        f"{fid}/{platform}/{key}: entry removed (rename it, never drop it)"
+                        + ("; a passing entry is not replaced by a decision" if decided else "")
+                    )
                     continue
                 if required(entry) and not required(now[key]):
                     errors.append(f"{fid}/{platform}/{key}: no longer required")
@@ -625,6 +652,23 @@ def self_test() -> None:
     swapped = json.loads(json.dumps(manifest))
     swapped["features"][1]["ios"] = mobile["features"][1]["ios"]
     assert guard(swapped, manifest)
+    # A desktop exception needs the user's decision; with it, it may replace entries that never passed, not passing ones.
+    decided_by_user = {"id": "X-one", "category": "product-decision", "reason": "r", "source": "docs/platform-parity.md#x",
+                       "user_decision": {"date": "2026-12-08", "record": "decision card"}}
+    desktop = json.loads(json.dumps(manifest))
+    desktop["features"][1]["windows"] = {"since": "1.0.4", "entries": [], "exceptions": [decided_by_user]}
+    assert not validate(desktop), validate(desktop)
+    assert not guard(desktop, manifest), guard(desktop, manifest)
+    undecided = json.loads(json.dumps(desktop))
+    del undecided["features"][1]["windows"]["exceptions"][0]["user_decision"]
+    assert validate(undecided)
+    assert guard(undecided, manifest)
+    limit = json.loads(json.dumps(desktop))
+    limit["features"][1]["windows"]["exceptions"][0]["category"] = "platform-limit"
+    assert validate(limit)
+    passing = json.loads(json.dumps(manifest))
+    passing["features"][0]["windows"] = {"since": "1.0.4", "entries": [], "exceptions": [decided_by_user]}
+    assert guard(passing, manifest)
     pending = json.loads(json.dumps(manifest))
     pending["platform_exceptions"] = [{"id": "D-x", "platforms": ["macos"], "category": "pending-user",
                                        "decision": "pending-user", "title": "t", "reason": "r", "source": "docs/x.md"}]

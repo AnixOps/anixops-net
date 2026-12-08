@@ -24,7 +24,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 | `entries[].ack` | 核心收到命令的断言：`watch`（按下后某个读数变成核心回报的状态）、`toggle`（开关翻转，重启窗口后状态仍在，再翻回），`none` 须写明原因 |
 | `entries[].status` | 检查器上次在 main 上确认的结果：`pass`、`unverified`（盘点认为已实现，检查器尚未确认）、`fail` |
 | `applicable: false` | 仅桌面：该平台在 1.0.4 就没有此功能，须写原因（目前只有 Windows 专属的 E11、S15） |
-| `exceptions[]` | 仅 iOS／macOS／Android：该平台因平台限制、产品决定或不适用而不提供的功能，须写 `id`、`category`、`reason`、`source`（本仓库文档，见 [平台例外](platform-parity.md#平台例外)），可用 `scope` 只豁免某个入口；入口与例外不能同名 |
+| `exceptions[]` | iOS／macOS／Android：该平台因平台限制、产品决定或不适用而不提供的功能，须写 `id`、`category`、`reason`、`source`（本仓库文档，见 [平台例外](platform-parity.md#平台例外)），可用 `scope` 只豁免某个入口；入口与例外不能同名。Windows／Linux 只接受用户做出的产品决定：`category` 为 `product-decision`，并写 `user_decision`（`date` 与 `record`，即用户在哪里、何时决定）；这样的例外可以取代从未通过的入口，不能取代已通过的入口（清单守卫检查） |
 | `platform_exceptions[]` | 不在 1.0.4 清单里的平台入口（小组件、菜单栏等）和「待用户决定」项（`decision: pending-user`），只登记和提示，不阻断 |
 | `placeholders`、`known_placeholder_sites` | 占位页面的文案 id、句子、控件 id，以及现有源码里还在使用的位置 |
 

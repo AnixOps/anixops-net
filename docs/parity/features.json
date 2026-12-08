@@ -8996,19 +8996,17 @@
    },
    "windows": {
     "since": "1.0.4",
-    "entries": [
+    "entries": [],
+    "exceptions": [
      {
-      "locator": "Settings.DriverInstall",
-      "kind": "button",
-      "page": "settings",
-      "status": "fail"
-     },
-     {
-      "locator": "Settings.DriverRemove",
-      "kind": "button",
-      "page": "settings",
-      "enabled": "conditional",
-      "status": "fail"
+      "id": "X-windows-driver-self-install",
+      "category": "product-decision",
+      "reason": "新版 Windows 客户端不再提供手动安装或移除驱动 INF 的按钮：TUN 使用的 Wintun 驱动由应用在开启 TUN 时自行加载，安装包随应用分发，无需用户单独安装或移除。",
+      "source": "docs/platform-parity.md#平台例外",
+      "user_decision": {
+       "date": "2026-12-08",
+       "record": "用户在决策卡片上选择「登记为平台例外」（Windows 的「驱动 INF 安装与移除」新版还要保留吗？）"
+      }
      }
     ]
    },
