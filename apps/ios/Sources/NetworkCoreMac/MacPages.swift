@@ -621,7 +621,7 @@ struct MacHomePage: View {
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .overlay {
                 if rows.isEmpty {
-                    Text(tunnel.isConnected ? "暂无连接" : "连接后显示最近的连接")
+                    Text(tunnel.isConnected ? "暂无连接" : "连接后显示最近连接")
                         .foregroundStyle(.secondary)
                 }
             }
