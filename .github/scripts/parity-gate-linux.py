@@ -74,6 +74,33 @@ def snapshot(app) -> dict[str, list]:
     return found
 
 
+def near_scope(scope, names: list[str], limit: int = 40) -> None:
+    """For the log when a named control is missing: the nodes of the scope that are drop-downs, or whose name shares a
+    word with the wanted one, whether they show or not, with their role, state and name. Bounded; read-only."""
+    words = {word.lower() for name in names for word in name.replace("-", " ").split() if len(word) > 2}
+    lines = []
+    try:
+        for node, depth in a11y.walk(scope):
+            try:
+                name = node.get_name() or ""
+                role = a11y.role(node)
+                states = node.get_state_set()
+                similar = any(word in name.lower() for word in words)
+                if role == "combo box" or similar:
+                    lines.append(
+                        f"  [{depth}] {role!r} name={name!r} showing={states.contains(Atspi.StateType.SHOWING)} "
+                        f"visible={states.contains(Atspi.StateType.VISIBLE)} sensitive={states.contains(Atspi.StateType.SENSITIVE)}"
+                    )
+            except GLib.Error:
+                continue
+            if len(lines) >= limit:
+                lines.append("  (more omitted)")
+                break
+    except GLib.Error as problem:
+        lines.append(f"  (the tree could not be read: {problem})")
+    print(f"[parity] nodes near {names}:" + ("\n" + "\n".join(lines) if lines else " none"), file=sys.stderr, flush=True)
+
+
 def reachable(node) -> bool:
     if node.get_state_set().contains(Atspi.StateType.FOCUSABLE):
         return True
@@ -513,6 +540,7 @@ class Gate:
         node = next((n for n in (pick(seen.get(name, []), entry.kind) for name in names) if n is not None), None)
         if node is None:
             where = "in the node's dialog" if "node_dialog" in entry.needs else f"on the '{entry.page}' page"
+            near_scope(scope, names)
             return [f"no control named {names} {where}"]
         problems = []
         try:

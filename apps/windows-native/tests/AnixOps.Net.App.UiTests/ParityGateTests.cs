@@ -359,13 +359,17 @@ public sealed class ParityGateTests
                 while (true)
                 {
                     var status = await second.AskAsync("gateway_status");
-                    if (status.ValueKind == JsonValueKind.Object && status.TryGetProperty("available", out var available) && available.ValueKind == JsonValueKind.True)
+                    // Available is the connection's side (connected, TUN, rights); the local network is the machine's: turning the
+                    // gateway on is refused (error.gateway_no_lan) without a physical adapter with a private IPv4 address.
+                    var lan = status.ValueKind == JsonValueKind.Object && status.TryGetProperty("lanAddresses", out var addresses)
+                        && addresses.ValueKind == JsonValueKind.Array && addresses.GetArrayLength() > 0;
+                    if (status.ValueKind == JsonValueKind.Object && status.TryGetProperty("available", out var available) && available.ValueKind == JsonValueKind.True && lan)
                     {
                         break;
                     }
                     if (DateTime.UtcNow > ready)
                     {
-                        throw new TimeoutException($"the gateway never became available in TUN mode: {status}");
+                        throw new TimeoutException($"the gateway never became available in TUN mode with a local network: {status}\n{Adapters()}");
                     }
                     await Task.Delay(500);
                 }
@@ -650,6 +654,43 @@ public sealed class ParityGateTests
         return null;
     }
 
+    /// <summary>The notice of the settings window and the core's gateway answer, for a switch that went back.</summary>
+    private static string WhatTheWindowSays(Run run)
+    {
+        try
+        {
+            var notice = Snapshot(run.App!).TryGetValue("Settings.Notice", out var element) ? element.Current.Name : "(no notice)";
+            var status = run.Second is null ? "(no second window)" : run.Second.AskAsync("gateway_status").GetAwaiter().GetResult().ToString();
+            return $"notice '{notice}'; gateway_status {status}";
+        }
+        catch (Exception problem) when (problem is InvalidOperationException or TimeoutException or RefusedException or ChannelClosedException or ElementNotAvailableException)
+        {
+            return $"(could not read it: {problem.Message})";
+        }
+    }
+
+    /// <summary>The adapters of the machine, as the gateway would judge them (physical, type, addresses), for the log.</summary>
+    private static string Adapters()
+    {
+        try
+        {
+            using var shell = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoProfile -Command \"Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,InterfaceType,HardwareInterface,ConnectorPresent,Status | Format-Table -AutoSize | Out-String -Width 200; Get-NetIPAddress -AddressFamily IPv4 | Select-Object InterfaceAlias,IPAddress | Format-Table -AutoSize | Out-String -Width 200\"",
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            })!;
+            var text = shell.StandardOutput.ReadToEnd();
+            shell.WaitForExit(15000);
+            return text;
+        }
+        catch (Exception problem) when (problem is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return $"(adapters unknown: {problem.Message})";
+        }
+    }
+
     private static ToggleState StateOf(AppSession app, string locator)
     {
         // A switch that belongs to the engine is enabled once the page has learned the engine's state; wait for that, as for a button.
@@ -686,7 +727,7 @@ public sealed class ParityGateTests
             WaitUntil(() => changed = StateOf(run.App!, entry.Locator) != before, TimeSpan.FromSeconds(30), throwOnTimeout: false);
             if (!changed)
             {
-                return "the switch did not change its state when it was switched";
+                return "the switch did not change its state when it was switched: " + WhatTheWindowSays(run);
             }
             if (entry.AckPersist)
             {
