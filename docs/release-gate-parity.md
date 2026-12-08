@@ -80,6 +80,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 - **导航**：入口的 `mode`（`proxy`／`debug`，默认 `proxy`）和 `route` 告诉检查器去哪个页面。iOS／macOS 的 `route` 是启动参数 `-AnixOpsSection`
   的值（macOS 可写 `页面:子页`，`settings` 表示用 ⌘, 打开设置窗口）；Android 的 `route` 是底部导航文案的字符串资源名（如 `nav_requests`）。
   `open` 与桌面相同，是到达控件前要先按的入口。
+- **系统搜索框**：iOS／macOS 用系统的 `.searchable`（`proxies.search`、`connections.search`、`requests.filter`），SwiftUI 不能给它设 `accessibilityIdentifier`。这些入口在清单里写 `"search": "system"`（`parity_gate.py plan` 原样交给运行器），XCUITest 运行器按类型在该页找搜索框（`app.searchFields`，取第一个），不再按 `locator` 找；存在、可用、可点、有名称的检查与其他字段相同。Android 的搜索框是普通控件，仍按 `testTag`。`search` 只能写 `"system"`，只能出现在 iOS／macOS 的入口上，`parity_gate.py` 的静态校验会拒绝其他取值和其他平台。前提：一个页面只有一个系统搜索框（运行器取 `app.searchFields` 的第一个）；同一页再加第二个搜索框前，要先给运行器加按名称区分的办法，并在此更新。
 - **没有标识的入口控件**：iOS／macOS 的 `open` 步骤按 `accessibilityIdentifier` 找，控件没有标识时 XCUITest 退回按无障碍名称匹配，可以写控件的可见名称（如 `高级`）；一旦应用里补上标识，应改成标识。Android 的 `open` 只认 `testTag` 和 `desc:`。
 - **例外**：见 [平台例外](platform-parity.md#平台例外)。要把一个入口改成例外，必须在评审里说明原因并写文档出处，守卫不允许在平台已有入口之后新增例外。
 - **已知限制**：iOS／macOS 检查运行在演示数据上，`ack` 验证的是界面状态的变化，不是真实核心的回执；Android 在真实核心上跑，运行器按 `needs` 预置节点、订阅和策略组。

@@ -30,6 +30,9 @@ struct ParityEntry: Decodable {
     let enabled: String?
     let ack: Ack?
     let accelerator: String?
+    /// `system` for a field that is the system's `.searchable` (SwiftUI cannot give it an identifier): the runner finds
+    /// it by its type, the search field on the page, instead of by the locator.
+    let search: String?
 }
 
 struct ParityResult: Encodable {
@@ -140,8 +143,26 @@ final class ParityGate {
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        let byIdentifier = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        #if os(macOS)
+        // The Settings window's tabs are radio buttons of a tab group, which AppKit may not give the identifier set on
+        // the tab item; they are then found by their title (`MacSettingsTab`), still by the step's name.
+        if let title = Self.settingsTabTitles[identifier], !byIdentifier.exists {
+            let tab = app.tabGroups.radioButtons[title].firstMatch
+            if tab.exists { return tab }
+        }
+        #endif
+        return byIdentifier
     }
+
+    private static let settingsTabTitles = [
+        "settings.tab.general": "通用",
+        "settings.tab.connection": "连接",
+        "settings.tab.appearance": "外观",
+        "settings.tab.notifications": "通知",
+        "settings.tab.privacy": "隐私",
+        "settings.tab.advanced": "高级",
+    ]
 
     private func press(_ element: XCUIElement) {
         #if os(macOS)
@@ -152,8 +173,12 @@ final class ParityGate {
     }
 
     private func probe(_ entry: ParityEntry, in app: XCUIApplication) -> [String] {
-        let control = element(entry.locator, in: app)
+        let isSystemSearch = entry.search == "system"
+        let control = isSystemSearch ? app.searchFields.firstMatch : element(entry.locator, in: app)
         guard control.waitForExistence(timeout: 3) else {
+            if isSystemSearch {
+                return ["no search field (the system's .searchable) on the '\(entry.route ?? "home")' page for '\(entry.locator)'"]
+            }
             return ["no control with the accessibility identifier '\(entry.locator)' on the '\(entry.route ?? "home")' page"]
         }
         guard control.exists else { return ["the control '\(entry.locator)' vanished while it was probed"] }
