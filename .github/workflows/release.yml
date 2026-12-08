@@ -828,6 +828,33 @@ jobs:
         run: |
           bash .github/scripts/apt-install.sh xvfb xauth dbus at-spi2-core gir1.2-atspi-2.0 python3-gi adwaita-icon-theme fonts-noto-cjk
 
+      # The gateway switch (D3) needs the administrator's permission through polkit. A runner has no one to give it, so
+      # the packaged action (the same file as the source, compared above) and a rule allowing it for the runner's user
+      # only are installed here, as ci.yml does; the gate then needs the daemon to report the gateway on.
+      - name: Polkit action and rule for the runner's user (gateway mode)
+        shell: bash
+        run: |
+          set -euo pipefail
+          user=$(id -un)
+          sudo install -Dm0644 apps/linux-daemon/packaging/io.anixops.net.gateway.policy \
+            /usr/share/polkit-1/actions/io.anixops.net.gateway.policy
+          sudo install -d -m 0755 /etc/polkit-1/rules.d
+          printf '%s\n' \
+            'polkit.addRule(function(action, subject) {' \
+            "  if (action.id == \"io.anixops.net.gateway\" && subject.user == \"${user}\") {" \
+            '    return polkit.Result.YES;' \
+            '  }' \
+            '});' | sudo tee /etc/polkit-1/rules.d/49-anixops-net-ci.rules >/dev/null
+          sudo systemctl restart polkit.service
+          rc=0
+          pkcheck --action-id io.anixops.net.gateway --process "$$" || rc=$?
+          if [[ "${rc}" != 0 ]]; then
+            ls -l /usr/share/polkit-1/actions/ | grep -i anixops || true
+            sudo journalctl -u polkit.service --no-pager -n 30 || true
+            echo "::error::pkcheck does not allow io.anixops.net.gateway for ${user}: the CI fixture is broken"
+            exit 1
+          fi
+
       - name: Feature-parity gate on the packaged Linux client
         shell: bash
         env:
