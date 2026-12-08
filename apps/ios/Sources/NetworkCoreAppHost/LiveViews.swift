@@ -1171,6 +1171,8 @@ struct AllEventsView: View {
 struct ActivityContextLine: View {
     var tunnel: TunnelController
     var model: DashboardModel
+    /// The iOS home shows 接管方式 as a cell of this grid; the Mac pages have their own takeover row.
+    var showsTakeover = false
     @Environment(\.brand) private var brand
 
     var body: some View {
@@ -1185,6 +1187,9 @@ struct ActivityContextLine: View {
                 contextItem("节点", nodeText(group: current.group, node: node))
             }
             exitItem
+            if showsTakeover {
+                takeoverItem
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("activity.context")
@@ -1224,6 +1229,18 @@ struct ActivityContextLine: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    /// 接管方式 as a label-over-value cell; the value is the takeover menu, tinted like the other tappable values.
+    private var takeoverItem: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("接管方式")
+                .font(.callout)
+                .foregroundStyle(brand.text2)
+            TakeoverMenu(tunnel: tunnel)
+                .font(.headline)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The exit address is looked up on request: the lookup is a request that follows the current mode and rules.
