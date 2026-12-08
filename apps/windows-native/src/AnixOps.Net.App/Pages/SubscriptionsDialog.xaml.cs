@@ -51,6 +51,10 @@ public sealed class SubscriptionLine : INotifyPropertyChanged
 
     public bool HasDetails => row.Details.Length > 0;
 
+    public string NeedsReimport => row.NeedsReimport ?? "";
+
+    public bool HasNeedsReimport => row.NeedsReimport is not null;
+
     public string Error => row.Error ?? "";
 
     public bool HasError => row.Error is not null;

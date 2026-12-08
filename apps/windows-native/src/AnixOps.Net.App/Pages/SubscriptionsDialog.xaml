@@ -51,6 +51,14 @@
                                 Text="{x:Bind Details, Mode=OneWay}"
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind HasDetails, Mode=OneWay}" />
+                            <!-- Nodes an earlier version imported: what to do so that they get what a new import adds. -->
+                            <TextBlock
+                                AutomationProperties.AutomationId="Subscriptions.NeedsReimport"
+                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                Style="{StaticResource OpticalCaptionFullTextStyle}"
+                                Text="{x:Bind NeedsReimport, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind HasNeedsReimport, Mode=OneWay}" />
                             <!-- Selectable, so that the reason can be copied into a message asking for help. -->
                             <TextBlock
                                 Foreground="{ThemeResource SystemFillColorCriticalBrush}"
