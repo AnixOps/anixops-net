@@ -257,7 +257,8 @@ fun InfoRow(
         Text(label, style = MaterialTheme.typography.bodyLarge)
         Text(
             value,
-            style = MaterialTheme.typography.bodyLarge,
+            // Values change as they are read (rates, delays, times): digits of one width keep them from shifting.
+            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
             color = if (onClick != null && enabled) LocalBrandPalette.current.primary else LocalBrandPalette.current.text2,
             textAlign = TextAlign.End,
             maxLines = 1,
