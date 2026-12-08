@@ -1268,6 +1268,21 @@ final class TunnelController {
         }
     }
 
+    /// The delay of `url` through the node in use, by the node's own protocol, as the delay test does (清单 H8). Nil
+    /// when no node is in use (a single pasted node, or the direct exit), since there is nothing to time through.
+    func siteDelay(_ url: String) async -> NodeLatency? {
+        guard let group = subscriptions.active, let id = group.library.selectedID,
+              let node = group.library.node(id: id)
+        else {
+            return nil
+        }
+        let licensed = node.standalone(among: group.library.nodes).licensed(
+            by: Self.delayTestLicenses(),
+            origin: AnxLicense.origin(ofSubscription: group.library.subscriptionURL)
+        )
+        return await NodeDelayFFI.measureOffPool(licensed, profileID: Self.profileID, url: url)
+    }
+
     /// 节点体检 of one node of a group through its own protocol (`NodeCheckupFFI`); runs only when the user starts it.
     func checkup(
         _ nodeID: String,

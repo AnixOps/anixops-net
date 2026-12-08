@@ -98,10 +98,19 @@ struct MacHomePage: View {
         )
         .task(id: tunnel.connection) {
             #if DEBUG
-            if TunnelController.isDemo, tunnel.connection == .connected {
-                dashboard.loadDemo()
+            if TunnelController.isDemo {
+                if tunnel.connection == .connected {
+                    dashboard.loadDemo()
+                }
+                return
             }
             #endif
+            // The fixed sites and the direct path are timed when the tunnel comes up (清单 H8, H9); 重新测试 repeats it.
+            guard tunnel.connection == .connected else {
+                return
+            }
+            await dashboard.testSiteDelays(tunnel)
+            await dashboard.probeDirect()
         }
         .task {
             await dashboard.observe(tunnel)
@@ -167,6 +176,10 @@ struct MacHomePage: View {
                 column("DNS", index: 1) { dnsValue }
                 column("出口 IP", index: 2, id: "overview.egress_ip") { exitValue }
                 column("连接", index: 3) { connectionsValue }
+            }
+            GridRow {
+                column("峰值速率", index: 0, id: "overview.traffic_peak") { peakValue }
+                column("直连延迟", index: 1, id: "overview.direct_probe") { directValue }
             }
         }
         .padding(.horizontal, 24)
@@ -339,6 +352,55 @@ struct MacHomePage: View {
         }
     }
 
+    /// The highest speeds since the tunnel came up (清单 H6).
+    @ViewBuilder
+    private var peakValue: some View {
+        if tunnel.isConnected, let peak = dashboard.peakRate {
+            HStack(spacing: 12) {
+                Label {
+                    Text(verbatim: TrafficFormat.rate(peak.upload))
+                } icon: {
+                    Image(systemName: "arrow.up")
+                }
+                Label {
+                    Text(verbatim: TrafficFormat.rate(peak.download))
+                } icon: {
+                    Image(systemName: "arrow.down")
+                }
+            }
+            .monospacedDigit()
+        } else {
+            placeholder
+        }
+    }
+
+    /// The delay of a site reached around the proxy (清单 H9).
+    @ViewBuilder
+    private var directValue: some View {
+        if tunnel.isConnected, let text = Self.delayText(dashboard.directDelay) {
+            Text(verbatim: text)
+                .monospacedDigit()
+        } else {
+            placeholder
+        }
+    }
+
+    /// A delay as the tables show it; nil before a result.
+    private static func delayText(_ result: NodeLatency?) -> String? {
+        switch result {
+        case .none, .measuring:
+            return nil
+        case let .millis(value):
+            return "\(value) ms"
+        case .timeout:
+            return String(localized: "超时")
+        case .failed:
+            return String(localized: "失败")
+        case .unsupported:
+            return String(localized: "不支持")
+        }
+    }
+
     @ViewBuilder
     private var connectionsValue: some View {
         if tunnel.isConnected, let traffic = dashboard.traffic {
@@ -366,14 +428,26 @@ struct MacHomePage: View {
             let reserved = Self.paneHeader + Self.rowHeight * (Self.minimumEventRows + 1)
             let height = min(wanted, max(Self.paneHeader + Self.rowHeight * 3, window.size.height - reserved))
             VStack(spacing: 0) {
-                groupsPane
-                    .frame(height: height)
+                HStack(spacing: 0) {
+                    groupsPane
+                    Divider()
+                    delayPane
+                        .frame(width: Self.sidePaneWidth)
+                }
+                .frame(height: height)
                 Divider()
-                eventsPane
+                HStack(spacing: 0) {
+                    eventsPane
+                    Divider()
+                    recentPane
+                        .frame(width: Self.sidePaneWidth + 80)
+                }
             }
         }
     }
 
+    /// The width of the site delay list beside the policy groups.
+    private static let sidePaneWidth: CGFloat = 280
     private static let rowHeight: CGFloat = 28
     private static let paneHeader: CGFloat = 36
     private static let minimumEventRows: CGFloat = 6
@@ -470,6 +544,105 @@ struct MacHomePage: View {
                 }
             }
             .accessibilityLabel("策略组")
+        }
+    }
+
+    private var siteRows: [MacSiteRow] {
+        DashboardModel.delaySites.map { MacSiteRow(id: $0.id, latency: dashboard.siteDelays[$0.id]) }
+    }
+
+    /// 站点延迟 (清单 H8): the fixed sites timed through the node in use, with the button that times them again.
+    private var delayPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Text("站点延迟")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button("重新测试") {
+                    Task {
+                        await dashboard.testSiteDelays(tunnel)
+                        await dashboard.probeDirect()
+                    }
+                }
+                .controlSize(.small)
+                .disabled(!tunnel.isConnected || dashboard.testingSites || tunnel.subscriptions.active == nil)
+                .accessibilityIdentifier("overview.delay_retest")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+            Table(siteRows) {
+                TableColumn("站点") { (row: MacSiteRow) in
+                    TableCellContent {
+                        Text(verbatim: row.id)
+                            .lineLimit(1)
+                    }
+                }
+                .width(min: 80, ideal: 120)
+                TableColumn("延迟") { (row: MacSiteRow) in
+                    TableCellContent {
+                        Group {
+                            if dashboard.testingSites, row.latency == nil {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else if let text = Self.delayText(row.latency), tunnel.isConnected {
+                                Text(verbatim: text)
+                            } else {
+                                Text(verbatim: "—")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
+                .width(min: 70, ideal: 84)
+            }
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .overlay {
+                if !tunnel.isConnected {
+                    Text("连接后测试常用站点的延迟")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityLabel("站点延迟")
+            .accessibilityIdentifier("overview.delay")
+        }
+    }
+
+    /// 最近连接 (清单 H10): the newest connections with where each went.
+    private var recentPane: some View {
+        let rows = tunnel.isConnected ? dashboard.recent : []
+        return VStack(spacing: 0) {
+            header("最近连接", count: rows.count)
+            Table(rows) {
+                TableColumn("主机") { (row: RuntimeControl.Connection) in
+                    TableCellContent {
+                        Text(verbatim: row.hostName)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                .width(min: 100, ideal: 180)
+                TableColumn("策略") { (row: RuntimeControl.Connection) in
+                    TableCellContent {
+                        Text(verbatim: LiveText.route(row.route))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .width(min: 60, ideal: 80)
+            }
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .overlay {
+                if rows.isEmpty {
+                    Text(tunnel.isConnected ? "暂无连接" : "连接后显示最近的连接")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityLabel("最近连接")
+            .accessibilityIdentifier("overview.recent")
         }
     }
 
@@ -629,6 +802,12 @@ private struct MacGroupRow: Identifiable {
     var name: String { id }
     /// The delay column's sort key: groups without a reading after the measured ones.
     var delay: Int { latency.map(Int.init) ?? Int.max }
+}
+
+/// A fixed site as a table row; `id` is its name.
+private struct MacSiteRow: Identifiable {
+    let id: String
+    let latency: NodeLatency?
 }
 
 /// An overview event as a table row.
