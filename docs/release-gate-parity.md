@@ -19,7 +19,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 | `id`、`title`、`core_commands` | 功能编号、名称、必须到达的核心命令 |
 | `windows`／`linux`／`ios`／`macos`／`android`.`since` | 该平台最早有此功能的正式版，1.0.4 的项都是 `1.0.4`；`since` 不大于被发布版本的入口都必须通过 |
 | `entries[].locator` | Windows 是 UIA `AutomationId`；Linux 是 AT-SPI 无障碍名称，取自 `crates/client-strings/catalogue.json` 的英文文案 id；iOS／macOS 是 `accessibilityIdentifier`；Android 是 `testTag`，或写成 `desc:<文字>` 时按 contentDescription 找 |
-| `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接） |
+| `entries[].kind`、`page`、`open`、`needs` | 控件类型、所在页面、到达该控件要先按的入口、需要先准备的数据（直连出口、节点、订阅、带策略组的订阅 `groups`、已连接 `connected`、TUN 模式下已连接 `tun`） |
 | `entries[].enabled` | `conditional` 表示该控件在没有数据时可以是禁用的，其余必须可用 |
 | `entries[].ack` | 核心收到命令的断言：`watch`（按下后某个读数变成核心回报的状态）、`toggle`（开关翻转，重启窗口后状态仍在，再翻回），`none` 须写明原因 |
 | `entries[].status` | 检查器上次在 main 上确认的结果：`pass`、`unverified`（盘点认为已实现，检查器尚未确认）、`fail` |
@@ -96,6 +96,8 @@ iOS、macOS、Android 不能被扣留，每个 tag 都要过。哪些桌面平�
 ## 拉取请求的基线
 
 回退以「基线」为准：基线是目标分支（PR 的 base）上已提交的 `docs/parity/features.json` 的状态。目标分支还没有清单时（例如叠在尚未合入的 #500 之上），基线就是本 PR 的清单本身：清单里写 `pass` 的入口，检查器必须真的验证通过；删掉入口、改坏控件或把名字改了，该入口检查不到，闸门阻断。清单里写 `pass` 却检查不到，不能靠改状态通过，只能修实现或修定位（locator）。
+
+`tun` 是网关开关这类依赖「已连接且处于 TUN 模式、有权限改转发设置」的入口用的步骤（`settings.gateway`、`Settings.Gateway`）：Linux 检查器用 `sudo` 以 root 启动该组的守护进程（与 systemd 单元一样；窗口仍是运行器用户，做法同 CI 的「The TUN switch while connected, against the daemon as root」一步），开直连出口、连接、打开 TUN 模式，并等守护进程的 `gateway_status` 报 `available`；Windows 检查器对运行器上提权的服务做同样的事（Wintun 适配器由服务创建，与 `OverviewTests` 的 TUN 开关测试一致）。等不到 `available` 时该组失败并写明原因，不跳过；组结束后断开连接、关掉 TUN 模式（Linux 还删除 `anxtun*`/`anxblock*` 设备），不影响后面的组。
 
 定位依赖数据的入口要在 `needs` 里声明：例如策略组按钮只在使用中的订阅带策略组时才出现，`proxies.groups` 写了 `needs: ["groups"]`，检查器先导入带策略组的订阅再找按钮。
 

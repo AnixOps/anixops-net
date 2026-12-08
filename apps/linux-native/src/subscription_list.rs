@@ -347,9 +347,26 @@ impl SubscriptionList {
             move |_| changed(Change::Use(row.borrow().id.clone()))
         });
 
-        let choices = Rc::new(RefCell::new(Vec::<u32>::new()));
+        // The drop-down is made with its choices and the chosen one, as every drop-down that a screen reader finds by
+        // its name is: one whose model is put in afterwards has its name taken from the shown item by the toolkit, after
+        // the name was given, and the name that the accessibility bus keeps is then the item's, not the control's.
+        let first = row.borrow().clone();
+        let first_choices = interval_choices(first.interval_hours);
+        let labels: Vec<String> = first_choices
+            .iter()
+            .map(|hours| interval_label(language, *hours))
+            .collect();
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let choices = Rc::new(RefCell::new(first_choices.clone()));
         let syncing = Rc::new(Cell::new(false));
-        let interval = gtk::DropDown::from_strings(&[]);
+        let interval = gtk::DropDown::from_strings(&labels);
+        if let Some(place) = first
+            .interval_hours
+            .and_then(|hours| first_choices.iter().position(|each| *each == hours))
+            .and_then(|place| u32::try_from(place).ok())
+        {
+            interval.set_selected(place);
+        }
         interval.set_widget_name("interval");
         interval.set_valign(gtk::Align::Center);
         crate::overview_page::name_dropdown(&interval, text("subscriptions.interval"), None);

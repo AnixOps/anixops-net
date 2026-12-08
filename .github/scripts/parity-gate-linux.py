@@ -215,6 +215,8 @@ class Gate:
         self.folder = tempfile.mkdtemp(prefix="anixops-net-parity-")
         self.endpoint = os.path.join(self.folder, "run", "core.sock")
         self.daemon: subprocess.Popen | None = None
+        self.rooted = False
+        self.pidfile = ""
         before, after = self.text("core.connected").split("{0}")
         self.core_line = (before, after)
 
@@ -230,16 +232,50 @@ class Gate:
 
     # ---- the daemon and the window
 
-    def start_daemon(self) -> None:
+    def start_daemon(self, root: bool = False) -> None:
         """A daemon with an empty data directory of its own: every group starts from the state linux-native-a11y.py
         starts from. A daemon shared between groups keeps the subscriptions of the earlier ones, and the selected
-        one then decides which nodes are the daemon's own (the dialog of another source's node is refused)."""
-        a11y.stop(self.daemon)
+        one then decides which nodes are the daemon's own (the dialog of another source's node is refused).
+
+        With `root` the daemon runs as the systemd unit runs it (packaging/anixops-netd.service), as root: only that
+        daemon can make the TUN device and change the forwarding settings, which the group's step 'tun' needs. The
+        window stays the runner's user, signed in at the machine as in every other group, and reaches the socket the
+        daemon makes in the folder (the CI step "The TUN switch while connected, against the daemon as root" does the same)."""
+        self.stop_daemon()
         self.folder = tempfile.mkdtemp(prefix="anixops-net-parity-")
         self.endpoint = os.path.join(self.folder, "run", "core.sock")
-        self.daemon = subprocess.Popen(
-            [self.daemon_binary, "--dir", os.path.join(self.folder, "data"), "--socket", self.endpoint]
-        )
+        arguments = [self.daemon_binary, "--dir", os.path.join(self.folder, "data"), "--socket", self.endpoint]
+        self.rooted = root
+        if root:
+            self.pidfile = os.path.join(self.folder, "daemon.pid")
+            arguments = ["sudo", "-n", "bash", "-c", 'echo $$ > "$1"; exec "${@:2}"', "_", self.pidfile, *arguments]
+        self.daemon = subprocess.Popen(arguments)
+
+    def stop_daemon(self) -> None:
+        """Stops the daemon; a root daemon cannot be signalled by the runner's user, so it is stopped through sudo and
+        the TUN devices it made are removed, as the CI step of the live TUN switch removes them."""
+        if self.rooted:
+            try:
+                with open(self.pidfile, encoding="utf-8") as file:
+                    pid = file.read().strip()
+            except OSError:
+                pid = ""
+            if pid.isdigit():
+                subprocess.run(["sudo", "-n", "kill", "-TERM", pid], check=False)
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline and subprocess.run(
+                    ["sudo", "-n", "kill", "-0", pid], check=False, capture_output=True
+                ).returncode == 0:
+                    time.sleep(0.2)
+                subprocess.run(["sudo", "-n", "kill", "-KILL", pid], check=False, capture_output=True)
+            links = subprocess.run(["ip", "-o", "link", "show"], capture_output=True, text=True, check=False).stdout
+            for line in links.splitlines():
+                device = line.split(": ")[1].split("@")[0] if ": " in line else ""
+                if device.startswith(("anxtun", "anxblock")):
+                    subprocess.run(["sudo", "-n", "ip", "link", "del", device], check=False)
+            self.rooted = False
+        a11y.stop(self.daemon)
+        self.daemon = None
 
     def start_window(self, page: str) -> subprocess.Popen:
         page = page if page in PAGES else "overview"
@@ -277,12 +313,12 @@ class Gate:
 
     def check_group(self, entries: list[Entry]) -> None:
         first = entries[0]
-        self.start_daemon()
+        self.start_daemon(root="tun" in first.needs)
         window = self.start_window(first.page)
         server = None
         try:
             app = self.ready(window)
-            if "direct_egress" in first.needs or "connected" in first.needs:
+            if "direct_egress" in first.needs or "connected" in first.needs or "tun" in first.needs:
                 self.ask("set_direct_egress", {"enabled": True})
             if "nodes" in first.needs:
                 self.ask("import_subscription", {"location": FIRST_NODE + "\n" + SECOND_NODE})
@@ -293,10 +329,21 @@ class Gate:
                 # The button of the policy groups is only on the page when the subscription in use has groups.
                 server, link = a11y.routed_server()
                 self.ask("import_subscription", {"location": link})
-            if "connected" in first.needs:
+            if "connected" in first.needs or "tun" in first.needs:
                 self.ask("connect")
                 if not wait_for(lambda: self.text("overview.state.connected") in snapshot(app), CORE_WAIT):
                     raise RuntimeError("the daemon did not connect")
+            if "tun" in first.needs:
+                # What the gateway needs: a connected engine in TUN mode, run by a daemon with the rights to make the
+                # device and change the forwarding settings. Waited for by the daemon's own answer, which is what the
+                # window's switch reads; a daemon that never gets there fails the group, it is not skipped.
+                self.ask("set_tun_mode", {"enabled": True})
+
+                def gateway_available():
+                    return bool(self.ask("gateway_status").get("available"))
+
+                if not wait_for(gateway_available, CORE_WAIT):
+                    raise RuntimeError(f"the gateway never became available in TUN mode: {self.ask('gateway_status')}")
 
             # Where the entries are looked for: the window, or, once a node's dialog is open, that dialog only,
             # so that a control of the same name on the page behind it cannot stand in for one of the dialog.
@@ -327,12 +374,22 @@ class Gate:
                 self.outcomes.append((entry, problems))
                 if not problems and entry.ack.get("type") in ("toggle", "watch"):
                     acked.append(entry)
+            # The watches press in this group's own window; the toggles start windows of their own (a switch is checked
+            # again by a window started again). The overview is the one page whose window is unique to the user (the
+            # app forwards a second `--page overview` window to the one that is open and exits, see launch flags in
+            # window.rs), so the toggles come last and the group's window is closed before the first of them: with it
+            # still open, the window of the toggle never appears on the accessibility bus.
+            acked.sort(key=lambda entry: entry.ack["type"] != "watch")
+            closed = False
             for entry in acked:
+                if entry.ack["type"] == "toggle" and not closed:
+                    a11y.stop(window)
+                    closed = True
                 problem = self.ack_watch(app, entry) if entry.ack["type"] == "watch" else self.ack_toggle(first, entry)
                 if problem:
                     next(problems for done, problems in self.outcomes if done is entry).append(problem)
         finally:
-            if "connected" in first.needs or "direct_egress" in first.needs:
+            if "connected" in first.needs or "direct_egress" in first.needs or "tun" in first.needs:
                 try:
                     self.ask("disconnect")
                 except RuntimeError:
@@ -340,7 +397,7 @@ class Gate:
             if server is not None:
                 server.shutdown()
             a11y.stop(window)
-            a11y.stop(self.daemon)
+            self.stop_daemon()
 
     def take_steps(self, app, first: Entry) -> None:
         """The steps that open the entries (a tab of the settings window, the list of the policy groups)."""
@@ -525,6 +582,10 @@ class Gate:
             control = wait_for(lambda: node(app), 20.0)
             if control is None:
                 return "the switch went away"
+            # A switch that depends on the daemon's state (the gateway, which needs a connected TUN engine) is on once the
+            # window has read that state; wait, bounded, as the checks of the group's own window do.
+            wait_for(lambda: (lambda n: n is not None and n.get_state_set().contains(Atspi.StateType.SENSITIVE))(node(app)), ENABLE_WAIT)
+            control = node(app) or control
             before = checked(control)
             if not press(control):
                 return "the switch cannot be switched through the accessibility interface"
@@ -580,7 +641,7 @@ def main() -> None:
     except (RuntimeError, OSError) as problem:
         harness = str(problem)
     finally:
-        a11y.stop(gate.daemon)
+        gate.stop_daemon()
 
     report = {
         "platform": "linux",
