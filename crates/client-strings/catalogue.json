@@ -473,6 +473,7 @@
   "mesh.failure.address_in_use": { "zh": "无法加入：虚拟地址已被其他成员使用。", "zh-Hant": "無法加入：虛擬位址已被其他成員使用。", "en": "Cannot join: another member uses this virtual address." },
   "mesh.failure.address_missing": { "zh": "无法加入：未填写虚拟地址。请移除此网络，重新添加并填写虚拟地址。", "zh-Hant": "無法加入：未填寫虛擬位址。請移除此網路，重新新增並填寫虛擬位址。", "en": "Cannot join: no virtual address is set. Remove this network, then add it again with a virtual address." },
   "mesh.failure.config_rejected": { "zh": "无法启动组网：网络配置被拒绝。请核对虚拟地址等设置，必要时移除后重新添加。", "zh-Hant": "無法啟動組網：網路設定被拒絕。請核對虛擬位址等設定，必要時移除後重新新增。", "en": "Mesh cannot start: the network configuration was rejected. Check the virtual address and other settings, or remove the network and add it again." },
+  "mesh.failure.credentials_unavailable": { "zh": "无法加入：本机未能读取此网络的密钥。请移除此网络后重新添加。", "zh-Hant": "無法加入：本機未能讀取此網路的金鑰。請移除此網路後重新新增。", "en": "Cannot join: the keys of this network could not be read on this device. Remove the network and add it again." },
   "mesh.failure.demo": { "zh": "演示模式下无法加入或退出。", "zh-Hant": "示範模式下無法加入或退出。", "en": "Joining and leaving are not available in demo mode." },
   "mesh.failure.demo_change": { "zh": "演示模式下无法更改。请连接核心服务后再试。", "zh-Hant": "示範模式下無法變更。請連線核心服務後再試。", "en": "Changes are not available in demo mode. Connect to the core service and try again." },
   "mesh.failure.engine_unavailable": { "zh": "操作未完成：组网引擎未运行。", "zh-Hant": "操作未完成：組網引擎未執行。", "en": "Operation not completed: the mesh engine is not running." },

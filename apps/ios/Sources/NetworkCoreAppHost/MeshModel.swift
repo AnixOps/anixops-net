@@ -65,6 +65,9 @@ final class MeshModel {
 
     private var snapshot: (status: [String: Any], capabilities: TunnelMeshStatus.Capabilities?)?
     @ObservationIgnored private var refreshGeneration = 0
+    /// What the extension did with the joined networks at the start of the running session; nil while all went in, and
+    /// with no tunnel (`TunnelMeshStatus.meshOutcome`).
+    private var outcome: TunnelMeshOutcome?
     var status: [String: Any]? { snapshot?.status }
     /// Why the last join, leave or route change did not take effect; nil once it did.
     private(set) var refusal: RuntimeControl.Refusal?
@@ -107,8 +110,10 @@ final class MeshModel {
     /// no address (`address_missing`), or the engine refused it at start (`config_rejected`). It is never left at
     /// "joining". As client-core's `mesh::offline_status`.
     private var shown: [String: Any]? {
+        let stopRejected = lastStop.map(EmbeddedRuntimeConfig.isMeshRejected) ?? false
         if let status {
-            return status
+            // The engine does not report a network it never took, or shows it joining: the saved network says why.
+            return (outcome ?? TunnelMeshOutcome()).merged(into: status, saved: saved)
         }
         _ = availabilityVersion
         guard MeshSupport.available else {
@@ -117,23 +122,9 @@ final class MeshModel {
         guard let network = saved.first(where: \.joined) ?? saved.first else {
             return [:]
         }
-        var shown: [String: Any] = [
-            "id": network.name,
-            "name": network.name,
-            // Joined while the engine is down: the VPN is on its way up for it.
-            "state": network.joined ? "joining" : "not_joined",
-        ]
-        if let security = network.security {
-            shown["security"] = security
-        }
-        if network.joined {
-            let rejected = lastStop.map(EmbeddedRuntimeConfig.isMeshRejected) ?? false
-            if network.addressMissing || rejected {
-                shown["state"] = "failed"
-                shown["failure"] = ["code": network.addressMissing ? "address_missing" : "config_rejected", "detail": NSNull()]
-            }
-        }
-        return ["network": shown]
+        // Joined while the engine is down: the VPN is on its way up for it, unless something is known to stop it.
+        let code = (outcome ?? TunnelMeshOutcome()).failureCode(of: network, stopRejected: stopRejected)
+        return ["network": TunnelMeshOutcome.entry(of: network, failure: code)]
     }
 
     var entry: MeshObject {
@@ -172,6 +163,7 @@ final class MeshModel {
         }
         if tunnel.vpnConnection != .connected {
             refreshGeneration += 1
+            outcome = nil
             store(nil)
         }
     }
@@ -206,6 +198,8 @@ final class MeshModel {
             answer = data.map { TunnelMeshStatus(status: $0) }
         }
         guard !Task.isCancelled, generation == refreshGeneration else { return }
+        // Kept even when the engine has no status to give (it refused the networks): that is when it matters.
+        outcome = tunnel.vpnConnection == .connected ? answer?.meshOutcome : nil
         guard tunnel.vpnConnection == .connected, let answer,
               RuntimeControl.Refusal.from(answer.status) == nil,
               let object = try? JSONSerialization.jsonObject(with: answer.status) as? [String: Any]
@@ -775,6 +769,8 @@ enum MeshText {
             return String(localized: "无法加入：未填写虚拟地址。请移除此网络，重新添加并填写虚拟地址。")
         case "config_rejected":
             return String(localized: "无法启动组网：网络配置被拒绝。请核对虚拟地址等设置，必要时移除后重新添加。")
+        case "credentials_unavailable":
+            return String(localized: "无法加入：本机未能读取此网络的密钥。请移除此网络后重新添加。")
         case "unsupported":
             return String(localized: "当前内核不支持此操作。")
         case "invalid_argument":

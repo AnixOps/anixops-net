@@ -24869,6 +24869,22 @@
         }
       }
     },
+    "无法加入：本机未能读取此网络的密钥。请移除此网络后重新添加。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot join: the keys of this network could not be read on this device. Remove the network and add it again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法加入：本機未能讀取此網路的金鑰。請移除此網路後重新新增。"
+          }
+        }
+      }
+    },
     "标准": {
       "localizations": {
         "en": {

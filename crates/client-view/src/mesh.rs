@@ -1267,6 +1267,11 @@ pub fn notices(status: &Value) -> Value {
             // configuration at start (`config_rejected`).
             "address_missing" => ("mesh.notice.address_missing", Some("network_settings")),
             "config_rejected" => ("mesh.notice.config_rejected", Some("network_settings")),
+            // The iOS and macOS tunnel extension left the network out: its keys could not be read.
+            "credentials_unavailable" => (
+                "mesh.notice.credentials_unavailable",
+                Some("network_settings"),
+            ),
             "security_mismatch" => ("mesh.notice.security_mismatch", Some("network_settings")),
             "port_in_use" => ("mesh.notice.port_in_use", None),
             "tun_in_use" => ("mesh.notice.tun_in_use", None),
@@ -1684,7 +1689,7 @@ mod tests {
     fn a_configuration_the_engine_cannot_start_is_a_failure_with_a_reason() {
         // The client puts these in while no engine answers: a saved network without `node.address`, and a
         // configuration the engine refused at start.
-        for code in ["address_missing", "config_rejected"] {
+        for code in ["address_missing", "config_rejected", "credentials_unavailable"] {
             let status = json!({
                 "network": { "state": "failed", "failure": { "code": code } },
             });
