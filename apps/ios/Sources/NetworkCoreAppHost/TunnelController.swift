@@ -1176,6 +1176,36 @@ final class TunnelController {
         }
     }
 
+    /// 使用 (清单 P14): makes a subscription group the one the tunnel uses, on the node it had selected, or its first
+    /// node. A running tunnel restarts on it. Nothing happens for the group already in use or one without nodes.
+    func useSubscription(_ groupID: String) async {
+        await profileWrites.run(unlessRepeating: "use\u{1F}" + groupID) {
+            await useSubscriptionNow(groupID)
+        }
+    }
+
+    /// `useSubscription` in `profileWrites`, on the configuration as saved when its turn comes.
+    private func useSubscriptionNow(_ groupID: String) async {
+        await reloadNow()
+        guard subscriptions.activeID != groupID, var group = subscriptions.group(id: groupID) else {
+            return
+        }
+        if group.library.selectedID.flatMap({ group.library.node(id: $0) }) == nil {
+            group.library.selectedID = group.library.nodes.first?.id
+        }
+        guard group.library.selectedID != nil else {
+            return
+        }
+        var groups = subscriptions
+        groups.upsert(group)
+        groups.activeID = groupID
+        guard await saveActiveProfile(groups) else {
+            return
+        }
+        store(groups)
+        restart()
+    }
+
     /// Stops a running tunnel and starts it again once it is down, so the extension reads the new profile and node
     /// list. Called after the profile is saved; a tunnel that is not running, or already stopping, is left alone.
     func restart() {
