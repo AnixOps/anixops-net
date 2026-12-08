@@ -423,19 +423,19 @@ public sealed class ParityGateTests
                 var port = ((IPEndPoint)listener.LocalEndpoint).Port;
                 run.Held.Add(ConnectionsTests.Through(proxy, "127.0.0.1", port));
                 run.Held.Add(ConnectionsTests.Through(proxy, "localhost", port));
-                var wanted = new[] { $"127.0.0.1:{port}", $"localhost:{port}" };
+                var heldTargets = new[] { $"127.0.0.1:{port}", $"localhost:{port}" };
                 var listedBy = DateTime.UtcNow + CoreWait;
                 while (true)
                 {
                     var targets = Connections.Read(await second.AskAsync(Connections.Command, Connections.Args("").GetRawText()))
                         .Open.Select(connection => connection.Target).ToList();
-                    if (wanted.All(targets.Contains))
+                    if (heldTargets.All(targets.Contains))
                     {
                         break;
                     }
                     if (DateTime.UtcNow >= listedBy)
                     {
-                        throw new InvalidOperationException($"the core lists [{string.Join(", ", targets)}], expected {string.Join(" and ", wanted)}");
+                        throw new InvalidOperationException($"the core lists [{string.Join(", ", targets)}], expected {string.Join(" and ", heldTargets)}");
                     }
                     await Task.Delay(100);
                 }
