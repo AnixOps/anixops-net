@@ -454,11 +454,6 @@ final class MacAccessibilityAuditTests: XCTestCase {
             "-AppleLanguages", "(zh-Hans)",
             "-terms-accepted-version", accepted ?? terms,
             "-AnixOpsFitScreen", "YES",
-            // Each page starts clean, as `mac-screenshots.sh` does: the audit checks pages, not window restoration
-            // (MacEntryInvariantTests restore like a user on purpose). A restored main + Settings pair relaunched
-            // 1 s after the last one crashed in run 47964347628 (Settings.body recursion, #419).
-            "-ApplePersistenceIgnoreState", "YES",
-            "-NSQuitAlwaysKeepsWindows", "NO",
         ] + extra
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30), "\(mode) \(page): no window appeared")
