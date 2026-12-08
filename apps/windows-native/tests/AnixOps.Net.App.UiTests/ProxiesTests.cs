@@ -24,6 +24,8 @@ public sealed class ProxiesTests
     private const string ToolbarUpdate = "Proxies.Update";
     private const string InspectorToggle = "Proxies.Inspector";
     private const string UseNode = "Proxies.Use";
+    private const string InspectorAddress = "Proxies.InspectorAddress";
+    private const string InspectorPort = "Proxies.InspectorPort";
     private const string SortName = "Proxies.Sort";
     private const string Footer = "Proxies.Footer";
     private const string Search = "Proxies.Search";
@@ -382,17 +384,29 @@ public sealed class ProxiesTests
         await second.AskAsync("import_subscription", JsonSerializer.Serialize(new { location = server.Link }));
         Wait(() => Labels(app).SequenceEqual(["Alpha"]), () => $"the list holds [{string.Join(", ", Labels(app))}], expected the node 'Alpha'");
 
-        // The table has an address column: the node's server and port, asked of the core for the row.
-        Wait(
-            () => Says(Items(app).FirstOrDefault()).Contains("203.0.113.20:11111"),
-            () => $"the row says [{string.Join(" | ", Says(Items(app).FirstOrDefault()))}], expected the address 203.0.113.20:11111");
-
-        // The inspector: the node's facts and the buttons under them.
         var row = Items(app)[0];
         Assert.True(row.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selection), "a node cannot be selected");
         ((SelectionItemPattern)selection).Select();
         Assert.Equal(strings["proxies.use"], app.Find(UseNode).Current.Name);
         Assert.Equal(strings["proxies.test"], app.Find("Proxies.TestNode").Current.Name);
+
+        // At the default size the inspector takes its width from the table, which is then too narrow for an address
+        // column: the row does not show the address, and the inspector shows the server and the port of the chosen node.
+        Wait(
+            () => app.Find(InspectorAddress).Current.Name == "203.0.113.20" && app.Find(InspectorPort).Current.Name == "11111",
+            () => $"the inspector says [{app.Find(InspectorAddress).Current.Name} | {app.Find(InspectorPort).Current.Name}], expected 203.0.113.20 and 11111");
+        Assert.DoesNotContain(Says(Items(app)[0]), text => text.Contains("203.0.113.20"));
+        app.Screenshot($"proxies-inspector-{language}-{theme}");
+
+        // Hiding the inspector gives the table the width: the address column comes back, asked of the core for the row.
+        var toggle = app.Find(InspectorToggle);
+        Assert.True(toggle.TryGetCurrentPattern(TogglePattern.Pattern, out var switching), "the inspector button has no toggle state");
+        ((TogglePattern)switching).Toggle();
+        app.WaitUntilGone(InspectorAddress);
+        Wait(
+            () => Says(Items(app).FirstOrDefault()).Contains("203.0.113.20:11111"),
+            () => $"the row says [{string.Join(" | ", Says(Items(app).FirstOrDefault()))}], expected the address 203.0.113.20:11111");
+        app.Screenshot($"proxies-table-{language}-{theme}");
 
         // The status bar: what is chosen, how much of the subscription is used and when it expires.
         string[] expected =

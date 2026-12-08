@@ -479,6 +479,7 @@
                                 Style="{StaticResource MacBodyTextStyle}" />
                             <TextBlock
                                 x:Name="InspectorAddress"
+                AutomationProperties.AutomationId="Proxies.InspectorAddress"
                                 Grid.Column="1"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
@@ -501,6 +502,7 @@
                                 Style="{StaticResource MacBodyTextStyle}" />
                             <TextBlock
                                 x:Name="InspectorPort"
+                AutomationProperties.AutomationId="Proxies.InspectorPort"
                                 Grid.Column="1"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
