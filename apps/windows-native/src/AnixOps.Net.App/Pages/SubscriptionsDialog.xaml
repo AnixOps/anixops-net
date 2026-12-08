@@ -70,6 +70,8 @@
                                     SelectionChanged="OnIntervalChanged" />
                                 <Button
                                     AutomationProperties.AutomationId="Subscriptions.Use"
+                                    AutomationProperties.HelpText="{x:Bind UseHelp, Mode=OneWay}"
+                                    AutomationProperties.Name="{x:Bind UseSays}"
                                     Click="OnUse"
                                     Content="{x:Bind UseContent, Mode=OneWay}"
                                     IsEnabled="{x:Bind CanUse, Mode=OneWay}" />

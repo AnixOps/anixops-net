@@ -52,6 +52,7 @@
             AutomationProperties.AutomationId="Connections.List"
             ContainerContentChanging="OnContainerContentChanging"
             IsItemClickEnabled="False"
+            IsTabStop="True"
             SelectionMode="None">
             <ListView.ItemContainerStyle>
                 <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">

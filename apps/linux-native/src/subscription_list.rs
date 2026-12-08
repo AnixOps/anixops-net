@@ -183,11 +183,21 @@ impl SubscriptionList {
             line.rename.set_sensitive(row.enabled);
             line.remove.set_sensitive(row.enabled);
             let text = |id: &str| client_strings::text(self.language, id);
+            // The shown label says "In use" for the subscription that is; the accessible name stays "Use" (the
+            // wording of the control) and the state is its description.
             line.use_it.set_label(text(if row.selected {
                 "subscriptions.in_use"
             } else {
                 "subscriptions.use"
             }));
+            line.use_it.update_property(&[
+                gtk::accessible::Property::Label(text("subscriptions.use")),
+                gtk::accessible::Property::Description(if row.selected {
+                    text("subscriptions.in_use")
+                } else {
+                    ""
+                }),
+            ]);
             line.use_it.set_sensitive(row.enabled && !row.selected);
             line.interval
                 .set_sensitive(row.enabled && row.can_set_interval);
@@ -325,6 +335,7 @@ impl SubscriptionList {
         use_it.set_widget_name("use");
         use_it.set_valign(gtk::Align::Center);
         use_it.set_label(text("subscriptions.use"));
+        use_it.update_property(&[gtk::accessible::Property::Label(text("subscriptions.use"))]);
         use_it.connect_clicked({
             let row = Rc::clone(&row);
             let changed = Rc::clone(&self.changed);
