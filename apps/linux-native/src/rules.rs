@@ -771,6 +771,24 @@ impl CustomDns {
     }
 }
 
+/// The words for a refusal of saving the DNS settings. A coded refusal the window knows
+/// (`error.dns_fake_ip_hostname: <English>` with the line and the server after the English, each behind U+001F) is
+/// shown in the interface language with those values filled in; any other refusal is shown as the core wrote it.
+pub fn dns_failure_text(language: Language, refusal: &str) -> String {
+    let Some((code, rest)) = refusal.split_once(": ") else {
+        return refusal.to_owned();
+    };
+    let values: Vec<&str> = rest.split('\u{1f}').collect();
+    match (code, values.as_slice()) {
+        ("error.dns_fake_ip_hostname", [_, line, server]) => client_strings::format(
+            language,
+            "dns.custom.error.fake_ip_hostname",
+            &[*line, *server],
+        ),
+        _ => refusal.to_owned(),
+    }
+}
+
 /// The page's tabs, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -1289,5 +1307,34 @@ mod tests {
         assert!(Hits::read(&hits).fits(&Document::parse(demo::TEXT)));
         let sets = demo::answer(RuleSets::request().0, &RuleSets::request().1).unwrap();
         assert_eq!(RuleSets::read(&sets).sets.len(), 2);
+    }
+
+    #[test]
+    fn a_host_name_upstream_with_fake_ip_on_is_refused_in_the_interface_language() {
+        let english = "servers line 2 (b) names its upstream by host name";
+        let refusal = format!("error.dns_fake_ip_hostname: {english}\u{1f}2\u{1f}b");
+        assert_eq!(
+            dns_failure_text(Language::Chinese, &refusal),
+            "第 2 行的服务器“b”使用了域名。开启 Fake-IP 后，请改写为 IP 地址，并用 server-name= 填写证书域名。"
+        );
+        assert_eq!(
+            dns_failure_text(Language::TraditionalChinese, &refusal),
+            "第 2 行的伺服器「b」使用了網域名稱。開啟 Fake-IP 後，請改寫為 IP 位址，並以 server-name= 填寫憑證網域名稱。"
+        );
+        assert_eq!(
+            dns_failure_text(Language::English, &refusal),
+            "Server \"b\" on line 2 uses a host name. With Fake-IP on, write it as an IP address and add server-name= for the certificate name."
+        );
+        // Any other refusal, an unknown code and a known one without its values stay as the core wrote them.
+        assert_eq!(
+            dns_failure_text(Language::Chinese, "hosts line 1 is wrong"),
+            "hosts line 1 is wrong"
+        );
+        assert_eq!(
+            dns_failure_text(Language::Chinese, "error.other: x"),
+            "error.other: x"
+        );
+        let bare = format!("error.dns_fake_ip_hostname: {english}");
+        assert_eq!(dns_failure_text(Language::Chinese, &bare), bare);
     }
 }

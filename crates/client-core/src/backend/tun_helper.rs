@@ -31,15 +31,38 @@ const ADDRESS_V6: &str = "fd00:4e43::1/64";
 /// Two halves of each address space: more specific than the default route, which stays as it was.
 const ROUTES_V4: [&str; 2] = ["0.0.0.0/1", "128.0.0.0/1"];
 const ROUTES_V6: [&str; 2] = ["::/1", "8000::/1"];
+/// The engine's own tunnel DNS. Fake-IP answers come from it only when the system resolver asks it.
+const DNS_SERVER_V4: &str = "198.18.0.2";
+/// The helper's second argument: send the system's DNS queries to [`DNS_SERVER_V4`] through the device.
+const DNS_FLAG: &str = "--dns";
 const MIN_MTU: u32 = 1280;
 const MAX_MTU: u32 = 9000;
 
 /// Set while this module's socket protector is installed.
 static PROTECTING: AtomicBool = AtomicBool::new(false);
 
+/// Set while the device's DNS routing to the engine (Fake-IP) took effect; see [`fake_ip_in_effect`].
+static DNS_ROUTED: AtomicBool = AtomicBool::new(false);
+
+/// True when the TUN device was opened with the system resolver pointed at the engine. False when Fake-IP is off,
+/// the device is closed, or a `resolvectl` step failed (the TUN stays up, but names resolve to real addresses).
+pub fn fake_ip_in_effect() -> bool {
+    DNS_ROUTED.load(Ordering::Acquire)
+}
+
 /// Starts the helper through `pkexec` (the desktop asks for the administrator password), takes the TUN descriptor
 /// it hands back, and binds the engine's sockets to the interface the default route used before.
-pub fn open(mtu: u32) -> Result<RawFd, String> {
+///
+/// `route_dns` (Fake-IP is on) also points the system resolver at the engine through the device. The device's
+/// addresses and routes already carry the fake range: its own `198.18.0.0/24` is the engine's reserved first 256
+/// addresses and the rest of `198.18.0.0/15` lies in the `0.0.0.0/1` route. But Fake-IP answers exist only when
+/// the resolver's queries reach the engine, and a LAN resolver (a router's address) is reached through the LAN's
+/// own, more specific route instead, so without this the names would resolve to real addresses and Fake-IP would
+/// do nothing. With systemd-resolved the link gets the engine as its DNS server and the catch-all domain; the
+/// setting goes away with the link. Without it (or without `resolvectl`) the device is used as before, and the
+/// second value of the result says which `resolvectl` step failed, so the caller can log that Fake-IP is not in
+/// effect ([`fake_ip_in_effect`]).
+pub fn open(mtu: u32, route_dns: bool) -> Result<(RawFd, Option<String>), String> {
     let physical = default_interface().ok_or_else(|| {
         crate::refusal::coded(
             "error.no_default_route",
@@ -54,8 +77,14 @@ pub fn open(mtu: u32) -> Result<RawFd, String> {
     if unsafe { libc::geteuid() } == 0 {
         let (device, name) = create_device()?;
         configure(&name, mtu)?;
+        let warning = if route_dns {
+            route_dns_to_engine(&name).err()
+        } else {
+            None
+        };
+        DNS_ROUTED.store(route_dns && warning.is_none(), Ordering::Release);
         protect_sockets(physical);
-        return Ok(device.into_raw_fd());
+        return Ok((device.into_raw_fd(), warning));
     }
     let program = helper_program()?;
     let (ours, theirs) =
@@ -63,7 +92,7 @@ pub fn open(mtu: u32) -> Result<RawFd, String> {
     let output = Command::new("pkexec")
         .arg(&program)
         .arg(HELPER_FLAG)
-        .arg(mtu.to_string())
+        .args(helper_arguments(mtu, route_dns))
         .stdin(Stdio::null())
         .stdout(Stdio::from(OwnedFd::from(theirs)))
         .stderr(Stdio::piped())
@@ -87,11 +116,16 @@ pub fn open(mtu: u32) -> Result<RawFd, String> {
     let (fd, _device) = receive_descriptor(&ours)
         .map_err(|error| format!("the TUN device was not handed over: {error}"))?;
     protect_sockets(physical);
-    Ok(fd)
+    // The helper reports a failed DNS step on its standard error and still hands the device over.
+    let warning = Some(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        .filter(|text| !text.is_empty());
+    DNS_ROUTED.store(route_dns && warning.is_none(), Ordering::Release);
+    Ok((fd, warning))
 }
 
 /// Removes the socket protector [`open`] installed; the descriptor itself is closed by the engine.
 pub fn release() {
+    DNS_ROUTED.store(false, Ordering::Release);
     if PROTECTING.swap(false, Ordering::AcqRel) {
         set_socket_protector(None);
     }
@@ -184,23 +218,86 @@ fn helper(args: &[String]) -> Result<(), String> {
     if unsafe { libc::geteuid() } != 0 {
         return Err("the TUN helper runs only through pkexec".to_string());
     }
-    let mtu = match args {
-        [mtu] => mtu
-            .parse::<u32>()
-            .ok()
-            .filter(|mtu| (MIN_MTU..=MAX_MTU).contains(mtu))
-            .ok_or("the MTU must be a number from 1280 to 9000")?,
-        _ => return Err(format!("usage: {HELPER_FLAG} <mtu>")),
-    };
+    let (mtu, route_dns) = parse_helper_arguments(args)?;
     // SAFETY: fd 1 stays open for the life of the process; it is borrowed only for this check and the send.
     let out = std::mem::ManuallyDrop::new(unsafe { UnixStream::from_raw_fd(1) });
     out.peer_addr()
         .map_err(|_| "standard output must be the app's socket".to_string())?;
     let (device, name) = create_device()?;
     configure(&name, mtu)?;
+    if route_dns {
+        if let Err(warning) = route_dns_to_engine(&name) {
+            eprintln!("{warning}");
+        }
+    }
     send_descriptor(&out, device.as_raw_fd(), &name)
         .map_err(|error| format!("the descriptor could not be handed over: {error}"))
     // `device` closes here; the app's copy keeps the interface.
+}
+
+/// The helper's arguments after [`HELPER_FLAG`]: the MTU, and [`DNS_FLAG`] when the resolver is to use the engine.
+fn helper_arguments(mtu: u32, route_dns: bool) -> Vec<String> {
+    let mut arguments = vec![mtu.to_string()];
+    if route_dns {
+        arguments.push(DNS_FLAG.to_string());
+    }
+    arguments
+}
+
+fn parse_helper_arguments(args: &[String]) -> Result<(u32, bool), String> {
+    let (mtu, route_dns) = match args {
+        [mtu] => (mtu, false),
+        [mtu, flag] if flag == DNS_FLAG => (mtu, true),
+        _ => return Err(format!("usage: {HELPER_FLAG} <mtu> [{DNS_FLAG}]")),
+    };
+    let mtu = mtu
+        .parse::<u32>()
+        .ok()
+        .filter(|mtu| (MIN_MTU..=MAX_MTU).contains(mtu))
+        .ok_or("the MTU must be a number from 1280 to 9000")?;
+    Ok((mtu, route_dns))
+}
+
+/// The `resolvectl` calls that make the engine this link's DNS server and the link the resolver for every name.
+/// DNS over TLS and DNSSEC are switched off on the link: a global `DNSOverTLS=yes` or `DNSSEC=yes` would make
+/// resolved refuse the engine's plain fake DNS server and break every lookup.
+fn dns_commands(name: &str) -> [Vec<String>; 5] {
+    let owned = |parts: &[&str]| parts.iter().map(|part| part.to_string()).collect();
+    [
+        owned(&["dns", name, DNS_SERVER_V4]),
+        owned(&["domain", name, "~."]),
+        owned(&["default-route", name, "yes"]),
+        owned(&["dnsovertls", name, "no"]),
+        owned(&["dnssec", name, "no"]),
+    ]
+}
+
+/// Best effort: a machine without systemd-resolved keeps its resolver, and the engine still serves the DNS
+/// that reaches it. The error names the step that failed (the TUN device stays up either way).
+fn route_dns_to_engine(name: &str) -> Result<(), String> {
+    for arguments in dns_commands(name) {
+        let step = format!("resolvectl {}", arguments.join(" "));
+        let result = Command::new("resolvectl")
+            .args(&arguments)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        match result {
+            Ok(status) if status.success() => {}
+            Ok(status) => {
+                return Err(format!(
+                    "Fake-IP DNS routing is not in effect: `{step}` failed ({status})"
+                ))
+            }
+            Err(error) => {
+                return Err(format!(
+                    "Fake-IP DNS routing is not in effect: `{step}` could not run ({error})"
+                ))
+            }
+        }
+    }
+    Ok(())
 }
 
 fn create_device() -> Result<(OwnedFd, String), String> {
@@ -399,6 +496,38 @@ mod tests {
         use std::io::Read;
         (&reader).read_exact(&mut byte).unwrap();
         assert_eq!(&byte, b"x");
+    }
+
+    #[test]
+    fn the_helper_takes_the_mtu_and_an_optional_dns_flag() {
+        let owned =
+            |parts: &[&str]| -> Vec<String> { parts.iter().map(|p| p.to_string()).collect() };
+        assert_eq!(parse_helper_arguments(&owned(&["1500"])), Ok((1500, false)));
+        assert_eq!(
+            parse_helper_arguments(&owned(&["1500", "--dns"])),
+            Ok((1500, true))
+        );
+        assert!(parse_helper_arguments(&owned(&["1500", "--other"])).is_err());
+        assert!(parse_helper_arguments(&owned(&["70000"])).is_err());
+        assert_eq!(helper_arguments(1500, true), owned(&["1500", "--dns"]));
+        assert_eq!(helper_arguments(1500, false), owned(&["1500"]));
+    }
+
+    #[test]
+    fn the_fake_range_is_carried_by_the_device_and_the_dns_goes_to_the_engine() {
+        // The device's own /24 is the engine's reserved first 256 fake addresses; the rest of 198.18.0.0/15
+        // lies inside the 0.0.0.0/1 route.
+        assert_eq!(ADDRESS_V4, "198.18.0.1/24");
+        assert!(ROUTES_V4.contains(&"0.0.0.0/1"));
+        let commands = dns_commands("anxtun0");
+        assert_eq!(commands[0], ["dns", "anxtun0", "198.18.0.2"]);
+        assert_eq!(commands[1], ["domain", "anxtun0", "~."]);
+        assert!(commands.contains(&vec![
+            "dnsovertls".to_string(),
+            "anxtun0".into(),
+            "no".into()
+        ]));
+        assert!(commands.contains(&vec!["dnssec".to_string(), "anxtun0".into(), "no".into()]));
     }
 
     #[test]
