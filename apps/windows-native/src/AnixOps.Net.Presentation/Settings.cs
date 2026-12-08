@@ -76,6 +76,10 @@ public static class Settings
     public const string Validate = "validate_configuration";
     public const string Restart = "restart_service";
     public const string Restore = "restore_network_settings";
+    public const string AgentAccessRead = "agent_access";
+    public const string SetAgentAccess = "set_agent_access";
+    public const string AgentAccessLog = "agent_access_log";
+    public const string ClearAgentAccessLog = "clear_agent_access_log";
 
     /// <summary>The full text of the terms and of the privacy policy, in the public repository.</summary>
     public const string TermsUrl = "https://github.com/AnixOps/anixops-net/blob/main/TERMS.md";
@@ -210,9 +214,113 @@ public static class Settings
     /// <summary>The arguments of <c>set_block_quic</c>.</summary>
     public static JsonElement BlockQuicArgs(bool on) => Enable(on);
 
+    /// <summary>The wording id of a level of request content, or the narrowest for one that is not known.</summary>
+    public static string AgentContentWording(string level) => level switch
+    {
+        "headers" => "settings.agent_content.headers",
+        "bodies" => "settings.agent_content.bodies",
+        _ => "settings.agent_content.summary",
+    };
+
+    /// <summary>The wording id of what came of one request of an AI tool.</summary>
+    public static string AgentOutcomeWording(string outcome) => outcome switch
+    {
+        "allowed" => "settings.agent_log.outcome.allowed",
+        "granted" => "settings.agent_log.outcome.granted",
+        "denied" => "settings.agent_log.outcome.denied",
+        "no_answer" => "settings.agent_log.outcome.no_answer",
+        _ => "settings.agent_log.outcome.refused",
+    };
+
+    /// <summary>
+    /// The configuration to give an AI tool: the program that serves it, by its full path (docs/mcp-desktop.md). It is made
+    /// from the window's own path alone, and the path is written as JSON text, so a backslash or a quote in it is escaped.
+    /// </summary>
+    public static string AgentConfiguration(string toolPath)
+    {
+        var command = JsonSerializer.Serialize(toolPath, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        return "{\n  \"mcpServers\": {\n    \"anixops-net\": {\n      \"command\": " + command + "\n    }\n  }\n}";
+    }
+
+    /// <summary>When a request was made, as the access log shows it: month, day and time, in the zone given (the user's, by default).</summary>
+    public static string AgentLogTime(long atMs, TimeZoneInfo? zone = null) =>
+        TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(atMs), zone ?? TimeZoneInfo.Local)
+            .ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
     internal static bool ReadFlag(JsonElement answer, string name) => Flag(answer, name);
 
     internal static string? ReadLine(JsonElement answer, string name) => Line(answer, name);
+}
+
+/// <summary>
+/// What the user lets AI tools do, as the core holds it (<c>agent_access</c>; changed by <c>set_agent_access</c>). Off by
+/// default. The core keeps one for the whole machine.
+/// </summary>
+/// <param name="Read">AI tools may read the client's state.</param>
+/// <param name="Act">AI tools may ask for actions, each confirmed by the user.</param>
+/// <param name="Content">How much of a captured request they see: <c>summary</c>, <c>headers</c> or <c>bodies</c>.</param>
+public sealed record AgentAccess(bool Read, bool Act, string Content)
+{
+    /// <summary>The levels in the order the pop-up offers them.</summary>
+    public static readonly IReadOnlyList<string> Levels = ["summary", "headers", "bodies"];
+
+    /// <summary>Everything off, as the core starts.</summary>
+    public static readonly AgentAccess Off = new(false, false, "summary");
+
+    public static AgentAccess From(JsonElement answer)
+    {
+        if (answer.ValueKind != JsonValueKind.Object)
+        {
+            return Off;
+        }
+        var content = Settings.ReadLine(answer, "content");
+        return new AgentAccess(
+            Settings.ReadFlag(answer, "read"),
+            Settings.ReadFlag(answer, "act"),
+            content is not null && Levels.Contains(content) ? content : "summary");
+    }
+
+    /// <summary>
+    /// The arguments of <c>set_agent_access</c>. The action switch is left out (the core keeps what it holds) unless it is
+    /// given.
+    /// </summary>
+    public static JsonElement Args(bool read, string content, bool? act = null)
+    {
+        var args = new JsonObject { ["read"] = read, ["content"] = content };
+        if (act is { } allowed)
+        {
+            args["act"] = allowed;
+        }
+        return args.Deserialize<JsonElement>();
+    }
+}
+
+/// <summary>One request of an AI tool and what came of it, from <c>agent_access_log</c>.</summary>
+/// <param name="AtMs">Unix time in milliseconds.</param>
+/// <param name="Call">The request: <c>status</c>, <c>nodes</c>, <c>logs</c>, an engine command, or an action's kind.</param>
+/// <param name="Outcome"><c>allowed</c>, <c>granted</c>, <c>denied</c>, <c>no_answer</c> or <c>refused</c>.</param>
+public sealed record AgentLogEntry(long AtMs, string Call, string Outcome)
+{
+    /// <summary>The entries, newest first, at most <paramref name="most"/> of them.</summary>
+    public static IReadOnlyList<AgentLogEntry> ReadAll(JsonElement answer, int most = 50)
+    {
+        if (answer.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+        var entries = new List<AgentLogEntry>();
+        foreach (var item in answer.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object
+                && item.TryGetProperty("at_ms", out var at) && at.ValueKind == JsonValueKind.Number && at.TryGetInt64(out var ms)
+                && Settings.ReadLine(item, "call") is { } call)
+            {
+                entries.Add(new AgentLogEntry(ms, call, Settings.ReadLine(item, "outcome") ?? "refused"));
+            }
+        }
+        entries.Reverse();
+        return entries.Take(most).ToList();
+    }
 }
 
 /// <summary>What the core says about itself and the preferences in its <c>runtime_snapshot</c>.</summary>

@@ -366,6 +366,54 @@ mod tests {
         assert_eq!(text, result["structuredContent"]);
     }
 
+    /// Only the settings; whatever else is asked is a failure of the test.
+    struct Settings(Access, std::cell::RefCell<Vec<String>>);
+
+    impl Backend for Settings {
+        fn access(&self) -> Result<Access, BackendError> {
+            Ok(self.0)
+        }
+        fn status(&self) -> Result<Status, BackendError> {
+            unreachable!("a refused tool asks for nothing")
+        }
+        fn nodes(&self) -> Result<Vec<NodeGroup>, BackendError> {
+            unreachable!("a refused tool asks for nothing")
+        }
+        fn logs(&self, _limit: usize) -> Result<Vec<LogLine>, BackendError> {
+            unreachable!("a refused tool asks for nothing")
+        }
+        fn engine(&self, _request: &Value) -> Result<Value, BackendError> {
+            unreachable!("a refused tool asks for nothing")
+        }
+        fn refused(&self, tool: &str) {
+            self.1.borrow_mut().push(tool.to_string());
+        }
+    }
+
+    #[test]
+    fn a_tool_refused_by_the_settings_is_reported_to_the_app_once() {
+        let off = Settings(Access::OFF, Default::default());
+        assert_eq!(
+            crate::tools::call(&off, "get_status", &json!({})),
+            Some(Err(crate::backend::ACCESS_OFF.to_string()))
+        );
+        assert_eq!(*off.1.borrow(), ["get_status"]);
+
+        let read_only = Settings(
+            Access {
+                read: true,
+                act: false,
+                content: ContentLevel::Summary,
+            },
+            Default::default(),
+        );
+        assert_eq!(
+            crate::tools::call(&read_only, "connect", &json!({})),
+            Some(Err(crate::backend::ACT_OFF.to_string()))
+        );
+        assert_eq!(*read_only.1.borrow(), ["connect"]);
+    }
+
     #[test]
     fn failures_are_tool_errors() {
         let off = Server::new(Fixed(Access::OFF));
