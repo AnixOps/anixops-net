@@ -1052,7 +1052,7 @@ impl Inner {
                 }
                 if let Some((_, moved)) = this.mode.borrow().as_ref() {
                     moved(mode);
-                }
+                };
             }
         });
         wire(&w.block_quic, |_, on| {
