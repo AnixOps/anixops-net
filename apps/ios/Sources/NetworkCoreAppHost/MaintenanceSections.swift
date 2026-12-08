@@ -65,19 +65,25 @@ struct CoreMaintenanceSection: View {
                 Text(Self.statusText(tunnel.connection))
                     .accessibilityIdentifier("settings.core_status")
             }
-            Button("重启内核…") {
+            // The label is marked as text like the row above: a button row with no marked child is skipped, and
+            // the section's bottom padding (G7) would be measured to the row before it.
+            Button {
                 confirmsRestart = true
+            } label: {
+                Text("重启内核…").uiGeometry(role: .text, name: "key", style: .body)
             }
             .disabled(!tunnel.canRestartCore)
             .accessibilityIdentifier("settings.restart_core")
             #if os(macOS)
             if tunnel.takeover.usesSystemProxy {
-                Button("恢复网络设置") {
+                Button {
                     restoring = true
                     Task {
                         restoreResult = await tunnel.restoreNetwork()
                         restoring = false
                     }
+                } label: {
+                    Text("恢复网络设置").uiGeometry(role: .text, name: "key", style: .body)
                 }
                 .disabled(restoring)
                 .accessibilityIdentifier("settings.restore_network")
