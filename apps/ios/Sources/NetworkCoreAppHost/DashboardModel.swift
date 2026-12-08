@@ -461,11 +461,15 @@ extension DashboardModel {
         {"id":3,"network":"tcp","host":"icloud.com","destination":"17.0.0.1:443","rule":"DOMAIN-SUFFIX,icloud.com","chain":["DIRECT"],"outbound":"DIRECT","started_at_ms":\(nowMs - 15_000),"ended_at_ms":\(nowMs - 6_000),"upload":900,"download":14000}]
         """
         recent = (try? JSONDecoder().decode([RuntimeControl.Connection].self, from: Data(demoConnections.utf8))) ?? []
+        // Only the Mac attributes connections to apps (through the system proxy); the iOS tunnel never can
+        // (X-ios-no-app-attribution), so the demo shows no apps there either.
+        #if os(macOS)
         topApps = [
             AppTraffic(app: AppIdentity(processPath: "/Applications/Browser.app/Contents/MacOS/Browser")!, bytes: 1_240_000_000, connections: 9),
             AppTraffic(app: AppIdentity(processPath: "/Applications/Player.app/Contents/MacOS/Player")!, bytes: 412_000_000, connections: 3),
             AppTraffic(app: AppIdentity(processPath: "/Applications/Editor.app/Contents/MacOS/Editor")!, bytes: 96_000_000, connections: 4),
         ]
+        #endif
         let answer = """
         {"groups":[
         {"id":"节点选择","type":"select","now":"香港 01","members":[{"name":"香港 01","latency_ms":38},{"name":"日本 01","latency_ms":72},{"name":"新加坡 01","latency_ms":86}]},
@@ -478,11 +482,13 @@ extension DashboardModel {
         demoRoutes.proxy = 17
         demoRoutes.direct = 8
         demoRoutes.rejected = 2
+        #if os(macOS)
         demoRoutes.topApps = [
             RouteBreakdown.Site(host: "Browser", connections: 9, bytes: 1_240_000_000),
             RouteBreakdown.Site(host: "Player", connections: 6, bytes: 412_000_000),
             RouteBreakdown.Site(host: "Editor", connections: 4, bytes: 96_000_000),
         ]
+        #endif
         demoRoutes.topSites = [
             RouteBreakdown.Site(host: "youtube.com", connections: 9, bytes: 1_240_000_000),
             RouteBreakdown.Site(host: "github.com", connections: 6, bytes: 312_000_000),
