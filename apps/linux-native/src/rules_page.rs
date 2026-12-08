@@ -16,6 +16,8 @@ use client_window::CoreLink;
 use gtk::{gio, glib};
 use serde_json::{json, Value};
 
+use crate::network::{Network, Routing};
+use crate::overview_page::control_row_named;
 use crate::rules::{
     self, dns_failure_text, CustomDns, DataList, Device, Document, Hits, Preset, Rule, RuleSets,
     Tab, TestDraft, KINDS, POLICIES,
@@ -308,6 +310,8 @@ struct State {
     data: Vec<DataList>,
     devices: Vec<Device>,
     preset: Preset,
+    /// The routing mode the core uses, or None while it has not said.
+    routing: Option<Routing>,
     custom: CustomDns,
     /// The numbers of the rules the table shows, for the rows.
     shown: Vec<usize>,
@@ -326,6 +330,7 @@ struct Inner {
     narrow_hidden: [gtk::Widget; 2],
     stack: gtk::Stack,
     tabs: Vec<(Tab, gtk::ToggleButton)>,
+    routing: Vec<(Routing, gtk::ToggleButton)>,
     trouble: gtk::Label,
 
     // Toolbar.
@@ -377,7 +382,7 @@ struct Inner {
     dns_servers: gtk::TextView,
     dns_rules: gtk::TextView,
     dns_hosts: gtk::TextView,
-    fake_ip: adw::SwitchRow,
+    fake_ip: gtk::Switch,
     dns_save: gtk::Button,
     dns_saved: gtk::Label,
     dns_error: gtk::Label,
@@ -410,6 +415,33 @@ impl RulesPage {
             strip.append(&button);
             tabs.push((each, button));
         }
+
+        // The routing mode, on every tab: three buttons of which one is chosen, linked into one control that carries the name.
+        let routing_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        routing_box.add_css_class("linked");
+        routing_box.set_valign(gtk::Align::Center);
+        routing_box.set_widget_name("rules-routing-mode");
+        routing_box.set_accessible_role(gtk::AccessibleRole::Group);
+        routing_box
+            .update_property(&[gtk::accessible::Property::Label(text("rules.routing_mode"))]);
+        let mut routing: Vec<(Routing, gtk::ToggleButton)> = Vec::new();
+        for mode in Routing::ALL {
+            let button = gtk::ToggleButton::with_label(text(mode.wording()));
+            button.set_widget_name(&format!("rules-routing-{}", mode.name()));
+            button.update_property(&[gtk::accessible::Property::Label(text(mode.wording()))]);
+            if let Some((_, first)) = routing.first() {
+                button.set_group(Some(first));
+            }
+            routing_box.append(&button);
+            routing.push((mode, button));
+        }
+        let routing_caption = gtk::Label::new(Some(text("rules.routing_mode")));
+        routing_caption.set_accessible_role(gtk::AccessibleRole::Presentation);
+        let routing_line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        routing_line.set_halign(gtk::Align::Center);
+        routing_line.set_margin_bottom(4);
+        routing_line.append(&routing_caption);
+        routing_line.append(&routing_box);
 
         let trouble = problem_label();
         trouble.set_margin_start(12);
@@ -677,6 +709,7 @@ impl RulesPage {
         preset_box.add_css_class("linked");
         preset_box.set_halign(gtk::Align::Start);
         preset_box.set_widget_name("rules-dns-preset");
+        preset_box.set_accessible_role(gtk::AccessibleRole::Group);
         preset_box.update_property(&[gtk::accessible::Property::Label(text("rules.dns_preset"))]);
         let mut presets: Vec<(Preset, gtk::ToggleButton)> = Vec::new();
         for each in Preset::ALL {
@@ -696,11 +729,19 @@ impl RulesPage {
             text_field("rules-dns-rules", text("rules.custom_dns.rules"), 72);
         let (hosts_box, dns_hosts) =
             text_field("rules-dns-hosts", text("rules.custom_dns.hosts"), 72);
-        let fake_ip = adw::SwitchRow::new();
-        fake_ip.set_title(text("rules.fake_ip"));
+        // A plain switch, named for a screen reader, in a row that activates it: a switch row would name the row, which
+        // offers no action to a screen reader.
+        let fake_ip = gtk::Switch::new();
         fake_ip.set_widget_name("rules-fake-ip");
+        fake_ip.update_property(&[gtk::accessible::Property::Label(text("rules.fake_ip"))]);
+        let fake_row = control_row_named(text("rules.fake_ip"), &fake_ip, false, false);
+        fake_row.set_activatable(true);
+        fake_row.connect_activate({
+            let fake_ip = fake_ip.clone();
+            move |_| fake_ip.set_active(!fake_ip.is_active())
+        });
         let fake_group = adw::PreferencesGroup::new();
-        fake_group.add(&fake_ip);
+        fake_group.add(&fake_row);
         let dns_save = gtk::Button::with_label(text("rules.custom_dns_save"));
         dns_save.set_widget_name("rules-dns-save");
         dns_save.add_css_class("suggested-action");
@@ -763,6 +804,7 @@ impl RulesPage {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.set_widget_name("rules-page");
         root.append(&strip);
+        root.append(&routing_line);
         root.append(&trouble);
         root.append(&stack);
 
@@ -781,6 +823,7 @@ impl RulesPage {
                 data: Vec::new(),
                 devices: Vec::new(),
                 preset: Preset::System,
+                routing: None,
                 custom: CustomDns::default(),
                 shown: Vec::new(),
             }),
@@ -790,6 +833,7 @@ impl RulesPage {
             narrow_hidden: [search_slot.upcast(), inspector_slot.upcast()],
             stack,
             tabs,
+            routing,
             trouble,
             search,
             add,
@@ -894,6 +938,20 @@ impl Inner {
                 move |button| {
                     if button.is_active() && this.state.borrow().tab != tab {
                         this.show_tab(tab);
+                    }
+                }
+            });
+        }
+        for (mode, button) in &this.routing {
+            let mode = *mode;
+            button.connect_toggled({
+                let this = Rc::clone(this);
+                move |button| {
+                    if button.is_active()
+                        && !this.syncing.get()
+                        && this.state.borrow().routing != Some(mode)
+                    {
+                        this.choose_routing(mode);
                     }
                 }
             });
@@ -1031,9 +1089,9 @@ impl Inner {
         }
         this.fake_ip.connect_active_notify({
             let this = Rc::clone(this);
-            move |row| {
+            move |switch| {
                 if !this.syncing.get() {
-                    this.toggle_fake_ip(row.is_active());
+                    this.toggle_fake_ip(switch.is_active());
                 }
             }
         });
@@ -1076,6 +1134,7 @@ impl Inner {
     /// Asks the core for what the open tab shows.
     fn load(self: &Rc<Self>) {
         let tab = self.state.borrow().tab;
+        self.load_routing();
         match tab {
             Tab::Mine => {
                 self.ask(rules::MY_RULES, json!({}), |this, answer| match answer {
@@ -1134,6 +1193,14 @@ impl Inner {
                 });
             }
         }
+    }
+
+    fn load_routing(self: &Rc<Self>) {
+        self.ask(Network::COMMAND, json!({}), |this, answer| {
+            this.state.borrow_mut().routing =
+                answer.ok().map(|answer| Network::read(&answer).routing);
+            this.draw_routing();
+        });
     }
 
     fn load_hits(self: &Rc<Self>) {
@@ -1435,6 +1502,20 @@ impl Inner {
         button
     }
 
+    /// Puts the routing mode on its buttons; they stay off while the core has not said which it uses.
+    fn draw_routing(&self) {
+        let routing = self.state.borrow().routing;
+        self.syncing.set(true);
+        for (mode, button) in &self.routing {
+            let wanted = Some(*mode) == routing;
+            if button.is_active() != wanted {
+                button.set_active(wanted);
+            }
+            button.set_sensitive(routing.is_some());
+        }
+        self.syncing.set(false);
+    }
+
     fn draw_dns_choice(&self) {
         let preset = self.state.borrow().preset;
         self.syncing.set(true);
@@ -1561,6 +1642,22 @@ impl Inner {
             }
         });
         question.present(Some(button));
+    }
+
+    /// The routing mode is an instant choice: the core restarts a running engine on it and refuses what it cannot do,
+    /// and the buttons go back to what the core holds.
+    fn choose_routing(self: &Rc<Self>, mode: Routing) {
+        self.ask(
+            "set_routing_mode",
+            json!({ "mode": mode.name() }),
+            |this, answer| {
+                match answer {
+                    Ok(_) => say(&this.trouble, None),
+                    Err(reason) => say(&this.trouble, Some(reason.as_str())),
+                }
+                this.load_routing();
+            },
+        );
     }
 
     fn choose_preset(self: &Rc<Self>, preset: Preset) {
