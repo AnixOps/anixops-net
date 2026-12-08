@@ -737,10 +737,12 @@ struct MacDiagnosticsMenu: View {
     var body: some View {
         Menu {
             Text(tunnel.runtimeStatus ?? String(localized: "隧道未运行"))
+                .accessibilityIdentifier("activity.session")
             if tunnel.outboundKind != nil {
                 Text("出站协议：\(ProtocolBadge.spokenName(for: tunnel.outboundKind))")
             }
             Text("上次停止原因：\(tunnel.lastDisconnectError ?? String(localized: "无记录"))")
+                .accessibilityIdentifier("activity.last_error")
             Divider()
             Button("立即刷新") {
                 copied = false
@@ -762,6 +764,7 @@ struct MacDiagnosticsMenu: View {
             Label("诊断", systemImage: "stethoscope")
         }
         .help("诊断")
+        .accessibilityIdentifier("activity.diagnostics")
     }
 
     /// Asks the extension for its diagnostics, then copies the report once the answer is in.

@@ -58,6 +58,7 @@ struct DiagnosticFilterPickers: View {
                 Text(level.label).tag(level)
             }
         }
+        .accessibilityIdentifier("activity.log_level")
         Picker("模块", selection: $module) {
             Text("全部模块").tag("")
             ForEach(DiagnosticModule.allCases) { module in
