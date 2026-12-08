@@ -74,6 +74,28 @@ function Assert-Installed {
   Write-Host "installed ${Version}: service running as LocalSystem, files and shortcut in place"
 }
 
+function Wait-ServiceAnswers {
+  # The installed command-line tool asks the service on its pipe; wait (bounded) until it gets an answer, so a window
+  # started right after an upgrade does not race a service that is still coming up.
+  param([int]$Seconds = 60)
+  $deadline = (Get-Date).AddSeconds($Seconds)
+  $last = ""
+  while ((Get-Date) -lt $deadline) {
+    $json = (& $cli status --json 2>&1) -join "`n"
+    if ($LASTEXITCODE -eq 0) {
+      try {
+        if ((ConvertFrom-Json $json).ok -eq $true) {
+          Write-Host "the service answers on its pipe"
+          return
+        }
+      } catch { }
+    }
+    $last = "exit code ${LASTEXITCODE}: $json"
+    Start-Sleep -Seconds 1
+  }
+  throw "The service did not answer 'anixops status --json' within $Seconds seconds ($last)."
+}
+
 function Assert-WindowReachesService {
   # The installed window on the installed service's own pipe, through UI Automation.
   $env:ANIXOPS_NET_APP_EXE = $window
@@ -200,8 +222,12 @@ Set-Content -Path $marker -Value "kept"
 Invoke-Msi -Arguments @("/i", "`"$Second`"") -Operation "upgrade"
 Assert-Installed -Version $SecondVersion
 if (@(Get-Process -Name "AnixOpsNet" -ErrorAction SilentlyContinue).Count -ne 0) { throw "The upgrade left the old window running." }
+Wait-ServiceAnswers
 if (-not (Get-RunEntry)) { throw "The upgrade removed the user's login entry." }
 if (-not (Test-Path $marker)) { throw "The upgrade removed the client's data." }
+# Nothing may have started the window again (no relaunch by the MSI, the login entry or a second instance): the test starts its own.
+$running = @(Get-Process -Name "AnixOpsNet" -ErrorAction SilentlyContinue)
+if ($running.Count -ne 0) { throw "AnixOpsNet.exe is running before the window test (pids $($running.Id -join ', '))." }
 Assert-WindowReachesService
 
 # 3. TUN mode through the installed service; what it leaves on the machine is the driver.
