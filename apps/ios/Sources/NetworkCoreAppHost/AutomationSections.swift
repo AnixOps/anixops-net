@@ -35,7 +35,7 @@ struct AutomationSections: View {
             #if os(macOS)
             Text("订阅按各自的更新间隔更新；自动恢复最多连续重试 3 次。")
             #else
-            Text("订阅按各自的更新间隔更新，可在订阅页逐个调整。")
+            Text("订阅按各自的更新间隔更新，可在代理页逐个调整。")
             #endif
         }
         #if os(iOS)

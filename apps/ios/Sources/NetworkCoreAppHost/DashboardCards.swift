@@ -155,7 +155,7 @@ struct DashboardGrid: View {
         case .events:
             EventsTile(model: model)
         case .recent:
-            RecentTile(tunnel: tunnel, model: model)
+            RecentTile(tunnel: tunnel, model: model, open: open)
         }
     }
 }
@@ -463,6 +463,7 @@ private struct ConnectionsTile: View {
 private struct RecentTile: View {
     var tunnel: TunnelController
     var model: DashboardModel
+    let open: (RequestQuery) -> Void
     @Environment(\.brand) private var brand
 
     var body: some View {
@@ -474,18 +475,26 @@ private struct RecentTile: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(model.recent.prefix(5)) { connection in
-                        HStack {
-                            Text(verbatim: connection.hostName)
-                                .font(.callout)
-                                .foregroundStyle(brand.text)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer(minLength: 4)
-                            Text(verbatim: LiveText.route(connection.route))
-                                .font(.callout)
-                                .foregroundStyle(brand.text2)
+                        Button {
+                            var query = RequestQuery()
+                            query.add(RequestToken(.site, connection.hostName))
+                            open(query)
+                        } label: {
+                            HStack {
+                                Text(verbatim: connection.hostName)
+                                    .font(.callout)
+                                    .foregroundStyle(brand.text)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer(minLength: 4)
+                                Text(verbatim: LiveText.route(connection.route))
+                                    .font(.callout)
+                                    .foregroundStyle(brand.text2)
+                            }
+                            .frame(minHeight: 28)
+                            .contentShape(Rectangle())
                         }
-                        .frame(minHeight: 28)
+                        .buttonStyle(.plain)
                         .accessibilityElement(children: .combine)
                     }
                 }

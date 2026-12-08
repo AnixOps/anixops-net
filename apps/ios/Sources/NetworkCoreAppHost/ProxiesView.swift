@@ -66,7 +66,8 @@ struct ProxiesView: View {
                             Image(systemName: "arrow.clockwise")
                         }
                         .disabled(!current.isUpdatable || tunnel.updatingGroups.contains(current.id))
-                        .accessibilityLabel("更新当前订阅")
+                        // The same name and icon as 立即更新 in the subscription's menu.
+                        .accessibilityLabel("立即更新")
                         .accessibilityIdentifier("proxies.update_current")
                     }
                 }
