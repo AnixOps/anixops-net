@@ -352,6 +352,20 @@ fn done(code: &'static str, message: impl Into<String>) -> Result<OperationResul
     Ok(OperationResult::coded(code, message))
 }
 
+/// The refusal of DNS text: a server written with a host name while Fake-IP is on is coded
+/// (`error.dns_fake_ip_hostname`, with its line and server name) for a window to word in its language; any other
+/// stays the English `parse` wrote.
+fn dns_refusal(text: &desktop_dns::custom::DnsText, english: String) -> String {
+    match text.fake_ip_hostname() {
+        Some((line, server)) => refusal::coded_with(
+            "error.dns_fake_ip_hostname",
+            english,
+            &[&line.to_string(), &server],
+        ),
+        None => english,
+    }
+}
+
 /// What saving the DNS settings says first when some of their `RULE-SET` lines name a rule set the profile lacks.
 fn dns_rule_sets_missing(names: &[String]) -> OperationResult {
     let names = names.join(", ");
@@ -1576,7 +1590,7 @@ impl Backend {
         // adapter's DNS server and blocks DNS elsewhere; Linux points systemd-resolved at it when the device is
         // opened with Fake-IP on) and in the mobile VPNs. With the system proxy applications send domain names
         // themselves, so the switch is accepted but does nothing there, and the proxy keeps working as before.
-        let settings = text.parse()?;
+        let settings = text.parse().map_err(|english| dns_refusal(text, english))?;
         let fake_ip_changed = !matches!(desktop_dns::custom::current(), Ok(saved) if saved.fake_ip == settings.fake_ip);
         let in_use = self.state.dns_preset == DnsPreset::Custom || fake_ip_changed;
         desktop_dns::custom::replace(text, || {
@@ -3231,6 +3245,33 @@ mod tests {
             )),
         );
         (backend, dir)
+    }
+
+    /// A host-name upstream with Fake-IP on is refused with a code, its line and its server name, so a window words it;
+    /// any other mistake in the text stays the English `parse` wrote.
+    #[test]
+    fn a_host_name_upstream_is_refused_with_a_code_while_fake_ip_is_on() {
+        let (mut backend, dir) = backend("fake-ip-hostname");
+        let text = desktop_dns::custom::DnsText {
+            servers: "a = 1.1.1.1\nb = https://dns.google/dns-query".to_string(),
+            fake_ip: true,
+            ..Default::default()
+        };
+        let refusal = backend.save_custom_dns(&text).unwrap_err();
+        let (code, english) = refusal::split(&refusal).expect("a coded refusal");
+        assert_eq!(code, "error.dns_fake_ip_hostname");
+        assert_eq!(english, text.parse().unwrap_err());
+        assert_eq!(refusal::params(&refusal), ["2", "b"]);
+        // Another mistake keeps the English alone.
+        let broken = desktop_dns::custom::DnsText {
+            hosts: "x.lan = 999.1.1.1".to_string(),
+            fake_ip: true,
+            ..Default::default()
+        };
+        let refusal = backend.save_custom_dns(&broken).unwrap_err();
+        assert_eq!(refusal, broken.parse().unwrap_err());
+        assert!(refusal::split(&refusal).is_none(), "{refusal}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Fake-IP is accepted on desktop, and the engine config then carries `dns.fake_ip` whatever the DNS choice.

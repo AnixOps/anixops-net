@@ -463,8 +463,8 @@ Linux 窗口接上守护进程（PR 5b）：
   （`data_sources` 等）、设备名（`devices` 等，不是组网的设备）、DNS 预设（`set_dns_preset`）与自定义 DNS（`custom_dns`、
   `save_custom_dns`）都用核心已有的命令，窗口三秒问一次当前标签要的内容，核心的拒绝原因原样显示。读取和文字在 Linux 的
   `rules.rs`、Windows 的 `AnixOps.Net.Presentation/Rules.cs` 与 `RuleRows.cs`，测试对齐；`--demo-rules`、`--rules-tab` 给截图和无障碍检查用
-  假数据，不发任何改变状态的命令。Fake-IP：核心的 `save_custom_dns` 在非 Android 平台拒绝 `fake_ip=true`，开关把这条原因显示出来并退回，
-  见 `docs/manual-intervention.md`。
+  假数据，不发任何改变状态的命令。Fake-IP：核心的 `save_custom_dns` 在桌面平台接受 `fake_ip`（#542），开关旁的说明写明只在 TUN 模式下生效；核心拒绝时原因原样显示并退回。
+  核心是否真的把系统 DNS 指向引擎（`tun_helper::fake_ip_in_effect`）目前没有命令或快照可读，所以界面不显示“未生效”提示，见 `docs/manual-intervention.md`。
 - 连接列表（概览页"活动连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
   出口、搜索留下哪些，都由共享部分决定。`crates/client-view` 的 `view.connections` 把引擎的 `connections` 回答变成
   `{ running, total, connections: [{ id, target, network, rule, route, upload, download, startedAtMs }] }`：
