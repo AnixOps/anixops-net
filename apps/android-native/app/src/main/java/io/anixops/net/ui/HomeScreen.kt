@@ -1,5 +1,6 @@
 package io.anixops.net.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,11 +30,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -64,6 +69,9 @@ internal val RoutingModes = listOf("rule", "global", "direct")
 /** How many open connections the page lists; the rest are counted in the traffic card. */
 private const val ConnectionRows = 20
 
+/** How many of the latest connections the recent list shows. */
+private const val RecentRows = 5
+
 /** What the overview page can ask for. */
 data class HomeActions(
     val connect: () -> Unit = {},
@@ -77,6 +85,14 @@ data class HomeActions(
     val openImport: () -> Unit = {},
     /** Searches the open connections (where they go, the rule, the route); blank shows them all. */
     val setConnectionQuery: (String) -> Unit = {},
+    /** Downloads the subscription in use again. */
+    val updateSubscription: () -> Unit = {},
+    /** Times the fixed sites through the node in use again. */
+    val retestSites: () -> Unit = {},
+    /** HTTPS decryption, as on 扩展: turning it on asks for the user's confirmation first, once. */
+    val enableDecryption: () -> Unit = {},
+    val disableDecryption: () -> Unit = {},
+    val confirmDecryption: () -> Unit = {},
 )
 
 /** 首页: the connection switch on the brand hero card, live traffic, what the connection uses, open connections. */
@@ -88,6 +104,8 @@ fun HomeScreen(
     mesh: MeshState = MeshState(),
     meshActions: MeshActions = MeshActions(),
     openMesh: () -> Unit = {},
+    /** Whether the user has confirmed once that decryption is only for traffic they may see. */
+    decryptionConsented: Boolean = true,
 ) {
     val snapshot = state.snapshot
     val overview = state.overview
@@ -97,7 +115,7 @@ fun HomeScreen(
         if (error != null) ErrorCard(error)
         // 组网, only while the engine has the mesh module (docs/mesh-ui.md, 入口与导航).
         mesh.page?.entry?.takeIf { it.available }?.let { entry -> MeshEntrySection(entry, mesh.busy, meshActions, openMesh) }
-        TrafficSection(overview?.traffic)
+        TrafficSection(overview?.traffic, state.speed)
         Section(title = null) {
             InfoRow(
                 stringResource(R.string.home_egress),
@@ -112,6 +130,17 @@ fun HomeScreen(
                 divider = true,
                 valueTag = "overview.subscription",
             )
+            // Only a subscription with a URL can be refreshed; with none, the row would offer nothing.
+            if (snapshot?.subscription?.let { it.startsWith("http://") || it.startsWith("https://") } == true) {
+                InfoRow(
+                    stringResource(R.string.home_subscription_update),
+                    stringResource(if (state.updatingSubscription) R.string.status_working else R.string.home_subscription_update_action),
+                    divider = true,
+                    onClick = actions.updateSubscription,
+                    enabled = snapshot?.subscription != null && !state.updatingSubscription,
+                    tag = "overview.subscription_update",
+                )
+            }
             RoutingRow(snapshot?.routingMode, enabled = snapshot != null && !state.busy, onChoose = actions.setRoutingMode)
             InfoRow(
                 stringResource(R.string.home_exit_ip),
@@ -120,10 +149,22 @@ fun HomeScreen(
                 divider = true,
                 valueTag = "overview.egress_ip",
             )
+            InfoRow(
+                stringResource(R.string.home_direct_probe),
+                state.probe?.let { probe ->
+                    probe.directMs?.let { stringResource(R.string.duration_ms, it) } ?: stringResource(R.string.home_delay_none)
+                } ?: stringResource(R.string.home_after_connect),
+                divider = true,
+                valueTag = "overview.direct_probe",
+            )
         }
+        DecryptionSwitch(snapshot?.httpsDecryptionEnabled == true, snapshot != null && !state.busy, decryptionConsented, actions)
+        SessionSection(state)
+        DelaySection(state, actions)
         if (overview?.state == "connected") {
             TrafficRankingSection(state.connectionEntries)
             ExitSplitSection(state.connectionEntries)
+            RecentSection(state.connections)
             ConnectionsSearch(state, actions)
             ConnectionsSection(state, actions)
         }
@@ -206,15 +247,17 @@ private fun ConnectionCard(overview: Overview?, busy: Boolean, nodeCount: Int, a
 }
 
 @Composable
-private fun TrafficSection(traffic: Traffic?) {
+private fun TrafficSection(traffic: Traffic?, speed: SpeedHistory) {
     Section(stringResource(R.string.home_traffic)) {
         if (traffic == null) {
-            Text(
-                stringResource(R.string.home_after_connect),
-                style = MaterialTheme.typography.bodyMedium,
-                color = LocalBrandPalette.current.text2,
-                modifier = Modifier.padding(BrandSpacing.md),
-            )
+            // A row of its own, so the card's top padding is the row's (alignment.md G7), as in the connected state.
+            Box(Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(BrandSpacing.md)) {
+                Text(
+                    stringResource(R.string.home_after_connect),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalBrandPalette.current.text2,
+                )
+            }
         } else {
             Row(modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md)) {
                 TrafficFigure(
@@ -233,6 +276,144 @@ private fun TrafficSection(traffic: Traffic?) {
                     rateTag = "overview.download",
                 )
             }
+        }
+        // The chart is a picture between the figures and the peak, not a row: the section's first and last rows stay
+        // the rows of text that alignment.md G7 measures. With fewer than two readings there is no line to draw, so
+        // no chart (an empty card would look broken).
+        if (traffic != null && speed.samples.size >= 2) SpeedChart(speed)
+        // Not connected, or nothing to show: the placeholder row above already says "after connecting".
+        if (traffic != null) {
+            RowDivider()
+            InfoRow(
+                stringResource(R.string.home_peak),
+                if (speed.samples.isEmpty()) {
+                    "—"
+                } else {
+                    stringResource(R.string.home_peak_value, formatRate(speed.peakUpload), formatRate(speed.peakDownload))
+                },
+                valueTag = "overview.traffic_peak",
+            )
+        }
+    }
+}
+
+/** What the session is doing now: the connection with the core's state, and whether the configuration passes its check. */
+@Composable
+private fun SessionSection(state: UiState) {
+    val snapshot = state.snapshot
+    Section(stringResource(R.string.home_session)) {
+        InfoRow(
+            stringResource(R.string.home_session_state),
+            stringResource(R.string.home_session_value, statusLabel(state.overview?.state ?: "disconnected"), coreLabel(snapshot?.core?.label)),
+            valueTag = "activity.session",
+        )
+        InfoRow(
+            stringResource(R.string.home_config_check),
+            when {
+                snapshot == null -> stringResource(R.string.core_reading)
+                snapshot.configurationError != null -> snapshot.configurationError.orEmpty()
+                else -> stringResource(R.string.home_config_ok)
+            },
+            divider = true,
+            valueTag = "activity.config_check",
+        )
+    }
+}
+
+/** The HTTPS decryption switch (the same one as on 扩展); the first time it is turned on, the confirmation comes first. */
+@Composable
+private fun DecryptionSwitch(decrypting: Boolean, enabled: Boolean, consented: Boolean, actions: HomeActions) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    Section(title = null) {
+        SwitchRow(
+            stringResource(R.string.decryption_switch),
+            stringResource(R.string.decryption_switch_hint),
+            checked = decrypting,
+            enabled = enabled,
+            onChange = { on ->
+                when {
+                    !on -> actions.disableDecryption()
+                    consented -> actions.enableDecryption()
+                    else -> asking = true
+                }
+            },
+            tag = "overview.decrypt",
+        )
+    }
+    if (asking) {
+        ConsentDialog(
+            onConfirm = {
+                asking = false
+                actions.confirmDecryption()
+                actions.enableDecryption()
+            },
+            onDismiss = { asking = false },
+        )
+    }
+}
+
+/** The last two minutes of upload and download on one scale: download in the accent, upload fainter. */
+@Composable
+private fun SpeedChart(speed: SpeedHistory) {
+    val palette = LocalBrandPalette.current
+    val (download, upload) = speed.heights()
+    val description = stringResource(R.string.home_chart)
+    Box(
+        Modifier
+            .testTag("overview.traffic_chart")
+            .semantics { contentDescription = description }
+            .fillMaxWidth()
+            .height(ChartHeight + BrandSpacing.md)
+            .padding(start = BrandSpacing.md, end = BrandSpacing.md, bottom = BrandSpacing.md),
+    ) {
+        Canvas(Modifier.fillMaxWidth().height(ChartHeight)) {
+            val stroke = Stroke(width = 2.dp.toPx())
+            fun draw(values: List<Float>, color: Color) {
+                if (values.size < 2) return
+                val path = Path()
+                values.forEachIndexed { index, value ->
+                    // The newest reading is at the right edge; the line fills from there.
+                    val x = size.width * (SpeedHistory.CAPACITY - values.size + index) / (SpeedHistory.CAPACITY - 1)
+                    val y = size.height - 1f - value * (size.height - 2f)
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(path, color, style = stroke)
+            }
+            draw(upload, palette.text2)
+            draw(download, palette.primary)
+        }
+    }
+}
+
+private val ChartHeight = 48.dp
+
+/** The delay to the fixed sites through the node in use, with the button that measures them again. */
+@Composable
+private fun DelaySection(state: UiState, actions: HomeActions) {
+    val connected = state.overview?.state == "connected" && state.overview.node != null
+    Section(
+        stringResource(R.string.home_delay),
+        action = {
+            TextButton(
+                onClick = actions.retestSites,
+                enabled = connected && !state.testingSites,
+                modifier = Modifier.testTag("overview.delay_retest"),
+            ) {
+                Text(stringResource(if (state.testingSites) R.string.status_working else R.string.home_delay_retest))
+            }
+        },
+        modifier = Modifier.testTag("overview.delay"),
+    ) {
+        DelaySites.forEachIndexed { index, site ->
+            InfoRow(
+                site.name,
+                when {
+                    site.name !in state.siteDelays -> stringResource(if (connected) R.string.home_delay_untested else R.string.home_after_connect)
+                    else -> state.siteDelays[site.name]?.let { stringResource(R.string.duration_ms, it) }
+                        ?: stringResource(R.string.home_delay_none)
+                },
+                divider = index > 0,
+            )
         }
     }
 }
@@ -371,6 +552,18 @@ private fun ExitSplitSection(entries: List<ConnectionEntry>) {
     }
 }
 
+/** The latest few connections, newest first; the full list with its close buttons follows below. */
+@Composable
+private fun RecentSection(connections: List<ConnectionSnapshot>) {
+    if (connections.isEmpty()) return
+    Section(stringResource(R.string.home_recent), modifier = Modifier.testTag(RECENT_TAG)) {
+        connections.take(RecentRows).forEachIndexed { index, connection ->
+            if (index > 0) RowDivider()
+            InfoRow(connection.name, connection.via.ifBlank { connection.network.uppercase() })
+        }
+    }
+}
+
 /**
  * A name and its figure in one style on one line, like every other key-value row; the bar is a picture laid over the
  * row's bottom padding, so it does not make the row taller than its text block and the text stays centred.
@@ -442,6 +635,7 @@ internal fun percent(share: Float): String {
 internal const val CONNECTION_SEARCH_TAG = "connections.search"
 internal const val RANKING_TAG = "overview.top_traffic"
 internal const val EXIT_SPLIT_TAG = "overview.egress_split"
+internal const val RECENT_TAG = "overview.recent"
 
 @Composable
 private fun ConnectionRow(connection: ConnectionSnapshot, onClose: () -> Unit, closeTag: String? = null) {

@@ -73,6 +73,7 @@ data class ProxiesActions(
     val search: (String) -> Unit = {},
     val select: (String) -> Unit = {},
     val testAll: () -> Unit = {},
+    val testNode: (String) -> Unit = {},
     val selectFastest: () -> Unit = {},
     val share: (id: String, label: String) -> Unit = { _, _ -> },
     val loadForm: suspend (String) -> NodeForm? = { null },
@@ -304,6 +305,8 @@ fun ProxiesScreen(
                                 editable = node.id in state.page.editable,
                                 enabled = !state.busy,
                                 onSelect = { actions.select(node.id) },
+                                onTest = { actions.testNode(node.id) },
+                                menuTag = "proxies.node_menu".takeIf { number == 0 && index == 0 },
                                 onShare = { actions.share(node.id, node.label) },
                                 onCheckup = { actions.openCheckup(node.id, node.label) },
                                 onEdit = {
@@ -425,8 +428,18 @@ private fun SubscriptionsSection(
     Section(
         stringResource(R.string.subscriptions),
         action = {
-            TextButton(onClick = onImport, enabled = enabled, modifier = Modifier.testTag("proxies.import")) {
-                Text(stringResource(R.string.subscription_import))
+            val current = subscriptions.firstOrNull { it.selected } ?: subscriptions.firstOrNull()
+            Row {
+                TextButton(
+                    onClick = { current?.let { actions.updateSubscription(it.id) } },
+                    enabled = enabled && current?.refreshable == true,
+                    modifier = Modifier.testTag("proxies.update_current"),
+                ) {
+                    Text(stringResource(R.string.subscription_update))
+                }
+                TextButton(onClick = onImport, enabled = enabled, modifier = Modifier.testTag("proxies.import")) {
+                    Text(stringResource(R.string.subscription_import))
+                }
             }
         },
     ) {
@@ -525,6 +538,16 @@ private fun SubscriptionLine(
                     color = if (subscription.expired) palette.warning else palette.text2,
                 )
             }
+            if (subscription.needsReimport) {
+                Text(
+                    stringResource(
+                        if (subscription.refreshable) R.string.subscription_needs_reimport_update else R.string.subscription_needs_reimport_import,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.warning,
+                    modifier = Modifier.testTag("subscriptions.needs_reimport"),
+                )
+            }
             subscription.error?.let {
                 Text(
                     stringResource(R.string.subscription_error, it),
@@ -551,6 +574,8 @@ private fun NodeLine(
     editable: Boolean,
     enabled: Boolean,
     onSelect: () -> Unit,
+    onTest: () -> Unit,
+    menuTag: String?,
     onShare: () -> Unit,
     onCheckup: () -> Unit,
     onEdit: () -> Unit,
@@ -583,7 +608,8 @@ private fun NodeLine(
             )
         }
         if (node.selected) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.proxies_in_use), tint = palette.primary)
-        OverflowMenu(stringResource(R.string.proxies_more, node.label), enabled) { close ->
+        OverflowMenu(stringResource(R.string.proxies_more, node.label), enabled, buttonTag = menuTag) { close ->
+            TaggedMenuItem(R.string.proxies_test_one, close, "proxies.test_one", onTest)
             MenuItem(R.string.proxies_checkup, close, onCheckup)
             TaggedMenuItem(R.string.proxies_share, close, "node.copy", onShare)
             if (editable) {

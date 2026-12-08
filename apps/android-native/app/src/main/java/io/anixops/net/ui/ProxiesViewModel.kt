@@ -118,10 +118,13 @@ class ProxiesViewModel(private val core: Core) : ViewModel() {
     fun selectFastest() = perform { core.selectFastestNode() }
 
     /** Tests the nodes the page shows now, all at once. */
-    fun testShown() {
-        if (_state.value.testing) return
-        val ids = _state.value.page.view.sections.flatMap { section -> section.nodes.map { it.id } }
-        if (ids.isEmpty()) return
+    fun testShown() = test(_state.value.page.view.sections.flatMap { section -> section.nodes.map { it.id } })
+
+    /** Tests one node. */
+    fun testNode(nodeId: String) = test(listOf(nodeId))
+
+    private fun test(ids: List<String>) {
+        if (_state.value.testing || ids.isEmpty()) return
         _state.update { it.copy(testing = true) }
         viewModelScope.launch {
             try {

@@ -282,6 +282,7 @@ private struct ConnectCard: View {
                     Text(phase.title)
                         .font(BrandFont.title)
                         .contentTransition(.opacity)
+                        .accessibilityIdentifier("overview.state")
                     subtitle
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(Brand.lineMuted)
@@ -362,6 +363,7 @@ private struct ConnectCard: View {
         .background(Brand.lineFill, in: Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel("分流模式")
+        .accessibilityIdentifier("overview.routing_mode")
     }
 
     @ViewBuilder

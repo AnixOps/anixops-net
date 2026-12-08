@@ -185,6 +185,7 @@ struct DnsSettingsView: View {
                 } label: {
                     Label("添加 DNS 服务器", systemImage: "plus")
                 }
+                .accessibilityIdentifier("rules.dns_preset")
                 .dnsRowBackground(brand.surface)
             }
         } header: {
@@ -350,6 +351,7 @@ struct DnsSettingsView: View {
                     set: { on in commit { try dns.settingFakeIP(on) } }
                 )
             )
+            .accessibilityIdentifier("rules.fake_ip")
             .dnsRowBackground(brand.surface)
         } footer: {
             Text("开启后，应用查询域名时立即获得 198.18.0.0/15（IPv6 为 fc00::/18）内的临时地址，连接时还原为域名并按规则分流；局域网、NTP、STUN、Apple 推送和联网检测等域名仍返回真实地址。更改后个别应用需重新打开。")
@@ -509,6 +511,7 @@ struct DnsSettingsView: View {
                     .disabled(dns.servers.count >= DnsSettings.maxServers)
                     .help(Text("添加 DNS 服务器"))
                     .accessibilityLabel("添加 DNS 服务器")
+                    .accessibilityIdentifier("rules.dns_preset")
                 }
             }
         } header: {
@@ -723,6 +726,7 @@ private struct DnsServerSheet: View {
                         .plainTextEntry()
                     TextField("地址", text: $url, prompt: Text(verbatim: "https://1.1.1.1/dns-query"))
                         .plainTextEntry(url: true)
+                        .accessibilityIdentifier("rules.custom_dns")
                     TextField("TLS 名称（可选）", text: $serverName, prompt: Text(verbatim: "cloudflare-dns.com"))
                         .plainTextEntry()
                 } footer: {
@@ -774,6 +778,7 @@ private struct DnsServerSheet: View {
                         }
                     }
                     .disabled(name.isEmpty || url.isEmpty)
+                    .accessibilityIdentifier("rules.custom_dns_save")
                 }
             }
             .onAppear {

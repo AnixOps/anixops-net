@@ -71,6 +71,8 @@ struct CertificateView: View {
                         }
                     }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("extensions.root_status")
                 .listRowBackground(brand.surface)
             }
 
@@ -91,6 +93,7 @@ struct CertificateView: View {
                             openURL(url)
                         }
                     }
+                    .accessibilityIdentifier("extensions.root_trust")
                     Button("重新检测信任状态") {
                         model.refresh()
                     }

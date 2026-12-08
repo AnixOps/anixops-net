@@ -116,7 +116,7 @@ public sealed class ConnectionsTests
     }
 
     /// <summary>A connection to host:port through the engine's local proxy, left open.</summary>
-    private static TcpClient Through(IPEndPoint proxy, string host, int port)
+    internal static TcpClient Through(IPEndPoint proxy, string host, int port)
     {
         var client = new TcpClient();
         client.Connect(proxy);

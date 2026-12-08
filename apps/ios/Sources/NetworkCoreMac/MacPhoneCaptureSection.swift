@@ -34,6 +34,7 @@ struct MacPhoneCaptureSection: View {
                 }
             }
             .disabled(working || !tunnel.isConnected || (!running && port == nil))
+            .accessibilityIdentifier("extensions.lan_share")
 
             Toggle(isOn: Binding(get: { auth?.required ?? true }, set: { on in Task { await setRequired(on) } })) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -44,6 +45,7 @@ struct MacPhoneCaptureSection: View {
                 }
             }
             .disabled(working || auth == nil)
+            .accessibilityIdentifier("extensions.lan_auth_required")
 
             if let auth {
                 if auth.required {
@@ -52,6 +54,7 @@ struct MacPhoneCaptureSection: View {
                             Text(auth.username)
                                 .font(.body.monospaced())
                                 .textSelection(.enabled)
+                                .accessibilityIdentifier("extensions.lan_auth_user")
                             Button {
                                 Self.copy(auth.username)
                             } label: {
@@ -67,6 +70,7 @@ struct MacPhoneCaptureSection: View {
                             Text(revealed ? auth.password : Self.masked(auth.password))
                                 .font(.body.monospaced())
                                 .textSelection(.enabled)
+                                .accessibilityIdentifier("extensions.lan_auth_password")
                             Button {
                                 revealed.toggle()
                             } label: {
@@ -83,6 +87,7 @@ struct MacPhoneCaptureSection: View {
                             .buttonStyle(.borderless)
                             .help("拷贝密码")
                             .accessibilityLabel("拷贝密码")
+                            .accessibilityIdentifier("extensions.lan_auth_copy")
                             Button {
                                 Task { await regenerate() }
                             } label: {
@@ -92,6 +97,7 @@ struct MacPhoneCaptureSection: View {
                             .disabled(working)
                             .help("重新生成用户名和密码")
                             .accessibilityLabel("重新生成用户名和密码")
+                            .accessibilityIdentifier("extensions.lan_auth_regenerate")
                         }
                     }
                     Text("用随机数生成，只保存在这台 Mac 的钥匙串里。重新生成后，已经设置过的手机要重新填写。")
@@ -110,6 +116,7 @@ struct MacPhoneCaptureSection: View {
             if !running {
                 LabeledContent("端口") {
                     TextField("端口", text: $portText)
+                        .accessibilityIdentifier("extensions.lan_port")
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
                         .frame(width: 80)
@@ -145,6 +152,7 @@ struct MacPhoneCaptureSection: View {
                                     .padding(6)
                                     .background(Brand.qrPaper, in: RoundedRectangle(cornerRadius: 10))
                                     .accessibilityLabel("设置页二维码")
+                                    .accessibilityIdentifier("extensions.phone_qr")
                             }
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("用手机相机扫码，打开设置页")

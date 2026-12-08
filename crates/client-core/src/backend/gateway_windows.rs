@@ -34,8 +34,8 @@ use windows_sys::Win32::NetworkManagement::Ndis::{IfOperStatusUp, NET_LUID_LH};
 use windows_sys::Win32::NetworkManagement::WindowsFilteringPlatform::{
     FwpmEngineClose0, FwpmEngineOpen0, FwpmFilterAdd0, FwpmFilterDeleteByKey0, FwpmProviderAdd0,
     FwpmProviderDeleteByKey0, FwpmSubLayerAdd0, FwpmSubLayerDeleteByKey0, FwpmTransactionAbort0,
-    FwpmTransactionBegin0, FwpmTransactionCommit0, FWPM_CONDITION_IP_ARRIVAL_INTERFACE,
-    FWPM_CONDITION_IP_NEXTHOP_INTERFACE, FWPM_FILTER0, FWPM_FILTER_CONDITION0,
+    FwpmTransactionBegin0, FwpmTransactionCommit0, FWPM_CONDITION_IP_PHYSICAL_ARRIVAL_INTERFACE,
+    FWPM_CONDITION_IP_PHYSICAL_NEXTHOP_INTERFACE, FWPM_FILTER0, FWPM_FILTER_CONDITION0,
     FWPM_FILTER_FLAG_PERSISTENT, FWPM_LAYER_IPFORWARD_V4, FWPM_PROVIDER0,
     FWPM_PROVIDER_FLAG_PERSISTENT, FWPM_SUBLAYER0, FWPM_SUBLAYER_FLAG_PERSISTENT, FWP_ACTION_BLOCK,
     FWP_ACTION_PERMIT, FWP_MATCH_EQUAL, FWP_UINT64, FWP_UINT8,
@@ -480,9 +480,11 @@ mod wfp {
             entry.conditionValue.Anonymous.uint64 = value;
             conditions.push(entry);
         };
-        condition(FWPM_CONDITION_IP_ARRIVAL_INTERFACE, &mut arrival);
+        // IPFORWARD_V4 has no IP_ARRIVAL_INTERFACE / IP_NEXTHOP_INTERFACE fields (adding such a filter fails with
+        // FWP_E_CONDITION_NOT_FOUND); its interface LUID fields are the physical arrival and next-hop interfaces.
+        condition(FWPM_CONDITION_IP_PHYSICAL_ARRIVAL_INTERFACE, &mut arrival);
         if spec.nexthop.is_some() {
-            condition(FWPM_CONDITION_IP_NEXTHOP_INTERFACE, &mut nexthop);
+            condition(FWPM_CONDITION_IP_PHYSICAL_NEXTHOP_INTERFACE, &mut nexthop);
         }
         let mut filter = FWPM_FILTER0::default();
         filter.filterKey = filter_key(n);

@@ -124,6 +124,7 @@
     <string name="home_connections_none_found">No connection matches the search.</string>
     <string name="home_ranking">Top traffic</string>
     <string name="home_exit_split">Exit split</string>
+    <string name="home_recent">Recent connections</string>
     <string name="home_exit_unknown">Unknown exit</string>
     <string name="subscription_camera_denied">No camera access. Allow this app to use the camera in the system settings</string>
     <string name="subscription_use">Use</string>
@@ -134,6 +135,8 @@
     <string name="subscription_updated_at">Updated %1$s</string>
     <string name="subscription_never">Never updated</string>
     <string name="subscription_error">The last update did not work: %1$s</string>
+    <string name="subscription_needs_reimport_update">Imported by an earlier version: certificate pinning takes effect after an update</string>
+    <string name="subscription_needs_reimport_import">Imported by an earlier version: certificate pinning takes effect after it is imported again</string>
     <string name="subscription_expired">Expired</string>
     <string name="subscription_used_of">Used %1$s / %2$s</string>
     <string name="subscription_used">Used %1$s</string>
@@ -1174,4 +1177,31 @@
         <item quantity="other">Only the latest %1$d frames are listed; narrow the list to see others.</item>
     </plurals>
     <string name="frames_note">Frame headers of the whole connection, on the device side and the server side. Payloads are not kept.</string>
+    <string name="home_subscription_update">Update subscription</string>
+    <string name="home_subscription_update_action">Update now</string>
+    <string name="home_peak">Peak speed</string>
+    <string name="home_peak_value">Up %1$s · Down %2$s</string>
+    <string name="home_chart">Speed over the last two minutes</string>
+    <string name="home_direct_probe">Direct delay</string>
+    <string name="home_delay">Site delay</string>
+    <string name="home_delay_retest">Test again</string>
+    <string name="home_delay_untested">Not tested</string>
+    <string name="home_delay_none">No response</string>
+    <string name="home_session">Session</string>
+    <string name="home_session_state">Status</string>
+    <string name="home_session_value">%1$s · Core: %2$s</string>
+    <string name="home_config_check">Configuration check</string>
+    <string name="home_config_ok">Valid</string>
+    <string name="proxies_test_one">Test delay</string>
+    <string name="body_save">Save</string>
+    <string name="body_saved">Saved</string>
+    <string name="body_save_failed">Could not save the file</string>
+    <string name="integrity">Install integrity</string>
+    <string name="integrity_checking">Checking</string>
+    <string name="integrity_verified">Verified</string>
+    <string name="integrity_unverified">Development build, not verified</string>
+    <string name="integrity_damaged">Files modified or missing</string>
+    <string name="integrity_invalid">Integrity list unreadable</string>
+    <string name="settings_auto_update">Update subscriptions every hour</string>
+    <string name="settings_auto_update_hint">While connected, downloads each subscription link again. Subscriptions imported from files or pasted text are not updated.</string>
 </resources>

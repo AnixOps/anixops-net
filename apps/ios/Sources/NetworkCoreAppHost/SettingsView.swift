@@ -24,6 +24,7 @@ struct SettingsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settings.appearance")
                     .listRowBackground(brand.surface)
                 } header: {
                     Text("外观")

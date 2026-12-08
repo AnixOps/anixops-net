@@ -106,6 +106,13 @@ jobs:
               ;;
             *) echo "::error::Unknown Android distribution policy."; exit 1 ;;
           esac
+          # A tag whose release withholds Android (.github/release-platforms.json on protected main) gets no Play
+          # bundle either, e.g. desktop-only 1.2.1.
+          build_android="$(cd ../release-policy && python3 -I .github/scripts/release-platforms.py resolve --tag "${tag}" | sed -n 's/^build_android=//p')"
+          if [ "${build_android}" != true ]; then
+            echo "::error::${tag} withholds Android (.github/release-platforms.json on main); no Play bundle is built for it."
+            exit 1
+          fi
           echo "name=${tag#v}" >> "${GITHUB_OUTPUT}"
           echo "track=${INPUT_TRACK}" >> "${GITHUB_OUTPUT}"
 

@@ -71,6 +71,7 @@ struct CaptureSessionsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .accessibilityIdentifier("activity.sessions")
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("已保存的会话")
         .inlineNavigationTitle()

@@ -524,7 +524,9 @@ struct ThroughputPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 24) {
                 figure("▲", "上传", traffic?.uploadRate, peak.upload, brand.liveUpload)
+                    .accessibilityID(compact ? "overview.upload" : nil)
                 figure("▼", "下载", traffic?.downloadRate, peak.download, brand.liveDownload)
+                    .accessibilityID(compact ? "overview.download" : nil)
             }
             Picker("时间范围", selection: $window) {
                 ForEach(ThroughputWindow.allCases) { option in
@@ -541,6 +543,7 @@ struct ThroughputPanel: View {
                 markers: ThroughputHistory.markers(events, window: window, now: samples.last?.date ?? LiveClock.now),
                 height: compact ? 130 : 170
             )
+            .accessibilityID(compact ? "overview.traffic_chart" : nil)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("activity.card.throughput")
@@ -788,6 +791,7 @@ struct ConnectionsSummary: View {
             }
             .buttonStyle(.plain)
             .disabled(open == nil)
+            .accessibilityIdentifier("overview.connections.open")
             bar
             legend
             let sources = breakdown.topApps.isEmpty ? breakdown.topSites : breakdown.topApps
@@ -802,6 +806,9 @@ struct ConnectionsSummary: View {
                             }
                     }
                 }
+                // Named for the parity gate only where the engine reports the programs.
+                .accessibilityElement(children: .contain)
+                .accessibilityID(breakdown.topApps.isEmpty ? nil : "overview.top_apps")
             }
         }
         .accessibilityElement(children: .contain)
@@ -838,6 +845,8 @@ struct ConnectionsSummary: View {
             Spacer(minLength: 0)
         }
         .font(.caption)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("overview.egress_split")
     }
 
     private func legendItem(_ route: RuntimeControl.Connection.Route, _ count: Int) -> some View {

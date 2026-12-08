@@ -43,6 +43,7 @@ struct AboutSection: View {
             Link(destination: TermsConsent.url) {
                 Label("用户协议", systemImage: "doc.text")
             }
+            .accessibilityIdentifier("settings.terms")
             Link(destination: PrivacyPolicy.url) {
                 Label("隐私政策", systemImage: "hand.raised")
             }
@@ -116,12 +117,14 @@ struct DeveloperView: View {
                 Text(tunnel.lastDisconnectError ?? String(localized: "无记录"))
                     .font(.footnote.monospaced())
                     .textSelection(.enabled)
+                    .accessibilityIdentifier("activity.last_error")
             }
 
             Section("运行状态") {
                 Text(tunnel.diagnostics?.runtimeStatus.map(DeveloperReport.prettyJSON) ?? String(localized: "无"))
                     .font(.caption.monospaced())
                     .textSelection(.enabled)
+                    .accessibilityIdentifier("activity.session")
             }
 
             Section("扩展事件（最近 \(TunnelDiagnosticLog.defaultCapacity) 条）") {

@@ -70,6 +70,7 @@ data class SettingsActions(
     val setOnDemandEnabled: (Boolean) -> Unit = {},
     val setTheme: (AppTheme) -> Unit = {},
     val setAutoFastest: (Boolean) -> Unit = {},
+    val setAutoUpdateSubscriptions: (Boolean) -> Unit = {},
     val addWifiRule: (String) -> Unit = {},
     val setWifiRule: (ssid: String, action: String) -> Unit = { _, _ -> },
     val removeWifiRule: (String) -> Unit = {},
@@ -124,6 +125,15 @@ fun SettingsScreen(
                 onChange = actions.setAutoFastest,
                 tag = "settings.auto_fastest",
             )
+            RowDivider()
+            SwitchRow(
+                stringResource(R.string.settings_auto_update),
+                stringResource(R.string.settings_auto_update_hint),
+                checked = state.autoUpdateSubscriptions,
+                enabled = true,
+                onChange = actions.setAutoUpdateSubscriptions,
+                tag = "settings.auto_update_subscriptions",
+            )
             state.onDemand?.let { settings ->
                 RowDivider()
                 SwitchRow(
@@ -145,8 +155,14 @@ fun SettingsScreen(
         }
         Section(null) {
             val hasNotifications = state.notifications != null
-            if (hasNotifications) NavRow(stringResource(R.string.notifications), null, actions.openNotifications)
-            NavRow(stringResource(R.string.settings_privacy_page), null, actions.openPrivacyPage, divider = hasNotifications)
+            if (hasNotifications) NavRow(stringResource(R.string.notifications), null, actions.openNotifications, tag = "settings.nav.notifications")
+            NavRow(
+                stringResource(R.string.settings_privacy_page),
+                null,
+                actions.openPrivacyPage,
+                divider = hasNotifications,
+                tag = "settings.nav.privacy",
+            )
             NavRow(stringResource(R.string.settings_advanced), null, actions.openAdvanced, divider = true)
         }
         Section(stringResource(R.string.settings_about)) {
@@ -189,8 +205,8 @@ const val UPDATE_TAG = "settings.update"
 
 /** A row that opens a sub-page: [summary] (if any) and a chevron at the end. */
 @Composable
-private fun NavRow(label: String, summary: String?, onClick: () -> Unit, divider: Boolean = false) {
-    InfoRow(label, if (summary == null) "›" else "$summary ›", divider = divider, onClick = onClick)
+private fun NavRow(label: String, summary: String?, onClick: () -> Unit, divider: Boolean = false, tag: String? = null) {
+    InfoRow(label, if (summary == null) "›" else "$summary ›", divider = divider, onClick = onClick, tag = tag)
 }
 
 /** 通知: the switches, what they mean, and the system permission when it is off. */
@@ -212,6 +228,7 @@ fun NotificationsScreen(state: SettingsState, actions: SettingsActions, onBack: 
                                 NotificationKind.Subscriptions -> notifications.subscriptions
                             },
                             enabled = enabled,
+                            tag = if (index == 0) "settings.notifications" else null,
                             onChange = { actions.toggleNotification(kind) },
                         )
                     }
@@ -326,6 +343,16 @@ private fun GeneralSection(mode: AppMode, theme: AppTheme, actions: SettingsActi
             )
         }
     }
+}
+
+/** The install check's result in words; a state the app does not know reads as still checking. */
+@StringRes
+private fun integrityLabel(state: String): Int = when (state) {
+    "verified" -> R.string.integrity_verified
+    "unverified" -> R.string.integrity_unverified
+    "damaged" -> R.string.integrity_damaged
+    "invalid" -> R.string.integrity_invalid
+    else -> R.string.integrity_checking
 }
 
 @StringRes
@@ -561,7 +588,7 @@ private val StatusDot = 8.dp
 
 /** The client's short status words, translated; anything unknown is shown as is (`labels.ts` `factLabel`). */
 @Composable
-private fun coreLabel(label: String?): String = when {
+internal fun coreLabel(label: String?): String = when {
     label == null -> stringResource(R.string.core_reading)
     label == "Running" || label.startsWith("Running (") || label.startsWith("Embedded engine running") ->
         stringResource(R.string.core_running)
@@ -592,6 +619,14 @@ private fun DiagnosticsSection(state: SettingsState, enabled: Boolean, actions: 
             onClick = if (enabled) actions.createDiagnostics else null,
             tag = "activity.diagnostics",
         )
+        health?.let {
+            InfoRow(
+                stringResource(R.string.integrity),
+                stringResource(integrityLabel(it.integrity)),
+                divider = true,
+                valueTag = "settings.integrity",
+            )
+        }
         health?.coldStartMs?.let { ms ->
             InfoRow(stringResource(R.string.cold_start), stringResource(R.string.duration_ms, ms), divider = true)
         }
