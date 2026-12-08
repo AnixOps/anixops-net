@@ -19,7 +19,6 @@ struct OnDemandSections: View {
         SettingsSection(header: "连接") {
             Toggle("自动重连", isOn: $settings.enabled)
                 .switchRowInset()
-                .accessibilityIdentifier("settings.auto_recover")
             if settings.enabled {
                 #if os(iOS)
                 NavigationLink {

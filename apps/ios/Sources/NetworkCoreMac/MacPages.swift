@@ -57,7 +57,6 @@ struct MacHomePage: View {
                     Label("测试延迟", systemImage: "speedometer")
                 }
                 .disabled(testing)
-                .accessibilityIdentifier("overview.delay_retest")
                 Button {
                     updateSubscription()
                 } label: {
@@ -471,7 +470,6 @@ struct MacHomePage: View {
                 }
             }
             .accessibilityLabel("策略组")
-            .accessibilityIdentifier("overview.delay")
         }
     }
 
