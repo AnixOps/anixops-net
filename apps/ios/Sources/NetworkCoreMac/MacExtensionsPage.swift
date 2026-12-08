@@ -191,6 +191,7 @@ private struct MacMappingsPage: View {
     @State private var deleting: [DebugMappings.Entry] = []
     @State private var editing: MappingDraft?
     @State private var feedback: MacFeedback?
+    @State private var showingRedirects = false
 
     private var mappings: DebugMappings { tunnel.debugMappings }
 
@@ -232,6 +233,13 @@ private struct MacMappingsPage: View {
                 }
                 .disabled(mappings.entries.count >= DebugMappings.maxEntries)
                 .accessibilityIdentifier("extensions.mapping_add")
+                Button {
+                    showingRedirects = true
+                } label: {
+                    Label("重定向…", systemImage: "arrow.triangle.turn.up.right.diamond")
+                }
+                .help("把对某个地址的连接改发到另一个地址")
+                .accessibilityIdentifier("extensions.redirects_open")
                 Menu {
                     MacResetColumnsButton(stored: $columns)
                 } label: {
@@ -256,6 +264,22 @@ private struct MacMappingsPage: View {
             Button("删除映射", role: .destructive) {
                 remove(deleting)
             }
+        }
+        .sheet(isPresented: $showingRedirects) {
+            NavigationStack {
+                RedirectsView(tunnel: tunnel)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") {
+                                showingRedirects = false
+                            }
+                            .keyboardShortcut(.defaultAction)
+                        }
+                    }
+            }
+            .formSheetFrame()
+            .brandSheet()
+            .environment(\.brand, brand)
         }
         .sheet(item: $editing) { draft in
             MappingEditor(draft: draft) { entry in
@@ -485,6 +509,14 @@ private struct MacDecryptionPage: View {
                     .geometryButton()
                     .help("把根证书加入登录钥匙串并设为始终信任，系统会要求输入登录密码。")
                     .accessibilityIdentifier("extensions.root_trust")
+                } else {
+                    Button("移除信任…") {
+                        certificate.removeTrust()
+                        plugins.refreshTrust()
+                    }
+                    .geometryButton()
+                    .help("撤销这台 Mac 对根证书的信任并从登录钥匙串删除，系统会要求输入登录密码；根证书本身保留，之后可以再次信任。")
+                    .accessibilityIdentifier("extensions.root_remove")
                 }
             }
 
@@ -631,6 +663,38 @@ final class MacCertificateModel: ObservableObject {
             error = problems.joined(separator: "\n")
         }
         refresh()
+    }
+
+    /// 移除信任 (清单 E1): takes this Mac's trust in the current root back, trust setting first and then the login
+    /// keychain item, the same steps as for a replaced root. The root itself stays with the app, so it can be trusted
+    /// again. macOS asks for the login password; when the trust stays, the page says where to remove it by hand.
+    func removeTrust() {
+        guard let authority else {
+            return
+        }
+        let store = MitmRootRevocation.SystemTrustStore { _ in authority.evaluateTrust().state == .trusted }
+        error = nil
+        if let outcome = MitmRootRevocation.revoke(previous: authority.certificateDER, current: nil, store: store) {
+            error = Self.describeRemoval(outcome)
+        }
+        refresh()
+    }
+
+    private static func describeRemoval(_ outcome: MitmRootRevocation.Outcome) -> String? {
+        switch outcome {
+        case .revoked:
+            return nil
+        case .cancelled:
+            return String(localized: "已取消，这台 Mac 仍信任根证书。")
+        case let .failed(status):
+            let code = "OSStatus \(status)"
+            return String(localized: "无法撤销对根证书的信任（\(code)）。请在“钥匙串访问”中把它的信任改回“使用系统默认”。")
+        case .stillTrusted:
+            return String(localized: "根证书仍受这台 Mac 信任，信任设置不在当前用户名下，App 无权更改。请在“钥匙串访问”的“系统”钥匙串中删除它。")
+        case let .itemKept(status):
+            let code = "OSStatus \(status)"
+            return String(localized: "已撤销对根证书的信任，但没能把它从登录钥匙串删除（\(code)），可以在“钥匙串访问”中手动删除。")
+        }
     }
 
     private static func describe(_ outcome: MitmRootRevocation.Outcome, name: String) -> String? {

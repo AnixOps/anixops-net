@@ -475,6 +475,15 @@ private struct MacSubscriptionPage: View {
     /// The overflow menu of the subscription's own actions (X5); the destructive one is last, after a separator (D1).
     private func groupMenu(_ group: SubscriptionGroup) -> some View {
         Menu {
+            Button {
+                Task {
+                    await tunnel.useSubscription(group.id)
+                }
+            } label: {
+                Label("使用", systemImage: "checkmark.circle")
+            }
+            .disabled(tunnel.subscriptions.activeID == group.id || group.library.nodes.isEmpty)
+            .accessibilityIdentifier("subscriptions.use")
             nodeActions(group)
             if group.isUpdatable {
                 Picker(selection: Binding(

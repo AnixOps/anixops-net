@@ -42,6 +42,8 @@ struct SettingsView: View {
                     Text("连接后显示节点和已连接时长，可以直接断开。")
                 }
 
+                AutomationSections(tunnel: tunnel)
+
                 OnDemandSections(tunnel: tunnel)
 
                 Section {
@@ -88,6 +90,8 @@ struct SettingsView: View {
                 TakeoverSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
                 BlockQuicSection(tunnel: tunnel)
+                    .listRowBackground(brand.surface)
+                CoreMaintenanceSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
                 ConfigCheckSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)

@@ -2020,6 +2020,9 @@
        "nodes"
       ],
       "enabled": "conditional",
+      "open": [
+       "proxies.node_menu"
+      ],
       "route": "proxies",
       "status": "unverified"
      }
@@ -5147,6 +5150,9 @@
       "locator": "extensions.redirects",
       "kind": "list",
       "page": "extensions",
+      "open": [
+       "extensions.redirects_open"
+      ],
       "route": "extensions:mappings",
       "status": "unverified"
      },
@@ -5154,6 +5160,9 @@
       "locator": "extensions.redirect_add",
       "kind": "button",
       "page": "extensions",
+      "open": [
+       "extensions.redirects_open"
+      ],
       "route": "extensions:mappings",
       "status": "unverified"
      }
@@ -6247,6 +6256,9 @@
        "connected"
       ],
       "enabled": "conditional",
+      "open": [
+       "requests.moreMenu"
+      ],
       "route": "requests",
       "status": "unverified"
      }

@@ -16,6 +16,15 @@ struct SubscriptionGroupMenu: View {
 
     var body: some View {
         Menu {
+            Button {
+                Task {
+                    await tunnel.useSubscription(group.id)
+                }
+            } label: {
+                Label("使用", systemImage: "checkmark.circle")
+            }
+            .disabled(tunnel.subscriptions.activeID == group.id || group.library.nodes.isEmpty)
+            .accessibilityID(named ? "subscriptions.use" : nil)
             if group.isUpdatable {
                 Button {
                     Task {
