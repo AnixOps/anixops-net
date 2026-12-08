@@ -86,6 +86,20 @@ class CodeTextsTest {
     }
 
     @Test
+    @Config(qualifiers = "zh-rCN")
+    fun aHostNameUpstreamRefusalFillsItsLineAndServer() {
+        val english = "servers line 2 (b) names its upstream by host name"
+        val refusal = "error.dns_fake_ip_hostname: $english\u001f2\u001fb"
+        assertEquals("error.dns_fake_ip_hostname" to english, CoreTexts.split(refusal))
+        assertEquals(mapOf("line" to "2", "server" to "b"), CoreTexts.params(refusal))
+        assertEquals(
+            "第 2 行的服务器“b”使用了域名。开启 Fake-IP 后，请改写为 IP 地址，并用 server-name= 填写证书域名。",
+            texts().text("error.dns_fake_ip_hostname", CoreTexts.params(refusal)),
+        )
+        assertEquals(emptyMap<String, String>(), CoreTexts.params("error.name_required: enter a name"))
+    }
+
+    @Test
     @Config(qualifiers = "en")
     fun aRoutingWarningNamesItsKind() {
         val texts = texts()

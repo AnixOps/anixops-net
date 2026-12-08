@@ -468,6 +468,27 @@ public static class RuleCommands
     public const string SaveCustomDns = "save_custom_dns";
     public const string RuntimeControl = "runtime_control";
 
+    /// <summary>Between a coded refusal's English and the values its words are filled with.</summary>
+    private const char ParamSeparator = '\u001f';
+
+    /// <summary>
+    /// The words for a refusal of saving the DNS settings. A coded refusal the window knows
+    /// (<c>error.dns_fake_ip_hostname: English</c> with the line and the server after it) is shown in the interface
+    /// language with those values filled in; any other refusal is shown as the core wrote it.
+    /// </summary>
+    public static string DnsFailureText(Strings strings, string refusal)
+    {
+        var at = refusal.IndexOf(": ", StringComparison.Ordinal);
+        if (at < 0 || refusal[..at] != "error.dns_fake_ip_hostname")
+        {
+            return refusal;
+        }
+        var values = refusal[(at + 2)..].Split(ParamSeparator);
+        return values.Length == 3
+            ? strings.Format("dns.custom.error.fake_ip_hostname", values[1], values[2])
+            : refusal;
+    }
+
     /// <summary>The longest wait for the core's answer to a question about the page.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 

@@ -17,8 +17,8 @@ use gtk::{gio, glib};
 use serde_json::{json, Value};
 
 use crate::rules::{
-    self, CustomDns, DataList, Device, Document, Hits, Preset, Rule, RuleSets, Tab, TestDraft,
-    KINDS, POLICIES,
+    self, dns_failure_text, CustomDns, DataList, Device, Document, Hits, Preset, Rule, RuleSets,
+    Tab, TestDraft, KINDS, POLICIES,
 };
 use crate::Language;
 
@@ -1597,7 +1597,10 @@ impl Inner {
                     say(&this.dns_error, None);
                 }
                 Err(reason) => {
-                    say(&this.dns_error, Some(reason.as_str()));
+                    say(
+                        &this.dns_error,
+                        Some(&dns_failure_text(this.language, &reason)),
+                    );
                     this.draw_dns_text(false);
                 }
             },
@@ -1621,7 +1624,10 @@ impl Inner {
                     say(&this.dns_error, None);
                     this.dns_saved.set_visible(true);
                 }
-                Err(reason) => say(&this.dns_error, Some(reason.as_str())),
+                Err(reason) => say(
+                    &this.dns_error,
+                    Some(&dns_failure_text(this.language, &reason)),
+                ),
             },
         );
     }
