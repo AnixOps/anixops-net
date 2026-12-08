@@ -231,6 +231,29 @@ def drop_counter(kill_switch: bool = False) -> int:
     return int(found.group(1))
 
 
+def path_report(tun: str) -> str:
+    """What decides whether a forwarded packet reaches the TUN device and comes back: for the failure message."""
+    lines = [f"--- the packet path (tun={tun})"]
+    for name in ("all", "default", HOST_IF, tun):
+        for key in ("forwarding", "rp_filter"):
+            try:
+                lines.append(f"conf/{name}/{key} = {read(f'{PROC}/conf/{name}/{key}')}")
+            except OSError as error:
+                lines.append(f"conf/{name}/{key}: {error}")
+    lines.append(f"ip_forward = {read(f'{PROC}/ip_forward')}")
+    for command in (
+        ("ip", "-s", "-o", "link", "show"),
+        ("ip", "-o", "addr", "show"),
+        ("ip", "route", "show", "table", "all"),
+        ("ip", "netns", "exec", NS, "ip", "route", "get", "198.18.0.2", "from", DEV_IP, "iif", DEV_IF),
+        ("ip", "route", "get", "198.18.0.2", "from", DEV_IP, "iif", HOST_IF),
+        ("nft", "list", "ruleset"),
+    ):
+        done = sh(*command)
+        lines.append(f"$ {' '.join(command)}\n{(done.stdout + done.stderr).strip()}")
+    return "\n".join(lines)
+
+
 def reaches_other(wait: float = 3.0) -> bool:
     """A UDP datagram from the device to the second namespace (through the host, not the TUN device); whether it arrived."""
     listener = subprocess.Popen(
@@ -367,8 +390,8 @@ def run(daemon: Daemon) -> None:
     # A strict filter, as many distributions have it, to see it made loose and put back.
     with open(rp_path, "w") as handle:
         handle.write("1")
-    # A new interface takes its forwarding setting from the machine's default, which is on when the runner routes for
-    # containers; the test starts from the state it describes ("off"), on its own interface only.
+    # A new interface takes its forwarding from the global switch, which a runner may have on (containers, other jobs).
+    # The device starts as a plain local interface: forwarding off for it alone, the global switch untouched.
     with open(fwd_path, "w") as handle:
         handle.write("0")
     forward_before, rp_before = read(fwd_path), read(rp_path)
@@ -450,7 +473,10 @@ def run(daemon: Daemon) -> None:
             raise Failure(f"the reported firewall command failed: {done.stderr.strip()}")
         firewall_rules.append(hint)
     if not dns_answered(wait=8):
-        raise Failure("the tunnel's DNS did not answer the device: its packets did not reach the engine through the TUN device")
+        raise daemon.failure(
+            "the tunnel's DNS did not answer the device: its packets did not reach the engine through the TUN device\n"
+            + path_report(tun)
+        )
     print("[gateway] on: per-interface forwarding, loose rp_filter, private-source table, the engine answers the device's DNS")
 
     # A public source address on the local network's interface is dropped by the filter.

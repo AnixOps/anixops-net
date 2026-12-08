@@ -1709,6 +1709,13 @@ def check_activity(binary: str, endpoint: str, text, shots: str | None) -> str:
         until("the daemon to stop capturing after the switch was turned off", lambda: not capturing())
     finally:
         stop(window)
+        # The pages after this one start from a daemon that is not connected (the settings window's gateway switch
+        # waits and says why while nothing is connected), so what this page connected is undone here.
+        core_ask(endpoint, "disconnect", {})
+        until(
+            "the daemon to be disconnected again after the activity page",
+            lambda: core_ask(endpoint, "runtime_snapshot", {}).get("connection") != "Connected",
+        )
     window = subprocess.Popen(
         [binary, "--language", "zh", "--theme", "light", "--page", "requests", "--socket", endpoint]
     )
