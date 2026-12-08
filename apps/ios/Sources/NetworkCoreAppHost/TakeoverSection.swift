@@ -62,9 +62,15 @@ struct TakeoverSection: View {
                 Text(systemProxyStatus)
                     .foregroundStyle(.secondary)
                     .geometryValue()
+                    #if os(macOS)
+                    // The id sits on the status text itself: a merged container has no role on macOS ("Unknown role" in the audit).
+                    .accessibilityIdentifier("settings.system_proxy_status")
+                    #endif
             }
+            #if os(iOS)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("settings.system_proxy_status")
+            #endif
             #if os(macOS)
             if tunnel.takeover.usesSystemProxy {
                 // The Settings window has no navigation to push to: the list is edited in a sheet, as the Wi-Fi rules are.
