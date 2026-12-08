@@ -872,6 +872,7 @@
     <string name="code_error_tun_on_failed">TUN mode could not be turned on. The connection is unchanged.</string>
     <string name="code_error_tun_off_failed">TUN mode could not be turned off. The connection is unchanged.</string>
     <string name="code_error_tun_switch_lost">TUN mode could not be switched and the connection did not come back. Connect again.</string>
+    <string name="code_error_dns_fake_ip_hostname">Server \"{server}\" on line {line} uses a host name. With Fake-IP on, write it as an IP address and add server-name= for the certificate name.</string>
     <string name="code_error_gateway_failed">Gateway mode could not be turned on.</string>
     <string name="code_error_gateway_needs_tun">Gateway mode needs TUN mode.</string>
     <string name="code_error_gateway_no_lan">No local network interface is available.</string>

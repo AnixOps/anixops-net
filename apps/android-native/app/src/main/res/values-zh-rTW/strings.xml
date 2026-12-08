@@ -833,6 +833,7 @@
     <string name="code_error_tun_on_failed">TUN 模式開啟失敗，連線保持原狀</string>
     <string name="code_error_tun_off_failed">TUN 模式關閉失敗，連線保持原狀</string>
     <string name="code_error_tun_switch_lost">TUN 模式切換失敗，且連線未能恢復，請重新連線</string>
+    <string name="code_error_dns_fake_ip_hostname">第 {line} 行的伺服器「{server}」使用了網域名稱。開啟 Fake-IP 後，請改寫為 IP 位址，並以 server-name= 填寫憑證網域名稱。</string>
     <string name="code_error_gateway_failed">網關模式開啟失敗</string>
     <string name="code_error_gateway_needs_tun">網關模式需要開啟 TUN 模式</string>
     <string name="code_error_gateway_no_lan">沒有可用的區域網路介面</string>

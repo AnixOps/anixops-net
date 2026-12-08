@@ -2662,6 +2662,7 @@ def check_rules(binary: str, wording: dict) -> None:
             for choice in ("rules.dns.system", "rules.dns.encrypted", "rules.dns.custom"):
                 until(f"the choice {text(choice)!r}", lambda choice=choice: showing(text(choice), buttons))
             until("the Fake-IP switch", lambda: showing(text("rules.fake_ip"), None))
+            until("the Fake-IP note", lambda: showing(text("rules.fake_ip.note")))
             press(text("rules.dns.encrypted"))
             until("the note of the encrypted choice", lambda: showing(text("rules.dns.encrypted.note")))
             print("[rules] tabs, table, hit counts, inspector, forms, rule sets, data lists and DNS reached in demo mode")
