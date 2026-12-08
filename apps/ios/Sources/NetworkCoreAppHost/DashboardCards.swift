@@ -26,6 +26,8 @@ extension DashboardCard {
             return String(localized: "活跃连接")
         case .rules:
             return String(localized: "规则命中")
+        case .recent:
+            return String(localized: "最近连接")
         }
     }
 
@@ -53,6 +55,8 @@ extension DashboardCard {
             return "arrow.left.arrow.right"
         case .rules:
             return "arrow.triangle.branch"
+        case .recent:
+            return "clock"
         }
     }
 }
@@ -150,6 +154,8 @@ struct DashboardGrid: View {
             ExitAddressTile(tunnel: tunnel, model: model)
         case .events:
             EventsTile(model: model)
+        case .recent:
+            RecentTile(tunnel: tunnel, model: model)
         }
     }
 }
@@ -403,8 +409,9 @@ private struct SiteDelayList: View {
                 .foregroundStyle(brand.text)
             Spacer(minLength: 4)
             if testing, result == nil {
-                ProgressView()
-                    .controlSize(.mini)
+                Text("测试中…")
+                    .font(.caption)
+                    .foregroundStyle(brand.text2)
             } else {
                 Text(verbatim: DelayText.text(result) ?? "—")
                     .font(.caption.monospacedDigit())
@@ -445,7 +452,6 @@ private struct ConnectionsTile: View {
         Tile(card: .connections) {
             if tunnel.connection == .connected {
                 ConnectionsSummary(breakdown: model.routes, open: open)
-                RecentConnectionsList(connections: model.recent)
             } else {
                 TilePlaceholder(text: "连接后显示活跃连接")
             }
@@ -454,31 +460,32 @@ private struct ConnectionsTile: View {
 }
 
 /// 最近连接 (清单 H10): the newest connections with where each went.
-private struct RecentConnectionsList: View {
-    let connections: [RuntimeControl.Connection]
+private struct RecentTile: View {
+    var tunnel: TunnelController
+    var model: DashboardModel
     @Environment(\.brand) private var brand
 
     var body: some View {
-        if !connections.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("最近连接")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(brand.text2)
-                    .accessibilityAddTraits(.isHeader)
+        Tile(card: .recent) {
+            if tunnel.connection != .connected {
+                TilePlaceholder(text: "连接后显示最近连接")
+            } else if model.recent.isEmpty {
+                TilePlaceholder(text: "暂无连接")
+            } else {
                 VStack(spacing: 0) {
-                    ForEach(connections.prefix(3)) { connection in
+                    ForEach(model.recent.prefix(5)) { connection in
                         HStack {
                             Text(verbatim: connection.hostName)
-                                .font(.caption)
+                                .font(.callout)
                                 .foregroundStyle(brand.text)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Spacer(minLength: 4)
                             Text(verbatim: LiveText.route(connection.route))
-                                .font(.caption)
+                                .font(.callout)
                                 .foregroundStyle(brand.text2)
                         }
-                        .frame(minHeight: 24)
+                        .frame(minHeight: 28)
                         .accessibilityElement(children: .combine)
                     }
                 }

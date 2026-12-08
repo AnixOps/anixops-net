@@ -568,8 +568,8 @@ struct MacHomePage: View {
                     TableCellContent {
                         Group {
                             if dashboard.testingSites, row.latency == nil {
-                                ProgressView()
-                                    .controlSize(.small)
+                                Text("测试中…")
+                                    .foregroundStyle(.secondary)
                             } else if let text = DelayText.text(row.latency), tunnel.isConnected {
                                 Text(verbatim: text)
                             } else {

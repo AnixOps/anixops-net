@@ -5,7 +5,7 @@ import XCTest
 final class DashboardLayoutTests: XCTestCase {
     func testNewInstallShowsTheActivityCards() {
         let layout = DashboardLayout(storage: "")
-        XCTAssertEqual(layout.visible, [.speed, .usage, .latency, .connections, .topHosts, .rules, .events])
+        XCTAssertEqual(layout.visible, [.speed, .usage, .latency, .connections, .recent, .topHosts, .rules, .events])
         XCTAssertEqual(layout.visible, DashboardLayout.defaultShown)
         XCTAssertEqual(Set(layout.order), Set(DashboardCard.allCases))
         XCTAssertFalse(layout.isShown(.dns))
@@ -15,8 +15,8 @@ final class DashboardLayoutTests: XCTestCase {
 
     func testLayoutsSavedBeforeTheActivityCardsShowThemAtTheEnd() {
         let layout = DashboardLayout(storage: "speed,usage,-network,groups,top_hosts,dns,exit_ip,events")
-        XCTAssertEqual(Array(layout.order.suffix(3)), [.latency, .connections, .rules])
-        XCTAssertEqual(Array(layout.visible.suffix(3)), [.latency, .connections, .rules])
+        XCTAssertEqual(Array(layout.order.suffix(4)), [.latency, .connections, .rules, .recent])
+        XCTAssertEqual(Array(layout.visible.suffix(4)), [.latency, .connections, .rules, .recent])
     }
 
     func testEmptyInitShowsEveryCardInOrder() {
@@ -54,7 +54,7 @@ final class DashboardLayoutTests: XCTestCase {
     }
 
     func testRowsPairNarrowCards() {
-        let layout = DashboardLayout(order: [.usage, .speed, .network, .dns, .exitIP, .groups], hidden: [.topHosts, .events, .latency, .connections, .rules])
+        let layout = DashboardLayout(order: [.usage, .speed, .network, .dns, .exitIP, .groups], hidden: [.topHosts, .events, .latency, .connections, .rules, .recent])
         XCTAssertEqual(layout.rows, [[.usage], [.speed], [.network, .dns], [.exitIP], [.groups]])
     }
 
