@@ -2064,7 +2064,10 @@
       ],
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "proxies.node_menu"
+      ]
      }
     ]
    }
@@ -5714,8 +5717,9 @@
       "locator": "extensions.debug_setup",
       "kind": "view",
       "page": "extensions",
-      "route": "nav_extensions",
-      "status": "unverified"
+      "route": "nav_requests",
+      "status": "unverified",
+      "mode": "debug"
      }
     ]
    }
@@ -8870,7 +8874,10 @@
       "kind": "text",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.privacy"
+      ]
      }
     ]
    }
