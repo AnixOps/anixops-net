@@ -198,7 +198,8 @@ fun ProxiesScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .testTag("proxies.list"),
         horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(vertical = BrandSpacing.lg),
     ) {
@@ -224,16 +225,24 @@ fun ProxiesScreen(
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         placeholder = { Text(stringResource(R.string.proxies_search)) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().testTag("proxies.search"),
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
                         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
                     ) {
-                        OutlinedButton(onClick = actions.testAll, enabled = !state.testing && view.shown > 0) {
+                        OutlinedButton(
+                            onClick = actions.testAll,
+                            enabled = !state.testing && view.shown > 0,
+                            modifier = Modifier.testTag("proxies.test"),
+                        ) {
                             Text(stringResource(if (state.testing) R.string.proxies_testing else R.string.proxies_test_all))
                         }
-                        OutlinedButton(onClick = actions.selectFastest, enabled = !state.busy && view.total > 0) {
+                        OutlinedButton(
+                            onClick = actions.selectFastest,
+                            enabled = !state.busy && view.total > 0,
+                            modifier = Modifier.testTag("proxies.select_fastest"),
+                        ) {
                             Text(stringResource(R.string.proxies_fastest))
                         }
                         OutlinedButton(
@@ -367,10 +376,10 @@ private fun sortLabel(sort: NodeSort): String = stringResource(
     },
 )
 
-internal const val PROTOCOL_FILTER_TAG = "proxies-protocol-filter"
-internal const val NODE_SORT_TAG = "proxies-sort"
-internal const val CHECK_PROFILE_TAG = "proxies-check-profile"
-internal const val IMPORT_TEXT_TAG = "proxies-import-text"
+internal const val PROTOCOL_FILTER_TAG = "proxies.protocol_filter"
+internal const val NODE_SORT_TAG = "proxies.sort"
+internal const val CHECK_PROFILE_TAG = "proxies.check_profile"
+internal const val IMPORT_TEXT_TAG = "proxies.import.text"
 
 /** A subscription's name; pasted links are named in the app's language rather than the core's. */
 @Composable
@@ -415,13 +424,18 @@ private fun SubscriptionsSection(
 ) {
     Section(
         stringResource(R.string.subscriptions),
-        action = { TextButton(onClick = onImport, enabled = enabled) { Text(stringResource(R.string.subscription_import)) } },
+        action = {
+            TextButton(onClick = onImport, enabled = enabled, modifier = Modifier.testTag("proxies.import")) {
+                Text(stringResource(R.string.subscription_import))
+            }
+        },
     ) {
         subscriptions.forEachIndexed { index, subscription ->
             if (index > 0) RowDivider()
             SubscriptionLine(
                 subscription,
                 enabled = enabled,
+                first = index == 0,
                 onUse = { actions.useSubscription(subscription.id) },
                 onUpdate = { actions.updateSubscription(subscription.id) },
                 onRename = { onRename(subscription) },
@@ -444,6 +458,7 @@ private fun SubscriptionsSection(
 private fun SubscriptionLine(
     subscription: SubscriptionRow,
     enabled: Boolean,
+    first: Boolean,
     onUse: () -> Unit,
     onUpdate: () -> Unit,
     onRename: () -> Unit,
@@ -518,12 +533,14 @@ private fun SubscriptionLine(
                 )
             }
         }
-        OverflowMenu(stringResource(R.string.proxies_more, name), enabled) { close ->
-            if (!subscription.selected) MenuItem(R.string.subscription_use, close, onUse)
-            if (subscription.refreshable) MenuItem(R.string.subscription_update, close, onUpdate)
-            MenuItem(R.string.subscription_rename, close, onRename)
-            if (subscription.refreshable) MenuItem(R.string.subscription_interval, close, onInterval)
-            MenuItem(R.string.subscription_remove, close, onRemove)
+        // The first subscription's menu is where the manifest's `proxies.subscriptions` opens; its items are tagged for the
+        // one menu that is open at a time.
+        OverflowMenu(stringResource(R.string.proxies_more, name), enabled, buttonTag = "proxies.subscriptions".takeIf { first }) { close ->
+            if (!subscription.selected) TaggedMenuItem(R.string.subscription_use, close, "subscriptions.use", onUse)
+            if (subscription.refreshable) TaggedMenuItem(R.string.subscription_update, close, "subscriptions.update", onUpdate)
+            TaggedMenuItem(R.string.subscription_rename, close, "subscriptions.rename", onRename)
+            if (subscription.refreshable) TaggedMenuItem(R.string.subscription_interval, close, "subscriptions.interval", onInterval)
+            TaggedMenuItem(R.string.subscription_remove, close, "subscriptions.remove", onRemove)
         }
     }
 }
@@ -568,10 +585,10 @@ private fun NodeLine(
         if (node.selected) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.proxies_in_use), tint = palette.primary)
         OverflowMenu(stringResource(R.string.proxies_more, node.label), enabled) { close ->
             MenuItem(R.string.proxies_checkup, close, onCheckup)
-            MenuItem(R.string.proxies_share, close, onShare)
+            TaggedMenuItem(R.string.proxies_share, close, "node.copy", onShare)
             if (editable) {
                 MenuItem(R.string.proxies_edit, close, onEdit)
-                MenuItem(R.string.proxies_remove, close, onRemove)
+                TaggedMenuItem(R.string.proxies_remove, close, "node.remove", onRemove)
             }
         }
     }
@@ -685,7 +702,7 @@ private fun ImportDialog(
                         onValueChange = { location = it },
                         label = { Text(stringResource(R.string.subscription_link)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().testTag("proxies.import.link"),
                     )
                     OutlinedButton(onClick = onScan) { Text(stringResource(R.string.subscription_scan)) }
                 }
@@ -758,13 +775,20 @@ private fun EditNodeDialog(form: NodeForm, onSave: (String, String, String) -> U
         title = { Text(stringResource(R.string.proxies_edit)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
-                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.node_name)) })
+                OutlinedTextField(
+                    name,
+                    { name = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.node_name)) },
+                    modifier = Modifier.testTag("node.name"),
+                )
                 OutlinedTextField(
                     server,
                     { server = it },
                     singleLine = true,
                     label = { Text(stringResource(R.string.node_server)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.testTag("node.server"),
                 )
                 OutlinedTextField(
                     port,
@@ -772,6 +796,7 @@ private fun EditNodeDialog(form: NodeForm, onSave: (String, String, String) -> U
                     singleLine = true,
                     label = { Text(stringResource(R.string.node_port)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.testTag("node.port"),
                 )
                 Text(
                     stringResource(R.string.node_edit_note),
@@ -781,7 +806,11 @@ private fun EditNodeDialog(form: NodeForm, onSave: (String, String, String) -> U
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name, server, port) }, enabled = name.isNotBlank() && server.isNotBlank() && port.isNotBlank()) {
+            TextButton(
+                onClick = { onSave(name, server, port) },
+                enabled = name.isNotBlank() && server.isNotBlank() && port.isNotBlank(),
+                modifier = Modifier.testTag("action.save"),
+            ) {
                 Text(stringResource(R.string.action_save))
             }
         },
