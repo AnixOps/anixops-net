@@ -99,10 +99,8 @@ public sealed partial class ConnectionsDialog : ContentDialog
             // Nothing to search or close yet, and no sentence about it either.
             lines.Clear();
             CountText.Text = "";
-            SearchBox.IsEnabled = SearchBox.Text.Length > 0;
             CloseAllButton.IsEnabled = false;
             NoticeText.Visibility = Visibility.Collapsed;
-            List.Visibility = Visibility.Collapsed;
             return;
         }
         var rows = shown.Rows;
@@ -123,12 +121,9 @@ public sealed partial class ConnectionsDialog : ContentDialog
             }
         }
         CountText.Text = shown.Count;
-        // The search stays usable while it leaves nothing, so that it can be changed.
-        SearchBox.IsEnabled = shown.CanSearch || SearchBox.Text.Length > 0;
         CloseAllButton.IsEnabled = shown.CanCloseAll;
         NoticeText.Text = shown.Notice ?? "";
         NoticeText.Visibility = shown.Notice is null ? Visibility.Collapsed : Visibility.Visible;
-        List.Visibility = shown.Notice is null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)

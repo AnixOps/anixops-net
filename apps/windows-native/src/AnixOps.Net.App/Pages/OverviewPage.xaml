@@ -102,7 +102,12 @@
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="Overview.Connect"
                             Click="OnPressed"
-                            IsEnabled="False" />
+                            IsEnabled="False">
+                            <!-- Ctrl+Shift+C connects or disconnects from anywhere in the window; UI Automation names it. -->
+                            <Button.KeyboardAccelerators>
+                                <KeyboardAccelerator Key="C" Modifiers="Control,Shift" />
+                            </Button.KeyboardAccelerators>
+                        </Button>
                     </Grid>
                 </Border>
 
@@ -174,7 +179,7 @@
                             Grid.Column="1"
                             MinWidth="0"
                             VerticalAlignment="Center"
-                            AutomationProperties.AutomationId="Overview.TunMode"
+                            AutomationProperties.AutomationId="Overview.Tun"
                             OffContent=""
                             OnContent=""
                             Toggled="OnTunToggled" />
@@ -306,6 +311,234 @@
                         </Grid>
                     </Border>
                 </Grid>
+                <!-- The highest speeds seen and the speed over the last two minutes. -->
+                <Border Style="{StaticResource OverviewCard}">
+                    <StackPanel>
+                        <Grid
+                            Padding="16"
+                            ColumnSpacing="16"
+                            ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="PeakLabel"
+                                Grid.Column="0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource OpticalBodyTextStyle}" />
+                            <TextBlock
+                                x:Name="PeakText"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="Overview.TrafficPeak"
+                                Style="{StaticResource OpticalBodyTextStyle}" />
+                        </Grid>
+                        <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
+                        <Grid Padding="16" ui:UiGeometry.Role="row">
+                            <Border
+                                x:Name="ChartBox"
+                                Height="72"
+                                AutomationProperties.AutomationId="Overview.TrafficChart"
+                                AutomationProperties.AccessibilityView="Content">
+                                <Canvas x:Name="ChartCanvas" SizeChanged="OnChartSized">
+                                    <Polyline
+                                        x:Name="DownloadLine"
+                                        Stroke="{ThemeResource AccentFillColorDefaultBrush}"
+                                        StrokeLineJoin="Round"
+                                        StrokeThickness="2" />
+                                    <Polyline
+                                        x:Name="UploadLine"
+                                        Stroke="{ThemeResource TextFillColorTertiaryBrush}"
+                                        StrokeLineJoin="Round"
+                                        StrokeThickness="2" />
+                                </Canvas>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- The subscription in use, and the button that updates it. -->
+                <TextBlock
+                    x:Name="SubscriptionHeading"
+                    Margin="0,16,0,0"
+                    AutomationProperties.HeadingLevel="Level2"
+                    Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <Border Style="{StaticResource OverviewCard}">
+                    <Grid
+                        Padding="16"
+                        ColumnSpacing="16"
+                        ui:UiGeometry.Role="row">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Spacing="{StaticResource BrandSpacingXs}">
+                            <TextBlock
+                                x:Name="SubscriptionTitle"
+                                AutomationProperties.AutomationId="Overview.Subscription"
+                                Style="{StaticResource OpticalBodyStrongTextStyle}"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                x:Name="SubscriptionDetails"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource OpticalCaptionFullTextStyle}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                x:Name="SubscriptionError"
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                IsTextSelectionEnabled="True"
+                                Style="{StaticResource OpticalCaptionFullTextStyle}"
+                                TextWrapping="Wrap"
+                                Visibility="Collapsed" />
+                        </StackPanel>
+                        <Button
+                            x:Name="SubscriptionUpdateButton"
+                            Grid.Column="1"
+                            MinWidth="96"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="Overview.SubscriptionUpdate"
+                            Click="OnSubscriptionUpdate"
+                            IsEnabled="False" />
+                    </Grid>
+                </Border>
+
+                <!-- The delay of fixed sites through the node in use, the exit address, and the delay of a site reached around the proxy. -->
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        x:Name="DelayHeading"
+                        Margin="0,16,0,0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.HeadingLevel="Level2"
+                        Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <Button
+                        x:Name="DelayRetestButton"
+                        Grid.Column="1"
+                        Margin="0,16,0,0"
+                        MinWidth="96"
+                        AutomationProperties.AutomationId="Overview.DelayRetest"
+                        Click="OnDelayRetest"
+                        IsEnabled="False" />
+                </Grid>
+                <Border Style="{StaticResource OverviewCard}">
+                    <ListView
+                        x:Name="DelayList"
+                        AutomationProperties.AutomationId="Overview.Delay"
+                        IsItemClickEnabled="False"
+                        ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectionMode="None" />
+                </Border>
+                <Border Style="{StaticResource OverviewCard}">
+                    <StackPanel>
+                        <Grid
+                            Padding="16"
+                            ColumnSpacing="16"
+                            ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="EgressIpLabel"
+                                Grid.Column="0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource OpticalBodyTextStyle}" />
+                            <TextBlock
+                                x:Name="EgressIpText"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="Overview.EgressIp"
+                                IsTextSelectionEnabled="True"
+                                Style="{StaticResource OpticalBodyTextStyle}" />
+                        </Grid>
+                        <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
+                        <Grid
+                            Padding="16"
+                            ColumnSpacing="16"
+                            ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="DirectProbeLabel"
+                                Grid.Column="0"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource OpticalBodyTextStyle}" />
+                            <TextBlock
+                                x:Name="DirectProbeText"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="Overview.DirectProbe"
+                                Style="{StaticResource OpticalBodyTextStyle}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock
+                    x:Name="TopTrafficHeading"
+                    Margin="0,16,0,0"
+                    AutomationProperties.HeadingLevel="Level2"
+                    Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <Border Style="{StaticResource OverviewCard}">
+                    <ListView
+                        x:Name="TopTrafficList"
+                        AutomationProperties.AutomationId="Overview.TopTraffic"
+                        IsItemClickEnabled="False"
+                        ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectionMode="None" />
+                </Border>
+                <TextBlock
+                    x:Name="TopAppsHeading"
+                    Margin="0,16,0,0"
+                    AutomationProperties.HeadingLevel="Level2"
+                    Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <Border Style="{StaticResource OverviewCard}">
+                    <ListView
+                        x:Name="TopAppsList"
+                        AutomationProperties.AutomationId="Overview.TopApps"
+                        IsItemClickEnabled="False"
+                        ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectionMode="None" />
+                </Border>
+                <TextBlock
+                    x:Name="EgressSplitHeading"
+                    Margin="0,16,0,0"
+                    AutomationProperties.HeadingLevel="Level2"
+                    Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <Border Style="{StaticResource OverviewCard}">
+                    <ListView
+                        x:Name="EgressSplitList"
+                        AutomationProperties.AutomationId="Overview.EgressSplit"
+                        IsItemClickEnabled="False"
+                        ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectionMode="None" />
+                </Border>
+                <TextBlock
+                    x:Name="RecentHeading"
+                    Margin="0,16,0,0"
+                    AutomationProperties.HeadingLevel="Level2"
+                    Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <Border Style="{StaticResource OverviewCard}">
+                    <ListView
+                        x:Name="RecentList"
+                        AutomationProperties.AutomationId="Overview.Recent"
+                        IsItemClickEnabled="False"
+                        ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectionMode="None" />
+                </Border>
             </StackPanel>
         </Grid>
     </ScrollViewer>

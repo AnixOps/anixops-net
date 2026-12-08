@@ -1329,6 +1329,7 @@ impl SimpleComponent for Shell {
         // The page: the overview, or for a page that is not built yet, what it will hold.
         let overview = OverviewPage::new(
             model.language,
+            Arc::clone(&model.link),
             {
                 let sender = sender.clone();
                 move || sender.input(Show::Press)
@@ -1410,10 +1411,18 @@ impl SimpleComponent for Shell {
             }
         });
         window.add_action(&open_settings);
+        // Ctrl+Shift+C connects or disconnects, as the overview's button does (nothing while it cannot).
+        let toggle_connection = gio::SimpleAction::new("connect", None);
+        toggle_connection.connect_activate({
+            let sender = sender.clone();
+            move |_, _| sender.input(Show::Press)
+        });
+        window.add_action(&toggle_connection);
         if let Some(application) = gio::Application::default()
             .and_then(|application| application.downcast::<gtk::Application>().ok())
         {
             application.set_accels_for_action("win.settings", &["<Control>comma"]);
+            application.set_accels_for_action("win.connect", &["<Control><Shift>c"]);
         }
         let main_menu = gio::Menu::new();
         main_menu.append(Some(model.text("nav.settings")), Some("win.settings"));
@@ -2058,6 +2067,7 @@ impl SimpleComponent for Shell {
             &self.overview_shown(),
             &self.network_shown(),
             self.connections_shown().as_ref(),
+            self.overview.as_ref(),
         );
         let subscriptions = self.subscriptions.as_ref().map(|subscriptions| {
             subscriptions::shown(self.language, subscriptions, &self.changing)

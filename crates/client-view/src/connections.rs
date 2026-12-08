@@ -32,6 +32,8 @@ fn port(destination: &str) -> Option<&str> {
 ///   id itself for a group and for the built-in exits. Never empty for a connection that has an exit.
 /// - `upload`, `download`: bytes moved so far.
 /// - `startedAtMs`: when it was opened, in milliseconds since 1970.
+/// - `process`: the application that opened it (the engine's process name, else the file name of its process
+///   path), left out where the engine reports no process.
 fn row(connection: &Value, name: &dyn Fn(&str) -> String) -> Value {
     let destination = text(connection, "destination").unwrap_or_default();
     let target = match (text(connection, "host"), port(destination)) {
@@ -49,7 +51,12 @@ fn row(connection: &Value, name: &dyn Fn(&str) -> String) -> Value {
             route.push(name(exit));
         }
     }
-    json!({
+    let process = text(connection, "process").map(str::to_owned).or_else(|| {
+        let path = text(connection, "process_path")?;
+        let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+        (!name.is_empty()).then(|| name.to_owned())
+    });
+    let mut row = json!({
         "id": number(connection, "id"),
         "target": target,
         "network": text(connection, "network").unwrap_or_default(),
@@ -58,7 +65,11 @@ fn row(connection: &Value, name: &dyn Fn(&str) -> String) -> Value {
         "upload": number(connection, "upload"),
         "download": number(connection, "download"),
         "startedAtMs": number(connection, "started_at_ms"),
-    })
+    });
+    if let Some(process) = process {
+        row["process"] = Value::String(process);
+    }
+    row
 }
 
 /// Whether a row has `query` (lower case) in where it goes, the rule that matched or the route it takes.
@@ -113,7 +124,8 @@ mod tests {
             "active": [
                 { "id": 1, "network": "tcp", "host": "www.google.com", "destination": "142.250.1.1:443",
                   "rule": "DOMAIN-SUFFIX,google.com", "chain": ["Proxy", "n1"], "outbound": "n1",
-                  "started_at_ms": 1_700_000_000_000_u64, "upload": 5, "download": 6 },
+                  "started_at_ms": 1_700_000_000_000_u64, "upload": 5, "download": 6,
+                  "process_path": "C:\\Program Files\\Browser\\browser.exe" },
                 { "id": 2, "network": "udp", "host": null, "destination": "[2001:db8::1]:53",
                   "rule": "FINAL", "chain": [], "outbound": "DIRECT",
                   "started_at_ms": 1_700_000_002_000_u64, "upload": 1, "download": 2 },
@@ -143,7 +155,7 @@ mod tests {
                   "route": ["DIRECT"], "upload": 1, "download": 2, "startedAtMs": 1_700_000_002_000_u64 },
                 { "id": 1, "target": "www.google.com:443", "network": "tcp",
                   "rule": "DOMAIN-SUFFIX,google.com", "route": ["Proxy", "Tokyo"], "upload": 5,
-                  "download": 6, "startedAtMs": 1_700_000_000_000_u64 },
+                  "download": 6, "startedAtMs": 1_700_000_000_000_u64, "process": "browser.exe" },
             ])
         );
     }
