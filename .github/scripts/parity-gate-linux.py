@@ -631,6 +631,28 @@ class Gate:
             press(again)
         return None
 
+    def diagnosis(self, app, name: str) -> str:
+        """What a toggle that did not work leaves to read: the settings window's notice (the core's refusal, or that the
+        core was unreachable), the switch's state, and the daemon's own gateway_status. Read-only."""
+        found = []
+        try:
+            failed = self.text("settings.failed").split("{0}")[0]
+            unreachable = self.text("settings.unreachable")
+            seen = snapshot(app)
+            found = [n for n in seen if (failed and n.startswith(failed)) or n == unreachable]
+            current = pick(seen.get(name, []), "switch")
+            if current is None:
+                switch = "gone"
+            else:
+                switch = f"checked={checked(current)} sensitive={current.get_state_set().contains(Atspi.StateType.SENSITIVE)}"
+        except (GLib.Error, KeyError) as problem:
+            switch = f"unreadable ({problem})"
+        try:
+            status = json.dumps(self.ask("gateway_status"), ensure_ascii=False)
+        except RuntimeError as problem:
+            status = f"unreadable ({problem})"
+        return f"notice: {found if found else '(none)'}; switch: {switch}; gateway_status: {status}"
+
     def ack_toggle(self, first: Entry, entry: Entry) -> str | None:
         name = self.names(entry)[0]
         window = self.start_window(first.page)
@@ -645,14 +667,27 @@ class Gate:
             if control is None:
                 return "the switch went away"
             # A switch that depends on the daemon's state (the gateway, which needs a connected TUN engine) is on once the
-            # window has read that state; wait, bounded, as the checks of the group's own window do.
-            wait_for(lambda: (lambda n: n is not None and n.get_state_set().contains(Atspi.StateType.SENSITIVE))(node(app)), ENABLE_WAIT)
+            # window has read that state. The state is the daemon's, not the window's: the engine of the group can have
+            # been restarted since the group's own wait (its own recovery), so the need is re-established by the daemon's
+            # answer first, bounded as the group's wait is, and a daemon that does not get there fails the entry.
+            if "tun" in first.needs:
+                if not wait_for(lambda: bool(self.ask("gateway_status").get("available")), CORE_WAIT):
+                    return f"the daemon's gateway was not available when the window started: {self.diagnosis(app, name)}"
+
+            def sensitive(current):
+                n = node(current)
+                return n is not None and n.get_state_set().contains(Atspi.StateType.SENSITIVE)
+
+            # A press on a switch that is disabled is dropped without an error by the accessibility interface, so the
+            # switch must be on before it is pressed; the window reads the daemon every 2 s, and it is waited for, bounded.
+            if not wait_for(lambda: sensitive(app), ENABLE_WAIT):
+                return f"the switch stayed disabled although the daemon is ready: {self.diagnosis(app, name)}"
             control = node(app) or control
             before = checked(control)
             if not press(control):
                 return "the switch cannot be switched through the accessibility interface"
             if not wait_for(lambda: (lambda n: n is not None and checked(n) != before)(node(app)), 30.0):
-                return "the switch did not change its state when it was switched"
+                return f"the switch did not change its state when it was switched: {self.diagnosis(app, name)}"
             if entry.ack.get("persist"):
                 a11y.stop(window)
                 window = self.start_window(first.page)
