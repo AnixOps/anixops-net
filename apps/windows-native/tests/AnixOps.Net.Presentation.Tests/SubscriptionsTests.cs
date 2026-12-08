@@ -32,6 +32,24 @@ public sealed class SubscriptionsTests
         Assert.Equal("2026-11-15 12:00", Subscriptions.UpdatedAgo(English, "2026-11-15 12:00", now));
     }
 
+    [Fact]
+    public void ASubscriptionAnEarlierVersionImportedSaysWhatToDo()
+    {
+        using var document = JsonDocument.Parse("""
+            { "subscriptions": [
+                { "id": "a", "refreshable": true, "needsReimport": true },
+                { "id": "b", "refreshable": false, "needsReimport": true },
+                { "id": "c", "refreshable": true } ] }
+            """);
+        var read = Subscriptions.Read(document.RootElement);
+        Assert.True(read[0].NeedsReimport);
+        Assert.False(read[2].NeedsReimport);
+        var rows = Subscriptions.Show(Chinese, read, Array.Empty<string>());
+        Assert.Equal("由旧版本导入：更新后证书固定才会生效", rows[0].NeedsReimport);
+        Assert.Equal("由旧版本导入：重新导入后证书固定才会生效", rows[1].NeedsReimport);
+        Assert.Null(rows[2].NeedsReimport);
+    }
+
     private static IReadOnlyList<Subscription> Sample(int index) => Subscriptions.Read(Cases()[index].GetProperty("answer"));
 
     private static string? Text(JsonElement row, string name) =>
@@ -168,6 +186,8 @@ public sealed class SubscriptionsTests
         Assert.Equal("By hand", Subscriptions.IntervalLabel(English, 0));
         Assert.Equal("Every 6 hours", Subscriptions.IntervalLabel(English, 6));
         Assert.Equal("Every 2 days", Subscriptions.IntervalLabel(English, 48));
+        Assert.Equal("Every hour", Subscriptions.IntervalLabel(English, 1));
+        Assert.Equal("Every day", Subscriptions.IntervalLabel(English, 24));
         Assert.Equal("Every week", Subscriptions.IntervalLabel(English, 168));
     }
 }

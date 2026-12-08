@@ -41,6 +41,7 @@ struct PluginsSection: View {
                 PluginRow(plugin: plugin) { enabled in
                     Task { await model.setEnabled(enabled, for: plugin.id, tunnel: tunnel) }
                 }
+                .accessibilityID(plugin.id == model.library.plugins.first?.id ? "extensions.plugins" : nil)
                 // macOS has no swipe to delete.
                 .contextMenu {
                     Button("删除", role: .destructive) {
@@ -76,6 +77,7 @@ struct PluginsSection: View {
                 Label(model.isDownloading ? "正在下载…" : "导入插件", systemImage: "plus")
             }
             .disabled(model.isDownloading)
+            .accessibilityIdentifier("extensions.plugin_import")
             .listRowBackground(brand.surface)
         } header: {
             Text("插件")
@@ -654,6 +656,7 @@ private struct DecryptionConsentAlert: ViewModifier {
                 Button("我确认，开启") {
                     tunnel.answerDecryptionConsent(true)
                 }
+                .accessibilityIdentifier("extensions.decrypt_consent")
             } message: {
                 Text("只解密本人设备上的流量，或有权调试的应用、设备和网络的流量；不抓取、不解密他人的流量；解密后的内容可能含有密码和个人信息，只保存在本机，导出或分享前请先脱敏。详见用户协议第 4 节。")
             }

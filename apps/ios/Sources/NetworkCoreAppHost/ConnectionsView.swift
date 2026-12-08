@@ -217,6 +217,7 @@ struct ConnectionsView: View {
                                 } label: {
                                     Label("断开", systemImage: "xmark.circle")
                                 }
+                                .accessibilityIdentifier("connections.close")
                             }
                         }
                         #endif
@@ -287,6 +288,7 @@ struct ConnectionsView: View {
                         Label("断开全部连接", systemImage: "xmark.circle")
                     }
                     .disabled(list.active.isEmpty || tunnel.connection != .connected || tunnel.viewedCapture != nil)
+                    .accessibilityIdentifier("connections.close_all")
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }

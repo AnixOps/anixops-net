@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -188,7 +189,48 @@ fun FormGroup(
     }
 }
 
-/** One label and value line in a [Section]; [divider] draws the hairline above it, [onClick] makes it a button. */
+/**
+ * One row's frame. [layoutTag] is what the density and layout checks count (docs/ui-ux.md); [tag] names the control to
+ * the parity runner (docs/parity/features.json), which reads the merged tree, so it has to sit on the node that holds the
+ * click or toggle and the row's text. A node holds one test tag, so when [tag] is given that node is a box of the same
+ * size around the row and the row's own tag stays on the layer inside it; without [tag] the row is as it always was.
+ * [control] is the click, toggle or selection, [inner] the minimum height and padding.
+ */
+@Composable
+internal fun TaggedRow(
+    tag: String?,
+    layoutTag: String,
+    modifier: Modifier,
+    control: Modifier,
+    inner: Modifier,
+    verticalAlignment: Alignment.Vertical,
+    horizontalArrangement: Arrangement.Horizontal,
+    content: @Composable RowScope.() -> Unit,
+) {
+    if (tag == null) {
+        Row(
+            modifier = modifier.testTag(layoutTag).fillMaxWidth().then(control).then(inner),
+            verticalAlignment = verticalAlignment,
+            horizontalArrangement = horizontalArrangement,
+            content = content,
+        )
+    } else {
+        Box(modifier = modifier.testTag(tag).fillMaxWidth().then(control)) {
+            Row(
+                modifier = Modifier.testTag(layoutTag).fillMaxWidth().then(inner),
+                verticalAlignment = verticalAlignment,
+                horizontalArrangement = horizontalArrangement,
+                content = content,
+            )
+        }
+    }
+}
+
+/**
+ * One label and value line in a [Section]; [divider] draws the hairline above it, [onClick] makes it a button.
+ * [tag] names the row as a control and [valueTag] its value as a text, for the parity runner (see [TaggedRow]).
+ * A row with [onClick] that is not [enabled] stays a button for the accessibility services, reported as disabled.
+ */
 @Composable
 fun InfoRow(
     label: String,
@@ -196,13 +238,17 @@ fun InfoRow(
     modifier: Modifier = Modifier,
     divider: Boolean = false,
     onClick: (() -> Unit)? = null,
+    tag: String? = null,
+    valueTag: String? = null,
+    enabled: Boolean = true,
 ) {
     if (divider) RowDivider()
-    Row(
-        modifier = modifier
-            .testTag(ROW_TAG)
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    TaggedRow(
+        tag = tag,
+        layoutTag = ROW_TAG,
+        modifier = modifier,
+        control = if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier,
+        inner = Modifier
             .heightIn(min = RowMinHeight)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
@@ -211,12 +257,13 @@ fun InfoRow(
         Text(label, style = MaterialTheme.typography.bodyLarge)
         Text(
             value,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (onClick != null) LocalBrandPalette.current.primary else LocalBrandPalette.current.text2,
+            // Values change as they are read (rates, delays, times): digits of one width keep them from shifting.
+            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+            color = if (onClick != null && enabled) LocalBrandPalette.current.primary else LocalBrandPalette.current.text2,
             textAlign = TextAlign.End,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(if (valueTag != null) Modifier.testTag(valueTag) else Modifier),
         )
     }
 }
@@ -230,14 +277,22 @@ fun RowDivider() {
     )
 }
 
-/** A switch with its name and sentence; the whole row toggles it. */
+/** A switch with its name and sentence; the whole row toggles it. [tag] names it to the parity runner (see [TaggedRow]). */
 @Composable
-fun SwitchRow(label: String, hint: String?, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .testTag(ROW_TAG)
-            .fillMaxWidth()
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+fun SwitchRow(
+    label: String,
+    hint: String?,
+    checked: Boolean,
+    enabled: Boolean,
+    tag: String? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    TaggedRow(
+        tag = tag,
+        layoutTag = ROW_TAG,
+        modifier = Modifier,
+        control = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        inner = Modifier
             .heightIn(min = RowMinHeight)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -298,10 +353,14 @@ fun Note(text: String) {
 
 /** The ⋮ button and its menu; [items] get a `close` to call before acting. */
 @Composable
-fun OverflowMenu(label: String, enabled: Boolean, items: @Composable (close: () -> Unit) -> Unit) {
+fun OverflowMenu(label: String, enabled: Boolean, buttonTag: String? = null, items: @Composable (close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, enabled = enabled) {
+        IconButton(
+            onClick = { open = true },
+            enabled = enabled,
+            modifier = if (buttonTag != null) Modifier.testTag(buttonTag) else Modifier,
+        ) {
             Icon(Icons.Filled.MoreVert, contentDescription = label)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -311,8 +370,13 @@ fun OverflowMenu(label: String, enabled: Boolean, items: @Composable (close: () 
 }
 
 @Composable
-fun MenuItem(label: Int, close: () -> Unit, onClick: () -> Unit) {
+fun MenuItem(label: Int, close: () -> Unit, onClick: () -> Unit) = TaggedMenuItem(label, close, null, onClick)
+
+/** A menu item the parity runner finds by [tag] (docs/parity/features.json); only the open menu's items exist. */
+@Composable
+fun TaggedMenuItem(label: Int, close: () -> Unit, tag: String?, onClick: () -> Unit) {
     DropdownMenuItem(
+        modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
         text = { Text(stringResource(label)) },
         onClick = {
             close()

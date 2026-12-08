@@ -274,6 +274,7 @@ private fun CaptureSection(capture: CaptureStatus, busy: Boolean, actions: Reque
             checked = capture.enabled,
             enabled = !busy,
             onChange = actions.setCapture,
+            tag = "activity.capture",
         )
     }
 }
@@ -284,7 +285,7 @@ private fun CaptureSection(capture: CaptureStatus, busy: Boolean, actions: Reque
  */
 @Composable
 private fun SetupSection(steps: List<String>, actions: RequestsActions) {
-    Section(stringResource(R.string.setup_title)) {
+    Section(stringResource(R.string.setup_title), modifier = Modifier.testTag("extensions.debug_setup")) {
         steps.forEachIndexed { index, step ->
             val (title, hint) = when (step) {
                 "connect" -> R.string.setup_connect to R.string.setup_connect_hint
@@ -358,6 +359,7 @@ private fun RequestsMenu(requests: RequestsState, saved: Boolean, actions: Reque
             Triple(R.string.requests_export_pcapng, "pcapng", true),
         ).forEach { (label, format, redact) ->
             DropdownMenuItem(
+                modifier = if (label == R.string.requests_export_zip) Modifier.testTag("activity.export") else Modifier,
                 text = { Text(stringResource(label)) },
                 enabled = holding,
                 onClick = {
@@ -368,7 +370,12 @@ private fun RequestsMenu(requests: RequestsState, saved: Boolean, actions: Reque
         }
         MenuItem(R.string.sessions, close, actions.openSessions)
         HorizontalDivider()
-        MenuItem(if (saved) R.string.requests_close_session else R.string.requests_clear, close, actions.clear)
+        TaggedMenuItem(
+            if (saved) R.string.requests_close_session else R.string.requests_clear,
+            close,
+            "activity.capture_clear",
+            actions.clear,
+        )
     }
 }
 
@@ -402,17 +409,18 @@ private fun FilterBar(requests: RequestsState, actions: RequestsActions) {
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             placeholder = { Text(stringResource(R.string.requests_filter), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingText = { Text(error?.let { filterError(it) } ?: stringResource(R.string.requests_filter_hint)) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("requests.filter"),
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs),
             modifier = Modifier.horizontalScroll(rememberScrollState()),
         ) {
-            QuickFilters.forEach { id ->
+            QuickFilters.forEachIndexed { index, id ->
                 FilterChip(
                     selected = id in requests.quick,
                     onClick = { actions.toggleQuick(id) },
                     label = { Text(stringResource(quickLabel(id))) },
+                    modifier = if (index == 0) Modifier.testTag("requests.quick_filter") else Modifier,
                 )
             }
         }
@@ -420,7 +428,7 @@ private fun FilterBar(requests: RequestsState, actions: RequestsActions) {
             pluralStringResource(R.plurals.requests_count, requests.rows.size, requests.rows.size),
             style = MaterialTheme.typography.labelMedium,
             color = LocalBrandPalette.current.text2,
-            modifier = Modifier.padding(start = BrandSpacing.md),
+            modifier = Modifier.padding(start = BrandSpacing.md).testTag("requests.count"),
         )
     }
 }
@@ -464,7 +472,8 @@ private fun RequestLine(row: RequestRow, first: Boolean, last: Boolean, onOpen: 
         shape = lineShape(first, last),
         color = palette.surface,
         contentColor = palette.text,
-        modifier = Modifier.content(),
+        // The list is a lazy list of siblings: its first card stands for it.
+        modifier = Modifier.content().then(if (first) Modifier.testTag("requests.table") else Modifier),
     ) {
         Column {
             if (!first) RowDivider()

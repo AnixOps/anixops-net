@@ -114,6 +114,7 @@
     <string name="home_connections_none_found">没有符合搜索条件的连接。</string>
     <string name="home_ranking">流量排行</string>
     <string name="home_exit_split">出口分布</string>
+    <string name="home_recent">最近连接</string>
     <string name="home_exit_unknown">未知出口</string>
     <string name="subscription_camera_denied">没有相机权限，请在系统设置里允许本应用使用相机</string>
     <string name="subscription_use">使用</string>
@@ -124,6 +125,8 @@
     <string name="subscription_updated_at">更新于 %1$s</string>
     <string name="subscription_never">从未更新</string>
     <string name="subscription_error">上次更新没有成功：%1$s</string>
+    <string name="subscription_needs_reimport_update">由旧版本导入：更新后证书固定才会生效</string>
+    <string name="subscription_needs_reimport_import">由旧版本导入：重新导入后证书固定才会生效</string>
     <string name="subscription_expired">已到期</string>
     <string name="subscription_used_of">已用 %1$s / %2$s</string>
     <string name="subscription_used">已用 %1$s</string>
@@ -1124,4 +1127,31 @@
         <item quantity="other">只列出最近 %1$d 帧；缩小范围可查看其他帧。</item>
     </plurals>
     <string name="frames_note">整个连接的帧头，分本机一侧和服务器一侧。不保留帧的内容。</string>
+    <string name="home_subscription_update">更新订阅</string>
+    <string name="home_subscription_update_action">立即更新</string>
+    <string name="home_peak">峰值速度</string>
+    <string name="home_peak_value">上传 %1$s · 下载 %2$s</string>
+    <string name="home_chart">最近两分钟的速度曲线</string>
+    <string name="home_direct_probe">直连延迟</string>
+    <string name="home_delay">站点延迟</string>
+    <string name="home_delay_retest">重新测试</string>
+    <string name="home_delay_untested">未测试</string>
+    <string name="home_delay_none">无响应</string>
+    <string name="home_session">当前会话</string>
+    <string name="home_session_state">运行状态</string>
+    <string name="home_session_value">%1$s · 内核：%2$s</string>
+    <string name="home_config_check">配置检查</string>
+    <string name="home_config_ok">配置有效</string>
+    <string name="proxies_test_one">测速</string>
+    <string name="body_save">保存</string>
+    <string name="body_saved">已保存</string>
+    <string name="body_save_failed">无法保存文件</string>
+    <string name="integrity">安装完整性</string>
+    <string name="integrity_checking">正在检查</string>
+    <string name="integrity_verified">已验证</string>
+    <string name="integrity_unverified">开发版本，未校验</string>
+    <string name="integrity_damaged">文件被修改或缺失</string>
+    <string name="integrity_invalid">完整性清单无法读取</string>
+    <string name="settings_auto_update">每小时自动更新订阅</string>
+    <string name="settings_auto_update_hint">连接期间重新下载各订阅链接。从文件或粘贴文本导入的订阅不会更新。</string>
 </resources>

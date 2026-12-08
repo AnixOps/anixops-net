@@ -27,6 +27,8 @@ fn text<'a>(subscription: &'a Value, name: &str) -> Option<&'a str> {
 /// - `expire`: Unix seconds, or `null` when it does not expire or the server did not say; `expireDate` is
 ///   that day as `YYYY-MM-DD` (UTC), and `expired` says whether that time has passed at `now`.
 /// - `intervalHours`: hours between automatic updates, 0 for by hand only, or `null` when the core did not say.
+/// - `needsReimport`: present (as `true`) only when the core says that the subscription's nodes were imported by an
+///   earlier version and lack what a new import adds; a window then asks the user to update or import it again.
 fn row(subscription: &Value, now: u64) -> Value {
     let upload = number(subscription, "upload");
     let download = number(subscription, "download");
@@ -39,7 +41,7 @@ fn row(subscription: &Value, now: u64) -> Value {
             .and_then(Value::as_bool)
             .unwrap_or(false)
     };
-    json!({
+    let mut row = json!({
         "id": text(subscription, "id").unwrap_or_default(),
         "name": text(subscription, "name").unwrap_or_default(),
         "pasted": flag("pasted"),
@@ -54,7 +56,11 @@ fn row(subscription: &Value, now: u64) -> Value {
         "expireDate": expire.map(date),
         "expired": expire.is_some_and(|expire| expire <= now),
         "intervalHours": number(subscription, "updateIntervalHours"),
-    })
+    });
+    if flag("needsReimport") {
+        row["needsReimport"] = json!(true);
+    }
+    row
 }
 
 /// The day (UTC) of a time in Unix seconds, as `YYYY-MM-DD`.
@@ -114,6 +120,19 @@ mod tests {
                 "intervalHours": null,
             }] })
         );
+    }
+
+    #[test]
+    fn an_old_import_is_passed_on_only_when_the_core_says_so() {
+        let list = [
+            json!({ "id": "s1", "needsReimport": true }),
+            json!({ "id": "s2", "needsReimport": false }),
+            json!({ "id": "s3" }),
+        ];
+        let rows = subscriptions(&list, 0);
+        assert_eq!(rows["subscriptions"][0]["needsReimport"], true);
+        assert!(rows["subscriptions"][1].get("needsReimport").is_none());
+        assert!(rows["subscriptions"][2].get("needsReimport").is_none());
     }
 
     #[test]

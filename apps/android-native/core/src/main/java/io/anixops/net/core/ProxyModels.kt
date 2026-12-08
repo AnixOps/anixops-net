@@ -49,6 +49,8 @@ data class SubscriptionRow(
     val expired: Boolean = false,
     /** Hours between automatic updates, 0 by hand; read from `list_subscriptions`. */
     val intervalHours: Int = 0,
+    /** Present only when the core says the nodes were imported by an earlier version and lack what a new import adds. */
+    val needsReimport: Boolean = false,
 )
 
 @Serializable
@@ -172,6 +174,8 @@ data class NetworkProbe(
     val exitIp: String? = null,
     /** Two-letter country code of the exit. */
     val exitLocation: String? = null,
+    /** Milliseconds a site reached around the proxy took; null when it did not answer or was not asked. */
+    val directMs: Long? = null,
 )
 
 /** The overview page (`view.overview`, crates/client-view). */

@@ -58,6 +58,7 @@ struct DataListsSection: View {
                 }
                 .padding(.vertical, 2)
                 .listRowBackground(brand.surface)
+                .accessibilityID(source.id == sources.first?.id ? "rules.data_lists" : nil)
                 #if os(iOS)
                 .swipeActions {
                     Button("删除", role: .destructive) {
@@ -98,6 +99,7 @@ struct DataListsSection: View {
             }
             .disabled(target == nil || !url.trimmingCharacters(in: .whitespaces).hasPrefix("https://"))
             .geometryButton()
+            .accessibilityIdentifier("rules.data_list_add")
             .listRowBackground(brand.surface)
         } header: {
             Text("GeoIP 与 ASN 数据")
@@ -163,6 +165,7 @@ struct DeviceNamesSection: View {
                 }
                 .padding(.vertical, 2)
                 .listRowBackground(brand.surface)
+                .accessibilityID(device.address == devices.first?.address ? "rules.device_names" : nil)
                 .contextMenu {
                     Button("删除", role: .destructive) {
                         tunnel.updateLocalRules(tunnel.localRules.removing(device: device.address))
@@ -189,6 +192,7 @@ struct DeviceNamesSection: View {
             }
             .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || name.trimmingCharacters(in: .whitespaces).isEmpty)
             .geometryButton()
+            .accessibilityIdentifier("rules.device_add")
             .listRowBackground(brand.surface)
         } header: {
             Text("设备名")
@@ -228,6 +232,7 @@ struct RuleTestSection: View {
     var body: some View {
         Section {
             TextField("域名或 IP", text: $host, prompt: Text(verbatim: "example.com"))
+                .accessibilityIdentifier("rules.test_input")
                 .plainTextEntry(url: true)
                 .wholePointHeight()
                 .macGeometry(role: .text, name: "value", style: .body)
@@ -251,6 +256,7 @@ struct RuleTestSection: View {
                 .listRowBackground(brand.surface)
             #if os(macOS)
             TextField("程序名（可选）", text: $process, prompt: Text(verbatim: "Safari"))
+                .accessibilityIdentifier("rules.test_process")
                 .plainTextEntry(url: false)
                 .wholePointHeight()
                 .macGeometry(role: .text, name: "value", style: .body)
@@ -271,6 +277,7 @@ struct RuleTestSection: View {
             }
             .disabled(testing || host.trimmingCharacters(in: .whitespaces).isEmpty)
             .geometryButton()
+            .accessibilityIdentifier("rules.test_run")
             .listRowBackground(brand.surface)
             if failed {
                 Text("内核无响应，请确认已连接。")
@@ -290,6 +297,7 @@ struct RuleTestSection: View {
                     Text("匹配的规则").macGeometry(role: .text, name: "key", style: .body)
                 }
                 .wholePointHeight()
+                .accessibilityIdentifier("rules.test_result")
                 .listRowBackground(brand.surface)
                 LabeledContent {
                     Text(verbatim: answer.test.path)
@@ -363,6 +371,7 @@ struct RuleHitsSection: View {
                         row(item.hit)
                     }
                     row(hits.finalRule)
+                        .accessibilityIdentifier("rules.hits")
                     #if os(iOS)
                     if hits.unused > 0 {
                         Text("另有 \(hits.unused) 条规则尚未命中。")
@@ -379,6 +388,7 @@ struct RuleHitsSection: View {
                         }
                     }
                     .geometryButton()
+                    .accessibilityIdentifier("rules.hits_clear")
                     .listRowBackground(brand.surface)
                 } else {
                     ProgressView()
