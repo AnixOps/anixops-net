@@ -5,10 +5,12 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- A row is 28 high as in the design (v2), not the 40 of the system's item: the height is the look's token. -->
+    <StaticResource x:Key="NavigationViewItemOnLeftMinHeight" ResourceKey="MacSidebarItemHeight" />
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource MacClearColor}" />
-            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="{ThemeResource MacClearColor}" />
+            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource MacFillColor}" />
+            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="{ThemeResource MacFillColor}" />
             <SolidColorBrush x:Key="NavigationViewContentBackground" Color="{ThemeResource MacContentColor}" />
             <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="{ThemeResource MacSeparatorColor}" />
             <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource MacClearColor}" />
@@ -26,8 +28,8 @@
             <SolidColorBrush x:Key="NavigationViewItemHeaderForeground" Color="{ThemeResource MacText2Color}" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Default">
-            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource MacClearColor}" />
-            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="{ThemeResource MacClearColor}" />
+            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource MacFillColor}" />
+            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="{ThemeResource MacFillColor}" />
             <SolidColorBrush x:Key="NavigationViewContentBackground" Color="{ThemeResource MacContentColor}" />
             <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="{ThemeResource MacSeparatorColor}" />
             <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource MacClearColor}" />

@@ -106,6 +106,7 @@ public sealed partial class MainWindow : Window
             // The look's pill (docs/ui-ux.md): radius and inset from the tokens; the colours are the sidebar's resources.
             item.CornerRadius = (CornerRadius)Application.Current.Resources["MacPillRadius"];
             item.Margin = (Thickness)Application.Current.Resources["MacSidebarItemMargin"];
+            item.FontSize = (double)Application.Current.Resources["MacTypeBodySize"];
             if (section.Id == Sections.Mesh)
             {
                 meshItem = item;
@@ -442,6 +443,7 @@ public sealed partial class MainWindow : Window
                 Icon = new FontIcon { Glyph = "\uE71B" },
                 CornerRadius = (CornerRadius)Application.Current.Resources["MacPillRadius"],
                 Margin = (Thickness)Application.Current.Resources["MacSidebarItemMargin"],
+                FontSize = (double)Application.Current.Resources["MacTypeBodySize"],
             };
             AutomationProperties.SetAutomationId(child, $"Nav.Proxies.Subscription.{index}");
             proxiesItem.MenuItems.Add(child);
