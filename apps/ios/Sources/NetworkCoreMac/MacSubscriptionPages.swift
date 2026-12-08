@@ -513,6 +513,7 @@ private struct MacSubscriptionPage: View {
                 Text("每 30 分钟自动选择最快节点")
             }
             .toggleStyle(.switch)
+            .accessibilityIdentifier("settings.auto_fastest")
             Divider()
             nodeDeletion(group)
             Button(role: .destructive) {
