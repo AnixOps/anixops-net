@@ -39,6 +39,9 @@
     <string name="mode_proxy_hint">订阅、节点和分流规则，日常上网用</string>
     <string name="settings_about">关于</string>
     <string name="settings_version">版本</string>
+    <string name="settings_update">软件更新</string>
+    <string name="settings_update_play">通过 Google Play</string>
+    <string name="settings_update_download">打开下载页</string>
 
     <string name="notification_channel_vpn">连接状态</string>
     <string name="notification_channel_notices">通知</string>
@@ -834,6 +837,12 @@
     <string name="code_error_tun_off_failed">TUN 模式关闭失败，连接保持原状</string>
     <string name="code_error_tun_switch_lost">TUN 模式切换失败，且连接未能恢复，请重新连接</string>
     <string name="code_error_dns_fake_ip_hostname">第 {line} 行的服务器“{server}”使用了域名。开启 Fake-IP 后，请改写为 IP 地址，并用 server-name= 填写证书域名。</string>
+    <string name="code_error_gateway_failed">网关模式开启失败</string>
+    <string name="code_error_gateway_needs_tun">网关模式需要开启 TUN 模式</string>
+    <string name="code_error_gateway_no_lan">没有可用的局域网接口</string>
+    <string name="code_error_gateway_no_privilege">没有修改转发设置的权限</string>
+    <string name="code_error_gateway_no_tunnel">网关模式需要已启用的 TUN 设备</string>
+    <string name="code_error_gateway_not_connected">请先连接</string>
     <string name="code_error_mesh_gated">此配置包含当前版本尚未开放的组网设置，请移除后再连接</string>
     <string name="code_config_core_routing_import_rule_skipped">跳过了规则</string>
     <string name="code_config_core_routing_import_group_skipped">跳过了策略组</string>
@@ -965,6 +974,9 @@
     <string name="mesh_failure_secret">加入失败：网络名称或网络密钥与对端不一致。</string>
     <string name="mesh_failure_security">加入失败：加密模式与网络不一致。</string>
     <string name="mesh_failure_handshake">加入失败：握手未完成，对端关闭了连接或没有应答，常见原因是加密模式或网络密钥不一致。</string>
+    <string name="mesh_failure_handshake_secrecy">加入失败：握手未完成。若对端为标准模式的网络，请移除此网络，重新添加并选择“标准”加密模式。</string>
+    <string name="mesh_failure_address_missing">无法加入：未填写虚拟地址。请移除此网络，重新添加并填写虚拟地址。</string>
+    <string name="mesh_failure_config_rejected">无法启动组网：网络配置被拒绝。请核对虚拟地址等设置，必要时移除后重新添加。</string>
     <string name="mesh_failure_port">无法启动组网：监听端口已被占用。</string>
     <string name="mesh_failure_tun">无法启动组网：虚拟网卡已被占用。</string>
     <string name="mesh_failure_route">无法启动组网：虚拟网段与现有路由重叠。</string>
@@ -1004,7 +1016,7 @@
     <string name="mesh_add_secret">网络密钥</string>
     <string name="mesh_add_peers">对端地址</string>
     <string name="mesh_add_peers_hint">每行一个地址，可带 tcp:// 或 udp://，默认端口 11010。</string>
-    <string name="mesh_add_address_auto">自动分配</string>
+    <string name="mesh_add_address_hint">必填，格式如 10.144.144.5/24。</string>
     <string name="mesh_add_standard">标准</string>
     <string name="mesh_add_standard_note">标准模式未启用前向保密。</string>
     <string name="mesh_add_duplicate">已存在同名网络。</string>
@@ -1013,6 +1025,8 @@
     <string name="mesh_add_problem_peers">缺少对端地址。</string>
     <string name="mesh_add_problem_peer">对端地址无效：%1$s</string>
     <string name="mesh_add_problem_address">虚拟地址无效，格式如 10.144.144.5/24。</string>
+    <string name="mesh_add_problem_address_missing">须填写虚拟地址，格式如 10.144.144.5/24。</string>
+    <string name="mesh_add_problem_encryption_missing">须选择加密模式。</string>
     <string name="mesh_remove_network">移除网络</string>
     <string name="mesh_remove_confirm">移除网络“%1$s”？</string>
     <string name="mesh_remove_message">本机退出该网络并删除其密钥。</string>

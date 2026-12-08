@@ -3,10 +3,23 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:p="using:AnixOps.Net.Presentation"
+    xmlns:local="using:AnixOps.Net.App.Pages"
     xmlns:ui="using:AnixOps.Net.App">
 
-    <!-- The request list. WinUI has no data grid, so the table is a virtualising list whose rows and header
-         share one set of column widths. Only the rows near the viewport exist as controls. -->
+    <Page.Resources>
+        <!-- A button that shows only a picture: no frame, named by its tooltip and its automation name (E3). -->
+        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+    </Page.Resources>
+
+    <!-- The request list: a toolbar over a virtualising table and the inspector of the selected request. WinUI has no data
+         grid, so the table is a list whose rows and header share one set of column widths. Only the rows near the viewport
+         exist as controls. What the rows and the inspector say is decided in AnixOps.Net.Presentation; this draws it. -->
     <Grid Margin="32,24,32,0" RowSpacing="12" ui:UiGeometry.Role="page-content">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -23,45 +36,142 @@
             AutomationProperties.HeadingLevel="Level1"
             Style="{StaticResource TitleTextBlockStyle}" />
 
-        <InfoBar
-            x:Name="Notice"
-            Grid.Row="1"
-            AutomationProperties.AutomationId="Requests.Notice"
-            IsClosable="False"
-            IsOpen="True"
-            Severity="Informational" />
-
-        <Grid Grid.Row="2" ColumnSpacing="12">
+        <Grid Grid.Row="1" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition MinWidth="140" Width="*" />
             </Grid.ColumnDefinitions>
+            <SelectorBar
+                x:Name="Scope"
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="Requests.Scope"
+                SelectionChanged="OnScopeChanged">
+                <SelectorBarItem x:Name="ScopeAll" IsSelected="True" />
+                <SelectorBarItem x:Name="ScopeActive" />
+                <SelectorBarItem x:Name="ScopeEnded" />
+                <SelectorBarItem x:Name="ScopeFailed" />
+            </SelectorBar>
+            <DropDownButton
+                x:Name="QuickButton"
+                Grid.Column="1"
+                Width="52"
+                Height="32"
+                Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                AutomationProperties.AutomationId="Requests.QuickFilter">
+                <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE71C;" />
+                <DropDownButton.Flyout>
+                    <MenuFlyout x:Name="QuickMenu" Placement="BottomEdgeAlignedRight" />
+                </DropDownButton.Flyout>
+            </DropDownButton>
+            <Button x:Name="ReplayButton" Grid.Column="2" Style="{StaticResource ToolButton}" AutomationProperties.AutomationId="Requests.Replay" Click="OnReplay" IsEnabled="False">
+                <Button.KeyboardAccelerators>
+                    <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="OnReplayAccelerator" />
+                </Button.KeyboardAccelerators>
+                <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE72C;" />
+            </Button>
+            <Button x:Name="PauseButton" Grid.Column="3" Style="{StaticResource ToolButton}" AutomationProperties.AutomationId="Requests.Pause" Click="OnPause" IsEnabled="False">
+                <FontIcon x:Name="PauseIcon" FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE769;" />
+            </Button>
+            <Button x:Name="ClearButton" Grid.Column="4" Style="{StaticResource ToolButton}" AutomationProperties.AutomationId="Requests.Clear" Click="OnClear">
+                <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE74D;" />
+            </Button>
+            <DropDownButton
+                x:Name="MoreButton"
+                Grid.Column="5"
+                Width="52"
+                Height="32"
+                Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                AutomationProperties.AutomationId="Requests.More">
+                <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE712;" />
+                <DropDownButton.Flyout>
+                    <MenuFlyout x:Name="MoreMenu" Placement="BottomEdgeAlignedRight" />
+                </DropDownButton.Flyout>
+            </DropDownButton>
+            <ToggleButton
+                x:Name="InspectorToggle"
+                Grid.Column="6"
+                Width="36"
+                Height="32"
+                Padding="0"
+                AutomationProperties.AutomationId="Requests.InspectorToggle"
+                Click="OnInspectorToggle"
+                IsChecked="True">
+                <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE89F;" />
+            </ToggleButton>
             <TextBox
                 x:Name="FilterBox"
-                Grid.Column="0"
-                Width="320"
-                AutomationProperties.AutomationId="Requests.Filter"
-                TextChanged="OnFilterChanged" />
-            <TextBlock
-                x:Name="CountText"
-                Grid.Column="1"
-                HorizontalAlignment="Right"
+                MaxWidth="240"
+                HorizontalAlignment="Stretch"
                 VerticalAlignment="Center"
-                AutomationProperties.AutomationId="Requests.Count"
-                AutomationProperties.LiveSetting="Polite"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Style="{StaticResource OpticalCaptionTextStyle}" />
+                Grid.Column="7"
+                AutomationProperties.AutomationId="Requests.Filter"
+                IsSpellCheckEnabled="False"
+                Style="{StaticResource MacSearchBoxStyle}"
+                TextChanged="OnFilterChanged" />
         </Grid>
 
-        <!-- The header's padding is the list item's own, so that the columns line up. -->
-        <Grid
+        <InfoBar
+            x:Name="Notice"
+            Grid.Row="2"
+            AutomationProperties.AutomationId="Requests.Notice"
+            IsClosable="True"
+            IsOpen="False"
+            Severity="Informational" />
+
+        <TextBlock
+            x:Name="CountText"
             Grid.Row="3"
-            Padding="16,0,12,8"
-            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-            BorderThickness="0,0,0,1"
-            ColumnSpacing="12">
+            AutomationProperties.AutomationId="Requests.Count"
+            AutomationProperties.LiveSetting="Polite"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Style="{StaticResource OpticalCaptionTextStyle}" />
+
+        <!-- Brushes of the current theme, read by the code that colours rows and fields (a brush looked up in the application's resources
+             follows the system theme, not the one the window is forced to). -->
+        <StackPanel Grid.Row="3" Visibility="Collapsed">
+            <TextBlock x:Name="ToneSuccess" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+            <TextBlock x:Name="ToneWarning" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+            <TextBlock x:Name="ToneDanger" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+            <TextBlock x:Name="ToneMuted" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock x:Name="ToneNormal" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+        </StackPanel>
+
+        <!-- Beside the table when the page is wide enough for both, under it when it is not (OnPageSizeChanged). -->
+        <Grid x:Name="Body" Grid.Row="4" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="48" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="InspectorColumn" Width="380" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition x:Name="InspectorRow" Height="0" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Column="0" RowSpacing="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <!-- The header's padding is the list item's own, so that the columns line up. A header is sorted by pressing it. -->
+                <Grid
+                    Grid.Row="0"
+                    Padding="16,0,12,8"
+                    BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                    BorderThickness="0,0,0,1"
+                    ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="48" />
                 <ColumnDefinition Width="60" />
                 <ColumnDefinition Width="48" />
                 <ColumnDefinition Width="112" />
@@ -69,73 +179,185 @@
                 <ColumnDefinition Width="56" />
                 <ColumnDefinition Width="64" />
                 <ColumnDefinition Width="64" />
-            </Grid.ColumnDefinitions>
-            <TextBlock x:Name="SeqHeader" Grid.Column="0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="MethodHeader" Grid.Column="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="StatusHeader" Grid.Column="2" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="HostHeader" Grid.Column="3" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="PathHeader" AutomationProperties.AutomationId="Requests.PathHeader" Grid.Column="4" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="TypeHeader" Grid.Column="5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="SizeHeader" Grid.Column="6" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
-            <TextBlock x:Name="DurationHeader" Grid.Column="7" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SeqHeader" Grid.Column="0" Tapped="OnHeaderTapped" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                    <TextBlock x:Name="MethodHeader" Grid.Column="1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                    <TextBlock x:Name="StatusHeader" Grid.Column="2" Tapped="OnHeaderTapped" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                    <TextBlock x:Name="HostHeader" Grid.Column="3" Tapped="OnHeaderTapped" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                    <TextBlock x:Name="PathHeader" Grid.Column="4" Tapped="OnHeaderTapped" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" AutomationProperties.AutomationId="Requests.PathHeader" />
+                    <TextBlock x:Name="TypeHeader" Grid.Column="5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" />
+                    <TextBlock x:Name="SizeHeader" Grid.Column="6" Tapped="OnHeaderTapped" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" HorizontalAlignment="Right" />
+                    <TextBlock x:Name="DurationHeader" Grid.Column="7" Tapped="OnHeaderTapped" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalCaptionTextStyle}" HorizontalAlignment="Right" />
+                </Grid>
+
+                <ListView
+                    x:Name="Table"
+                    Grid.Row="1"
+                    AutomationProperties.AcceleratorKey="j, k"
+                    AutomationProperties.AutomationId="Requests.Table"
+                    ContainerContentChanging="OnContainerContentChanging"
+                    KeyDown="OnTableKeyDown"
+                    SelectionChanged="OnSelectionChanged"
+                    SelectionMode="Single"
+                    ShowsScrollingPlaceholders="False">
+                    <ListView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <!-- Rows kept ready beyond the viewport, in viewport heights, split above and below. -->
+                            <ItemsStackPanel CacheLength="2" />
+                        </ItemsPanelTemplate>
+                    </ListView.ItemsPanel>
+                    <ListView.ItemContainerStyle>
+                        <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                            <Setter Property="MinHeight" Value="32" />
+                            <Setter Property="Height" Value="32" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="ui:UiGeometry.Role" Value="row" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="p:RequestRow">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="48" />
+                <ColumnDefinition Width="60" />
+                <ColumnDefinition Width="48" />
+                <ColumnDefinition Width="112" />
+                <ColumnDefinition MinWidth="120" Width="*" />
+                <ColumnDefinition Width="56" />
+                <ColumnDefinition Width="64" />
+                <ColumnDefinition Width="64" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock TextLineBounds="Tight" Grid.Column="0" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind SeqText}" />
+                                <TextBlock TextLineBounds="Tight" Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind Method}" />
+                                <TextBlock TextLineBounds="Tight" Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind StatusText}" />
+                                <TextBlock TextLineBounds="Tight" Grid.Column="3" VerticalAlignment="Center" Text="{x:Bind Host}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock TextLineBounds="Tight" Grid.Column="4" VerticalAlignment="Center" Text="{x:Bind Path}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock TextLineBounds="Tight" Grid.Column="5" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Type}" />
+                                <TextBlock TextLineBounds="Tight" Grid.Column="6" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind SizeText}" />
+                                <TextBlock TextLineBounds="Tight" Grid.Column="7" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind DurationText}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <TextBlock
+                    x:Name="Empty"
+                    Grid.Row="1"
+                    Margin="0,48,0,0"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Top"
+                    AutomationProperties.AutomationId="Requests.Empty"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource BodyTextBlockStyle}"
+                    Visibility="Collapsed" />
+            </Grid>
+
+            <!-- The inspector of the selected request: five sections, the lists of each always there and empty until a request is chosen. -->
+            <Grid
+                x:Name="Inspector"
+                Grid.Column="1"
+                Padding="0,0,0,12"
+                RowSpacing="8"
+                AutomationProperties.AutomationId="Requests.Inspector">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Spacing="{StaticResource BrandSpacingXxs}">
+                    <TextBlock x:Name="InspectorHost" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="InspectorLine" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <SelectorBar x:Name="Tabs" Grid.Row="1" AutomationProperties.AutomationId="Requests.InspectorTabs" SelectionChanged="OnTabChanged">
+                    <SelectorBarItem x:Name="OverviewTab" AutomationProperties.AutomationId="Requests.Tab.Overview" IsSelected="True" />
+                    <SelectorBarItem x:Name="RequestTab" AutomationProperties.AutomationId="Requests.Tab.Request" />
+                    <SelectorBarItem x:Name="ResponseTab" AutomationProperties.AutomationId="Requests.Tab.Response" />
+                    <SelectorBarItem x:Name="TimelineTab" AutomationProperties.AutomationId="Requests.Tab.Timeline" />
+                    <SelectorBarItem x:Name="ConnectionTab" AutomationProperties.AutomationId="Requests.Tab.Connection" />
+                </SelectorBar>
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="{StaticResource BrandSpacingSm}">
+                        <TextBlock x:Name="SelectHint" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap" />
+
+                        <StackPanel x:Name="OverviewPanel" Spacing="{StaticResource BrandSpacingSm}">
+                            <StackPanel x:Name="Fields" Spacing="{StaticResource BrandSpacingXs}" />
+                            <Button x:Name="DecryptButton" AutomationProperties.AutomationId="Requests.DecryptHost" Click="OnDecryptHost" IsEnabled="False" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="RequestPanel" Spacing="{StaticResource BrandSpacingSm}" Visibility="Collapsed">
+                            <TextBlock x:Name="RequestHeadersTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <ListView x:Name="RequestHeaders" MaxHeight="200" SelectionMode="None" AutomationProperties.AutomationId="Requests.RequestHeaders">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" IsTextSelectionEnabled="True" />
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <local:BodyViewer x:Name="RequestBody" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="ResponsePanel" Spacing="{StaticResource BrandSpacingSm}" Visibility="Collapsed">
+                            <TextBlock x:Name="ResponseHeadersTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <ListView x:Name="ResponseHeaders" MaxHeight="200" SelectionMode="None" AutomationProperties.AutomationId="Requests.ResponseHeaders">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" IsTextSelectionEnabled="True" />
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <local:BodyViewer x:Name="ResponseBody" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="TimelinePanel" Spacing="{StaticResource BrandSpacingSm}" Visibility="Collapsed">
+                            <TextBlock x:Name="TimelineTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <ListView x:Name="Timeline" MaxHeight="160" SelectionMode="None" AutomationProperties.AutomationId="Requests.Timeline">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <TextBlock x:Name="SiblingsTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <ListView x:Name="Siblings" MaxHeight="160" SelectionMode="None" AutomationProperties.AutomationId="Requests.Siblings">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{x:Bind}" TextTrimming="CharacterEllipsis" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <TextBlock x:Name="MessagesTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <ListView x:Name="Messages" MaxHeight="200" SelectionMode="None" AutomationProperties.AutomationId="Requests.Messages">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" IsTextSelectionEnabled="True" />
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <TextBlock x:Name="FramesTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <ListView x:Name="Frames" MaxHeight="200" SelectionMode="None" AutomationProperties.AutomationId="Requests.Frames">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </StackPanel>
+
+                        <StackPanel x:Name="ConnectionPanel" Spacing="{StaticResource BrandSpacingSm}" Visibility="Collapsed">
+                            <TextBlock x:Name="ConnectionTotals" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                            <TextBox
+                                x:Name="ConnectionRaw"
+                                MaxHeight="360"
+                                AcceptsReturn="True"
+                                AutomationProperties.AutomationId="Requests.ConnectionRaw"
+                                FontFamily="{StaticResource BrandMonoFontFamily}"
+                                IsReadOnly="True"
+                                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
         </Grid>
-
-        <ListView
-            x:Name="Table"
-            Grid.Row="4"
-            AutomationProperties.AutomationId="Requests.Table"
-            ContainerContentChanging="OnContainerContentChanging"
-            SelectionMode="Single"
-            ShowsScrollingPlaceholders="False">
-            <ListView.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <!-- Rows kept ready beyond the viewport, in viewport heights, split above and below. -->
-                    <ItemsStackPanel CacheLength="2" />
-                </ItemsPanelTemplate>
-            </ListView.ItemsPanel>
-            <ListView.ItemContainerStyle>
-                <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
-                    <Setter Property="MinHeight" Value="32" />
-                    <Setter Property="Height" Value="32" />
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="ui:UiGeometry.Role" Value="row" />
-                </Style>
-            </ListView.ItemContainerStyle>
-            <ListView.ItemTemplate>
-                <DataTemplate x:DataType="p:RequestRow">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="48" />
-                            <ColumnDefinition Width="60" />
-                            <ColumnDefinition Width="48" />
-                            <ColumnDefinition Width="112" />
-                            <ColumnDefinition MinWidth="120" Width="*" />
-                            <ColumnDefinition Width="56" />
-                            <ColumnDefinition Width="64" />
-                            <ColumnDefinition Width="64" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock TextLineBounds="Tight" Grid.Column="0" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind SeqText}" />
-                        <TextBlock TextLineBounds="Tight" Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind Method}" />
-                        <TextBlock TextLineBounds="Tight" Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind StatusText}" />
-                        <TextBlock TextLineBounds="Tight" Grid.Column="3" VerticalAlignment="Center" Text="{x:Bind Host}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock TextLineBounds="Tight" Grid.Column="4" VerticalAlignment="Center" Text="{x:Bind Path}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock TextLineBounds="Tight" Grid.Column="5" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Type}" />
-                        <TextBlock TextLineBounds="Tight" Grid.Column="6" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind SizeText}" />
-                        <TextBlock TextLineBounds="Tight" Grid.Column="7" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind DurationText}" />
-                    </Grid>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
-
-        <TextBlock
-            x:Name="Empty"
-            Grid.Row="4"
-            Margin="0,48,0,0"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Top"
-            AutomationProperties.AutomationId="Requests.Empty"
-            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Style="{StaticResource BodyTextBlockStyle}"
-            Visibility="Collapsed" />
     </Grid>
 </Page>

@@ -579,7 +579,11 @@ pub enum FormProblem {
     Peers,
     /// A line that is not a peer.
     Peer(String),
+    /// The virtual address is empty: the kernel gives none to a network the device joins on its own.
+    AddressMissing,
     Address,
+    /// No encryption mode is chosen.
+    EncryptionMissing,
     /// The listening port is not a number from 1 to 65535.
     Port,
 }
@@ -601,12 +605,13 @@ pub struct NetworkForm {
     pub secret: String,
     /// One peer per line.
     pub peers: String,
-    /// The IPv4 virtual address with its prefix, or empty when the network assigns one.
+    /// The IPv4 virtual address with its prefix. Required: no network assigns one to a device that joins on its own.
     pub address: String,
     /// The listening port (TCP and UDP, the same number), or empty for the core's default.
     pub listen: String,
-    /// The network runs the older mode without forward secrecy.
-    pub standard: bool,
+    /// The encryption mode: `Some(true)` runs the older mode without forward secrecy, `Some(false)` forward secrecy.
+    /// `None` until the user chooses: nothing is preselected, detected or assumed, and the form is not valid without it.
+    pub standard: Option<bool>,
 }
 
 impl NetworkForm {
@@ -648,8 +653,14 @@ impl NetworkForm {
             return Some(FormProblem::Peer((*line).to_owned()));
         }
         let address = self.address.trim();
-        if !address.is_empty() && !valid_address(address) {
+        if address.is_empty() {
+            return Some(FormProblem::AddressMissing);
+        }
+        if !valid_address(address) {
             return Some(FormProblem::Address);
+        }
+        if self.standard.is_none() {
+            return Some(FormProblem::EncryptionMissing);
         }
         if self.listen_port().is_none() && !self.listen.trim().is_empty() {
             return Some(FormProblem::Port);
@@ -669,23 +680,24 @@ impl NetworkForm {
             FormProblem::Secret => words.get("mesh.add.problem_secret"),
             FormProblem::Peers => words.get("mesh.add.problem_peers"),
             FormProblem::Peer(line) => words.fmt("mesh.add.problem_peer", &[line]),
+            FormProblem::AddressMissing => words.get("mesh.add.problem_address_missing"),
             FormProblem::Address => words.get("mesh.add.problem_address"),
+            FormProblem::EncryptionMissing => words.get("mesh.add.problem_encryption_missing"),
             FormProblem::Port => words.get("mesh.add.problem_port"),
         }
     }
 
     /// The configuration `save_mesh_network` takes, with the secret; `None` while [`Self::problem`] is not `None`. A
-    /// personal computer is an access node: the address is the network's to give unless one is written.
+    /// personal computer is an access node; the address is always written, as the kernel assigns none to a network of
+    /// one's own.
     pub fn config(&self) -> Option<Value> {
         if self.problem().is_some() {
             return None;
         }
+        let standard = self.standard?;
         let mut node = Map::new();
         node.insert("role".into(), json!("access"));
-        let address = self.address.trim();
-        if !address.is_empty() {
-            node.insert("address".into(), json!(address));
-        }
+        node.insert("address".into(), json!(self.address.trim()));
         // Empty keeps the core's default: nothing is sent.
         if let Some(port) = self.listen_port() {
             node.insert(
@@ -709,8 +721,8 @@ impl NetworkForm {
             "network": {
                 "name": self.trimmed_name(),
                 "secret": self.secret,
-                "kind": if self.standard { "legacy" } else { "managed" },
-                "secure_mode": !self.standard,
+                "kind": if standard { "legacy" } else { "managed" },
+                "secure_mode": !standard,
             },
             "node": Value::Object(node),
             "peers": peers,
@@ -1286,13 +1298,13 @@ mod tests {
             peers: peers.into(),
             address: address.into(),
             listen: String::new(),
-            standard,
+            standard: Some(standard),
         }
     }
 
     #[test]
     fn the_listening_port_is_optional_and_checked() {
-        let mut one = form("office", "s3cret", "hub.example.com", "", false);
+        let mut one = form("office", "s3cret", "hub.example.com", "10.0.0.5/24", false);
         assert_eq!(one.problem(), None);
         assert!(one.config().unwrap()["node"].get("listen").is_none());
         one.listen = " 12000 ".into();
@@ -1792,7 +1804,13 @@ mod tests {
 
     #[test]
     fn the_form_wants_a_name_a_secret_and_a_peer() {
-        let good = form("office", "s3cret", "203.0.113.10:11010", "", false);
+        let good = form(
+            "office",
+            "s3cret",
+            "203.0.113.10:11010",
+            "10.0.0.5/24",
+            false,
+        );
         assert_eq!(good.problem(), None);
         assert_eq!(
             form("  ", "s", "a.example", "", false).problem(),
@@ -1807,7 +1825,7 @@ mod tests {
             Some(FormProblem::Name)
         );
         assert_eq!(
-            form(&"名".repeat(64), "s", "a.example", "", false).problem(),
+            form(&"名".repeat(64), "s", "a.example", "10.0.0.5/24", false).problem(),
             None
         );
         assert_eq!(
@@ -1833,6 +1851,51 @@ mod tests {
     }
 
     #[test]
+    fn the_virtual_address_is_required_and_must_be_an_ipv4_address_with_a_prefix() {
+        // The kernel gives no address to a network the device joins on its own: an empty one never starts.
+        for empty in ["", "   "] {
+            let form = form("office", "s", "a.example", empty, false);
+            assert_eq!(form.problem(), Some(FormProblem::AddressMissing));
+            assert_eq!(form.config(), None);
+        }
+        for bad in [
+            "10.0.0.5",
+            "10.0.0.5/31",
+            "10.0.0.300/24",
+            "fd00::1/64",
+            "auto",
+        ] {
+            assert_eq!(
+                form("office", "s", "a.example", bad, false).problem(),
+                Some(FormProblem::Address),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            form("office", "s", "a.example", "10.144.144.5/24", false).problem(),
+            None
+        );
+    }
+
+    #[test]
+    fn the_encryption_mode_is_chosen_by_the_user() {
+        // The form starts without a mode and never picks one.
+        let mut none = form("office", "s", "a.example", "10.0.0.5/24", false);
+        none.standard = None;
+        assert_eq!(none.problem(), Some(FormProblem::EncryptionMissing));
+        assert_eq!(none.config(), None);
+        for mode in [false, true] {
+            none.standard = Some(mode);
+            assert_eq!(none.problem(), None);
+            assert!(none.config().is_some());
+        }
+        // Every earlier problem is still said first.
+        let mut early = form("office", "s", "a.example", "", false);
+        early.standard = None;
+        assert_eq!(early.problem(), Some(FormProblem::AddressMissing));
+    }
+
+    #[test]
     fn every_problem_has_a_sentence_in_every_language() {
         for language in Language::ALL {
             let words = words(language);
@@ -1841,7 +1904,9 @@ mod tests {
                 FormProblem::Secret,
                 FormProblem::Peers,
                 FormProblem::Peer("x y".into()),
+                FormProblem::AddressMissing,
                 FormProblem::Address,
+                FormProblem::EncryptionMissing,
             ] {
                 let sentence = NetworkForm::problem_text(&words, &problem);
                 assert!(!sentence.is_empty());
@@ -1912,7 +1977,7 @@ mod tests {
             " office ",
             "s3cret",
             "203.0.113.10\nudp://b.example:9",
-            "",
+            "10.0.0.5/24",
             false,
         )
         .config()
@@ -1922,7 +1987,10 @@ mod tests {
         assert_eq!(config["network"]["secret"], "s3cret");
         assert_eq!(config["network"]["kind"], "managed");
         assert_eq!(config["network"]["secure_mode"], true);
-        assert_eq!(config["node"], json!({"role": "access"}));
+        assert_eq!(
+            config["node"],
+            json!({"role": "access", "address": "10.0.0.5/24"})
+        );
         assert_eq!(
             config["peers"],
             json!([

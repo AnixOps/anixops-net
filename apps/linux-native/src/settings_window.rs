@@ -21,19 +21,30 @@ use serde_json::{json, Value};
 use crate::launch::Appearance;
 use crate::overview_page::control_row;
 use crate::settings::{
-    self, Action, Basics, Bundle, Edit, Health, Notifications, OnDemand, Rule, UiPrefs,
+    self, Action, AgentAccess, AgentLogEntry, Basics, Bundle, Edit, Health, Notifications,
+    OnDemand, Rule, UiPrefs,
 };
+use crate::settings_cli;
+use crate::settings_gateway::Gateway;
+use crate::settings_gateway_page::GatewayGroup;
+use crate::settings_update::{self, Outcome, State as UpdateState};
 use crate::Language;
 
 /// The width of the window, in logical pixels.
 const WIDTH: i32 = 640;
 /// The tallest a page gets before it scrolls.
 const TALLEST: i32 = 680;
+/// The most requests of AI tools the list shows, newest first (the core keeps 200).
+const AGENT_LOG_ROWS: usize = 5;
 /// How often the core is asked while the window is open.
 const REFRESH_SECONDS: u32 = 2;
 /// How long the core gets to answer a read, and to take a change.
 const ASK: Duration = Duration::from_secs(10);
 const CHANGE: Duration = Duration::from_secs(120);
+/// How long the check for a newer version gets: the core's own limit is 30 seconds.
+const UPDATE_CHECK: Duration = Duration::from_secs(45);
+/// How long the copy button says that it copied.
+const COPIED_FOR: Duration = Duration::from_millis(1500);
 
 fn text(language: Language, id: &str) -> &'static str {
     client_strings::text(language, id)
@@ -41,7 +52,7 @@ fn text(language: Language, id: &str) -> &'static str {
 
 /// A row with a title on the left and a control at its end. The row is named for a screen reader by its group and
 /// title, so that the control carries the title alone.
-fn row(
+pub(crate) fn row(
     group: &str,
     title: &str,
     control: &impl IsA<gtk::Widget>,
@@ -55,7 +66,7 @@ fn row(
 }
 
 /// A switch that carries the title as its name.
-fn switch(title: &str, name: &str) -> gtk::Switch {
+pub(crate) fn switch(title: &str, name: &str) -> gtk::Switch {
     let switch = gtk::Switch::new();
     switch.set_widget_name(name);
     switch.update_property(&[gtk::accessible::Property::Label(title)]);
@@ -77,12 +88,12 @@ fn open_link(url: &'static str, label: &str, title: &str, name: &str) -> gtk::Bu
 fn popup(title: &str, name: &str, items: &[&str]) -> gtk::DropDown {
     let popup = gtk::DropDown::from_strings(items);
     popup.set_widget_name(name);
-    popup.update_property(&[gtk::accessible::Property::Label(title)]);
+    crate::overview_page::name_dropdown(&popup, title, None);
     popup
 }
 
 /// A push button with its words, named by the title of its row.
-fn push(label: &str, title: &str, name: &str) -> gtk::Button {
+pub(crate) fn push(label: &str, title: &str, name: &str) -> gtk::Button {
     let button = gtk::Button::new();
     // The words of the button are centred by their glyphs, as the name beside it is.
     let words = gtk::Label::new(Some(label));
@@ -115,7 +126,11 @@ fn plain_row(child: &impl IsA<gtk::Widget>, separated: bool) -> gtk::ListBoxRow 
 
 /// A row that names something on the left and has its words on the right, on the baseline of the name. The row is
 /// named for a screen reader by its group and title.
-fn value_row(group: &str, title: &str, separated: bool) -> (gtk::ListBoxRow, gtk::Label) {
+pub(crate) fn value_row(
+    group: &str,
+    title: &str,
+    separated: bool,
+) -> (gtk::ListBoxRow, gtk::Label) {
     let line = crate::overview_page::KeyValue::new(title, separated);
     line.value.set_selectable(true);
     line.root
@@ -131,7 +146,7 @@ fn centred(label: &gtk::Label) -> crate::optical::OpticalBox {
 }
 
 /// A rounded group: the rows in it, its heading above.
-fn group(heading: &str, rows: &[&gtk::ListBoxRow]) -> adw::PreferencesGroup {
+pub(crate) fn group(heading: &str, rows: &[&gtk::ListBoxRow]) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
     group.set_title(heading);
     for row in rows {
@@ -141,7 +156,7 @@ fn group(heading: &str, rows: &[&gtk::ListBoxRow]) -> adw::PreferencesGroup {
 }
 
 /// A sentence under a group, in small quiet letters.
-fn note(words: &str) -> gtk::Label {
+pub(crate) fn note(words: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(words));
     label.set_xalign(0.0);
     label.set_wrap(true);
@@ -151,7 +166,7 @@ fn note(words: &str) -> gtk::Label {
 }
 
 /// A group with the sentence that belongs to it under it.
-fn section(group: &adw::PreferencesGroup, words: Option<&gtk::Label>) -> gtk::Box {
+pub(crate) fn section(group: &adw::PreferencesGroup, words: Option<&gtk::Label>) -> gtk::Box {
     let section = gtk::Box::new(gtk::Orientation::Vertical, 6);
     section.append(group);
     if let Some(words) = words {
@@ -183,7 +198,17 @@ struct Widgets {
     start_after_login: gtk::Switch,
     auto_connect: gtk::Switch,
     version: gtk::Label,
+    update_check: gtk::Button,
+    update_status: gtk::Label,
+    update_status_row: gtk::ListBoxRow,
+    update_open: gtk::Button,
+    update_open_row: gtk::ListBoxRow,
+    update_copy: gtk::Button,
+    update_copy_words: gtk::Label,
+    update_copy_row: gtk::ListBoxRow,
+    update_manual: gtk::Label,
     block_quic: gtk::Switch,
+    gateway: GatewayGroup,
     on_demand_enabled: gtk::Switch,
     rules: gtk::ListBox,
     other_wifi: gtk::DropDown,
@@ -205,6 +230,10 @@ struct Widgets {
     metrics: gtk::Switch,
     metrics_address: gtk::Label,
     metrics_row: gtk::ListBoxRow,
+    agent_read: gtk::Switch,
+    agent_act: gtk::Switch,
+    agent_content: gtk::DropDown,
+    agent_log: gtk::ListBox,
     /// Everything that needs the core.
     needs_core: Vec<gtk::Widget>,
 }
@@ -225,6 +254,13 @@ struct Inner {
     /// The Wi-Fi rules as the list shows them.
     shown_rules: RefCell<Vec<Rule>>,
     prefs: Cell<UiPrefs>,
+    /// The core is not reachable: what needs it waits.
+    unreachable: Cell<bool>,
+    /// The log of the AI tools' requests as the list shows it.
+    shown_log: RefCell<Option<Vec<AgentLogEntry>>>,
+    /// The check for a newer version, as the update group shows it, and whether this is a DEB installation.
+    update: RefCell<UpdateState>,
+    deb: bool,
 }
 
 /// The settings window, for the main window to open.
@@ -282,8 +318,45 @@ impl SettingsWindow {
             "privacy-policy",
         );
         let privacy_row = row(about, t("settings.privacy_policy"), &privacy, true);
-        let about_group = group(about, &[&version_row, &terms_row, &privacy_row]);
-        let general = page(&[&section(&startup_group, None), &section(&about_group, None)]);
+
+        // The check for a newer version: only when pressed, and it opens the download page (nothing is downloaded).
+        let update_check = push(
+            t("settings.update_check"),
+            t("settings.update_check"),
+            "update-check",
+        );
+        let update_row = row(about, t("settings.update"), &update_check, true);
+        let (update_status_row, update_status) =
+            value_row(about, t("settings.update.status"), true);
+        let update_open = push(
+            t("settings.update.open"),
+            t("settings.update.open"),
+            "update-open",
+        );
+        let update_open_row = row(about, t("settings.update.page"), &update_open, true);
+        let update_copy_words = gtk::Label::new(Some(t("settings.update.copy")));
+        let update_copy = push(
+            t("settings.update.copy"),
+            t("settings.update.copy"),
+            "update-copy",
+        );
+        update_copy.set_child(Some(&centred(&update_copy_words)));
+        let update_copy_row = row(about, t("settings.update.command"), &update_copy, true);
+        let about_group = group(
+            about,
+            &[
+                &version_row,
+                &update_row,
+                &update_status_row,
+                &update_open_row,
+                &update_copy_row,
+                &terms_row,
+                &privacy_row,
+            ],
+        );
+        let update_manual = note(t("settings.update.manual"));
+        let about_section = section(&about_group, Some(&update_manual));
+        let general = page(&[&section(&startup_group, None), &about_section]);
 
         // ---- 网络: QUIC, the rules by network, recovery.
         let traffic = t("settings.group.traffic");
@@ -356,8 +429,10 @@ impl SettingsWindow {
         restore_done.set_visible(false);
         let recovery_section = section(&recovery_group, Some(&restore_note));
         recovery_section.append(&restore_done);
+        let gateway = GatewayGroup::new(language);
         let network = page(&[
             &section(&traffic_group, Some(&quic_note)),
+            &gateway.section,
             &section(&on_demand_group, Some(&on_demand_note)),
             &rules_section,
             &recovery_section,
@@ -459,7 +534,139 @@ impl SettingsWindow {
         metrics_row.set_visible(false);
         let metrics_group = group(metrics_heading, &[&metrics_row_switch, &metrics_row]);
         let metrics_note = note(t("settings.metrics.note"));
-        let advanced = page(&[&core_section, &section(&metrics_group, Some(&metrics_note))]);
+
+        // External tool access: whether AI tools may read the state, how much of a request they see, the
+        // configuration to give them, and what they asked for.
+        let agent_heading = t("settings.group.agent");
+        let agent_read = switch(t("settings.agent_access"), "agent-access");
+        let agent_read_row = row(
+            agent_heading,
+            t("settings.agent_access"),
+            &agent_read,
+            false,
+        );
+        agent_read_row.set_activatable(true);
+        agent_read_row.connect_activate({
+            let switch = agent_read.clone();
+            move |_| switch.set_active(!switch.is_active())
+        });
+        let levels: Vec<&str> = AgentAccess::LEVELS
+            .iter()
+            .map(|level| t(settings::agent_content_wording(level)))
+            .collect();
+        // Actions: each one is confirmed by the user in a dialog of this app (docs/mcp-desktop.md §6). Off by
+        // default, and only offered while reading is on.
+        let agent_act = switch(t("settings.agent_act"), "agent-act");
+        agent_act.set_sensitive(false);
+        let agent_act_row = row(agent_heading, t("settings.agent_act"), &agent_act, true);
+        agent_act_row.set_activatable(true);
+        agent_act_row.connect_activate({
+            let switch = agent_act.clone();
+            move |_| {
+                if switch.is_sensitive() {
+                    switch.set_active(!switch.is_active())
+                }
+            }
+        });
+        let agent_content = popup(t("settings.agent_content"), "agent-content", &levels);
+        agent_content.set_sensitive(false);
+        let agent_content_row = row(
+            agent_heading,
+            t("settings.agent_content"),
+            &agent_content,
+            true,
+        );
+        let configuration = settings::agent_configuration(&settings::agent_tool_path());
+        let copy_words = gtk::Label::new(Some(t("settings.agent_config.copy")));
+        let agent_copy = gtk::Button::new();
+        agent_copy.set_child(Some(&centred(&copy_words)));
+        agent_copy.set_widget_name("agent-config-copy");
+        agent_copy.update_property(&[gtk::accessible::Property::Label(t("settings.agent_config"))]);
+        agent_copy.connect_clicked({
+            let (words, configuration) = (copy_words.clone(), configuration.clone());
+            let copied = t("settings.agent_config.copied");
+            let copy = t("settings.agent_config.copy");
+            move |button| {
+                button.clipboard().set_text(&configuration);
+                words.set_label(copied);
+                let words = words.clone();
+                glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+                    words.set_label(copy)
+                });
+            }
+        });
+        let agent_copy_row = row(agent_heading, t("settings.agent_config"), &agent_copy, true);
+        let agent_config = gtk::Label::new(Some(&configuration));
+        agent_config.set_widget_name("agent-config");
+        agent_config.set_xalign(0.0);
+        agent_config.set_wrap(true);
+        agent_config.set_selectable(true);
+        agent_config.add_css_class("monospace");
+        agent_config.add_css_class("caption");
+        // Under the group like the sentence of a group, not a row of it: a row measures its text block by the first
+        // line of a text, which a configuration of several lines does not fit (G6, G7).
+        // One group, so that the page is no taller than it needs to be: a second group with its own heading would
+        // push the last rows under the edge of the window in the pictures, where a row is cut through.
+        let agent_group = group(
+            agent_heading,
+            &[
+                &agent_read_row,
+                &agent_act_row,
+                &agent_content_row,
+                &agent_copy_row,
+            ],
+        );
+        let agent_note = note(t("settings.agent_access.note"));
+        let agent_act_note = note(t("settings.agent_act.note"));
+        let agent_section = section(&agent_group, Some(&agent_note));
+        agent_section.append(&agent_act_note);
+        agent_section.append(&agent_config);
+        let agent_log = gtk::ListBox::new();
+        agent_log.set_widget_name("agent-log");
+        agent_log.set_selection_mode(gtk::SelectionMode::None);
+        agent_log.add_css_class("boxed-list");
+        agent_log.update_property(&[gtk::accessible::Property::Label(t("settings.agent_log"))]);
+        let agent_log_heading = gtk::Label::new(Some(t("settings.agent_log")));
+        agent_log_heading.set_xalign(0.0);
+        agent_log_heading.add_css_class("heading");
+        let agent_log_note = note(t("settings.agent_log.note"));
+        let agent_log_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        agent_log_section.append(&agent_log_heading);
+        agent_log_section.append(&agent_log);
+        agent_log_section.append(&agent_log_note);
+        // The command-line tool (docs/desktop-cli.md): where it is, and the command to copy. It needs no core.
+        let cli_heading = t("settings.cli_group");
+        let tool = settings_cli::tool_path(&std::env::current_exe().unwrap_or_default());
+        let tool_on_path =
+            settings_cli::on_path(std::env::var_os("PATH").as_deref(), |path| path.is_file());
+        let (cli_location_row, cli_location) =
+            value_row(cli_heading, t("settings.cli_location"), false);
+        cli_location.set_label(&tool.to_string_lossy());
+        let copy = push(t("settings.cli_copy"), t("settings.cli_copy"), "cli-copy");
+        let copy_words = gtk::Label::new(Some(t("settings.cli_copy")));
+        copy.set_child(Some(&centred(&copy_words)));
+        let copied = settings_cli::command(&tool, tool_on_path);
+        copy.connect_clicked(move |button| {
+            button.clipboard().set_text(&copied);
+            copy_words.set_label(text(language, "settings.cli_copied"));
+            // The words come back after a moment, in the button's own place (no toast).
+            let words = copy_words.clone();
+            glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+                words.set_label(text(language, "settings.cli_copy"));
+            });
+        });
+        let copy_row = row(cli_heading, t("settings.cli_copy"), &copy, true);
+        let cli_group = group(cli_heading, &[&cli_location_row, &copy_row]);
+        let cli_note = note(t(settings_cli::note_wording(tool_on_path)));
+        // The window shows 664 px of this page in the pictures and the rest scrolls: the order puts the edge of the
+        // view under a sentence of the AI tools' group, not through the rows of a list, which a cut row fails (G6, G7).
+        let advanced = page(&[
+            &core_section,
+            &section(&metrics_group, Some(&metrics_note)),
+            &agent_section,
+            &agent_log_section,
+            &section(&cli_group, Some(&cli_note)),
+        ]);
 
         // ---- the window
         let notice = gtk::Label::new(None);
@@ -590,23 +797,37 @@ impl SettingsWindow {
             start_after_login.clone().upcast(),
             auto_connect.clone().upcast(),
             block_quic.clone().upcast(),
+            gateway.switch.clone().upcast(),
             on_demand_enabled.clone().upcast(),
             other_wifi.clone().upcast(),
             other.clone().upcast(),
             restore.clone().upcast(),
+            update_check.clone().upcast(),
             notifications.clone().upcast(),
             crash_reports.clone().upcast(),
             validate.clone().upcast(),
             restart.clone().upcast(),
             metrics.clone().upcast(),
             rules.clone().upcast(),
+            agent_read.clone().upcast(),
+            agent_log.clone().upcast(),
         ];
         let widgets = Widgets {
             notice,
             start_after_login,
             auto_connect,
             version,
+            update_check,
+            update_status,
+            update_status_row,
+            update_open,
+            update_open_row,
+            update_copy,
+            update_copy_words,
+            update_copy_row,
+            update_manual,
             block_quic,
+            gateway,
             on_demand_enabled,
             rules,
             other_wifi,
@@ -628,6 +849,10 @@ impl SettingsWindow {
             metrics,
             metrics_address,
             metrics_row,
+            agent_read,
+            agent_act,
+            agent_content,
+            agent_log,
             needs_core,
         };
         let prefs = UiPrefs {
@@ -646,9 +871,15 @@ impl SettingsWindow {
             last: RefCell::new(None),
             shown_rules: RefCell::new(Vec::new()),
             prefs: Cell::new(prefs),
+            unreachable: Cell::new(true),
+            shown_log: RefCell::new(None),
+            update: RefCell::new(UpdateState::Idle),
+            deb: settings_update::running_from_deb(),
         });
         Inner::connect(&inner);
+        inner.show_update(UpdateState::Idle);
         Inner::draw_rules(&inner, &[]);
+        Inner::draw_agent_log(&inner, &[]);
         Inner::show_unreachable(&inner, true);
         inner.syncing.set(true);
         inner.widgets.appearance.set_selected(match appearance {
@@ -727,11 +958,27 @@ impl Inner {
         wire(&w.block_quic, |_, on| {
             (settings::SET_BLOCK_QUIC, json!({ "enabled": on }))
         });
+        wire(&w.gateway.switch, |_, on| {
+            (crate::settings_gateway::SET, json!({ "enabled": on }))
+        });
         wire(&w.crash_reports, |_, on| {
             (settings::SET_CRASH_REPORTS, json!({ "enabled": on }))
         });
         wire(&w.metrics, |_, on| {
             (settings::SET_METRICS, json!({ "enabled": on }))
+        });
+        wire(&w.agent_read, |this, on| {
+            (
+                settings::SET_AGENT_ACCESS,
+                AgentAccess::args(on, &this.agent_now().content, None),
+            )
+        });
+        wire(&w.agent_act, |this, on| {
+            let now = this.agent_now();
+            (
+                settings::SET_AGENT_ACCESS,
+                AgentAccess::args(now.read, &now.content, Some(on)),
+            )
         });
         wire(&w.notifications, |this, on| {
             (
@@ -741,6 +988,22 @@ impl Inner {
         });
         wire(&w.on_demand_enabled, |this, on| {
             (settings::ON_DEMAND, this.rules_update(Edit::Enabled(on)))
+        });
+
+        w.agent_content.connect_selected_notify({
+            let weak = Rc::downgrade(this);
+            move |popup| {
+                let Some(this) = weak.upgrade() else { return };
+                if this.syncing.get() {
+                    return;
+                }
+                let level = AgentAccess::LEVELS
+                    .get(popup.selected() as usize)
+                    .copied()
+                    .unwrap_or("summary");
+                let args = AgentAccess::args(this.agent_now().read, level, None);
+                Inner::send(&this, settings::SET_AGENT_ACCESS, args, |_, _| {});
+            }
         });
 
         for (popup, other_wifi) in [(&w.other_wifi, true), (&w.other, false)] {
@@ -801,6 +1064,54 @@ impl Inner {
                         this.say(&this.widgets.restart_done, this.t("settings.restart.done"));
                     }
                 });
+            }
+        });
+
+        // The check for a newer version.
+        w.update_check.connect_clicked({
+            let weak = Rc::downgrade(this);
+            move |_| {
+                if let Some(this) = weak.upgrade() {
+                    Inner::check_update(&this);
+                }
+            }
+        });
+        w.update_open.connect_clicked({
+            let weak = Rc::downgrade(this);
+            move |button| {
+                let Some(this) = weak.upgrade() else { return };
+                let page = match &*this.update.borrow() {
+                    UpdateState::Done(Outcome::Available { page, .. }) => Some(page.clone()),
+                    _ => None,
+                };
+                if let Some(page) = page {
+                    let window = button.root().and_downcast::<gtk::Window>();
+                    gtk::UriLauncher::new(&page).launch(
+                        window.as_ref(),
+                        gtk::gio::Cancellable::NONE,
+                        |_| {},
+                    );
+                }
+            }
+        });
+        w.update_copy.connect_clicked({
+            let weak = Rc::downgrade(this);
+            move |button| {
+                let Some(this) = weak.upgrade() else { return };
+                let command = match &*this.update.borrow() {
+                    UpdateState::Done(Outcome::Available { command, .. }) => command.clone(),
+                    _ => None,
+                };
+                if let Some(command) = command {
+                    button.clipboard().set_text(&command);
+                    let words = this.widgets.update_copy_words.clone();
+                    words.set_label(this.t("settings.update.copied"));
+                    // The words come back after a moment, in the button's own place (no toast).
+                    let language = this.language;
+                    glib::timeout_add_local_once(COPIED_FOR, move || {
+                        words.set_label(text(language, "settings.update.copy"));
+                    });
+                }
             }
         });
 
@@ -874,12 +1185,69 @@ impl Inner {
         });
     }
 
+    /// Asks the core for the newest version, on another thread, and shows what it says.
+    fn check_update(this: &Rc<Self>) {
+        if matches!(*this.update.borrow(), UpdateState::Checking) {
+            return;
+        }
+        this.show_update(UpdateState::Checking);
+        let link = Arc::clone(&this.link);
+        let task =
+            gio::spawn_blocking(move || link.ask(settings_update::CHECK, json!({}), UPDATE_CHECK));
+        let this = Rc::clone(this);
+        glib::spawn_future_local(async move {
+            let result = task
+                .await
+                .unwrap_or_else(|_| Err("update.unreachable: closed".to_owned()));
+            if !this.closed.get() {
+                this.show_update(settings_update::state_of(&result, this.deb));
+            }
+        });
+    }
+
+    /// Puts a state of the check on the update group: the line that says it, and the rows that belong to it.
+    fn show_update(&self, state: UpdateState) {
+        let w = &self.widgets;
+        let words = settings_update::status_words(self.language, &state);
+        if w.update_status.label().as_str() != words {
+            w.update_status.set_label(&words);
+        }
+        w.update_status_row.set_visible(!words.is_empty());
+        let available = match &state {
+            UpdateState::Done(Outcome::Available { command, .. }) => Some(command.is_some()),
+            _ => None,
+        };
+        w.update_open_row.set_visible(available.is_some());
+        w.update_copy_row.set_visible(available == Some(true));
+        w.update_manual
+            .set_visible(available == Some(false) && !self.deb);
+        w.update_check
+            .set_sensitive(!matches!(state, UpdateState::Checking));
+        *self.update.borrow_mut() = state;
+    }
+
     /// The arguments of `on_demand_settings` that make `edit` to the rules as they are shown.
     fn rules_update(&self, edit: Edit) -> Value {
         match self.last.borrow().as_ref() {
             Some(bundle) => bundle.on_demand.update(edit),
             None => OnDemand::read(&Value::Null).update(edit),
         }
+    }
+
+    /// What the core holds about AI tools, as the window last saw it.
+    fn agent_now(&self) -> AgentAccess {
+        self.last
+            .borrow()
+            .as_ref()
+            .map(|bundle| bundle.agent.clone())
+            .unwrap_or_default()
+    }
+
+    /// The content level and the action switch are offered while reading is on and the core is there.
+    fn update_agent_content(&self, read: bool) {
+        let offered = read && !self.unreachable.get();
+        self.widgets.agent_content.set_sensitive(offered);
+        self.widgets.agent_act.set_sensitive(offered);
     }
 
     fn say(&self, label: &gtk::Label, words: &str) {
@@ -889,7 +1257,8 @@ impl Inner {
 
     /// Why a change did not work, in the core's words.
     fn fail(&self, problem: &str) {
-        let words = client_strings::format(self.language, "settings.failed", &[problem]);
+        let problem = crate::settings_gateway::failure_text(self.language, problem);
+        let words = client_strings::format(self.language, "settings.failed", &[&problem]);
         self.say(&self.widgets.notice, &words);
     }
 
@@ -937,6 +1306,17 @@ impl Inner {
                     ASK,
                 )?),
                 on_demand: OnDemand::read(&link.ask(settings::ON_DEMAND, json!({}), ASK)?),
+                agent: AgentAccess::read(&link.ask(settings::AGENT_ACCESS, json!({}), ASK)?),
+                agent_log: AgentLogEntry::read_all(
+                    &link.ask(settings::AGENT_ACCESS_LOG, json!({}), ASK)?,
+                    AGENT_LOG_ROWS,
+                ),
+                // A core without the gateway (or one that refuses) leaves the group off, not the window unreachable.
+                gateway: Gateway::read(
+                    &link
+                        .ask(crate::settings_gateway::STATUS, json!({}), ASK)
+                        .unwrap_or(Value::Null),
+                ),
             })
         });
         let this = Rc::clone(this);
@@ -959,9 +1339,11 @@ impl Inner {
 
     /// Without the core nothing can be changed: the controls wait, and the window says why.
     fn show_unreachable(this: &Rc<Self>, unreachable: bool) {
+        this.unreachable.set(unreachable);
         for widget in &this.widgets.needs_core {
             widget.set_sensitive(!unreachable);
         }
+        this.update_agent_content(this.agent_now().read);
         if unreachable {
             this.say(&this.widgets.notice, this.t("settings.unreachable"));
         } else if this.widgets.notice.text() == this.t("settings.unreachable") {
@@ -981,10 +1363,17 @@ impl Inner {
         set(&w.start_after_login, bundle.basics.start_after_login);
         set(&w.auto_connect, bundle.basics.auto_connect);
         set(&w.block_quic, bundle.basics.block_quic);
+        w.gateway.apply(&bundle.gateway);
         set(&w.on_demand_enabled, bundle.on_demand.enabled());
         set(&w.notifications, bundle.notifications.any());
         set(&w.crash_reports, bundle.health.crash_reports);
         set(&w.metrics, bundle.health.metrics_enabled);
+        set(&w.agent_read, bundle.agent.read);
+        set(&w.agent_act, bundle.agent.act);
+        let level = bundle.agent.level_index();
+        if w.agent_content.selected() != level {
+            w.agent_content.set_selected(level);
+        }
         let choose = |popup: &gtk::DropDown, action: Action| {
             let at = Action::ALL
                 .iter()
@@ -997,6 +1386,11 @@ impl Inner {
         choose(&w.other_wifi, bundle.on_demand.other_wifi());
         choose(&w.other, bundle.on_demand.other());
         this.syncing.set(false);
+        this.update_agent_content(bundle.agent.read);
+        if this.shown_log.borrow().as_deref() != Some(bundle.agent_log.as_slice()) {
+            // Rebuilt only when the log differs.
+            Inner::draw_agent_log(this, &bundle.agent_log);
+        }
 
         let language = this.language;
         w.core_status
@@ -1023,6 +1417,82 @@ impl Inner {
             // Rebuilt only when the rules differ, so that a pop-up the user has open is not torn down.
             Inner::draw_rules(this, &rules);
         }
+    }
+
+    /// Fills the list of the AI tools' requests, newest first: time, request and what came of it; or the line that
+    /// says there are none. The button that clears the log is the last row.
+    fn draw_agent_log(this: &Rc<Self>, entries: &[AgentLogEntry]) {
+        let list = &this.widgets.agent_log;
+        while let Some(child) = list.first_child() {
+            list.remove(&child);
+        }
+        let t = |id: &str| text(this.language, id);
+        if entries.is_empty() {
+            let empty = gtk::Label::new(Some(t("settings.agent_log.empty")));
+            empty.set_xalign(0.0);
+            empty.add_css_class("mesh-quiet");
+            empty.set_margin_start(12);
+            empty.set_margin_end(12);
+            empty.set_hexpand(true);
+            list.append(&plain_row(&centred(&empty), false));
+        }
+        for (index, entry) in entries.iter().enumerate() {
+            let time = glib::DateTime::from_unix_local((entry.at_ms / 1000) as i64)
+                .ok()
+                .and_then(|at| at.format("%m-%d %H:%M:%S").ok())
+                .map(|at| at.to_string())
+                .unwrap_or_default();
+            let outcome = t(settings::agent_outcome_wording(&entry.outcome));
+            let when = gtk::Label::new(Some(&time));
+            when.add_css_class("mesh-quiet");
+            when.add_css_class("numeric");
+            let call = gtk::Label::new(Some(&entry.call));
+            call.set_xalign(0.0);
+            call.set_hexpand(true);
+            call.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            call.add_css_class("monospace");
+            let result = gtk::Label::new(Some(outcome));
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+            line.set_margin_start(12);
+            line.set_margin_end(12);
+            let call_cell = centred(&call);
+            call_cell.set_hexpand(true);
+            line.append(&centred(&when));
+            line.append(&call_cell);
+            line.append(&centred(&result));
+            let item = plain_row(&line, index > 0);
+            item.update_property(&[gtk::accessible::Property::Label(&format!(
+                "{time}, {}, {outcome}",
+                entry.call
+            ))]);
+            list.append(&item);
+        }
+        let clear_label = t("settings.agent_log.clear");
+        let clear = gtk::Button::with_label(clear_label);
+        clear.set_widget_name("agent-log-clear");
+        clear.add_css_class("flat");
+        clear.set_halign(gtk::Align::Start);
+        clear.set_valign(gtk::Align::Center);
+        clear.update_property(&[gtk::accessible::Property::Label(clear_label)]);
+        clear.connect_clicked({
+            let weak = Rc::downgrade(this);
+            move |_| {
+                if let Some(this) = weak.upgrade() {
+                    Inner::send(
+                        &this,
+                        settings::CLEAR_AGENT_ACCESS_LOG,
+                        json!({}),
+                        |_, _| {},
+                    );
+                }
+            }
+        });
+        let holder = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        holder.set_margin_start(6);
+        holder.set_margin_end(6);
+        holder.append(&clear);
+        list.append(&plain_row(&holder, true));
+        *this.shown_log.borrow_mut() = Some(entries.to_vec());
     }
 
     /// Fills the list of Wi-Fi rules: a row for each rule, or the line that says there are none, and the button that
@@ -1133,7 +1603,7 @@ impl Inner {
             .map(|action| t(action.wording()))
             .collect();
         let action = gtk::DropDown::from_strings(&choices);
-        action.update_property(&[gtk::accessible::Property::Label(t("settings.on_demand"))]);
+        crate::overview_page::name_dropdown(&action, t("settings.on_demand"), None);
         let form = gtk::Box::new(gtk::Orientation::Vertical, 8);
         form.append(&entry);
         form.append(&action);

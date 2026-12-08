@@ -685,13 +685,13 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     // The note is a row of the same card, under the field: outside the card it read as a field of its own.
     let address_group = group(None);
     address_group.add(&address);
-    let auto = adw::ActionRow::new();
-    auto.set_widget_name("mesh-add-address-auto");
-    auto.set_title(&markup(&words.get("mesh.add.address_auto")));
-    auto.set_activatable(false);
-    auto.set_selectable(false);
-    auto.add_css_class("mesh-quiet");
-    address_group.add(&auto);
+    let hint = adw::ActionRow::new();
+    hint.set_widget_name("mesh-add-address-hint");
+    hint.set_title(&markup(&words.get("mesh.add.address_hint")));
+    hint.set_activatable(false);
+    hint.set_selectable(false);
+    hint.add_css_class("mesh-quiet");
+    address_group.add(&hint);
     // The listening port (Linux only) is one more row of the same card, so the form keeps fitting the dialog: empty
     // keeps the core's default, which its title says.
     let listen = adw::EntryRow::new();
@@ -700,7 +700,7 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     listen.set_input_purpose(gtk::InputPurpose::Digits);
     address_group.add(&listen);
 
-    // Forward secrecy or the standard mode: two ways, one chosen.
+    // Forward secrecy or the standard mode: two ways, one chosen by the user. Neither radio is active at first.
     let security = group(Some(&words.get("mesh.security")));
     let (secure_row, secure) = radio_row(
         &words.get("mesh.security.forward_secrecy"),
@@ -712,7 +712,6 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
         "mesh-add-security-standard",
         Some(&secure),
     );
-    secure.set_active(true);
     security.add(&secure_row);
     security.add(&standard_row);
     standard.connect_toggled({
@@ -726,12 +725,13 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
     });
 
     let form = {
-        let (name, secret, address, listen, peers, standard) = (
+        let (name, secret, address, listen, peers, secure, standard) = (
             name.clone(),
             secret.clone(),
             address.clone(),
             listen.clone(),
             peers.clone(),
+            secure.clone(),
             standard.clone(),
         );
         move || NetworkForm {
@@ -740,7 +740,13 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
             peers: typed(&peers),
             address: address.text().to_string(),
             listen: listen.text().to_string(),
-            standard: standard.is_active(),
+            standard: if standard.is_active() {
+                Some(true)
+            } else if secure.is_active() {
+                Some(false)
+            } else {
+                None
+            },
         }
     };
     let blank = form();
@@ -760,6 +766,42 @@ pub fn add(language: Language, taken: Vec<String>, submit: Submit) -> adw::Dialo
         Some(dirty),
     );
     frame.fill(&[&identity, &peers_group, &address_group, &security]);
+    // The form joins only when the kernel takes it: the button stays off until every field is valid. The address is the
+    // field that can be the last one wrong, so its problem is said at once, and so is the encryption mode left unchosen;
+    // the others are said on pressing the button.
+    if let Some(button) = &frame.primary {
+        let refresh: Rc<dyn Fn()> = Rc::new({
+            let (button, form, frame) = (button.clone(), form.clone(), frame.clone());
+            move || {
+                let problem = form().problem();
+                button.set_sensitive(problem.is_none());
+                match problem {
+                    Some(
+                        problem @ (mesh_own::FormProblem::AddressMissing
+                        | mesh_own::FormProblem::Address
+                        | mesh_own::FormProblem::EncryptionMissing),
+                    ) => frame.say(Some(NetworkForm::problem_text(&words, &problem).as_str())),
+                    _ => frame.say(None),
+                }
+            }
+        });
+        for entry in [
+            name.upcast_ref::<gtk::Editable>(),
+            secret.upcast_ref::<gtk::Editable>(),
+            address.upcast_ref::<gtk::Editable>(),
+            listen.upcast_ref::<gtk::Editable>(),
+        ] {
+            let refresh = refresh.clone();
+            entry.connect_changed(move |_| refresh());
+        }
+        let again = refresh.clone();
+        peers.buffer().connect_changed(move |_| again());
+        for radio in [&secure, &standard] {
+            let again = refresh.clone();
+            radio.connect_toggled(move |_| again());
+        }
+        refresh();
+    }
     if let Some(button) = &frame.primary {
         button.connect_clicked({
             let frame = frame.clone();

@@ -581,6 +581,16 @@ public struct EmbeddedRuntimeConfig: Codable, Equatable {
         text.contains(meshGatedCode + ":")
     }
 
+    /// The extension's reason when the engine refuses the joined mesh networks at the start of the tunnel for the mesh
+    /// alone (code 6, `configRejected`; the engine gives no message). A failure no retry fixes, so reconnecting stops.
+    public static let meshRejectedReason = "embedded runtime rejected the mesh networks"
+
+    /// Whether `text` (the system's record of the last stop) is that refusal: the mesh page then says the network
+    /// failed (`config_rejected`) instead of showing it as joining.
+    public static func isMeshRejected(_ text: String) -> Bool {
+        text.contains(meshRejectedReason)
+    }
+
     /// The refusal for `data`, the final engine profile; `nil` when it may start.
     public static func meshGateFailure(_ data: Data, enabled: Bool = MeshSupport.enabled) -> String? {
         !enabled && containsMeshOutbound(data) ? meshGatedReason : nil

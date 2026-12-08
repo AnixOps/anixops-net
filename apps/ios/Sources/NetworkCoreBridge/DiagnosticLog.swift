@@ -42,6 +42,8 @@ public enum DiagnosticModule: String, Codable, CaseIterable, Sendable, Identifia
     case scripts
     /// Memory pressure and footprint.
     case memory
+    /// The app itself (not the tunnel): connecting, subscriptions, settings and their failures (`AppLogStore`).
+    case app
 
     public var id: String {
         rawValue

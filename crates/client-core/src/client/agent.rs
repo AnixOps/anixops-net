@@ -78,6 +78,9 @@ impl Client {
         if call == wire::ACCESS {
             return json(access);
         }
+        if call == wire::REFUSED {
+            return self.tool_refused(&access, args);
+        }
         if !wire::CALLS.contains(&call) {
             return Err(format!("{call} is not a request of an AI tool"));
         }
@@ -98,6 +101,21 @@ impl Client {
             },
         );
         answer
+    }
+
+    /// The tool program refused a call itself (`agent.refused`): the core checks the settings and records the
+    /// request once, as `Refused`, when they do refuse it. A request the program did not need to refuse, or a
+    /// name that is no tool, is not recorded, so a program cannot fill the log with what it likes.
+    fn tool_refused(&self, access: &client_mcp::Access, args: Value) -> Result<Value, String> {
+        let wire::RefusedArgs { tool } = agent_args(args)?;
+        if !client_mcp::tools::NAMES.contains(&tool.as_str()) {
+            return Err(BAD_ARGUMENTS.to_string());
+        }
+        let acts = client_mcp::tools::ACTIONS.contains(&tool.as_str());
+        if !access.read || (acts && !access.act) {
+            self.record(tool, Outcome::Refused);
+        }
+        Ok(serde_json::json!({}))
     }
 
     /// The access log, oldest first (window command `agent_access_log`).

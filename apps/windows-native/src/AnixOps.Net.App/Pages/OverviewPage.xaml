@@ -139,17 +139,20 @@
                             Grid.Column="0"
                             VerticalAlignment="Center"
                             Style="{StaticResource OpticalBodyTextStyle}" />
-                        <RadioButtons
+                        <!-- What is drawn is the track: the geometry gate measures the control as one radio group, not each segment
+                             inside the track's padding. -->
+                        <ListView
                             x:Name="RoutingChoices"
                             Grid.Column="1"
-                            MaxColumns="3"
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="Overview.RoutingMode"
-                            SelectionChanged="OnRoutingChanged">
-                            <RadioButton x:Name="RoutingRule" AutomationProperties.AutomationId="Overview.RoutingMode.Rule" />
-                            <RadioButton x:Name="RoutingGlobal" AutomationProperties.AutomationId="Overview.RoutingMode.Global" />
-                            <RadioButton x:Name="RoutingDirect" AutomationProperties.AutomationId="Overview.RoutingMode.Direct" />
-                        </RadioButtons>
+                            SelectionChanged="OnRoutingChanged"
+                            Style="{StaticResource MacSegmentedStyle}"
+                            ui:UiGeometry.Role="radio">
+                            <ListViewItem x:Name="RoutingRule" AutomationProperties.AutomationId="Overview.RoutingMode.Rule" />
+                            <ListViewItem x:Name="RoutingGlobal" AutomationProperties.AutomationId="Overview.RoutingMode.Global" />
+                            <ListViewItem x:Name="RoutingDirect" AutomationProperties.AutomationId="Overview.RoutingMode.Direct" />
+                        </ListView>
                     </Grid>
                 </Border>
                 <Border Style="{StaticResource OverviewCard}">

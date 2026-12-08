@@ -2,10 +2,12 @@
 //!
 //! What the window shows and how it is started lives here without GTK, so it is tested on every system:
 //! the pages ([`sections`]), the launch options ([`launch`]) and what the overview and proxies pages show
-//! ([`overview`], [`network`], [`settings`], [`connections`], [`proxies`], [`subscriptions`], [`groups`], [`node`], [`checkup`], [`mesh`], [`mesh_own`], [`mesh_table`], [`extensions`]). The wording comes from the catalogue all native windows share (`client-strings`). The
+//! ([`overview`], [`network`], [`settings`], [`settings_update`], [`connections`], [`proxies`], [`subscriptions`], [`groups`], [`node`], [`checkup`], [`mesh`], [`mesh_own`], [`mesh_table`], [`extensions`]). The wording comes from the catalogue all native windows share (`client-strings`). The
 //! window itself ([`window`], [`overview_page`], [`proxies_page`], [`extensions_page`], [`mesh_page`], [`mesh_detail`], [`mesh_paths_page`], [`mesh_own_page`], [`mesh_dialogs`], [`layout_dump`]) needs GTK 4 and libadwaita and is only built with the `gui`
 //! feature, on Linux.
 
+pub mod agent_confirm;
+pub mod capture;
 pub mod checkup;
 pub mod connections;
 pub mod extensions;
@@ -21,8 +23,15 @@ pub mod proxies;
 pub mod rules;
 pub mod sections;
 pub mod settings;
+pub mod settings_cli;
+pub mod settings_gateway;
+pub mod settings_update;
 pub mod subscriptions;
 
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod activity_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod agent_confirm_dialog;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod connection_list;
 #[cfg(all(feature = "gui", target_os = "linux"))]
@@ -52,7 +61,11 @@ pub mod overview_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod proxies_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod requests_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod rules_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod settings_gateway_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod settings_window;
 #[cfg(all(feature = "gui", target_os = "linux"))]

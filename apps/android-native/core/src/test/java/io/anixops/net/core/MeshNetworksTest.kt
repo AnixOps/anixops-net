@@ -17,8 +17,9 @@ class MeshNetworksTest {
         name: String = "office",
         secret: String = "s3cret",
         peers: String = "203.0.113.10:11010",
-        address: String = "",
-    ) = MeshNetworkDraft(name, secret, peers, address)
+        address: String = "10.144.144.5/24",
+        forwardSecrecy: Boolean? = true,
+    ) = MeshNetworkDraft(name, secret, peers, address, forwardSecrecy)
 
     @Test
     fun problemsComeInFormOrder() {
@@ -32,7 +33,12 @@ class MeshNetworksTest {
         assertEquals(MeshNetworkDraft.Problem.Peer("[2001:db8::1"), draft(peers = "[2001:db8::1").problem)
         assertEquals(MeshNetworkDraft.Problem.Peer("a:b:c"), draft(peers = "a:b:c").problem)
         assertEquals(MeshNetworkDraft.Problem.Peer("bad host"), draft(peers = "bad host").problem)
+        // The kernel gives no address to a network the device joins on its own: an empty one never starts.
+        assertEquals(MeshNetworkDraft.Problem.AddressMissing, draft(address = "").problem)
+        assertEquals(MeshNetworkDraft.Problem.AddressMissing, draft(address = "   ").problem)
         assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "10.144.144.5").problem)
+        assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "auto").problem)
+        assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "fd00::1/64").problem)
         assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "10.144.144.5/31").problem)
         assertEquals(MeshNetworkDraft.Problem.Address, draft(address = "10.144.144.300/24").problem)
         assertNull(draft(address = "10.144.144.5/24").problem)
@@ -49,6 +55,19 @@ class MeshNetworksTest {
         assertNull(MeshNetworkDraft.peer("[not-v6]:1"))
         assertNull(MeshNetworkDraft.peer("[1:2:3:4:5:6:7:8:9]"))
         assertNull(MeshNetworkDraft.peer("[1::2::3]"))
+    }
+
+    @Test
+    fun aDraftWithoutAnEncryptionModeIsInvalid() {
+        // The form starts without a mode and never picks one.
+        assertNull(MeshNetworkDraft().forwardSecrecy)
+        assertEquals(MeshNetworkDraft.Problem.EncryptionMissing, draft(forwardSecrecy = null).problem)
+        assertNull(draft(forwardSecrecy = null).config())
+        assertNull(draft(forwardSecrecy = true).problem)
+        assertNull(draft(forwardSecrecy = false).problem)
+        // Every earlier problem is still said first.
+        assertEquals(MeshNetworkDraft.Problem.AddressMissing, draft(address = "", forwardSecrecy = null).problem)
+        assertEquals(MeshNetworkDraft.Problem.Name, draft(name = "", forwardSecrecy = null).problem)
     }
 
     @Test
@@ -85,7 +104,8 @@ class MeshNetworksTest {
         val managed = draft().config()!!
         assertEquals("managed", managed["network"]!!.jsonObject["kind"]!!.jsonPrimitive.content)
         assertEquals(true, managed["network"]!!.jsonObject["secure_mode"]!!.jsonPrimitive.boolean)
-        assertNull(managed["node"]!!.jsonObject["address"])
+        assertEquals("10.144.144.5/24", managed["node"]!!.jsonObject["address"]!!.jsonPrimitive.content)
         assertNull(draft(secret = "").config())
+        assertNull(draft(address = "").config())
     }
 }

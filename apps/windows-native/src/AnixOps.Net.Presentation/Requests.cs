@@ -1,12 +1,35 @@
 using System.Globalization;
+using System.Text.Json;
 
 namespace AnixOps.Net.Presentation;
 
 /// <summary>One line of the request list, with what each column shows already made.</summary>
 public sealed class RequestRow
 {
-    public RequestRow(long seq, string method, int? status, string host, string path, string type, long size, int durationMs)
+    public RequestRow(
+        long seq,
+        string method,
+        int? status,
+        string host,
+        string path,
+        string type,
+        long size,
+        int durationMs,
+        long connectionId = 0,
+        long index = 0,
+        string tone = "neutral",
+        bool pending = false,
+        string url = "",
+        string version = "",
+        long startedMs = 0)
     {
+        ConnectionId = connectionId;
+        Index = index;
+        Tone = tone;
+        Pending = pending;
+        Url = url;
+        Version = version;
+        StartedMs = startedMs;
         Seq = seq;
         Method = method;
         Status = status;
@@ -18,8 +41,69 @@ public sealed class RequestRow
         SeqText = seq.ToString(CultureInfo.InvariantCulture);
         StatusText = status?.ToString(CultureInfo.InvariantCulture) ?? "…";
         SizeText = Measures.Size(size);
-        DurationText = Measures.Duration(durationMs);
+        DurationText = pending ? "…" : Measures.Duration(durationMs);
         Search = string.Join(' ', method, StatusText, host, path, type).ToLowerInvariant();
+    }
+
+    /// <summary>The connection the request is on and its place there: what <c>capture_exchange</c> is asked with.</summary>
+    public long ConnectionId { get; }
+    public long Index { get; }
+
+    /// <summary>The status colour: success, warning, danger, pending or neutral.</summary>
+    public string Tone { get; }
+
+    /// <summary>The response is still on its way.</summary>
+    public bool Pending { get; }
+    public string Url { get; }
+    public string Version { get; }
+    public long StartedMs { get; }
+
+    /// <summary>Whether this row and the other are the same request (not whether they show the same state).</summary>
+    public bool SameRequest(RequestRow? other) => other is not null && other.ConnectionId == ConnectionId && other.Index == Index;
+
+    /// <summary>A row of the core's <c>view.request_rows</c>: the engine's request with its path and tone.</summary>
+    public static RequestRow FromJson(JsonElement row)
+    {
+        var status = J.MaybeNumber(row, "status") is { } code ? (int)code : (int?)null;
+        var started = J.Number(row, "started_at_ms");
+        var ended = J.MaybeNumber(row, "ended_at_ms");
+        var tone = J.Text(row, "tone", "neutral");
+        var pending = tone == "pending";
+        return new RequestRow(
+            J.Number(row, "seq"),
+            J.Text(row, "method"),
+            status,
+            J.Text(row, "host"),
+            J.Text(row, "path"),
+            Kind(J.Text(row, "response_content_type")),
+            J.Number(row, "response_size"),
+            ended is { } end ? (int)Math.Clamp(end - started, 0, int.MaxValue) : 0,
+            J.Number(row, "connection_id"),
+            J.Number(row, "index"),
+            tone,
+            pending,
+            J.Text(row, "url"),
+            J.Text(row, "http_version"),
+            started);
+    }
+
+    /// <summary>A short kind of a body from its Content-Type.</summary>
+    public static string Kind(string contentType)
+    {
+        var media = contentType.Split(';')[0].Trim().ToLowerInvariant();
+        return media switch
+        {
+            "" => "",
+            _ when media.Contains("json", StringComparison.Ordinal) => "json",
+            _ when media.Contains("html", StringComparison.Ordinal) => "html",
+            _ when media.Contains("xml", StringComparison.Ordinal) => "xml",
+            _ when media.Contains("javascript", StringComparison.Ordinal) => "js",
+            "text/css" => "css",
+            _ when media.StartsWith("image/", StringComparison.Ordinal) => "image",
+            _ when media.StartsWith("video/", StringComparison.Ordinal) || media.StartsWith("audio/", StringComparison.Ordinal) => "media",
+            _ when media.StartsWith("text/", StringComparison.Ordinal) => "text",
+            _ => "other",
+        };
     }
 
     public long Seq { get; }

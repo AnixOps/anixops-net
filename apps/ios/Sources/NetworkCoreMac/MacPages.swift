@@ -742,7 +742,7 @@ struct MacDiagnosticsMenu: View {
             Button(copied ? "已复制" : "复制诊断信息") {
                 copyDiagnostics()
             }
-            Button("扩展日志…") {
+            Button("应用日志…") {
                 tunnel.refreshDiagnostics()
                 showsLog = true
             }
@@ -1209,41 +1209,24 @@ struct MacHeroButtonStyle: ButtonStyle {
     }
 }
 
-/// The extension's event log with the level and module filters, newest first.
+/// 应用日志 (清单 A17): the app's and the tunnel's events in one table, with the filters, copy and clear
+/// (`AppLogView`).
 private struct MacDiagnosticLogSheet: View {
     var tunnel: TunnelController
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(DiagnosticFilterKeys.minimum) private var minimum = DiagnosticLevel.info
-    @AppStorage(DiagnosticFilterKeys.module) private var module = ""
 
     var body: some View {
-        let events = (tunnel.diagnostics?.events ?? [])
-            .filtered(minimum: minimum, modules: DiagnosticFilterKeys.modules(module))
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                DiagnosticFilterPickers(minimum: $minimum, module: $module)
-                    .fixedSize()
-                Spacer()
-                Button("立即刷新") {
-                    tunnel.refreshDiagnostics()
+        NavigationStack {
+            AppLogView(tunnel: tunnel)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") {
+                            dismiss()
+                        }
+                        .keyboardShortcut(.defaultAction)
+                    }
                 }
-                Button("完成") {
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-            .padding(12)
-            Divider()
-            if events.isEmpty {
-                Text(tunnel.diagnostics == nil ? "隧道未运行" : "没有符合条件的日志")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List(Array(events.reversed().enumerated()), id: \.offset) { _, event in
-                    DiagnosticEventRow(event: event)
-                }
-            }
         }
-        .frame(width: 640, height: 480)
+        .frame(width: 720, height: 480)
     }
 }

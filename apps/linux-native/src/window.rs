@@ -10,6 +10,7 @@ use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -22,6 +23,7 @@ use gtk::{gdk, gio, glib};
 use relm4::{ComponentParts, ComponentSender, RelmApp, SimpleComponent};
 use serde_json::{json, Value};
 
+use crate::activity_page::ActivityPage;
 use crate::checkup;
 use crate::connection_list;
 use crate::connections;
@@ -39,6 +41,7 @@ use crate::overview::{self, Overview, Pending, Press};
 use crate::overview_page::OverviewPage;
 use crate::proxies::{self, Action, Busy, Proxies};
 use crate::proxies_page::{Asked, ProxiesPage};
+use crate::requests_page::RequestsPage;
 use crate::rules::Tab as RulesTab;
 use crate::rules_page::{self, RulesPage};
 use crate::sections::{self, Section};
@@ -110,6 +113,8 @@ fn desktop_language() -> Language {
 
 struct Shell {
     language: Language,
+    /// A confirmation of an AI tool's action is on the screen: one at a time.
+    confirming: Rc<Cell<bool>>,
     /// The place of the page that is shown in [`sections::ALL`].
     current: usize,
     /// Whether the daemon answers.
@@ -232,6 +237,8 @@ enum Show {
     Tick,
     /// The daemon tells the window to show a notification: its title and its words.
     Notice(String, String),
+    /// The daemon asks the user to confirm an action an AI tool asked for, and waits for the answer.
+    Confirm(Value, Sender<Result<Value, String>>),
     /// The daemon's answer to that.
     Overview(Result<Overview, String>),
     /// The daemon's routing mode and TUN mode.
@@ -313,6 +320,11 @@ struct ShellWidgets {
     proxies: ProxiesPage,
     extensions: ExtensionsPage,
     mesh: MeshPage,
+    /// Held so the page and its timers live as long as the window.
+    #[allow(dead_code)]
+    activity: ActivityPage,
+    #[allow(dead_code)]
+    requests: RequestsPage,
     rules: RulesPage,
     /// The dot of the mesh row in the sidebar, shown while a notice stands.
     mesh_dot: gtk::Image,
@@ -338,6 +350,8 @@ const OVERVIEW_PAGE: &str = "overview";
 const PROXIES_PAGE: &str = "proxies";
 const EXTENSIONS_PAGE: &str = "extensions";
 const MESH_PAGE: &str = "mesh";
+const ACTIVITY_PAGE: &str = "activity";
+const REQUESTS_PAGE: &str = "requests";
 const RULES_PAGE: &str = "rules";
 const PLACEHOLDER_PAGE: &str = "placeholder";
 
@@ -1037,6 +1051,7 @@ fn link(socket: Option<String>, sender: &ComponentSender<Shell>) -> CoreLink {
     );
     // What the daemon tells the window without being asked: a notification, handed to the window's own thread.
     let notices = sender.input_sender().clone();
+    let confirmations = sender.input_sender().clone();
     let end = WindowEnd::new(desktop, Box::new(session), move |name, payload| {
         if name == "notice" {
             let field = |key: &str| {
@@ -1047,6 +1062,20 @@ fn link(socket: Option<String>, sender: &ComponentSender<Shell>) -> CoreLink {
                     .to_owned()
             };
             let _ = notices.send(Show::Notice(field("title"), field("body")));
+        }
+    })
+    // An AI tool's action waits for the user's answer here: asked on the window's own thread, which this thread
+    // (the one that reads the daemon's channel) waits for, for a little longer than the dialog does.
+    .with_confirm(move |action| {
+        let (reply, answer) = std::sync::mpsc::channel();
+        confirmations
+            .send(Show::Confirm(action, reply))
+            .map_err(|_| "the window is gone".to_owned())?;
+        match answer.recv_timeout(Duration::from_secs(
+            u64::from(crate::agent_confirm::PATIENCE_SECONDS) + 5,
+        )) {
+            Ok(answer) => answer,
+            Err(_) => Ok(crate::agent_confirm::no_answer()),
         }
     });
     let mut options = LinkOptions::new(env!("CARGO_PKG_VERSION"));
@@ -1146,6 +1175,7 @@ impl SimpleComponent for Shell {
             chosen => chosen,
         };
         let model = Shell {
+            confirming: Rc::new(Cell::new(false)),
             language: launch
                 .language
                 .or(saved.language)
@@ -1339,6 +1369,8 @@ impl SimpleComponent for Shell {
         if let Some(dialog) = launch.mesh_dialog {
             mesh.open_dialog_on_show(dialog);
         }
+        let activity = ActivityPage::new(model.language, Arc::clone(&model.link));
+        let requests = RequestsPage::new(model.language, Arc::clone(&model.link));
         // The rules page asks the daemon itself; with `--demo-rules` it shows made-up rules and changes nothing.
         let rules = RulesPage::new(
             model.language,
@@ -1352,10 +1384,14 @@ impl SimpleComponent for Shell {
         let status = adw::StatusPage::new();
         status.set_widget_name("page");
         let stack = gtk::Stack::new();
+        // The page that is shown sets the width, not the widest of all of them.
+        stack.set_hhomogeneous(false);
         stack.add_named(overview.widget(), Some(OVERVIEW_PAGE));
         stack.add_named(proxies.widget(), Some(PROXIES_PAGE));
         stack.add_named(extensions.widget(), Some(EXTENSIONS_PAGE));
         stack.add_named(mesh.widget(), Some(MESH_PAGE));
+        stack.add_named(activity.widget(), Some(ACTIVITY_PAGE));
+        stack.add_named(requests.widget(), Some(REQUESTS_PAGE));
         stack.add_named(rules.widget(), Some(RULES_PAGE));
         stack.add_named(&status, Some(PLACEHOLDER_PAGE));
         let content_view = adw::ToolbarView::new();
@@ -1450,6 +1486,8 @@ impl SimpleComponent for Shell {
             proxies,
             extensions,
             mesh,
+            activity,
+            requests,
             rules,
             mesh_dot,
             emptied: 0,
@@ -1595,6 +1633,9 @@ impl SimpleComponent for Shell {
                 self.list(&sender);
                 self.list_connections(&sender);
                 self.refresh_mesh(&sender);
+            }
+            Show::Confirm(action, reply) => {
+                crate::agent_confirm_dialog::ask(self.language, &action, reply, &self.confirming);
             }
             Show::Notice(title, body) => {
                 let notice = gio::Notification::new(&title);
@@ -2088,6 +2129,8 @@ impl SimpleComponent for Shell {
             sections::PROXIES => PROXIES_PAGE,
             sections::EXTENSIONS => EXTENSIONS_PAGE,
             sections::MESH => MESH_PAGE,
+            sections::ACTIVITY => ACTIVITY_PAGE,
+            sections::REQUESTS => REQUESTS_PAGE,
             sections::RULES => RULES_PAGE,
             _ => PLACEHOLDER_PAGE,
         });

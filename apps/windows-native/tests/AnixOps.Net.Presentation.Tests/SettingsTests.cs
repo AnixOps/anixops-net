@@ -122,4 +122,128 @@ public sealed class SettingsTests
         }
         Assert.Equal(UiPrefs.Default, UiPrefs.Load(file));
     }
+
+    [Fact]
+    public void TheAgentAccessIsReadAndTheThreeLevelsAreKnown()
+    {
+        Assert.Equal(new AgentAccess(true, false, "headers"), AgentAccess.From(Json("""{ "read": true, "act": false, "content": "headers" }""")));
+        Assert.Equal(new AgentAccess(true, true, "bodies"), AgentAccess.From(Json("""{ "read": true, "act": true, "content": "bodies" }""")));
+        // A core that says nothing, or a level that does not exist, is the narrowest, with everything off.
+        Assert.Equal(AgentAccess.Off, AgentAccess.From(Json("{}")));
+        Assert.Equal("summary", AgentAccess.From(Json("""{ "read": true, "content": "everything" }""")).Content);
+        Assert.Equal(["summary", "headers", "bodies"], AgentAccess.Levels);
+        foreach (var language in Strings.Languages)
+        {
+            var strings = Strings.For(language);
+            Assert.All(AgentAccess.Levels, level => Assert.NotEmpty(strings[Settings.AgentContentWording(level)]));
+            Assert.All(new[] { "allowed", "granted", "denied", "no_answer", "refused" }, outcome => Assert.NotEmpty(strings[Settings.AgentOutcomeWording(outcome)]));
+        }
+    }
+
+    [Fact]
+    public void ChangingTheAgentAccessSendsReadAndContentAndLeavesTheActionSwitchToTheCore()
+    {
+        Assert.Equal("""{"read":true,"content":"headers"}""", AgentAccess.Args(true, "headers").GetRawText());
+        Assert.Equal("""{"read":true,"content":"summary","act":true}""", AgentAccess.Args(true, "summary", true).GetRawText());
+        Assert.Equal("set_agent_access", Settings.SetAgentAccess);
+        Assert.Equal("agent_access", Settings.AgentAccessRead);
+    }
+
+    [Fact]
+    public void TheAccessLogIsListedNewestFirstAndSkipsWhatItCannotRead()
+    {
+        var entries = AgentLogEntry.ReadAll(Json("""
+            [ { "at_ms": 1000, "call": "status", "outcome": "allowed" },
+              { "at_ms": 2000, "call": "connect", "outcome": "denied" },
+              { "call": "broken" },
+              { "at_ms": 3000, "call": "nodes", "outcome": "refused" } ]
+            """));
+        Assert.Equal(["nodes", "connect", "status"], entries.Select(entry => entry.Call));
+        Assert.Equal("denied", entries[1].Outcome);
+        Assert.Single(AgentLogEntry.ReadAll(Json("""[ { "at_ms": 1, "call": "a", "outcome": "allowed" }, { "at_ms": 2, "call": "b", "outcome": "allowed" } ]"""), 1));
+        Assert.Empty(AgentLogEntry.ReadAll(Json("null")));
+        Assert.Equal("01-01 00:00:01", Settings.AgentLogTime(1000, TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void TheConfigurationNamesTheProgramByItsFullPathEscapedAsJson()
+    {
+        var plain = Settings.AgentConfiguration(@"C:\Program Files\AnixOps Net\anixops-mcp.exe");
+        Assert.Equal(
+            "{\n  \"mcpServers\": {\n    \"anixops-net\": {\n      \"command\": \"C:\\\\Program Files\\\\AnixOps Net\\\\anixops-mcp.exe\"\n    }\n  }\n}",
+            plain);
+        using var parsed = JsonDocument.Parse(plain);
+        Assert.Equal(@"C:\Program Files\AnixOps Net\anixops-mcp.exe", parsed.RootElement.GetProperty("mcpServers").GetProperty("anixops-net").GetProperty("command").GetString());
+        // A quote or a non-ASCII letter in the path still gives a configuration that reads back as the path.
+        var odd = "C:\\Users\\\"Zoë\"\\anixops-mcp.exe";
+        using var again = JsonDocument.Parse(Settings.AgentConfiguration(odd));
+        Assert.Equal(odd, again.RootElement.GetProperty("mcpServers").GetProperty("anixops-net").GetProperty("command").GetString());
+    }
+
+    [Fact]
+    public void TheActionSwitchIsSentWithReadAndContent()
+    {
+        Assert.Equal("""{"read":true,"content":"headers","act":true}""", AgentAccess.Args(true, "headers", true).GetRawText());
+    }
+
+    [Fact]
+    public void EveryActionTheCoreSendsIsPutInWordsInEveryLanguage()
+    {
+        string[] actions =
+        [
+            """{ "action": "connect" }""",
+            """{ "action": "disconnect" }""",
+            """{ "action": "set_mode", "mode": "rule" }""",
+            """{ "action": "set_mode", "mode": "global" }""",
+            """{ "action": "set_mode", "mode": "direct" }""",
+            """{ "action": "select_node", "node": "HK 01" }""",
+            """{ "action": "select_node", "node": "HK 01", "group": "Home" }""",
+            """{ "action": "test_node_delays" }""",
+            """{ "action": "set_capture", "enabled": true }""",
+            """{ "action": "set_capture", "enabled": false }""",
+            """{ "action": "clear_capture" }""",
+            """{ "action": "close_connection", "id": 42 }""",
+        ];
+        foreach (var language in Strings.Languages)
+        {
+            var strings = Strings.For(language);
+            foreach (var action in actions)
+            {
+                var words = AgentActions.Describe(strings, Json(action));
+                Assert.False(string.IsNullOrEmpty(words), action);
+                Assert.DoesNotContain("{", words);
+            }
+        }
+    }
+
+    [Fact]
+    public void TheWordsNameWhatIsAsked()
+    {
+        Assert.Equal("Switch to Global mode", AgentActions.Describe(Strings.For(Strings.English), Json("""{ "action": "set_mode", "mode": "global" }""")));
+        Assert.Equal("切换到“直连”模式", AgentActions.Describe(Strings.For(Strings.Chinese), Json("""{ "action": "set_mode", "mode": "direct" }""")));
+        Assert.Equal("切换到订阅“Home”的节点“HK 01”", AgentActions.Describe(Strings.For(Strings.Chinese), Json("""{ "action": "select_node", "node": "HK 01", "group": "Home" }""")));
+        Assert.Equal("Close connection #7", AgentActions.Describe(Strings.For(Strings.English), Json("""{ "action": "close_connection", "id": 7 }""")));
+    }
+
+    [Fact]
+    public void AnActionTheWindowDoesNotKnowIsNotDescribedSoItIsRefused()
+    {
+        var strings = Strings.For(Strings.English);
+        Assert.Null(AgentActions.Describe(strings, Json("""{ "action": "format_disk" }""")));
+        Assert.Null(AgentActions.Describe(strings, Json("""{ "action": "set_mode", "mode": "x" }""")));
+        Assert.Null(AgentActions.Describe(strings, Json("""{ "action": "set_mode" }""")));
+        Assert.Null(AgentActions.Describe(strings, Json("""{ "action": "set_capture" }""")));
+        Assert.Null(AgentActions.Describe(strings, Json("null")));
+    }
+
+    [Fact]
+    public void TheAnswersAreTheOnesTheCoreTakes()
+    {
+        Assert.Equal("""{"answer":"allowed","for_kind":true}""", AgentActions.Answer(true, true).GetRawText());
+        Assert.Equal("""{"answer":"allowed","for_kind":false}""", AgentActions.Answer(true, false).GetRawText());
+        // A refusal never carries a 15-minute allowance, whatever the box said.
+        Assert.Equal("""{"answer":"denied","for_kind":false}""", AgentActions.Answer(false, true).GetRawText());
+        Assert.Equal("""{"answer":"no_answer","for_kind":false}""", AgentActions.NoAnswer.GetRawText());
+        Assert.Equal(60, AgentActions.PatienceSeconds);
+    }
 }

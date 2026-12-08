@@ -131,6 +131,8 @@ fn table_row(cells: &[gtk::Widget], separated: bool, name: &str) -> gtk::ListBox
         outer.add_overlay(&separator);
     }
     let row = gtk::ListBoxRow::new();
+    // The overlay's line is the row's only divider: the stylesheet draws none for it (the row keeps its padding).
+    row.add_css_class("anx-own-divider");
     row.set_height_request(ROW_HEIGHT);
     row.set_child(Some(&outer));
     row.update_property(&[gtk::accessible::Property::Label(name)]);

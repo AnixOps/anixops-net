@@ -87,8 +87,25 @@ final class MeshModel {
         }
     }
 
+    /// The system's record of why the tunnel last stopped, while it is stopped (`noteStop`). With no engine behind the
+    /// page, a stop the extension words as a refusal of the joined networks (`EmbeddedRuntimeConfig.isMeshRejected`) is
+    /// why they do not join.
+    private(set) var lastStop: String?
+
+    /// Takes the last stop from the tunnel: only while it is stopped, so a record that is older than the tunnel now
+    /// starting is not shown for it.
+    func noteStop(_ tunnel: TunnelController) {
+        let stop = tunnel.vpnConnection == .disconnected ? tunnel.lastDisconnectError : nil
+        if lastStop != stop {
+            lastStop = stop
+        }
+    }
+
     /// The snapshot the entry and page show: the engine's while it runs; otherwise, with an engine that runs mesh
-    /// networks, one made from the saved networks (the joined one, else the first), without members.
+    /// networks, one made from the saved networks (the joined one, else the first), without members. A joined network
+    /// that cannot start says why, with the same failure codes the kernel's snapshot has: its saved configuration has
+    /// no address (`address_missing`), or the engine refused it at start (`config_rejected`). It is never left at
+    /// "joining". As client-core's `mesh::offline_status`.
     private var shown: [String: Any]? {
         if let status {
             return status
@@ -108,6 +125,13 @@ final class MeshModel {
         ]
         if let security = network.security {
             shown["security"] = security
+        }
+        if network.joined {
+            let rejected = lastStop.map(EmbeddedRuntimeConfig.isMeshRejected) ?? false
+            if network.addressMissing || rejected {
+                shown["state"] = "failed"
+                shown["failure"] = ["code": network.addressMissing ? "address_missing" : "config_rejected", "detail": NSNull()]
+            }
         }
         return ["network": shown]
     }
@@ -129,7 +153,7 @@ final class MeshModel {
     }
 
     var notices: [MeshObject] {
-        MeshView.notices(status: status).map { MeshObject($0) }
+        MeshView.notices(status: shown).map { MeshObject($0) }
     }
 
     /// The region panel's answer (`view.mesh_region`): region and basis, the change request, the suggestion, the
@@ -141,6 +165,7 @@ final class MeshModel {
     /// Reads the snapshot while the VPN runs, for the proxy or for the mesh alone.
     func poll(_ tunnel: TunnelController) async {
         saved = MeshNetworkLibrary.load()
+        noteStop(tunnel)
         while !Task.isCancelled, tunnel.vpnConnection == .connected {
             await refresh(tunnel)
             try? await Task.sleep(for: Self.interval)
@@ -744,6 +769,12 @@ enum MeshText {
             return String(localized: "已拒绝对端连接：对端非本系统节点。")
         case "native_keys_pending":
             return String(localized: "暂未加入：本机公钥尚未列入网络名单。")
+        case "handshake_refused_secrecy":
+            return String(localized: "加入失败：握手未完成。若对端为标准模式的网络，请移除此网络，重新添加并选择“标准”加密模式。")
+        case "address_missing":
+            return String(localized: "无法加入：未填写虚拟地址。请移除此网络，重新添加并填写虚拟地址。")
+        case "config_rejected":
+            return String(localized: "无法启动组网：网络配置被拒绝。请核对虚拟地址等设置，必要时移除后重新添加。")
         case "unsupported":
             return String(localized: "当前内核不支持此操作。")
         case "invalid_argument":

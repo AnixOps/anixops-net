@@ -116,5 +116,11 @@ final class RuleSetCatalogTests: XCTestCase {
         XCTAssertEqual(request["cmd"] as? String, "test_route")
         XCTAssertEqual(request["network"] as? String, "udp")
         XCTAssertNil(request["address"])
+        XCTAssertNil(request["process"])
+
+        let withProcess = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: RuntimeControl.testRoute(host: "a.test", port: 443, udp: false, address: nil, process: " Safari ").request
+        ) as? [String: Any])
+        XCTAssertEqual(withProcess["process"] as? String, "Safari")
     }
 }
