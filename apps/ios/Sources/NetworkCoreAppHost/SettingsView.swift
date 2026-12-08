@@ -42,6 +42,8 @@ struct SettingsView: View {
                     Text("连接后显示节点和已连接时长，可以直接断开。")
                 }
 
+                AutomationSections(tunnel: tunnel)
+
                 OnDemandSections(tunnel: tunnel)
 
                 Section {

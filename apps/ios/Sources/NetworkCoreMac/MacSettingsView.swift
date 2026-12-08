@@ -188,12 +188,13 @@ private struct MacGeneralSettings: View {
     }
 }
 
-/// 连接: reconnecting by itself, with the Wi-Fi rules edited in a sheet.
+/// 连接: what the app does by itself, reconnecting by itself, with the Wi-Fi rules edited in a sheet.
 private struct MacConnectionSettings: View {
     var tunnel: TunnelController
 
     var body: some View {
         Form {
+            AutomationSections(tunnel: tunnel)
             OnDemandSections(tunnel: tunnel)
         }
         .settingsTabForm()

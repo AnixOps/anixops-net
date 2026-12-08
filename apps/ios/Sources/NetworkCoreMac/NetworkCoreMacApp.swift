@@ -233,6 +233,8 @@ final class MacAppState: ObservableObject {
             guard let self else {
                 return
             }
+            // 启动后自动连接 (S5): once per run, also when the app was opened at login with no window.
+            tunnel.connectOnLaunchIfWanted()
             // The `anixops` command-line tool talks to this app (MacControlService).
             self.startControl(tunnel)
             // The loopback Prometheus endpoint, when turned on in Settings (MacMetricsService).

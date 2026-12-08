@@ -76,6 +76,20 @@ final class TunnelController {
     var autoFastest = UserDefaults.standard.bool(forKey: FastestNode.AutoPick.storageKey)
     /// When the last automatic pick ran; nil until one has, so turning the setting on picks at once.
     @ObservationIgnored var lastAutoFastest: Date?
+    /// 自动更新订阅 (清单 S5): whether subscriptions update by their own interval without being asked. On until the
+    /// user turns it off; "更新订阅" by hand works either way.
+    var autoUpdateSubscriptions = AutomationSettings.autoUpdateSubscriptions
+    /// 启动后自动连接 (S5): whether the app connects by itself once it has loaded, on a launch with a window.
+    var autoConnect = AutomationSettings.autoConnect
+    /// 内核意外退出时自动恢复 (S6, macOS): whether the tunnel is started again after it stopped by itself.
+    var autoRecover = AutomationSettings.autoRecover
+    /// Automatic recoveries since the tunnel last stayed up for `AutomationSettings.stableSeconds`.
+    @ObservationIgnored var recoveryAttempts = 0
+    /// When the current connection came up, kept after it ends to tell a tunnel that stayed up from one that fell over
+    /// at once.
+    @ObservationIgnored var upSince: Date?
+    /// Whether the launch connection (`connectOnLaunchIfWanted`) was done in this run of the app.
+    @ObservationIgnored var launchConnectDone = false
     /// Groups being downloaded now.
     private(set) var updatingGroups: Set<String> = []
     /// Set once `subscriptions` holds what the Keychain has (`readSavedSubscriptions()`). Before that, or when the
@@ -706,6 +720,9 @@ final class TunnelController {
             return
         }
         #endif
+        guard autoUpdateSubscriptions else {
+            return
+        }
         // A group already downloading (the user pulled to refresh, or a background run that is still going) is not
         // started twice, which would count as a failure.
         let due = subscriptions.due(at: date).filter { !updatingGroups.contains($0.id) }
@@ -3133,6 +3150,7 @@ final class TunnelController {
             handedOverStartSecrets = nil
         }
         if connection == .connected, previous != .connected {
+            upSince = Date()
             lastConnections = nil
             captureConnected()
             // The first connection is when notifications start to matter (an unexpected stop, a failed update):
@@ -3168,7 +3186,7 @@ final class TunnelController {
                 }
             }
         } else if connection == .disconnected, previous != .disconnected, previous != .invalid {
-            showLastDisconnectError()
+            showLastDisconnectError(wasUp: previous == .connected || previous == .reasserting)
         }
         let configuration = (manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
         let previousNode = nodeName
@@ -3221,7 +3239,7 @@ final class TunnelController {
     }
 
     /// Shows why the tunnel stopped, such as the extension's start failure, which iOS otherwise hides.
-    private func showLastDisconnectError() {
+    private func showLastDisconnectError(wasUp: Bool) {
         let asked = Date()
         manager?.connection.fetchLastDisconnectError { [weak self] error in
             guard let error = error else {
@@ -3255,6 +3273,12 @@ final class TunnelController {
                     return
                 }
                 self.lastDisconnectError = text
+                #if os(macOS)
+                if wasUp {
+                    // 内核意外退出时自动恢复 (S6): a stop with an error after the tunnel was up.
+                    self.recoverAfterUnexpectedStop(stoppedOnPurpose: stopped != nil)
+                }
+                #endif
                 if stopped != nil {
                     Task {
                         await self.turnOffReconnectAfterStop(since: asked)
