@@ -14,6 +14,29 @@ public sealed class RulesTests
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
     [Fact]
+    public void AHostNameUpstreamWithFakeIpOnIsRefusedInTheInterfaceLanguage()
+    {
+        const string english = "servers line 2 (b) names its upstream by host name";
+        var refusal = "error.dns_fake_ip_hostname: " + english + "\u001f2\u001fb";
+        Assert.Equal(
+            "第 2 行的服务器“b”使用了域名。开启 Fake-IP 后，请改写为 IP 地址，并用 server-name= 填写证书域名。",
+            RuleCommands.DnsFailureText(Strings.For(Strings.Chinese), refusal));
+        Assert.Equal(
+            "第 2 行的伺服器「b」使用了網域名稱。開啟 Fake-IP 後，請改寫為 IP 位址，並以 server-name= 填寫憑證網域名稱。",
+            RuleCommands.DnsFailureText(Strings.For(Strings.TraditionalChinese), refusal));
+        Assert.Equal(
+            "Server \"b\" on line 2 uses a host name. With Fake-IP on, write it as an IP address and add server-name= for the certificate name.",
+            RuleCommands.DnsFailureText(Strings.For(Strings.English), refusal));
+        // Any other refusal, a code the window does not know and a coded one without its values stay as the core wrote them.
+        var chinese = Strings.For(Strings.Chinese);
+        Assert.Equal("hosts line 1 is wrong", RuleCommands.DnsFailureText(chinese, "hosts line 1 is wrong"));
+        Assert.Equal("error.other: x", RuleCommands.DnsFailureText(chinese, "error.other: x"));
+        Assert.Equal(
+            "error.dns_fake_ip_hostname: " + english,
+            RuleCommands.DnsFailureText(chinese, "error.dns_fake_ip_hostname: " + english));
+    }
+
+    [Fact]
     public void ARuleLineIsReadAndWrittenBack()
     {
         var rule = Rule.Parse("ip-cidr, 203.0.113.0/24, proxy, no-resolve");

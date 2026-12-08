@@ -354,6 +354,20 @@ fn done(code: &'static str, message: impl Into<String>) -> Result<OperationResul
     Ok(OperationResult::coded(code, message))
 }
 
+/// The refusal of DNS text: a server written with a host name while Fake-IP is on is coded
+/// (`error.dns_fake_ip_hostname`, with its line and server name) for a window to word in its language; any other
+/// stays the English `parse` wrote.
+fn dns_refusal(text: &desktop_dns::custom::DnsText, english: String) -> String {
+    match text.fake_ip_hostname() {
+        Some((line, server)) => refusal::coded_with(
+            "error.dns_fake_ip_hostname",
+            english,
+            &[&line.to_string(), &server],
+        ),
+        None => english,
+    }
+}
+
 /// What saving the DNS settings says first when some of their `RULE-SET` lines name a rule set the profile lacks.
 fn dns_rule_sets_missing(names: &[String]) -> OperationResult {
     let names = names.join(", ");
@@ -1599,13 +1613,12 @@ impl Backend {
         &mut self,
         text: &desktop_dns::custom::DnsText,
     ) -> Result<OperationResult, String> {
-        if text.fake_ip && !cfg!(target_os = "android") {
-            return Err(
-                "Fake-IP is not offered on Linux yet: the system proxy already sees domain names, and the TUN mode has no Fake-IP switch yet"
-                    .to_string(),
-            );
-        }
-        let settings = text.parse()?;
+        // Fake-IP is offered on every platform. It answers DNS with addresses from 198.18.0.0/15 only when the
+        // system's queries reach the engine, which is so in TUN mode (Windows announces the engine as the
+        // adapter's DNS server and blocks DNS elsewhere; Linux points systemd-resolved at it when the device is
+        // opened with Fake-IP on) and in the mobile VPNs. With the system proxy applications send domain names
+        // themselves, so the switch is accepted but does nothing there, and the proxy keeps working as before.
+        let settings = text.parse().map_err(|english| dns_refusal(text, english))?;
         let fake_ip_changed = !matches!(desktop_dns::custom::current(), Ok(saved) if saved.fake_ip == settings.fake_ip);
         let in_use = self.state.dns_preset == DnsPreset::Custom || fake_ip_changed;
         desktop_dns::custom::replace(text, || {
@@ -3227,6 +3240,9 @@ pub fn format_delay(delay: Duration) -> String {
 /// files are process-wide and set only once. They go to one folder that no test removes, so a test never writes
 /// into a folder another test is removing (on Windows that fails with "Access is denied").
 #[cfg(test)]
+pub(crate) static SHARED_DNS_FILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
 fn pin_shared_test_files() {
     let dir =
         std::env::temp_dir().join(format!("anixops-net-backend-shared-{}", std::process::id()));
@@ -3257,6 +3273,68 @@ mod tests {
             )),
         );
         (backend, dir)
+    }
+
+    /// A host-name upstream with Fake-IP on is refused with a code, its line and its server name, so a window words it;
+    /// any other mistake in the text stays the English `parse` wrote.
+    #[test]
+    fn a_host_name_upstream_is_refused_with_a_code_while_fake_ip_is_on() {
+        let (mut backend, dir) = backend("fake-ip-hostname");
+        let text = desktop_dns::custom::DnsText {
+            servers: "a = 1.1.1.1\nb = https://dns.google/dns-query".to_string(),
+            fake_ip: true,
+            ..Default::default()
+        };
+        let refusal = backend.save_custom_dns(&text).unwrap_err();
+        let (code, english) = refusal::split(&refusal).expect("a coded refusal");
+        assert_eq!(code, "error.dns_fake_ip_hostname");
+        assert_eq!(english, text.parse().unwrap_err());
+        assert_eq!(refusal::params(&refusal), ["2", "b"]);
+        // Another mistake keeps the English alone.
+        let broken = desktop_dns::custom::DnsText {
+            hosts: "x.lan = 999.1.1.1".to_string(),
+            fake_ip: true,
+            ..Default::default()
+        };
+        let refusal = backend.save_custom_dns(&broken).unwrap_err();
+        assert_eq!(refusal, broken.parse().unwrap_err());
+        assert!(refusal::split(&refusal).is_none(), "{refusal}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Fake-IP is accepted on desktop, and the engine config then carries `dns.fake_ip` whatever the DNS choice.
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn fake_ip_is_saved_on_desktop_and_reaches_the_engine_config() {
+        let _lock = SHARED_DNS_FILE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (mut backend, dir) = backend("fake-ip");
+        let mut text = backend.custom_dns().unwrap();
+        let original = text.clone();
+        // Puts the process-wide setting back even when an assertion below panics.
+        struct Restore<'a>(&'a mut Backend, desktop_dns::custom::DnsText);
+        impl Drop for Restore<'_> {
+            fn drop(&mut self) {
+                let _ = self.0.save_custom_dns(&self.1);
+            }
+        }
+        let backend = Restore(&mut backend, original);
+        let backend = &mut *backend.0;
+        text.fake_ip = true;
+        backend.save_custom_dns(&text).expect("Fake-IP is accepted");
+        assert!(backend.custom_dns().unwrap().fake_ip);
+        let settings = desktop_dns::custom::current().unwrap();
+        assert!(settings.fake_ip);
+        for preset in [DnsPreset::System, DnsPreset::Custom] {
+            let envelope = desktop_dns::apply_with("{}", preset, &settings).unwrap();
+            let value: Value = serde_json::from_str(&envelope).unwrap();
+            assert_eq!(value["dns"]["fake_ip"]["enabled"], true, "{preset:?}");
+        }
+        text.fake_ip = false;
+        backend.save_custom_dns(&text).unwrap();
+        assert!(!desktop_dns::custom::current().unwrap().fake_ip);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Whatever engine starts carrying the mesh joins what is saved as joined, and a refusal is only a warning.

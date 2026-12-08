@@ -836,6 +836,7 @@
     <string name="code_error_tun_on_failed">TUN 模式开启失败，连接保持原状</string>
     <string name="code_error_tun_off_failed">TUN 模式关闭失败，连接保持原状</string>
     <string name="code_error_tun_switch_lost">TUN 模式切换失败，且连接未能恢复，请重新连接</string>
+    <string name="code_error_dns_fake_ip_hostname">第 {line} 行的服务器“{server}”使用了域名。开启 Fake-IP 后，请改写为 IP 地址，并用 server-name= 填写证书域名。</string>
     <string name="code_error_gateway_failed">网关模式开启失败</string>
     <string name="code_error_gateway_needs_tun">网关模式需要开启 TUN 模式</string>
     <string name="code_error_gateway_no_lan">没有可用的局域网接口</string>
