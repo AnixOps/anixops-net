@@ -133,11 +133,7 @@
   "core.connected": { "zh": "核心服务 {0}", "zh-Hant": "核心服務 {0}", "en": "Core service {0}" },
   "core.connecting": { "zh": "正在连接核心服务", "zh-Hant": "正在連線核心服務", "en": "Connecting to the core service" },
   "core.unavailable": { "zh": "核心服务没有运行", "zh-Hant": "核心服務沒有執行", "en": "The core service is not running" },
-  "dns.custom.error.fake_ip_hostname": {
-    "zh": "第 {0} 行的服务器“{1}”使用了域名。开启 Fake-IP 后，请改写为 IP 地址，并用 server-name= 填写证书域名。",
-    "zh-Hant": "第 {0} 行的伺服器「{1}」使用了網域名稱。開啟 Fake-IP 後，請改寫為 IP 位址，並以 server-name= 填寫憑證網域名稱。",
-    "en": "Server \"{1}\" on line {0} uses a host name. With Fake-IP on, write it as an IP address and add server-name= for the certificate name."
-  },
+  "dns.custom.error.fake_ip_hostname": { "zh": "第 {0} 行的服务器“{1}”使用了域名。开启 Fake-IP 后，请改写为 IP 地址，并用 server-name= 填写证书域名。", "zh-Hant": "第 {0} 行的伺服器「{1}」使用了網域名稱。開啟 Fake-IP 後，請改寫為 IP 位址，並以 server-name= 填寫憑證網域名稱。", "en": "Server \"{1}\" on line {0} uses a host name. With Fake-IP on, write it as an IP address and add server-name= for the certificate name." },
   "extensions.confirm.add": { "zh": "添加", "zh-Hant": "新增", "en": "Add" },
   "extensions.confirm.cancel": { "zh": "取消", "zh-Hant": "取消", "en": "Cancel" },
   "extensions.confirm.delete": { "zh": "删除", "zh-Hant": "刪除", "en": "Delete" },
