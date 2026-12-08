@@ -45,6 +45,11 @@ public sealed partial class ExtensionsPage : Page
     private bool changing;
     private int era;
 
+    // Why a read of the core failed in a way that stands (it refused, or answered in a shape this window cannot read: a core of
+    // another version), and whether the page says so now.
+    private string? readProblem;
+    private bool readProblemShown;
+
     // What the core last said; null while it has not.
     private bool decrypting;
     private bool connected;
@@ -136,8 +141,13 @@ public sealed partial class ExtensionsPage : Page
         {
             return await core.AskAsync(command, args, patience ?? AskPatience);
         }
-        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
+            // A lost or slow link is said by the window itself; a core of another version stays, and the page says so.
+            if (CoreCompat.Incompatible(error))
+            {
+                readProblem ??= CoreCompat.Reason(strings, error);
+            }
             return null;
         }
     }
@@ -155,9 +165,9 @@ public sealed partial class ExtensionsPage : Page
         {
             await core.AskAsync(command, args, ChangePatience);
         }
-        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error) when (CoreCompat.Caught(error))
         {
-            problem = error.Message;
+            problem = CoreCompat.Reason(strings, error);
         }
         finally
         {
@@ -199,6 +209,7 @@ public sealed partial class ExtensionsPage : Page
                 DrawAll();
                 return;
             }
+            readProblem = null;
             var snapshot = await AskAsync(Extensions.SnapshotCommand);
             var status = await AskAsync(Extensions.RootStatusCommand);
             var print = await AskAsync(Extensions.RootFingerprintCommand);
@@ -217,6 +228,20 @@ public sealed partial class ExtensionsPage : Page
                 snapshot is { } sd && Extensions.Decrypting(sd),
                 domainList is { } dm ? Extensions.DecryptedDomains(Extensions.ReadDomains(dm)) : 0,
                 capture is { } cp && Extensions.CaptureOn(cp)));
+            if (active && mine == era && !changing)
+            {
+                // A read that stands refused is said at the top of the page, and taken back once the core answers again.
+                if (readProblem is not null)
+                {
+                    Say(readProblem);
+                    readProblemShown = true;
+                }
+                else if (readProblemShown)
+                {
+                    Say(null);
+                    readProblemShown = false;
+                }
+            }
             if (!active || mine != era || changing)
             {
                 return;

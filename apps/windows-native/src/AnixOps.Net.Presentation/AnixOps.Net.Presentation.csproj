@@ -4,6 +4,10 @@
     <Description>What the Windows app shows and how it is started, without any window: sections, wording, launch options. Tested without a desktop.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Only the exception types of the channel (a refusal, a closed channel), to word what went wrong. -->
+    <ProjectReference Include="..\AnixOps.Net.Ipc\AnixOps.Net.Ipc.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The wording every native window shares; built in as it is, so there is no copy to keep in step. -->
     <EmbeddedResource Include="..\..\..\..\crates\client-strings\catalogue.json" LogicalName="catalogue.json" Link="catalogue.json" />
     <!-- The made-up mesh the demo mode shows (the demo-mesh option): the same snapshot the Apple clients' demo uses. -->

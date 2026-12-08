@@ -38,8 +38,7 @@ public sealed partial class MeshPage
     private bool customAll;
     private readonly DispatcherTimer removedTimer = new() { Interval = UndoFor };
 
-    private static bool LinkFailure(Exception error) =>
-        error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException;
+    private static bool LinkFailure(Exception error) => CoreCompat.Caught(error);
 
     // The 更多 menu is on the page of a network and, with the one item that is not destructive, on the empty page.
     private void DrawMore(MeshPageKind kind)
@@ -78,7 +77,7 @@ public sealed partial class MeshPage
         }
         catch (Exception error) when (LinkFailure(error))
         {
-            return "other";
+            return MeshFailureCode(error);
         }
     }
 

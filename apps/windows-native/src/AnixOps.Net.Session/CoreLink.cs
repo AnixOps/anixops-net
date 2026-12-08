@@ -56,6 +56,9 @@ public sealed class CoreLink : IAsyncDisposable
         this.retry = retry ?? DefaultRetry;
     }
 
+    /// <summary>This window's own version, as told to the core: what the core's version is compared with.</summary>
+    public string AppVersion => version;
+
     /// <summary>The link as it is now.</summary>
     public LinkStatus Status
     {
