@@ -35,10 +35,10 @@ import io.anixops.net.ui.theme.BrandSpacing
 import io.anixops.net.ui.theme.LocalBrandPalette
 
 /** Test tag of the connection switch, on whichever page holds it (docs/ui-ux.md, "连接开关在每一页都在"). */
-const val CONNECT_SWITCH_TAG = "connect-switch"
+const val CONNECT_SWITCH_TAG = "overview.connect"
 
 /** Test tag of the place a failure is shown on the current page. */
-const val NOTICE_TAG = "app-notice"
+const val NOTICE_TAG = "activity.last_error"
 
 /**
  * What went wrong last: a refused command or the VPN consent ([UiState.notice]) before the connection's own error.

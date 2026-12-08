@@ -19,28 +19,7 @@
    "Demo data: these requests are not real traffic."
   ]
  },
- "known_placeholder_sites": [
-  {
-   "file": "apps/linux-native/src/mesh.rs",
-   "id": "page.unfinished"
-  },
-  {
-   "file": "apps/linux-native/src/window.rs",
-   "id": "page.unfinished"
-  },
-  {
-   "file": "apps/windows-native/src/AnixOps.Net.App/MainWindow.xaml.cs",
-   "id": "page.unfinished"
-  },
-  {
-   "file": "apps/windows-native/src/AnixOps.Net.App/Pages/SectionPage.xaml",
-   "id": "Page.Unfinished"
-  },
-  {
-   "file": "crates/client-strings/catalogue.json",
-   "id": "page.unfinished"
-  }
- ],
+ "known_placeholder_sites": [],
  "features": [
   {
    "id": "H1",

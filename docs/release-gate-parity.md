@@ -56,7 +56,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
   计划通过环境变量 `TEST_RUNNER_ANIXOPS_PARITY_PLAN` 交给测试（`parity_gate.py plan` 生成），测试不读写文件。
 - Android：设备测试 `apps/android-native/app/src/androidTest/.../ParityGateTest.kt`，在现有的模拟器冒烟任务里单独跑一次；按 `testTag` 找控件，
   核对启用、可操作、有名称，`ack` 同上，`anixops://` 由包管理器解析。计划打进测试包的 assets（CI 生成，不入库），报告以 base64 分块打印到 logcat
-  （标签 `AnixOpsParity`），由 `parity_gate.py collect` 取回。模拟器上是真实的内核，但运行器暂不预置数据，`needs` 里要数据的入口找不到时报告会写明。
+  （标签 `AnixOpsParity`），由 `parity_gate.py collect` 取回。模拟器上是真实的内核；运行器按 `needs` 预置数据（直连出口、节点、订阅、策略组、已连接，用设备本机 127.0.0.1 上的固定数据，与桌面运行器相同；节点详情对话框从节点行的菜单打开），不能预置的 `needs`（如 `tun`）是明确失败。
 - 判定：`.github/scripts/parity_gate.py`。检查器只写报告（JSON），由它读报告并决定是否阻断，同时输出 Markdown 摘要。
 
 ## 什么时候阻断
@@ -81,7 +81,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
   的值（macOS 可写 `页面:子页`，`settings` 表示用 ⌘, 打开设置窗口）；Android 的 `route` 是底部导航文案的字符串资源名（如 `nav_requests`）。
   `open` 与桌面相同，是到达控件前要先按的入口。
 - **例外**：见 [平台例外](platform-parity.md#平台例外)。要把一个入口改成例外，必须在评审里说明原因并写文档出处，守卫不允许在平台已有入口之后新增例外。
-- **已知限制**：iOS／macOS 检查运行在演示数据上，`ack` 验证的是界面状态的变化，不是真实核心的回执；Android 在真实核心上跑，但不预置节点和订阅。
+- **已知限制**：iOS／macOS 检查运行在演示数据上，`ack` 验证的是界面状态的变化，不是真实核心的回执；Android 在真实核心上跑，运行器按 `needs` 预置节点、订阅和策略组。
   这两点收紧之前，`needs` 里要数据的入口可能因为缺数据而失败，报告会写明。
 
 ## 哪些平台要过闸门
