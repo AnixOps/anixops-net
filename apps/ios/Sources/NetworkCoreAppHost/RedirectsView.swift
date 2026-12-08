@@ -122,7 +122,7 @@ struct RedirectsView: View {
             }
             .buttonStyle(.plain)
             Spacer()
-            Toggle("启用", isOn: Binding(
+            Toggle("", isOn: Binding(
                 get: { entry.enabled },
                 set: { enabled in
                     var next = redirects
@@ -132,7 +132,8 @@ struct RedirectsView: View {
                     }
                 }
             ))
-            .labelsHidden()
+            .toggleStyle(.switch)
+            .accessibilityLabel("启用")
         }
         .listRowBackground(brand.surface)
         #if os(iOS)
