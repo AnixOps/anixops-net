@@ -1328,8 +1328,8 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         until("the window to say the network settings were restored", lambda: label(text("settings.restore.done")))
 
     def appearance(app, text, named, ready, operate, flips, label):
-        ready("settings.appearance", roles=None)
-        ready("settings.language", roles=None)
+        ready("settings.appearance", roles=("combo box",))
+        ready("settings.language", roles=("combo box",))
 
     def notifications(app, text, named, ready, operate, flips, label):
         def any_on() -> bool:
@@ -1343,6 +1343,37 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         until("the install check", lambda: label(text("settings.integrity")))
         until("the startup time", lambda: label(text("settings.cold_start")))
 
+    def agent_access() -> dict:
+        return core_ask(endpoint, "agent_access", {})
+
+    def mcp_tool():
+        """The program AI tools run, next to the window's own (built here when the job did not build it yet)."""
+        program = os.path.join(os.path.dirname(os.path.abspath(binary)), "anixops-mcp")
+        if not os.path.exists(program):
+            subprocess.run(["cargo", "build", "--locked", "-p", "client-mcp", "--bin", "anixops-mcp", "--release"],
+                           check=True, timeout=1800)
+        if not os.path.exists(program):
+            fail(f"{program} does not exist")
+        return program
+
+    def mcp_get_status() -> dict:
+        """What an AI tool gets from `get_status` while the daemon is the one the window talks to."""
+        lines = [
+            {"jsonrpc": "2.0", "id": 0, "method": "initialize",
+             "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "ci", "version": "1"}}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_status", "arguments": {}}},
+        ]
+        done = subprocess.run([mcp_tool(), "--socket", endpoint], input="".join(json.dumps(line) + "\n" for line in lines),
+                              capture_output=True, text=True, timeout=120)
+        if done.returncode != 0:
+            fail(f"anixops-mcp ended with {done.returncode}: {done.stderr}")
+        for line in done.stdout.splitlines():
+            message = json.loads(line)
+            if message.get("id") == 1:
+                return message["result"]
+        fail(f"anixops-mcp gave no result for get_status: {done.stdout}")
+
     def advanced(app, text, named, ready, operate, flips, label):
         until("the core's state", lambda: label(text("settings.core_status")))
         until("the system proxy's state", lambda: label(text("settings.system_proxy_status")))
@@ -1353,6 +1384,79 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         until("the tool's place", lambda: label(text("settings.cli_location")))
         operate("settings.cli_copy")
         until("the copy button to say it copied", lambda: label(text("settings.cli_copied")))
+
+        def dropdown(wording_id: str):
+            """The combo box named with the title of its row (not with the value it shows)."""
+            wanted = text(wording_id)
+            return next((n for n, _ in walk(app) if role(n) == "combo box" and n.get_name() == wanted
+                         and n.get_state_set().contains(Atspi.StateType.SHOWING)), None)
+
+        # External tool access: off at first, and the content level waits for reading to be on.
+        until("the access switch", lambda: ready("settings.agent_access"))
+        if agent_access() != {"read": False, "act": False, "content": "summary"}:
+            fail(f"AI tool access is not off by default: {agent_access()}")
+        try:
+            content = until("the content level", lambda: dropdown("settings.agent_content"))
+        except SystemExit:
+            # Say what the tree holds, so that the next run shows the role and name the drop-down really has.
+            wanted = text("settings.agent_content")
+            print(f"  nodes named like {wanted!r}:", file=sys.stderr)
+            for node, depth in walk(app):
+                if wanted in (node.get_name() or ""):
+                    states = node.get_state_set()
+                    print(f"    {'  ' * 0}{role(node)!r} {node.get_name()!r} depth={depth} "
+                          f"showing={states.contains(Atspi.StateType.SHOWING)} "
+                          f"sensitive={states.contains(Atspi.StateType.SENSITIVE)} "
+                          f"children={[(role(c), c.get_name()) for c in children(node)]}", file=sys.stderr)
+            print("  the tree of the window, showing nodes only:", file=sys.stderr)
+            for node, depth in walk(app):
+                if node.get_state_set().contains(Atspi.StateType.SHOWING):
+                    print(f"    {'  ' * depth}{role(node)}: {node.get_name()!r}", file=sys.stderr)
+            raise
+        if content.get_state_set().contains(Atspi.StateType.SENSITIVE):
+            fail("the content level is offered while reading is off")
+        core_ask(endpoint, "clear_agent_access_log", {})
+        denied = mcp_get_status()
+        if denied.get("isError") is not True or "has not allowed access by AI tools" not in denied["content"][0]["text"]:
+            fail(f"an AI tool was answered while the switch was off: {denied}")
+        try:
+            until("the log to list the refused request", lambda: label(text("settings.agent_log.outcome.refused")))
+        except SystemExit:
+            # Say what the log holds and what the daemon has recorded, so that the next run shows which side lacks it.
+            print(f"  the daemon's log: {core_ask(endpoint, 'agent_access_log', {})}", file=sys.stderr)
+            wanted = text("settings.agent_log.outcome.refused")
+            heading = text("settings.agent_log")
+            print(f"  looked for a label named {wanted!r}; nodes named like it or like {heading!r}, and the list rows:", file=sys.stderr)
+            for node, depth in walk(app):
+                name = node.get_name() or ""
+                if wanted in name or heading in name or role(node) == "list item":
+                    states = node.get_state_set()
+                    print(f"    {'  ' * 0}{role(node)!r} {name!r} depth={depth} "
+                          f"showing={states.contains(Atspi.StateType.SHOWING)} "
+                          f"children={[(role(c), c.get_name()) for c in children(node)]}", file=sys.stderr)
+            raise
+        # The window's switch is what lets AI tools in: on, the tool reads the state; off, it is refused again.
+        operate("settings.agent_access")
+        until("the daemon to allow AI tools to read", lambda: agent_access()["read"] is True)
+        until("the content level to be offered", lambda: (lambda n: n is not None and n.get_state_set().contains(Atspi.StateType.SENSITIVE))(
+            dropdown("settings.agent_content")))
+        if agent_access()["act"] is not False:
+            fail("turning reading on allowed actions")
+        allowed = mcp_get_status()
+        if allowed.get("isError") is not False or '"connection"' not in allowed["content"][0]["text"]:
+            fail(f"an AI tool was not answered after the window's switch was turned on: {allowed}")
+        until("the log to list the answered request", lambda: label(text("settings.agent_log.outcome.allowed")))
+        operate("settings.agent_access")
+        until("the daemon to refuse AI tools again", lambda: agent_access()["read"] is False)
+        again = mcp_get_status()
+        if again.get("isError") is not True:
+            fail(f"an AI tool was answered after the window's switch was turned off: {again}")
+        # The configuration is copied; the log is cleared from the window.
+        operate("settings.agent_config")
+        until("the copy button to say it copied", lambda: label(text("settings.agent_config.copied")))
+        operate("settings.agent_log.clear")
+        until("the daemon's log to be empty", lambda: core_ask(endpoint, "agent_access_log", {}) == [])
+        until("the line that says nothing was asked", lambda: label(text("settings.agent_log.empty")))
 
     for tab, body in (("general", general), ("network", network), ("appearance", appearance),
                       ("notifications", notifications), ("privacy", privacy), ("advanced", advanced)):
