@@ -434,8 +434,7 @@
                         AutomationProperties.AutomationId="Overview.Delay"
                         IsItemClickEnabled="False"
                         ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                        ScrollViewer.VerticalScrollMode="Disabled"
-                        SelectionMode="None" />
+                        ScrollViewer.VerticalScrollMode="Disabled" />
                 </Border>
                 <Border Style="{StaticResource OverviewCard}">
                     <StackPanel>
@@ -495,8 +494,7 @@
                         AutomationProperties.AutomationId="Overview.TopTraffic"
                         IsItemClickEnabled="False"
                         ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                        ScrollViewer.VerticalScrollMode="Disabled"
-                        SelectionMode="None" />
+                        ScrollViewer.VerticalScrollMode="Disabled" />
                 </Border>
                 <TextBlock
                     x:Name="TopAppsHeading"
@@ -509,8 +507,7 @@
                         AutomationProperties.AutomationId="Overview.TopApps"
                         IsItemClickEnabled="False"
                         ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                        ScrollViewer.VerticalScrollMode="Disabled"
-                        SelectionMode="None" />
+                        ScrollViewer.VerticalScrollMode="Disabled" />
                 </Border>
                 <TextBlock
                     x:Name="EgressSplitHeading"
@@ -523,8 +520,7 @@
                         AutomationProperties.AutomationId="Overview.EgressSplit"
                         IsItemClickEnabled="False"
                         ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                        ScrollViewer.VerticalScrollMode="Disabled"
-                        SelectionMode="None" />
+                        ScrollViewer.VerticalScrollMode="Disabled" />
                 </Border>
                 <TextBlock
                     x:Name="RecentHeading"
@@ -537,8 +533,7 @@
                         AutomationProperties.AutomationId="Overview.Recent"
                         IsItemClickEnabled="False"
                         ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                        ScrollViewer.VerticalScrollMode="Disabled"
-                        SelectionMode="None" />
+                        ScrollViewer.VerticalScrollMode="Disabled" />
                 </Border>
             </StackPanel>
         </Grid>

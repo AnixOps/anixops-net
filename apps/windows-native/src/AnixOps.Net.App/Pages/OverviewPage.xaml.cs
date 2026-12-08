@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AnixOps.Net.App.Controls;
 using AnixOps.Net.Ipc;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Session;
@@ -83,6 +84,11 @@ public sealed partial class OverviewPage : Page
     public OverviewPage()
     {
         InitializeComponent();
+        // The panels' lists choose nothing, yet a screen reader and the keyboard reach each of them as a list.
+        foreach (var list in new[] { DelayList, TopTrafficList, TopAppsList, EgressSplitList, RecentList })
+        {
+            ReadOnlyList.Keep(list);
+        }
         timer.Tick += OnTick;
         Unloaded += (_, _) => Leave();
     }
