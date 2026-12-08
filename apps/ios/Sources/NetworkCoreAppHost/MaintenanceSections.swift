@@ -65,13 +65,15 @@ struct CoreMaintenanceSection: View {
                 Text(Self.statusText(tunnel.connection))
                     .accessibilityIdentifier("settings.core_status")
             }
-            // The label is marked as text like the row above: a button row with no marked child is skipped, and
-            // the section's bottom padding (G7) would be measured to the row before it.
+            // On the phone the label is marked as text like the row above: a button row with no marked child is
+            // skipped, and the section's bottom padding (G7) would be measured to the row before it. On the Mac the
+            // bordered button is the marked control (a row of its own kind, `form-row-button`), not a text row.
             Button {
                 confirmsRestart = true
             } label: {
-                Text("重启内核…").uiGeometry(role: .text, name: "key", style: .body)
+                Text("重启内核…").phoneGeometryText()
             }
+            .geometryButton()
             .disabled(!tunnel.canRestartCore)
             .accessibilityIdentifier("settings.restart_core")
             #if os(macOS)
@@ -83,8 +85,9 @@ struct CoreMaintenanceSection: View {
                         restoring = false
                     }
                 } label: {
-                    Text("恢复网络设置").uiGeometry(role: .text, name: "key", style: .body)
+                    Text("恢复网络设置").phoneGeometryText()
                 }
+                .geometryButton()
                 .disabled(restoring)
                 .accessibilityIdentifier("settings.restore_network")
             }
