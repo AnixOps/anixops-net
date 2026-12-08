@@ -610,7 +610,7 @@ public sealed partial class RequestsPage : Page
 
     private void OnTabChanged(object sender, SelectionChangedEventArgs args)
     {
-        var tab = Tabs.SelectedItem;
+        var tab = Tabs.SelectedItem as ListViewItem;
         OverviewPanel.Visibility = tab == OverviewTab ? Visibility.Visible : Visibility.Collapsed;
         RequestPanel.Visibility = tab == RequestTab ? Visibility.Visible : Visibility.Collapsed;
         ResponsePanel.Visibility = tab == ResponseTab ? Visibility.Visible : Visibility.Collapsed;
