@@ -83,6 +83,16 @@ pub struct DnsSettings {
 }
 
 impl DnsText {
+    /// With Fake-IP on, the first server written with a host name instead of an IP address: its 1-based line and
+    /// server name. A window words this with the catalogue's `dns.custom.error.fake_ip_hostname` ({0} line, {1} name).
+    pub fn fake_ip_hostname(&self) -> Option<(usize, String)> {
+        if !self.fake_ip {
+            return None;
+        }
+        let servers = parse_servers(&self.servers).ok()?;
+        fake_ip_hostname_server(&servers, &self.servers)
+    }
+
     /// Checks every line; the error names the field and the line.
     pub fn parse(&self) -> Result<DnsSettings, String> {
         for (field, text) in [
@@ -98,6 +108,11 @@ impl DnsText {
         let rules = parse_rules(&self.rules, &servers)?;
         let hosts = parse_hosts(&self.hosts)?;
         if self.fake_ip {
+            if let Some((number, name)) = fake_ip_hostname_server(&servers, &self.servers) {
+                return Err(format!(
+                    "servers line {number} ({name}) names its upstream by host name, which Fake-IP would answer with a fake address; write the server as an IP address and add server-name= for the certificate name, or turn Fake-IP off"
+                ));
+            }
             if let Some(name) = hosts
                 .iter()
                 .find(|(_, addresses)| addresses.iter().any(is_fake_ip_address))
@@ -493,6 +508,42 @@ fn is_server_url(url: &str) -> bool {
         })
 }
 
+/// Whether `url` reaches its upstream by a host name (tcp/udp/tls/https/quic with a name, not an IP address).
+/// The engine would resolve that name through Fake-IP, so the upstream could never be reached.
+fn url_host_is_name(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    for scheme in ["tcp://", "udp://", "tls://", "https://", "quic://"] {
+        if let Some(rest) = lower.strip_prefix(scheme) {
+            let authority = rest.split('/').next().unwrap_or_default();
+            if let Some(bracketed) = authority.strip_prefix('[') {
+                return match bracketed.split_once(']') {
+                    Some((inner, _)) => inner.parse::<std::net::Ipv6Addr>().is_err(),
+                    None => true,
+                };
+            }
+            let host = authority
+                .rsplit_once(':')
+                .map_or(authority, |(host, _)| host);
+            return host.parse::<std::net::Ipv4Addr>().is_err();
+        }
+    }
+    false
+}
+
+/// The first of `servers` (checked from `text`) that [`url_host_is_name`], with its line number.
+fn fake_ip_hostname_server(servers: &[Server], text: &str) -> Option<(usize, String)> {
+    let server = servers
+        .iter()
+        .find(|server| url_host_is_name(&server.url))?;
+    let number = content_lines(text)
+        .find(|(_, line)| {
+            line.split_once('=')
+                .is_some_and(|(name, _)| name.trim() == server.name)
+        })
+        .map_or(0, |(number, _)| number);
+    Some((number, server.name.clone()))
+}
+
 fn is_domain(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 253
@@ -703,6 +754,37 @@ mod tests {
         assert!(error("a = 1.1.1.1", "GEOIP,cn,a", "").contains("type"));
         assert!(error("", "", "x.lan = 999.1.1.1").starts_with("hosts line 1"));
         assert!(error("", "", "x.lan = 1.1.1.1\nx.lan = 1.1.1.2").contains("repeats"));
+    }
+
+    #[test]
+    fn fake_ip_refuses_host_name_upstreams() {
+        let mut settings = text("a = 1.1.1.1\nb = https://dns.google/dns-query", "", "");
+        assert!(settings.parse().is_ok());
+        assert!(settings.fake_ip_hostname().is_none());
+        settings.fake_ip = true;
+        let error = settings.parse().unwrap_err();
+        assert!(error.starts_with("servers line 2 (b)"), "{error}");
+        assert_eq!(settings.fake_ip_hostname(), Some((2, "b".to_string())));
+        for url in [
+            "tls://dns.example",
+            "quic://dns.example:853",
+            "tcp://dns.example",
+            "udp://dns.example:53",
+        ] {
+            settings.servers = format!("a = {url}");
+            assert!(settings.parse().is_err(), "{url}");
+        }
+        for url in [
+            "https://1.1.1.1/dns-query, server-name=cloudflare-dns.com",
+            "tls://8.8.8.8:853, server-name=dns.google",
+            "https://[2606:4700:4700::1111]/dns-query, server-name=cloudflare-dns.com",
+            "quic://[2001:4860:4860::8888]:853, server-name=dns.google",
+            "1.1.1.1",
+            "system",
+        ] {
+            settings.servers = format!("a = {url}");
+            assert!(settings.parse().is_ok(), "{url}");
+        }
     }
 
     #[test]

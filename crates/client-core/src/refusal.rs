@@ -10,9 +10,30 @@ pub fn coded(code: &'static str, message: impl Display) -> String {
     format!("{code}: {message}")
 }
 
+/// Between a coded refusal's English and the values its words are filled with (see [`coded_with`]).
+pub const PARAM_SEPARATOR: char = '\u{1f}';
+
+/// `<code>: <English>` with the values a window puts into its own words (`line 2`, `server b`) after the English,
+/// each behind [`PARAM_SEPARATOR`]. [`split`] hands back the English alone, so a window or a log that does not know
+/// the code reads the refusal as it reads any other; [`params`] hands back the values in order.
+pub fn coded_with(code: &'static str, message: impl Display, params: &[&str]) -> String {
+    let mut refusal = coded(code, message);
+    for param in params {
+        refusal.push(PARAM_SEPARATOR);
+        refusal.extend(param.chars().filter(|c| *c != PARAM_SEPARATOR));
+    }
+    refusal
+}
+
+/// The values [`coded_with`] put after the English, in order; none for a refusal without them.
+pub fn params(refusal: &str) -> Vec<&str> {
+    refusal.split(PARAM_SEPARATOR).skip(1).collect()
+}
+
 /// The code of a coded refusal and its English, or `None` for a plain one.
 pub fn split(refusal: &str) -> Option<(&str, &str)> {
     let (code, message) = refusal.split_once(": ")?;
+    let message = message.split(PARAM_SEPARATOR).next().unwrap_or(message);
     let mut parts = code.split('.');
     let first = parts.next()?;
     let starts_with_letter = first.starts_with(|c: char| c.is_ascii_lowercase());
@@ -52,6 +73,28 @@ mod tests {
                 "clash proxy type must be ss"
             ))
         );
+    }
+
+    #[test]
+    fn a_coded_refusal_carries_values_after_its_english() {
+        let refusal = coded_with(
+            "error.dns_fake_ip_hostname",
+            "servers line 2 (b) names a host",
+            &["2", "b"],
+        );
+        assert_eq!(
+            refusal,
+            "error.dns_fake_ip_hostname: servers line 2 (b) names a host\u{1f}2\u{1f}b"
+        );
+        assert_eq!(
+            split(&refusal),
+            Some((
+                "error.dns_fake_ip_hostname",
+                "servers line 2 (b) names a host"
+            ))
+        );
+        assert_eq!(params(&refusal), ["2", "b"]);
+        assert!(params("error.name_required: enter a name").is_empty());
     }
 
     #[test]

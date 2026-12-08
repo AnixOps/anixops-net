@@ -33,9 +33,23 @@ interface CoreTexts {
     companion object {
         private val codePattern = Regex("""^([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+): ([\s\S]*)$""")
 
+        /** Between a coded refusal's English and the values its words are filled with (`refusal::PARAM_SEPARATOR`). */
+        private const val PARAM_SEPARATOR = '\u001f'
+
+        /** The names of the values after the English of the refusals that carry some, in order. */
+        private val paramNames = mapOf("error.dns_fake_ip_hostname" to listOf("line", "server"))
+
         /** The code a refusal starts with and its English, or null for a plain one (as `refusal::split`). */
         fun split(refusal: String): Pair<String, String>? =
-            codePattern.matchEntire(refusal)?.let { it.groupValues[1] to it.groupValues[2] }
+            codePattern.matchEntire(refusal)?.let { it.groupValues[1] to it.groupValues[2].substringBefore(PARAM_SEPARATOR) }
+
+        /** The values a coded refusal carries after its English, by name (as `refusal::params`); none for any other. */
+        fun params(refusal: String): Map<String, String> {
+            val code = split(refusal)?.first ?: return emptyMap()
+            val names = paramNames[code] ?: return emptyMap()
+            val values = refusal.split(PARAM_SEPARATOR).drop(1)
+            return if (values.size == names.size) names.zip(values).toMap() else emptyMap()
+        }
 
         /** Fills each `{name}` of [text]. */
         fun fill(text: String, params: Map<String, String>): String =
@@ -75,6 +89,6 @@ internal fun CoreTexts.refusal(error: CoreException): CoreException {
  */
 internal fun CoreTexts.refusalText(raw: String): String {
     val split = CoreTexts.split(raw)
-    val known = split?.let { text(it.first) }
+    val known = split?.let { text(it.first, CoreTexts.params(raw)) }
     return known ?: failed(split?.second?.ifEmpty { null } ?: raw)
 }
