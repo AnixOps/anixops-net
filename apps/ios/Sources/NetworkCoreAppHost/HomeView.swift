@@ -59,7 +59,7 @@ struct HomeView: View {
                             MeshEntryCard(tunnel: tunnel, model: mesh)
                         }
                         // Network, profile, mode, node and exit as plain values (live-data L6).
-                        ActivityContextLine(tunnel: tunnel, model: dashboard)
+                        ActivityContextLine(tunnel: tunnel, model: dashboard, showsTakeover: true)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 4)
                         DashboardGrid(
@@ -132,6 +132,20 @@ struct HomeView: View {
                 }
                 #endif
                 await dashboard.poll(tunnel)
+            }
+            .task(id: tunnel.connection) {
+                // The fixed sites and the direct path are timed when the tunnel comes up (清单 H8, H9).
+                #if DEBUG
+                if TunnelController.isDemo {
+                    return
+                }
+                #endif
+                guard tunnel.connection == .connected else {
+                    // Off: the app's own traffic is direct, so the direct delay can be timed here.
+                    await dashboard.probeDirect(tunnelConnected: false)
+                    return
+                }
+                await dashboard.testSiteDelays(tunnel)
             }
             .task(id: tunnel.vpnConnection) {
                 await mesh.poll(tunnel)

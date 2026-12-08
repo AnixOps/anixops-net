@@ -148,6 +148,12 @@ struct MacRequestsPage: View {
                 Menu {
                     rowActions(for: selection)
                     Divider()
+                    Button("断开全部连接", role: .destructive) {
+                        disconnecting = everything.filter(canDisconnect)
+                    }
+                    .disabled(!everything.contains(where: canDisconnect))
+                    .accessibilityIdentifier("connections.close_all")
+                    Divider()
                     Button("恢复默认") {
                         resetColumns()
                     }

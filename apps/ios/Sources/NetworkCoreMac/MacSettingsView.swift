@@ -94,7 +94,11 @@ private struct MacSettingsTabItem<Content: View>: View {
 
     var body: some View {
         content
-            .tabItem { Label(tab.title, systemImage: tab.systemImage) }
+            // The tab is addressable by `settings.tab.<name>`, as the phone's subpage rows are (parity gate `open`).
+            .tabItem {
+                Label(tab.title, systemImage: tab.systemImage)
+                    .accessibilityIdentifier("settings.tab.\(tab.rawValue)")
+            }
             .tag(tab)
     }
 }
@@ -188,12 +192,13 @@ private struct MacGeneralSettings: View {
     }
 }
 
-/// 连接: reconnecting by itself, with the Wi-Fi rules edited in a sheet.
+/// 连接: what the app does by itself, reconnecting by itself, with the Wi-Fi rules edited in a sheet.
 private struct MacConnectionSettings: View {
     var tunnel: TunnelController
 
     var body: some View {
         Form {
+            AutomationSections(tunnel: tunnel)
             OnDemandSections(tunnel: tunnel)
         }
         .settingsTabForm()

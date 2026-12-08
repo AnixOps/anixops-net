@@ -26,6 +26,8 @@ extension DashboardCard {
             return String(localized: "活跃连接")
         case .rules:
             return String(localized: "规则命中")
+        case .recent:
+            return String(localized: "最近连接")
         }
     }
 
@@ -53,6 +55,8 @@ extension DashboardCard {
             return "arrow.left.arrow.right"
         case .rules:
             return "arrow.triangle.branch"
+        case .recent:
+            return "clock"
         }
     }
 }
@@ -150,6 +154,8 @@ struct DashboardGrid: View {
             ExitAddressTile(tunnel: tunnel, model: model)
         case .events:
             EventsTile(model: model)
+        case .recent:
+            RecentTile(tunnel: tunnel, model: model, open: open)
         }
     }
 }
@@ -281,6 +287,27 @@ private struct SpeedTile: View {
                     events: model.events.events,
                     compact: true
                 )
+                if let peak = model.peakRate {
+                    HStack(spacing: 8) {
+                        Text("峰值速率")
+                            .foregroundStyle(brand.text2)
+                        Spacer(minLength: 4)
+                        Label {
+                            Text(verbatim: TrafficFormat.rate(peak.upload))
+                        } icon: {
+                            Image(systemName: "arrow.up")
+                        }
+                        Label {
+                            Text(verbatim: TrafficFormat.rate(peak.download))
+                        } icon: {
+                            Image(systemName: "arrow.down")
+                        }
+                    }
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(brand.text)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("overview.traffic_peak")
+                }
             } else {
                 TilePlaceholder(text: "连接后显示实时速度")
             }
@@ -305,6 +332,7 @@ private struct LatencyTile: View {
                     openNode: showProxies,
                     openDNS: { showsDNS = true }
                 )
+                SiteDelayList(tunnel: tunnel, model: model)
             } else {
                 TilePlaceholder(text: "连接后显示链路时延")
             }
@@ -324,6 +352,110 @@ private struct LatencyTile: View {
     }
 }
 
+/// 站点延迟 (清单 H8) and the direct delay beside it (H9): the fixed sites timed through the node in use, with the
+/// button that times them again.
+private struct SiteDelayList: View {
+    var tunnel: TunnelController
+    var model: DashboardModel
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("站点延迟")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(brand.text2)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                Button("重新测试") {
+                    Task {
+                        await model.testSiteDelays(tunnel)
+                        await model.probeDirect(tunnelConnected: tunnel.connection == .connected)
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+                .frame(minHeight: 28)
+                .disabled(model.testingSites || tunnel.subscriptions.active == nil)
+                .accessibilityIdentifier("overview.delay_retest")
+            }
+            VStack(spacing: 0) {
+                ForEach(DashboardModel.delaySites) { site in
+                    row(site.id, result: model.siteDelays[site.id], testing: model.testingSites)
+                }
+            }
+            // One container element: without it the identifier lands on every row.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("overview.delay")
+            if tunnel.connection == .connected {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text("直连延迟")
+                        Spacer(minLength: 4)
+                        Text("不可用")
+                    }
+                    Text("连接期间 App 自身的流量也经过隧道，无法测得直连延迟；断开后再测量。")
+                        .font(.caption2)
+                }
+                .font(.caption)
+                .foregroundStyle(brand.text2)
+                .frame(minHeight: 24)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("overview.direct_probe")
+            } else if let direct = DelayText.text(model.directDelay) {
+                HStack {
+                    Text("直连延迟")
+                    Spacer(minLength: 4)
+                    Text(verbatim: direct)
+                        .monospacedDigit()
+                }
+                .font(.caption)
+                .foregroundStyle(brand.text2)
+                .frame(minHeight: 24)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("overview.direct_probe")
+            }
+        }
+    }
+
+    private func row(_ name: String, result: NodeLatency?, testing: Bool) -> some View {
+        HStack {
+            Text(verbatim: name)
+                .font(.caption)
+                .foregroundStyle(brand.text)
+            Spacer(minLength: 4)
+            if testing, result == nil {
+                Text("测试中…")
+                    .font(.caption)
+                    .foregroundStyle(brand.text2)
+            } else {
+                Text(verbatim: DelayText.text(result) ?? "—")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(brand.text2)
+            }
+        }
+        .frame(minHeight: 24)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A delay result as a short text; nil before a result.
+enum DelayText {
+    static func text(_ result: NodeLatency?) -> String? {
+        switch result {
+        case .none, .measuring:
+            return nil
+        case let .millis(value):
+            return "\(value) ms"
+        case .timeout:
+            return String(localized: "超时")
+        case .failed:
+            return String(localized: "失败")
+        case .unsupported:
+            return String(localized: "不支持")
+        }
+    }
+}
+
 // MARK: - Active connections
 
 private struct ConnectionsTile: View {
@@ -337,6 +469,53 @@ private struct ConnectionsTile: View {
                 ConnectionsSummary(breakdown: model.routes, open: open)
             } else {
                 TilePlaceholder(text: "连接后显示活跃连接")
+            }
+        }
+    }
+}
+
+/// 最近连接 (清单 H10): the newest connections with where each went.
+private struct RecentTile: View {
+    var tunnel: TunnelController
+    var model: DashboardModel
+    let open: (RequestQuery) -> Void
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        Tile(card: .recent) {
+            if tunnel.connection != .connected {
+                TilePlaceholder(text: "连接后显示最近连接")
+            } else if model.recent.isEmpty {
+                TilePlaceholder(text: "暂无连接")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(model.recent.prefix(5)) { connection in
+                        Button {
+                            var query = RequestQuery()
+                            query.add(RequestToken(.site, connection.hostName))
+                            open(query)
+                        } label: {
+                            HStack {
+                                Text(verbatim: connection.hostName)
+                                    .font(.callout)
+                                    .foregroundStyle(brand.text)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer(minLength: 4)
+                                Text(verbatim: LiveText.route(connection.route))
+                                    .font(.callout)
+                                    .foregroundStyle(brand.text2)
+                            }
+                            .frame(minHeight: 28)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                // One container element: without it the identifier lands on every row.
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("overview.recent")
             }
         }
     }

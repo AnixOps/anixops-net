@@ -1080,13 +1080,6 @@
       "status": "unverified"
      },
      {
-      "locator": "overview.top_apps",
-      "kind": "list",
-      "page": "overview",
-      "route": "home",
-      "status": "unverified"
-     },
-     {
       "locator": "overview.egress_split",
       "kind": "view",
       "page": "overview",
@@ -1099,6 +1092,19 @@
       "page": "overview",
       "route": "home",
       "status": "unverified"
+     }
+    ],
+    "exceptions": [
+     {
+      "id": "X-ios-no-app-attribution",
+      "category": "product-decision",
+      "reason": "iOS 的隧道运行在网络扩展里，扩展看不到其他进程的套接字，内核无法得知连接属于哪个 App（内核 crates/engine-embedded/src/process.rs），所以没有「正在联网的程序」可显示（H10 的 overview.top_apps，只对 iOS）。1.0.4 在 iOS 上也没有这一项。",
+      "source": "docs/platform-parity.md#平台例外",
+      "user_decision": {
+       "date": "2026-12-08 13:32 (Europe/London)",
+       "record": "用户在决策卡片上选择「两个平台都登记为例外」（iOS 和 Android 首页的「正在联网的程序」怎么处理？）"
+      },
+      "scope": "overview.top_apps"
      }
     ]
    },
@@ -1146,13 +1152,6 @@
       "status": "fail"
      },
      {
-      "locator": "overview.top_apps",
-      "kind": "list",
-      "page": "overview",
-      "route": "nav_home",
-      "status": "fail"
-     },
-     {
       "locator": "overview.egress_split",
       "kind": "view",
       "page": "overview",
@@ -1165,6 +1164,19 @@
       "page": "overview",
       "route": "nav_home",
       "status": "fail"
+     }
+    ],
+    "exceptions": [
+     {
+      "id": "X-android-no-app-attribution",
+      "category": "product-decision",
+      "reason": "Android 应用读不到系统连接表，内核无法从隧道的连接得知所属应用（内核 crates/engine-embedded/src/process.rs），所以没有「正在联网的程序」可显示（H10 的 overview.top_apps，只对 Android）。1.0.4 在 Android 上也没有这一项；按应用统计（getConnectionOwnerUid，需内核在连接列表给出隧道五元组）记为 1.3.x 后续，配内核 0.5.1。",
+      "source": "docs/platform-parity.md#平台例外",
+      "user_decision": {
+       "date": "2026-12-08 13:32 (Europe/London)",
+       "record": "用户在决策卡片上选择「两个平台都登记为例外」（iOS 和 Android 首页的「正在联网的程序」怎么处理？）"
+      },
+      "scope": "overview.top_apps"
      }
     ]
    }
@@ -1326,24 +1338,18 @@
     "entries": [
      {
       "locator": "overview.tun",
-      "kind": "switch",
+      "kind": "choice",
       "page": "overview",
-      "enabled": "conditional",
-      "ack": {
-       "type": "toggle",
-       "persist": true
-      },
       "route": "home",
       "status": "unverified"
      },
      {
       "locator": "settings.tun",
-      "kind": "switch",
+      "kind": "choice",
       "page": "settings",
-      "ack": {
-       "type": "toggle",
-       "persist": true
-      },
+      "open": [
+       "settings.tab.advanced"
+      ],
       "route": "settings",
       "status": "unverified"
      }
@@ -1354,26 +1360,20 @@
     "entries": [
      {
       "locator": "overview.tun",
-      "kind": "switch",
+      "kind": "choice",
       "page": "overview",
-      "enabled": "conditional",
-      "ack": {
-       "type": "toggle",
-       "persist": true
-      },
       "route": "home",
       "status": "unverified"
      },
      {
       "locator": "settings.tun",
-      "kind": "switch",
+      "kind": "choice",
       "page": "settings",
-      "ack": {
-       "type": "toggle",
-       "persist": true
-      },
       "route": "settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.tab.advanced"
+      ]
      }
     ]
    },
@@ -2020,6 +2020,9 @@
        "nodes"
       ],
       "enabled": "conditional",
+      "open": [
+       "proxies.node_menu"
+      ],
       "route": "proxies",
       "status": "unverified"
      }
@@ -5147,6 +5150,9 @@
       "locator": "extensions.redirects",
       "kind": "list",
       "page": "extensions",
+      "open": [
+       "extensions.redirects_open"
+      ],
       "route": "extensions:mappings",
       "status": "unverified"
      },
@@ -5154,6 +5160,9 @@
       "locator": "extensions.redirect_add",
       "kind": "button",
       "page": "extensions",
+      "open": [
+       "extensions.redirects_open"
+      ],
       "route": "extensions:mappings",
       "status": "unverified"
      }
@@ -6247,6 +6256,9 @@
        "connected"
       ],
       "enabled": "conditional",
+      "open": [
+       "requests.moreMenu"
+      ],
       "route": "requests",
       "status": "unverified"
      }
@@ -8235,17 +8247,6 @@
     "since": "1.0.4",
     "entries": [
      {
-      "locator": "settings.auto_recover",
-      "kind": "switch",
-      "page": "settings",
-      "ack": {
-       "type": "toggle",
-       "persist": true
-      },
-      "route": "settings",
-      "status": "unverified"
-     },
-     {
       "locator": "settings.auto_fastest",
       "kind": "switch",
       "page": "settings",
@@ -8258,6 +8259,32 @@
       "open": [
        "排序与筛选"
       ]
+     }
+    ],
+    "exceptions": [
+     {
+      "id": "X-ios-recover-on-demand",
+      "category": "product-decision",
+      "reason": "iOS 的内核运行在网络扩展里，宿主 App 不能在后台拉起隧道，因此没有自动恢复开关；内核异常退出后由系统按需连接（On Demand）负责恢复。",
+      "source": "docs/platform-parity.md#平台例外",
+      "user_decision": {
+       "date": "2026-12-08 10:14 (Europe/London)",
+       "record": "用户在决策卡片上选择「三项都登记为例外」（审计建议的三项移动端缺口，登记为平台例外吗？）"
+      },
+      "scope": "settings.auto_recover"
+     }
+    ],
+    "exceptions": [
+     {
+      "id": "X-ios-recover-on-demand",
+      "category": "product-decision",
+      "reason": "iOS 的内核运行在网络扩展里，宿主 App 不能在后台拉起隧道，因此没有自动恢复开关；内核异常退出后由系统按需连接（On Demand）负责恢复。",
+      "source": "docs/platform-parity.md#平台例外",
+      "user_decision": {
+       "date": "2026-12-08 10:14 (Europe/London)",
+       "record": "用户在决策卡片上选择「三项都登记为例外」（审计建议的三项移动端缺口，登记为平台例外吗？）"
+      },
+      "scope": "settings.auto_recover"
      }
     ]
    },
@@ -8387,6 +8414,9 @@
       "locator": "settings.system_proxy_status",
       "kind": "text",
       "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
       "route": "settings",
       "status": "unverified"
      }
@@ -8407,7 +8437,10 @@
       "kind": "text",
       "page": "settings",
       "route": "settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.tab.advanced"
+      ]
      }
     ]
    },
@@ -8420,13 +8453,19 @@
       "page": "settings",
       "route": "nav_settings",
       "status": "unverified"
-     },
+     }
+    ],
+    "exceptions": [
      {
-      "locator": "settings.system_proxy_status",
-      "kind": "text",
-      "page": "settings",
-      "route": "nav_settings",
-      "status": "unverified"
+      "id": "X-android-no-system-proxy-status",
+      "category": "product-decision",
+      "reason": "VPN 应用没有系统代理开关，Android 客户端以 VpnService 接管流量，不存在系统代理状态可显示（S7 只保留内核状态）。",
+      "source": "docs/platform-parity.md#平台例外",
+      "user_decision": {
+       "date": "2026-12-08 10:14 (Europe/London)",
+       "record": "用户在决策卡片上选择「三项都登记为例外」（审计建议的三项移动端缺口，登记为平台例外吗？）"
+      },
+      "scope": "settings.system_proxy_status"
      }
     ]
    }
@@ -8642,7 +8681,7 @@
      {
       "id": "X-no-system-proxy",
       "category": "not-applicable",
-      "reason": "iOS 和 Android 没有可恢复的系统代理网络设置。",
+      "reason": "系统代理和 DNS 随隧道由系统撤销，没有需要应用恢复的残留。",
       "source": "docs/platform-parity.md#平台例外"
      }
     ]
