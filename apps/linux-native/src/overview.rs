@@ -48,6 +48,8 @@ pub struct Overview {
     /// Why the client is not connected, in the core's words.
     pub error: Option<String>,
     pub traffic: Option<Traffic>,
+    /// The id of the node in use, which the delay of a site is measured through.
+    pub node_id: Option<String>,
 }
 
 impl Overview {
@@ -94,6 +96,11 @@ impl Overview {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             traffic,
+            node_id: answer
+                .get("node")
+                .and_then(|node| node.get("id"))
+                .and_then(Value::as_str)
+                .map(str::to_owned),
         }
     }
 }
@@ -306,6 +313,7 @@ mod tests {
             can_connect: true,
             error: None,
             traffic: None,
+            node_id: Some("n1".to_owned()),
         }
     }
 

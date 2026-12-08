@@ -21,6 +21,7 @@ pub mod mesh_table;
 pub mod network;
 pub mod node;
 pub mod overview;
+pub mod overview_panels;
 pub mod proxies;
 pub mod rules;
 pub mod sections;
@@ -64,6 +65,8 @@ pub mod node_dialog;
 pub mod optical;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod overview_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod overview_panels_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod proxies_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]

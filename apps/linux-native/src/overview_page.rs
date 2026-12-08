@@ -7,7 +7,8 @@ use adw::prelude::*;
 use crate::connection_list::{ConnectionList, Wish};
 use crate::connections;
 use crate::network::{self, Change, Routing};
-use crate::overview::{Press, Shown};
+use crate::overview::{Overview, Press, Shown};
+use crate::overview_panels_page::OverviewPanels;
 use crate::Language;
 
 /// The widest the page's column gets, in logical pixels.
@@ -35,6 +36,8 @@ pub struct OverviewPage {
     connections: gtk::Label,
     /// The list of open connections, a dialog over the page.
     list: std::rc::Rc<ConnectionList>,
+    /// The speed chart, subscription, site delays, exit address and the lists of connections under the counters.
+    panels: OverviewPanels,
 }
 
 /// A line of text that wraps and sits in the middle.
@@ -244,6 +247,7 @@ impl OverviewPage {
     /// asks for in the list of open connections, `changed` with a routing mode or TUN mode the user chose.
     pub fn new(
         language: Language,
+        link: std::sync::Arc<client_window::CoreLink>,
         pressed: impl Fn() + 'static,
         wished: impl Fn(Wish) + 'static,
         changed: impl Fn(Change) + 'static,
@@ -259,6 +263,12 @@ impl OverviewPage {
         button.set_widget_name("connect");
         button.add_css_class("pill");
         button.set_halign(gtk::Align::Center);
+        // The shortcut works anywhere in the window (the window's `win.connect` action); to a screen reader the
+        // button says which keys press it.
+        button.set_tooltip_text(Some(text("overview.shortcut")));
+        button.update_property(&[gtk::accessible::Property::Description(text(
+            "overview.shortcut",
+        ))]);
         button.connect_clicked(move |_| pressed());
         let top = gtk::Box::new(gtk::Orientation::Vertical, 12);
         top.set_margin_top(24);
@@ -280,7 +290,9 @@ impl OverviewPage {
         routing_box.add_css_class("linked");
         routing_box.set_valign(gtk::Align::Center);
         routing_box.set_widget_name("routing-mode");
-        routing_box.update_property(&[gtk::accessible::Property::Label(text("network.routing"))]);
+        routing_box.update_property(&[gtk::accessible::Property::Label(text(
+            "overview.routing_mode",
+        ))]);
         let mut routing: Vec<(Routing, gtk::ToggleButton)> = Vec::new();
         for mode in Routing::ALL {
             let button = gtk::ToggleButton::with_label(text(mode.wording()));
@@ -307,18 +319,18 @@ impl OverviewPage {
             routing_box.append(&button);
             routing.push((mode, button));
         }
-        let routing_row = control_row(text("network.routing"), &routing_box, false);
+        let routing_row = control_row(text("overview.routing_mode"), &routing_box, false);
         // A row with a switch at its end, as libadwaita's switch row is, but with the switch named for a screen
         // reader and the whole row activating it.
         let tun = gtk::Switch::new();
-        let tun_row = control_row(text("network.tun"), &tun, true);
+        let tun_row = control_row(text("overview.tun"), &tun, true);
         tun_row.set_activatable(true);
         tun_row.connect_activate({
             let tun = tun.clone();
             move |_| tun.set_active(!tun.is_active())
         });
         tun.set_widget_name("tun-mode");
-        tun.update_property(&[gtk::accessible::Property::Label(text("network.tun"))]);
+        tun.update_property(&[gtk::accessible::Property::Label(text("overview.tun"))]);
         tun.connect_active_notify({
             let changed = std::rc::Rc::clone(&changed);
             let syncing = std::rc::Rc::clone(&syncing);
@@ -412,7 +424,7 @@ impl OverviewPage {
         open.add_css_class("flat");
         open.set_tooltip_text(Some(text("overview.connections.open")));
         open.update_property(&[gtk::accessible::Property::Label(text(
-            "overview.connections",
+            "overview.connections.open",
         ))]);
         open.connect_clicked({
             let list = std::rc::Rc::clone(&list);
@@ -439,6 +451,8 @@ impl OverviewPage {
         column.append(&node_group);
         column.append(&network_section);
         column.append(&traffic_group);
+        let panels = OverviewPanels::new(language, link);
+        column.append(panels.widget());
         let clamp = adw::Clamp::new();
         clamp.set_maximum_size(COLUMN);
         clamp.set_child(Some(&column));
@@ -466,6 +480,7 @@ impl OverviewPage {
             upload,
             connections: connection_row.value,
             list,
+            panels,
         }
     }
 
@@ -485,7 +500,9 @@ impl OverviewPage {
         shown: &Shown,
         network: &network::Shown,
         connections: Option<&connections::Shown>,
+        overview: Option<&Overview>,
     ) {
+        self.panels.show(overview);
         self.headline.set_label(&shown.headline);
         for (label, text) in [(&self.detail, &shown.detail), (&self.error, &shown.error)] {
             label.set_label(text.as_deref().unwrap_or_default());

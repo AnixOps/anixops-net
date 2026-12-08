@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AnixOps.Net.App.Controls;
 using AnixOps.Net.Ipc;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Session;
@@ -64,9 +65,30 @@ public sealed partial class OverviewPage : Page
     // Counts the cores that went away: what was asked of one says nothing about the next.
     private int era;
 
+    // The panels under the counters: the speed seen, the subscription in use, the delay of the fixed sites, the exit
+    // address and what the open connections say. Each is asked for on its own and kept until the core is gone.
+    private readonly TrafficHistory history = new();
+    private SubscriptionInfo? subscription;
+    private bool updatingSubscription;
+    private string? subscriptionFailure;
+    private NetworkProbe? probe;
+    private bool probing;
+    private readonly Dictionary<string, ulong?> delays = new();
+    private bool testingDelays;
+    private UsageShown? usage;
+    private bool usageAsking;
+    private ConnectionState? lastState;
+    private int ticks;
+    private readonly Dictionary<ListView, string> drawnLists = new();
+
     public OverviewPage()
     {
         InitializeComponent();
+        // The panels' lists choose nothing, yet a screen reader and the keyboard reach each of them as a list.
+        foreach (var list in new[] { DelayList, TopTrafficList, TopAppsList, EgressSplitList, RecentList })
+        {
+            ReadOnlyList.Keep(list);
+        }
         timer.Tick += OnTick;
         Unloaded += (_, _) => Leave();
     }
@@ -94,8 +116,6 @@ public sealed partial class OverviewPage : Page
         DecryptLabel.Text = strings["overview.decrypt"];
         AutomationProperties.SetName(DecryptSwitch, strings["overview.decrypt"]);
         // A segment is named by what it says, and the list by what it chooses.
-        AutomationProperties.SetName(RoutingChoices, strings["network.routing"]);
-        AutomationProperties.SetName(TunSwitch, strings["network.tun"]);
         foreach (var (button, mode) in RoutingButtons())
         {
             button.Content = strings[NetworkMode.WordingId(mode)];
@@ -104,6 +124,27 @@ public sealed partial class OverviewPage : Page
         // The button shows only a picture: what it does is said in its tooltip and to a screen reader.
         AutomationProperties.SetName(OpenConnectionsButton, strings["overview.connections.open"]);
         ToolTipService.SetToolTip(OpenConnectionsButton, strings["overview.connections.open"]);
+        PeakLabel.Text = strings["overview.traffic_peak"];
+        AutomationProperties.SetName(ChartBox, strings["overview.traffic_chart"]);
+        SubscriptionHeading.Text = strings["overview.subscription"];
+        AutomationProperties.SetName(SubscriptionUpdateButton, strings["overview.subscription_update"]);
+        DelayHeading.Text = strings["overview.delay"];
+        AutomationProperties.SetName(DelayRetestButton, strings["overview.delay_retest"]);
+        EgressIpLabel.Text = strings["overview.egress_ip"];
+        AutomationProperties.SetName(EgressIpText, strings["overview.egress_ip"]);
+        DirectProbeLabel.Text = strings["overview.direct_probe"];
+        AutomationProperties.SetName(DirectProbeText, strings["overview.direct_probe"]);
+        foreach (var (list, heading, wording) in Lists())
+        {
+            heading.Text = strings[wording];
+            AutomationProperties.SetName(list, strings[wording]);
+            // The look's table: its row, merged into this list only.
+            list.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Theme/MacTable.xaml") });
+        }
+        AutomationProperties.SetName(DelayList, strings["overview.delay"]);
+        DelayList.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Theme/MacTable.xaml") });
+        AutomationProperties.SetName(TunSwitch, strings["overview.tun"]);
+        AutomationProperties.SetName(RoutingChoices, strings["overview.routing_mode"]);
         Draw();
 
         core.Changed += OnCoreChanged;
@@ -155,6 +196,7 @@ public sealed partial class OverviewPage : Page
             listed = null;
             closing.Clear();
             closingAll = false;
+            ResetPanels();
         }
         Draw();
         OnTick(this, EventArgs.Empty);
@@ -172,7 +214,223 @@ public sealed partial class OverviewPage : Page
         await RefreshAsync();
         if (active)
         {
+            Follow();
             Draw();
+        }
+    }
+
+    /// <summary>
+    /// What follows from the overview just read: one more sample of the speed, the panels that are asked for every
+    /// second or every few, and the ones asked for when the connection comes up or goes down.
+    /// </summary>
+    private void Follow()
+    {
+        var state = overview?.State;
+        if (state != lastState)
+        {
+            lastState = state;
+            history.Clear();
+            delays.Clear();
+            usage = null;
+            if (state is not null)
+            {
+                _ = RunProbeAsync();
+                if (state == ConnectionState.Connected)
+                {
+                    _ = TestDelaysAsync();
+                }
+            }
+        }
+        if (overview?.Traffic is { } counters)
+        {
+            history.Add(counters.UploadRate, counters.DownloadRate);
+        }
+        _ = RefreshUsageAsync();
+        if (ticks++ % 5 == 0)
+        {
+            _ = RefreshSubscriptionAsync();
+        }
+    }
+
+    /// <summary>Forgets what a core that is gone said to the panels.</summary>
+    private void ResetPanels()
+    {
+        history.Clear();
+        subscription = null;
+        subscriptionFailure = null;
+        updatingSubscription = false;
+        probe = null;
+        delays.Clear();
+        usage = null;
+        lastState = null;
+        ticks = 0;
+    }
+
+    private async Task RefreshUsageAsync()
+    {
+        if (core is null || !active || strings is null || usageAsking)
+        {
+            return;
+        }
+        usageAsking = true;
+        var from = era;
+        try
+        {
+            var answer = Connections.Read(await core.AskAsync(Connections.Command, Connections.Args(""), AskPatience));
+            if (active && from == era && overview?.State == ConnectionState.Connected)
+            {
+                usage = OverviewPanels.Usage(strings, answer);
+                DrawPanels();
+            }
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            // Asked again at the next tick.
+        }
+        finally
+        {
+            usageAsking = false;
+        }
+    }
+
+    private async Task RefreshSubscriptionAsync()
+    {
+        if (core is null || !active)
+        {
+            return;
+        }
+        var from = era;
+        try
+        {
+            var answer = await core.AskAsync(OverviewPanels.SubscriptionsCommand, patience: AskPatience);
+            if (active && from == era)
+            {
+                subscription = OverviewPanels.ReadSubscription(answer);
+                DrawPanels();
+            }
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            // Asked again in a few seconds.
+        }
+    }
+
+    private async void OnSubscriptionUpdate(object sender, RoutedEventArgs e)
+    {
+        if (core is null || !active || updatingSubscription)
+        {
+            return;
+        }
+        updatingSubscription = true;
+        subscriptionFailure = null;
+        DrawPanels();
+        var from = era;
+        string? problem = null;
+        try
+        {
+            await core.AskAsync(OverviewPanels.UpdateCommand, patience: PressPatience);
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            problem = error.Message;
+        }
+        if (from != era)
+        {
+            return;
+        }
+        updatingSubscription = false;
+        subscriptionFailure = problem;
+        await RefreshSubscriptionAsync();
+        if (active)
+        {
+            DrawPanels();
+        }
+    }
+
+    private async void OnDelayRetest(object sender, RoutedEventArgs e)
+    {
+        if (!active || testingDelays)
+        {
+            return;
+        }
+        await Task.WhenAll(TestDelaysAsync(), RunProbeAsync());
+    }
+
+    /// <summary>Times each fixed site through the node in use, one after the other; each answer is drawn as it comes.</summary>
+    private async Task TestDelaysAsync()
+    {
+        if (core is null || !active || testingDelays || overview is not { State: ConnectionState.Connected, NodeId: { } nodeId })
+        {
+            return;
+        }
+        testingDelays = true;
+        var from = era;
+        delays.Clear();
+        DrawPanels();
+        try
+        {
+            foreach (var site in OverviewPanels.Sites)
+            {
+                ulong? measured = null;
+                try
+                {
+                    measured = OverviewPanels.ReadDelay(await core.AskAsync(OverviewPanels.DelayCommand, OverviewPanels.DelayArgs(nodeId, site.Url), PressPatience));
+                }
+                catch (RefusedException)
+                {
+                    // A site that cannot be timed is a site that did not answer.
+                }
+                if (!active || from != era)
+                {
+                    return;
+                }
+                delays[site.Name] = measured;
+                DrawPanels();
+            }
+        }
+        catch (Exception error) when (error is IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            // The link is gone or slow: what was measured stays, the button measures again.
+        }
+        finally
+        {
+            testingDelays = false;
+            if (active)
+            {
+                DrawPanels();
+            }
+        }
+    }
+
+    /// <summary>Asks the core which address the sites see and how long a site reached around the proxy takes.</summary>
+    private async Task RunProbeAsync()
+    {
+        if (core is null || !active || probing)
+        {
+            return;
+        }
+        probing = true;
+        var from = era;
+        var connected = overview?.State == ConnectionState.Connected;
+        try
+        {
+            var answer = await core.AskAsync(OverviewPanels.ProbeCommand, OverviewPanels.ProbeArgs(connected), PressPatience);
+            if (active && from == era)
+            {
+                probe = OverviewPanels.ReadProbe(answer);
+            }
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            // The panel keeps the unknown mark.
+        }
+        finally
+        {
+            probing = false;
+            if (active)
+            {
+                DrawPanels();
+            }
         }
     }
 
@@ -519,6 +777,110 @@ public sealed partial class OverviewPage : Page
         ConnectionsText.Text = shown.Connections;
         DrawNetwork();
         DrawConnections();
+        DrawPanels();
+    }
+
+    private (ListView List, TextBlock Heading, string Wording)[] Lists() =>
+    [
+        (TopTrafficList, TopTrafficHeading, "overview.top_traffic"),
+        (TopAppsList, TopAppsHeading, "overview.top_apps"),
+        (EgressSplitList, EgressSplitHeading, "overview.egress_split"),
+        (RecentList, RecentHeading, "overview.recent"),
+    ];
+
+    /// <summary>Draws the panels under the counters.</summary>
+    private void DrawPanels()
+    {
+        if (strings is null)
+        {
+            return;
+        }
+        PeakText.Text = OverviewPanels.Peak(strings, history);
+        DrawChart();
+
+        var card = OverviewPanels.ShowSubscription(strings, subscription, updatingSubscription);
+        SubscriptionTitle.Text = card.Title;
+        Write(SubscriptionDetails, card.Details.Length == 0 ? null : card.Details);
+        Write(SubscriptionError, subscriptionFailure ?? card.Error);
+        SubscriptionUpdateButton.Content = card.UpdateLabel;
+        SubscriptionUpdateButton.IsEnabled = card.CanUpdate && core?.Status.State == LinkState.Connected;
+
+        var online = overview is { State: ConnectionState.Connected, NodeId: not null };
+        DelayRetestButton.Content = strings[testingDelays ? "proxies.testing" : "overview.delay_retest"];
+        DelayRetestButton.IsEnabled = online && !testingDelays;
+        EgressIpText.Text = OverviewPanels.ExitIp(probe);
+        DirectProbeText.Text = OverviewPanels.DirectDelay(strings, probe);
+
+        var empty = strings["overview.list.empty"];
+        IReadOnlyList<UsageRow> delayRows = delays.Count == 0 && !online
+            ? new[] { new UsageRow(strings["overview.delay.idle"], "") }
+            : OverviewPanels.DelayRows(strings, delays);
+        Fill(DelayList, delayRows, empty);
+        Fill(TopTrafficList, usage?.TopTraffic ?? [], empty);
+        Fill(TopAppsList, usage?.TopApps ?? [], empty);
+        Fill(EgressSplitList, usage?.EgressSplit ?? [], empty);
+        Fill(RecentList, usage?.Recent ?? [], empty);
+    }
+
+    /// <summary>Puts the rows into a list, unless it already holds just these.</summary>
+    private void Fill(ListView list, IReadOnlyList<UsageRow> rows, string empty)
+    {
+        IReadOnlyList<UsageRow> shown = rows.Count == 0 ? new[] { new UsageRow(empty, "") } : rows;
+        var signature = string.Join("\n", shown.Select(row => row.Name + "\t" + row.Value));
+        if (drawnLists.TryGetValue(list, out var drawn) && drawn == signature)
+        {
+            return;
+        }
+        drawnLists[list] = signature;
+        list.Items.Clear();
+        foreach (var row in shown)
+        {
+            var line = new Grid { ColumnSpacing = 16 };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var name = new TextBlock { Text = row.Name, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources["MacRowTextStyle"] };
+            var value = new TextBlock { Text = row.Value, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources["MacRowSecondaryTextStyle"] };
+            Grid.SetColumn(value, 1);
+            line.Children.Add(name);
+            line.Children.Add(value);
+            var item = new ListViewItem { Content = line, IsTabStop = false };
+            // The look's row (Theme/MacTable.xaml): 26 high, inset, a rounded pill.
+            item.MinHeight = (double)Application.Current.Resources["MacTableRowHeight"];
+            item.Margin = (Thickness)Application.Current.Resources["MacTableMargin"];
+            item.Padding = (Thickness)Application.Current.Resources["MacTableCellPadding"];
+            item.CornerRadius = (CornerRadius)Application.Current.Resources["MacControlRadius"];
+            item.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            item.VerticalContentAlignment = VerticalAlignment.Center;
+            UiGeometry.SetRole(item, "row");
+            AutomationProperties.SetName(item, row.Value.Length == 0 ? row.Name : row.Name + ", " + row.Value);
+            list.Items.Add(item);
+        }
+    }
+
+    private void OnChartSized(object sender, SizeChangedEventArgs e) => DrawChart();
+
+    private void DrawChart()
+    {
+        var (down, up) = OverviewPanels.Chart(history);
+        PlotLine(DownloadLine, down);
+        PlotLine(UploadLine, up);
+    }
+
+    private void PlotLine(Microsoft.UI.Xaml.Shapes.Polyline line, IReadOnlyList<double> heights)
+    {
+        var width = ChartCanvas.ActualWidth;
+        var height = ChartCanvas.ActualHeight;
+        var points = new Microsoft.UI.Xaml.Media.PointCollection();
+        if (width > 0 && height > 0 && heights.Count > 1)
+        {
+            // The newest sample is at the right edge; the chart fills from there as the history grows.
+            for (var index = 0; index < heights.Count; index++)
+            {
+                var x = width * (TrafficHistory.Capacity - heights.Count + index) / (TrafficHistory.Capacity - 1);
+                points.Add(new Windows.Foundation.Point(x, height - 1 - heights[index] * (height - 2)));
+            }
+        }
+        line.Points = points;
     }
 
     private void DrawNetwork()

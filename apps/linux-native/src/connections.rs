@@ -41,6 +41,8 @@ pub struct Connection {
     pub route: Vec<String>,
     pub upload: u64,
     pub download: u64,
+    /// The application that opened it, where the engine reports one.
+    pub process: Option<String>,
 }
 
 /// The core's answer.
@@ -89,6 +91,11 @@ pub fn read(answer: &Value) -> List {
                             .unwrap_or_default(),
                         upload: number(row, "upload"),
                         download: number(row, "download"),
+                        process: row
+                            .get("process")
+                            .and_then(Value::as_str)
+                            .filter(|process| !process.is_empty())
+                            .map(str::to_owned),
                     })
                     .collect()
             })
