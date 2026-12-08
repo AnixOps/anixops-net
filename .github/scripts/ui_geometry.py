@@ -218,6 +218,15 @@ class Node:
     visible_frame: tuple[float, float, float, float] | None = None
 
     @property
+    def drawn_top(self) -> float:
+        """The top of what is drawn of the widget: its frame's, or the visible part's when a viewport cuts it."""
+        return self.visible_frame[1] if self.visible_frame is not None else self.frame[1]
+
+    @property
+    def drawn_bottom(self) -> float:
+        return self.visible_frame[1] + self.visible_frame[3] if self.visible_frame is not None else self.frame[1] + self.frame[3]
+
+    @property
     def x0(self) -> float:
         return self.frame[0]
 
@@ -747,6 +756,7 @@ class Checker:
                 (n.x0, n.x1, describe(n), (n.y0 + n.y1) / 2)
                 for n in self.page.nodes
                 if n.role == "separator" and self.tree.section[n.id] is section
+                and section.drawn_top - EPS <= (n.y0 + n.y1) / 2 <= section.drawn_bottom + EPS
             ]
             source = "nodes"
             if not lines:
@@ -780,7 +790,10 @@ class Checker:
     def scan_lines(self, section: Node) -> list[tuple[float, float, str, float]]:
         """Lines across a section found in the pixels: 1-2 pt high, continuous over a quarter of its width."""
         edge = math.ceil(2 * self.page.scale) + 1
-        box = pixel_box(self.page, section.x0, section.y0 + edge, section.x1, section.y1 - edge)
+        # Only the part a scrolling viewport leaves visible: below it the picture shows the window's own chrome, whose
+        # borders are not the section's separators.
+        box = pixel_box(self.page, section.x0, max(section.y0, section.drawn_top) + edge,
+                        section.x1, min(section.y1, section.drawn_bottom) - edge)
         if box is None:
             return []
         fill = background(self.page, box)
@@ -825,6 +838,9 @@ class Checker:
             block = self.block(row)
             if block is None:
                 continue
+            # A text block that the viewport cuts is not drawn whole: its centre cannot be read from what is visible.
+            if block[0] < row.drawn_top - EPS or block[1] > row.drawn_bottom + EPS:
+                continue
             self.checked["G6"] += 1
             off = abs((block[0] + block[1]) / 2 - (row.y0 + row.y1) / 2)
             if off > self.tol + EPS:
@@ -866,6 +882,11 @@ class Checker:
                 ("top", first_block[0] - section.y0, first_block[0] - first_row.y0),
                 ("bottom", section.y1 - last_block[1], last_row.y1 - last_block[1]),
             ):
+                # An end of the section that a viewport cuts (or whose row it cuts) is not drawn: no padding to read.
+                if label == "top" and (section.drawn_top > section.y0 + EPS or first_block[0] < section.drawn_top - EPS):
+                    continue
+                if label == "bottom" and (section.drawn_bottom < section.y1 - EPS or last_block[1] > section.drawn_bottom + EPS):
+                    continue
                 if abs(got - own) > self.tol + EPS:
                     self.fail("G7", section, abs(got - own), self.tol,
                               f"{label} padding {got:.1f}px, its row has {own:.1f}px")
@@ -1229,6 +1250,17 @@ def fixture(directory: Path, name: str = "page", **options) -> None:
             if options.get("separator_nodes", True):
                 nodes.append({"id": f"sep{index}", "parent": "s", "role": "separator", "name": "line",
                               "label": "", "frame": [x0, boundary - 1, width - margin - 32 - x0, 2]})
+    if options.get("cut"):
+        # A scrolling viewport that ends at `cut` (px): under it the window's own chrome, two full-width borders 4 px apart
+        # (as a status strip draws them). The section and the row the cut passes through keep their frames and get a visibleFrame.
+        cut = options["cut"]
+        draw.rectangle((0, cut, width - 1, height - 1), fill=(230, 230, 232))
+        draw.rectangle((0, cut, width - 1, cut), fill=(120, 120, 125))
+        draw.rectangle((0, cut + 4, width - 1, cut + 4), fill=(120, 120, 125))
+        for node in nodes:
+            fx, fy, fw, fh = node["frame"]
+            if node["role"] in ("section", "row") and fy < cut < fy + fh:
+                node["visibleFrame"] = [fx, fy, fw, cut - fy]
     if options.get("chart"):
         # "over": a chart that holds every separator-like line (its gridlines); "away": a small chart that holds none.
         frame = ([section[0] + 8, section_y + 8, section[2] - section[0] - 16, section_h - 16] if options["chart"] == "over"
@@ -1335,6 +1367,14 @@ def self_test() -> int:
     # A table inside the card is skipped the same way: its header and row rules are inset by its own cell padding
     expect("G5 lines only inside a table", rules(separator_nodes=False, sep_x=[80, 120], chart="over", chart_role="table"), set())
     expect("G5 uneven separator outside the table", rules(separator_nodes=False, sep_x=[80, 120], chart="away", chart_role="table"), {"G5"})
+    # A viewport cut through the last row (at y=320 of the section 100 to 364): the chrome under it is not the section's.
+    # Its borders 4 px apart, the half-drawn row and the rows that are not drawn are not violations; what is visible is checked as before.
+    expect("a section cut by the viewport", rules(cut=320), set())
+    expect("a section cut by the viewport, separators in the pixels only", rules(cut=320, separator_nodes=False), set())
+    expect("G5 a divider drawn twice above the cut still fails", rules(cut=320, double_sep=True), {"G5"})
+    expect("G5 a divider drawn twice above the cut still fails (pixels)", rules(cut=320, double_sep=True, separator_nodes=False), {"G5"})
+    expect("G6 a visible row off centre still fails above the cut", rules(cut=320, ink_dy=[12, 0, 0]), {"G6"})
+    expect("G7 top padding still fails above the cut", rules(cut=320, top_pad=20), {"G7"})
     # G6
     expect("G6 text low in the row", rules(ink_dy=[0, 0, 12]), {"G6"})
     expect("G6 text 1 pt off centre", rules(ink_dy=[0, 0, 1]), set())

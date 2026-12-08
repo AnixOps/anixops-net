@@ -1362,6 +1362,12 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
     def general(app, text, named, ready, operate, flips, label):
         flips("settings.start_after_login", lambda: bool(snapshot()["startAfterLogin"]))
         flips("settings.auto_connect", lambda: bool(snapshot()["autoConnect"]))
+        # What the core keeps for the three switches and for TUN mode (disconnected, TUN mode is only saved).
+        flips("settings.auto_update_subscriptions", lambda: bool(snapshot()["autoSubscriptionRefresh"]))
+        flips("settings.auto_recover", lambda: bool(snapshot()["autoRecoverCore"]))
+        flips("settings.auto_fastest", lambda: bool(snapshot()["autoSelectFastestNode"]))
+        flips("settings.tun", lambda: bool(snapshot()["tunModeEnabled"]))
+        ready("settings.mode", roles=("combo box",))
         ready("settings.terms")
         ready("settings.privacy_policy")
         until("the version of the core", lambda: label(text("settings.version")))

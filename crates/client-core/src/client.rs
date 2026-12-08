@@ -51,6 +51,10 @@ use crate::refusal;
 /// The network a [`Platform`] reports.
 pub use on_demand::Network;
 
+/// How often the nodes are tested for the fastest one while `auto_select_fastest` is on.
+const AUTO_FASTEST_EVERY: Duration = Duration::from_secs(30 * 60);
+/// How many times in a row the engine is started again after it stopped by itself.
+const RECOVER_TRIES: u32 = 3;
 /// The URL the delay tests fetch, as on Windows.
 const DELAY_URL: &str = "https://www.gstatic.com/generate_204";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
@@ -1808,15 +1812,52 @@ impl Client {
     /// there is to notify: an unexpected stop and what scripts posted.
     fn start_monitor(self: &Arc<Self>) {
         let client = self.clone();
-        thread::spawn(move || loop {
-            thread::sleep(Duration::from_secs(5));
-            let notices = {
-                let mut backend = client.backend();
-                backend.count_traffic();
-                backend.take_notices()
-            };
-            for notice in notices {
-                client.platform.post_notice(&notice);
+        thread::spawn(move || {
+            // Starting again after an unexpected stop: the tries in a row since the engine last ran (it gives up after
+            // `RECOVER_TRIES`, so that an engine that cannot start does not loop for ever), and when the nodes were
+            // last tested for the fastest one.
+            let mut failed_recoveries = 0u32;
+            let mut last_fastest = Instant::now();
+            loop {
+                thread::sleep(Duration::from_secs(5));
+                let (notices, recover) = {
+                    let mut backend = client.backend();
+                    backend.count_traffic();
+                    let notices = backend.take_notices();
+                    (notices, backend.take_recover())
+                };
+                for notice in notices {
+                    client.platform.post_notice(&notice);
+                }
+                if recover {
+                    failed_recoveries = 0;
+                }
+                if (recover || failed_recoveries > 0) && failed_recoveries < RECOVER_TRIES {
+                    if client.backend().engine_running() {
+                        failed_recoveries = 0;
+                    } else if client.connect_through_tunnel().is_err() {
+                        failed_recoveries += 1;
+                    } else {
+                        failed_recoveries = 0;
+                    }
+                    continue;
+                }
+                let (fastest, running, direct) = {
+                    let backend = client.backend();
+                    (
+                        backend.auto_select_fastest(),
+                        backend.engine_running(),
+                        backend.snapshot().direct_egress,
+                    )
+                };
+                if fastest && running && !direct && last_fastest.elapsed() >= AUTO_FASTEST_EVERY {
+                    last_fastest = Instant::now();
+                    // A failure (no node answered) leaves the connection as it is and is tried again in 30 minutes.
+                    let _ = client.select_fastest_node();
+                } else if !fastest {
+                    // Switched on later: the first round is 30 minutes after that.
+                    last_fastest = Instant::now();
+                }
             }
         });
     }
@@ -2292,6 +2333,12 @@ fn handler(name: &str) -> Option<Handler> {
             json(client.backend().save_redirects(entries)?)
         },
         "take_app_links" => |client, _| json(std::mem::take(&mut *lock(&client.links))),
+        // The program the system starts for an `anixops://` link (it is not the window that is open) hands the links
+        // over here; the window that is open reads them with `take_app_links`.
+        "receive_app_links" => |client, args| {
+            let Links { urls } = parse(args)?;
+            Ok(serde_json::json!({ "accepted": client.receive_app_links(urls) }))
+        },
         "on_demand_settings" => |client, args| {
             let OnDemandUpdate { update } = parse(args)?;
             json(client.backend().on_demand_settings(update)?)
@@ -2885,6 +2932,11 @@ struct AgentAccessArgs {
     #[serde(default)]
     act: Option<bool>,
     content: String,
+}
+
+#[derive(Deserialize)]
+struct Links {
+    urls: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -3761,6 +3813,20 @@ mod tests {
         assert_eq!(
             client.invoke("take_app_links", Value::Null).unwrap(),
             serde_json::json!([])
+        );
+        // The program the system starts for a link hands it over by the command.
+        assert_eq!(
+            client
+                .invoke(
+                    "receive_app_links",
+                    serde_json::json!({ "urls": ["anixops://toggle", "https://example.com"] })
+                )
+                .unwrap(),
+            serde_json::json!({ "accepted": true })
+        );
+        assert_eq!(
+            client.invoke("take_app_links", Value::Null).unwrap(),
+            serde_json::json!(["anixops://toggle"])
         );
         client.shutdown();
         let _ = fs::remove_dir_all(dir);

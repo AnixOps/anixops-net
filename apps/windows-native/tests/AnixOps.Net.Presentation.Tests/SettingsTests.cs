@@ -39,6 +39,17 @@ public sealed class SettingsTests
               "core": { "label": "Running", "detail": "127.0.0.1:7890" }, "proxy": { "label": "Disabled" } }
             """));
         Assert.Equal(new SettingsBasics(true, false, true, "Running", "Disabled"), basics);
+        var automatic = SettingsBasics.Read(Json("""
+            { "tunModeEnabled": true, "autoSubscriptionRefresh": true, "autoRecoverCore": false, "autoSelectFastestNode": true }
+            """));
+        Assert.True(automatic.Tun);
+        Assert.True(automatic.AutoUpdateSubscriptions);
+        Assert.False(automatic.AutoRecover);
+        Assert.True(automatic.AutoFastest);
+        var arguments = Settings.PreferenceArgs(true, false, true, true, false).GetProperty("preferences");
+        Assert.True(arguments.GetProperty("autoRecoverCore").GetBoolean());
+        Assert.False(arguments.GetProperty("autoSelectFastestNode").GetBoolean());
+        Assert.False(arguments.GetProperty("autoConnect").GetBoolean());
         var health = SettingsHealth.Read(Json("""
             { "crashReports": true, "metricsEnabled": true, "metricsAddress": "127.0.0.1:9090", "integrity": "verified", "coldStartMs": 420 }
             """));
