@@ -254,4 +254,29 @@ public sealed class ProxiesTests
             dir.Delete(true);
         }
     }
+
+    [Fact]
+    public void ActionsNameTheCoresCommands()
+    {
+        var one = new ProxyAction(ProxyActionKind.TestOne, "n1");
+        Assert.Equal("test_node_delay", one.Command);
+        Assert.Equal("""{"nodeId":"n1"}""", one.Args().GetRawText());
+        Assert.Equal("select_fastest_node", new ProxyAction(ProxyActionKind.Fastest, "").Command);
+        Assert.Equal("check_profile_runtime", new ProxyAction(ProxyActionKind.Check, "").Command);
+        Assert.Equal("""{"enabled":true}""", Proxies.DirectEgressArgs(true).GetRawText());
+    }
+
+    [Fact]
+    public void RowsAreNarrowedToOneProtocol()
+    {
+        var rows = new[]
+        {
+            new ProxyRow(0, "A", "1", "One", "Shadowsocks", "", DelayTone.Plain, false),
+            new ProxyRow(0, "A", "2", "Two", "Trojan", "", DelayTone.Plain, false),
+            new ProxyRow(0, "A", "3", "Three", "Shadowsocks", "", DelayTone.Plain, false),
+        };
+        Assert.Equal(new[] { "Shadowsocks", "Trojan" }, Proxies.Protocols(rows));
+        Assert.Equal(new[] { "One", "Three" }, Proxies.OfProtocol(rows, "Shadowsocks").Select(row => row.Label));
+        Assert.Equal(3, Proxies.OfProtocol(rows, null).Count);
+    }
 }

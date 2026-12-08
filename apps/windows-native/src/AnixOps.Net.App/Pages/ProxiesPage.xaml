@@ -126,8 +126,24 @@
                     <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE945;" />
                 </Button>
                 <Button
+                    x:Name="FastestButton"
+                    AutomationProperties.AutomationId="Proxies.SelectFastest"
+                    Click="OnFastest"
+                    IsEnabled="False"
+                    Style="{StaticResource MacToolButtonStyle}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE916;" />
+                </Button>
+                <Button
+                    x:Name="CheckButton"
+                    AutomationProperties.AutomationId="Proxies.CheckProfile"
+                    Click="OnCheck"
+                    IsEnabled="False"
+                    Style="{StaticResource MacToolButtonStyle}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE9D9;" />
+                </Button>
+                <Button
                     x:Name="UpdateButton"
-                    AutomationProperties.AutomationId="Proxies.Update"
+                    AutomationProperties.AutomationId="Proxies.UpdateCurrent"
                     Click="OnUpdate"
                     IsEnabled="False"
                     Style="{StaticResource MacToolButtonStyle}">
@@ -167,36 +183,76 @@
             Grid.ColumnSpan="2"
             Style="{StaticResource MacHairlineStyle}" />
 
-        <!-- Opens the policy groups of the subscription in use (most subscriptions have none; the link is only there when
-             there are some). -->
-        <StackPanel
+        <!-- Under the toolbar: the filter by protocol, the switch that sends all traffic directly (debug mode's egress) and,
+             when the subscription in use has policy groups, the link that opens them. -->
+        <Grid
             Grid.Row="2"
             Grid.Column="0"
             Padding="{StaticResource MacToolbarPadding}"
-            HorizontalAlignment="Right"
-            Orientation="Horizontal"
-            Spacing="8">
+            ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox
+                x:Name="ProtocolBox"
+                Grid.Column="0"
+                MinWidth="160"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="Proxies.ProtocolFilter"
+                SelectionChanged="OnProtocolChanged" />
+            <StackPanel
+                Grid.Column="1"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="8">
+                <TextBlock
+                    x:Name="DirectEgressLabel"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource MacSecondaryTextStyle}" />
+                <ToggleSwitch
+                    x:Name="DirectEgressSwitch"
+                    MinWidth="0"
+                    AutomationProperties.AutomationId="Proxies.DirectEgress"
+                    OffContent=""
+                    OnContent=""
+                    Toggled="OnDirectEgress" />
+            </StackPanel>
             <HyperlinkButton
                 x:Name="GroupsButton"
+                Grid.Column="2"
                 AutomationProperties.AutomationId="Proxies.Groups"
                 Click="OnGroups"
                 Visibility="Collapsed" />
-        </StackPanel>
+        </Grid>
 
         <!-- Selectable, so that the reason can be copied into a message asking for help. -->
-        <TextBlock
-            TextLineBounds="Full"
-            x:Name="ErrorText"
-            Grid.Row="3"
-            Grid.Column="0"
-            Margin="{StaticResource MacToolbarPadding}"
-            AutomationProperties.AutomationId="Proxies.Error"
-            AutomationProperties.LiveSetting="Polite"
-            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-            IsTextSelectionEnabled="True"
-            Style="{StaticResource OpticalBodyTextStyle}"
-            TextWrapping="Wrap"
-            Visibility="Collapsed" />
+        <StackPanel Grid.Row="3" Grid.Column="0">
+            <TextBlock
+                TextLineBounds="Full"
+                x:Name="ErrorText"
+                Margin="{StaticResource MacToolbarPadding}"
+                AutomationProperties.AutomationId="Proxies.Error"
+                AutomationProperties.LiveSetting="Polite"
+                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                IsTextSelectionEnabled="True"
+                Style="{StaticResource OpticalBodyTextStyle}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+            <!-- What the core said to a check of the profile or to the choice of the fastest node. -->
+            <TextBlock
+                TextLineBounds="Full"
+                x:Name="ResultText"
+                Margin="{StaticResource MacToolbarPadding}"
+                AutomationProperties.AutomationId="Proxies.Result"
+                AutomationProperties.LiveSetting="Polite"
+                IsTextSelectionEnabled="True"
+                Style="{StaticResource MacSecondaryTextStyle}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+        </StackPanel>
 
         <!-- The table: small column headings over the rows of the subscription. -->
         <Grid
@@ -417,7 +473,8 @@
             Grid.Column="1"
             Style="{StaticResource MacInspectorStyle}"
             Visibility="Collapsed">
-            <StackPanel x:Name="InspectorBody" Spacing="12" VerticalAlignment="Top" Visibility="Collapsed">
+            <StackPanel Spacing="12" VerticalAlignment="Top">
+            <StackPanel x:Name="InspectorBody" Spacing="12" Visibility="Collapsed">
                 <Border ui:UiGeometry.Role="section" Style="{StaticResource MacFormStyle}">
                     <StackPanel>
                         <Grid
@@ -533,6 +590,7 @@
                         </Grid>
                     </StackPanel>
                 </Border>
+            </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button
                         x:Name="UseButton"
@@ -541,7 +599,7 @@
                         Style="{StaticResource AccentButtonStyle}" />
                     <Button
                         x:Name="TestNodeButton"
-                        AutomationProperties.AutomationId="Proxies.TestNode"
+                        AutomationProperties.AutomationId="Proxies.TestOne"
                         Click="OnTestNode"
                         Style="{StaticResource DefaultButtonStyle}" />
                 </StackPanel>

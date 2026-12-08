@@ -17,11 +17,14 @@ public sealed class SubscriptionLine : INotifyPropertyChanged
 {
     private SubscriptionRow row;
 
-    public SubscriptionLine(SubscriptionRow row, string renameSays, string removeSays)
+    public SubscriptionLine(SubscriptionRow row, string renameSays, string removeSays, string useSays, string inUseSays, string intervalSays)
     {
         this.row = row;
         RenameSays = renameSays;
         RemoveSays = removeSays;
+        UseSays = useSays;
+        InUseSays = inUseSays;
+        IntervalSays = intervalSays;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -62,6 +65,20 @@ public sealed class SubscriptionLine : INotifyPropertyChanged
     public string RenameSays { get; }
 
     public string RemoveSays { get; }
+
+    /// <summary>What the button that makes this the subscription in use says, and what it says once it is.</summary>
+    public string UseSays { get; }
+
+    public string InUseSays { get; }
+
+    public string IntervalSays { get; }
+
+    /// <summary>The use button says "in use" and is off for the subscription that already is.</summary>
+    public string UseContent => row.Selected ? InUseSays : UseSays;
+
+    public bool CanUse => row.Enabled && !row.Selected;
+
+    public bool CanSetInterval => row.Enabled && row.CanSetInterval;
 }
 
 /// <summary>
@@ -112,6 +129,7 @@ public sealed partial class SubscriptionsDialog : ContentDialog
                 if (List.ContainerFromItem(line) is ListViewItem container)
                 {
                     AutomationProperties.SetName(container, row.Title);
+                    SyncInterval(Find(container, "Subscriptions.Interval") as ComboBox);
                 }
             }
         }
@@ -120,7 +138,13 @@ public sealed partial class SubscriptionsDialog : ContentDialog
             lines.Clear();
             foreach (var row in rows)
             {
-                lines.Add(new SubscriptionLine(row, strings["subscriptions.rename"], strings["subscriptions.remove"]));
+                lines.Add(new SubscriptionLine(
+                    row,
+                    strings["subscriptions.rename"],
+                    strings["subscriptions.remove"],
+                    strings["subscriptions.use"],
+                    strings["subscriptions.in_use"],
+                    strings["subscriptions.interval"]));
             }
         }
         // A question about a subscription that is gone, or that the core is now working on, is withdrawn.
@@ -147,6 +171,85 @@ public sealed partial class SubscriptionsDialog : ContentDialog
         {
             AutomationProperties.SetName(args.ItemContainer, line.Title);
         }
+    }
+
+    // Set while the dialog itself changes an interval box, so that this is not taken for the user choosing.
+    private bool syncing;
+
+    /// <summary>Fills the interval box of a row with the intervals offered and shows the one the subscription has.</summary>
+    private void OnIntervalLoaded(object sender, RoutedEventArgs e) => SyncInterval(sender as ComboBox);
+
+    private void OnIntervalContextChanged(FrameworkElement sender, DataContextChangedEventArgs args) => SyncInterval(sender as ComboBox);
+
+    private void SyncInterval(ComboBox? box)
+    {
+        if (box?.DataContext is not SubscriptionLine line)
+        {
+            return;
+        }
+        var choices = Subscriptions.IntervalChoices(line.Row.IntervalHours);
+        syncing = true;
+        try
+        {
+            if (box.Items.Count != choices.Count || !choices.Select(hours => Subscriptions.IntervalLabel(strings, hours)).SequenceEqual(box.Items.Cast<string>()))
+            {
+                box.Items.Clear();
+                foreach (var hours in choices)
+                {
+                    box.Items.Add(Subscriptions.IntervalLabel(strings, hours));
+                }
+            }
+            var index = line.Row.IntervalHours is { } now ? choices.ToList().IndexOf(now) : -1;
+            if (box.SelectedIndex != index)
+            {
+                box.SelectedIndex = index;
+            }
+        }
+        finally
+        {
+            syncing = false;
+        }
+        AutomationProperties.SetName(box, line.IntervalSays);
+    }
+
+    private void OnIntervalChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (syncing || sender is not ComboBox { SelectedIndex: >= 0 } box || LineOf(sender) is not { CanSetInterval: true } line)
+        {
+            return;
+        }
+        var choices = Subscriptions.IntervalChoices(line.Row.IntervalHours);
+        var hours = choices[Math.Min(box.SelectedIndex, choices.Count - 1)];
+        if (line.Row.IntervalHours != hours)
+        {
+            changed(new SubscriptionChange(SubscriptionChangeKind.Interval, line.Row.Id, Hours: hours));
+        }
+    }
+
+    private void OnUse(object sender, RoutedEventArgs e)
+    {
+        if (LineOf(sender) is { CanUse: true } line)
+        {
+            changed(new SubscriptionChange(SubscriptionChangeKind.Use, line.Row.Id));
+        }
+    }
+
+    /// <summary>The first element under <paramref name="parent"/> with this automation id, or null.</summary>
+    private static DependencyObject? Find(DependencyObject parent, string automationId)
+    {
+        for (var index = 0; index < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, index);
+            if (AutomationProperties.GetAutomationId(child) == automationId)
+            {
+                return child;
+            }
+            if (Find(child, automationId) is { } found)
+            {
+                return found;
+            }
+        }
+        return null;
     }
 
     private static SubscriptionLine? LineOf(object sender) => (sender as FrameworkElement)?.DataContext as SubscriptionLine;

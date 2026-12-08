@@ -14,6 +14,8 @@ namespace AnixOps.Net.Presentation;
 /// <param name="Total">Bytes allowed.</param>
 /// <param name="ExpireDate">The day it expires.</param>
 /// <param name="Expired">Whether that day has passed.</param>
+/// <param name="Selected">Whether it is the subscription in use.</param>
+/// <param name="IntervalHours">Hours between automatic updates; 0 for by hand; null when the core did not say.</param>
 public sealed record Subscription(
     string Id,
     string Name,
@@ -25,7 +27,9 @@ public sealed record Subscription(
     ulong? Used = null,
     ulong? Total = null,
     string? ExpireDate = null,
-    bool Expired = false);
+    bool Expired = false,
+    bool Selected = false,
+    uint? IntervalHours = null);
 
 /// <summary>What the user asked for on one subscription.</summary>
 public enum SubscriptionChangeKind
@@ -38,24 +42,37 @@ public enum SubscriptionChangeKind
 
     /// <summary>Remove it and its nodes.</summary>
     Remove,
+
+    /// <summary>Use it: its nodes are the ones the proxies page works with.</summary>
+    Use,
+
+    /// <summary>Update it by itself every so many hours (0: by hand).</summary>
+    Interval,
 }
 
 /// <summary>Something the list of subscriptions asks of the core.</summary>
 /// <param name="Id">The subscription it is about.</param>
 /// <param name="Name">The new name, for a rename.</param>
-public sealed record SubscriptionChange(SubscriptionChangeKind Kind, string Id, string? Name = null)
+/// <param name="Hours">The hours between automatic updates, for an interval.</param>
+public sealed record SubscriptionChange(SubscriptionChangeKind Kind, string Id, string? Name = null, uint Hours = 0)
 {
     /// <summary>The core's command.</summary>
     public string Command => Kind switch
     {
         SubscriptionChangeKind.Update => "update_subscription_source",
         SubscriptionChangeKind.Rename => "rename_subscription",
+        SubscriptionChangeKind.Use => "select_subscription",
+        SubscriptionChangeKind.Interval => "set_subscription_interval",
         _ => "remove_subscription",
     };
 
     /// <summary>The command's arguments.</summary>
     public JsonElement Args()
     {
+        if (Kind == SubscriptionChangeKind.Interval)
+        {
+            return JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["id"] = Id, ["hours"] = Hours });
+        }
         var args = new Dictionary<string, string> { ["id"] = Id };
         if (Kind == SubscriptionChangeKind.Rename)
         {
@@ -75,7 +92,20 @@ public sealed record SubscriptionChange(SubscriptionChangeKind Kind, string Id, 
 /// What the box for a new name starts with: the name as it is, empty for pasted links, which have none of
 /// their own.
 /// </param>
-public sealed record SubscriptionRow(string Id, string Title, string Details, string? Error, string? Update, bool Enabled, string Name);
+/// <param name="Selected">Whether it is the subscription in use.</param>
+/// <param name="IntervalHours">Hours between automatic updates; 0 for by hand; null when the core did not say.</param>
+/// <param name="CanSetInterval">Whether the subscription is a link, which is the only kind that can update by itself.</param>
+public sealed record SubscriptionRow(
+    string Id,
+    string Title,
+    string Details,
+    string? Error,
+    string? Update,
+    bool Enabled,
+    string Name,
+    bool Selected = false,
+    uint? IntervalHours = null,
+    bool CanSetInterval = false);
 
 /// <summary>
 /// The list of subscriptions of the proxies page. What a subscription's row says (how much was used, when it
@@ -107,6 +137,24 @@ public static class Subscriptions
         return written;
     }
 
+    /// <summary>The automatic update intervals offered, in hours; 0 is by hand.</summary>
+    public static readonly uint[] IntervalPresets = [0, 1, 3, 6, 12, 24, 48, 72, 168];
+
+    /// <summary>The presets, and the interval the subscription has now when it is none of them, in order.</summary>
+    public static IReadOnlyList<uint> IntervalChoices(uint? current) =>
+        current is { } hours && !IntervalPresets.Contains(hours)
+            ? IntervalPresets.Append(hours).Order().ToList()
+            : IntervalPresets;
+
+    /// <summary>What an interval is called: by hand, every so many hours or days, weekly.</summary>
+    public static string IntervalLabel(Strings strings, uint hours) => hours switch
+    {
+        0 => strings["subscriptions.interval.manual"],
+        168 => strings["subscriptions.interval.week"],
+        _ when hours % 24 == 0 => strings.Format("subscriptions.interval.days", hours / 24),
+        _ => strings.Format("subscriptions.interval.hours", hours),
+    };
+
     /// <summary>The core's command that answers with the subscriptions. It takes no arguments.</summary>
     public const string Command = "subscriptions";
 
@@ -129,7 +177,9 @@ public static class Subscriptions
                     Number(row, "used"),
                     Number(row, "total"),
                     Text(row, "expireDate"),
-                    Flag(row, "expired")));
+                    Flag(row, "expired"),
+                    Flag(row, "selected"),
+                    Number(row, "intervalHours") is { } hours ? (uint)Math.Min(hours, uint.MaxValue) : null));
             }
         }
         return read;
@@ -172,7 +222,10 @@ public static class Subscriptions
                 Error: subscription.Error is { } error ? strings.Format("subscriptions.error", error) : null,
                 Update: subscription.Refreshable ? strings[working ? "subscriptions.updating" : "subscriptions.update"] : null,
                 Enabled: !working,
-                Name: subscription.Pasted ? "" : subscription.Name));
+                Name: subscription.Pasted ? "" : subscription.Name,
+                Selected: subscription.Selected,
+                IntervalHours: subscription.IntervalHours,
+                CanSetInterval: subscription.Refreshable));
         }
         return rows;
     }

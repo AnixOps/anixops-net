@@ -99,7 +99,10 @@ public sealed class SubscriptionsTests
                 Error: null,
                 Update: "Update",
                 Enabled: true,
-                Name: "One"),
+                Name: "One",
+                Selected: true,
+                IntervalHours: null,
+                CanSetInterval: true),
             rows[0]);
         // Nothing known but why the last update did not work.
         Assert.Equal("other.example", rows[1].Title);
@@ -144,5 +147,27 @@ public sealed class SubscriptionsTests
         var remove = new SubscriptionChange(SubscriptionChangeKind.Remove, "s1");
         Assert.Equal("remove_subscription", remove.Command);
         Assert.Equal("""{"id":"s1"}""", remove.Args().GetRawText());
+    }
+
+    [Fact]
+    public void UsingASubscriptionAndSettingItsIntervalNameTheCoresCommands()
+    {
+        var use = new SubscriptionChange(SubscriptionChangeKind.Use, "s1");
+        Assert.Equal("select_subscription", use.Command);
+        Assert.Equal("""{"id":"s1"}""", use.Args().GetRawText());
+        var interval = new SubscriptionChange(SubscriptionChangeKind.Interval, "s1", Hours: 12);
+        Assert.Equal("set_subscription_interval", interval.Command);
+        Assert.Equal("""{"id":"s1","hours":12}""", interval.Args().GetRawText());
+    }
+
+    [Fact]
+    public void TheIntervalsOfferedKeepAServerChosenOne()
+    {
+        Assert.Equal(Subscriptions.IntervalPresets, Subscriptions.IntervalChoices(24));
+        Assert.Equal(new uint[] { 0, 1, 3, 5, 6, 12, 24, 48, 72, 168 }, Subscriptions.IntervalChoices(5));
+        Assert.Equal("By hand", Subscriptions.IntervalLabel(English, 0));
+        Assert.Equal("Every 6 hours", Subscriptions.IntervalLabel(English, 6));
+        Assert.Equal("Every 2 days", Subscriptions.IntervalLabel(English, 48));
+        Assert.Equal("Every week", Subscriptions.IntervalLabel(English, 168));
     }
 }

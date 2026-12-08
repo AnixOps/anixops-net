@@ -2185,7 +2185,10 @@ fn handler(name: &str) -> Option<Handler> {
                 .backend()
                 .delay_target(&node_id)
                 .ok_or_else(crate::backend::node_missing)?;
-            let delay = engine::node_delay(&nodes, &id, &url)?;
+            let delay = engine::node_delay(&nodes, &id, &url);
+            // The proxies page shows what the last test of this node said.
+            client.remember_delays(&node_delays(vec![(id.clone(), delay.clone())]));
+            let delay = delay?;
             json(
                 OperationResult::coded("delay.node", format!("{name}: {}", format_delay(delay)))
                     .with("node", &name)
@@ -2735,7 +2738,13 @@ struct HostEnabled {
 #[serde(rename_all = "camelCase")]
 struct NodeDelayArgs {
     node_id: String,
+    // The default probe address when a window names none.
+    #[serde(default = "default_delay_url")]
     url: String,
+}
+
+fn default_delay_url() -> String {
+    DELAY_URL.to_string()
 }
 
 #[derive(Deserialize)]

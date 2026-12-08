@@ -3380,7 +3380,8 @@
      "total": 5000,
      "expire": 1999999999,
      "expireDate": "2033-05-18",
-     "expired": false
+     "expired": false,
+     "intervalHours": null
     },
     {
      "id": "s2",
@@ -3395,7 +3396,8 @@
      "total": null,
      "expire": null,
      "expireDate": null,
-     "expired": false
+     "expired": false,
+     "intervalHours": null
     },
     {
      "id": "s3",
@@ -3410,7 +3412,8 @@
      "total": null,
      "expire": null,
      "expireDate": null,
-     "expired": false
+     "expired": false,
+     "intervalHours": null
     }
    ]
   }
@@ -3506,7 +3509,8 @@
      "total": 5000,
      "expire": 1999999999,
      "expireDate": "2033-05-18",
-     "expired": true
+     "expired": true,
+     "intervalHours": null
     },
     {
      "id": "s2",
@@ -3521,7 +3525,8 @@
      "total": null,
      "expire": null,
      "expireDate": null,
-     "expired": false
+     "expired": false,
+     "intervalHours": null
     },
     {
      "id": "s3",
@@ -3536,7 +3541,8 @@
      "total": null,
      "expire": null,
      "expireDate": null,
-     "expired": false
+     "expired": false,
+     "intervalHours": null
     }
    ]
   }
