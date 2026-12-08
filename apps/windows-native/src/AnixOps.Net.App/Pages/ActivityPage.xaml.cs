@@ -59,6 +59,7 @@ public sealed partial class ActivityPage : Page
     private bool settingSwitch;
     private bool refreshing;
     private bool refreshAgain;
+    private LinkState? seenState;
     private int ticks;
     private string period = "today";
     private IReadOnlyList<LogLine> logs = [];
@@ -94,6 +95,7 @@ public sealed partial class ActivityPage : Page
         DrawCapture();
         if (core is not null)
         {
+            seenState = core.Status.State;
             core.Changed -= OnLinkChanged;
             core.Changed += OnLinkChanged;
             timer.Start();
@@ -102,8 +104,18 @@ public sealed partial class ActivityPage : Page
     }
 
     // The engine's capture status is learned as soon as the connection changes, not at the next tick.
+    // Only a change of the connection state asks again; the poll's own ticks and answers never do, so a slow
+    // refresh is not followed by another one at once (that starved the UI thread and UI Automation timed out).
     private void OnLinkChanged(LinkStatus status) =>
-        DispatcherQueue.TryEnqueue(() => _ = RefreshAsync());
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (seenState == status.State)
+            {
+                return;
+            }
+            seenState = status.State;
+            _ = RefreshAsync(askAgainWhenBusy: true);
+        });
 
     /// <summary>A time the core wrote as <c>2026-12-07 20:36 UTC</c>, on the local clock as <c>2026-12-08 04:36</c>; anything else as it is.</summary>
     private static string LocalFromCore(string written)
@@ -209,7 +221,7 @@ public sealed partial class ActivityPage : Page
 
     // ---- the poll
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(bool askAgainWhenBusy = false)
     {
         if (core is null || strings is null)
         {
@@ -218,7 +230,7 @@ public sealed partial class ActivityPage : Page
         if (refreshing)
         {
             // What is being asked may have been asked before the change: ask again when it is done.
-            refreshAgain = true;
+            refreshAgain |= askAgainWhenBusy;
             return;
         }
         refreshing = true;
@@ -253,7 +265,7 @@ public sealed partial class ActivityPage : Page
             if (refreshAgain)
             {
                 refreshAgain = false;
-                _ = RefreshAsync();
+                _ = DispatcherQueue.TryEnqueue(() => _ = RefreshAsync());
             }
         }
     }
