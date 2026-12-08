@@ -1326,6 +1326,12 @@ struct MeshCopyRow: View {
                             .uiGeometry(role: .text, name: "key", style: .body)
                         valueText
                     }
+                    // The value alone (an address such as 10.144.144.5/24, or a domain name) is an element whose label
+                    // is only digits and punctuation: the iOS accessibility audit reports it as "Label not
+                    // human-readable" (net issue #621, jobs 147585778527 and 147432640697), and VoiceOver read it
+                    // without saying what it is. One element with the key gives it its name; the copy button stays
+                    // a separate element.
+                    .accessibilityElement(children: .combine)
                     Spacer(minLength: copySpacing)
                     copyButton
                 }
