@@ -9,25 +9,114 @@ public struct TunnelMeshOutcome: Codable, Equatable {
     public var rejectedCode: Int?
     /// The joined networks left out because their key or secret could not be read (`readMeshOutbounds`).
     public var leftOut: [String]
+    /// The networks the running engine refused to join or save after the start (a live `mesh_join` or
+    /// `mesh_save_network` from the app), by name, with the failure code the page shows. The engine reports such a
+    /// network as absent or still joining, so the extension keeps the refusal here until the cause goes away
+    /// (`record`, `settle`) and every reply carries it: the page shows it on every poll and after the app relaunches
+    /// while the same tunnel runs.
+    public var refused: [String: String]
 
-    public init(rejectedCode: Int? = nil, leftOut: [String] = []) {
+    public init(rejectedCode: Int? = nil, leftOut: [String] = [], refused: [String: String] = [:]) {
         self.rejectedCode = rejectedCode
         self.leftOut = leftOut
+        self.refused = refused
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case rejectedCode, leftOut, refused
+    }
+
+    /// An older extension's reply has no `refused`.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        rejectedCode = try values.decodeIfPresent(Int.self, forKey: .rejectedCode)
+        leftOut = try values.decodeIfPresent([String].self, forKey: .leftOut) ?? []
+        refused = try values.decodeIfPresent([String: String].self, forKey: .refused) ?? [:]
     }
 
     /// Whether every joined network went into the engine.
-    public var isClear: Bool { rejectedCode == nil && leftOut.isEmpty }
+    public var isClear: Bool { rejectedCode == nil && leftOut.isEmpty && refused.isEmpty }
+
+    /// The codes of the kernel's snapshot that an engine refusal may already name and the page words itself.
+    private static let knownFailures: Set<String> = [
+        "address_missing", "config_rejected", "security_mismatch", "secret_mismatch", "handshake_refused",
+        "port_in_use", "tun_in_use", "address_in_use",
+    ]
+
+    /// The failure code for a refusal of a join or save: a code the page words itself stays; any other refusal is
+    /// `config_rejected`. Nil for `unsupported` (no mesh command in this engine, which says nothing about the
+    /// network) and for an answer that is not a refusal.
+    public static func refusalCode(of answer: Data?) -> String? {
+        guard let refusal = RuntimeControl.Refusal.from(answer), refusal.code != "unsupported" else {
+            return nil
+        }
+        return knownFailures.contains(refusal.code) ? refusal.code : "config_rejected"
+    }
+
+    /// Takes the engine's `answer` to the app's control `request`: a refused `mesh_join` or `mesh_save_network` is
+    /// kept for that network; a join or save the engine took, a leave, a removal, and an edit of the network's paths
+    /// or policy that it took end the refusal. No answer (the engine was not reached) changes nothing.
+    public mutating func record(request: Data, answer: Data?) {
+        guard answer != nil,
+              let object = (try? JSONSerialization.jsonObject(with: request)) as? [String: Any],
+              let command = object["cmd"] as? String
+        else {
+            return
+        }
+        let name: String?
+        switch command {
+        case "mesh_save_network":
+            name = ((object["config"] as? [String: Any])?["network"] as? [String: Any])?["name"] as? String
+        case "mesh_join", "mesh_leave", "mesh_remove_network", "mesh_set_paths", "mesh_set_policy":
+            name = object["network"] as? String
+        default:
+            name = nil
+        }
+        guard let name else {
+            return
+        }
+        let refusal = Self.refusalCode(of: answer)
+        switch command {
+        case "mesh_join", "mesh_save_network":
+            refused[name] = refusal
+        default:
+            // A leave or an edit the engine refused changes nothing about the network's failure.
+            if RuntimeControl.Refusal.from(answer) == nil {
+                refused.removeValue(forKey: name)
+            }
+        }
+    }
+
+    /// Drops the refusal of a network the engine now runs (`joined`, `partial` in its `status`).
+    public mutating func settle(status: Data?) {
+        guard !refused.isEmpty, let status,
+              let object = (try? JSONSerialization.jsonObject(with: status)) as? [String: Any],
+              let network = object["network"] as? [String: Any],
+              let id = network["id"] as? String,
+              ["joined", "partial"].contains(network["state"] as? String ?? "")
+        else {
+            return
+        }
+        refused.removeValue(forKey: id)
+    }
 
     /// Why the joined `network` does not start, in the failure codes of the kernel's snapshot (`MeshText.failure`):
     /// no address in its configuration, keys or secret unreadable, or the engine refused the configuration. Nil for a
     /// network that is not joined or has no such reason. `stopRejected` is the system's record that the tunnel
     /// stopped because the engine refused the networks (`EmbeddedRuntimeConfig.isMeshRejected`).
     public func failureCode(of network: MeshNetwork, stopRejected: Bool = false) -> String? {
-        guard network.joined else {
+        let refusal = refused[network.name]
+        guard network.joined || refusal != nil else {
             return nil
         }
         if network.addressMissing {
             return "address_missing"
+        }
+        if let refusal {
+            return refusal
+        }
+        guard network.joined else {
+            return nil
         }
         if leftOut.contains(network.name) {
             return "credentials_unavailable"

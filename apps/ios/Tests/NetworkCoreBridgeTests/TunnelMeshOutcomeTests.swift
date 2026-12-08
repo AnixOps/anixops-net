@@ -91,4 +91,96 @@ final class TunnelMeshOutcomeTests: XCTestCase {
             (TunnelMeshOutcome().merged(into: running, saved: saved) as NSDictionary), running as NSDictionary
         )
     }
+
+    // MARK: A live join the engine refused
+
+    private func request(_ object: [String: Any]) -> Data {
+        try! JSONSerialization.data(withJSONObject: object)
+    }
+
+    private let ok = Data(#"{"ok":true}"#.utf8)
+    private let refusal = Data(#"{"ok":false,"error":{"code":"invalid_argument"}}"#.utf8)
+
+    func testARefusedJoinOrSaveIsKeptPerNetworkWithAMappedCode() {
+        var outcome = TunnelMeshOutcome()
+        outcome.record(request: request(["cmd": "mesh_join", "network": "office"]), answer: refusal)
+        XCTAssertEqual(outcome.refused, ["office": "config_rejected"])
+        XCTAssertFalse(outcome.isClear)
+        let save = request(["cmd": "mesh_save_network", "config": ["network": ["name": "lab"]]])
+        outcome.record(request: save, answer: Data(#"{"ok":false,"error":{"code":"secret_mismatch"}}"#.utf8))
+        XCTAssertEqual(outcome.refused["lab"], "secret_mismatch")
+        // No answer, `unsupported`, and unrelated commands change nothing.
+        outcome.record(request: request(["cmd": "mesh_join", "network": "other"]), answer: nil)
+        outcome.record(
+            request: request(["cmd": "mesh_join", "network": "other"]),
+            answer: Data(#"{"ok":false,"error":{"code":"unsupported"}}"#.utf8)
+        )
+        outcome.record(request: request(["cmd": "traffic"]), answer: refusal)
+        XCTAssertEqual(Set(outcome.refused.keys), ["office", "lab"])
+    }
+
+    func testTheRefusalEndsWhenTheCauseGoesAway() {
+        var outcome = TunnelMeshOutcome(refused: ["office": "config_rejected", "lab": "config_rejected"])
+        // A leave or an edit the engine refused changes nothing.
+        outcome.record(request: request(["cmd": "mesh_leave", "network": "office"]), answer: refusal)
+        XCTAssertEqual(outcome.refused.count, 2)
+        // A later join that the engine took.
+        outcome.record(request: request(["cmd": "mesh_join", "network": "office"]), answer: ok)
+        XCTAssertNil(outcome.refused["office"])
+        // Leaving, removing, editing.
+        for command in ["mesh_leave", "mesh_remove_network", "mesh_set_paths", "mesh_set_policy"] {
+            outcome.refused = ["lab": "config_rejected"]
+            outcome.record(request: request(["cmd": command, "network": "lab"]), answer: ok)
+            XCTAssertTrue(outcome.refused.isEmpty, command)
+        }
+        // Saving it again: the new configuration is refused or taken on its own.
+        outcome.refused = ["lab": "config_rejected"]
+        let save = request(["cmd": "mesh_save_network", "config": ["network": ["name": "lab"]]])
+        outcome.record(request: save, answer: ok)
+        XCTAssertTrue(outcome.refused.isEmpty)
+        // The engine reporting the network as running.
+        outcome.refused = ["lab": "config_rejected", "office": "config_rejected"]
+        outcome.settle(status: Data(#"{"network":{"id":"lab","state":"joining"}}"#.utf8))
+        XCTAssertEqual(outcome.refused.count, 2)
+        outcome.settle(status: Data(#"{"network":{"id":"lab","state":"partial"}}"#.utf8))
+        XCTAssertEqual(outcome.refused, ["office": "config_rejected"])
+        outcome.settle(status: Data(#"{"network":{"id":"office","state":"joined"}}"#.utf8))
+        XCTAssertTrue(outcome.isClear)
+    }
+
+    func testARefusedNetworkStaysFailedInEveryStatusEvenWhenNotJoinedHere() {
+        let outcome = TunnelMeshOutcome(refused: ["office": "config_rejected"])
+        let notJoined = network(joined: false)
+        XCTAssertEqual(outcome.failureCode(of: notJoined), "config_rejected")
+        XCTAssertNil(outcome.failureCode(of: network("calm", joined: false)))
+        XCTAssertEqual(
+            outcome.failureCode(of: network(config: withoutAddress, joined: false)), "address_missing"
+        )
+        for status in [
+            [:], ["network": NSNull()],
+            ["network": ["id": "office", "state": "not_joined", "failure": NSNull()]],
+            ["network": ["id": "office", "state": "joining"]],
+        ] as [[String: Any]] {
+            for _ in 0..<2 {
+                let merged = outcome.merged(into: status, saved: [notJoined])
+                XCTAssertEqual((merged["network"] as? [String: Any])?["state"] as? String, "failed")
+                XCTAssertEqual(code(of: merged), "config_rejected")
+            }
+        }
+        // The engine running the network wins.
+        let running: [String: Any] = ["network": ["id": "office", "state": "joined"]]
+        XCTAssertEqual(
+            outcome.merged(into: running, saved: [notJoined]) as NSDictionary, running as NSDictionary
+        )
+    }
+
+    func testTheReplyCarriesTheRefusalsAndAnOlderOutcomeHasNone() throws {
+        let outcome = TunnelMeshOutcome(refused: ["office": "config_rejected"])
+        let data = try JSONEncoder().encode(outcome)
+        XCTAssertEqual(try JSONDecoder().decode(TunnelMeshOutcome.self, from: data), outcome)
+        let older = Data(#"{"rejectedCode":6,"leftOut":["office"]}"#.utf8)
+        let decoded = try JSONDecoder().decode(TunnelMeshOutcome.self, from: older)
+        XCTAssertEqual(decoded, TunnelMeshOutcome(rejectedCode: 6, leftOut: ["office"]))
+        XCTAssertTrue(decoded.refused.isEmpty)
+    }
 }
