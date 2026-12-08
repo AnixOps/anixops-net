@@ -82,11 +82,11 @@ public sealed class OverviewPanelsTests
         Assert.Null(OverviewPanels.ReadDelay(Json("""[{ "nodeId": "n", "error": "timeout" }]""")));
         Assert.Null(OverviewPanels.ReadDelay(Json("[]")));
 
-        var rows = OverviewPanels.DelayRows(English, new Dictionary<string, ulong?> { ["Google"] = 38, ["YouTube"] = null });
+        var rows = OverviewPanels.DelayRows(English, new Dictionary<string, ulong?> { ["gstatic"] = 38, ["Google"] = null });
         Assert.Equal(OverviewPanels.Sites.Count, rows.Count);
-        Assert.Equal(new UsageRow("Google", "38 ms"), rows[0]);
-        Assert.Equal(new UsageRow("YouTube", "No answer"), rows[1]);
-        Assert.Equal(new UsageRow("GitHub", Overview.Unknown), rows[2]);
+        Assert.Equal(new UsageRow("gstatic", "38 ms"), rows[0]);
+        Assert.Equal(new UsageRow("Google", "No answer"), rows[1]);
+        Assert.Equal(new UsageRow("YouTube", Overview.Unknown), rows[2]);
     }
 
     [Fact]

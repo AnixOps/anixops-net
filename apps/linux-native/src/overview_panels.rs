@@ -36,19 +36,19 @@ pub struct Site {
     pub url: &'static str,
 }
 
-/// The sites whose delay through the node in use is shown, in this order.
+/// The sites whose delay through the node in use is shown, in this order: the ones of the 1.0.4 delay panel.
 pub const SITES: [Site; 4] = [
     Site {
-        name: "Google",
+        name: "gstatic",
         url: "https://www.gstatic.com/generate_204",
+    },
+    Site {
+        name: "Google",
+        url: "https://www.google.com/generate_204",
     },
     Site {
         name: "YouTube",
         url: "https://www.youtube.com/generate_204",
-    },
-    Site {
-        name: "GitHub",
-        url: "https://github.com/",
     },
     Site {
         name: "Cloudflare",
@@ -514,13 +514,13 @@ mod tests {
         );
         assert_eq!(read_delay(&json!([])), None);
         let mut results = BTreeMap::new();
-        results.insert("Google".to_owned(), Some(38));
-        results.insert("YouTube".to_owned(), None);
+        results.insert("gstatic".to_owned(), Some(38));
+        results.insert("Google".to_owned(), None);
         let rows = delay_rows(Language::English, &results);
         assert_eq!(rows.len(), SITES.len());
-        assert_eq!(rows[0], ("Google".to_owned(), "38 ms".to_owned()));
-        assert_eq!(rows[1], ("YouTube".to_owned(), "No answer".to_owned()));
-        assert_eq!(rows[2], ("GitHub".to_owned(), UNKNOWN.to_owned()));
+        assert_eq!(rows[0], ("gstatic".to_owned(), "38 ms".to_owned()));
+        assert_eq!(rows[1], ("Google".to_owned(), "No answer".to_owned()));
+        assert_eq!(rows[2], ("YouTube".to_owned(), UNKNOWN.to_owned()));
     }
 
     #[test]

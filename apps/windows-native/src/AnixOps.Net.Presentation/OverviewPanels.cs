@@ -104,9 +104,9 @@ public static class OverviewPanels
     /// <summary>The sites whose delay through the node in use is shown, in this order.</summary>
     public static readonly IReadOnlyList<DelaySite> Sites =
     [
-        new("Google", "https://www.gstatic.com/generate_204"),
+        new("gstatic", "https://www.gstatic.com/generate_204"),
+        new("Google", "https://www.google.com/generate_204"),
         new("YouTube", "https://www.youtube.com/generate_204"),
-        new("GitHub", "https://github.com/"),
         new("Cloudflare", "https://cp.cloudflare.com/generate_204"),
     ];
 

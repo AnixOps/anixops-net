@@ -439,7 +439,7 @@ impl Inner {
         self.fetch_usage();
         let tick = self.ticks.get();
         self.ticks.set(tick.wrapping_add(1));
-        if tick % SUBSCRIPTION_EVERY == 0 {
+        if tick.is_multiple_of(SUBSCRIPTION_EVERY) {
             self.fetch_subscription();
         }
         self.draw();
