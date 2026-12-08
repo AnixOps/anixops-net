@@ -8156,17 +8156,6 @@
     "since": "1.0.4",
     "entries": [
      {
-      "locator": "settings.auto_recover",
-      "kind": "switch",
-      "page": "settings",
-      "ack": {
-       "type": "toggle",
-       "persist": true
-      },
-      "route": "settings",
-      "status": "unverified"
-     },
-     {
       "locator": "settings.auto_fastest",
       "kind": "switch",
       "page": "settings",
@@ -8176,6 +8165,19 @@
       },
       "route": "settings",
       "status": "fail"
+     }
+    ],
+    "exceptions": [
+     {
+      "id": "X-ios-recover-on-demand",
+      "category": "product-decision",
+      "reason": "iOS 的内核运行在网络扩展里，宿主 App 不能在后台拉起隧道，因此没有自动恢复开关；内核异常退出后由系统按需连接（On Demand）负责恢复。",
+      "source": "docs/platform-parity.md#平台例外",
+      "user_decision": {
+       "date": "2026-12-08 10:14 (Europe/London)",
+       "record": "用户在决策卡片上选择「三项都登记为例外」（审计建议的三项移动端缺口，登记为平台例外吗？）"
+      },
+      "scope": "settings.auto_recover"
      }
     ]
    },
@@ -8341,13 +8343,19 @@
       "page": "settings",
       "route": "nav_settings",
       "status": "unverified"
-     },
+     }
+    ],
+    "exceptions": [
      {
-      "locator": "settings.system_proxy_status",
-      "kind": "text",
-      "page": "settings",
-      "route": "nav_settings",
-      "status": "unverified"
+      "id": "X-android-no-system-proxy-status",
+      "category": "product-decision",
+      "reason": "VPN 应用没有系统代理开关，Android 客户端以 VpnService 接管流量，不存在系统代理状态可显示（S7 只保留内核状态）。",
+      "source": "docs/platform-parity.md#平台例外",
+      "user_decision": {
+       "date": "2026-12-08 10:14 (Europe/London)",
+       "record": "用户在决策卡片上选择「三项都登记为例外」（审计建议的三项移动端缺口，登记为平台例外吗？）"
+      },
+      "scope": "settings.system_proxy_status"
      }
     ]
    }
