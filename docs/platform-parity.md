@@ -158,6 +158,7 @@ MSI 升级时旧服务随旧版本一起卸载；便携版注册过的服务由�
 
 | 编号 | 类别 | 原因 |
 | --- | --- | --- |
+| `X-windows-driver-self-install` | product-decision | 用户决定（2026-12-08，决策卡片）：新版 Windows 客户端不提供 1.0.4 的「驱动 INF 安装与移除」按钮（S15）。TUN 使用的 Wintun 驱动随应用分发，开启 TUN 时由应用自行加载，用户不需要单独安装或移除。桌面平台的例外只能是用户做出的产品决定，并且只能取代从未通过的入口（清单字段 `user_decision`）。 |
 | `X-android-always-vpn` | platform-limit | Android 始终经 VpnService 接管全部流量，没有 TUN 开关，也不需要。 |
 | `X-android-auto-connect` | platform-limit | VpnService 第一次建立前要用户在系统对话框授权，应用不能在开机后自己连上；用户在系统设置里设为始终开启的 VPN 后由系统启动。 |
 | `X-android-metrics` | platform-limit | Android 本机任何 App 都能连回环端口，不提供本机 Prometheus 指标端口。 |
