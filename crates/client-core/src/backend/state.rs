@@ -164,9 +164,10 @@ impl Default for Preferences {
             system_proxy: true,
             https_decryption: false,
             auto_update_subscriptions: true,
-            // Off: 1.0.4 had no such switch and never restarted the engine by itself, so a config saved before
-            // the switch existed (the key is missing) must not start taking traffic back after an upgrade.
-            auto_recover_core: false,
+            // Desktop: off. 1.0.4 had no such switch and never restarted the engine by itself, so a config saved
+            // before the switch existed (the key is missing) must not start taking traffic back after an upgrade.
+            // Android: on, with no switch (product decision `X-android-recover-default`, docs/platform-parity.md).
+            auto_recover_core: cfg!(target_os = "android"),
             auto_select_fastest: false,
         }
     }
