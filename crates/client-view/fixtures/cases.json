@@ -7671,6 +7671,28 @@
   "args": {
    "status": {
     "network": {
+     "state": "failed",
+     "failure": {
+      "code": "credentials_unavailable"
+     }
+    }
+   }
+  },
+  "answer": [
+   {
+    "id": "mesh.notice.credentials_unavailable",
+    "key": "failure:credentials_unavailable",
+    "values": [],
+    "action": "network_settings",
+    "notify": false
+   }
+  ]
+ },
+ {
+  "command": "view.mesh_notices",
+  "args": {
+   "status": {
+    "network": {
      "state": "joined",
      "failure": {
       "code": "peer_not_native",

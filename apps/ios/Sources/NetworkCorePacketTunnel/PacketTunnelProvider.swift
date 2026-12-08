@@ -81,6 +81,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var meshOutbounds: [String: [String: JSONValue]] = [:]
     /// The joined networks the profile named at the last read of `meshOutbounds`, for `rejoinSavedMesh`.
     private var meshJoinedNetworks: [MeshNetwork] = []
+    /// What this session did with the joined networks, for the app's mesh page (`TunnelMeshStatus.meshOutcome`): the
+    /// networks `readMeshOutbounds` left out and the engine's refusal in `makeMeshedSession`. Set again at each start.
+    private var meshOutcome = TunnelMeshOutcome()
     /// Reads `mesh_status` while the tunnel runs for the mesh alone and applies its routes (`watchMeshRoutes`).
     private var meshRoutesTimer: DispatchSourceTimer?
     /// Hourly traffic by host and policy for the app's statistics page.
@@ -1067,7 +1070,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
               let status = current.control(RuntimeControl.meshStatus.request)
         else { return nil }
         let capabilities = MeshSupport.v04Enabled ? current.control(MeshSupport.capabilitiesRequest) : nil
-        let reply = try? JSONEncoder().encode(TunnelMeshStatus(status: status, capabilities: capabilities))
+        let outcome = meshOutcome.isClear ? nil : meshOutcome
+        let reply = try? JSONEncoder().encode(
+            TunnelMeshStatus(status: status, capabilities: capabilities, meshOutcome: outcome)
+        )
         return session === current ? reply : nil
     }
 
@@ -1297,6 +1303,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         let networks = MeshNetworkLibrary.gatedNetworks(fromProfileValue: value)
         meshJoinedNetworks = networks
+        meshOutcome = TunnelMeshOutcome()
         guard !networks.isEmpty else {
             return [:]
         }
@@ -1319,6 +1326,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         for name in keyFailures {
             outbounds.removeValue(forKey: MeshNetwork(name: name, config: "", joined: true).outboundKey)
         }
+        meshOutcome.leftOut = keyFailures + missing
         if !keyFailures.isEmpty {
             events.record("mesh: \(keyFailures.count) networks without a usable key left out")
         }
@@ -1338,6 +1346,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         resourceAssets: [String: String]
     ) throws -> EmbeddedRuntimeSession {
         let meshed = config.withMesh(meshOutbounds)
+        // Each attempt starts clear: a later start that takes the networks is not shown as refused.
+        meshOutcome.rejectedCode = nil
         if meshed != config {
             do {
                 let session = try makeRuntimeSession(
@@ -1347,6 +1357,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 return session
             } catch let failure as EmbeddedRuntimeSession.Failure {
                 events.record("mesh off: runtime refused it (code \(failure.code))")
+                meshOutcome.rejectedCode = Int(failure.code)
             }
         } else if !meshOutbounds.isEmpty {
             events.record("mesh off: whole-device tunnel")

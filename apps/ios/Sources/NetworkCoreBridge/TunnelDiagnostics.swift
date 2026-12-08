@@ -110,10 +110,14 @@ public enum TunnelAppMessage: Equatable {
 public struct TunnelMeshStatus: Codable {
     public let status: Data
     public let capabilities: Data?
+    /// What the extension did with the joined networks at start; absent from an older extension's reply, and nil
+    /// while every joined network went in.
+    public let meshOutcome: TunnelMeshOutcome?
 
-    public init(status: Data, capabilities: Data? = nil) {
+    public init(status: Data, capabilities: Data? = nil, meshOutcome: TunnelMeshOutcome? = nil) {
         self.status = status
         self.capabilities = capabilities
+        self.meshOutcome = meshOutcome
     }
 
     /// The connected VPN session in which the app sent the message. NetworkExtension can reuse the session object
