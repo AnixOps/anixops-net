@@ -359,6 +359,14 @@ final class EntryInvariantTests: XCTestCase {
                      mayBeAbsent: [.dynamicType]),
         Registration(page: policyViewport, identifier: "mesh-notice-text", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。",
                      mayBeAbsent: [.dynamicType]),
+        // The custom paths viewport audit sometimes sees the page scrolled back up (main ff9f06c, run 48022505702,
+        // job 147335112590: mesh-paths-header at y=770, region status text at y=289 inside the viewport), so these two
+        // texts of the policy section can enter that viewport. Per the user's general rule of 2026-12-07 15:54 London
+        // they are registered there as may-be-absent, with the same-run AX3 proof.
+        Registration(page: customPathsViewport, identifier: "mesh-region-status-text", label: "至亚太的延迟持续较低，可申请变更至亚太。",
+                     mayBeAbsent: [.dynamicType]),
+        Registration(page: customPathsViewport, identifier: "mesh-notice-text", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。",
+                     mayBeAbsent: [.dynamicType]),
     ]
 
     /// What the same run measured of a registered element: its height by default and at AX3.
