@@ -64,6 +64,8 @@ struct ModeChoiceView: View {
                 }
             }
             .padding(.top, 4)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("first_run.mode_choice")
             Spacer()
             Button {
                 choose(selection)
