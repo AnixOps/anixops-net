@@ -155,6 +155,11 @@ def validate(manifest: dict) -> list[str]:
                     errors.append(f"{where}: page {entry.get('page')!r}")
                 if entry.get("verify", "runtime") not in VERIFY:
                     errors.append(f"{where}: verify {entry.get('verify')!r}")
+                if "search" in entry:
+                    if entry["search"] != "system":
+                        errors.append(f"{where}: search may only be \"system\", not {entry['search']!r}")
+                    if platform not in ("ios", "macos"):
+                        errors.append(f"{where}: search is only for the system search field of ios and macos entries")
                 if platform in OTHER and entry.get("mode", "proxy") not in MODES:
                     errors.append(f"{where}: mode {entry.get('mode')!r}")
                 if entry.get("kind") == "switch" and entry.get("verify", "runtime") == "runtime" and "ack" not in entry:
@@ -617,6 +622,15 @@ def self_test() -> None:
     bad = json.loads(json.dumps(manifest))
     bad["features"][0]["windows"]["entries"][0]["kind"] = "nope"
     assert validate(bad)
+    searched = json.loads(json.dumps(manifest))
+    for platform in ("ios", "macos"):
+        searched["features"][0][platform]["entries"][0]["search"] = "system"
+    assert not validate(searched), validate(searched)
+    searched["features"][0]["ios"]["entries"][0]["search"] = "field"
+    assert validate(searched)
+    searched["features"][0]["ios"]["entries"][0]["search"] = "system"
+    searched["features"][0]["android"]["entries"][0]["search"] = "system"
+    assert validate(searched)
 
     ok = {"results": [{"feature": "A", "locator": "A.One", "result": "pass"}]}
     passed, _ = evaluate(manifest, "windows", "pr", ok, None, manifest, None)
