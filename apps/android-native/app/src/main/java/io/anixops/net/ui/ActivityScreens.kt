@@ -91,6 +91,7 @@ fun LogsScreen(state: LogsState, actions: ActivityActions, modifier: Modifier = 
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
                     LogLevels.forEachIndexed { index, (level, label) ->
                         SegmentedButton(
+                            modifier = if (index == 0) Modifier.testTag("activity.log_level") else Modifier,
                             selected = state.level == level,
                             onClick = {
                                 limit = LogPage
@@ -126,7 +127,7 @@ fun LogsScreen(state: LogsState, actions: ActivityActions, modifier: Modifier = 
             modifier = Modifier.fillMaxWidth(),
         )
         Column {
-            Section(title = null) {
+            Section(title = null, modifier = Modifier.testTag("activity.logs")) {
                 val shown = logs?.shown.orEmpty()
                 if (shown.isEmpty()) {
                     Text(
@@ -183,6 +184,7 @@ private fun LogsMenu(canCopy: Boolean, onRefresh: () -> Unit, onCopy: () -> Unit
                 onCopy()
             })
             DropdownMenuItem(
+                modifier = Modifier.testTag("activity.logs_clear"),
                 text = { Text(stringResource(R.string.logs_clear), color = LocalBrandPalette.current.danger) },
                 onClick = {
                     open = false
@@ -295,6 +297,7 @@ fun TrafficScreen(state: TrafficState, actions: ActivityActions, modifier: Modif
         Column {
             Section(
                 title = null,
+                modifier = Modifier.testTag("activity.traffic_stats"),
                 action = null,
             ) {
                 Row(

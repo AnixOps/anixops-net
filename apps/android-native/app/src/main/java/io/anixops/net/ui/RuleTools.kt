@@ -54,7 +54,7 @@ internal fun DataListsSection(
     val target = dataName(name)
     Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
         // The add form is not a row of the card (alignment.md G7): it sits under the lists it adds to.
-        if (lacking.isNotEmpty() || sources.isNotEmpty()) Section(stringResource(R.string.rules_data)) {
+        if (lacking.isNotEmpty() || sources.isNotEmpty()) Section(stringResource(R.string.rules_data), modifier = Modifier.testTag("rules.data_lists")) {
             lacking.forEachIndexed { index, item ->
                 if (index > 0) RowDivider()
                 ToolRow(
@@ -92,6 +92,7 @@ internal fun DataListsSection(
                         url = ""
                     },
                     enabled = enabled && target != null && url.trim().startsWith("https://"),
+                    modifier = Modifier.testTag("rules.data_list_add"),
                 ) { Text(stringResource(R.string.action_add)) }
             }
         }
@@ -114,7 +115,7 @@ internal fun RuleTestSection(
     Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm)) {
         // The fields and the button are a form, not rows (alignment.md G7); the answer is a card of rows under it.
         FormGroup(stringResource(R.string.rules_test)) {
-            Field(host, { host = it }, stringResource(R.string.rules_test_host), "example.com", KeyboardType.Uri)
+            Field(host, { host = it }, stringResource(R.string.rules_test_host), "example.com", KeyboardType.Uri, "rules.test_input")
             Field(port, { port = it.filter(Char::isDigit).take(5) }, stringResource(R.string.rules_test_port), "443", KeyboardType.Number)
             Field(address, { address = it }, stringResource(R.string.rules_test_address), "", KeyboardType.Uri)
             SwitchRow("UDP", null, checked = udp, enabled = enabled, onChange = { udp = it })
@@ -122,12 +123,13 @@ internal fun RuleTestSection(
                 Button(
                     onClick = { onTest(host, port.toIntOrNull() ?: 443, if (udp) "udp" else "tcp", address, "") },
                     enabled = enabled && host.isNotBlank(),
+                    modifier = Modifier.testTag("rules.test_run"),
                 ) { Text(stringResource(R.string.rules_test_run)) }
             }
         }
         if (answer != null) {
             Section(title = null) {
-                ToolRow(answer.test.rule, stringResource(R.string.rules_test_rule))
+                ToolRow(answer.test.rule, stringResource(R.string.rules_test_rule), labelTag = "rules.test_result")
                 RowDivider()
                 ToolRow(answer.test.path, stringResource(R.string.rules_test_exit))
                 if (answer.test.needsAddress) {
@@ -160,7 +162,12 @@ internal fun RuleHitsSection(view: RuleHitsView, enabled: Boolean, onClear: () -
     Column {
         Section(
             stringResource(R.string.rules_hits),
-            action = { TextButton(onClick = onClear, enabled = enabled) { Text(stringResource(R.string.rules_hits_clear)) } },
+            modifier = Modifier.testTag("rules.hits"),
+            action = {
+                TextButton(onClick = onClear, enabled = enabled, modifier = Modifier.testTag("rules.hits_clear")) {
+                    Text(stringResource(R.string.rules_hits_clear))
+                }
+            },
         ) {
             if (busiest.isEmpty() && view.finalRule.hits == 0L) {
                 ToolRow(stringResource(R.string.rules_hits_none), null)
@@ -209,7 +216,13 @@ internal fun RuleWarning(text: String) {
 }
 
 @Composable
-private fun ToolRow(label: String, hint: String?, warning: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
+private fun ToolRow(
+    label: String,
+    hint: String?,
+    warning: Boolean = false,
+    labelTag: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     val palette = LocalBrandPalette.current
     Row(
         modifier = Modifier
@@ -227,6 +240,7 @@ private fun ToolRow(label: String, hint: String?, warning: Boolean = false, trai
                 color = if (warning) palette.warning else MaterialTheme.colorScheme.onSurface,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
+                modifier = if (labelTag != null) Modifier.testTag(labelTag) else Modifier,
             )
             if (hint != null) {
                 Text(hint, style = MaterialTheme.typography.bodySmall, color = palette.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -243,6 +257,7 @@ private fun Field(
     label: String,
     placeholder: String,
     keyboard: KeyboardType = KeyboardType.Text,
+    tag: String? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -251,6 +266,6 @@ private fun Field(
         label = { Text(label) },
         placeholder = { if (placeholder.isNotEmpty()) Text(placeholder) },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = false),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier),
     )
 }
