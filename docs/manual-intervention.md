@@ -432,7 +432,8 @@ CI 覆盖文本解析、`dns` 段生成和引擎校验；解析结果与 Fake-IP
 - [ ] Windows（TUN 模式）：分流页 DNS 选“自定义 DNS”，填一个 `direct` 服务器和一条 `DOMAIN-SUFFIX`，保存后连接；`nslookup` 该域名走到填的服务器（看节点日志或抓包）。打开 Fake-IP 再连接，`nslookup example.com` 返回 `198.18.x.x`，浏览器正常打开，`nslookup router.lan` 之类局域网名仍是真实地址。
 - [ ] Windows（系统代理模式）：Fake-IP 打开时浏览器照常上网（Fake-IP 只在 TUN 模式下起作用）。
 - [ ] Android：同上两项，在 VPN 里确认 Fake-IP 返回 `198.18.x.x`，微信、推送等不受影响。
-- [ ] Linux：没有 Fake-IP 开关；自定义 DNS 保存后正在运行的引擎重启，Hosts 里写的名字按填的地址连接。
+- [ ] Linux（TUN 模式，有 systemd-resolved）：打开 Fake-IP 后连接，`resolvectl status anxtun0` 显示 DNS 服务器 198.18.0.2 和 `~.`，`resolvectl query example.com` 返回 `198.18.x.x`，浏览器正常打开；关闭 Fake-IP 后重新连接，解析恢复真实地址。连接中切换 Fake-IP 要重新连接才改变解析路径。
+- [ ] Linux：自定义 DNS 保存后正在运行的引擎重启，Hosts 里写的名字按填的地址连接。
 
 ## Windows 删除服务模式后真机验收（W1）
 
@@ -1057,9 +1058,9 @@ CI 检查工具清单、执行开关、操作的解析与拒绝、授权时长�
 
 ## 规则页（R1–R9）
 
-- Fake-IP 开关（R9，`save_custom_dns`）：核心在 Windows 和 Linux 上拒绝 `fake_ip=true`，开关按核心的原因退回；清单里 `Rules.FakeIp`
-  / `rules.fake_ip` 仍带 `ack: toggle persist`，所以在核心放开之前检查器的回执检查不会通过，该入口保持 `unverified`。需要核心在桌面平台支持
-  Fake-IP，或把这两个入口的 `ack` 改为不要求持久化（清单的守卫不允许在本 PR 里放宽）。
+- Fake-IP 开关（R9，`save_custom_dns`）：核心已在桌面平台接受 `fake_ip=true`（#542），开关旁的说明写明只在 TUN 模式下生效。清单里 `Rules.FakeIp`
+  / `rules.fake_ip` 保持 `unverified`，等 CI 检查报告里回执（切换并持久化）通过后再改。TUN 开、Fake-IP 开但系统 DNS 没有指向引擎时的“未生效”警告行：
+  `tun_helper::fake_ip_in_effect` 没有通过任何命令或快照暴露，需要另行新增核心命令后再接入 Windows 和 Linux 页面。
 - 规则页的 `pass` 要等 CI 检查报告里这些入口都被找到之后再改（命中列表、规则集、数据列表、设备名在没有规则和引擎的 CI 核心下是空状态，
   能否被检查器找到取决于空列表是否仍然显示，见报告）。
 - Windows 的 UIA 检查与截图（`RulesTests`）只在 Windows runner 上运行，本机没有验证过布局与对比度。

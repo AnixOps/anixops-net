@@ -180,8 +180,9 @@ Linux 守护进程相对 T14 辅助进程要补的地方：
   路由变化并更新绑定。
 - 没有图形 polkit agent 的会话（纯 SSH、部分精简窗口管理器）弹不出授权；守护进程的日常操作不依赖它，只有安装信任
   证书这类动作需要。
-- T14 不改 systemd-resolved，DNS 走默认路由进 TUN 由引擎处理，Linux TUN 没有 Fake-IP 开关；守护进程版沿用，Fake-IP
-  随规则与设置的 PR 补上。
+- T14 默认不改 systemd-resolved，DNS 走默认路由进 TUN 由引擎处理；Fake-IP 打开时，打开网卡后再用 `resolvectl` 把该网卡设为
+  全部域名的 DNS 路径（服务器 198.18.0.2，随网卡消失），否则局域网内的解析器走更具体的局域网路由，拿不到假地址。守护进程版沿用。
+  网卡自己的 198.18.0.0/24 正是引擎保留的前 256 个地址，其余假地址落在 0.0.0.0/1 路由里。
 - 依赖 iproute2 配置地址和路由（IPv6 尽力而为），守护进程版改用 netlink，去掉对外部命令的依赖。
 
 ### 服务和用户会话各做什么
@@ -462,8 +463,8 @@ Linux 窗口接上守护进程（PR 5b）：
   （`data_sources` 等）、设备名（`devices` 等，不是组网的设备）、DNS 预设（`set_dns_preset`）与自定义 DNS（`custom_dns`、
   `save_custom_dns`）都用核心已有的命令，窗口三秒问一次当前标签要的内容，核心的拒绝原因原样显示。读取和文字在 Linux 的
   `rules.rs`、Windows 的 `AnixOps.Net.Presentation/Rules.cs` 与 `RuleRows.cs`，测试对齐；`--demo-rules`、`--rules-tab` 给截图和无障碍检查用
-  假数据，不发任何改变状态的命令。Fake-IP：核心的 `save_custom_dns` 在非 Android 平台拒绝 `fake_ip=true`，开关把这条原因显示出来并退回，
-  见 `docs/manual-intervention.md`。
+  假数据，不发任何改变状态的命令。Fake-IP：核心的 `save_custom_dns` 在桌面平台接受 `fake_ip`（#542），开关旁的说明写明只在 TUN 模式下生效；核心拒绝时原因原样显示并退回。
+  核心是否真的把系统 DNS 指向引擎（`tun_helper::fake_ip_in_effect`）目前没有命令或快照可读，所以界面不显示“未生效”提示，见 `docs/manual-intervention.md`。
 - 连接列表（概览页"活动连接"旁的按钮打开的对话框）：打开着的连接有哪些、每条去哪、命中哪条规则、经过哪些策略组和
   出口、搜索留下哪些，都由共享部分决定。`crates/client-view` 的 `view.connections` 把引擎的 `connections` 回答变成
   `{ running, total, connections: [{ id, target, network, rule, route, upload, download, startedAtMs }] }`：
