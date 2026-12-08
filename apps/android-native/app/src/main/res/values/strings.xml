@@ -1189,4 +1189,5 @@
     <string name="home_session_value">%1$s · Core: %2$s</string>
     <string name="home_config_check">Configuration check</string>
     <string name="home_config_ok">Valid</string>
+    <string name="proxies_test_one">Test delay</string>
 </resources>

@@ -393,6 +393,7 @@ fun AnixApp(
             search = proxies::search,
             select = proxies::select,
             testAll = proxies::testShown,
+            testNode = proxies::testNode,
             selectFastest = proxies::selectFastest,
             share = { id, label -> proxies.share(id, label) },
             loadForm = proxies::form,
