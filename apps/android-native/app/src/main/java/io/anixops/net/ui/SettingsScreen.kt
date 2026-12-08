@@ -146,7 +146,13 @@ fun SettingsScreen(
         Section(null) {
             val hasNotifications = state.notifications != null
             if (hasNotifications) NavRow(stringResource(R.string.notifications), null, actions.openNotifications)
-            NavRow(stringResource(R.string.settings_privacy_page), null, actions.openPrivacyPage, divider = hasNotifications)
+            NavRow(
+                stringResource(R.string.settings_privacy_page),
+                null,
+                actions.openPrivacyPage,
+                divider = hasNotifications,
+                tag = "settings.nav.privacy",
+            )
             NavRow(stringResource(R.string.settings_advanced), null, actions.openAdvanced, divider = true)
         }
         Section(stringResource(R.string.settings_about)) {
@@ -189,8 +195,8 @@ const val UPDATE_TAG = "settings.update"
 
 /** A row that opens a sub-page: [summary] (if any) and a chevron at the end. */
 @Composable
-private fun NavRow(label: String, summary: String?, onClick: () -> Unit, divider: Boolean = false) {
-    InfoRow(label, if (summary == null) "›" else "$summary ›", divider = divider, onClick = onClick)
+private fun NavRow(label: String, summary: String?, onClick: () -> Unit, divider: Boolean = false, tag: String? = null) {
+    InfoRow(label, if (summary == null) "›" else "$summary ›", divider = divider, onClick = onClick, tag = tag)
 }
 
 /** 通知: the switches, what they mean, and the system permission when it is off. */
@@ -326,6 +332,16 @@ private fun GeneralSection(mode: AppMode, theme: AppTheme, actions: SettingsActi
             )
         }
     }
+}
+
+/** The install check's result in words; a state the app does not know reads as still checking. */
+@StringRes
+private fun integrityLabel(state: String): Int = when (state) {
+    "verified" -> R.string.integrity_verified
+    "unverified" -> R.string.integrity_unverified
+    "damaged" -> R.string.integrity_damaged
+    "invalid" -> R.string.integrity_invalid
+    else -> R.string.integrity_checking
 }
 
 @StringRes
@@ -592,6 +608,14 @@ private fun DiagnosticsSection(state: SettingsState, enabled: Boolean, actions: 
             onClick = if (enabled) actions.createDiagnostics else null,
             tag = "activity.diagnostics",
         )
+        health?.let {
+            InfoRow(
+                stringResource(R.string.integrity),
+                stringResource(integrityLabel(it.integrity)),
+                divider = true,
+                valueTag = "settings.integrity",
+            )
+        }
         health?.coldStartMs?.let { ms ->
             InfoRow(stringResource(R.string.cold_start), stringResource(R.string.duration_ms, ms), divider = true)
         }

@@ -1193,4 +1193,10 @@
     <string name="body_save">Save</string>
     <string name="body_saved">Saved</string>
     <string name="body_save_failed">Could not save the file</string>
+    <string name="integrity">Install integrity</string>
+    <string name="integrity_checking">Checking</string>
+    <string name="integrity_verified">Verified</string>
+    <string name="integrity_unverified">Development build, not verified</string>
+    <string name="integrity_damaged">Files modified or missing</string>
+    <string name="integrity_invalid">Integrity list unreadable</string>
 </resources>

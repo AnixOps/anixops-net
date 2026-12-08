@@ -1140,4 +1140,10 @@
     <string name="body_save">儲存</string>
     <string name="body_saved">已儲存</string>
     <string name="body_save_failed">無法儲存檔案</string>
+    <string name="integrity">安裝完整性</string>
+    <string name="integrity_checking">正在檢查</string>
+    <string name="integrity_verified">已驗證</string>
+    <string name="integrity_unverified">開發版本，未校驗</string>
+    <string name="integrity_damaged">檔案被修改或遺失</string>
+    <string name="integrity_invalid">完整性清單無法讀取</string>
 </resources>
