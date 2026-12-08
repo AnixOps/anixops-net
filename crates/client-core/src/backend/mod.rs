@@ -444,6 +444,9 @@ pub struct Backend {
     disconnect_watch: DisconnectWatch,
     /// The engine stopped by itself and the user asked for it to be started again ([`Backend::take_recover`]).
     recover_pending: bool,
+    /// Counts the user's disconnects. A recovery remembers the count it started at and gives up when it moved
+    /// ([`Backend::recovery_allowed`]), so a retry never reconnects what the user switched off meanwhile.
+    disconnects: u64,
     /// The Wi-Fi rules (`on_demand_settings`); the platform samples the network (Android only).
     on_demand: OnDemandSettings,
     on_demand_watch: OnDemandWatch,
@@ -531,6 +534,7 @@ impl Backend {
             notifications: NotificationSettings::default(),
             disconnect_watch: DisconnectWatch::default(),
             recover_pending: false,
+            disconnects: 0,
             on_demand: OnDemandSettings::default(),
             on_demand_watch: OnDemandWatch::default(),
             capture_key: None,
@@ -2138,6 +2142,27 @@ impl Backend {
         std::mem::take(&mut self.recover_pending) && self.state.preferences.auto_recover_core
     }
 
+    /// How many times the user (or the Wi-Fi rules) disconnected; read together with [`Backend::take_recover`].
+    pub fn disconnect_count(&self) -> u64 {
+        self.disconnects
+    }
+
+    /// Whether a recovery that started at disconnect count `since` may still start the engine: the setting is
+    /// still on and nobody disconnected meanwhile.
+    pub fn recovery_allowed(&self, since: u64) -> bool {
+        self.state.preferences.auto_recover_core && self.disconnects == since
+    }
+
+    /// Connects as a recovery step: `None`, with the engine left alone, when [`Backend::recovery_allowed`] no
+    /// longer holds. The check and the start are one step under the backend's lock, so a disconnect is either
+    /// before it (and stops it) or after it (and stops the engine).
+    pub fn connect_for_recovery(&mut self, since: u64) -> Option<Result<OperationResult, String>> {
+        if !self.recovery_allowed(since) {
+            return None;
+        }
+        Some(self.connect())
+    }
+
     /// Sources whose automatic update is due now, as (id, URL). None while automatic updates are switched off.
     pub fn due_sources(&self) -> Vec<(String, String)> {
         if !self.state.preferences.auto_update_subscriptions {
@@ -2478,6 +2503,8 @@ impl Backend {
         self.engine.stop();
         self.view_saved_capture(&carry);
         self.disconnect_watch.disconnected();
+        self.disconnects = self.disconnects.wrapping_add(1);
+        self.recover_pending = false;
         self.last_error = None;
         self.log(LogLevel::Info, "Disconnected");
         // A failure stays the last error, which the window shows; the engine is stopped either way.

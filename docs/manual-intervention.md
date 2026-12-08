@@ -657,7 +657,7 @@ tag 当时指向的 d225b10 还是旧 workflow，需要把 tag 移到包含修�
 
 ## 按 tag 扣留 Windows / Linux 发布包
 
-`.github/release-platforms.json` 把精确的 tag 映射到本次不构建、不上传的桌面平台：`withhold`（只能是 `windows`、`linux`）、`reason` 与 `notes_phrase`；多余的键或未知平台会使校验失败。`release.yml` 的 `release-policy` 据此输出 `build_windows`、`build_linux`：为 `false` 时对应的打包与证明任务跳过，`publish-github-release` 只在这些任务按策略跳过（而不是失败）时继续，并只发布其余平台的文件。pull request 与 main 上的手动验证仍构建全部平台。扣留的 tag，`docs/release-notes/<tag>.md` 必须包含 `notes_phrase` 的原句，`release-tag.yml` 的演练摘要列出「Withheld platforms」。当前只有 `v1.2.0` 扣留 Windows 与 Linux，两者随 1.2.x 另行发布；发布时删去该条目，并在新 tag 上恢复全部平台。校验脚本是 `.github/scripts/release-platforms.py`（`--self-test`）。
+`.github/release-platforms.json` 把精确的 tag 映射到本次不构建、不上传的桌面平台：`withhold`（可含 `windows`、`linux`、`ios`、`macos`、`android`）、`reason` 与 `notes_phrase`；多余的键或未知平台会使校验失败。`release.yml` 的 `release-policy` 据此输出 `build_windows`、`build_linux`、`build_android`：为 `false` 时对应的打包、签名与证明任务跳过（扣留 Android 时同时不发布 APK、不检查 versionCode），`publish-github-release` 只在这些任务按策略跳过（而不是失败）时继续，并只发布其余平台的文件。pull request 与 main 上的手动验证仍构建全部平台。扣留的 tag，`docs/release-notes/<tag>.md` 必须包含 `notes_phrase` 的原句，`release-tag.yml` 的演练摘要列出「Withheld platforms」。`v1.2.0` 扣留 Windows 与 Linux，两者随 1.2.x 另行发布；`v1.2.1` 按 2026-12-08 的用户决定（决定卡 cmsg_01SYEwEh8DZtPhYUGNWtEqqm6sHTAeHLG9RGiV2qzsJA74）扣留 iOS、macOS、Android，只发布 Windows 与 Linux，其发布说明必须含 `notes_phrase` 的原句。`release-tag.yml` 只对未被扣留的平台做打 tag 前对等检查，全部扣留则失败。iOS、macOS 的构建在私有仓库 anx：它的构建工作流必须拒绝扣留这两个平台的 tag（待在 anx 跟进）。发布时删去相应条目，并在新 tag 上恢复全部平台。校验脚本是 `.github/scripts/release-platforms.py`（`--self-test`）。
 
 ## v1.0.4 发布前后的人工事项
 
