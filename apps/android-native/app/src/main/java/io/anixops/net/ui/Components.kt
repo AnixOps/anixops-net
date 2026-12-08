@@ -281,8 +281,8 @@ fun SwitchRow(
     hint: String?,
     checked: Boolean,
     enabled: Boolean,
-    onChange: (Boolean) -> Unit,
     tag: String? = null,
+    onChange: (Boolean) -> Unit,
 ) {
     TaggedRow(
         tag = tag,

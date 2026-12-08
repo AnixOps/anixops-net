@@ -165,7 +165,7 @@ private fun ToggleLine(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        OverflowMenu(stringResource(R.string.proxies_more, label), enabled, menu)
+        OverflowMenu(stringResource(R.string.proxies_more, label), enabled, items = menu)
         Switch(checked = checked, onCheckedChange = onToggle, enabled = enabled)
     }
 }
