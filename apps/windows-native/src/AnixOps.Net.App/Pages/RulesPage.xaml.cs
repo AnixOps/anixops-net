@@ -285,6 +285,9 @@ public sealed partial class RulesPage : Page
         }
     }
 
+    /// <summary>The refusal of saving the DNS settings in the interface language; null when the core took them.</summary>
+    private string? SavedDnsFailure(string? refusal) => refusal is null ? null : RuleCommands.DnsFailureText(S, refusal);
+
     private string? ReadProblem(Exception error) => error is RefusedException ? error.Message : S["rules.unavailable"];
 
     /// <summary>Asks the core for what the shown tab needs and keeps the answers.</summary>
@@ -900,7 +903,7 @@ public sealed partial class RulesPage : Page
             return;
         }
         var wanted = dns with { FakeIp = FakeIpSwitch.IsOn };
-        dnsError = await SendAsync(RuleCommands.SaveCustomDns, wanted.Args);
+        dnsError = SavedDnsFailure(await SendAsync(RuleCommands.SaveCustomDns, wanted.Args));
         if (dnsError is null)
         {
             dns = wanted;
@@ -912,7 +915,7 @@ public sealed partial class RulesPage : Page
     private async void OnSaveDns(object sender, RoutedEventArgs e)
     {
         var wanted = new CustomDns(ServersBox.Text, DnsRulesBox.Text, HostsBox.Text, dns.FakeIp);
-        dnsError = await SendAsync(RuleCommands.SaveCustomDns, wanted.Args);
+        dnsError = SavedDnsFailure(await SendAsync(RuleCommands.SaveCustomDns, wanted.Args));
         dnsSaved = dnsError is null;
         if (dnsSaved)
         {

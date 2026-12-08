@@ -54,7 +54,7 @@
 | DNS 预设 | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | 自定义 DNS 服务器、分域 DNS、Hosts | ✅ | ✅ | ✅ | ✅ | ✅ | T3：桌面与 Android 用文本编辑（`名称 = 地址`、`DOMAIN-SUFFIX,cn,服务器`、`域名 = 地址`），iOS / macOS 是表单 |
 | DNS 上游 UDP / DoQ、默认竞速、备用与系统 DNS | ✅ | ✅ | ✅ | ✅ | ✅ | 上游可写 `udp://`、`quic://`（DoQ）、`system`（本机网络的 DNS，总是直连）；最多 4 个 `default` 同时查询取最先的应答，`fallback` 在默认或规则的服务器失败时再查（公司 VPN 内部域名）。桌面与 Android 在服务器行尾写 `default` / `fallback`，iOS / macOS 长按服务器设置。Windows / Linux 的 TUN 把系统 DNS 指向隧道，客户端读物理网卡的 DNS 填给内核（`desktop_dns::system`），iOS 与 Android 的隧道进程本身不走隧道，用系统解析 |
-| Fake-IP | ✅ | ✅ | ✅ | ❌ | ✅ | IPv4 用 198.18.0.0/15，IPv6（AAAA）用 fc00::/18。只在接管 IP 流量时有意义：Windows 在 TUN 模式下生效，Android 在 VPN 里生效（T3）。Linux 的 TUN 模式（T14）暂不提供 Fake-IP 开关（见系统限制）；系统代理模式下代理拿到的本来就是域名 |
+| Fake-IP | ✅ | ✅ | ✅ | ✅ | ✅ | IPv4 用 198.18.0.0/15，IPv6（AAAA）用 fc00::/18。只在接管 IP 流量时有意义：Windows、Linux 在 TUN 模式下生效，Android 在 VPN 里生效（T3）。Windows 的网卡把引擎登记为 DNS 服务器并拦截其他网卡上的 DNS；Linux 在打开网卡时（Fake-IP 已开）用 systemd-resolved 把该网卡设为全部域名的解析路径，指向引擎的 198.18.0.2，没有 systemd-resolved 时只有经过网卡的 DNS 查询才拿到假地址。系统代理模式下代理拿到的本来就是域名，开关可保存但不起作用 |
 | 屏蔽 QUIC | ✅ | ✅ | ✅ | ✅ | ✅ | #106 |
 | 流量重定向（TCP / UDP 劫持到开发服务器） | ✅ | ✅ | ✅ | ✅ | ✅ | 扩展 / 改写页“流量重定向”，与 iOS 相同的地址 / 域名 / 端口 / 协议 → 目标写法（引擎 `redirects`，`desktop_dns::redirects`）。Windows 和 Linux 不走系统代理的程序要开 TUN 模式（T6） |
 | TUN（接管全部流量） | ✅ | ✅ | ✅ | ✅ | ✅ | Linux 每次连接经 pkexec（polkit）提权助手创建虚拟网卡，App 本身不提权，见系统限制（T14） |
@@ -132,7 +132,7 @@ MSI 升级时旧服务随旧版本一起卸载；便携版注册过的服务由�
   同理）两半默认路由，把描述符交回 App 后退出；App 退出或断开时网卡随描述符消失，路由一起删除。所以每次连接会询问一次
   管理员密码（`.deb` 装的 polkit 规则在同一会话里短时间内不再询问）。引擎自己的连接用 `SO_BINDTODEVICE` 绑到原来的默认
   网卡避免回环，需要 Linux 5.7 以上。需要系统装有 `pkexec`；AppImage 运行在只有本用户可读的挂载点上，root 进程读不到，
-  不支持 TUN 模式。核心已经以 root 运行时（systemd 单元里的 `anixops-netd`，单元禁止提权，`pkexec` 不可用），不经 `pkexec`，由核心自己创建同样的网卡、地址和路由，其余相同；创建或配置失败时网卡随之关闭，已连接时的切换退回原状。Linux 的 TUN 模式暂不提供 Fake-IP 开关；打开“启动时自动连接”时，启动后也会先弹出一次授权。
+  不支持 TUN 模式。核心已经以 root 运行时（systemd 单元里的 `anixops-netd`，单元禁止提权，`pkexec` 不可用），不经 `pkexec`，由核心自己创建同样的网卡、地址和路由，其余相同；创建或配置失败时网卡随之关闭，已连接时的切换退回原状。Linux 的 TUN 模式在 Fake-IP 打开时才改 systemd-resolved；打开“启动时自动连接”时，启动后也会先弹出一次授权。
 - **Wi-Fi 规则（Windows、Android、Linux）**：iOS / macOS 由系统执行规则，App 不运行也生效；Windows 和 Android 没有对应的系统
   功能，规则只在 App 运行时（Android 包括后台）生效。Android 打开规则后，VPN 断开时服务留在前台并显示“等待网络”通知，
   以便在后台按规则重新连接；规则发起的连接失败时按 30 秒起、最长 10 分钟的间隔重试，并发一条通知。读 Wi-Fi 名称都要位置
