@@ -364,7 +364,7 @@ private fun SpeedChart(speed: SpeedHistory) {
                 }
                 drawPath(path, color, style = stroke)
             }
-            draw(upload, palette.primary.copy(alpha = 0.4f))
+            draw(upload, palette.text2)
             draw(download, palette.primary)
         }
     }
