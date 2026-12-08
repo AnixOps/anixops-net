@@ -188,4 +188,21 @@ public sealed class RulesTests
         app.WaitForName("Rules.DnsPreset.Encrypted", strings["rules.dns.encrypted"]);
         app.Screenshot("rules-dns-encrypted-light-en");
     }
+
+    [Fact]
+    public void TheRoutingModeIsOnEveryTabAndTheListsCanBeReached()
+    {
+        var strings = Strings.For("en");
+        using var app = Start("en", "light");
+        Assert.Equal(strings["rules.routing_mode"], app.Find("Rules.RoutingMode").Current.Name);
+        Assert.Equal(strings["network.routing.rule"], app.Find("Rules.RoutingMode.Rule").Current.Name);
+        Assert.True(app.Find("Rules.Hits").TryGetCurrentPattern(SelectionPattern.Pattern, out _), "the hit list offers no selection pattern");
+        Choose(app, "Rules.TabSets");
+        Assert.True(app.Find("Rules.RuleSets").TryGetCurrentPattern(SelectionPattern.Pattern, out _), "the rule set list offers no selection pattern");
+        Choose(app, "Rules.TabData");
+        Assert.True(app.Find("Rules.DataLists").TryGetCurrentPattern(SelectionPattern.Pattern, out _), "the data list offers no selection pattern");
+        Assert.True(app.Find("Rules.DeviceNames").TryGetCurrentPattern(SelectionPattern.Pattern, out _), "the device list offers no selection pattern");
+        Choose(app, "Rules.TabDns");
+        app.Find("Rules.RoutingMode");
+    }
 }

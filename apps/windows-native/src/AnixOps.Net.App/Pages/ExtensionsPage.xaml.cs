@@ -475,7 +475,8 @@ public sealed partial class ExtensionsPage : Page
     /// <summary>The rows of a list as one named list, the first <see cref="Extensions.ListLimit"/> and a button for the rest.</summary>
     private UIElement ListOf(string key, string listId, string listName, IReadOnlyList<UIElement> items, string empty)
     {
-        var list = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = false };
+        var list = new ListView();
+        ReadOnlyList.Keep(list);
         Named(list, listId, listName);
         ScrollViewer.SetVerticalScrollMode(list, ScrollMode.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Disabled);

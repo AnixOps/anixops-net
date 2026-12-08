@@ -102,19 +102,45 @@
         </Grid>
         <Border Grid.Row="1" Style="{StaticResource MacHairlineStyle}" />
 
-        <!-- The tabs: a selector bar, so that the one that is open is reported as selected. -->
-        <SelectorBar
-            x:Name="Tabs"
-            Grid.Row="2"
-            Margin="24,12,24,0"
-            HorizontalAlignment="Left"
-            SelectionChanged="OnTab"
-            ui:UiGeometry.Role="page-content">
-            <SelectorBarItem x:Name="TabMine" AutomationProperties.AutomationId="Rules.TabMine" />
-            <SelectorBarItem x:Name="TabSets" AutomationProperties.AutomationId="Rules.TabSets" />
-            <SelectorBarItem x:Name="TabData" AutomationProperties.AutomationId="Rules.TabData" />
-            <SelectorBarItem x:Name="TabDns" AutomationProperties.AutomationId="Rules.TabDns" />
-        </SelectorBar>
+        <!-- The tabs: a selector bar, so that the one that is open is reported as selected; on the right the routing mode, the
+             core's own setting, as it is on the overview. -->
+        <Grid Grid.Row="2" Margin="0,12,24,0" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <SelectorBar
+                x:Name="Tabs"
+                Grid.Column="0"
+                Margin="24,0,0,0"
+                HorizontalAlignment="Left"
+                SelectionChanged="OnTab"
+                ui:UiGeometry.Role="page-content">
+                <SelectorBarItem x:Name="TabMine" AutomationProperties.AutomationId="Rules.TabMine" />
+                <SelectorBarItem x:Name="TabSets" AutomationProperties.AutomationId="Rules.TabSets" />
+                <SelectorBarItem x:Name="TabData" AutomationProperties.AutomationId="Rules.TabData" />
+                <SelectorBarItem x:Name="TabDns" AutomationProperties.AutomationId="Rules.TabDns" />
+            </SelectorBar>
+            <TextBlock
+                x:Name="RoutingLabel"
+                Grid.Column="2"
+                VerticalAlignment="Center"
+                Style="{StaticResource OpticalBodyTextStyle}" />
+            <ListView
+                x:Name="RoutingChoices"
+                Grid.Column="3"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="Rules.RoutingMode"
+                SelectionChanged="OnRoutingChanged"
+                Style="{StaticResource MacSegmentedStyle}"
+                ui:UiGeometry.Role="radio">
+                <ListViewItem x:Name="RoutingRule" AutomationProperties.AutomationId="Rules.RoutingMode.Rule" />
+                <ListViewItem x:Name="RoutingGlobal" AutomationProperties.AutomationId="Rules.RoutingMode.Global" />
+                <ListViewItem x:Name="RoutingDirect" AutomationProperties.AutomationId="Rules.RoutingMode.Direct" />
+            </ListView>
+        </Grid>
 
         <!-- Selectable, so that the reason can be copied into a message asking for help. -->
         <TextBlock
@@ -252,8 +278,7 @@
                         <ListView
                             x:Name="HitList"
                             MaxHeight="240"
-                            AutomationProperties.AutomationId="Rules.Hits"
-                            SelectionMode="None">
+                            AutomationProperties.AutomationId="Rules.Hits">
                             <ListView.Resources>
                             <ResourceDictionary>
                                 <ResourceDictionary.MergedDictionaries>
@@ -435,8 +460,7 @@
                 <ListView
                     x:Name="SetList"
                     Grid.Row="2"
-                    AutomationProperties.AutomationId="Rules.RuleSets"
-                    SelectionMode="None">
+                    AutomationProperties.AutomationId="Rules.RuleSets">
                     <ListView.Resources>
                             <ResourceDictionary>
                                 <ResourceDictionary.MergedDictionaries>
@@ -516,8 +540,7 @@
                     <ListView
                         x:Name="DataTable"
                         AutomationProperties.AutomationId="Rules.DataLists"
-                        ScrollViewer.VerticalScrollMode="Disabled"
-                        SelectionMode="None">
+                        ScrollViewer.VerticalScrollMode="Disabled">
                         <ListView.Resources>
                             <ResourceDictionary>
                                 <ResourceDictionary.MergedDictionaries>
@@ -576,8 +599,7 @@
                     <ListView
                         x:Name="DeviceTable"
                         AutomationProperties.AutomationId="Rules.DeviceNames"
-                        ScrollViewer.VerticalScrollMode="Disabled"
-                        SelectionMode="None">
+                        ScrollViewer.VerticalScrollMode="Disabled">
                         <ListView.Resources>
                             <ResourceDictionary>
                                 <ResourceDictionary.MergedDictionaries>
@@ -626,11 +648,17 @@
             <ScrollViewer x:Name="DnsPane" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel Margin="{StaticResource MacPageMargin}" MaxWidth="720" HorizontalAlignment="Left" Spacing="8">
                     <TextBlock x:Name="DnsHeading" AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <RadioButtons x:Name="PresetChoices" AutomationProperties.AutomationId="Rules.DnsPreset" MaxColumns="3" SelectionChanged="OnPresetChanged">
-                        <RadioButton x:Name="PresetSystem" AutomationProperties.AutomationId="Rules.DnsPreset.System" />
-                        <RadioButton x:Name="PresetEncrypted" AutomationProperties.AutomationId="Rules.DnsPreset.Encrypted" />
-                        <RadioButton x:Name="PresetCustom" AutomationProperties.AutomationId="Rules.DnsPreset.Custom" />
-                    </RadioButtons>
+                    <ListView
+                        x:Name="PresetChoices"
+                        HorizontalAlignment="Left"
+                        AutomationProperties.AutomationId="Rules.DnsPreset"
+                        SelectionChanged="OnPresetChanged"
+                        Style="{StaticResource MacSegmentedStyle}"
+                        ui:UiGeometry.Role="radio">
+                        <ListViewItem x:Name="PresetSystem" AutomationProperties.AutomationId="Rules.DnsPreset.System" />
+                        <ListViewItem x:Name="PresetEncrypted" AutomationProperties.AutomationId="Rules.DnsPreset.Encrypted" />
+                        <ListViewItem x:Name="PresetCustom" AutomationProperties.AutomationId="Rules.DnsPreset.Custom" />
+                    </ListView>
                     <TextBlock
                         x:Name="PresetNote"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"

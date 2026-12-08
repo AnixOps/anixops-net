@@ -30,7 +30,6 @@ const CONFIRM: &str = "confirm";
 #[derive(Default)]
 struct State {
     asked: bool,
-    connected: bool,
     decrypting: bool,
     capturing: bool,
     root: Option<ext::Root>,
@@ -1047,12 +1046,10 @@ impl Inner {
         let mut state = self.state.borrow_mut();
         state.asked = true;
         if !fetched.link_up {
-            state.connected = false;
             return;
         }
         if let Some(snapshot) = &fetched.snapshot {
             state.decrypting = ext::decrypting(snapshot);
-            state.connected = ext::connected(snapshot);
         }
         if let Some(root) = &fetched.root {
             state.root = Some(ext::read_root(root));
@@ -1193,7 +1190,7 @@ impl Inner {
             };
             // What the page is for comes first, always: the window's own check finds the page by this sentence.
             let summary = format!("{} {}", self.t("page.extensions.summary"), summary);
-            (answers && state.connected, summary)
+            (answers, summary)
         };
         if self.summary.label() != summary {
             self.summary.set_label(&summary);
