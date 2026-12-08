@@ -67,7 +67,8 @@
                                     DataContextChanged="OnIntervalContextChanged"
                                     IsEnabled="{x:Bind CanSetInterval, Mode=OneWay}"
                                     Loaded="OnIntervalLoaded"
-                                    SelectionChanged="OnIntervalChanged" />
+                                    SelectionChanged="OnIntervalChanged"
+                                    Visibility="{x:Bind HasInterval, Mode=OneWay}" />
                                 <Button
                                     AutomationProperties.AutomationId="Subscriptions.Use"
                                     AutomationProperties.HelpText="{x:Bind UseHelp, Mode=OneWay}"

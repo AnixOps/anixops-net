@@ -81,6 +81,9 @@ public sealed class SubscriptionLine : INotifyPropertyChanged
 
     public bool CanUse => row.Enabled && !row.Selected;
 
+    /// <summary>Only a link updates by itself: a subscription from a file has no interval to show, in place of one that is off.</summary>
+    public bool HasInterval => row.CanSetInterval;
+
     public bool CanSetInterval => row.Enabled && row.CanSetInterval;
 }
 

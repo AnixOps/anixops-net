@@ -115,6 +115,8 @@ public sealed partial class RequestsPage : Page
 
         Label(QuickButton, words["requests.quick_filter"]);
         Label(ReplayButton, words["requests.replay"]);
+        // KeyboardAccelerator does not fill the UI Automation accelerator key; a disabled button must still name its shortcut.
+        AutomationProperties.SetAcceleratorKey(ReplayButton, "Ctrl+R");
         Label(PauseButton, words["requests.pause"]);
         Label(ClearButton, words["requests.clear"]);
         Label(MoreButton, words["requests.more"]);
