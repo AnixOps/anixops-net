@@ -247,12 +247,14 @@ private fun ConnectionCard(overview: Overview?, busy: Boolean, nodeCount: Int, a
 private fun TrafficSection(traffic: Traffic?, speed: SpeedHistory) {
     Section(stringResource(R.string.home_traffic)) {
         if (traffic == null) {
-            Text(
-                stringResource(R.string.home_after_connect),
-                style = MaterialTheme.typography.bodyMedium,
-                color = LocalBrandPalette.current.text2,
-                modifier = Modifier.padding(BrandSpacing.md),
-            )
+            // A row of its own, so the card's top padding is the row's (alignment.md G7), as in the connected state.
+            Box(Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(BrandSpacing.md)) {
+                Text(
+                    stringResource(R.string.home_after_connect),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalBrandPalette.current.text2,
+                )
+            }
         } else {
             Row(modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md)) {
                 TrafficFigure(
@@ -282,8 +284,10 @@ private fun TrafficSection(traffic: Traffic?, speed: SpeedHistory) {
             },
             valueTag = "overview.traffic_peak",
         )
-        SpeedChart(speed)
     }
+    // The chart is a picture, not a row: on the card under the peak row it would be padding the rows do not have
+    // (alignment.md G7), so it sits on a card of its own.
+    Section(title = null) { SpeedChart(speed) }
 }
 
 /** What the session is doing now: the connection with the core's state, and whether the configuration passes its check. */
