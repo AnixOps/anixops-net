@@ -10,12 +10,17 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Rule
@@ -33,6 +38,11 @@ import org.junit.runner.RunWith
  * `parity_gate.py evaluate` judges. It is printed to logcat (tag AnixOpsParity, base64 in numbered chunks:
  * `PARITY-REPORT <i>/<n> <data>`), which CI extracts; this test never fails on a missing entry, because a missing
  * entry is what the report is for. It fails only when the harness cannot run (a harness_error is in the report too).
+ *
+ * The manifest's `needs` are prepared here the way the desktop runners prepare them (parity-gate-linux.py,
+ * ParityGateTests.cs): through the app's own client, with fixtures served from this device (the same nodes and policy
+ * groups as the desktops', on 127.0.0.1; nothing leaves the device). A need this runner cannot prepare is a failure of
+ * the group's entries with the reason, never a skip.
  */
 @RunWith(AndroidJUnit4::class)
 class ParityGateTest {
@@ -41,6 +51,8 @@ class ParityGateTest {
 
     private val results = JSONArray()
     private var mode = "proxy"
+
+    private val core get() = (compose.activity.application as AnixApplication).core
 
     private fun text(id: Int) = compose.activity.getString(id)
 
@@ -67,6 +79,144 @@ class ParityGateTest {
         return parts.joinToString(" ").trim()
     }
 
+
+    // ---- navigation that waits for the page and does not trust one click
+
+    private fun navMatcher(label: String): SemanticsMatcher = hasText(label) and hasClickAction()
+
+    private fun visibleTexts(): String =
+        compose.onAllNodes(SemanticsMatcher("has a text") { it.config.contains(SemanticsProperties.Text) }, useUnmergedTree = true)
+            .fetchSemanticsNodes().flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
+            .distinct().take(30).joinToString(" | ")
+
+    private fun back() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    /** Presses [node] once it is on the screen: scrolled into view when it is in a scrolling container. */
+    private fun press(matcher: SemanticsMatcher) {
+        val interaction = compose.onAllNodes(matcher)[0]
+        try {
+            interaction.performScrollTo()
+        } catch (_: Throwable) {
+            // not in a scrolling container, or already in view
+        }
+        interaction.performClick()
+        compose.waitForIdle()
+    }
+
+    /** Opens a page of the bottom bar: waits for the bar, and when it is not there (a dialog or a sub-page is in the way) goes back. */
+    private fun navigate(label: String) {
+        var last: Throwable? = null
+        repeat(NAV_ATTEMPTS) {
+            compose.waitForIdle()
+            try {
+                compose.waitUntil(NAV_MILLIS) { compose.onAllNodes(navMatcher(label)).fetchSemanticsNodes().isNotEmpty() }
+                press(navMatcher(label))
+                return
+            } catch (failure: Throwable) {
+                last = failure
+                back()
+            }
+        }
+        throw IllegalStateException("'$label' is not in the navigation (${last?.message?.lineSequence()?.firstOrNull()}); on the screen: ${visibleTexts()}")
+    }
+
+    // ---- the manifest's `needs`
+
+    private class Fixture(private val body: String, private val type: String, private val headers: List<String>) : AutoCloseable {
+        private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        val link = "http://127.0.0.1:${socket.localPort}/nodes"
+
+        init {
+            Thread {
+                while (!socket.isClosed) {
+                    try {
+                        socket.accept().use { client ->
+                            val reader = client.getInputStream().bufferedReader()
+                            while (true) if (reader.readLine().isNullOrEmpty()) break
+                            val bytes = body.toByteArray(Charsets.UTF_8)
+                            val head = (listOf("HTTP/1.1 200 OK", "content-type: $type; charset=utf-8", "content-length: ${bytes.size}", "connection: close") +
+                                headers + listOf("", "")).joinToString("\r\n")
+                            client.getOutputStream().apply { write(head.toByteArray()); write(bytes); flush() }
+                        }
+                    } catch (_: IOException) {
+                        // closed, or a client that went away
+                    }
+                }
+            }.apply { isDaemon = true }.start()
+        }
+
+        override fun close() = socket.close()
+    }
+
+    private val fixtures = mutableListOf<Fixture>()
+
+    private fun <T> ask(block: suspend () -> T): T = runBlocking { block() }
+
+    private fun importNodes() {
+        ask { core.importSubscription("$FIRST_NODE\n$SECOND_NODE") }
+    }
+
+    /**
+     * Prepares what a group's entries need, like the desktop runners do: `direct_egress`, `nodes`, `subscription`,
+     * `groups`, `connected` (`node_dialog` is taken after the page is open; `tun` has no Android entry and is refused).
+     * The Android app keeps the direct exit to debug mode and its connection switch is on only with a node in the
+     * client, so `direct_egress` and `connected` also import the two nodes the desktops' `nodes` step imports.
+     */
+    private fun prepare(needs: List<String>) {
+        val unknown = needs.filter { it !in PREPARED }
+        require(unknown.isEmpty()) { "the runner does not prepare the need ${unknown.joinToString(", ") { "'$it'" }}" }
+        val wantsNodes = "nodes" in needs || "direct_egress" in needs || "connected" in needs
+        if ("direct_egress" in needs || "connected" in needs) ask { core.setDirectEgress(true) }
+        if (wantsNodes) importNodes()
+        if ("subscription" in needs) {
+            val fixture = Fixture("$FIRST_NODE\n$SECOND_NODE", "text/plain", listOf("subscription-userinfo: $USERINFO"))
+            fixtures += fixture
+            ask { core.importSubscription(fixture.link) }
+        }
+        if ("groups" in needs) {
+            val fixture = Fixture(ROUTED, "text/yaml", emptyList())
+            fixtures += fixture
+            ask { core.importSubscription(fixture.link) }
+        }
+        if ("connected" in needs) {
+            ask { core.connect() }
+            try {
+                compose.waitUntil(CORE_MILLIS) { ask { core.overview().overview.state } == "connected" }
+            } catch (_: Throwable) {
+                throw IllegalStateException("the client did not connect")
+            }
+        }
+    }
+
+    /** Leaves the client as a fresh install, so the next group starts from the same state. */
+    private fun cleanUp() {
+        runCatching { ask { core.disconnect() } }
+        runCatching { ask { core.setDirectEgress(false) } }
+        runCatching { ask { core.subscriptions().forEach { core.removeSubscription(it.id) } } }
+        fixtures.forEach { runCatching { it.close() } }
+        fixtures.clear()
+    }
+
+    /** The details dialog of the node 'Test', from the menu of its row. */
+    private fun openNodeDialog() {
+        val more = hasContentDescription(compose.activity.getString(R.string.proxies_more, FIRST_NAME))
+        compose.waitUntil(TIMEOUT_MILLIS) { compose.onAllNodes(more).fetchSemanticsNodes().isNotEmpty() }
+        press(more)
+        waitForText(text(R.string.proxies_edit))
+        press(hasText(text(R.string.proxies_edit)))
+        waitForText(text(R.string.node_name))
+    }
+
+    /** The system asks once whether the app may be a VPN; the emulator's answer is given up front, as a user would tap "OK". */
+    private fun allowVpn() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.executeShellCommand("appops set ${compose.activity.packageName} ACTIVATE_VPN allow")
+            .let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it) }.use { it.readBytes() }
+    }
+
     @Test
     fun walkTheManifest() {
         var harness: String? = null
@@ -75,6 +225,7 @@ class ParityGateTest {
                 InstrumentationRegistry.getInstrumentation().context.assets.open("parity-plan.json")
                     .bufferedReader().use { it.readText() },
             ).getJSONArray("entries")
+            allowVpn()
             onboard()
             walk(plan)
         } catch (failure: Throwable) {
@@ -96,16 +247,10 @@ class ParityGateTest {
 
     private fun switchMode(wanted: String) {
         if (mode == wanted) return
-        compose.onAllNodes(hasText(text(R.string.nav_settings))).onFirstClick()
+        navigate(text(R.string.nav_settings))
         waitForText(text(R.string.settings_usage))
-        compose.onNode(hasText(text(if (wanted == "debug") R.string.mode_debug else R.string.mode_proxy))).performClick()
-        compose.waitForIdle()
+        press(hasText(text(if (wanted == "debug") R.string.mode_debug else R.string.mode_proxy)))
         mode = wanted
-    }
-
-    private fun androidx.compose.ui.test.SemanticsNodeInteractionCollection.onFirstClick() {
-        this[0].performClick()
-        compose.waitForIdle()
     }
 
     private fun walk(plan: JSONArray) {
@@ -113,28 +258,32 @@ class ParityGateTest {
         val groups = LinkedHashMap<String, MutableList<JSONObject>>()
         for (index in 0 until plan.length()) {
             val entry = plan.getJSONObject(index)
-            val key = listOf(entry.optString("mode", "proxy"), entry.optString("route"), entry.optJSONArray("open")?.toString().orEmpty())
+            val key = listOf(entry.optString("mode", "proxy"), entry.optString("route"), entry.optJSONArray("open")?.toString().orEmpty(), entry.optJSONArray("needs")?.toString().orEmpty())
                 .joinToString("|")
             groups.getOrPut(key) { mutableListOf() }.add(entry)
         }
         for ((_, entries) in groups) {
             val first = entries[0]
             var stopped: String? = null
+            val needs = first.optJSONArray("needs")?.let { list -> (0 until list.length()).map { list.getString(it) } }.orEmpty()
             try {
+                try {
+                    prepare(needs)
+                } catch (failure: Throwable) {
+                    throw IllegalStateException("the needs $needs could not be prepared: ${failure.message}")
+                }
                 switchMode(first.optString("mode", "proxy"))
                 val route = first.optString("route")
-                if (route.isNotEmpty()) {
-                    compose.onAllNodes(hasText(string(route))).onFirstClick()
-                }
+                if (route.isNotEmpty()) navigate(string(route))
                 val open = first.optJSONArray("open")
                 for (step in 0 until (open?.length() ?: 0)) {
                     val target = open!!.getString(step)
                     compose.waitUntil(TIMEOUT_MILLIS) { nodes(target).isNotEmpty() }
-                    compose.onAllNodes(matcher(target))[0].performClick()
-                    compose.waitForIdle()
+                    press(matcher(target))
                 }
+                if ("node_dialog" in needs) openNodeDialog()
             } catch (failure: Throwable) {
-                stopped = "the page could not be reached: ${failure.message}"
+                stopped = "the page could not be reached: ${failure.message?.lineSequence()?.firstOrNull()}"
             }
             for (entry in entries) {
                 val problems = if (stopped != null) listOf(stopped) else probe(entry)
@@ -146,6 +295,9 @@ class ParityGateTest {
                         .put("problems", JSONArray(problems)),
                 )
             }
+            // A dialog left open would hide the bar of the next group; the client goes back to a fresh install.
+            if ("node_dialog" in needs) back()
+            cleanUp()
         }
     }
 
@@ -260,5 +412,46 @@ class ParityGateTest {
         const val SETTLE_MILLIS = 1_500L
         const val CORE_MILLIS = 60_000L
         const val CHUNK = 2_800
+        const val NAV_MILLIS = 8_000L
+        const val NAV_ATTEMPTS = 3
+
+        // The fixtures of the desktop runners (parity-gate-linux.py).
+        const val FIRST_NAME = "Test"
+        const val FIRST_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.9:11111#Test"
+        const val SECOND_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.10:11111#Second"
+        const val USERINFO = "upload=100; download=900; total=5000; expire=1999999999"
+        val PREPARED = setOf("direct_egress", "nodes", "node_dialog", "subscription", "groups", "connected")
+        val ROUTED = """
+            proxies:
+              - name: HK
+                type: ss
+                server: 203.0.113.30
+                port: 11111
+                cipher: aes-256-gcm
+                password: f43c0eee-13b9-4f07-bec9-d4b744141503
+              - name: JP
+                type: ss
+                server: 203.0.113.31
+                port: 11112
+                cipher: aes-256-gcm
+                password: f43c0eee-13b9-4f07-bec9-d4b744141504
+            proxy-groups:
+              - name: Proxy
+                type: select
+                proxies:
+                  - Auto
+                  - HK
+                  - DIRECT
+              - name: Auto
+                type: url-test
+                proxies:
+                  - JP
+                  - HK
+                url: http://www.gstatic.com/generate_204
+                interval: 300
+            rules:
+              - DOMAIN-SUFFIX,example.org,DIRECT
+              - MATCH,Proxy
+        """.trimIndent() + "\n"
     }
 }
