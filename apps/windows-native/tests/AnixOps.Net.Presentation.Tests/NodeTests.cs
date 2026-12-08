@@ -46,6 +46,15 @@ public sealed class NodeTests
     }
 
     [Fact]
+    public void TheAddressIsTheServerAndThePortAndAnIpv6ServerIsBracketed()
+    {
+        Assert.Equal("hk.example:8443", Node.Address("hk.example", 8443));
+        Assert.Equal("203.0.113.9:11111", Node.Address("203.0.113.9", 11111));
+        Assert.Equal("[2001:db8::1]:443", Node.Address("2001:db8::1", 443));
+        Assert.Equal("[2001:db8::1]:443", Node.Address("[2001:db8::1]", 443));
+    }
+
+    [Fact]
     public void ANodeOfTheSubscriptionInUseCanBeChangedAndRemoved()
     {
         var shown = Node.Show(English, Sample(), busy: false, problem: null);

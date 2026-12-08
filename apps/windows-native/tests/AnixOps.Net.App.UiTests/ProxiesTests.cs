@@ -20,6 +20,12 @@ public sealed class ProxiesTests
 {
     private const string Link = "Proxies.Link";
     private const string Import = "Proxies.Import";
+    private const string Add = "Proxies.Add";
+    private const string ToolbarUpdate = "Proxies.Update";
+    private const string InspectorToggle = "Proxies.Inspector";
+    private const string UseNode = "Proxies.Use";
+    private const string SortName = "Proxies.Sort";
+    private const string Footer = "Proxies.Footer";
     private const string Search = "Proxies.Search";
     private const string Test = "Proxies.Test";
     private const string Count = "Proxies.Count";
@@ -139,6 +145,29 @@ public sealed class ProxiesTests
         ((InvokePattern)invoke).Invoke();
     }
 
+    /// <summary>
+    /// Opens the flyout of the add button, where the link box and the import button are (they exist only while it is
+    /// open), and waits for the box.
+    /// </summary>
+    private static void OpenAdd(AppSession app)
+    {
+        if (Present(app, Link) is null)
+        {
+            Press(app, Add);
+        }
+        app.Find(Link);
+    }
+
+    /// <summary>Closes the flyout of the add button through the button's expand and collapse pattern, when it has one.</summary>
+    private static void CloseAdd(AppSession app)
+    {
+        if (app.Find(Add).TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var pattern))
+        {
+            ((ExpandCollapsePattern)pattern).Collapse();
+            Wait(() => Present(app, Link) is null, () => "the flyout of the import stayed open after it was collapsed");
+        }
+    }
+
     private static void WaitForEnabled(AppSession app, string automationId)
     {
         Wait(() => app.Find(automationId).Current.IsEnabled, () => $"'{automationId}' did not become enabled");
@@ -173,6 +202,8 @@ public sealed class ProxiesTests
             "--language", language, "--page", Sections.Proxies, "--pipe", "AnixOpsNet.Test." + Guid.NewGuid().ToString("N"));
         app.WaitForName(Notice, strings["overview.no_core"]);
         Assert.Equal(strings["nav.proxies"], app.Find("Page.Title").Current.Name);
+        Assert.Equal(strings["proxies.add"], app.Find(Add).Current.Name);
+        OpenAdd(app);
         Assert.Equal(strings["proxies.import"], app.Find(Import).Current.Name);
         Assert.False(app.Find(Import).Current.IsEnabled);
         Assert.Equal(strings["proxies.test"], app.Find(Test).Current.Name);
@@ -197,6 +228,7 @@ public sealed class ProxiesTests
 
         // A new installation: no nodes, and nothing to test.
         app.WaitForName(Notice, strings["proxies.empty"]);
+        OpenAdd(app);
         WaitForEnabled(app, Import);
         Assert.False(app.Find(Test).Current.IsEnabled);
 
@@ -208,10 +240,13 @@ public sealed class ProxiesTests
         Press(app, Import);
         Wait(() => Labels(app).SequenceEqual(["Test"]), () => $"the list holds [{string.Join(", ", Labels(app))}], expected the imported node");
         app.WaitForName(Count, Proxies.Count(strings, 1));
-        // The box is emptied once the link is in.
+        // The flyout closes once the link is in, and the box is emptied: opened again it is empty.
+        Wait(() => Present(app, Link) is null, () => "the flyout of the import stayed open after the import");
+        OpenAdd(app);
         Wait(
             () => ((ValuePattern)app.Find(Link).GetCurrentPattern(ValuePattern.Pattern)).Current.Value.Length == 0,
             () => "the link stayed in its box after the import");
+        CloseAdd(app);
         WaitForEnabled(app, Test);
 
         // What another window of the user imports shows up here too.
@@ -292,6 +327,56 @@ public sealed class ProxiesTests
         var answer = await second.AskAsync(Proxies.Command);
         Assert.All(Proxies.Read(answer).Sections.SelectMany(section => section.Nodes), node => Assert.Equal(NodeDelay.Failed, node.Delay));
         app.Screenshot($"proxies-nodes-{language}-{theme}");
+    }
+
+    [Theory]
+    [InlineData(Strings.Chinese, "light")]
+    [InlineData(Strings.English, "dark")]
+    public async Task TheTableTheInspectorAndTheStatusBarShowTheNodeAndItsSubscription(string language, string theme)
+    {
+        if (!ServiceProcess.Available())
+        {
+            return;
+        }
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start(
+            "--language", language, "--theme", theme, "--page", Sections.Proxies, "--pipe", service.PipeName);
+        app.WaitForName(Notice, strings["proxies.empty"]);
+        await using var second = await SecondWindow.JoinAsync(service.PipeName);
+
+        // The toolbar's buttons are named by what they do.
+        Assert.Equal(strings["subscriptions.update"], app.Find(ToolbarUpdate).Current.Name);
+        Assert.Equal(strings["proxies.inspector"], app.Find(InspectorToggle).Current.Name);
+        Assert.Equal(strings["proxies.column.name"], app.Find(SortName).Current.Name);
+
+        // One subscription with one node: 203.0.113.20:11111, 1000 of 5000 bytes used, expires 2033-05-18.
+        using var server = new SubscriptionServer(_ => ThirdNode);
+        await second.AskAsync("import_subscription", JsonSerializer.Serialize(new { location = server.Link }));
+        Wait(() => Labels(app).SequenceEqual(["Alpha"]), () => $"the list holds [{string.Join(", ", Labels(app))}], expected the node 'Alpha'");
+
+        // The table has an address column: the node's server and port, asked of the core for the row.
+        Wait(
+            () => Says(Items(app).FirstOrDefault()).Contains("203.0.113.20:11111"),
+            () => $"the row says [{string.Join(" | ", Says(Items(app).FirstOrDefault()))}], expected the address 203.0.113.20:11111");
+
+        // The inspector: the node's facts and the buttons under them.
+        var row = Items(app)[0];
+        Assert.True(row.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selection), "a node cannot be selected");
+        ((SelectionItemPattern)selection).Select();
+        Assert.Equal(strings["proxies.use"], app.Find(UseNode).Current.Name);
+        Assert.Equal(strings["proxies.test"], app.Find("Proxies.TestNode").Current.Name);
+
+        // The status bar: what is chosen, how much of the subscription is used and when it expires.
+        string[] expected =
+        [
+            strings.Format("proxies.status.selected", 1),
+            strings.Format("subscriptions.usage", "1000 B", "4.9 KB"),
+            strings.Format("subscriptions.expire", "2033-05-18"),
+        ];
+        Wait(
+            () => expected.All(part => app.Find(Footer).Current.Name.Contains(part)),
+            () => $"the status bar says '{app.Find(Footer).Current.Name}', expected [{string.Join(" | ", expected)}]");
     }
 
     /// <summary>The row of the subscription with this name in the open list, or null.</summary>
