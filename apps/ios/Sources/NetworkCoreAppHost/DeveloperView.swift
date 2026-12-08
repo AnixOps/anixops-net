@@ -43,6 +43,7 @@ struct AboutSection: View {
             Link(destination: TermsConsent.url) {
                 Label("用户协议", systemImage: "doc.text")
             }
+            .accessibilityIdentifier("settings.terms")
             Link(destination: PrivacyPolicy.url) {
                 Label("隐私政策", systemImage: "hand.raised")
             }

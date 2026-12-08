@@ -19,6 +19,7 @@ struct OnDemandSections: View {
         SettingsSection(header: "连接") {
             Toggle("自动重连", isOn: $settings.enabled)
                 .switchRowInset()
+                .accessibilityIdentifier("settings.auto_recover")
             if settings.enabled {
                 #if os(iOS)
                 NavigationLink {
@@ -28,6 +29,7 @@ struct OnDemandSections: View {
                         Text("\(settings.wifi.count) 条")
                     }
                 }
+                .accessibilityIdentifier("settings.on_demand")
                 #else
                 // The Settings window has no navigation to push to: the rules are edited in a sheet.
                 LabeledContent("Wi-Fi 规则") {
@@ -40,6 +42,7 @@ struct OnDemandSections: View {
                         .buttonStyle(.bordered)
                     }
                 }
+                .accessibilityIdentifier("settings.on_demand")
                 #endif
             }
         } footer: {
@@ -130,6 +133,7 @@ struct OnDemandWiFiRulesPage: View {
                     Button("添加", action: addRule)
                         .buttonStyle(.bordered)
                         .disabled(!canAdd)
+                        .accessibilityIdentifier("settings.on_demand_add")
                 }
                 Picker("其他 Wi-Fi", selection: $settings.otherWiFi) {
                     actionChoices

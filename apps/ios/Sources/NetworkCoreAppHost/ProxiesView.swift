@@ -80,6 +80,7 @@ struct ProxiesView: View {
                             )) {
                                 Text("每 30 分钟自动选择最快节点")
                             }
+                            .accessibilityIdentifier("settings.auto_fastest")
                         } label: {
                             Image(systemName: "arrow.up.arrow.down")
                         }

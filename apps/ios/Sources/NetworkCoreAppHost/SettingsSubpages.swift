@@ -50,6 +50,7 @@ struct PrivacySettingsSection: View {
                 GeoLabel(title: "崩溃报告", systemImage: "doc.text")
             }
             .switchRowInset()
+            .accessibilityIdentifier("settings.crash_reports")
             .onChange(of: crashReports) { _, enabled in
                 ClientHealthMonitor.shared.crashReports.isEnabled = enabled
             }

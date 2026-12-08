@@ -1028,6 +1028,7 @@ struct MacMetricsSection: View {
     var body: some View {
         Section {
             Toggle("Prometheus 指标", isOn: $enabled)
+                .accessibilityIdentifier("settings.metrics")
                 .onChange(of: enabled) { _, on in
                     metrics.setEnabled(on)
                 }
