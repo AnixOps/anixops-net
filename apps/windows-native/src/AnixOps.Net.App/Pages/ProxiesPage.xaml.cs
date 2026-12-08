@@ -44,8 +44,9 @@ public sealed partial class ProxiesPage : Page
 
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
 
-    /// <summary>The rows of the table, in the order they are shown.</summary>
-    public ObservableCollection<ProxyRow> Rows { get; } = [];
+    // The rows of the table, in the order they are shown. Set as the list's source here, not with x:Bind: a public collection
+    // of ProxyRow bound in the XAML makes the compiler write a setter-calling type description of the record.
+    private ObservableCollection<ProxyRow> Rows { get; } = [];
 
     // The servers and ports of the nodes, as the core's node details say them (the node list does not carry them): asked
     // for a node when its row first gets a control, and again after the node was saved.
@@ -113,6 +114,7 @@ public sealed partial class ProxiesPage : Page
     public ProxiesPage()
     {
         InitializeComponent();
+        NodeList.ItemsSource = Rows;
         timer.Tick += OnTick;
         Unloaded += (_, _) => Leave();
     }

@@ -268,7 +268,6 @@
                 Grid.Row="1"
                 AutomationProperties.AutomationId="Proxies.List"
                 ContainerContentChanging="OnContainerContentChanging"
-                ItemsSource="{x:Bind Rows, Mode=OneWay}"
                 SelectionChanged="OnSelectionChanged"
                 SelectionMode="Single"
                 ShowsScrollingPlaceholders="False"
