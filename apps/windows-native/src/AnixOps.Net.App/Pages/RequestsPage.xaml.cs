@@ -56,6 +56,8 @@ public sealed partial class RequestsPage : Page
     public RequestsPage()
     {
         InitializeComponent();
+        // Selected here, not in the markup: the selection event would fire while the panels it shows are still being built.
+        Tabs.SelectedIndex = 0;
         timer.Tick += (_, _) => _ = PollAsync();
         Unloaded += (_, _) => timer.Stop();
         SizeChanged += (_, _) => PlaceInspector();
@@ -146,11 +148,11 @@ public sealed partial class RequestsPage : Page
 
         AutomationProperties.SetName(Inspector, words["requests.inspector"]);
         AutomationProperties.SetName(Tabs, words["requests.inspector_tabs"]);
-        OverviewTab.Text = words["requests.tab.overview"];
-        RequestTab.Text = words["requests.tab.request"];
-        ResponseTab.Text = words["requests.tab.response"];
-        TimelineTab.Text = words["requests.tab.timeline"];
-        ConnectionTab.Text = words["requests.tab.connection"];
+        OverviewTab.Content = words["requests.tab.overview"];
+        RequestTab.Content = words["requests.tab.request"];
+        ResponseTab.Content = words["requests.tab.response"];
+        TimelineTab.Content = words["requests.tab.timeline"];
+        ConnectionTab.Content = words["requests.tab.connection"];
         DecryptButton.Content = words["requests.decrypt_host"];
         RequestHeadersTitle.Text = words["requests.headers"];
         ResponseHeadersTitle.Text = words["requests.headers"];
@@ -608,9 +610,9 @@ public sealed partial class RequestsPage : Page
 
     // ---- the inspector
 
-    private void OnTabChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    private void OnTabChanged(object sender, SelectionChangedEventArgs args)
     {
-        var tab = sender.SelectedItem;
+        var tab = Tabs.SelectedItem as ListViewItem;
         OverviewPanel.Visibility = tab == OverviewTab ? Visibility.Visible : Visibility.Collapsed;
         RequestPanel.Visibility = tab == RequestTab ? Visibility.Visible : Visibility.Collapsed;
         ResponsePanel.Visibility = tab == ResponseTab ? Visibility.Visible : Visibility.Collapsed;

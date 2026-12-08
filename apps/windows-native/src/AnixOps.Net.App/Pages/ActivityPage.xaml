@@ -137,8 +137,7 @@
                             x:Name="Sessions"
                             MaxHeight="320"
                             AutomationProperties.AutomationId="Activity.Sessions"
-                            IsItemClickEnabled="False"
-                            SelectionMode="None">
+                            IsItemClickEnabled="False">
                             <ListView.ItemContainerStyle>
                                 <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -227,7 +226,7 @@
                 </Grid>
                 <Border Style="{StaticResource ActivityCard}">
                     <Grid>
-                        <ListView x:Name="LogList" MaxHeight="360" SelectionMode="None" AutomationProperties.AutomationId="Activity.Logs">
+                        <ListView x:Name="LogList" MaxHeight="360" AutomationProperties.AutomationId="Activity.Logs">
                             <ListView.ItemContainerStyle>
                                 <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
                                     <Setter Property="ui:UiGeometry.Role" Value="row" />
@@ -236,8 +235,8 @@
                                 </Style>
                             </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                    <TextBlock Text="{x:Bind}" Style="{StaticResource OpticalCaptionTextStyle}" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
+                                <DataTemplate x:DataType="local:LogRow">
+                                    <TextBlock Text="{x:Bind Text}" Style="{StaticResource OpticalCaptionTextStyle}" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>

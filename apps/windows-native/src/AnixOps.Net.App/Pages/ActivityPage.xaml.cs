@@ -14,6 +14,15 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace AnixOps.Net.App.Pages;
 
+/// <summary>
+/// One line of the log list. A class, not the bare string: a log repeats its lines, and a list that tracks a selection
+/// by item equality must never see two items that are the same.
+/// </summary>
+public sealed class LogRow(string text)
+{
+    public string Text { get; } = text;
+}
+
 /// <summary>One saved capture session in the list.</summary>
 public sealed class SessionLine
 {
@@ -58,6 +67,8 @@ public sealed partial class ActivityPage : Page
     private CaptureStatus? capture;
     private bool settingSwitch;
     private bool refreshing;
+    private bool refreshAgain;
+    private LinkState? seenState;
     private int ticks;
     private string period = "today";
     private IReadOnlyList<LogLine> logs = [];
@@ -68,8 +79,18 @@ public sealed partial class ActivityPage : Page
     public ActivityPage()
     {
         InitializeComponent();
+        // The lists choose nothing, yet a screen reader and the keyboard reach each of them as a list.
+        ReadOnlyList.Keep(Sessions);
+        ReadOnlyList.Keep(LogList);
         timer.Tick += (_, _) => _ = RefreshAsync();
-        Unloaded += (_, _) => timer.Stop();
+        Unloaded += (_, _) =>
+        {
+            timer.Stop();
+            if (core is not null)
+            {
+                core.Changed -= OnLinkChanged;
+            }
+        };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -86,10 +107,27 @@ public sealed partial class ActivityPage : Page
         DrawCapture();
         if (core is not null)
         {
+            seenState = core.Status.State;
+            core.Changed -= OnLinkChanged;
+            core.Changed += OnLinkChanged;
             timer.Start();
             _ = RefreshAsync();
         }
     }
+
+    // The engine's capture status is learned as soon as the connection changes, not at the next tick.
+    // Only a change of the connection state asks again; the poll's own ticks and answers never do, so a slow
+    // refresh is not followed by another one at once (that starved the UI thread and UI Automation timed out).
+    private void OnLinkChanged(LinkStatus status) =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (seenState == status.State)
+            {
+                return;
+            }
+            seenState = status.State;
+            _ = RefreshAsync(askAgainWhenBusy: true);
+        });
 
     /// <summary>A time the core wrote as <c>2026-12-07 20:36 UTC</c>, on the local clock as <c>2026-12-08 04:36</c>; anything else as it is.</summary>
     private static string LocalFromCore(string written)
@@ -195,10 +233,16 @@ public sealed partial class ActivityPage : Page
 
     // ---- the poll
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(bool askAgainWhenBusy = false)
     {
-        if (core is null || strings is null || refreshing)
+        if (core is null || strings is null)
         {
+            return;
+        }
+        if (refreshing)
+        {
+            // What is being asked may have been asked before the change: ask again when it is done.
+            refreshAgain |= askAgainWhenBusy;
             return;
         }
         refreshing = true;
@@ -230,6 +274,11 @@ public sealed partial class ActivityPage : Page
         finally
         {
             refreshing = false;
+            if (refreshAgain)
+            {
+                refreshAgain = false;
+                _ = DispatcherQueue.TryEnqueue(() => _ = RefreshAsync());
+            }
         }
     }
 
@@ -609,7 +658,7 @@ public sealed partial class ActivityPage : Page
         }
         var lines = J.Items(page, "shown")
             .Take(500)
-            .Select(line => $"{(J.Number(line, "timeMs") > 0 ? J.Clock(J.Number(line, "timeMs")) : "-")}  {J.Text(line, "level").ToUpperInvariant()}  [{J.Text(line, "module")}]  {J.Text(line, "message")}")
+            .Select(line => new LogRow($"{(J.Number(line, "timeMs") > 0 ? J.Clock(J.Number(line, "timeMs")) : "-")}  {J.Text(line, "level").ToUpperInvariant()}  [{J.Text(line, "module")}]  {J.Text(line, "message")}"))
             .ToList();
         var text = J.Text(page, "text");
         if (text != lastLogText || LogList.ItemsSource is null)

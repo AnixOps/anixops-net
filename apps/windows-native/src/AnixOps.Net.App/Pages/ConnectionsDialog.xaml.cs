@@ -121,6 +121,7 @@ public sealed partial class ConnectionsDialog : ContentDialog
             }
         }
         CountText.Text = shown.Count;
+        // The search field is always usable: it can be filled before the first connection arrives and changed while it leaves nothing.
         CloseAllButton.IsEnabled = shown.CanCloseAll;
         NoticeText.Text = shown.Notice ?? "";
         NoticeText.Visibility = shown.Notice is null ? Visibility.Collapsed : Visibility.Visible;

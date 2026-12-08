@@ -526,6 +526,8 @@ impl RequestsPage {
         raw.set_bottom_margin(8);
         raw.set_left_margin(8);
         raw.set_right_margin(8);
+        // The name sits on the text view itself, as the body's does (the body view is found by its name in the tree; a
+        // group around a scroller was not).
         raw.update_property(&[gtk::accessible::Property::Label(text(
             "requests.connection_raw",
         ))]);
