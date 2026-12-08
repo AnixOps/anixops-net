@@ -347,7 +347,6 @@ struct ShellWidgets {
     mesh_dot: gtk::Image,
     /// The value of [`Shell::imports`] at which the link's box was last emptied.
     emptied: u32,
-    status: adw::StatusPage,
     core: gtk::Label,
     /// Opens the settings window, a window of its own (the menu and Ctrl+,).
     settings: std::rc::Rc<Opener>,
@@ -370,7 +369,6 @@ const MESH_PAGE: &str = "mesh";
 const ACTIVITY_PAGE: &str = "activity";
 const REQUESTS_PAGE: &str = "requests";
 const RULES_PAGE: &str = "rules";
-const PLACEHOLDER_PAGE: &str = "placeholder";
 
 impl Shell {
     fn text(&self, id: &str) -> &'static str {
@@ -1450,8 +1448,6 @@ impl SimpleComponent for Shell {
             },
             launch.rules_tab.unwrap_or(RulesTab::Mine),
         );
-        let status = adw::StatusPage::new();
-        status.set_widget_name("page");
         let stack = gtk::Stack::new();
         // The page that is shown sets the width, not the widest of all of them.
         stack.set_hhomogeneous(false);
@@ -1462,7 +1458,6 @@ impl SimpleComponent for Shell {
         stack.add_named(activity.widget(), Some(ACTIVITY_PAGE));
         stack.add_named(requests.widget(), Some(REQUESTS_PAGE));
         stack.add_named(rules.widget(), Some(RULES_PAGE));
-        stack.add_named(&status, Some(PLACEHOLDER_PAGE));
         let content_view = adw::ToolbarView::new();
         // The settings are a window of their own: the main menu has the entry, and Ctrl+, opens it.
         let settings = std::rc::Rc::new(Opener::new(
@@ -1596,7 +1591,6 @@ impl SimpleComponent for Shell {
             rules,
             mesh_dot,
             emptied: 0,
-            status,
             core,
             settings: std::rc::Rc::clone(&settings),
             title,
@@ -2268,7 +2262,7 @@ impl SimpleComponent for Shell {
             sections::ACTIVITY => ACTIVITY_PAGE,
             sections::REQUESTS => REQUESTS_PAGE,
             sections::RULES => RULES_PAGE,
-            _ => PLACEHOLDER_PAGE,
+            _ => OVERVIEW_PAGE,
         });
         widgets
             .rules
@@ -2278,14 +2272,6 @@ impl SimpleComponent for Shell {
             // The page asks the daemon again each time it is shown.
             widgets.extensions.refresh();
         }
-        widgets.status.set_icon_name(Some(section.icon));
-        widgets.status.set_title(self.text(section.title));
-        let description = format!(
-            "{}\n{}",
-            glib::markup_escape_text(self.text(section.summary)),
-            glib::markup_escape_text(self.text("page.unfinished"))
-        );
-        widgets.status.set_description(Some(&description));
         widgets.core.set_label(&self.core_text());
         widgets.settings.set_core(match &self.core {
             LinkState::Connected { core_version } => Some(core_version.as_str()),

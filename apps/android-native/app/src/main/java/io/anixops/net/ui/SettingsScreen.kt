@@ -70,6 +70,7 @@ data class SettingsActions(
     val setOnDemandEnabled: (Boolean) -> Unit = {},
     val setTheme: (AppTheme) -> Unit = {},
     val setAutoFastest: (Boolean) -> Unit = {},
+    val setAutoUpdateSubscriptions: (Boolean) -> Unit = {},
     val addWifiRule: (String) -> Unit = {},
     val setWifiRule: (ssid: String, action: String) -> Unit = { _, _ -> },
     val removeWifiRule: (String) -> Unit = {},
@@ -122,6 +123,16 @@ fun SettingsScreen(
                 checked = state.autoFastest,
                 enabled = true,
                 onChange = actions.setAutoFastest,
+                tag = "settings.auto_fastest",
+            )
+            RowDivider()
+            SwitchRow(
+                stringResource(R.string.settings_auto_update),
+                stringResource(R.string.settings_auto_update_hint),
+                checked = state.autoUpdateSubscriptions,
+                enabled = true,
+                onChange = actions.setAutoUpdateSubscriptions,
+                tag = "settings.auto_update_subscriptions",
             )
             state.onDemand?.let { settings ->
                 RowDivider()
@@ -144,8 +155,14 @@ fun SettingsScreen(
         }
         Section(null) {
             val hasNotifications = state.notifications != null
-            if (hasNotifications) NavRow(stringResource(R.string.notifications), null, actions.openNotifications)
-            NavRow(stringResource(R.string.settings_privacy_page), null, actions.openPrivacyPage, divider = hasNotifications)
+            if (hasNotifications) NavRow(stringResource(R.string.notifications), null, actions.openNotifications, tag = "settings.nav.notifications")
+            NavRow(
+                stringResource(R.string.settings_privacy_page),
+                null,
+                actions.openPrivacyPage,
+                divider = hasNotifications,
+                tag = "settings.nav.privacy",
+            )
             NavRow(stringResource(R.string.settings_advanced), null, actions.openAdvanced, divider = true)
         }
         Section(stringResource(R.string.settings_about)) {
@@ -171,6 +188,7 @@ fun SettingsScreen(
                 stringResource(R.string.terms_version, termsVersion),
                 divider = true,
                 onClick = actions.openTerms,
+                tag = "settings.terms",
             )
             InfoRow(
                 stringResource(R.string.privacy_policy),
@@ -187,8 +205,8 @@ const val UPDATE_TAG = "settings.update"
 
 /** A row that opens a sub-page: [summary] (if any) and a chevron at the end. */
 @Composable
-private fun NavRow(label: String, summary: String?, onClick: () -> Unit, divider: Boolean = false) {
-    InfoRow(label, if (summary == null) "›" else "$summary ›", divider = divider, onClick = onClick)
+private fun NavRow(label: String, summary: String?, onClick: () -> Unit, divider: Boolean = false, tag: String? = null) {
+    InfoRow(label, if (summary == null) "›" else "$summary ›", divider = divider, onClick = onClick, tag = tag)
 }
 
 /** 通知: the switches, what they mean, and the system permission when it is off. */
@@ -210,6 +228,7 @@ fun NotificationsScreen(state: SettingsState, actions: SettingsActions, onBack: 
                                 NotificationKind.Subscriptions -> notifications.subscriptions
                             },
                             enabled = enabled,
+                            tag = if (index == 0) "settings.notifications" else null,
                             onChange = { actions.toggleNotification(kind) },
                         )
                     }
@@ -278,6 +297,7 @@ private fun GeneralSection(mode: AppMode, theme: AppTheme, actions: SettingsActi
             SingleChoiceSegmentedButtonRow {
                 AppMode.entries.forEachIndexed { index, option ->
                     SegmentedButton(
+                        modifier = if (index == 0) Modifier.testTag("settings.mode") else Modifier,
                         selected = option == mode,
                         onClick = { actions.setMode(option) },
                         shape = SegmentedButtonDefaults.itemShape(index, AppMode.entries.size),
@@ -288,12 +308,13 @@ private fun GeneralSection(mode: AppMode, theme: AppTheme, actions: SettingsActi
             }
         }
         var choosing by remember { mutableStateOf(false) }
-        Box(Modifier.testTag(APPEARANCE_TAG)) {
+        Box {
             InfoRow(
                 stringResource(R.string.settings_appearance),
                 stringResource(themeLabel(theme)),
                 divider = true,
                 onClick = { choosing = true },
+                tag = "settings.appearance",
             )
             DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                 AppTheme.entries.forEach { option ->
@@ -324,14 +345,22 @@ private fun GeneralSection(mode: AppMode, theme: AppTheme, actions: SettingsActi
     }
 }
 
+/** The install check's result in words; a state the app does not know reads as still checking. */
+@StringRes
+private fun integrityLabel(state: String): Int = when (state) {
+    "verified" -> R.string.integrity_verified
+    "unverified" -> R.string.integrity_unverified
+    "damaged" -> R.string.integrity_damaged
+    "invalid" -> R.string.integrity_invalid
+    else -> R.string.integrity_checking
+}
+
 @StringRes
 private fun themeLabel(theme: AppTheme): Int = when (theme) {
     AppTheme.System -> R.string.appearance_system
     AppTheme.Light -> R.string.appearance_light
     AppTheme.Dark -> R.string.appearance_dark
 }
-
-internal const val APPEARANCE_TAG = "settings-appearance"
 
 @StringRes
 private fun notificationLabel(kind: NotificationKind): Int = when (kind) {
@@ -384,12 +413,12 @@ private fun WifiRulesSection(
                 OutlinedButton(onClick = actions.fillCurrentNetwork, enabled = enabled) {
                     Text(stringResource(R.string.wifi_current_network))
                 }
-                OutlinedButton(onClick = add, enabled = enabled && canAdd) {
+                OutlinedButton(onClick = add, enabled = enabled && canAdd, modifier = Modifier.testTag("settings.on_demand_add")) {
                     Text(stringResource(R.string.wifi_add))
                 }
             }
         }
-        Section(stringResource(R.string.wifi_rules)) {
+        Section(stringResource(R.string.wifi_rules), modifier = Modifier.testTag("settings.on_demand")) {
             FoldedList(settings.wifi) { rule ->
                 ActionRow(rule.ssid, rule.action, enabled, { actions.setWifiRule(rule.ssid, it) }) {
                     IconButton(onClick = { actions.removeWifiRule(rule.ssid) }, enabled = enabled) {
@@ -533,6 +562,7 @@ private fun CoreSection(core: StatusFact?, enabled: Boolean, actions: SettingsAc
                     coreLabel(core?.label),
                     style = MaterialTheme.typography.bodyLarge,
                     color = LocalBrandPalette.current.text2,
+                    modifier = Modifier.testTag("settings.core_status"),
                 )
             }
             InfoRow(
@@ -540,12 +570,14 @@ private fun CoreSection(core: StatusFact?, enabled: Boolean, actions: SettingsAc
                 stringResource(R.string.core_validate_action),
                 divider = true,
                 onClick = if (enabled) actions.validateConfiguration else null,
+                tag = "settings.validate",
             )
             InfoRow(
                 stringResource(R.string.core_restart),
                 stringResource(R.string.core_restart_action),
                 divider = true,
                 onClick = if (enabled) actions.restartCore else null,
+                tag = "settings.restart_core",
             )
         }
         Note(stringResource(R.string.core_note))
@@ -556,7 +588,7 @@ private val StatusDot = 8.dp
 
 /** The client's short status words, translated; anything unknown is shown as is (`labels.ts` `factLabel`). */
 @Composable
-private fun coreLabel(label: String?): String = when {
+internal fun coreLabel(label: String?): String = when {
     label == null -> stringResource(R.string.core_reading)
     label == "Running" || label.startsWith("Running (") || label.startsWith("Embedded engine running") ->
         stringResource(R.string.core_running)
@@ -577,6 +609,7 @@ private fun DiagnosticsSection(state: SettingsState, enabled: Boolean, actions: 
                 checked = health.crashReports,
                 enabled = enabled,
                 onChange = actions.setCrashReports,
+                tag = "settings.crash_reports",
             )
             RowDivider()
         }
@@ -584,7 +617,16 @@ private fun DiagnosticsSection(state: SettingsState, enabled: Boolean, actions: 
             stringResource(R.string.diagnostics_report),
             stringResource(R.string.diagnostics_report_action),
             onClick = if (enabled) actions.createDiagnostics else null,
+            tag = "activity.diagnostics",
         )
+        health?.let {
+            InfoRow(
+                stringResource(R.string.integrity),
+                stringResource(integrityLabel(it.integrity)),
+                divider = true,
+                valueTag = "settings.integrity",
+            )
+        }
         health?.coldStartMs?.let { ms ->
             InfoRow(stringResource(R.string.cold_start), stringResource(R.string.duration_ms, ms), divider = true)
         }

@@ -56,7 +56,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
   计划通过环境变量 `TEST_RUNNER_ANIXOPS_PARITY_PLAN` 交给测试（`parity_gate.py plan` 生成），测试不读写文件。
 - Android：设备测试 `apps/android-native/app/src/androidTest/.../ParityGateTest.kt`，在现有的模拟器冒烟任务里单独跑一次；按 `testTag` 找控件，
   核对启用、可操作、有名称，`ack` 同上，`anixops://` 由包管理器解析。计划打进测试包的 assets（CI 生成，不入库），报告以 base64 分块打印到 logcat
-  （标签 `AnixOpsParity`），由 `parity_gate.py collect` 取回。模拟器上是真实的内核，但运行器暂不预置数据，`needs` 里要数据的入口找不到时报告会写明。
+  （标签 `AnixOpsParity`），由 `parity_gate.py collect` 取回。模拟器上是真实的内核；运行器按 `needs` 预置数据（直连出口、节点、订阅、策略组、已连接，用设备本机 127.0.0.1 上的固定数据，与桌面运行器相同；节点详情对话框从节点行的菜单打开），不能预置的 `needs`（如 `tun`）是明确失败。
 - 判定：`.github/scripts/parity_gate.py`。检查器只写报告（JSON），由它读报告并决定是否阻断，同时输出 Markdown 摘要。
 
 ## 什么时候阻断
@@ -64,7 +64,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 | 场景 | 规则 |
 | --- | --- |
 | 发布（`release.yml`，tag、`release-tag.yml` 派发、手动触发；rc 与正式版相同） | 打包后的 MSI／ZIP／deb／tarball 经检查，**任何**必需入口缺失或包内有占位，对应打包任务失败；不上传、不证明、不发布 |
-| 创建 tag 前（`release-tag.yml` 的验证步骤） | 清单里该平台必需入口的 `status` 不全是 `pass`，或文案目录里还有占位 id，验证失败，不创建 tag。iOS、macOS、Android 三个平台总是参与（策略只能扣留 Windows 和 Linux）；有例外的功能不要求入口，没有例外的必须全部 `pass`。「待用户决定」项只作为警告打印 |
+| 创建 tag 前（`release-tag.yml` 的验证步骤） | 清单里该平台必需入口的 `status` 不全是 `pass`，或文案目录里还有占位 id，验证失败，不创建 tag。只检查该 tag 实际发布的平台：五个平台（Windows、Linux、iOS、macOS、Android）按同一规则由 `release-platforms.py resolve` 的 `gated_platforms` 决定，策略扣留的平台不检查，全部被扣留则验证失败；有例外的功能不要求入口，没有例外的必须全部 `pass`。「待用户决定」项只作为警告打印 |
 | 拉取请求（`ci.yml`） | 只阻断回退：main 的清单里为 `pass` 的入口不得不再通过；占位文案不得新增位置；清单不得删项、放宽或把 `pass` 改回别的值。Android 的检查在模拟器任务里随拉取请求运行；iOS、macOS 的检查是合并后的 Apple 任务（`apple-ios-parity`、`apple-mac-parity`，与其他 Apple UI 测试同一层：main 的 push、每天的 `schedule`、手动触发，拉取请求只在带 `ci:apple` 标签时运行），不进合并队列 |
 | 拉取请求改动 `release.yml` 或清单，且带 `ci:release` 标签 | 额外对打包产物运行同一检查，按拉取请求规则只阻断回退（见下）；没有该标签的 PR 不打包、不跑这一检查，由合并后的运行补上 |
 | main 的 push、每天的 `schedule`（`release.yml`） | 对打包产物运行同一检查，用拉取请求（回退）模式：对比推送前的提交（schedule 对比 head 的父提交），已通过的入口不得回退；尚未对等不算失败；不上传、不证明、不发布。失败自动开 `release-validation-failure` issue |
@@ -80,18 +80,21 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 - **导航**：入口的 `mode`（`proxy`／`debug`，默认 `proxy`）和 `route` 告诉检查器去哪个页面。iOS／macOS 的 `route` 是启动参数 `-AnixOpsSection`
   的值（macOS 可写 `页面:子页`，`settings` 表示用 ⌘, 打开设置窗口）；Android 的 `route` 是底部导航文案的字符串资源名（如 `nav_requests`）。
   `open` 与桌面相同，是到达控件前要先按的入口。
+- **没有标识的入口控件**：iOS／macOS 的 `open` 步骤按 `accessibilityIdentifier` 找，控件没有标识时 XCUITest 退回按无障碍名称匹配，可以写控件的可见名称（如 `高级`）；一旦应用里补上标识，应改成标识。Android 的 `open` 只认 `testTag` 和 `desc:`。
 - **例外**：见 [平台例外](platform-parity.md#平台例外)。要把一个入口改成例外，必须在评审里说明原因并写文档出处，守卫不允许在平台已有入口之后新增例外。
-- **已知限制**：iOS／macOS 检查运行在演示数据上，`ack` 验证的是界面状态的变化，不是真实核心的回执；Android 在真实核心上跑，但不预置节点和订阅。
+- **已知限制**：iOS／macOS 检查运行在演示数据上，`ack` 验证的是界面状态的变化，不是真实核心的回执；Android 在真实核心上跑，运行器按 `needs` 预置节点、订阅和策略组。
   这两点收紧之前，`needs` 里要数据的入口可能因为缺数据而失败，报告会写明。
 
 ## 哪些平台要过闸门
 
-iOS、macOS、Android 不能被扣留，每个 tag 都要过。哪些桌面平台随某个 tag 发布，只由 `.github/release-platforms.json`（扣留策略，校验脚本 `.github/scripts/release-platforms.py`，见 `docs/manual-intervention.md`）决定，闸门不另设开关：
+五个平台都可以被某个 tag 扣留（2026-12-08 起），但没有被扣留的平台每个 tag 都要完整过闸门，包括 iOS、macOS、Android：发布它们的 tag（例如 1.3.0）照常逐项检查。哪些平台随某个 tag 发布，只由 `.github/release-platforms.json`（扣留策略，校验脚本 `.github/scripts/release-platforms.py`，见 `docs/manual-intervention.md`）决定，闸门不另设开关：
 
-- 策略为该 tag 扣留的平台（`withhold`）不构建、不上传、不出现在发布说明的下载行里，因此也不要求它过闸门。
+- 策略为该 tag 扣留的平台（`withhold`）不构建、不上传、不出现在发布说明的下载行里，因此也不要求它过闸门。扣留 `android` 时 `release.yml` 跳过 Android 的打包与签名并且不附带 APK，也不做 versionCode 检查（`version.py android-code`）；扣留 `ios`、`macos` 时 `release.yml` 无事可跳（Apple 构建在私有仓库 anx），由 anx 的构建工作流拒绝这类 tag。候选提交扣留的平台不得少于受保护 main 的策略。
 - 策略没有扣留的桌面平台一定会构建，必须通过闸门：`release.yml` 的包级检查（打包产物与安装后的窗口）不通过则打包任务失败，不会被证明或发布；`release-tag.yml` 的打 tag 前清单检查读取同一份策略（`release-platforms.py resolve`，合入受保护的 main 策略），对未扣留的平台逐项检查清单与占位文案，不通过则不打 tag。
 - 没有任何输入、环境变量或标签可以跳过闸门；绕开它的唯一办法是在策略里扣留该平台，而这要改动受审的 `release-platforms.json`，扣留的平台不会发布。推送 tag 触发的发布与手动触发读取同一份策略。
 - 闸门模式按事件决定（`release.yml` 的 `ENFORCE`，即 `release-policy` 的 `validation` 输出不是 `true`）：tag 推送、`release-tag.yml` 派发和手动触发用发布模式，必需入口缺一项就失败；`pull_request`、main 的 push 和 `schedule` 只是验证打包本身，不上传到 Release、不证明、不发布，所以用拉取请求（回退）模式（main 上因此不会因为尚未对等的状态永久变红，而回退照样失败）。这不是绕过：发布路径从不运行在这些事件上，当前尚未对等的桌面状态在发布模式下必然失败，这是正确的。`ci:release` 标签只让 PR 多跑打包和闸门，不能跳过任何检查。
+
+**用户决定（2026-12-08，决定卡 cmsg_01SYEwEh8DZtPhYUGNWtEqqm6sHTAeHLG9RGiV2qzsJA74，选项「桌面单独发 1.2.1」）**：客户端 1.2.1 只发布 Windows 与 Linux，扣留 iOS、macOS、Android（移动端停留在 1.2.0）；发布 tag 的对等闸门只检查该 tag 实际发布的平台，移动平台在任何发布它们的 tag 上仍完整检查。对应策略条目是 `release-platforms.json` 的 `v1.2.1`。
 
 ## 拉取请求的基线
 

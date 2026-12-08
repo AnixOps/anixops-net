@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Per-tag platform withholding for the public GitHub release (.github/release-platforms.json).
 
-The file maps an exact tag to the desktop platforms its release must not build or attach. Only "windows" and
-"linux" can be withheld: Android is always required and Apple builds are not part of release.yml. Any unknown key,
-platform or malformed value fails.
+The file maps an exact tag to the platforms its release does not publish: "windows", "linux", "ios", "macos" and
+"android" can each be withheld (user decision 2026-12-08: desktop-only 1.2.1). release.yml skips the Windows, Linux
+and Android builds and attachments of a withheld platform; the Apple builds live in the private anx repository, which
+must refuse a tag that withholds ios or macos. Every platform a tag does not withhold is gated in full. Any unknown
+key, platform or malformed value fails.
 
   release-platforms.py check [--rev R]                validate the file
   release-platforms.py resolve --tag T [--rev R] [--main-file F | --main-rev M]
@@ -28,7 +30,7 @@ import sys
 from pathlib import Path
 
 POLICY = Path(".github/release-platforms.json")
-PLATFORMS = ("windows", "linux")
+PLATFORMS = ("windows", "linux", "ios", "macos", "android")
 TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?")
 ENTRY_KEYS = {"withhold", "reason", "notes_phrase"}
 
@@ -68,6 +70,10 @@ def resolve(data, tag):
     return {
         "build_windows": "false" if "windows" in withheld else "true",
         "build_linux": "false" if "linux" in withheld else "true",
+        "build_ios": "false" if "ios" in withheld else "true",
+        "build_macos": "false" if "macos" in withheld else "true",
+        "build_android": "false" if "android" in withheld else "true",
+        "gated_platforms": ",".join(p for p in PLATFORMS if p not in withheld),
         "withheld_platforms": ",".join(withheld),
         "withheld_reason": entry["reason"] if entry else "",
     }
@@ -119,8 +125,19 @@ def self_test():
     good = {"v1.2.0": {"withhold": ["windows", "linux"], "reason": "r", "notes_phrase": "p"}}
     validate(good)
     assert resolve(good, "v1.2.0")["build_windows"] == "false"
-    assert resolve(good, "v1.2.0-rc.1") == {"build_windows": "true", "build_linux": "true",
-                                           "withheld_platforms": "", "withheld_reason": ""}
+    assert resolve(good, "v1.2.0-rc.1") == {
+        "build_windows": "true", "build_linux": "true", "build_ios": "true", "build_macos": "true",
+        "build_android": "true", "gated_platforms": "windows,linux,ios,macos,android",
+        "withheld_platforms": "", "withheld_reason": ""}
+    assert resolve(good, "v1.2.0")["gated_platforms"] == "ios,macos,android"
+    assert resolve(good, "v1.2.0")["build_android"] == "true"
+    mobile = one_for("v1.2.1", ["ios", "macos", "android"])
+    validate(mobile)
+    got = resolve(mobile, "v1.2.1")
+    assert got["build_ios"] == got["build_macos"] == got["build_android"] == "false"
+    assert got["build_windows"] == got["build_linux"] == "true" and got["gated_platforms"] == "windows,linux"
+    assert got["withheld_platforms"] == "ios,macos,android"
+    assert resolve(one_for("v1.2.1", list(PLATFORMS)), "v1.2.1")["gated_platforms"] == ""
     one = {"v1.2.1": {"withhold": ["linux"], "reason": "r", "notes_phrase": "p"}}
     assert resolve(one, "v1.2.1")["build_windows"] == "true" and resolve(one, "v1.2.1")["build_linux"] == "false"
     check_notes(good, "v1.2.0", "x p y")
@@ -136,8 +153,8 @@ def self_test():
     bad = [
         [], {"1.2.0": entry}, {"v1.2": entry}, {"v1.2.*": entry}, {"v1.2.0": []},
         {"v1.2.0": {**entry, "extra": 1}}, {"v1.2.0": {"withhold": ["windows"], "reason": "r"}},
-        {"v1.2.0": {**entry, "withhold": []}}, {"v1.2.0": {**entry, "withhold": ["android"]}},
-        {"v1.2.0": {**entry, "withhold": ["macos"]}}, {"v1.2.0": {**entry, "withhold": ["linux", "linux"]}},
+        {"v1.2.0": {**entry, "withhold": []}}, {"v1.2.0": {**entry, "withhold": ["web"]}},
+        {"v1.2.0": {**entry, "withhold": ["Android"]}}, {"v1.2.0": {**entry, "withhold": ["linux", "linux"]}},
         {"v1.2.0": {**entry, "withhold": "linux"}}, {"v1.2.0": {**entry, "reason": ""}},
         {"v1.2.0": {**entry, "notes_phrase": " "}}, {"v1.2.0": {**entry, "notes_phrase": "a\nb"}},
     ]
@@ -162,6 +179,14 @@ def self_test():
     assert looser_than_main(one_for("v1.2.0", ["windows"]), main, "v1.2.0") == ["linux"]
     assert looser_than_main(good, main, "v1.2.0") == [] and looser_than_main({}, {}, "v1.2.0") == []
     assert looser_than_main({}, main, "v1.3.0") == []
+    # Mobile platforms follow the same rules: the union keeps main's withheld mobile platforms, in PLATFORMS order.
+    main_mobile = one_for("v1.2.1", ["ios", "macos", "android"])
+    assert looser_than_main(one_for("v1.2.1", ["android"]), main_mobile, "v1.2.1") == ["ios", "macos"]
+    assert looser_than_main(one_for("v1.2.1", ["windows"]), main_mobile, "v1.2.1") == ["ios", "macos", "android"]
+    merged = merge(one_for("v1.2.1", ["linux", "android"]), main_mobile, "v1.2.1")["v1.2.1"]["withhold"]
+    assert merged == ["linux", "ios", "macos", "android"]
+    assert resolve(merge({}, main_mobile, "v1.2.1"), "v1.2.1")["build_android"] == "false"
+    assert merge({}, main_mobile, "v1.2.2") == {}
     # Asset counts: nothing withheld + Android; withheld both + Android; withheld both, no Android; withheld one.
     assert expected_assets(True, True, True) == 6
     assert expected_assets(True, True, False) == 5

@@ -19,28 +19,7 @@
    "Demo data: these requests are not real traffic."
   ]
  },
- "known_placeholder_sites": [
-  {
-   "file": "apps/linux-native/src/mesh.rs",
-   "id": "page.unfinished"
-  },
-  {
-   "file": "apps/linux-native/src/window.rs",
-   "id": "page.unfinished"
-  },
-  {
-   "file": "apps/windows-native/src/AnixOps.Net.App/MainWindow.xaml.cs",
-   "id": "page.unfinished"
-  },
-  {
-   "file": "apps/windows-native/src/AnixOps.Net.App/Pages/SectionPage.xaml",
-   "id": "Page.Unfinished"
-  },
-  {
-   "file": "crates/client-strings/catalogue.json",
-   "id": "page.unfinished"
-  }
- ],
+ "known_placeholder_sites": [],
  "features": [
   {
    "id": "H1",
@@ -492,7 +471,7 @@
       "locator": "rules.routing_mode",
       "kind": "choice",
       "page": "rules",
-      "route": "rules:mine",
+      "route": "proxies:groups",
       "status": "unverified"
      }
     ]
@@ -1242,7 +1221,7 @@
        "groups"
       ],
       "enabled": "conditional",
-      "route": "proxies",
+      "route": "rules",
       "status": "unverified"
      }
     ]
@@ -1274,7 +1253,7 @@
        "groups"
       ],
       "enabled": "conditional",
-      "route": "nav_proxies",
+      "route": "nav_rules",
       "status": "unverified"
      }
     ]
@@ -1328,7 +1307,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "pass"
      },
      {
       "locator": "settings.tun",
@@ -1739,7 +1718,10 @@
        "nodes"
       ],
       "route": "proxies",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "排序与筛选"
+      ]
      }
     ]
    },
@@ -1823,7 +1805,10 @@
        "nodes"
       ],
       "route": "proxies",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "排序与筛选"
+      ]
      }
     ]
    },
@@ -1910,7 +1895,10 @@
       ],
       "enabled": "conditional",
       "route": "proxies",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "排序与筛选"
+      ]
      }
     ]
    },
@@ -2088,7 +2076,10 @@
       ],
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "proxies.node_menu"
+      ]
      }
     ]
    }
@@ -2715,8 +2706,11 @@
       "kind": "button",
       "page": "proxies",
       "enabled": "conditional",
-      "route": "proxies",
-      "status": "fail"
+      "route": "settings",
+      "status": "fail",
+      "open": [
+       "高级"
+      ]
      }
     ]
    },
@@ -2728,7 +2722,7 @@
       "kind": "button",
       "page": "proxies",
       "enabled": "conditional",
-      "route": "proxies",
+      "route": "settings",
       "status": "fail"
      }
     ]
@@ -3143,7 +3137,7 @@
        "subscription"
       ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -3228,7 +3222,7 @@
       "needs": [
        "subscription"
       ],
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -3245,7 +3239,7 @@
       "needs": [
        "subscription"
       ],
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -3322,7 +3316,7 @@
       "kind": "text",
       "page": "proxies",
       "verify": "static",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -3334,7 +3328,7 @@
       "kind": "text",
       "page": "proxies",
       "verify": "static",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -4569,7 +4563,10 @@
       "kind": "text",
       "page": "extensions",
       "route": "extensions",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "HTTPS 解密证书"
+      ]
      },
      {
       "locator": "extensions.root_trust",
@@ -4577,7 +4574,10 @@
       "page": "extensions",
       "enabled": "conditional",
       "route": "extensions",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "HTTPS 解密证书"
+      ]
      }
     ],
     "exceptions": [
@@ -5126,15 +5126,18 @@
       "locator": "extensions.redirects",
       "kind": "list",
       "page": "extensions",
-      "route": "extensions",
+      "route": "rules",
       "status": "unverified"
      },
      {
       "locator": "extensions.redirect_add",
       "kind": "button",
       "page": "extensions",
-      "route": "extensions",
-      "status": "unverified"
+      "route": "rules",
+      "status": "unverified",
+      "open": [
+       "extensions.redirects"
+      ]
      }
     ]
    },
@@ -5720,8 +5723,9 @@
       "locator": "extensions.debug_setup",
       "kind": "view",
       "page": "extensions",
-      "route": "extensions",
-      "status": "unverified"
+      "route": "requests",
+      "status": "unverified",
+      "mode": "debug"
      }
     ]
    },
@@ -5732,8 +5736,9 @@
       "locator": "extensions.debug_setup",
       "kind": "view",
       "page": "extensions",
-      "route": "extensions:decryption",
-      "status": "unverified"
+      "route": "activity",
+      "status": "unverified",
+      "mode": "debug"
      }
     ]
    },
@@ -5744,8 +5749,9 @@
       "locator": "extensions.debug_setup",
       "kind": "view",
       "page": "extensions",
-      "route": "nav_extensions",
-      "status": "unverified"
+      "route": "nav_requests",
+      "status": "unverified",
+      "mode": "debug"
      }
     ]
    }
@@ -5830,8 +5836,12 @@
       "locator": "activity.config_check",
       "kind": "text",
       "page": "activity",
-      "route": "home",
-      "status": "unverified"
+      "route": "settings",
+      "status": "unverified",
+      "open": [
+       "高级",
+       "settings.validate"
+      ]
      }
     ]
    },
@@ -5933,7 +5943,10 @@
       "page": "activity",
       "enabled": "conditional",
       "route": "settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "隐私与诊断"
+      ]
      }
     ]
    },
@@ -6068,7 +6081,7 @@
       "kind": "button",
       "page": "overview",
       "enabled": "conditional",
-      "route": "requests",
+      "route": "activity",
       "status": "unverified"
      },
      {
@@ -6077,9 +6090,6 @@
       "page": "overview",
       "needs": [
        "connected"
-      ],
-      "open": [
-       "overview.connections.open"
       ],
       "route": "requests",
       "status": "unverified"
@@ -6103,9 +6113,6 @@
       "page": "overview",
       "needs": [
        "connected"
-      ],
-      "open": [
-       "overview.connections.open"
       ],
       "route": "nav_home",
       "status": "fail"
@@ -6233,9 +6240,6 @@
        "connected"
       ],
       "enabled": "conditional",
-      "open": [
-       "overview.connections.open"
-      ],
       "verify": "static",
       "route": "requests",
       "status": "unverified"
@@ -6267,9 +6271,6 @@
        "connected"
       ],
       "enabled": "conditional",
-      "open": [
-       "overview.connections.open"
-      ],
       "verify": "static",
       "route": "nav_home",
       "status": "unverified"
@@ -6282,9 +6283,6 @@
        "connected"
       ],
       "enabled": "conditional",
-      "open": [
-       "overview.connections.open"
-      ],
       "route": "nav_home",
       "status": "unverified"
      }
@@ -6366,7 +6364,7 @@
        "type": "toggle",
        "persist": false
       },
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -6446,7 +6444,7 @@
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -6579,7 +6577,7 @@
       "locator": "requests.table",
       "kind": "list",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      },
@@ -6587,7 +6585,7 @@
       "locator": "requests.filter",
       "kind": "field",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      },
@@ -6595,7 +6593,7 @@
       "locator": "requests.count",
       "kind": "text",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      },
@@ -6603,7 +6601,7 @@
       "locator": "requests.quick_filter",
       "kind": "choice",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -6670,7 +6668,7 @@
       "locator": "Requests.InspectorTabs",
       "kind": "choice",
       "page": "requests",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -6719,7 +6717,7 @@
       "locator": "requests.inspector",
       "kind": "view",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      },
@@ -6727,7 +6725,7 @@
       "locator": "requests.inspector_tabs",
       "kind": "choice",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -6742,7 +6740,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "requests.table"
+      ]
      },
      {
       "locator": "requests.inspector_tabs",
@@ -6772,7 +6773,7 @@
       "locator": "Requests.Messages",
       "kind": "list",
       "page": "requests",
-      "status": "fail",
+      "status": "pass",
       "open": [
        "Requests.Tab.Timeline"
       ]
@@ -6813,7 +6814,7 @@
       "locator": "requests.messages",
       "kind": "list",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -6828,7 +6829,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "requests.table"
+      ]
      }
     ]
    }
@@ -6850,7 +6854,7 @@
       "locator": "Requests.Frames",
       "kind": "list",
       "page": "requests",
-      "status": "fail",
+      "status": "pass",
       "open": [
        "Requests.Tab.Timeline"
       ]
@@ -6891,7 +6895,7 @@
       "locator": "requests.frames",
       "kind": "list",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -6906,7 +6910,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "requests.table"
+      ]
      }
     ]
    }
@@ -6928,7 +6935,7 @@
       "locator": "Requests.Timeline",
       "kind": "list",
       "page": "requests",
-      "status": "fail",
+      "status": "pass",
       "open": [
        "Requests.Tab.Timeline"
       ]
@@ -6969,7 +6976,7 @@
       "locator": "requests.timeline",
       "kind": "list",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -6984,7 +6991,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "requests.table"
+      ]
      }
     ]
    }
@@ -7078,7 +7088,7 @@
       "locator": "requests.body",
       "kind": "view",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      },
@@ -7087,7 +7097,7 @@
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -7102,7 +7112,10 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "requests.table"
+      ]
      },
      {
       "locator": "requests.body_save",
@@ -7198,7 +7211,7 @@
       "locator": "requests.connection_raw",
       "kind": "view",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      },
@@ -7207,7 +7220,7 @@
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -7292,7 +7305,7 @@
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -7330,7 +7343,7 @@
       "locator": "Activity.Sessions",
       "kind": "list",
       "page": "activity",
-      "status": "fail"
+      "status": "pass"
      },
      {
       "locator": "Activity.SessionSave",
@@ -7388,7 +7401,7 @@
       "locator": "activity.sessions",
       "kind": "list",
       "page": "activity",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      },
@@ -7397,7 +7410,7 @@
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -7482,7 +7495,7 @@
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
-      "route": "requests",
+      "route": "activity",
       "mode": "debug",
       "status": "unverified"
      }
@@ -7498,7 +7511,10 @@
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "requests.table"
+      ]
      }
     ]
    }
@@ -7520,7 +7536,7 @@
       "locator": "Activity.Logs",
       "kind": "list",
       "page": "activity",
-      "status": "fail"
+      "status": "pass"
      },
      {
       "locator": "Activity.LogLevel",
@@ -7569,14 +7585,22 @@
       "kind": "list",
       "page": "activity",
       "route": "settings",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "隐私与诊断",
+       "应用日志"
+      ]
      },
      {
       "locator": "activity.log_level",
       "kind": "choice",
       "page": "activity",
       "route": "settings",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "隐私与诊断",
+       "应用日志"
+      ]
      },
      {
       "locator": "activity.logs_clear",
@@ -7584,7 +7608,11 @@
       "page": "activity",
       "enabled": "conditional",
       "route": "settings",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "隐私与诊断",
+       "应用日志"
+      ]
      }
     ]
    },
@@ -7682,8 +7710,11 @@
       "locator": "activity.traffic_stats",
       "kind": "view",
       "page": "activity",
-      "route": "settings",
-      "status": "unverified"
+      "route": "home",
+      "status": "unverified",
+      "open": [
+       "流量统计"
+      ]
      }
     ]
    },
@@ -8228,8 +8259,11 @@
        "type": "toggle",
        "persist": true
       },
-      "route": "settings",
-      "status": "fail"
+      "route": "proxies",
+      "status": "fail",
+      "open": [
+       "排序与筛选"
+      ]
      }
     ]
    },
@@ -8255,8 +8289,11 @@
        "type": "toggle",
        "persist": true
       },
-      "route": "settings",
-      "status": "fail"
+      "route": "proxies",
+      "status": "fail",
+      "open": [
+       "proxies.subscriptions"
+      ]
      }
     ]
    },
@@ -8449,7 +8486,10 @@
       "page": "settings",
       "enabled": "conditional",
       "route": "settings",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "高级"
+      ]
      }
     ]
    },
@@ -8697,7 +8737,10 @@
        "persist": true
       },
       "route": "settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "通知"
+      ]
      }
     ]
    },
@@ -8729,7 +8772,10 @@
        "persist": true
       },
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.notifications"
+      ]
      }
     ]
    }
@@ -8793,7 +8839,10 @@
        "persist": true
       },
       "route": "settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "隐私与诊断"
+      ]
      }
     ]
    },
@@ -8900,7 +8949,10 @@
       "kind": "text",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.privacy"
+      ]
      }
     ]
    }
@@ -9119,7 +9171,10 @@
        "persist": true
       },
       "route": "settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "高级"
+      ]
      }
     ]
    },
@@ -9150,7 +9205,7 @@
        "type": "toggle",
        "persist": true
       },
-      "route": "nav_settings",
+      "route": "nav_rules",
       "status": "unverified"
      }
     ]
@@ -9228,7 +9283,10 @@
       "kind": "button",
       "page": "settings",
       "route": "settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.on_demand"
+      ]
      }
     ]
    },
@@ -9577,7 +9635,7 @@
       "kind": "protocol",
       "page": "system",
       "scheme_marker": "x-scheme-handler/anixops",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -9635,7 +9693,7 @@
       "page": "requests",
       "enabled": "conditional",
       "accelerator": "Ctrl+R",
-      "status": "fail"
+      "status": "pass"
      },
      {
       "locator": "Requests.Table",
@@ -9662,7 +9720,7 @@
       "kind": "shortcut",
       "page": "requests",
       "accelerator": "j,k",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -9961,7 +10019,7 @@
        "type": "toggle",
        "persist": false
       },
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -9983,7 +10041,7 @@
        "type": "toggle",
        "persist": false
       },
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },

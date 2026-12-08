@@ -16,6 +16,7 @@ namespace AnixOps.Net.Presentation;
 /// <param name="Expired">Whether that day has passed.</param>
 /// <param name="Selected">Whether it is the subscription in use.</param>
 /// <param name="IntervalHours">Hours between automatic updates; 0 for by hand; null when the core did not say.</param>
+/// <param name="NeedsReimport">Whether an earlier version imported its nodes, which a new update or import replaces.</param>
 public sealed record Subscription(
     string Id,
     string Name,
@@ -29,7 +30,8 @@ public sealed record Subscription(
     string? ExpireDate = null,
     bool Expired = false,
     bool Selected = false,
-    uint? IntervalHours = null);
+    uint? IntervalHours = null,
+    bool NeedsReimport = false);
 
 /// <summary>What the user asked for on one subscription.</summary>
 public enum SubscriptionChangeKind
@@ -95,6 +97,9 @@ public sealed record SubscriptionChange(SubscriptionChangeKind Kind, string Id, 
 /// <param name="Selected">Whether it is the subscription in use.</param>
 /// <param name="IntervalHours">Hours between automatic updates; 0 for by hand; null when the core did not say.</param>
 /// <param name="CanSetInterval">Whether the subscription is a link, which is the only kind that can update by itself.</param>
+/// <param name="NeedsReimport">
+/// The notice that an earlier version imported it and what to do (update, or import again), or null when it did not.
+/// </param>
 public sealed record SubscriptionRow(
     string Id,
     string Title,
@@ -105,7 +110,8 @@ public sealed record SubscriptionRow(
     string Name,
     bool Selected = false,
     uint? IntervalHours = null,
-    bool CanSetInterval = false);
+    bool CanSetInterval = false,
+    string? NeedsReimport = null);
 
 /// <summary>
 /// The list of subscriptions of the proxies page. What a subscription's row says (how much was used, when it
@@ -150,6 +156,8 @@ public static class Subscriptions
     public static string IntervalLabel(Strings strings, uint hours) => hours switch
     {
         0 => strings["subscriptions.interval.manual"],
+        1 => strings["subscriptions.interval.hour"],
+        24 => strings["subscriptions.interval.day"],
         168 => strings["subscriptions.interval.week"],
         _ when hours % 24 == 0 => strings.Format("subscriptions.interval.days", hours / 24),
         _ => strings.Format("subscriptions.interval.hours", hours),
@@ -179,7 +187,8 @@ public static class Subscriptions
                     Text(row, "expireDate"),
                     Flag(row, "expired"),
                     Flag(row, "selected"),
-                    Number(row, "intervalHours") is { } hours ? (uint)Math.Min(hours, uint.MaxValue) : null));
+                    Number(row, "intervalHours") is { } hours ? (uint)Math.Min(hours, uint.MaxValue) : null,
+                    Flag(row, "needsReimport")));
             }
         }
         return read;
@@ -225,7 +234,10 @@ public static class Subscriptions
                 Name: subscription.Pasted ? "" : subscription.Name,
                 Selected: subscription.Selected,
                 IntervalHours: subscription.IntervalHours,
-                CanSetInterval: subscription.Refreshable));
+                CanSetInterval: subscription.Refreshable,
+                NeedsReimport: subscription.NeedsReimport
+                    ? strings[subscription.Refreshable ? "subscriptions.needs_reimport.update" : "subscriptions.needs_reimport.import"]
+                    : null));
         }
         return rows;
     }
