@@ -12,6 +12,7 @@ pub mod app_mode;
 pub mod capture;
 pub mod checkup;
 pub mod connections;
+pub mod core_compat;
 pub mod extensions;
 pub mod groups;
 pub mod launch;

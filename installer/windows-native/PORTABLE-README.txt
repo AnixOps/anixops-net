@@ -15,6 +15,10 @@ start the desktop app as your signed-in user:
 The command-line tool anixops.exe is in the same folder and is not added to PATH; run it from here, for example
 `.\anixops.exe status --socket '\\.\pipe\AnixOpsNetPortable'`, or add the folder to your PATH yourself.
 
+If the app shows a notice that the core service version differs from the app, the window reached another core: an installed
+service of an older version answers on the default pipe. Start the core above and the app with the same --pipe name, or
+install the MSI of this version to update the installed service.
+
 Use the MSI if you need an installed service with persistent startup and system
 integration.
 
