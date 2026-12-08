@@ -312,8 +312,6 @@ impl ProxiesPage {
 
         // What narrows and orders the nodes, and where all traffic leaves.
         let protocol = gtk::DropDown::from_strings(&[text("proxies.protocol.all")]);
-        protocol.set_hexpand(false);
-        crate::overview_page::name_dropdown(&protocol, text("proxies.protocol_filter"), None);
         let syncing_view = Rc::new(Cell::new(false));
         let protocols = Rc::new(RefCell::new(Vec::<String>::new()));
         protocol.connect_selected_notify({
@@ -332,7 +330,6 @@ impl ProxiesPage {
             }
         });
         let sort = gtk::DropDown::from_strings(&Sort::ALL.map(|(_, id)| text(id)));
-        crate::overview_page::name_dropdown(&sort, text("proxies.sort"), None);
         sort.connect_selected_notify({
             let asked = asked.clone();
             move |sort| {
@@ -342,7 +339,6 @@ impl ProxiesPage {
             }
         });
         let egress = crate::settings_window::switch(text("proxies.direct_egress"), "direct-egress");
-        egress.set_valign(gtk::Align::Center);
         egress.set_sensitive(false);
         egress.connect_active_notify({
             let asked = asked.clone();
@@ -353,18 +349,19 @@ impl ProxiesPage {
                 }
             }
         });
-        let egress_caption = gtk::Label::new(Some(text("proxies.direct_egress")));
-        egress_caption.add_css_class("mesh-quiet");
-        egress_caption.set_accessible_role(gtk::AccessibleRole::Presentation);
-        let options = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        options.append(&protocol);
-        options.append(&sort);
-        let egress_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        egress_box.set_hexpand(true);
-        egress_box.set_halign(gtk::Align::End);
-        egress_box.append(&egress_caption);
-        egress_box.append(&egress);
-        options.append(&egress_box);
+        // Rows of a rounded group, built as the other pages build theirs: the row names its drop-down by its title
+        // and centres its text. A drop-down outside a list row would put its shown item (a list item, which the
+        // layout dump counts as a row of its own) in no row, off centre in its 16 px box.
+        let protocol_row =
+            crate::overview_page::control_row(text("proxies.protocol_filter"), &protocol, false);
+        let sort_row = crate::overview_page::control_row(text("proxies.sort"), &sort, true);
+        let egress_row = crate::overview_page::control_row_named(
+            text("proxies.direct_egress"),
+            &egress,
+            true,
+            false,
+        );
+        let options = crate::settings_window::group("", &[&protocol_row, &sort_row, &egress_row]);
 
         // Whole-profile actions: the fastest node, a check of the profile, the subscription in use again.
         let action_button = |id: &str, name: &str| {
