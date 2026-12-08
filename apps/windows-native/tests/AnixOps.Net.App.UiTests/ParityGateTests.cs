@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -253,14 +255,54 @@ public sealed class ParityGateTests
 
         public SubscriptionServer? Server { get; set; }
 
+        /// <summary>The server and the connections held open through the engine (the list of connections is searchable only with some).</summary>
+        public List<IDisposable> Held { get; } = [];
+
         public async ValueTask DisposeAsync()
         {
+            foreach (var item in Held)
+            {
+                try
+                {
+                    item.Dispose();
+                }
+                catch (Exception error) when (error is SocketException or ObjectDisposedException)
+                {
+                    // Closed already.
+                }
+            }
             App?.Dispose();
             if (Second is not null)
             {
                 await Second.DisposeAsync();
             }
             Server?.Dispose();
+        }
+    }
+
+    /// <summary>Stops a listener or closes the connections a group holds open.</summary>
+    private sealed class Stopper : IDisposable
+    {
+        private readonly object target;
+
+        public Stopper(object target) => this.target = target;
+
+        public void Dispose()
+        {
+            if (target is TcpListener listener)
+            {
+                listener.Stop();
+            }
+            else if (target is List<TcpClient> clients)
+            {
+                lock (clients)
+                {
+                    foreach (var client in clients)
+                    {
+                        client.Dispose();
+                    }
+                }
+            }
         }
     }
 
@@ -348,6 +390,55 @@ public sealed class ParityGateTests
             if (second is not null && (needs.Contains("connected") || needs.Contains("tun")))
             {
                 await second.AskAsync("connect");
+            }
+            if (second is not null && first.Open.Contains("overview.connections.open"))
+            {
+                // The list of connections turns its search off while the core lists none: a connected engine alone is
+                // not enough. Hold two connections open through it (as ConnectionsTests does) and wait until the core
+                // lists them, before the dialog is opened.
+                var proxy = IPEndPoint.Parse(second.Proxy.Read().Server);
+                var listener = new TcpListener(IPAddress.Loopback, 0);
+                listener.Start();
+                run.Held.Add(new Stopper(listener));
+                var accepted = new List<TcpClient>();
+                run.Held.Add(new Stopper(accepted));
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        while (true)
+                        {
+                            var client = await listener.AcceptTcpClientAsync();
+                            lock (accepted)
+                            {
+                                accepted.Add(client);
+                            }
+                        }
+                    }
+                    catch (Exception error) when (error is SocketException or ObjectDisposedException)
+                    {
+                        // The group is over.
+                    }
+                });
+                var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                run.Held.Add(ConnectionsTests.Through(proxy, "127.0.0.1", port));
+                run.Held.Add(ConnectionsTests.Through(proxy, "localhost", port));
+                var wanted = new[] { $"127.0.0.1:{port}", $"localhost:{port}" };
+                var listedBy = DateTime.UtcNow + CoreWait;
+                while (true)
+                {
+                    var targets = Connections.Read(await second.AskAsync(Connections.Command, Connections.Args("").GetRawText()))
+                        .Open.Select(connection => connection.Target).ToList();
+                    if (wanted.All(targets.Contains))
+                    {
+                        break;
+                    }
+                    if (DateTime.UtcNow >= listedBy)
+                    {
+                        throw new InvalidOperationException($"the core lists [{string.Join(", ", targets)}], expected {string.Join(" and ", wanted)}");
+                    }
+                    await Task.Delay(100);
+                }
             }
             if (second is not null && needs.Contains("tun"))
             {

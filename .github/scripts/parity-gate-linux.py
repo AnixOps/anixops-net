@@ -20,6 +20,7 @@ import contextlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -343,6 +344,7 @@ class Gate:
         self.start_daemon(root="tun" in first.needs)
         window = self.start_window(first.page)
         server = None
+        held = []  # what the group holds open through the engine: the listener and the connections to it
         try:
             app = self.ready(window)
             if "direct_egress" in first.needs or "connected" in first.needs or "tun" in first.needs:
@@ -360,6 +362,11 @@ class Gate:
                 self.ask("connect")
                 if not wait_for(lambda: self.text("overview.state.connected") in snapshot(app), CORE_WAIT):
                     raise RuntimeError("the daemon did not connect")
+            if "overview.connections.open" in first.open:
+                # The list of connections turns its search off while the core lists none, so that a connected engine
+                # alone is not enough: hold two connections open through it, as linux-native-a11y.py does, and wait
+                # until the daemon lists them, before the dialog is opened.
+                held.extend(self.hold_connections())
             if "tun" in first.needs:
                 # What the gateway needs: a connected engine in TUN mode, run by a daemon with the rights to make the
                 # device and change the forwarding settings. Waited for by the daemon's own answer, which is what the
@@ -423,8 +430,35 @@ class Gate:
                     pass
             if server is not None:
                 server.shutdown()
+            for item in held:
+                try:
+                    item.close()
+                except OSError:
+                    pass
             a11y.stop(window)
             self.stop_daemon()
+
+    def hold_connections(self) -> list:
+        """Two connections held open through the connected engine to a server of this machine, once the daemon lists
+        both. Returns what to close afterwards (the listener and the connections)."""
+        address = self.ask("runtime_snapshot")["core"].get("detail") or ""
+        if not re.fullmatch(r"127\.0\.0\.1:\d+", address):
+            raise RuntimeError(f"the daemon says that its engine listens at {address!r}")
+        proxy = int(address.rsplit(":", 1)[1])
+        listener = a11y.held_server()
+        held = [listener]
+        try:
+            port = listener.getsockname()[1]
+            held.append(a11y.through_proxy(proxy, "127.0.0.1", port))
+            held.append(a11y.through_proxy(proxy, "localhost", port))
+            wanted = {f"127.0.0.1:{port}", f"localhost:{port}"}
+            if not wait_for(lambda: wanted <= {row["target"] for row in self.ask("connections", {"query": ""})["connections"]}, CORE_WAIT):
+                raise RuntimeError(f"the daemon never listed the connections {sorted(wanted)}: {self.ask('connections', {'query': ''})}")
+        except BaseException:
+            for item in held:
+                item.close()
+            raise
+        return held
 
     def take_steps(self, app, first: Entry) -> None:
         """The steps that open the entries (a tab of the settings window, the list of the policy groups)."""
