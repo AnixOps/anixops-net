@@ -273,6 +273,8 @@
                         x:Name="Tabs"
                         HorizontalAlignment="Left"
                         AutomationProperties.AutomationId="Requests.InspectorTabs"
+                        IsTabStop="True"
+                        UseSystemFocusVisuals="False"
                         SelectionChanged="OnTabChanged"
                         Style="{StaticResource MacSegmentedStyle}"
                         ui:UiGeometry.Role="radio">
@@ -318,7 +320,7 @@
 
                         <StackPanel x:Name="TimelinePanel" Spacing="{StaticResource BrandSpacingSm}" Visibility="Collapsed">
                             <TextBlock x:Name="TimelineTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <ListView x:Name="Timeline" MaxHeight="160" SelectionMode="Single" AutomationProperties.AutomationId="Requests.Timeline">
+                            <ListView x:Name="Timeline" IsTabStop="True" UseSystemFocusVisuals="False" MaxHeight="160" SelectionMode="Single" AutomationProperties.AutomationId="Requests.Timeline">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="x:String">
                                         <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
@@ -334,7 +336,7 @@
                                 </ListView.ItemTemplate>
                             </ListView>
                             <TextBlock x:Name="MessagesTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <ListView x:Name="Messages" MaxHeight="200" SelectionMode="Single" AutomationProperties.AutomationId="Requests.Messages">
+                            <ListView x:Name="Messages" IsTabStop="True" UseSystemFocusVisuals="False" MaxHeight="200" SelectionMode="Single" AutomationProperties.AutomationId="Requests.Messages">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="x:String">
                                         <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" IsTextSelectionEnabled="True" />
@@ -342,7 +344,7 @@
                                 </ListView.ItemTemplate>
                             </ListView>
                             <TextBlock x:Name="FramesTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <ListView x:Name="Frames" MaxHeight="200" SelectionMode="Single" AutomationProperties.AutomationId="Requests.Frames">
+                            <ListView x:Name="Frames" IsTabStop="True" UseSystemFocusVisuals="False" MaxHeight="200" SelectionMode="Single" AutomationProperties.AutomationId="Requests.Frames">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="x:String">
                                         <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />

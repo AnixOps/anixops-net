@@ -384,7 +384,7 @@ impl RequestsPage {
         list.add_css_class("rich-list");
         list.update_property(&[
             gtk::accessible::Property::Label(text("requests.table")),
-            gtk::accessible::Property::Description("j, k"),
+            gtk::accessible::Property::Description(text("requests.table.keys")),
         ]);
         let placeholder = caption();
         placeholder.set_margin_top(24);
@@ -395,11 +395,21 @@ impl RequestsPage {
         scroller.set_hscrollbar_policy(gtk::PolicyType::Never);
         scroller.set_vexpand(true);
         scroller.set_child(Some(&list));
+        // The keys that move between requests are said on the group around the list as well as on the list: the
+        // description of a list is not always handed on to the accessibility bus, that of a group is.
+        let table_group = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        table_group.set_vexpand(true);
+        table_group.set_accessible_role(gtk::AccessibleRole::Group);
+        table_group.update_property(&[
+            gtk::accessible::Property::Label(text("requests.table")),
+            gtk::accessible::Property::Description(text("requests.table.keys")),
+        ]);
+        table_group.append(&scroller);
         // The line that says why the list is empty lies over the list, which stays in the tree.
         placeholder.set_can_target(false);
         let table_stack = gtk::Overlay::new();
         table_stack.set_vexpand(true);
-        table_stack.set_child(Some(&scroller));
+        table_stack.set_child(Some(&table_group));
         table_stack.add_overlay(&placeholder);
         let count = gtk::Label::new(None);
         count.set_xalign(0.0);

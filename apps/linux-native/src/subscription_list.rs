@@ -185,11 +185,15 @@ impl SubscriptionList {
             let text = |id: &str| client_strings::text(self.language, id);
             // The shown label says "In use" for the subscription that is; the accessible name stays "Use" (the
             // wording of the control) and the state is its description.
-            line.use_it.set_label(text(if row.selected {
-                "subscriptions.in_use"
-            } else {
-                "subscriptions.use"
-            }));
+            // The words are those of a label inside the button, not the button's own label: setting a button's
+            // label is a change of its content, which the accessibility tree may take for a new name.
+            if let Some(shown) = line.use_it.child().and_downcast::<gtk::Label>() {
+                shown.set_label(text(if row.selected {
+                    "subscriptions.in_use"
+                } else {
+                    "subscriptions.use"
+                }));
+            }
             line.use_it.update_property(&[
                 gtk::accessible::Property::Label(text("subscriptions.use")),
                 gtk::accessible::Property::Description(if row.selected {
@@ -199,8 +203,9 @@ impl SubscriptionList {
                 }),
             ]);
             line.use_it.set_sensitive(row.enabled && !row.selected);
-            line.interval
-                .set_sensitive(row.enabled && row.can_set_interval);
+            // Only a link updates by itself: another subscription has no interval to show, in place of one that is off.
+            line.interval.set_visible(row.can_set_interval);
+            line.interval.set_sensitive(row.enabled);
             self.sync_interval(line, row);
             *line.row.borrow_mut() = row.clone();
         }
@@ -334,7 +339,7 @@ impl SubscriptionList {
         let use_it = gtk::Button::new();
         use_it.set_widget_name("use");
         use_it.set_valign(gtk::Align::Center);
-        use_it.set_label(text("subscriptions.use"));
+        use_it.set_child(Some(&gtk::Label::new(Some(text("subscriptions.use")))));
         use_it.update_property(&[gtk::accessible::Property::Label(text("subscriptions.use"))]);
         use_it.connect_clicked({
             let row = Rc::clone(&row);

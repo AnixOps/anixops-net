@@ -919,6 +919,7 @@
   "requests.tab.response": { "zh": "响应", "zh-Hant": "回應", "en": "Response" },
   "requests.tab.timeline": { "zh": "时间线", "zh-Hant": "時間軸", "en": "Timeline" },
   "requests.table": { "zh": "请求列表", "zh-Hant": "請求清單", "en": "Request list" },
+  "requests.table.keys": { "zh": "按 j、k 键切换请求", "zh-Hant": "按 j、k 鍵切換請求", "en": "Keys j and k move between requests" },
   "requests.timeline": { "zh": "请求时间线", "zh-Hant": "請求時間軸", "en": "Request timeline" },
   "requests.timeline.ended": { "zh": "结束", "zh-Hant": "結束", "en": "Ended" },
   "requests.timeline.siblings": { "zh": "同一连接的请求", "zh-Hant": "同一連線的請求", "en": "Requests on this connection" },
