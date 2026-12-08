@@ -519,7 +519,7 @@ def pending_decisions(manifest: dict, platform: str) -> list[str]:
 def plan(manifest: dict, platform: str) -> dict:
     """What the runner of iOS, macOS or Android walks: the entries a runner can drive (static entries and URL schemes
     are decided by `scan`), in the order of the manifest, without the manifest's bookkeeping."""
-    keep = ("locator", "kind", "page", "route", "mode", "open", "needs", "enabled", "ack", "accelerator")
+    keep = ("locator", "kind", "page", "route", "mode", "open", "needs", "enabled", "ack", "accelerator", "search")
     entries = []
     for feature, _, entry in entries_of(manifest, platform):
         # A URL scheme is read from the Info.plist by `scan` on Apple; on Android the runner asks the package manager.

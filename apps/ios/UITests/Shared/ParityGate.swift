@@ -30,6 +30,9 @@ struct ParityEntry: Decodable {
     let enabled: String?
     let ack: Ack?
     let accelerator: String?
+    /// `system` for a field that is the system's `.searchable` (SwiftUI cannot give it an identifier): the runner finds
+    /// it by its type, the search field on the page, instead of by the locator.
+    let search: String?
 }
 
 struct ParityResult: Encodable {
@@ -152,8 +155,12 @@ final class ParityGate {
     }
 
     private func probe(_ entry: ParityEntry, in app: XCUIApplication) -> [String] {
-        let control = element(entry.locator, in: app)
+        let isSystemSearch = entry.search == "system"
+        let control = isSystemSearch ? app.searchFields.firstMatch : element(entry.locator, in: app)
         guard control.waitForExistence(timeout: 3) else {
+            if isSystemSearch {
+                return ["no search field (the system's .searchable) on the '\(entry.route ?? "home")' page for '\(entry.locator)'"]
+            }
             return ["no control with the accessibility identifier '\(entry.locator)' on the '\(entry.route ?? "home")' page"]
         }
         guard control.exists else { return ["the control '\(entry.locator)' vanished while it was probed"] }
