@@ -6,7 +6,8 @@ namespace AnixOps.Net.Testing;
 
 /// <summary>
 /// The real core service (apps/windows-service), run in the foreground on a pipe and a data folder of the
-/// test's own, so that it neither meets an installed service nor touches the machine's data.
+/// test's own, so that it neither meets an installed service nor touches the machine's data. Its local proxy
+/// listens on a free port of its own, never the default one, which another test's service may hold.
 /// </summary>
 public sealed class ServiceProcess : IDisposable
 {
@@ -64,6 +65,15 @@ public sealed class ServiceProcess : IDisposable
         pipeName ??= "AnixOpsNet.Test." + Guid.NewGuid().ToString("N");
         var owns = directory is null;
         directory ??= Path.Combine(Path.GetTempPath(), "anixops-net-service-" + Guid.NewGuid().ToString("N"));
+        if (owns)
+        {
+            // The engine's local proxy defaults to the fixed port 7890. Test assemblies run side by side
+            // (`dotnet test` on the solution) and each starts services that connect, so a fixed port collides
+            // ("local proxy address could not be bound"). Port 0 lets every service take a free one; the
+            // service saves its state over this file and keeps the 0, so a restart in the same folder does too.
+            System.IO.Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "state.json"), "{ \"listen_port\": 0 }");
+        }
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
