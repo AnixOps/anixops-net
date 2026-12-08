@@ -109,7 +109,10 @@ final class EntryInvariantTests: XCTestCase {
     }
 
     func testPhoneMeshAddPathSheetPassesAccessibilityAudit() throws {
-        let proofs = try measureProofs(forPage: Self.addPathSheet, open: openAddPathSheet)
+        // The 44 pt floor hides the text's default height; the proof launches drop the floor so the measured height is
+        // the text's (user decision card 2026-12-08 19:55 London). The audit launch below stays without it.
+        let proofs = try measureProofs(forPage: Self.addPathSheet, open: openAddPathSheet,
+                                       extraArguments: ["-AnixOpsProofNoMinHeight", "YES"])
         let app = try launchMeshPathsDemo()
         defer { app.terminate() }
         openAddPathSheet(app)
@@ -440,7 +443,8 @@ final class EntryInvariantTests: XCTestCase {
     /// limit, job 147625040516). The registrations are measured top to bottom in `pageOrder`, so each element is below
     /// the previous one. With `open` (a sheet), the app is brought to the sheet after launch and the elements are not
     /// revealed (they sit below the tab bar's frame, in the sheet's safe-area inset): they must exist there.
-    private func measureProofs(forPage page: String, open: ((XCUIApplication) -> Void)? = nil) throws -> [DynamicTypeProof] {
+    private func measureProofs(forPage page: String, open: ((XCUIApplication) -> Void)? = nil,
+                               extraArguments: [String] = []) throws -> [DynamicTypeProof] {
         /// Measurements of one registration, accumulated across the two launches.
         struct Measurement {
             var heights: [CGFloat] = []
@@ -465,7 +469,7 @@ final class EntryInvariantTests: XCTestCase {
         var measurements = Array(repeating: Measurement(), count: registrations.count)
         let sizes: [[String]] = [[], ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]]
         for args in sizes {
-            let app = try launchMeshPathsDemo(extraArguments: args)
+            let app = try launchMeshPathsDemo(extraArguments: args + extraArguments)
             open?(app)
             for (index, registration) in registrations.enumerated() {
                 let element = app.descendants(matching: .any).matching(identifier: registration.identifier).firstMatch
