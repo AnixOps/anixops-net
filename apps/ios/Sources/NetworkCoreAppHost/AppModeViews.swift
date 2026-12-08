@@ -201,6 +201,7 @@ struct DebugExitPicker: View {
             }
         }
         .pickerStyle(.segmented)
+        .accessibilityIdentifier("proxies.direct_egress")
     }
 
     /// What the exit does now, for the footer under the picker.

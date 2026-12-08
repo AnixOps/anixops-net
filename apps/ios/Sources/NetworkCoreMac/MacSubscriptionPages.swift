@@ -226,12 +226,14 @@ private struct MacSubscriptionPage: View {
                         Label("测试延迟", systemImage: "speedometer")
                     }
                     .disabled(testing)
+                    .accessibilityIdentifier("proxies.test")
                     Button {
                         pickFastest(group)
                     } label: {
                         Label("选择最快节点", systemImage: "bolt")
                     }
                     .disabled(testing || tunnel.pickingFastest || isRouted(group))
+                    .accessibilityIdentifier("proxies.select_fastest")
                     ProtocolFilterMenu(
                         protocols: NodeProtocols.available(in: group.library.nodes),
                         selected: $protocolFilter
@@ -242,6 +244,7 @@ private struct MacSubscriptionPage: View {
                         Label("更新订阅", systemImage: "arrow.clockwise")
                     }
                     .disabled(updating || !group.isUpdatable)
+                    .accessibilityIdentifier("proxies.update_current")
                     groupMenu(group)
                     MacInspectorToggle(shown: $showsInspector, fits: inspectorFits)
                 }
@@ -404,6 +407,7 @@ private struct MacSubscriptionPage: View {
             requestDeletion(selection, in: group)
         }
         .accessibilityLabel("节点")
+        .accessibilityIdentifier("proxies.list")
     }
 
     // MARK: Menus
@@ -421,6 +425,7 @@ private struct MacSubscriptionPage: View {
                 testLatency()
             }
             .disabled(testing)
+            .accessibilityIdentifier("proxies.test_one")
             Button("选择最快节点") {
                 pickFastest(group)
             }
@@ -437,11 +442,13 @@ private struct MacSubscriptionPage: View {
             Button("复制分享链接") {
                 share(node)
             }
+            .accessibilityIdentifier("node.copy")
             if group.library.removal(of: node.id) != nil {
                 Divider()
                 Button("删除节点…", role: .destructive) {
                     requestDeletion([node.id], in: group)
                 }
+                .accessibilityIdentifier("node.remove")
             }
         } else if nodes.count > 1 {
             Button("测试延迟") {
@@ -461,6 +468,7 @@ private struct MacSubscriptionPage: View {
                 update(group)
             }
             .disabled(updating || !group.isUpdatable)
+            .accessibilityIdentifier("subscriptions.update")
         }
     }
 
@@ -480,6 +488,7 @@ private struct MacSubscriptionPage: View {
                     Label("自动更新", systemImage: "clock.arrow.circlepath")
                 }
                 .pickerStyle(.menu)
+                .accessibilityIdentifier("subscriptions.interval")
             }
             Button {
                 newName = group.name
@@ -487,6 +496,7 @@ private struct MacSubscriptionPage: View {
             } label: {
                 Label("重命名", systemImage: "pencil")
             }
+            .accessibilityIdentifier("subscriptions.rename")
             Divider()
             Button {
                 sortOrder = []
@@ -510,12 +520,14 @@ private struct MacSubscriptionPage: View {
             } label: {
                 Label("删除订阅…", systemImage: "trash")
             }
+            .accessibilityIdentifier("subscriptions.remove")
         } label: {
             Label("更多", systemImage: "ellipsis.circle")
                 .labelStyle(.iconOnly)
         }
         .menuIndicator(.hidden)
         .help(Text("订阅组操作"))
+        .accessibilityIdentifier("proxies.subscriptions")
     }
 
     /// The selected node's own actions in the 更多 menu (the inspector keeps only 设为当前).
@@ -834,8 +846,11 @@ private struct MacNodeEditor: View {
     var body: some View {
         Section {
             TextField("名称", text: $name)
+                .accessibilityIdentifier("node.name")
             TextField("服务器", text: $server)
+                .accessibilityIdentifier("node.server")
             TextField("端口", text: $port)
+                .accessibilityIdentifier("node.port")
         } header: {
             Text(verbatim: ProtocolBadge.spokenName(for: node.protocol))
         } footer: {
@@ -853,6 +868,7 @@ private struct MacNodeEditor: View {
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(saving)
+            .accessibilityIdentifier("action.save")
             Button("取消", action: done)
                 .keyboardShortcut(.cancelAction)
         }
@@ -1052,6 +1068,7 @@ private struct MacPolicyGroupsPage: View {
             .disabled(testing)
         }
         .accessibilityLabel("策略组")
+        .accessibilityIdentifier("proxies.groups")
         .macInspector(isPresented: $showsInspector, fits: $inspectorFits) {
             inspector(library, routing)
         }

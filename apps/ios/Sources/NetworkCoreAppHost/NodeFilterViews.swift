@@ -38,6 +38,6 @@ struct ProtocolFilterMenu: View {
                 : "line.3.horizontal.decrease.circle.fill")
         }
         .disabled(protocols.isEmpty)
-        .accessibilityIdentifier("proxies-protocol-filter")
+        .accessibilityIdentifier("proxies.protocol_filter")
     }
 }
