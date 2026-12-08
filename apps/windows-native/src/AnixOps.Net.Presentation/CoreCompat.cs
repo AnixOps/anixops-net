@@ -78,3 +78,4 @@ public static class CoreCompat
         }
         return Reason(strings, error);
     }
+}
