@@ -78,18 +78,21 @@ struct TakeoverSection: View {
             #if os(macOS)
             if tunnel.takeover.usesSystemProxy {
                 // The Settings window has no navigation to push to: the list is edited in a sheet, as the Wi-Fi rules are.
-                // Marked key, value and button, so the section's last row is measured by its content (G7).
-                GeoLabeledContent("跳过代理的地址") {
-                    HStack {
-                        Text(exceptionsSummary)
-                            .foregroundStyle(.secondary)
-                            .geometryValue()
-                        Button("编辑…") {
-                            editingExceptions = true
-                        }
-                        .buttonStyle(.bordered)
-                        .geometryButton()
+                // Marked key, value and button, so the section's last row is measured by its content (G7). Centred
+                // explicitly: a `LabeledContent` aligns on the first text baseline, which puts the text above the
+                // row's centre next to the bordered button (G8), as on the extensions page's 解密域名 row.
+                HStack(alignment: .center, spacing: 8) {
+                    Text("跳过代理的地址")
+                        .uiGeometry(role: .text, name: "key", style: .body)
+                    Spacer(minLength: 8)
+                    Text(exceptionsSummary)
+                        .foregroundStyle(.secondary)
+                        .geometryValue()
+                    Button("编辑…") {
+                        editingExceptions = true
                     }
+                    .buttonStyle(.bordered)
+                    .geometryButton()
                 }
             }
             #endif
