@@ -1323,57 +1323,33 @@
    },
    "ios": {
     "since": "1.0.4",
-    "entries": [
+    "entries": [],
+    "exceptions": [
      {
-      "locator": "overview.tun",
-      "kind": "switch",
-      "page": "overview",
-      "enabled": "conditional",
-      "ack": {
-       "type": "toggle",
-       "persist": true
-      },
-      "route": "home",
-      "status": "unverified"
-     },
-     {
-      "locator": "settings.tun",
-      "kind": "switch",
-      "page": "settings",
-      "ack": {
-       "type": "toggle",
-       "persist": true
-      },
-      "route": "settings",
-      "status": "unverified"
+      "id": "X-apple-tun-system-wide",
+      "category": "product-decision",
+      "reason": "iOS 和 macOS 的网络扩展本身就是系统级隧道，没有单独的 TUN 模式开关；开启连接即接管全部流量，不需要也不提供 TUN 开关（H12）。",
+      "source": "docs/platform-parity.md#平台例外",
+      "user_decision": {
+       "date": "2026-12-08 09:55 (Europe/London)",
+       "record": "用户在决策卡片上选择「登记为平台例外」（移动端没有 TUN 开关、iOS 无系统代理状态,登记为平台例外吗？）"
+      }
      }
     ]
    },
    "macos": {
     "since": "1.0.4",
-    "entries": [
+    "entries": [],
+    "exceptions": [
      {
-      "locator": "overview.tun",
-      "kind": "switch",
-      "page": "overview",
-      "enabled": "conditional",
-      "ack": {
-       "type": "toggle",
-       "persist": true
-      },
-      "route": "home",
-      "status": "unverified"
-     },
-     {
-      "locator": "settings.tun",
-      "kind": "switch",
-      "page": "settings",
-      "ack": {
-       "type": "toggle",
-       "persist": true
-      },
-      "route": "settings",
-      "status": "unverified"
+      "id": "X-apple-tun-system-wide",
+      "category": "product-decision",
+      "reason": "iOS 和 macOS 的网络扩展本身就是系统级隧道，没有单独的 TUN 模式开关；开启连接即接管全部流量，不需要也不提供 TUN 开关（H12）。",
+      "source": "docs/platform-parity.md#平台例外",
+      "user_decision": {
+       "date": "2026-12-08 09:55 (Europe/London)",
+       "record": "用户在决策卡片上选择「登记为平台例外」（移动端没有 TUN 开关、iOS 无系统代理状态,登记为平台例外吗？）"
+      }
      }
     ]
    },
@@ -8321,13 +8297,19 @@
       "page": "settings",
       "route": "settings",
       "status": "unverified"
-     },
+     }
+    ],
+    "exceptions": [
      {
-      "locator": "settings.system_proxy_status",
-      "kind": "text",
-      "page": "settings",
-      "route": "settings",
-      "status": "unverified"
+      "id": "X-ios-no-system-proxy-status",
+      "category": "product-decision",
+      "reason": "iOS 的网络扩展是系统级隧道，没有单独的系统代理，因此设置页不显示系统代理状态（S7 只保留内核状态）。",
+      "source": "docs/platform-parity.md#平台例外",
+      "user_decision": {
+       "date": "2026-12-08 09:55 (Europe/London)",
+       "record": "用户在决策卡片上选择「登记为平台例外」（移动端没有 TUN 开关、iOS 无系统代理状态,登记为平台例外吗？）"
+      },
+      "scope": "settings.system_proxy_status"
      }
     ]
    },
