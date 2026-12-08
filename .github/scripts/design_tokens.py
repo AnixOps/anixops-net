@@ -350,12 +350,12 @@ MAC_DOUBLES = {
     "ToolbarHeight": 52, "ToolButtonSize": 28, "SearchHeight": 28, "SearchWidth": 210,
     "StatusBarHeight": 24, "ControlHeight": 24, "FormRowHeight": 34, "TableRowHeight": 26, "TableHeaderHeight": 22,
     "InspectorWidth": 300, "Gutter": 24, "SwitchWidth": 38, "SwitchHeight": 22, "SwitchKnob": 18, "SwitchTravel": 16,
-    "DotSize": 6, "ConnectionDotSize": 8, "HairlineWidth": 1,
+    "DotSize": 6, "ConnectionDotSize": 8, "AddFlyoutWidth": 360, "HairlineWidth": 1,
     # The type of the look, in effective pixels: the title of a toolbar, the body, the secondary line and the mono.
     "TypeTitleSize": 15, "TypeBodySize": 13, "TypeSecondarySize": 11, "TypeMonoSize": 12,
 }
 # Column widths of the table, as lengths (a Grid column takes a GridLength, not a Double).
-MAC_LENGTHS = {"RowIconColumn": 16, "ColumnProtocol": 120, "ColumnDelay": 88, "ColumnAction": 36}
+MAC_LENGTHS = {"RowIconColumn": 16, "ColumnProtocol": 120, "ColumnAddress": 200, "ColumnDelay": 88, "ColumnAction": 36}
 MAC_RADII = {"Button": 6, "Control": 6, "Pill": 8, "Segment": 6, "Track": 8, "Form": 10, "Switch": 11, "Sidebar": 12, "Search": 14}
 MAC_THICKNESS = {
     "SidebarItemMargin": "8,2,8,2", "SidebarItemPadding": "8,0,8,0", "ControlPadding": "12,0,12,0", "FieldPadding": "8,3,8,3",
