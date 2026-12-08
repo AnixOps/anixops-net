@@ -72,7 +72,7 @@
                     <MenuFlyout x:Name="QuickMenu" Placement="BottomEdgeAlignedRight" />
                 </DropDownButton.Flyout>
             </DropDownButton>
-            <Button x:Name="ReplayButton" Grid.Column="2" Style="{StaticResource ToolButton}" AutomationProperties.AutomationId="Requests.Replay" Click="OnReplay" IsEnabled="False">
+            <Button x:Name="ReplayButton" Grid.Column="2" Style="{StaticResource ToolButton}" AutomationProperties.AcceleratorKey="Ctrl+R" AutomationProperties.AutomationId="Requests.Replay" Click="OnReplay" IsEnabled="False">
                 <Button.KeyboardAccelerators>
                     <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="OnReplayAccelerator" />
                 </Button.KeyboardAccelerators>
@@ -268,13 +268,21 @@
                     <TextBlock x:Name="InspectorHost" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="InspectorLine" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <SelectorBar x:Name="Tabs" Grid.Row="1" AutomationProperties.AutomationId="Requests.InspectorTabs" SelectionChanged="OnTabChanged">
-                    <SelectorBarItem x:Name="OverviewTab" AutomationProperties.AutomationId="Requests.Tab.Overview" IsSelected="True" />
-                    <SelectorBarItem x:Name="RequestTab" AutomationProperties.AutomationId="Requests.Tab.Request" />
-                    <SelectorBarItem x:Name="ResponseTab" AutomationProperties.AutomationId="Requests.Tab.Response" />
-                    <SelectorBarItem x:Name="TimelineTab" AutomationProperties.AutomationId="Requests.Tab.Timeline" />
-                    <SelectorBarItem x:Name="ConnectionTab" AutomationProperties.AutomationId="Requests.Tab.Connection" />
-                </SelectorBar>
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Hidden" HorizontalScrollMode="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                    <ListView
+                        x:Name="Tabs"
+                        HorizontalAlignment="Left"
+                        AutomationProperties.AutomationId="Requests.InspectorTabs"
+                        SelectionChanged="OnTabChanged"
+                        Style="{StaticResource MacSegmentedStyle}"
+                        ui:UiGeometry.Role="radio">
+                        <ListViewItem x:Name="OverviewTab" AutomationProperties.AutomationId="Requests.Tab.Overview" IsSelected="True" />
+                        <ListViewItem x:Name="RequestTab" AutomationProperties.AutomationId="Requests.Tab.Request" />
+                        <ListViewItem x:Name="ResponseTab" AutomationProperties.AutomationId="Requests.Tab.Response" />
+                        <ListViewItem x:Name="TimelineTab" AutomationProperties.AutomationId="Requests.Tab.Timeline" />
+                        <ListViewItem x:Name="ConnectionTab" AutomationProperties.AutomationId="Requests.Tab.Connection" />
+                    </ListView>
+                </ScrollViewer>
                 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="{StaticResource BrandSpacingSm}">
                         <TextBlock x:Name="SelectHint" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="Wrap" />
@@ -310,7 +318,7 @@
 
                         <StackPanel x:Name="TimelinePanel" Spacing="{StaticResource BrandSpacingSm}" Visibility="Collapsed">
                             <TextBlock x:Name="TimelineTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <ListView x:Name="Timeline" MaxHeight="160" SelectionMode="None" AutomationProperties.AutomationId="Requests.Timeline">
+                            <ListView x:Name="Timeline" MaxHeight="160" SelectionMode="Single" AutomationProperties.AutomationId="Requests.Timeline">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="x:String">
                                         <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
@@ -326,7 +334,7 @@
                                 </ListView.ItemTemplate>
                             </ListView>
                             <TextBlock x:Name="MessagesTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <ListView x:Name="Messages" MaxHeight="200" SelectionMode="None" AutomationProperties.AutomationId="Requests.Messages">
+                            <ListView x:Name="Messages" MaxHeight="200" SelectionMode="Single" AutomationProperties.AutomationId="Requests.Messages">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="x:String">
                                         <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" IsTextSelectionEnabled="True" />
@@ -334,7 +342,7 @@
                                 </ListView.ItemTemplate>
                             </ListView>
                             <TextBlock x:Name="FramesTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <ListView x:Name="Frames" MaxHeight="200" SelectionMode="None" AutomationProperties.AutomationId="Requests.Frames">
+                            <ListView x:Name="Frames" MaxHeight="200" SelectionMode="Single" AutomationProperties.AutomationId="Requests.Frames">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="x:String">
                                         <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />

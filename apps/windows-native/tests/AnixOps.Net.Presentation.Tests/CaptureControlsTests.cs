@@ -6,10 +6,10 @@ namespace AnixOps.Net.Presentation.Tests;
 public sealed class CaptureControlsTests
 {
     [Fact]
-    public void WithoutAReadableStatusTheSwitchWaitsAndTheCaptionSaysSo()
+    public void WithoutAReadableStatusTheTrafficControlsWaitAndTheCaptionSaysSo()
     {
         var controls = CaptureControls.For(null);
-        Assert.False(controls.SwitchEnabled);
+        Assert.True(controls.SwitchEnabled);
         Assert.False(controls.ClearEnabled);
         Assert.False(controls.ExportEnabled);
         Assert.False(controls.SaveEnabled);

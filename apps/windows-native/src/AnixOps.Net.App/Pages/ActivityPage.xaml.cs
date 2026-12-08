@@ -282,16 +282,15 @@ public sealed partial class ActivityPage : Page
             return;
         }
         var controls = CaptureControls.For(capture);
-        if (capture is not null)
+        // Without a readable status nothing is being captured: the switch reads off.
+        var enabled = capture?.Enabled ?? false;
+        settingSwitch = true;
+        if (CaptureSwitch.IsOn != enabled)
         {
-            settingSwitch = true;
-            if (CaptureSwitch.IsOn != capture.Enabled)
-            {
-                CaptureSwitch.IsOn = capture.Enabled;
-            }
-            settingSwitch = false;
+            CaptureSwitch.IsOn = enabled;
         }
-        CaptureSwitch.IsEnabled = controls.SwitchEnabled;
+        settingSwitch = false;
+        CaptureSwitch.IsEnabled = controls.SwitchEnabled && core is not null;
         CaptureState.Text = capture is null
             ? strings[CaptureControls.IdleKey]
             : capture.Enabled

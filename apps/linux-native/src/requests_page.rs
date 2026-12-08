@@ -526,9 +526,6 @@ impl RequestsPage {
         raw.set_bottom_margin(8);
         raw.set_left_margin(8);
         raw.set_right_margin(8);
-        raw.update_property(&[gtk::accessible::Property::Label(text(
-            "requests.connection_raw",
-        ))]);
         let raw_scroller = gtk::ScrolledWindow::new();
         raw_scroller.set_min_content_height(200);
         raw_scroller.set_max_content_height(360);
@@ -537,7 +534,15 @@ impl RequestsPage {
         raw_scroller.set_child(Some(&raw));
         let connection_panel = gtk::Box::new(gtk::Orientation::Vertical, 8);
         connection_panel.append(&totals);
-        connection_panel.append(&raw_scroller);
+        // The name sits on a box around the text, as the name of the count does: a text view does not carry its label into
+        // the accessibility tree where a control can be found by it.
+        let raw_group = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        raw_group.set_accessible_role(gtk::AccessibleRole::Group);
+        raw_group.update_property(&[gtk::accessible::Property::Label(text(
+            "requests.connection_raw",
+        ))]);
+        raw_group.append(&raw_scroller);
+        connection_panel.append(&raw_group);
 
         for (tab, panel) in TABS.iter().zip([
             &summary,
