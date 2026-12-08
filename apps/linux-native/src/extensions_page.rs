@@ -605,7 +605,7 @@ impl ExtensionsPage {
         lan_port.set_text("8899");
         lan_port.set_width_chars(7);
         lan_port.set_max_length(5);
-        lan_port.set_alignment(1.0);
+        gtk4::prelude::EditableExt::set_alignment(&lan_port, 1.0);
         lan_port.set_valign(gtk::Align::Center);
         lan_port.set_input_purpose(gtk::InputPurpose::Digits);
         lan_port.update_property(&[gtk::accessible::Property::Label(t("extensions.lan_port"))]);
