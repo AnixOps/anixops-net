@@ -39,6 +39,8 @@ pub struct Subscription {
     pub selected: bool,
     /// Hours between automatic updates; 0 for by hand; `None` when the core did not say.
     pub interval_hours: Option<u32>,
+    /// Whether an earlier version imported its nodes, which a new update or import replaces.
+    pub needs_reimport: bool,
 }
 
 /// The automatic update intervals offered, in hours; 0 is by hand.
@@ -58,6 +60,8 @@ pub fn interval_choices(current: Option<u32>) -> Vec<u32> {
 pub fn interval_label(language: Language, hours: u32) -> String {
     match hours {
         0 => client_strings::text(language, "subscriptions.interval.manual").to_owned(),
+        1 => client_strings::text(language, "subscriptions.interval.hour").to_owned(),
+        24 => client_strings::text(language, "subscriptions.interval.day").to_owned(),
         168 => client_strings::text(language, "subscriptions.interval.week").to_owned(),
         hours if hours % 24 == 0 => client_strings::format(
             language,
@@ -97,6 +101,7 @@ pub fn read(answer: &Value) -> Vec<Subscription> {
                     selected: flag(row, "selected"),
                     interval_hours: number(row, "intervalHours")
                         .and_then(|hours| u32::try_from(hours).ok()),
+                    needs_reimport: flag(row, "needsReimport"),
                 })
                 .collect()
         })
@@ -168,6 +173,8 @@ pub struct Row {
     pub interval_hours: Option<u32>,
     /// Whether it is a link, which is the only kind that can update by itself.
     pub can_set_interval: bool,
+    /// The notice that an earlier version imported it and what to do (update, or import again), when it did.
+    pub needs_reimport: Option<String>,
 }
 
 /// The list for what is known now. `busy` holds the ids of the subscriptions the core is still working on.
@@ -228,6 +235,13 @@ pub fn shown(language: Language, subscriptions: &[Subscription], busy: &[String]
                 selected: subscription.selected,
                 interval_hours: subscription.interval_hours,
                 can_set_interval: subscription.refreshable,
+                needs_reimport: subscription.needs_reimport.then(|| {
+                    text(if subscription.refreshable {
+                        "subscriptions.needs_reimport.update"
+                    } else {
+                        "subscriptions.needs_reimport.import"
+                    })
+                }),
             }
         })
         .collect()
@@ -315,6 +329,7 @@ mod tests {
                 selected: true,
                 interval_hours: Some(24),
                 can_set_interval: true,
+                needs_reimport: None,
             }
         );
         // Nothing known but why the last update did not work.
@@ -344,6 +359,27 @@ mod tests {
             shown(Language::Chinese, &after, &[])[0].details,
             "12 个节点 · 更新于 2026-11-15 12:00 · 已用 1000 B / 4.9 KB · 已到期"
         );
+    }
+
+    #[test]
+    fn a_subscription_an_earlier_version_imported_says_what_to_do() {
+        let answer = json!({ "subscriptions": [
+            { "id": "a", "refreshable": true, "needsReimport": true },
+            { "id": "b", "refreshable": false, "needsReimport": true },
+            { "id": "c", "refreshable": true },
+        ] });
+        let subscriptions = read(&answer);
+        assert!(subscriptions[0].needs_reimport && !subscriptions[2].needs_reimport);
+        let rows = shown(Language::Chinese, &subscriptions, &[]);
+        assert_eq!(
+            rows[0].needs_reimport.as_deref(),
+            Some("由旧版本导入：更新后证书固定才会生效")
+        );
+        assert_eq!(
+            rows[1].needs_reimport.as_deref(),
+            Some("由旧版本导入：重新导入后证书固定才会生效")
+        );
+        assert_eq!(rows[2].needs_reimport, None);
     }
 
     #[test]
@@ -405,5 +441,7 @@ mod tests {
         assert_eq!(interval_label(Language::English, 6), "Every 6 hours");
         assert_eq!(interval_label(Language::English, 48), "Every 2 days");
         assert_eq!(interval_label(Language::English, 168), "Every week");
+        assert_eq!(interval_label(Language::English, 1), "Every hour");
+        assert_eq!(interval_label(Language::English, 24), "Every day");
     }
 }

@@ -24,6 +24,7 @@ struct SettingsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settings.appearance")
                     .listRowBackground(brand.surface)
                 } header: {
                     Text("外观")
@@ -40,6 +41,8 @@ struct SettingsView: View {
                 } footer: {
                     Text("连接后显示节点和已连接时长，可以直接断开。")
                 }
+
+                AutomationSections(tunnel: tunnel)
 
                 OnDemandSections(tunnel: tunnel)
 
@@ -58,6 +61,7 @@ struct SettingsView: View {
                     NavigationLink(value: SettingsSubpage.advanced) {
                         GeoLabel(title: "高级", systemImage: "gearshape.2")
                     }
+                    .accessibilityIdentifier("settings.tab.advanced")
                     .listRowBackground(brand.surface)
                 }
 
@@ -86,6 +90,8 @@ struct SettingsView: View {
                 TakeoverSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
                 BlockQuicSection(tunnel: tunnel)
+                    .listRowBackground(brand.surface)
+                CoreMaintenanceSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
                 ConfigCheckSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)

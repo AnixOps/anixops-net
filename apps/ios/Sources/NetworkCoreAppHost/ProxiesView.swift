@@ -53,6 +53,22 @@ struct ProxiesView: View {
                         }
                         .disabled(testing)
                         .accessibilityLabel("测试延迟")
+                        .accessibilityIdentifier("proxies.test")
+                    }
+                }
+                if let current = tunnel.subscriptions.active {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            Task {
+                                await tunnel.refreshSubscription(current.id)
+                            }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .disabled(!current.isUpdatable || tunnel.updatingGroups.contains(current.id))
+                        // The same name and icon as 立即更新 in the subscription's menu.
+                        .accessibilityLabel("立即更新")
+                        .accessibilityIdentifier("proxies.update_current")
                     }
                 }
                 if !tunnel.subscriptions.groups.isEmpty {
@@ -63,6 +79,7 @@ struct ProxiesView: View {
                                 Text("按名称").tag(NodeSort.name)
                                 Text("按延迟").tag(NodeSort.latency)
                             }
+                            .accessibilityIdentifier("proxies.sort")
                             ProtocolFilterMenu(protocols: availableProtocols, selected: $protocolFilter)
                             Divider()
                             Button {
@@ -71,12 +88,14 @@ struct ProxiesView: View {
                                 Label("选择最快节点", systemImage: "bolt")
                             }
                             .disabled(tunnel.pickingFastest || testing || fastestGroup == nil)
+                            .accessibilityIdentifier("proxies.select_fastest")
                             Toggle(isOn: Binding(
                                 get: { tunnel.autoFastest },
                                 set: { tunnel.setAutoFastest($0) }
                             )) {
                                 Text("每 30 分钟自动选择最快节点")
                             }
+                            .accessibilityIdentifier("settings.auto_fastest")
                         } label: {
                             Image(systemName: "arrow.up.arrow.down")
                         }
@@ -90,6 +109,7 @@ struct ProxiesView: View {
                         Image(systemName: "plus")
                     }
                     .accessibilityLabel("导入节点")
+                    .accessibilityIdentifier("proxies.import")
                 }
             }
             .brandBars(brand)
@@ -203,6 +223,7 @@ struct ProxiesView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .accessibilityIdentifier("proxies.list")
         .searchable(text: $query, prompt: Text("筛选节点，/正则/ 匹配名称"))
         .refreshable {
             await tunnel.refreshAllSubscriptions()
@@ -237,8 +258,10 @@ struct ProxiesView: View {
                         // Not `.disabled`: nodes the rules pick stay editable from the menu and swipe actions.
                         .opacity(routed ? 0.6 : 1)
                         // The node's actions open where the button is tapped, not only on a long press.
+                        // The gate's identifiers sit on the first node of the subscription in use, so they stay unique.
+                        let named = isActive && node.id == nodes.first?.id
                         Menu {
-                            nodeMenu(node, in: group)
+                            nodeMenu(node, in: group, named: named)
                         } label: {
                             Image(systemName: "ellipsis")
                                 .font(.footnote.weight(.semibold))
@@ -248,6 +271,7 @@ struct ProxiesView: View {
                         }
                         .menuOrder(.fixed)
                         .accessibilityLabel(Text("\(node.displayName) 的操作"))
+                        .accessibilityID(named ? "proxies.node_menu" : nil)
                     }
                     .listRowBackground(brand.surface)
                     .contextMenu {
@@ -339,7 +363,16 @@ struct ProxiesView: View {
     }
 
     @ViewBuilder
-    private func nodeMenu(_ node: NativeImportReport.Node, in group: SubscriptionGroup) -> some View {
+    private func nodeMenu(_ node: NativeImportReport.Node, in group: SubscriptionGroup, named: Bool = false) -> some View {
+        Button {
+            Task {
+                await tunnel.testLatency(groupID: group.id, nodeIDs: [node.id])
+            }
+        } label: {
+            Label("测试延迟", systemImage: "speedometer")
+        }
+        .disabled(tunnel.latencies[TunnelController.latencyKey(group: group.id, node: node.id)] == .measuring)
+        .accessibilityID(named ? "proxies.test_one" : nil)
         Button {
             editing = EditingNode(groupID: group.id, node: node)
         } label: {
@@ -367,6 +400,7 @@ struct ProxiesView: View {
             } label: {
                 Label("删除节点", systemImage: "trash")
             }
+            .accessibilityIdentifier("node.remove")
         }
     }
 
@@ -381,7 +415,7 @@ struct ProxiesView: View {
     }
 
     private func groupMenu(_ group: SubscriptionGroup) -> some View {
-        SubscriptionGroupMenu(tunnel: tunnel, group: group) {
+        SubscriptionGroupMenu(tunnel: tunnel, group: group, named: tunnel.subscriptions.activeID == group.id) {
             newName = group.name
             renaming = group
         } delete: {

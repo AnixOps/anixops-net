@@ -290,6 +290,7 @@ SETTINGS_PAGES = (
 SETTINGS_COMPOSITES = {
     "AppModeSection": (1, 1),     # AppModeViews.swift: the mode picker
     "OnDemandSections": (1, 2),   # OnDemandSettingsView.swift: auto reconnect switch, Wi-Fi rules link
+    "AutomationSections": (1, 2), # AutomationSections.swift: connect on launch, update subscriptions (the Mac adds auto recover on its own tab)
     "AboutSection": (1, 4),       # DeveloperView.swift: version, 用户协议, 隐私政策, 开发者模式 once unlocked
     "MacUpdateSection": (1, 3),   # MacPages.swift: auto-check switch, check row, download / install button
 }

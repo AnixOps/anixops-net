@@ -48,6 +48,7 @@ struct RuleTextEditorView: View {
             )
             .frame(minHeight: 220)
             .background(brand.surface)
+            .accessibilityIdentifier("rules.my_rules")
             Divider()
             issueList
         }
@@ -76,6 +77,7 @@ struct RuleTextEditorView: View {
                     save()
                 }
                 .disabled(!changed || !issues.isEmpty)
+                .accessibilityIdentifier("rules.my_save")
             }
         }
         .confirmationDialog("保存对规则的修改？", isPresented: $confirmingLeave, titleVisibility: .visible) {
@@ -91,6 +93,7 @@ struct RuleTextEditorView: View {
                 discard()
                 dismiss()
             }
+            .accessibilityIdentifier("rules.my_revert")
             Button("继续编辑", role: .cancel) {}
         } message: {
             if issues.isEmpty {

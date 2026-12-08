@@ -62,7 +62,21 @@ object BodyFiles {
         FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     }
 
-    private fun mime(contentType: String?): String = CaptureBinary.mediaType(contentType).ifEmpty { "application/octet-stream" }
+    internal fun mime(contentType: String?): String = CaptureBinary.mediaType(contentType).ifEmpty { "application/octet-stream" }
+
+    /** Writes the body to [target], a file the user picked in the system's save dialog; says so when it cannot. */
+    suspend fun save(context: Context, target: Uri, bytes: ByteArray) {
+        val written = withContext(Dispatchers.IO) {
+            try {
+                context.contentResolver.openOutputStream(target)?.use { it.write(bytes) } != null
+            } catch (error: java.io.IOException) {
+                false
+            } catch (error: SecurityException) {
+                false
+            }
+        }
+        Toast.makeText(context, if (written) R.string.body_saved else R.string.body_save_failed, Toast.LENGTH_SHORT).show()
+    }
 
     /** The system share sheet with the body as a file: save it to Files, send it, or open it elsewhere. */
     suspend fun share(context: Context, bytes: ByteArray, contentType: String?, name: String) {

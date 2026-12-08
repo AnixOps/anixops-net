@@ -22,6 +22,7 @@ import androidx.core.content.edit
 import io.anixops.net.AnixApplication
 import io.anixops.net.R
 import io.anixops.net.core.ConnectionState
+import io.anixops.net.core.CoreException
 import io.anixops.net.ui.AppViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -274,11 +275,33 @@ class AnxVpnService : VpnService() {
             },
         )
         autoFastest = app.scope.launch { loop.run() }
+        autoUpdate?.cancel()
+        val updates = AutoFastestLoop(
+            enabled = { app.getSharedPreferences(AppViewModel.PREFERENCES, MODE_PRIVATE).getBoolean(AutoUpdateSubscriptions.KEY, false) },
+            now = System::currentTimeMillis,
+            pick = {
+                app.core.subscriptions().filter { it.refreshable }.forEach { row ->
+                    // One that fails is tried again next hour; the others go on.
+                    try {
+                        app.core.updateSubscription(row.id)
+                    } catch (error: CoreException) {
+                        // Reported on the row itself (its last update's error).
+                    }
+                }
+            },
+            interval = AUTO_UPDATE_SUBSCRIPTIONS_INTERVAL_MILLIS,
+        )
+        autoUpdate = app.scope.launch { updates.run() }
     }
+
+    /** The job that updates the subscriptions every hour while connected, when the user turned that on (S5). */
+    private var autoUpdate: Job? = null
 
     private fun stopAutoFastest() {
         autoFastest?.cancel()
         autoFastest = null
+        autoUpdate?.cancel()
+        autoUpdate = null
     }
 
     /**

@@ -44,14 +44,7 @@ struct TakeoverSection: View {
         SettingsSection(header: "接管方式") {
             Picker(
                 "接管方式",
-                selection: Binding(
-                    get: { tunnel.takeover },
-                    set: { next in
-                        Task {
-                            await tunnel.setTakeover(next)
-                        }
-                    }
-                )
+                selection: Self.selection(tunnel)
             ) {
                 ForEach(TrafficTakeover.choices(macOS: TunnelController.isMac)) { choice in
                     Text(Self.title(choice)).tag(choice)
@@ -60,21 +53,46 @@ struct TakeoverSection: View {
             // iOS: an instant choice of a few is a segmented control; macOS: a pop-up button (macos-structure.md X6).
             #if os(macOS)
             .pickerStyle(.menu)
+            // The pop-up is a control with a label of its own: the row is measured by its extent (G7).
+            .geometryButton(name: "takeover-picker")
             #else
             .pickerStyle(.segmented)
+            // A control with labels of its own: the row is measured by the control's extent (G7), as a button row is.
+            .uiGeometry(role: .button, name: "takeover-picker")
+            #endif
+            .accessibilityIdentifier("settings.tun")
+            // Marked text, so the check sees a row with a key and a value, not a row of the picker's kind (alignment G6).
+            GeoLabeledContent("系统代理") {
+                Text(systemProxyStatus)
+                    .foregroundStyle(.secondary)
+                    .geometryValue()
+                    #if os(macOS)
+                    // The id sits on the status text itself: a merged container has no role on macOS ("Unknown role" in the audit).
+                    .accessibilityIdentifier("settings.system_proxy_status")
+                    #endif
+            }
+            #if os(iOS)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("settings.system_proxy_status")
             #endif
             #if os(macOS)
             if tunnel.takeover.usesSystemProxy {
                 // The Settings window has no navigation to push to: the list is edited in a sheet, as the Wi-Fi rules are.
-                LabeledContent("跳过代理的地址") {
-                    HStack {
-                        Text(exceptionsSummary)
-                            .foregroundStyle(.secondary)
-                        Button("编辑…") {
-                            editingExceptions = true
-                        }
-                        .buttonStyle(.bordered)
+                // Marked key, value and button, so the section's last row is measured by its content (G7). Centred
+                // explicitly: a `LabeledContent` aligns on the first text baseline, which puts the text above the
+                // row's centre next to the bordered button (G8), as on the extensions page's 解密域名 row.
+                HStack(alignment: .center, spacing: 8) {
+                    Text("跳过代理的地址")
+                        .uiGeometry(role: .text, name: "key", style: .body)
+                    Spacer(minLength: 8)
+                    Text(exceptionsSummary)
+                        .foregroundStyle(.secondary)
+                        .geometryValue()
+                    Button("编辑…") {
+                        editingExceptions = true
                     }
+                    .buttonStyle(.bordered)
+                    .geometryButton()
                 }
             }
             #endif
@@ -83,10 +101,30 @@ struct TakeoverSection: View {
         }
     }
 
+    /// 已设置 only while the tunnel is up and the mode sets the system proxy; the system takes the proxy back with the tunnel.
+    private var systemProxyStatus: String {
+        tunnel.takeover.usesSystemProxy && tunnel.connection == .connected
+            ? String(localized: "已设置")
+            : String(localized: "未设置")
+    }
+
     private var exceptionsSummary: String {
         tunnel.proxyExceptions.isDefault
             ? String(localized: "默认")
             : String(localized: "\(tunnel.proxyExceptions.entries.count) 项")
+    }
+
+    /// The one binding of the takeover mode: the settings picker and the overview menu both switch through it, so a
+    /// change restarts a running tunnel the same way from either.
+    static func selection(_ tunnel: TunnelController) -> Binding<TrafficTakeover> {
+        Binding(
+            get: { tunnel.takeover },
+            set: { next in
+                Task {
+                    await tunnel.setTakeover(next)
+                }
+            }
+        )
     }
 
     static func title(_ takeover: TrafficTakeover) -> String {
@@ -111,6 +149,41 @@ struct TakeoverSection: View {
         case .systemProxy:
             return String(localized: "仅设置系统 HTTP / HTTPS 代理，不创建默认路由；不遵守代理设置的 App 和 UDP 流量直接出去。") + restart
         }
+    }
+}
+
+/// 接管方式 on the overview: the settings picker's choice as a compact pop-up menu, bound to the same state.
+/// What the current mode does, including the reconnect on a switch, is its hint and tooltip.
+struct TakeoverMenu: View {
+    var tunnel: TunnelController
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        Menu {
+            Picker("接管方式", selection: TakeoverSection.selection(tunnel)) {
+                ForEach(TrafficTakeover.choices(macOS: TunnelController.isMac)) { choice in
+                    Text(TakeoverSection.title(choice)).tag(choice)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Text(TakeoverSection.title(tunnel.takeover))
+                .lineLimit(1)
+        }
+        .menuStyle(.button)
+        #if os(macOS)
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .fixedSize()
+        #else
+        .foregroundStyle(brand.primary)
+        #endif
+        .accessibilityLabel("接管方式")
+        .accessibilityValue(TakeoverSection.title(tunnel.takeover))
+        .accessibilityHint(TakeoverSection.explanation(tunnel.takeover))
+        .accessibilityIdentifier("overview.tun")
+        .help(TakeoverSection.explanation(tunnel.takeover))
     }
 }
 

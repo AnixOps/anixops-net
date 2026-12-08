@@ -42,6 +42,7 @@ struct StreamMessagesView: View {
             .listRowBackground(brand.surface)
         }
         .scrollContentBackground(.hidden)
+        .accessibilityIdentifier("requests.messages")
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle(isWebSocket ? "WebSocket 消息" : "事件")
         .inlineNavigationTitle()
@@ -217,6 +218,7 @@ struct H2FramesView: View {
             .listRowBackground(brand.surface)
         }
         .scrollContentBackground(.hidden)
+        .accessibilityIdentifier("requests.frames")
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("HTTP/2 帧")
         .inlineNavigationTitle()

@@ -26,6 +26,9 @@ struct TermsConsentView: View {
                     point("shippingbox", "本 App 不提供节点或订阅，导入的内容由提供方负责。软件按现状提供，不作担保。")
                     point("network", "流量仅在本机按规则转发到所配置的服务器，开发者无法查看也不收集。App 不含统计、广告或崩溃上报 SDK，数据只保存在本机。")
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("first_run.terms")
+
                 Link(destination: TermsConsent.url) {
                     Label("阅读完整协议", systemImage: "doc.text")
                         .font(.body.weight(.semibold))

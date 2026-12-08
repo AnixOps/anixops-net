@@ -347,7 +347,6 @@ struct ShellWidgets {
     mesh_dot: gtk::Image,
     /// The value of [`Shell::imports`] at which the link's box was last emptied.
     emptied: u32,
-    status: adw::StatusPage,
     core: gtk::Label,
     /// Opens the settings window, a window of its own (the menu and Ctrl+,).
     settings: std::rc::Rc<Opener>,
@@ -358,6 +357,8 @@ struct ShellWidgets {
     connect_dot: gtk::Image,
     /// Set while the window itself moves the switch, so that this is not taken for the user pressing it.
     syncing: Rc<Cell<bool>>,
+    /// Set while the window puts the chosen page on the sidebar, which the sidebar does not report as a click.
+    paging: Rc<Cell<bool>>,
     /// The line of the status bar under the page.
     status_bar: gtk::Label,
 }
@@ -370,7 +371,6 @@ const MESH_PAGE: &str = "mesh";
 const ACTIVITY_PAGE: &str = "activity";
 const REQUESTS_PAGE: &str = "requests";
 const RULES_PAGE: &str = "rules";
-const PLACEHOLDER_PAGE: &str = "placeholder";
 
 impl Shell {
     fn text(&self, id: &str) -> &'static str {
@@ -1450,8 +1450,6 @@ impl SimpleComponent for Shell {
             },
             launch.rules_tab.unwrap_or(RulesTab::Mine),
         );
-        let status = adw::StatusPage::new();
-        status.set_widget_name("page");
         let stack = gtk::Stack::new();
         // The page that is shown sets the width, not the widest of all of them.
         stack.set_hhomogeneous(false);
@@ -1462,7 +1460,6 @@ impl SimpleComponent for Shell {
         stack.add_named(activity.widget(), Some(ACTIVITY_PAGE));
         stack.add_named(requests.widget(), Some(REQUESTS_PAGE));
         stack.add_named(rules.widget(), Some(RULES_PAGE));
-        stack.add_named(&status, Some(PLACEHOLDER_PAGE));
         let content_view = adw::ToolbarView::new();
         // The settings are a window of their own: the main menu has the entry, and Ctrl+, opens it.
         let settings = std::rc::Rc::new(Opener::new(
@@ -1565,10 +1562,17 @@ impl SimpleComponent for Shell {
         }
         window.add_breakpoint(narrow);
 
+        // Set while the window itself puts the chosen row on a list, so the list does not report the model's own
+        // choice back as the user's.
+        let paging = Rc::new(Cell::new(false));
         for (list, is_footer) in [(&pages, false), (&footer, true)] {
             list.connect_row_selected({
                 let sender = sender.clone();
+                let paging = Rc::clone(&paging);
                 move |_, row| {
+                    if paging.get() {
+                        return;
+                    }
                     if let Some(index) = row.and_then(|row| section_at(is_footer, row.index())) {
                         sender.input(Show::Page(index));
                     }
@@ -1596,13 +1600,13 @@ impl SimpleComponent for Shell {
             rules,
             mesh_dot,
             emptied: 0,
-            status,
             core,
             settings: std::rc::Rc::clone(&settings),
             title,
             connect,
             connect_dot,
             syncing,
+            paging,
             status_bar,
         };
         // The settings window goes with the main window.
@@ -2177,12 +2181,16 @@ impl SimpleComponent for Shell {
         } else {
             (&widgets.pages, &widgets.footer)
         };
-        // Only one row of the two lists is the chosen one.
+        // Only one row of the two lists is the chosen one. These are the model's own writes: reported back as the
+        // user's they would be a click on a page that may already be an older one, and two such echoes (a click
+        // and the answer to the click before it) send the window back and forth between two pages without end.
+        widgets.paging.set(true);
         other.unselect_all();
         let row = list.row_at_index(at);
         if list.selected_row() != row {
             list.select_row(row.as_ref());
         }
+        widgets.paging.set(false);
 
         widgets.content.set_title(self.text(section.title));
         widgets.title.set_title(self.text(section.title));
@@ -2268,7 +2276,7 @@ impl SimpleComponent for Shell {
             sections::ACTIVITY => ACTIVITY_PAGE,
             sections::REQUESTS => REQUESTS_PAGE,
             sections::RULES => RULES_PAGE,
-            _ => PLACEHOLDER_PAGE,
+            _ => OVERVIEW_PAGE,
         });
         widgets
             .rules
@@ -2278,14 +2286,6 @@ impl SimpleComponent for Shell {
             // The page asks the daemon again each time it is shown.
             widgets.extensions.refresh();
         }
-        widgets.status.set_icon_name(Some(section.icon));
-        widgets.status.set_title(self.text(section.title));
-        let description = format!(
-            "{}\n{}",
-            glib::markup_escape_text(self.text(section.summary)),
-            glib::markup_escape_text(self.text("page.unfinished"))
-        );
-        widgets.status.set_description(Some(&description));
         widgets.core.set_label(&self.core_text());
         widgets.settings.set_core(match &self.core {
             LinkState::Connected { core_version } => Some(core_version.as_str()),

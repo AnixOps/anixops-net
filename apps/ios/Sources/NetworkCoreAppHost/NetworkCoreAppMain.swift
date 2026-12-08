@@ -39,6 +39,8 @@ struct NetworkCoreAppMain: App {
                         await tunnel.load()
                     }
                     await tunnel.refreshDueSubscriptions()
+                    // 启动后自动连接 (S5), once the saved configuration is read.
+                    tunnel.connectOnLaunchIfWanted()
                 }
                 // The 30-minute pick of the fastest node, when turned on (清单 S6); it runs while the app is open.
                 .task {

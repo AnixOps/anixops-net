@@ -61,6 +61,8 @@ DATA = (
     ("apps/ios/Sources/NetworkCoreAppHost/DashboardModel.swift", "新加坡 01", "demonstration node name (screenshots)"),
     ("apps/ios/Sources/NetworkCoreAppHost/DashboardModel.swift", "{\"groups\"",
      "demonstration policy groups (screenshots)"),
+    ("apps/ios/Sources/NetworkCoreAppHost/DashboardModel.swift", "[{\"id\":1,\"network\"",
+     "demonstration recent connections (screenshots)"),
     ("apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift", "香港 0", "demonstration node name (screenshots)"),
     ("apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift", "日本 01", "demonstration node name (screenshots)"),
     ("apps/ios/Sources/NetworkCoreAppHost/TunnelController.swift", "新加坡 01", "demonstration node name (screenshots)"),

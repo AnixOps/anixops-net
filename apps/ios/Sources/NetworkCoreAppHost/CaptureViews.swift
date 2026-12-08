@@ -136,6 +136,7 @@ struct CaptureMenuItems: View {
                 } label: {
                     Label(status.enabled ? LocalizedStringKey("停止抓包") : LocalizedStringKey("开始抓包"), systemImage: status.enabled ? "stop.circle" : "record.circle")
                 }
+                .accessibilityIdentifier("activity.capture")
             }
             if status.connections > 0 {
                 CaptureExportItems(tunnel: tunnel, connection: nil, hasRequests: true)
@@ -149,6 +150,7 @@ struct CaptureMenuItems: View {
                 } label: {
                     Label("清空抓包", systemImage: "trash")
                 }
+                .accessibilityIdentifier("activity.capture_clear")
             }
         }
     }
@@ -178,6 +180,7 @@ struct CaptureExportItems: View {
             ShareLink(item: file, preview: SharePreview(file.title)) {
                 Label(file.title, systemImage: file.isArchive ? "doc.zipper" : "square.and.arrow.up")
             }
+            .accessibilityID(connection == nil && file.title == files.first?.title ? "activity.export" : nil)
         }
     }
 }
@@ -299,13 +302,15 @@ struct CaptureDetailView: View {
                             } label: {
                                 Label("解密此域名", systemImage: "lock.open")
                             }
+                            .accessibilityIdentifier("requests.decrypt_host")
                         }
-                        ForEach(Array(capture.chunks.enumerated()), id: \.offset) { _, chunk in
+                        ForEach(Array(capture.chunks.enumerated()), id: \.offset) { position, chunk in
                             NavigationLink {
                                 ChunkView(chunk: chunk, network: capture.network)
                             } label: {
                                 ChunkRow(chunk: chunk)
                             }
+                            .accessibilityID(position == 0 ? "requests.connection_raw" : nil)
                         }
                     } header: {
                         Text(capture.network == "udp" ? "数据报" : "数据")

@@ -290,6 +290,19 @@ extension View {
 }
 
 extension View {
+    /// The label of a full-width action row, marked as the row's text off the Mac (the phone draws the row's text
+    /// itself); on the Mac the button is marked instead (`geometryButton`) and its label is the control's own text.
+    @ViewBuilder
+    func phoneGeometryText() -> some View {
+        #if os(macOS)
+        self
+        #else
+        uiGeometry(role: .text, name: "key", style: .body)
+        #endif
+    }
+}
+
+extension View {
     /// `uiGeometry` on the Mac only: for an element a shared view marks on the Mac while the phone's dump has not
     /// been taught to read it yet.
     @ViewBuilder
@@ -319,6 +332,19 @@ struct GeoLabel: View {
             Text(title).uiGeometry(role: .text, name: "key", style: .body)
         } icon: {
             Image(systemName: systemImage).uiGeometry(role: .icon, name: "row-icon")
+        }
+    }
+}
+
+extension View {
+    /// The accessibility identifier, only when there is one: a view shared by several pages names its controls for
+    /// the parity gate on one page and leaves them unnamed on another.
+    @ViewBuilder
+    func accessibilityID(_ identifier: String?) -> some View {
+        if let identifier {
+            accessibilityIdentifier(identifier)
+        } else {
+            self
         }
     }
 }

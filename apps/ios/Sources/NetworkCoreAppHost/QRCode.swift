@@ -288,6 +288,7 @@ struct QRShareSheet: View {
                                 .frame(height: 44)
                         }
                         .buttonStyle(.brandSecondary)
+                        .accessibilityIdentifier("node.copy")
                         ShareLink(item: link) {
                             Label("分享", systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity)
