@@ -86,7 +86,11 @@ pub(crate) fn name_dropdown(
         }
     };
     apply(dropdown);
-    dropdown.connect_selected_notify(apply);
+    dropdown.connect_selected_notify(apply.clone());
+    // GTK recomputes the name when the model is replaced or the shown item changes, which a drop-down that gets its
+    // choices after it is built (the interval of a subscription) does after the selection was last reported.
+    dropdown.connect_model_notify(apply.clone());
+    dropdown.connect_selected_item_notify(apply);
 }
 
 /// A row of a group with its name on the left and a control at its end. It is built as [`KeyValue`] is: the

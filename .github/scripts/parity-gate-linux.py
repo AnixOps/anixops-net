@@ -36,6 +36,7 @@ GLib = a11y.GLib
 
 SETTLE = 8.0
 CORE_WAIT = 60.0
+ENABLE_WAIT = 15.0
 FIRST_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.9:11111#Test"
 SECOND_NODE = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.10:11111#Second"
 PAGES = {"overview", "proxies", "rules", "extensions", "activity", "requests", "settings"}
@@ -121,6 +122,29 @@ def pick(nodes: list, kind: str):
             if a11y.role(node) in roles:
                 return node
     return nodes[0] if nodes else None
+
+
+STEP_ROLES = ("push button", "button", "toggle button", "radio button", "page tab")
+
+
+def step_target(nodes: list):
+    """The control an opening step presses. A step is named by wording that the window may use more than once: the tab
+    "Connection" of the request inspector is also the name of the connection switch and its label at the foot of the
+    sidebar, which come first in the tree, and a press on the label does nothing (it has no action worth the name) while
+    the switch would change the daemon. So the nodes that can be pressed come first and, of several, the one furthest
+    to the right: the sidebar is at the left of the page, which holds the tabs."""
+    pressable = [node for node in nodes if a11y.role(node) in STEP_ROLES] or nodes
+    if len(pressable) < 2:
+        return pressable[0] if pressable else None
+
+    def left(node) -> int:
+        try:
+            component = node.get_component_iface()
+            return component.get_extents(Atspi.CoordType.SCREEN).x if component is not None else -1
+        except GLib.Error:
+            return -1
+
+    return max(pressable, key=left)
 
 
 def checked(node) -> bool:
@@ -297,7 +321,7 @@ class Gate:
 
             acked = []
             for entry in entries:
-                problems = self.probe(entry, seen)
+                problems = self.probe(entry, seen, scope)
                 if on_page and not first.open:
                     problems.append(f"the page shows a placeholder ({on_page[0]!r})")
                 self.outcomes.append((entry, problems))
@@ -322,7 +346,7 @@ class Gate:
         """The steps that open the entries (a tab of the settings window, the list of the policy groups)."""
         for wording_id in first.open:
             name = self.text(wording_id)
-            button = wait_for(lambda: pick(snapshot(app).get(name, []), "button"), 20.0)
+            button = wait_for(lambda: step_target(snapshot(app).get(name, [])), 20.0)
             if button is None or not press(button):
                 raise RuntimeError(f"the step '{wording_id}' that opens the entries could not be taken")
             time.sleep(0.8)
@@ -425,7 +449,7 @@ class Gate:
         time.sleep(0.5)
         return found
 
-    def probe(self, entry: Entry, seen: dict[str, list]) -> list[str]:
+    def probe(self, entry: Entry, seen: dict[str, list], scope) -> list[str]:
         names = self.names(entry)
         if not names:
             return [f"'{entry.locator}' has no wording in the catalogue, so no control can carry that name"]
@@ -436,6 +460,21 @@ class Gate:
         problems = []
         try:
             enabled = node.get_state_set().contains(Atspi.StateType.SENSITIVE)
+            if not enabled and entry.enabled != "conditional":
+                # A control the window turns off only while the core is busy (a subscription's row is off while it
+                # is being downloaded, which the import of the group's data starts) is not a control that is
+                # disabled: give the busy period a bounded time to end. One that stays off still fails below.
+                names = self.names(entry)
+
+                def turned_on():
+                    again = next((n for n in (pick(snapshot(scope).get(name, []), entry.kind) for name in names) if n is not None), None)
+                    if again is not None and again.get_state_set().contains(Atspi.StateType.SENSITIVE):
+                        return again
+                    return None
+
+                renewed = wait_for(turned_on, ENABLE_WAIT)
+                if renewed is not None:
+                    node, enabled = renewed, True
             operable = entry.kind in ("button", "switch", "field", "choice", "link", "list", "shortcut")
             if not enabled:
                 if entry.enabled != "conditional":

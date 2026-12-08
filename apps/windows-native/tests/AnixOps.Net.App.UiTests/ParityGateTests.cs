@@ -71,6 +71,7 @@ public sealed class ParityGateTests
 
     private static readonly TimeSpan Settle = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan CoreWait = TimeSpan.FromSeconds(90);
+    private static readonly TimeSpan EnableWait = TimeSpan.FromSeconds(15);
 
     /// <summary>One entry of the manifest for this platform, with the feature it belongs to.</summary>
     private sealed record Entry(
@@ -379,7 +380,7 @@ public sealed class ParityGateTests
             var toggles = new List<Entry>();
             foreach (var entry in members)
             {
-                var problems = Probe(entry, seen);
+                var problems = Probe(app, entry, seen);
                 if (onPage.Count > 0 && first.Open.Length == 0)
                 {
                     problems.Add($"the page shows a placeholder ('{onPage[0]}')");
@@ -507,7 +508,7 @@ public sealed class ParityGateTests
 
     // ---- one entry
 
-    private static List<string> Probe(Entry entry, Dictionary<string, AutomationElement> seen)
+    private static List<string> Probe(AppSession app, Entry entry, Dictionary<string, AutomationElement> seen)
     {
         var problems = new List<string>();
         if (!seen.TryGetValue(entry.Locator, out var element))
@@ -517,6 +518,21 @@ public sealed class ParityGateTests
         }
         try
         {
+            if (!element.Current.IsEnabled && entry.Enabled != "conditional")
+            {
+                // A control the window turns off only while the core is busy (a subscription's row is off while it is
+                // being downloaded, which the import of the group's data starts) is not a control that is disabled:
+                // give the busy period a bounded time to end. One that stays off still fails below.
+                AutomationElement? renewed = null;
+                WaitUntil(
+                    () => Snapshot(app).TryGetValue(entry.Locator, out renewed) && renewed.Current.IsEnabled,
+                    EnableWait,
+                    throwOnTimeout: false);
+                if (renewed is not null && renewed.Current.IsEnabled)
+                {
+                    element = renewed;
+                }
+            }
             var current = element.Current;
             var operable = entry.Kind is "button" or "switch" or "field" or "choice" or "link" or "list" or "shortcut";
             if (entry.Kind is "button" or "switch" or "field" or "choice" or "link" && string.IsNullOrWhiteSpace(current.Name))

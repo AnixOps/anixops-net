@@ -76,6 +76,9 @@ public sealed class SubscriptionLine : INotifyPropertyChanged
     /// <summary>The use button says "in use" and is off for the subscription that already is.</summary>
     public string UseContent => row.Selected ? InUseSays : UseSays;
 
+    /// <summary>The state goes in the help text, not the name: the button stays "Use" to a screen reader and to the parity gate.</summary>
+    public string UseHelp => row.Selected ? InUseSays : "";
+
     public bool CanUse => row.Enabled && !row.Selected;
 
     public bool CanSetInterval => row.Enabled && row.CanSetInterval;
