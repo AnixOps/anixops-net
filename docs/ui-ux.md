@@ -296,6 +296,7 @@ macOS 的快捷键只有一张表：`apps/ios/Sources/NetworkCoreBridge/AppShort
 - 主窗口：代理模式的 11 页（概览、代理、策略组、我的规则、规则集、DNS、插件、映射、解密、活动、请求）和调试模式的 3 页；
 - 组网：概览、成员（无选中、选中行并打开检查器、地址未托管）、子网（同样两种）、路径（无选中、选中自定义路径打开编辑器）、本机（正常、被拒绝）、以及地区、添加网络、添加自定义路径三张表单；
 - 设置窗口的 6 个标签（通用、连接、外观、通知、隐私、高级）和调试模式的设置；命令面板、导入表单、模式选择、首次启动的用户协议。
+- 已知崩溃（`#419` 的 Settings.body 递归的另一个入口）：main 的 push run 47964347628 里，重启的应用在启动 2.3 秒后栈溢出（`MacSettingsLauncher` 的 `.task { openSettings() }` → showSettingsWindow → makeKeyAndOrderFront → updateScenePhase → 7 × `graphDidChange` ↔ `scenesDidChange` → Settings.body），293 个分片任务里出现 1 次。修法：调试启动器改为主窗口成为 key 后、在下一轮主运行循环里打开设置窗口（每次启动一次，不在场景更新里调用）。审计测试的启动参数不改：试过加 `-ApplePersistenceIgnoreState YES`，规则工具页的第一响应者随之改变，登记的焦点输入框 mismatch 从 1 变 0（PR #573 job 147176284038），登记依据的是现有启动状态，所以只修应用。
 
 规则：
 

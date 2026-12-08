@@ -696,11 +696,23 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                   MeshSupport.runsMesh(capabilitiesAnswer: session.control(MeshSupport.capabilitiesRequest))
             else { return }
             var refused = 0
-            for command in commands where MeshNetworkLibrary.rejoinRefused(answer: session.control(command.request)) {
-                refused += 1
+            var answers: [(Data, Data?)] = []
+            for command in commands {
+                let answer = session.control(command.request)
+                answers.append((command.request, answer))
+                if MeshNetworkLibrary.rejoinRefused(answer: answer) {
+                    refused += 1
+                }
             }
             if refused > 0 {
                 self?.events.record("mesh: \(refused) saved networks refused the rejoin")
+            }
+            // The page shows a refused rejoin as the network's failure too, as a refused live join.
+            DispatchQueue.main.async { [weak self, weak session] in
+                guard let self, let session, self.session === session else { return }
+                for (request, answer) in answers {
+                    self.meshOutcome.record(request: request, answer: answer)
+                }
             }
         }
     }
@@ -1031,7 +1043,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         case .runtimeStatus:
             completionHandler?(session?.statusJSON())
         case let .control(request):
-            completionHandler?(session?.control(withMeshKeys(request)))
+            let answer = session?.control(withMeshKeys(request))
+            // A join or save the engine refused stays the network's failure, which the engine's own status lacks.
+            meshOutcome.record(request: request, answer: answer)
+            completionHandler?(answer)
         case .meshStatusWithCapabilities:
             completionHandler?(meshStatusWithCapabilities())
         case .trafficStats, .clearTrafficStats:
@@ -1070,6 +1085,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
               let status = current.control(RuntimeControl.meshStatus.request)
         else { return nil }
         let capabilities = MeshSupport.v04Enabled ? current.control(MeshSupport.capabilitiesRequest) : nil
+        // A network the engine now runs is no longer refused.
+        meshOutcome.settle(status: status)
         let outcome = meshOutcome.isClear ? nil : meshOutcome
         let reply = try? JSONEncoder().encode(
             TunnelMeshStatus(status: status, capabilities: capabilities, meshOutcome: outcome)
