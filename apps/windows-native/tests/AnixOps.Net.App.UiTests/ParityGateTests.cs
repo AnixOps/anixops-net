@@ -355,10 +355,19 @@ public sealed class ParityGateTests
             var wanted = members.Select(entry => entry.Locator).ToHashSet(StringComparer.Ordinal);
             Dictionary<string, AutomationElement> seen = Snapshot(app);
             var deadline = DateTime.UtcNow + Settle;
+            var pressed = DateTime.UtcNow;
             while (!wanted.IsSubsetOf(seen.Keys) && DateTime.UtcNow < deadline)
             {
                 Thread.Sleep(500);
                 seen = Snapshot(app);
+                // A press on a row's button while the page is still redrawing the rows is not taken (the row it was on is
+                // replaced), as the page's own tests know: when none of the entries is there yet, the steps are taken again.
+                if (first.Open.Length > 0 && !wanted.Overlaps(seen.Keys) && DateTime.UtcNow - pressed > TimeSpan.FromSeconds(3))
+                {
+                    TakeSteps(app, first.Open);
+                    pressed = DateTime.UtcNow;
+                    seen = Snapshot(app);
+                }
             }
 
             var onPage = PlaceholdersOn(app, markers);
