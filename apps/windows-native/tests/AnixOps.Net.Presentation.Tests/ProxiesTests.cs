@@ -256,7 +256,7 @@ public sealed class ProxiesTests
     }
 
     [Fact]
-    public void ActionsNameTheCoresCommands()
+    public void NodeActionsNameTheCoresCommands()
     {
         var one = new ProxyAction(ProxyActionKind.TestOne, "n1");
         Assert.Equal("test_node_delay", one.Command);

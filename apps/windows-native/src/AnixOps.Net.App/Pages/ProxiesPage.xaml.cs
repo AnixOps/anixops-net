@@ -383,12 +383,12 @@ public sealed partial class ProxiesPage : Page
             else
             {
                 var answer = await link.AskAsync(action.Command, action.Args(), patience);
-                if (strings is { } wording)
+                if (strings is { } answerWording)
                 {
                     said = action.Kind switch
                     {
-                        ProxyActionKind.Fastest => Proxies.FastestResult(wording, answer),
-                        ProxyActionKind.Check => Settings.ValidateResult(wording, answer),
+                        ProxyActionKind.Fastest => Proxies.FastestResult(answerWording, answer),
+                        ProxyActionKind.Check => Settings.ValidateResult(answerWording, answer),
                         _ => null,
                     };
                 }

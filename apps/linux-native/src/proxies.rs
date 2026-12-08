@@ -997,7 +997,7 @@ mod tests {
     }
 
     #[test]
-    fn actions_name_the_cores_commands() {
+    fn node_actions_name_the_cores_commands() {
         assert_eq!(
             Action::TestOne("n1".to_owned()).ask(),
             ("test_node_delay", json!({ "nodeId": "n1" }))
