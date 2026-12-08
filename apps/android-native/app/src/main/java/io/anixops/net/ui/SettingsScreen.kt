@@ -70,6 +70,7 @@ data class SettingsActions(
     val setOnDemandEnabled: (Boolean) -> Unit = {},
     val setTheme: (AppTheme) -> Unit = {},
     val setAutoFastest: (Boolean) -> Unit = {},
+    val setAutoUpdateSubscriptions: (Boolean) -> Unit = {},
     val addWifiRule: (String) -> Unit = {},
     val setWifiRule: (ssid: String, action: String) -> Unit = { _, _ -> },
     val removeWifiRule: (String) -> Unit = {},
@@ -123,6 +124,15 @@ fun SettingsScreen(
                 enabled = true,
                 onChange = actions.setAutoFastest,
                 tag = "settings.auto_fastest",
+            )
+            RowDivider()
+            SwitchRow(
+                stringResource(R.string.settings_auto_update),
+                stringResource(R.string.settings_auto_update_hint),
+                checked = state.autoUpdateSubscriptions,
+                enabled = true,
+                onChange = actions.setAutoUpdateSubscriptions,
+                tag = "settings.auto_update_subscriptions",
             )
             state.onDemand?.let { settings ->
                 RowDivider()

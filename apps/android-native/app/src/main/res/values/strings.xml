@@ -1199,4 +1199,6 @@
     <string name="integrity_unverified">Development build, not verified</string>
     <string name="integrity_damaged">Files modified or missing</string>
     <string name="integrity_invalid">Integrity list unreadable</string>
+    <string name="settings_auto_update">Update subscriptions every hour</string>
+    <string name="settings_auto_update_hint">While connected, downloads each subscription link again. Subscriptions imported from files or pasted text are not updated.</string>
 </resources>

@@ -1146,4 +1146,6 @@
     <string name="integrity_unverified">開發版本，未校驗</string>
     <string name="integrity_damaged">檔案被修改或遺失</string>
     <string name="integrity_invalid">完整性清單無法讀取</string>
+    <string name="settings_auto_update">每小時自動更新訂閱</string>
+    <string name="settings_auto_update_hint">連線期間重新下載各訂閱連結。從檔案或貼上文字匯入的訂閱不會更新。</string>
 </resources>

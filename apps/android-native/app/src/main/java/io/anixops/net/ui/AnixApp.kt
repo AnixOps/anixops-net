@@ -625,6 +625,7 @@ private fun rememberSettingsActions(
         setCrashReports = settings::setCrashReports,
         setTheme = settings::setTheme,
         setAutoFastest = settings::setAutoFastest,
+        setAutoUpdateSubscriptions = settings::setAutoUpdateSubscriptions,
         createDiagnostics = { storage(settings::createDiagnostics) },
         openTerms = openTerms,
         openPrivacy = openPrivacy,
