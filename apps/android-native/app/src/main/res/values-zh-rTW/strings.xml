@@ -1131,4 +1131,9 @@
     <string name="home_delay_retest">重新測試</string>
     <string name="home_delay_untested">未測試</string>
     <string name="home_delay_none">無回應</string>
+    <string name="home_session">目前工作階段</string>
+    <string name="home_session_state">執行狀態</string>
+    <string name="home_session_value">%1$s · 核心：%2$s</string>
+    <string name="home_config_check">設定檢查</string>
+    <string name="home_config_ok">設定有效</string>
 </resources>

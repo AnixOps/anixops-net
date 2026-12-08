@@ -1134,4 +1134,9 @@
     <string name="home_delay_retest">重新测试</string>
     <string name="home_delay_untested">未测试</string>
     <string name="home_delay_none">无响应</string>
+    <string name="home_session">当前会话</string>
+    <string name="home_session_state">运行状态</string>
+    <string name="home_session_value">%1$s · 内核：%2$s</string>
+    <string name="home_config_check">配置检查</string>
+    <string name="home_config_ok">配置有效</string>
 </resources>

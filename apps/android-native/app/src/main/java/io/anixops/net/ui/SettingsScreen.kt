@@ -561,7 +561,7 @@ private val StatusDot = 8.dp
 
 /** The client's short status words, translated; anything unknown is shown as is (`labels.ts` `factLabel`). */
 @Composable
-private fun coreLabel(label: String?): String = when {
+internal fun coreLabel(label: String?): String = when {
     label == null -> stringResource(R.string.core_reading)
     label == "Running" || label.startsWith("Running (") || label.startsWith("Embedded engine running") ->
         stringResource(R.string.core_running)

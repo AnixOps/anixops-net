@@ -1184,4 +1184,9 @@
     <string name="home_delay_retest">Test again</string>
     <string name="home_delay_untested">Not tested</string>
     <string name="home_delay_none">No response</string>
+    <string name="home_session">Session</string>
+    <string name="home_session_state">Status</string>
+    <string name="home_session_value">%1$s · Core: %2$s</string>
+    <string name="home_config_check">Configuration check</string>
+    <string name="home_config_ok">Valid</string>
 </resources>

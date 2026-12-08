@@ -153,6 +153,7 @@ fun HomeScreen(
             )
         }
         DecryptionSwitch(snapshot?.httpsDecryptionEnabled == true, snapshot != null && !state.busy, decryptionConsented, actions)
+        SessionSection(state)
         DelaySection(state, actions)
         if (overview?.state == "connected") {
             TrafficRankingSection(state.connectionEntries)
@@ -278,6 +279,29 @@ private fun TrafficSection(traffic: Traffic?, speed: SpeedHistory) {
             valueTag = "overview.traffic_peak",
         )
         SpeedChart(speed)
+    }
+}
+
+/** What the session is doing now: the connection with the core's state, and whether the configuration passes its check. */
+@Composable
+private fun SessionSection(state: UiState) {
+    val snapshot = state.snapshot
+    Section(stringResource(R.string.home_session)) {
+        InfoRow(
+            stringResource(R.string.home_session_state),
+            stringResource(R.string.home_session_value, statusLabel(state.overview?.state ?: "disconnected"), coreLabel(snapshot?.core?.label)),
+            valueTag = "activity.session",
+        )
+        InfoRow(
+            stringResource(R.string.home_config_check),
+            when {
+                snapshot == null -> stringResource(R.string.core_reading)
+                snapshot.configurationError != null -> snapshot.configurationError
+                else -> stringResource(R.string.home_config_ok)
+            },
+            divider = true,
+            valueTag = "activity.config_check",
+        )
     }
 }
 
