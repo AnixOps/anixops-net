@@ -201,8 +201,7 @@ final class EntryInvariantTests: XCTestCase {
         var navigationBarButtons: [XCUIElement] = []
         var provenIssues: [String: Int] = [:]
         try XCTContext.runActivity(named: "Audit: \(name)") { activity in
-            // One handler for both passes, so the same issues fail, are filtered and are counted as in one audit.
-            var passStart = Date().timeIntervalSince1970
+            // The handler decides every issue: fail, filter (navigation-bar button, proven registration) and count.
             var firstIssue: Double?
             let handle: (XCUIAccessibilityAuditIssue) -> Bool = { issue in
                 if firstIssue == nil {
@@ -237,29 +236,26 @@ final class EntryInvariantTests: XCTestCase {
                 navigationBarButtons.append(element)
                 return true
             }
-            // The audit used to be one call of every type except `.contrast`, which took 10-17.5 s on hosted VMs and
-            // sometimes hit the system's 15-18 s limit (Code=-56, docs/ui-ux.md). Same launch, same screen state, two
-            // calls; the union of the types is exactly the old set (asserted below).
-            let dynamicTypePass: XCUIAccessibilityAuditType = [.dynamicType]
-            let restPass = XCUIAccessibilityAuditType.all.subtracting([.contrast, .dynamicType])
-            XCTAssertEqual(dynamicTypePass.union(restPass), XCUIAccessibilityAuditType.all.subtracting(.contrast),
-                           "The two audit passes must cover every type but .contrast")
-            for (label, types) in [("dynamicType", dynamicTypePass), ("rest", restPass)] {
-                passStart = Date().timeIntervalSince1970
-                firstIssue = nil
-                var failure: Error?
-                do {
-                    try app.performAccessibilityAudit(for: types, handle)
-                } catch {
-                    failure = error
-                }
-                print("AUDIT-TIMING page=\(name) pass=\(label) start=\(passStart) "
-                    + "firstIssue=\(firstIssue.map { "\($0)" } ?? "-") end=\(Date().timeIntervalSince1970)")
-                if let failure {
-                    throw failure
-                }
+            // One call of every type except `.contrast`. PR #541 split it into a dynamicType pass and a rest pass; that
+            // did not remove the Code=-56 timeouts (the dynamicType pass alone took 15.6 s and timed out, job
+            // 147384698983) and it made the second pass report issues without their element: the first pass's handler
+            // queries the app (window, bars, identifier, debugDescription) before the second audit starts, the same
+            // effect as the pre-audit queries of PR #538 (job 146783262811). Element-less "Text clipped" on the custom
+            // paths viewport in jobs 147189302697 and 147431133624, both in the rest pass after the dynamicType pass had
+            // reported issues. One call again, as before #541; the timing line stays.
+            let passStart = Date().timeIntervalSince1970
+            var failure: Error?
+            do {
+                try app.performAccessibilityAudit(for: XCUIAccessibilityAuditType.all.subtracting(.contrast), handle)
+            } catch {
+                failure = error
             }
-            // Diagnostics only after both audits: queries or snapshots taken before an audit changed its results
+            print("AUDIT-TIMING page=\(name) pass=all start=\(passStart) "
+                + "firstIssue=\(firstIssue.map { "\($0)" } ?? "-") end=\(Date().timeIntervalSince1970)")
+            if let failure {
+                throw failure
+            }
+            // Diagnostics only after the audit: queries or snapshots taken before an audit changed its results
             // (PR #538 first run, job 146783262811).
             let after = XCTAttachment(screenshot: app.screenshot())
             after.name = "audit-after-\(name)"
