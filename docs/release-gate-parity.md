@@ -80,6 +80,7 @@ Windows 和 Linux 先行（上线时间早，规则见下文）；iOS、macOS、
 - **导航**：入口的 `mode`（`proxy`／`debug`，默认 `proxy`）和 `route` 告诉检查器去哪个页面。iOS／macOS 的 `route` 是启动参数 `-AnixOpsSection`
   的值（macOS 可写 `页面:子页`，`settings` 表示用 ⌘, 打开设置窗口）；Android 的 `route` 是底部导航文案的字符串资源名（如 `nav_requests`）。
   `open` 与桌面相同，是到达控件前要先按的入口。
+- **没有标识的入口控件**：iOS／macOS 的 `open` 步骤按 `accessibilityIdentifier` 找，控件没有标识时 XCUITest 退回按无障碍名称匹配，可以写控件的可见名称（如 `高级`）；一旦应用里补上标识，应改成标识。Android 的 `open` 只认 `testTag` 和 `desc:`。
 - **例外**：见 [平台例外](platform-parity.md#平台例外)。要把一个入口改成例外，必须在评审里说明原因并写文档出处，守卫不允许在平台已有入口之后新增例外。
 - **已知限制**：iOS／macOS 检查运行在演示数据上，`ack` 验证的是界面状态的变化，不是真实核心的回执；Android 在真实核心上跑，但不预置节点和订阅。
   这两点收紧之前，`needs` 里要数据的入口可能因为缺数据而失败，报告会写明。
