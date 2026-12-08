@@ -94,7 +94,11 @@ private struct MacSettingsTabItem<Content: View>: View {
 
     var body: some View {
         content
-            .tabItem { Label(tab.title, systemImage: tab.systemImage) }
+            // The tab is addressable by `settings.tab.<name>`, as the phone's subpage rows are (parity gate `open`).
+            .tabItem {
+                Label(tab.title, systemImage: tab.systemImage)
+                    .accessibilityIdentifier("settings.tab.\(tab.rawValue)")
+            }
             .tag(tab)
     }
 }

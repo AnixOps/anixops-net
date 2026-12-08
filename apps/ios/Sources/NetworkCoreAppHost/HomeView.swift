@@ -62,6 +62,15 @@ struct HomeView: View {
                         ActivityContextLine(tunnel: tunnel, model: dashboard)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 4)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("接管方式")
+                                .font(.callout)
+                                .foregroundStyle(brand.text2)
+                            Spacer(minLength: 8)
+                            TakeoverMenu(tunnel: tunnel)
+                                .font(.headline)
+                        }
+                        .padding(.horizontal, 4)
                         DashboardGrid(
                             tunnel: tunnel,
                             model: dashboard,

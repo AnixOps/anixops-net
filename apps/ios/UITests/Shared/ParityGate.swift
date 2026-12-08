@@ -126,8 +126,26 @@ final class ParityGate {
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        let byIdentifier = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        #if os(macOS)
+        // The Settings window's tabs are radio buttons of a tab group, which AppKit may not give the identifier set on
+        // the tab item; they are then found by their title (`MacSettingsTab`), still by the step's name.
+        if let title = Self.settingsTabTitles[identifier], !byIdentifier.exists {
+            let tab = app.tabGroups.radioButtons[title].firstMatch
+            if tab.exists { return tab }
+        }
+        #endif
+        return byIdentifier
     }
+
+    private static let settingsTabTitles = [
+        "settings.tab.general": "通用",
+        "settings.tab.connection": "连接",
+        "settings.tab.appearance": "外观",
+        "settings.tab.notifications": "通知",
+        "settings.tab.privacy": "隐私",
+        "settings.tab.advanced": "高级",
+    ]
 
     private func press(_ element: XCUIElement) {
         #if os(macOS)

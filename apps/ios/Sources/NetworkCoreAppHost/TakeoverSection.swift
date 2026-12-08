@@ -44,14 +44,7 @@ struct TakeoverSection: View {
         SettingsSection(header: "接管方式") {
             Picker(
                 "接管方式",
-                selection: Binding(
-                    get: { tunnel.takeover },
-                    set: { next in
-                        Task {
-                            await tunnel.setTakeover(next)
-                        }
-                    }
-                )
+                selection: Self.selection(tunnel)
             ) {
                 ForEach(TrafficTakeover.choices(macOS: TunnelController.isMac)) { choice in
                     Text(Self.title(choice)).tag(choice)
@@ -103,6 +96,19 @@ struct TakeoverSection: View {
             : String(localized: "\(tunnel.proxyExceptions.entries.count) 项")
     }
 
+    /// The one binding of the takeover mode: the settings picker and the overview menu both switch through it, so a
+    /// change restarts a running tunnel the same way from either.
+    static func selection(_ tunnel: TunnelController) -> Binding<TrafficTakeover> {
+        Binding(
+            get: { tunnel.takeover },
+            set: { next in
+                Task {
+                    await tunnel.setTakeover(next)
+                }
+            }
+        )
+    }
+
     static func title(_ takeover: TrafficTakeover) -> String {
         switch takeover {
         case .tunnelAndProxy:
@@ -125,6 +131,41 @@ struct TakeoverSection: View {
         case .systemProxy:
             return String(localized: "仅设置系统 HTTP / HTTPS 代理，不创建默认路由；不遵守代理设置的 App 和 UDP 流量直接出去。") + restart
         }
+    }
+}
+
+/// 接管方式 on the overview: the settings picker's choice as a compact pop-up menu, bound to the same state.
+/// What the current mode does, including the reconnect on a switch, is its hint and tooltip.
+struct TakeoverMenu: View {
+    var tunnel: TunnelController
+    @Environment(\.brand) private var brand
+
+    var body: some View {
+        Menu {
+            Picker("接管方式", selection: TakeoverSection.selection(tunnel)) {
+                ForEach(TrafficTakeover.choices(macOS: TunnelController.isMac)) { choice in
+                    Text(TakeoverSection.title(choice)).tag(choice)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Text(TakeoverSection.title(tunnel.takeover))
+                .lineLimit(1)
+        }
+        .menuStyle(.button)
+        #if os(macOS)
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .fixedSize()
+        #else
+        .foregroundStyle(brand.primary)
+        #endif
+        .accessibilityLabel("接管方式")
+        .accessibilityValue(TakeoverSection.title(tunnel.takeover))
+        .accessibilityHint(TakeoverSection.explanation(tunnel.takeover))
+        .accessibilityIdentifier("overview.tun")
+        .help(TakeoverSection.explanation(tunnel.takeover))
     }
 }
 

@@ -1328,10 +1328,7 @@
       "locator": "overview.tun",
       "kind": "choice",
       "page": "overview",
-      "open": [
-       "settings.tab.advanced"
-      ],
-      "route": "settings",
+      "route": "home",
       "status": "unverified"
      },
      {
@@ -1353,7 +1350,7 @@
       "locator": "overview.tun",
       "kind": "choice",
       "page": "overview",
-      "route": "settings",
+      "route": "home",
       "status": "unverified"
      },
      {
@@ -1361,7 +1358,10 @@
       "kind": "choice",
       "page": "settings",
       "route": "settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.tab.advanced"
+      ]
      }
     ]
    },
@@ -8339,7 +8339,10 @@
       "kind": "text",
       "page": "settings",
       "route": "settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.tab.advanced"
+      ]
      }
     ]
    },
