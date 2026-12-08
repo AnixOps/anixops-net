@@ -5,6 +5,11 @@
 pub mod agent;
 pub mod cli;
 pub mod engine;
+pub mod gateway;
+#[cfg(target_os = "linux")]
+pub mod gateway_linux;
+#[cfg(windows)]
+pub mod gateway_windows;
 #[cfg(not(target_os = "android"))]
 pub mod lan_share_auth;
 pub mod legacy_windows;
@@ -2112,6 +2117,17 @@ impl Backend {
         self.on_demand.enabled
     }
 
+    /// Whether the proxy's engine runs on a TUN device: the gateway's precondition.
+    #[cfg(any(target_os = "linux", windows))]
+    pub fn tun_engine_up(&self) -> bool {
+        self.engine.is_running() && self.state.tun_mode && engine::tunnel_attached()
+    }
+
+    #[cfg(not(any(target_os = "linux", windows)))]
+    pub fn tun_engine_up(&self) -> bool {
+        false
+    }
+
     /// Whether the engine runs, for the Wi-Fi rules to tell that a failed connect no longer needs a retry.
     pub fn engine_running(&self) -> bool {
         self.engine.is_running()
@@ -2488,12 +2504,16 @@ impl Backend {
         None
     }
 
-    /// The status of the saved networks while no engine runs ([`mesh::offline_status`]); on Windows with why the
-    /// engine for the mesh alone does not run although a network is joined, while a start has failed.
+    /// The status of the saved networks while no engine runs ([`mesh::offline_status`]); on Windows and Linux with why
+    /// the engine for the mesh alone does not run although a network is joined, while a start has failed, and on
+    /// Android with the engine's refusal of the configuration.
     fn offline_mesh_status(&self, networks: &[mesh::SavedNetwork]) -> serde_json::Value {
         #[cfg(any(target_os = "linux", windows))]
         let failure = self.mesh_retry.failure();
-        #[cfg(not(any(target_os = "linux", windows)))]
+        // Android does not try again: the VPN is closed after a refusal, and the page keeps saying why.
+        #[cfg(target_os = "android")]
+        let failure = self.mesh_only.rejected();
+        #[cfg(not(any(target_os = "android", target_os = "linux", windows)))]
         let failure = None;
         mesh_only::with_failure(mesh::offline_status(networks), failure)
     }

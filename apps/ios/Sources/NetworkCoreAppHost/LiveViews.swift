@@ -357,6 +357,19 @@ struct ThroughputChart: View {
     var height: CGFloat = 120
     @Environment(\.brand) private var brand
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Whether the chart already had samples before this render. The first fill (empty to the first sample) must
+    /// not animate: marks and gradients inserted inside an animated transaction can settle in a different final
+    /// state on a loaded machine.
+    @State private var hadSamples = false
+
+    /// The slide between live updates: none with Reduce Motion, none for the first fill, and none in a demo build,
+    /// whose data never changes after it loads.
+    private var slideAnimation: Animation? {
+        #if DEBUG
+        if TunnelController.isDemo { return nil }
+        #endif
+        return (reduceMotion || !hadSamples) ? nil : .linear(duration: 1)
+    }
 
     var body: some View {
         let end = samples.last?.date ?? LiveClock.now
@@ -385,8 +398,12 @@ struct ThroughputChart: View {
                 .padding(.bottom, 22)
         }
         #endif
-        // The chart slides a second at a time; with Reduce Motion it redraws.
-        .animation(reduceMotion ? nil : .linear(duration: 1), value: samples.last?.date)
+        // The chart slides a second at a time once it has samples; with Reduce Motion, the first fill, or the demo
+        // it redraws. `hadSamples` is updated after the render that first shows samples, so that render is unanimated.
+        .animation(slideAnimation, value: samples.last?.date)
+        .onChange(of: samples.last?.date, initial: true) { _, date in
+            hadSamples = date != nil
+        }
         .frame(height: height)
         .uiGeometry(role: .chart, name: "throughput-chart")
         .accessibilityElement(children: .ignore)

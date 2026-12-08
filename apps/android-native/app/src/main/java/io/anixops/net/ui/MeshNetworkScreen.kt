@@ -42,8 +42,8 @@ fun MeshNetworkScreen(
     var secret by rememberSaveable { mutableStateOf("") }
     var peers by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
-    var forwardSecrecy by rememberSaveable { mutableStateOf(true) }
-    var shownProblem by rememberSaveable { mutableStateOf(false) }
+    // Null until the user taps a mode: nothing is preselected.
+    var forwardSecrecy by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val draft = MeshNetworkDraft(name, secret, peers, address, forwardSecrecy)
     val duplicate = draft.networkName in taken
     BackTo(onBack)
@@ -79,7 +79,20 @@ fun MeshNetworkScreen(
             onValueChange = { address = it },
             singleLine = true,
             label = { Text(stringResource(R.string.mesh_address)) },
-            placeholder = { Text(stringResource(R.string.mesh_add_address_auto)) },
+            placeholder = { Text(ADDRESS_EXAMPLE) },
+            // Required: the field says what is wanted, and what is wrong once something is typed that is not an address.
+            isError = draft.problem == MeshNetworkDraft.Problem.Address,
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (draft.problem == MeshNetworkDraft.Problem.Address) {
+                            R.string.mesh_add_problem_address
+                        } else {
+                            R.string.mesh_add_address_hint
+                        },
+                    ),
+                )
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -97,22 +110,22 @@ fun MeshNetworkScreen(
                 ) { Text(label) }
             }
         }
-        if (!forwardSecrecy) Note(stringResource(R.string.mesh_add_standard_note))
+        if (forwardSecrecy == false) Note(stringResource(R.string.mesh_add_standard_note))
+        // 加入 stays off until the form is valid. A field left empty is not a mistake yet: only what was typed and is
+        // wrong is said (the address says its own, in its field). The missing encryption mode is said once everything
+        // before it is valid.
+        val typed = draft.problem
         val problem = when {
-            !shownProblem -> null
-            draft.problem != null -> problemText(draft.problem)
+            typed is MeshNetworkDraft.Problem.Peer -> problemText(typed)
+            typed == MeshNetworkDraft.Problem.Name && name.isNotBlank() -> problemText(typed)
+            typed == MeshNetworkDraft.Problem.EncryptionMissing -> problemText(typed)
             duplicate -> stringResource(R.string.mesh_add_duplicate)
             else -> null
         }
         problem?.let { Text(it, color = LocalBrandPalette.current.danger) }
         Button(
-            onClick = {
-                if (draft.problem != null || duplicate) {
-                    shownProblem = true
-                } else {
-                    join(draft)
-                }
-            },
+            onClick = { join(draft) },
+            enabled = draft.problem == null && !duplicate,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
@@ -122,6 +135,7 @@ fun MeshNetworkScreen(
 }
 
 private const val PEER_EXAMPLE = "203.0.113.10:11010"
+private const val ADDRESS_EXAMPLE = "10.144.144.5/24"
 
 @Composable
 private fun problemText(problem: MeshNetworkDraft.Problem?): String? = when (problem) {
@@ -130,5 +144,7 @@ private fun problemText(problem: MeshNetworkDraft.Problem?): String? = when (pro
     MeshNetworkDraft.Problem.Secret -> stringResource(R.string.mesh_add_problem_secret)
     MeshNetworkDraft.Problem.Peers -> stringResource(R.string.mesh_add_problem_peers)
     is MeshNetworkDraft.Problem.Peer -> stringResource(R.string.mesh_add_problem_peer, problem.line)
+    MeshNetworkDraft.Problem.AddressMissing -> stringResource(R.string.mesh_add_problem_address_missing)
     MeshNetworkDraft.Problem.Address -> stringResource(R.string.mesh_add_problem_address)
+    MeshNetworkDraft.Problem.EncryptionMissing -> stringResource(R.string.mesh_add_problem_encryption_missing)
 }

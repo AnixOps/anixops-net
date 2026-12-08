@@ -87,6 +87,8 @@ struct SettingsView: View {
                     .listRowBackground(brand.surface)
                 BlockQuicSection(tunnel: tunnel)
                     .listRowBackground(brand.surface)
+                ConfigCheckSection(tunnel: tunnel)
+                    .listRowBackground(brand.surface)
             }
         case .privacy:
             Form {
@@ -101,6 +103,11 @@ struct SettingsView: View {
                         } label: {
                             Text("流量统计")
                         }
+                    }
+                    NavigationLink {
+                        AppLogView(tunnel: tunnel)
+                    } label: {
+                        Text("应用日志")
                     }
                     LogExportButton(tunnel: tunnel)
                 } header: {

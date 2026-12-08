@@ -9,6 +9,7 @@ checksum against the release, then run these commands from the extracted directo
 ```sh
 sudo install -m 0755 bin/anixops-netd /usr/bin/anixops-netd
 sudo install -Dm0644 lib/systemd/system/anixops-netd.service /etc/systemd/system/anixops-netd.service
+sudo install -Dm0644 share/polkit-1/actions/io.anixops.net.gateway.policy /usr/share/polkit-1/actions/io.anixops.net.gateway.policy
 sudo systemctl daemon-reload
 sudo systemctl enable --now anixops-netd.service
 ```

@@ -106,6 +106,7 @@ public sealed partial class MainWindow : Window
             // The look's pill (docs/ui-ux.md): radius and inset from the tokens; the colours are the sidebar's resources.
             item.CornerRadius = (CornerRadius)Application.Current.Resources["MacPillRadius"];
             item.Margin = (Thickness)Application.Current.Resources["MacSidebarItemMargin"];
+            item.FontSize = (double)Application.Current.Resources["MacTypeBodySize"];
             if (section.Id == Sections.Mesh)
             {
                 meshItem = item;
@@ -442,6 +443,7 @@ public sealed partial class MainWindow : Window
                 Icon = new FontIcon { Glyph = "\uE71B" },
                 CornerRadius = (CornerRadius)Application.Current.Resources["MacPillRadius"],
                 Margin = (Thickness)Application.Current.Resources["MacSidebarItemMargin"],
+                FontSize = (double)Application.Current.Resources["MacTypeBodySize"],
             };
             AutomationProperties.SetAutomationId(child, $"Nav.Proxies.Subscription.{index}");
             proxiesItem.MenuItems.Add(child);
@@ -484,10 +486,14 @@ public sealed partial class MainWindow : Window
         }
         if (section.Id == Sections.Activity)
         {
+            PageFrame.Navigate(typeof(ActivityPage), new ActivityPage.Model(strings, core), transition);
+        }
+        else if (section.Id == Sections.Requests)
+        {
             demoRequests ??= DemoRequests.Make(launch.DemoRows);
             PageFrame.Navigate(
                 typeof(RequestsPage),
-                new RequestsPage.Model(strings, demoRequests, Demo: launch.DemoRows > 0, launch.Measure),
+                new RequestsPage.Model(strings, core, demoRequests, Demo: launch.DemoRows > 0, launch.Measure),
                 transition);
         }
         else if (section.Id == Sections.Proxies)
@@ -505,6 +511,10 @@ public sealed partial class MainWindow : Window
         else if (section.Id == Sections.Mesh)
         {
             PageFrame.Navigate(typeof(MeshPage), new MeshPage.Model(strings, core, launch.DemoMesh, launch.MeshVariant), transition);
+        }
+        else if (section.Id == Sections.Rules)
+        {
+            PageFrame.Navigate(typeof(RulesPage), new RulesPage.Model(strings, core, launch.DemoRules, launch.RulesTab), transition);
         }
         else
         {

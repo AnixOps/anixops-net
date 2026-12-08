@@ -112,7 +112,16 @@ AnixOps Net 各平台客户端（iOS、macOS、Android、Windows、Linux，开�
 
 - 只有构建时配置了更新地址（`AnixOpsUpdateFeedURL`）的 macOS 版本才检查更新；**目前发布的版本都没有配置，不检查**。
   启用后也**默认不自动检查**：只有你点“检查更新”，或在“设置 › 软件更新”打开自动检查（之后每天最多一次）时，才请求签名的
-  更新信息，只带 `Accept: application/json` 和系统默认的 User-Agent。其他平台没有应用内更新检查。
+  更新信息，只带 `Accept: application/json` 和系统默认的 User-Agent。Android、iOS、Windows 与 Linux 没有应用内更新下载。
+
+## Windows 与 Linux 手动检查更新
+
+- 只有你在“设置 › 通用 › 关于”点“检查更新”时才发出，**没有自动检查，也没有后台连接**；Android 没有这个按钮。
+- **发往**：`https://anixops.github.io/anixops-net/latest.json`（项目下载页的版本信息）；当前是预发布版时再读同目录的
+  `latest-beta.json`。只带 `Accept: application/json`，没有 User-Agent，不带版本号、设备编号或任何标识。
+- **走哪条路**：直连，域名的 DNS 查询由系统解析器完成。30 秒超时，响应最多读 1 MiB。
+- **之后**：只比较版本号并显示结果。信息里的链接只接受项目在 GitHub 的发布页（`github.com/AnixOps/anixops-net/releases/`）
+  和下载页（`anixops.github.io/anixops-net/`），其他一律丢弃。点“打开下载页”才由系统浏览器打开，应用内不下载、不运行任何文件。
 
 ## 崩溃报告
 
@@ -126,6 +135,12 @@ AnixOps Net 各平台客户端（iOS、macOS、Android、Windows、Linux，开�
 - 默认需要代理用户名和密码，由客户端随机生成并保存在系统密钥库里，不发给任何服务器；可以关闭，关闭时同一网络里的任何设备
   都能使用这个代理（docs/phone-debugging.md「安全边界」）。
 
+## 网关模式（macOS、Windows、Linux）
+
+- 只有你打开「网关模式」时，局域网设备的流量才经这台电脑转发进 TUN；网关本身不产生任何对外连接，也不监听端口，转发的流量按规则走你的节点，
+  与本机流量一样。它没有密码保护：同一网络的任何设备都能这样使用你的节点，所以仅在已连接且 TUN 模式开启时可开，断开时自动关闭，从不保存。
+- Linux 只对局域网网卡和 TUN 设备打开 IPv4 转发，并用自有 nft 表限制源地址为私有网段；不修改你的防火墙。
+
 ## AI 工具访问（anixops-mcp）
 
 - `anixops-mcp` 由本机的 AI 工具启动，只经标准输入输出和本机通道与客户端通信：macOS 为 App 组容器里的 `cli.sock`，
@@ -136,6 +151,9 @@ AnixOps Net 各平台客户端（iOS、macOS、Android、Windows、Linux，开�
 ## 只在用户点开时打开的链接
 
 - 用户协议、隐私政策等页面里的 `github.com` 链接，只有你点了才由系统浏览器打开，App 自己不请求。
+- Android 的“设置 › 关于 › 软件更新”：不是从 Google Play 安装的版本显示“打开下载页”，指向 `anixops.github.io`
+  上的项目下载页，只有你点了才由系统浏览器打开；App 自己不检查更新，也没有安装应用的权限。从 Google Play 安装的版本只显示
+  “通过 Google Play”，不提供链接。
 
 ## 用户自己的配置
 

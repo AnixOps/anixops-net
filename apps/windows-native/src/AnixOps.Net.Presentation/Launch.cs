@@ -28,6 +28,8 @@ public enum Appearance
 /// <param name="SettingsTab">The tab the settings window opens on (<c>--settings-tab</c>), or null for the first.</param>
 /// <param name="MeshVariant">With <see cref="DemoMesh"/>: <c>pending</c> or <c>rejected</c> for the demo network whose region change
 /// request is waiting or was refused, <c>paths</c> for the one with cross-region links and custom paths, <c>joining</c> for a network that is still being joined and has no members yet, <c>offline</c> for the core's placeholder while no engine runs; null for the plain one.</param>
+/// <param name="DemoRules">The rules page shows made-up rules, hits and rule sets instead of the core's (<c>--demo-rules</c>, no value); nothing that changes state is sent.</param>
+/// <param name="RulesTab">The tab of the rules page to open on (<c>--rules-tab mine|sets|data|dns</c>), or null.</param>
 public sealed record Launch(
     string? Language,
     Appearance Appearance,
@@ -37,6 +39,8 @@ public sealed record Launch(
     string? Pipe = null,
     bool DemoMesh = false,
     string? MeshVariant = null,
+    bool DemoRules = false,
+    string? RulesTab = null,
     bool Settings = false,
     string? SettingsTab = null)
 {
@@ -55,6 +59,8 @@ public sealed record Launch(
         string? pipe = null;
         var demoMesh = false;
         string? meshVariant = null;
+        var demoRules = false;
+        string? rulesTab = null;
         var settings = false;
         string? settingsTab = null;
         using var rest = arguments.GetEnumerator();
@@ -74,7 +80,12 @@ public sealed record Launch(
                 demoMesh = value is null || value == "true";
                 continue;
             }
-            if (name is not ("--language" or "--theme" or "--page" or "--demo-rows" or "--measure" or "--pipe" or "--mesh-variant" or "--settings-tab"))
+            if (name == "--demo-rules")
+            {
+                demoRules = value is null || value == "true";
+                continue;
+            }
+            if (name is not ("--language" or "--theme" or "--page" or "--demo-rows" or "--measure" or "--pipe" or "--mesh-variant" or "--rules-tab" or "--settings-tab"))
             {
                 continue;
             }
@@ -120,8 +131,11 @@ public sealed record Launch(
                 case "--mesh-variant" when MeshDemo.Variants.Contains(value):
                     meshVariant = value;
                     break;
+                case "--rules-tab" when RuleCommands.TabFromId(value) is not null:
+                    rulesTab = value;
+                    break;
             }
         }
-        return new Launch(language, appearance, page, demoRows, measure, pipe, demoMesh, meshVariant, settings, settingsTab);
+        return new Launch(language, appearance, page, demoRows, measure, pipe, demoMesh, meshVariant, demoRules, rulesTab, settings, settingsTab);
     }
 }

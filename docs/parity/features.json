@@ -33,24 +33,12 @@
    "id": "page.unfinished"
   },
   {
-   "file": "apps/windows-native/src/AnixOps.Net.App/Pages/RequestsPage.xaml.cs",
-   "id": "page.unfinished"
-  },
-  {
-   "file": "apps/windows-native/src/AnixOps.Net.App/Pages/RequestsPage.xaml.cs",
-   "id": "requests.demo"
-  },
-  {
    "file": "apps/windows-native/src/AnixOps.Net.App/Pages/SectionPage.xaml",
    "id": "Page.Unfinished"
   },
   {
    "file": "crates/client-strings/catalogue.json",
    "id": "page.unfinished"
-  },
-  {
-   "file": "crates/client-strings/catalogue.json",
-   "id": "requests.demo"
   }
  ],
  "features": [
@@ -1442,7 +1430,7 @@
        "type": "none",
        "reason": "turning it on asks for the terms first (G3)"
       },
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.Decrypt",
@@ -1452,7 +1440,7 @@
        "type": "none",
        "reason": "turning it on asks for the terms first (G3)"
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -1467,7 +1455,7 @@
        "type": "none",
        "reason": "turning it on asks for the terms first (G3)"
       },
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.decrypt",
@@ -2123,7 +2111,7 @@
        "nodes"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -2219,7 +2207,7 @@
       "needs": [
        "nodes"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Node.Server",
@@ -2231,7 +2219,7 @@
       "needs": [
        "nodes"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Node.Port",
@@ -2243,7 +2231,7 @@
       "needs": [
        "nodes"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Node.Save",
@@ -2256,7 +2244,7 @@
        "nodes"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -2481,7 +2469,7 @@
        "nodes"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -2854,7 +2842,7 @@
        "subscription"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Subscriptions.Rename",
@@ -2867,7 +2855,7 @@
        "subscription"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Subscriptions.Remove",
@@ -2880,7 +2868,7 @@
        "subscription"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -3387,8 +3375,8 @@
     "save_my_rules"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3397,21 +3385,30 @@
       "locator": "Rules.MyRules",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.MyEdit"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.MySave",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "Rules.MyEdit"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Rules.MyRevert",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "Rules.MyEdit"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3422,21 +3419,30 @@
       "locator": "rules.my_rules",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.my_edit"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.my_save",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "rules.my_edit"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "rules.my_revert",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "rules.my_edit"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3532,8 +3538,8 @@
     "test_route"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3542,20 +3548,29 @@
       "locator": "Rules.TestInput",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.Test"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.TestRun",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "Rules.Test"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Rules.TestResult",
       "kind": "text",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.Test"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -3566,20 +3581,29 @@
       "locator": "rules.test_input",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.test"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.test_run",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "rules.test"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "rules.test_result",
       "kind": "text",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.test"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -3698,8 +3722,8 @@
     "rule_hits"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3708,14 +3732,14 @@
       "locator": "Rules.Hits",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Rules.HitsClear",
       "kind": "button",
       "page": "rules",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3726,14 +3750,14 @@
       "locator": "rules.hits",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "rules.hits_clear",
       "kind": "button",
       "page": "rules",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3806,8 +3830,8 @@
     "update_rule_sets"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3816,14 +3840,20 @@
       "locator": "Rules.RuleSets",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabSets"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.RuleSetsUpdate",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "Rules.TabSets"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3834,14 +3864,20 @@
       "locator": "rules.rule_sets",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.sets"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.rule_sets_update",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "rules.tab.sets"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3913,8 +3949,8 @@
     "routing_warnings"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3924,7 +3960,7 @@
       "kind": "text",
       "page": "rules",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3936,7 +3972,7 @@
       "kind": "text",
       "page": "rules",
       "verify": "static",
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -3989,8 +4025,8 @@
     "save_data_source"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -3999,13 +4035,19 @@
       "locator": "Rules.DataLists",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabData"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.DataListAdd",
       "kind": "button",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabData"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4016,13 +4058,19 @@
       "locator": "rules.data_lists",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.data"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.data_list_add",
       "kind": "button",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.data"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4092,8 +4140,8 @@
     "save_device"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -4102,13 +4150,19 @@
       "locator": "Rules.DeviceNames",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabData"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.DeviceAdd",
       "kind": "button",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabData"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4119,13 +4173,19 @@
       "locator": "rules.device_names",
       "kind": "list",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.data"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.device_add",
       "kind": "button",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.data"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4180,8 +4240,8 @@
     "set_dns_preset"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -4190,7 +4250,10 @@
       "locator": "Rules.DnsPreset",
       "kind": "choice",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabDns"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4201,7 +4264,10 @@
       "locator": "rules.dns_preset",
       "kind": "choice",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.dns"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -4250,8 +4316,8 @@
     "save_custom_dns"
    ],
    "inventory_1_0_4": {
-    "windows": "missing",
-    "linux": "missing"
+    "windows": "done",
+    "linux": "done"
    },
    "windows": {
     "since": "1.0.4",
@@ -4260,24 +4326,33 @@
       "locator": "Rules.CustomDns",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "Rules.TabDns"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "Rules.CustomDnsSave",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "Rules.TabDns"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "Rules.FakeIp",
       "kind": "switch",
       "page": "rules",
+      "open": [
+       "Rules.TabDns"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4288,24 +4363,33 @@
       "locator": "rules.custom_dns",
       "kind": "field",
       "page": "rules",
-      "status": "fail"
+      "open": [
+       "rules.tab.dns"
+      ],
+      "status": "unverified"
      },
      {
       "locator": "rules.custom_dns_save",
       "kind": "button",
       "page": "rules",
+      "open": [
+       "rules.tab.dns"
+      ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "unverified"
      },
      {
       "locator": "rules.fake_ip",
       "kind": "switch",
       "page": "rules",
+      "open": [
+       "rules.tab.dns"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
      }
     ]
    },
@@ -4422,21 +4506,21 @@
       "locator": "Extensions.RootStatus",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.RootTrust",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.RootRemove",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4447,21 +4531,21 @@
       "locator": "extensions.root_status",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.root_trust",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.root_remove",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4579,7 +4663,7 @@
       "locator": "Extensions.DecryptHostAdd",
       "kind": "button",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4590,7 +4674,7 @@
       "locator": "extensions.decrypt_hosts",
       "kind": "list",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.decrypt_host_add",
@@ -4683,7 +4767,7 @@
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4694,14 +4778,14 @@
       "locator": "extensions.decrypt_results",
       "kind": "list",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.decrypt_results_clear",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4794,7 +4878,7 @@
       "locator": "Extensions.PluginImport",
       "kind": "button",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4805,7 +4889,7 @@
       "locator": "extensions.plugins",
       "kind": "list",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.plugin_import",
@@ -4898,7 +4982,7 @@
       "locator": "Extensions.MappingAdd",
       "kind": "button",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -4909,7 +4993,7 @@
       "locator": "extensions.mappings",
       "kind": "list",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.mapping_add",
@@ -5002,7 +5086,7 @@
       "locator": "Extensions.RedirectAdd",
       "kind": "button",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5013,7 +5097,7 @@
       "locator": "extensions.redirects",
       "kind": "list",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.redirect_add",
@@ -5202,27 +5286,27 @@
       "locator": "Extensions.LanAuthUser",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.LanAuthPassword",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.LanAuthCopy",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.LanAuthRegenerate",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.LanAuthRequired",
@@ -5232,7 +5316,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5243,27 +5327,27 @@
       "locator": "extensions.lan_auth_user",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.lan_auth_password",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.lan_auth_copy",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.lan_auth_regenerate",
       "kind": "button",
       "page": "extensions",
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.lan_auth_required",
@@ -5365,7 +5449,7 @@
       "locator": "Extensions.PhoneQr",
       "kind": "view",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5376,7 +5460,7 @@
       "locator": "extensions.phone_qr",
       "kind": "view",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5435,13 +5519,13 @@
       "locator": "Extensions.CustomRootImport",
       "kind": "button",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Extensions.CustomRootFingerprint",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5458,7 +5542,7 @@
       "locator": "extensions.custom_root_fingerprint",
       "kind": "text",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5596,7 +5680,7 @@
       "locator": "Extensions.DebugSetup",
       "kind": "view",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -5607,7 +5691,7 @@
       "locator": "extensions.debug_setup",
       "kind": "view",
       "page": "extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -6037,7 +6121,7 @@
       ],
       "enabled": "conditional",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Connections.CloseAll",
@@ -6050,7 +6134,7 @@
        "connected"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -6207,6 +6291,9 @@
       "locator": "Activity.Capture",
       "kind": "switch",
       "page": "activity",
+      "needs": [
+       "connected"
+      ],
       "ack": {
        "type": "toggle",
        "persist": false
@@ -6222,6 +6309,9 @@
       "locator": "activity.capture",
       "kind": "switch",
       "page": "activity",
+      "needs": [
+       "connected"
+      ],
       "ack": {
        "type": "toggle",
        "persist": false
@@ -6375,25 +6465,25 @@
      {
       "locator": "Requests.Table",
       "kind": "list",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "Requests.Filter",
       "kind": "field",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "Requests.Count",
       "kind": "text",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "Requests.QuickFilter",
       "kind": "choice",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      }
     ]
@@ -6404,25 +6494,25 @@
      {
       "locator": "requests.table",
       "kind": "list",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "requests.filter",
       "kind": "field",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "requests.count",
       "kind": "text",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "requests.quick_filter",
       "kind": "choice",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      }
     ]
@@ -6555,13 +6645,13 @@
      {
       "locator": "Requests.Inspector",
       "kind": "view",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "Requests.InspectorTabs",
       "kind": "choice",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      }
     ]
@@ -6572,13 +6662,13 @@
      {
       "locator": "requests.inspector",
       "kind": "view",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      },
      {
       "locator": "requests.inspector_tabs",
       "kind": "choice",
-      "page": "activity",
+      "page": "requests",
       "status": "fail"
      }
     ]
@@ -6663,8 +6753,11 @@
      {
       "locator": "Requests.Messages",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Timeline"
+      ]
      }
     ]
    },
@@ -6674,8 +6767,11 @@
      {
       "locator": "requests.messages",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "requests.tab.timeline"
+      ]
      }
     ]
    },
@@ -6735,8 +6831,11 @@
      {
       "locator": "Requests.Frames",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Timeline"
+      ]
      }
     ]
    },
@@ -6746,8 +6845,11 @@
      {
       "locator": "requests.frames",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "requests.tab.timeline"
+      ]
      }
     ]
    },
@@ -6807,8 +6909,11 @@
      {
       "locator": "Requests.Timeline",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Timeline"
+      ]
      }
     ]
    },
@@ -6818,8 +6923,11 @@
      {
       "locator": "requests.timeline",
       "kind": "list",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "requests.tab.timeline"
+      ]
      }
     ]
    },
@@ -6881,15 +6989,21 @@
      {
       "locator": "Requests.Body",
       "kind": "view",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Response"
+      ]
      },
      {
       "locator": "Requests.BodySave",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Response"
+      ]
      }
     ]
    },
@@ -6899,15 +7013,21 @@
      {
       "locator": "requests.body",
       "kind": "view",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "requests.tab.response"
+      ]
      },
      {
       "locator": "requests.body_save",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
-      "status": "fail"
+      "status": "fail",
+      "open": [
+       "requests.tab.response"
+      ]
      }
     ]
    },
@@ -6995,13 +7115,16 @@
      {
       "locator": "Requests.ConnectionRaw",
       "kind": "view",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "Requests.Tab.Connection"
+      ]
      },
      {
       "locator": "Requests.DecryptHost",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "status": "fail"
      }
@@ -7013,13 +7136,16 @@
      {
       "locator": "requests.connection_raw",
       "kind": "view",
-      "page": "activity",
-      "status": "fail"
+      "page": "requests",
+      "status": "fail",
+      "open": [
+       "requests.tab.connection"
+      ]
      },
      {
       "locator": "requests.decrypt_host",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "status": "fail"
      }
@@ -7298,7 +7424,7 @@
      {
       "locator": "Requests.Replay",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "status": "fail"
      }
@@ -7310,7 +7436,7 @@
      {
       "locator": "requests.replay",
       "kind": "button",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "status": "fail"
      }
@@ -7653,7 +7779,7 @@
       "open": [
        "Settings.Tab.appearance"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7667,7 +7793,7 @@
       "open": [
        "settings.tab.appearance"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7726,7 +7852,7 @@
       "open": [
        "Settings.Tab.appearance"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7740,7 +7866,7 @@
       "open": [
        "settings.tab.appearance"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7817,7 +7943,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -7883,7 +8009,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Settings.AutoUpdateSubscriptions",
@@ -7908,7 +8034,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "settings.auto_update_subscriptions",
@@ -8162,7 +8288,7 @@
       "open": [
        "Settings.Tab.advanced"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "Settings.SystemProxyStatus",
@@ -8171,7 +8297,7 @@
       "open": [
        "Settings.Tab.advanced"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8185,7 +8311,7 @@
       "open": [
        "settings.tab.advanced"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "settings.system_proxy_status",
@@ -8194,7 +8320,7 @@
       "open": [
        "settings.tab.advanced"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8277,7 +8403,7 @@
        "Settings.Tab.advanced"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8292,7 +8418,7 @@
        "settings.tab.advanced"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8357,7 +8483,7 @@
        "Settings.Tab.advanced"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8372,7 +8498,7 @@
        "settings.tab.advanced"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8438,7 +8564,7 @@
        "Settings.Tab.network"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8453,7 +8579,7 @@
        "settings.tab.network"
       ],
       "enabled": "conditional",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8519,7 +8645,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8537,7 +8663,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8615,7 +8741,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8633,7 +8759,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8706,7 +8832,7 @@
       "open": [
        "Settings.Tab.privacy"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8720,7 +8846,7 @@
       "open": [
        "settings.tab.privacy"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8785,7 +8911,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8803,7 +8929,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8943,7 +9069,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -8961,7 +9087,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9044,7 +9170,7 @@
       "open": [
        "Settings.Tab.network"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9058,7 +9184,7 @@
       "open": [
        "settings.tab.network"
       ],
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "settings.on_demand_add",
@@ -9067,7 +9193,7 @@
       "open": [
        "settings.tab.network"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9144,7 +9270,7 @@
       "locator": "Settings.Terms",
       "kind": "link",
       "page": "settings",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9155,7 +9281,7 @@
       "locator": "settings.terms",
       "kind": "link",
       "page": "settings",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9350,7 +9476,7 @@
       "kind": "view",
       "page": "extensions",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9362,7 +9488,7 @@
       "kind": "view",
       "page": "extensions",
       "verify": "static",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
@@ -9490,7 +9616,7 @@
      {
       "locator": "Requests.Replay",
       "kind": "shortcut",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "accelerator": "Ctrl+R",
       "status": "fail"
@@ -9498,7 +9624,7 @@
      {
       "locator": "Requests.Table",
       "kind": "shortcut",
-      "page": "activity",
+      "page": "requests",
       "accelerator": "j,k",
       "status": "fail"
      }
@@ -9510,7 +9636,7 @@
      {
       "locator": "requests.replay",
       "kind": "shortcut",
-      "page": "activity",
+      "page": "requests",
       "enabled": "conditional",
       "accelerator": "Ctrl+R",
       "status": "fail"
@@ -9518,7 +9644,7 @@
      {
       "locator": "requests.table",
       "kind": "shortcut",
-      "page": "activity",
+      "page": "requests",
       "accelerator": "j,k",
       "status": "fail"
      }
@@ -9586,7 +9712,10 @@
       "locator": "Settings.CliCopy",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -9597,7 +9726,10 @@
       "locator": "settings.cli_copy",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -9640,8 +9772,13 @@
   },
   {
    "id": "D2",
-   "title": "AI 代理访问（MCP）：允许 AI 工具读取状态",
-   "core_commands": [],
+   "title": "AI 代理访问（MCP）：设置页的读取开关、请求内容、配置拷贝与访问记录",
+   "core_commands": [
+    "agent_access",
+    "set_agent_access",
+    "agent_access_log",
+    "clear_agent_access_log"
+   ],
    "inventory_1_0_4": {
     "windows": "new",
     "linux": "new"
@@ -9653,11 +9790,42 @@
       "locator": "Settings.AgentAccess",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
+     },
+     {
+      "locator": "Settings.AgentContent",
+      "kind": "choice",
+      "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     },
+     {
+      "locator": "Settings.AgentConfigCopy",
+      "kind": "button",
+      "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "Settings.AgentLog",
+      "kind": "list",
+      "page": "settings",
+      "open": [
+       "Settings.Tab.advanced"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -9668,11 +9836,42 @@
       "locator": "settings.agent_access",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
       "ack": {
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.agent_content",
+      "kind": "choice",
+      "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.agent_config",
+      "kind": "button",
+      "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "status": "unverified"
+     },
+     {
+      "locator": "settings.agent_log",
+      "kind": "list",
+      "page": "settings",
+      "open": [
+       "settings.tab.advanced"
+      ],
+      "status": "unverified"
      }
     ]
    },
@@ -9720,7 +9919,10 @@
   {
    "id": "D3",
    "title": "网关模式：局域网设备把路由器设为本机",
-   "core_commands": [],
+   "core_commands": [
+    "gateway_status",
+    "set_gateway"
+   ],
    "inventory_1_0_4": {
     "windows": "new",
     "linux": "new"
@@ -9732,6 +9934,9 @@
       "locator": "Settings.Gateway",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "Settings.Tab.network"
+      ],
       "enabled": "conditional",
       "ack": {
        "type": "toggle",
@@ -9748,6 +9953,9 @@
       "locator": "settings.gateway",
       "kind": "switch",
       "page": "settings",
+      "open": [
+       "settings.tab.network"
+      ],
       "enabled": "conditional",
       "ack": {
        "type": "toggle",
@@ -9801,8 +10009,10 @@
   },
   {
    "id": "D4",
-   "title": "应用内更新（Android 为更新提示）",
-   "core_commands": [],
+   "title": "手动检查更新：显示新版本并打开下载页（不自动检查、不应用内下载）",
+   "core_commands": [
+    "check_update"
+   ],
    "inventory_1_0_4": {
     "windows": "new",
     "linux": "new"
@@ -9814,7 +10024,11 @@
       "locator": "Settings.UpdateCheck",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "Settings.Tab.general"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
      }
     ]
    },
@@ -9825,7 +10039,11 @@
       "locator": "settings.update_check",
       "kind": "button",
       "page": "settings",
-      "status": "fail"
+      "open": [
+       "settings.tab.general"
+      ],
+      "enabled": "conditional",
+      "status": "unverified"
      }
     ]
    },

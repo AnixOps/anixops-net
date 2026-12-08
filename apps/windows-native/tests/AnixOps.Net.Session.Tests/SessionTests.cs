@@ -61,6 +61,32 @@ public sealed class FakeRootStore : IRootStore
     public void Untrust(string certificatePem) => Trusted.Remove(certificatePem);
 }
 
+/// <summary>A window's confirmation that answers as told, or waits for the cancellation as a dialog nobody answers does.</summary>
+internal sealed class FakeConfirmer : IActionConfirmer
+{
+    public JsonElement? Asked { get; private set; }
+
+    public JsonElement? Answer { get; set; }
+
+    public Exception? Fails { get; set; }
+
+    public Task<JsonElement> ConfirmAsync(JsonElement action, CancellationToken cancel)
+    {
+        Asked = action;
+        if (Fails is not null)
+        {
+            return Task.FromException<JsonElement>(Fails);
+        }
+        if (Answer is { } answer)
+        {
+            return Task.FromResult(answer);
+        }
+        var never = new TaskCompletionSource<JsonElement>();
+        cancel.Register(() => never.TrySetCanceled(cancel));
+        return never.Task;
+    }
+}
+
 public sealed class SessionHandlerTests
 {
     private static readonly ProxySettings Off = new(false, "", "");
@@ -80,6 +106,47 @@ public sealed class SessionHandlerTests
         var proxy = new FakeProxyStore(current ?? Off);
         var login = new FakeLoginEntry();
         return (new SessionHandler(proxy, login), proxy, login);
+    }
+
+    [Fact]
+    public async Task AnActionOfAnAiToolIsPutToTheUserAndTheirAnswerGoesBackToTheCore()
+    {
+        var (handler, _, _) = Make();
+        var request = Sample("confirm-action-request.json");
+        // Without a window that can ask, the action is refused.
+        var refused = await Assert.ThrowsAsync<RefusedException>(() => handler.RequestAsync(SessionHandler.ConfirmAction, request));
+        Assert.Contains("cannot ask", refused.Message, StringComparison.Ordinal);
+
+        var confirmer = new FakeConfirmer { Answer = Sample("confirm-action-answer.json") };
+        handler.Confirmer = confirmer;
+        AssertSame(Sample("confirm-action-answer.json"), await handler.RequestAsync(SessionHandler.ConfirmAction, request));
+        // The confirmer is given the action, as the core sent it.
+        AssertSame(request.GetProperty("action"), confirmer.Asked!.Value);
+
+        await Assert.ThrowsAsync<RefusedException>(() => handler.RequestAsync(SessionHandler.ConfirmAction, Message.EmptyObject));
+        await Assert.ThrowsAsync<RefusedException>(() => handler.RequestAsync(SessionHandler.ConfirmAction, Json("""{ "action": 5 }""")));
+    }
+
+    [Fact]
+    public async Task AQuestionThatCannotBeAskedRefusesTheAction()
+    {
+        var (handler, _, _) = Make();
+        handler.Confirmer = new FakeConfirmer { Fails = new RefusedException("another confirmation is open") };
+        var refused = await Assert.ThrowsAsync<RefusedException>(() => handler.RequestAsync(SessionHandler.ConfirmAction, Sample("confirm-action-request.json")));
+        Assert.Equal("another confirmation is open", refused.Message);
+    }
+
+    [Fact]
+    public async Task NoAnswerInTimeIsNoAnswerAndTheQuestionIsToldToClose()
+    {
+        var handler = new SessionHandler(new FakeProxyStore(Off), new FakeLoginEntry())
+        {
+            Patience = TimeSpan.FromMilliseconds(100),
+            Confirmer = new FakeConfirmer(),
+        };
+        var answer = await handler.RequestAsync(SessionHandler.ConfirmAction, Sample("confirm-action-request.json"));
+        AssertSame(Json("""{ "answer": "no_answer", "for_kind": false }"""), answer);
+        Assert.Equal(TimeSpan.FromSeconds(60), SessionHandler.ConfirmPatience);
     }
 
     [Fact]

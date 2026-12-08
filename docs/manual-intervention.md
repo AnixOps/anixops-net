@@ -157,6 +157,21 @@ CI 只跑纯函数和组件逻辑的单测，以下需要 Windows 真机（系�
 - [ ] 已连接时开启 TUN 但网卡创建失败（例如安全软件拦截 Wintun）：开关回到关闭，连接按原设置恢复，系统代理仍指向客户端，提示写明“已按原设置恢复连接”；原设置也连不上时提示写明“当前已断开”，界面显示未连接。
 - [ ] 已知限制：DNS 服务器在本地网段（如路由器 192.168.1.1）时 Windows 可能并发向它查询；切换 Wi-Fi/有线后需要重连一次。
 
+## Windows 与 Linux 网关模式真机验收
+
+CI 的 Linux 任务用网络命名空间里的设备验证转发、nft 表、引擎应答 DNS 与还原（`linux-gateway-e2e.py`）；以下只能真机验收（两台设备：本机 + 局域网内的一台）：
+
+- [ ] Windows（管理员，TUN 模式已连接）：设置 › 网络 › 网关模式 打开；另一台设备把路由器填为本机 IPv4、DNS 填 `198.18.0.2`，能打开网页，活动页 / 连接列表里能看到该设备的连接（来源 IP 命名）。
+- [ ] Windows：打开前后 `Get-NetIPInterface -AddressFamily IPv4 | Select InterfaceAlias,Forwarding`，只有局域网网卡和 `AnixOps Net` 变为 Enabled；关闭、断开、停止服务后恢复原值；强制结束服务进程后重启服务，原值被恢复；卸载后无遗留。
+- [ ] Windows：第三方安全软件 / 企业防火墙策略是否拦截转发的包；确认公网网卡上的设备不能把本机当开放转发。
+- [ ] Windows 断网保护（WFP 持久过滤器，`FWPM_LAYER_IPFORWARD_V4`，核对 `FWPM_CONDITION_IP_ARRIVAL_INTERFACE` / `IP_NEXTHOP_INTERFACE` 在该层生效）：打开网关后 `netsh wfp show filters`（或 `Get-NetFirewall*` 之外的 WFP 转储）里有 provider “AnixOps Net gateway” 的 permit（LAN↔TUN）与 block 过滤器；在 TUN 适配器消失（禁用 / 删除适配器）时，局域网设备的流量不会从物理网卡出去、局域网设备之间不能经本机互通；`kill -9` / `sc stop` 服务后过滤器仍在（失败即关闭），重启服务后（无恢复文件时）被清除；关闭网关后过滤器消失且 `netsh wfp show filters` 无遗留。
+- [ ] Windows：安装 WireGuard / TAP / ZeroTier / Hyper-V 虚拟交换机后，它们不会出现在网关的局域网地址里，也不会被开启转发。
+- [ ] Windows：非管理员的本机登录用户也能打开（与 TUN 一致）。
+- [ ] Linux 桌面：普通用户打开时弹出 polkit 管理员密码框（`io.anixops.net.gateway`，`auth_admin_keep`），取消则开关回到关闭并提示未授权；输入密码后可用；纯 SSH 会话（无认证代理）报未授权而不是挂起。
+- [ ] Linux：ufw（`sudo ufw enable`）、firewalld 下打开网关，设置页显示防火墙警告与可复制命令；执行命令后设备可上网；程序没有改动 ufw / firewalld 的任何规则。
+- [ ] Linux：`sysctl net.ipv4.ip_forward` 在打开前后不变；关闭、断开、`systemctl stop anixops-netd`、`kill -9` 守护进程再启动后，`/proc/sys/net/ipv4/conf/*/forwarding`、`rp_filter` 与 `nft list tables` 回到原样。
+- [ ] 网关开启时，设备的 DNS 与 TCP/UDP 流量都经规则（直连 / 代理 / 拦截各一条规则验证）。
+
 ## macOS Developer ID 版真机验收
 
 macOS 客户端改为官网分发（Developer ID 签名 + 公证），隧道从 App 扩展改成 System Extension。签名、公证在私有 anx 仓库的
@@ -1040,6 +1055,15 @@ CI 检查工具清单、执行开关、操作的解析与拒绝、授权时长�
 - [ ] `connect`、`disconnect`、`set_mode`、`test_node_delays`、`set_capture`（开启、关闭、`clear`）、`close_connection`
   各执行一次，结果与窗口中的同名按钮一致；抓包页的开关状态随之更新。
 - [ ] 设置 › 高级 › 外部工具访问 › 访问记录：显示时间、请求与结果，最多 200 条，「清除记录」后为空。
+
+## 规则页（R1–R9）
+
+- Fake-IP 开关（R9，`save_custom_dns`）：核心在 Windows 和 Linux 上拒绝 `fake_ip=true`，开关按核心的原因退回；清单里 `Rules.FakeIp`
+  / `rules.fake_ip` 仍带 `ack: toggle persist`，所以在核心放开之前检查器的回执检查不会通过，该入口保持 `unverified`。需要核心在桌面平台支持
+  Fake-IP，或把这两个入口的 `ack` 改为不要求持久化（清单的守卫不允许在本 PR 里放宽）。
+- 规则页的 `pass` 要等 CI 检查报告里这些入口都被找到之后再改（命中列表、规则集、数据列表、设备名在没有规则和引擎的 CI 核心下是空状态，
+  能否被检查器找到取决于空列表是否仍然显示，见报告）。
+- Windows 的 UIA 检查与截图（`RulesTests`）只在 Windows runner 上运行，本机没有验证过布局与对比度。
 
 ## Windows / Linux 原生客户端：扩展页（1.0.4 对齐）
 

@@ -36,6 +36,9 @@
     <string name="mode_proxy_hint">訂閱、節點和分流規則，日常上網用</string>
     <string name="settings_about">關於</string>
     <string name="settings_version">版本</string>
+    <string name="settings_update">軟體更新</string>
+    <string name="settings_update_play">透過 Google Play</string>
+    <string name="settings_update_download">開啟下載頁</string>
 
     <string name="notification_channel_vpn">連線狀態</string>
     <string name="notification_channel_notices">通知</string>
@@ -830,6 +833,12 @@
     <string name="code_error_tun_on_failed">TUN 模式開啟失敗，連線保持原狀</string>
     <string name="code_error_tun_off_failed">TUN 模式關閉失敗，連線保持原狀</string>
     <string name="code_error_tun_switch_lost">TUN 模式切換失敗，且連線未能恢復，請重新連線</string>
+    <string name="code_error_gateway_failed">網關模式開啟失敗</string>
+    <string name="code_error_gateway_needs_tun">網關模式需要開啟 TUN 模式</string>
+    <string name="code_error_gateway_no_lan">沒有可用的區域網路介面</string>
+    <string name="code_error_gateway_no_privilege">沒有修改轉送設定的權限</string>
+    <string name="code_error_gateway_no_tunnel">網關模式需要已啟用的 TUN 裝置</string>
+    <string name="code_error_gateway_not_connected">請先連線</string>
     <string name="code_error_mesh_gated">此設定檔包含目前版本尚未開放的組網項目，請移除後再連線</string>
     <string name="code_config_core_routing_import_rule_skipped">略過了規則</string>
     <string name="code_config_core_routing_import_group_skipped">略過了策略組</string>
@@ -961,6 +970,9 @@
     <string name="mesh_failure_secret">加入失敗：網路名稱或網路金鑰與對端不一致。</string>
     <string name="mesh_failure_security">加入失敗：加密模式與網路不一致。</string>
     <string name="mesh_failure_handshake">加入失敗：交握未完成，對端關閉了連線或沒有回應，常見原因是加密模式或網路金鑰不一致。</string>
+    <string name="mesh_failure_handshake_secrecy">加入失敗：交握未完成。若對端為標準模式的網路，請移除此網路，重新新增並選擇「標準」加密模式。</string>
+    <string name="mesh_failure_address_missing">無法加入：未填寫虛擬位址。請移除此網路，重新新增並填寫虛擬位址。</string>
+    <string name="mesh_failure_config_rejected">無法啟動組網：網路設定被拒絕。請核對虛擬位址等設定，必要時移除後重新新增。</string>
     <string name="mesh_failure_port">無法啟動組網：監聽連接埠已被占用。</string>
     <string name="mesh_failure_tun">無法啟動組網：虛擬網路介面已被占用。</string>
     <string name="mesh_failure_route">無法啟動組網：虛擬網段與現有路由重疊。</string>
@@ -1000,7 +1012,7 @@
     <string name="mesh_add_secret">網路金鑰</string>
     <string name="mesh_add_peers">對端位址</string>
     <string name="mesh_add_peers_hint">每行一個位址，可帶 tcp:// 或 udp://，預設連接埠 11010。</string>
-    <string name="mesh_add_address_auto">自動分配</string>
+    <string name="mesh_add_address_hint">必填，格式如 10.144.144.5/24。</string>
     <string name="mesh_add_standard">標準</string>
     <string name="mesh_add_standard_note">標準模式未啟用前向保密。</string>
     <string name="mesh_add_duplicate">已存在同名網路。</string>
@@ -1009,6 +1021,8 @@
     <string name="mesh_add_problem_peers">缺少對端位址。</string>
     <string name="mesh_add_problem_peer">對端位址無效：%1$s</string>
     <string name="mesh_add_problem_address">虛擬位址無效，格式如 10.144.144.5/24。</string>
+    <string name="mesh_add_problem_address_missing">須填寫虛擬位址，格式如 10.144.144.5/24。</string>
+    <string name="mesh_add_problem_encryption_missing">須選擇加密模式。</string>
     <string name="mesh_remove_network">移除網路</string>
     <string name="mesh_remove_confirm">移除網路「%1$s」？</string>
     <string name="mesh_remove_message">本機退出該網路並刪除其金鑰。</string>

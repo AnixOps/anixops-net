@@ -225,6 +225,38 @@ final class MeshViewTests: XCTestCase {
         XCTAssertEqual(MeshView.notices(status: unknown).first?["id"] as? String, "mesh.notice.join_failed")
     }
 
+    func testARefusedHandshakeOfAForwardSecrecyNetworkAdvisesTheStandardMode() {
+        func notice(security: Any, managed: Bool) -> [String: Any]? {
+            let network: [String: Any] = [
+                "state": "joining", "security": security, "deviceManaged": managed,
+                "failure": ["code": "handshake_refused"],
+            ]
+            return MeshView.notices(status: ["network": network]).first
+        }
+        let advice = notice(security: "forward_secrecy", managed: false)
+        XCTAssertEqual(advice?["id"] as? String, "mesh.notice.handshake_refused_secrecy")
+        XCTAssertEqual(advice?["key"] as? String, "failure:handshake_refused_secrecy")
+        XCTAssertEqual(advice?["action"] as? String, "network_settings")
+        // The standard mode, an unknown mode and a network device configuration manages keep the plain sentence.
+        for (security, managed) in [("standard", false), ("none", false), ("forward_secrecy", true)] as [(String, Bool)] {
+            let plain = notice(security: security, managed: managed)
+            XCTAssertEqual(plain?["id"] as? String, "mesh.notice.handshake_refused", security)
+            XCTAssertEqual(plain?["key"] as? String, "failure:handshake_refused", security)
+        }
+    }
+
+    func testAConfigurationTheEngineCannotStartIsAFailureWithAReason() {
+        for code in ["address_missing", "config_rejected"] {
+            let status: [String: Any] = ["network": ["state": "failed", "failure": ["code": code]]]
+            let notices = MeshView.notices(status: status)
+            XCTAssertEqual(notices.count, 1, code)
+            XCTAssertEqual(notices.first?["id"] as? String, "mesh.notice.\(code)", code)
+            XCTAssertEqual(notices.first?["key"] as? String, "failure:\(code)", code)
+            XCTAssertEqual((notices.first?["values"] as? [Any])?.count, 0, code)
+            XCTAssertEqual(notices.first?["action"] as? String, "network_settings", code)
+        }
+    }
+
     func testDeviceManagedNetworksShowTheirPathsReadOnly() {
         func managed(_ network: [String: Any]) -> Bool? {
             MeshView.paths(status: ["network": network])["deviceManaged"] as? Bool

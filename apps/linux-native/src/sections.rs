@@ -24,12 +24,13 @@ pub const MESH: &str = "mesh";
 pub const RULES: &str = "rules";
 pub const EXTENSIONS: &str = "extensions";
 pub const ACTIVITY: &str = "activity";
+pub const REQUESTS: &str = "requests";
 /// Not a section: settings is a window of its own (opened from the menu and with Ctrl+,), not a page of the sidebar.
 /// This is the id `--page` takes to open that window.
 pub const SETTINGS: &str = "settings";
 
 /// Every section, in the order of the sidebar.
-pub const ALL: [Section; 6] = [
+pub const ALL: [Section; 7] = [
     Section {
         id: OVERVIEW,
         title: "nav.overview",
@@ -70,6 +71,13 @@ pub const ALL: [Section; 6] = [
         title: "nav.activity",
         summary: "page.activity.summary",
         icon: "network-transmit-receive-symbolic",
+        footer: false,
+    },
+    Section {
+        id: REQUESTS,
+        title: "nav.requests",
+        summary: "page.requests.summary",
+        icon: "view-list-bullet-symbolic",
         footer: false,
     },
 ];
@@ -142,13 +150,13 @@ mod tests {
         assert!(is_visible(mesh, true, false, false));
         assert!(is_visible(mesh, false, true, false));
         assert!(is_visible(mesh, false, false, true));
-        // The other rows do not depend on it, and the five of them are all there is without a mesh.
+        // The other rows do not depend on it, and the six of them are all there is without a mesh.
         let visible: Vec<_> = shown()
             .filter(|section| is_visible(section, false, false, false))
             .collect();
-        assert_eq!(visible.len(), 5);
+        assert_eq!(visible.len(), 6);
         assert!(visible.iter().all(|section| section.id != MESH));
-        assert_eq!(shown().count(), 6);
+        assert_eq!(shown().count(), 7);
     }
 
     #[test]

@@ -57,6 +57,35 @@ fn row(title: &str) -> adw::ActionRow {
     row
 }
 
+/// Names a drop-down by the title of what it chooses. GTK 4 would name its combo box by the selected item (a
+/// screen reader would say "Summary only, combo box" with no hint of what it sets), so the title is set as the name
+/// (again after every change of the selection, which GTK recomputes the name on), tied to the label of the row when
+/// there is one, and the value is kept as the description.
+pub(crate) fn name_dropdown(
+    dropdown: &gtk::DropDown,
+    title: &str,
+    title_label: Option<&gtk::Label>,
+) {
+    use gtk::accessible::{Property, Relation};
+    let apply = {
+        let title = title.to_owned();
+        let label = title_label.cloned();
+        move |dropdown: &gtk::DropDown| {
+            let shown = dropdown
+                .selected_item()
+                .and_downcast::<gtk::StringObject>()
+                .map(|item| item.string().to_string())
+                .unwrap_or_default();
+            dropdown.update_property(&[Property::Label(&title), Property::Description(&shown)]);
+            if let Some(label) = &label {
+                dropdown.update_relation(&[Relation::LabelledBy(&[label.upcast_ref()])]);
+            }
+        }
+    };
+    apply(dropdown);
+    dropdown.connect_selected_notify(apply);
+}
+
 /// A row of a group with its name on the left and a control at its end. It is built as [`KeyValue`] is: the
 /// name and the control are in one box, which an [`crate::optical::OpticalBox`] centres by the glyphs of the
 /// name (a name with a descender, like "Routing mode", sits above the middle of a plain row). The control is
@@ -66,12 +95,31 @@ pub(crate) fn control_row(
     control: &impl IsA<gtk::Widget>,
     separated: bool,
 ) -> gtk::ListBoxRow {
+    control_row_named(title, control, separated, true)
+}
+
+/// [`control_row`] where `named` says whether the row carries the name for a screen reader. A row around a switch or
+/// a button of the same name is not named, and its title is presentation: one control of that name is left.
+pub(crate) fn control_row_named(
+    title: &str,
+    control: &impl IsA<gtk::Widget>,
+    separated: bool,
+    named: bool,
+) -> gtk::ListBoxRow {
     let name = gtk::Label::new(Some(title));
+    if !named {
+        name.set_accessible_role(gtk::AccessibleRole::Presentation);
+    }
     name.set_xalign(0.0);
     name.set_hexpand(true);
     name.set_valign(gtk::Align::BaselineFill);
     control.set_halign(gtk::Align::End);
     control.set_valign(gtk::Align::Center);
+    // A drop-down is named by the title of its row, not by the value it shows (GTK 4 names a combo box by its
+    // selected item unless the name is tied to a label).
+    if let Some(dropdown) = control.dynamic_cast_ref::<gtk::DropDown>() {
+        name_dropdown(dropdown, title, Some(&name));
+    }
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     line.append(&name);
     line.append(control);
@@ -100,7 +148,9 @@ pub(crate) fn control_row(
     // Its divider is the overlay's, not the stylesheet's inset line, and the row has no padding of the toolkit's.
     root.add_css_class("anx-keyvalue");
     root.set_activatable(false);
-    root.update_property(&[gtk::accessible::Property::Label(title)]);
+    if named {
+        root.update_property(&[gtk::accessible::Property::Label(title)]);
+    }
     root.set_height_request(50);
     root.set_child(Some(&outer));
     root
@@ -112,9 +162,10 @@ pub(crate) fn control_row(
 /// under the name.
 pub(crate) struct KeyValue {
     pub(crate) root: gtk::ListBoxRow,
-    line: gtk::Box,
+    #[allow(dead_code)]
+    pub(crate) line: gtk::Box,
     pub(crate) value: gtk::Label,
-    detail: gtk::Label,
+    pub(crate) detail: gtk::Label,
 }
 
 impl KeyValue {
@@ -182,7 +233,7 @@ impl KeyValue {
     }
 
     /// The words under the name; none hides the line.
-    fn set_detail(&self, text: &str) {
+    pub(crate) fn set_detail(&self, text: &str) {
         self.detail.set_label(text);
         self.detail.set_visible(!text.is_empty());
     }

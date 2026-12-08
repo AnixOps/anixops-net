@@ -449,8 +449,10 @@ pub struct MeshOnly {
     /// Where it logs.
     #[cfg(any(target_os = "linux", windows))]
     log: Option<std::path::PathBuf>,
-    /// The failure code of the last start that failed (`network.failure.code`), `None` after one that worked.
-    #[cfg(any(target_os = "linux", windows))]
+    /// The failure code of the last start that failed (`network.failure.code`), `None` after one that worked. On
+    /// Android only a configuration the engine refused is kept (`config_rejected`): the other failures there are the
+    /// answer to the command that opened the VPN.
+    #[cfg(any(target_os = "android", target_os = "linux", windows))]
     failure: Option<&'static str>,
     /// Counts the starts and stops of the engine: a write of the name resolution rules that began under an older one
     /// is not recorded ([`MeshOnly::finish_dns`]).
@@ -490,18 +492,36 @@ impl MeshOnly {
             self.overlap_logged.clear();
             self.failure = None;
             TunEngine::start_mesh_only(&envelope).map_err(|error| {
-                self.failure = Some(error.code);
+                // A start that failed for no system reason while the engine refuses the configuration itself:
+                // the page words it as a rejected configuration, not as a join that has not finished.
+                self.failure = Some(start_failure_code(error.code, &envelope));
                 super::mesh::map_kernel_refusal(error.message)
             })
         };
         #[cfg(target_os = "android")]
-        let tunnel = TunEngine::start(&envelope).map_err(super::mesh::map_kernel_refusal);
+        let tunnel = {
+            self.failure = None;
+            TunEngine::start(&envelope).map_err(|error| {
+                // The mesh page shows the joined network as failed, not as joining, while the VPN for it is closed
+                // again ([`MeshOnly::rejected`]).
+                let code = start_failure_code("other", &envelope);
+                self.failure = (code == "config_rejected").then_some(code);
+                super::mesh::map_kernel_refusal(error)
+            })
+        };
         #[cfg(target_os = "linux")]
         if tunnel.is_err() {
             self.remove_guard();
         }
         self.tunnel = Some(tunnel?);
         Ok(())
+    }
+
+    /// Whether the last start failed because the engine refused the configuration (Android, where the page cannot
+    /// ask a running engine: the VPN is closed again): `Some("config_rejected")`, else `None`.
+    #[cfg(target_os = "android")]
+    pub fn rejected(&self) -> Option<&'static str> {
+        self.failure
     }
 
     #[cfg(not(any(target_os = "android", target_os = "linux", windows)))]
@@ -550,6 +570,18 @@ impl MeshOnly {
         }
         let _ = request;
         Err("the engine is not running".to_string())
+    }
+}
+
+/// The failure code of a start that failed with `code` (the system's reason, `permission_denied` or `other`): a start
+/// that failed for no system reason while the engine refuses the configuration itself is `config_rejected`, which the
+/// page words as a rejected configuration, not as a join that has not finished.
+#[cfg(any(target_os = "android", target_os = "linux", windows))]
+fn start_failure_code(code: &'static str, envelope: &str) -> &'static str {
+    if code == "other" && RuntimeConfig::from_json(envelope.as_bytes()).is_err() {
+        "config_rejected"
+    } else {
+        code
     }
 }
 
@@ -1509,6 +1541,22 @@ mod tests {
         assert!(mesh_only.request(&json!({ "cmd": "mesh_status" })).is_err());
         assert!(!mesh_only.stop());
         assert_eq!(mesh_only.failure_code(), "other");
+    }
+
+    /// A start that fails while the engine refuses the configuration is `config_rejected` (on Android too, where it is
+    /// kept for the page); a system reason, or a configuration the engine takes, keeps its own code.
+    #[cfg(any(target_os = "android", target_os = "linux", windows))]
+    #[test]
+    fn a_start_the_engine_refuses_is_a_rejected_configuration() {
+        let refused = r#"{"schema_version":1,"unknown_field":true}"#;
+        assert_eq!(start_failure_code("other", refused), "config_rejected");
+        assert_eq!(start_failure_code("other", "not json"), "config_rejected");
+        assert_eq!(
+            start_failure_code("permission_denied", refused),
+            "permission_denied"
+        );
+        let accepted = r#"{"schema_version":1,"profile_id":"p","outbound":{"type":"direct"}}"#;
+        assert_eq!(start_failure_code("other", accepted), "other");
     }
 
     #[test]

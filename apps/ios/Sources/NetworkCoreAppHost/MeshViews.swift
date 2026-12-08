@@ -477,6 +477,11 @@ struct MeshPage: View {
         .task(id: tunnel.vpnConnection) {
             await model.poll(tunnel)
         }
+        // The extension's refusal of the joined networks arrives after the tunnel stopped: it reaches the page whenever
+        // the record changes.
+        .onChange(of: tunnel.lastDisconnectError, initial: true) {
+            model.noteStop(tunnel)
+        }
     }
 
     /// The overview (Mac) or the form.
