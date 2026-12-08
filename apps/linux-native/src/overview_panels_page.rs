@@ -210,6 +210,10 @@ impl OverviewPanels {
         chart_row.set_activatable(false);
         chart_row.set_focusable(false);
         chart_row.add_css_class("anx-keyvalue");
+        // The row says what it holds; the name stays the chart's own, so that only one node carries it.
+        chart_row.update_property(&[gtk::accessible::Property::Description(text(
+            "overview.traffic_chart",
+        ))]);
         let chart_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         chart_box.set_margin_top(12);
         chart_box.set_margin_bottom(12);
