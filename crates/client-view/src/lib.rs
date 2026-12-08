@@ -193,7 +193,10 @@ pub fn invoke(command: &str, args: &Value) -> Option<Result<Value, String>> {
             args.get("capabilities"),
         ),
         "mesh_latency_tone" => json!(mesh::latency_tone(
-            args.get("latencyMs").and_then(Value::as_u64)
+            args.get("latencyMs").and_then(Value::as_u64),
+            args.get("unreachable")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
         )),
         _ => return Some(Err(format!("unknown command {command}"))),
     };

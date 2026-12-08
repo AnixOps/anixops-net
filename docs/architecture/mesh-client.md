@@ -490,7 +490,7 @@
 | `view.mesh_paths` | `status` | 默认选路、跨区链路、自定义路径；`deviceManaged`、`notSaved`（`network.savedHere` 为 false）与 `note`（`managed` \| `not_saved` \| `null`，设备管理优先）：`note` 非空时页面只读，并显示 `mesh.paths.<note>` 那一句 |
 | `view.mesh_notices` | `status` | 页面提示条，按 `mesh-ui.md`「提示」表的顺序 |
 | `view.mesh_region` | `status`、`capabilities` | 地区面板：本地区与归属依据、变更申请、迁区建议、可选目标地区（含延迟）、能否申请与撤回、骨干，以及运行时编辑命令的能力标志（`canEditPaths` 等，见「运行时编辑命令的能力」） |
-| `view.mesh_latency_tone` | `latencyMs` | `fast`（< 120 ms）、`medium`（< 250 ms）、`slow`、`timeout` |
+| `view.mesh_latency_tone` | `latencyMs`、`unreachable`（可省略，默认 false） | `fast`（< 120 ms）、`medium`（< 250 ms）、`slow`；没有测量值时，不可达是 `timeout`，否则是 `none`（未测量，如中继成员，内核不测，写「—」） |
 
 macOS 的组网页在 `apps/ios/Sources/NetworkCoreMac/MacMeshPage.swift`：侧栏「组网」可展开，子页概览、成员、子网、路径、本机（`MacMeshSection`，
 本机只在 `MeshSupport.showsV04` 为真时出现）各为一页，共用 `MeshPage` 的 `fixed` 参数选页；概览由 `MacMeshOverview` 画，数据只来自 `MeshModel` 与共用层的

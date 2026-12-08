@@ -71,7 +71,7 @@ public sealed record MeshDetailShown(string Id, string Heading, string Title, IR
             {
                 path.Add(new MeshFact("path_state", strings["mesh.detail.path_state"], PathState(strings, MeshJson.Text(member, "pathState"))));
             }
-            path.Add(new MeshFact("latency", strings["mesh.column.latency"], MeshText.Latency(strings, row.LatencyMs), null, MeshText.ToneOf(row.Tone)));
+            path.Add(new MeshFact("latency", strings["mesh.column.latency"], MeshText.Latency(strings, row.LatencyMs, MeshText.Unreachable(row)), null, MeshText.ToneOf(row.Tone)));
             sections.Add(new MeshDetailSection("path", strings["mesh.detail.path"], path));
             var hops = Hops(strings, status.Raw, element);
             if (hops.Count > 0)

@@ -39,7 +39,7 @@ final class MeshViewTests: XCTestCase {
                 try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed])
             }
             return MeshView.region(status: status, capabilities: TunnelMeshStatus.Capabilities.decoded(from: capabilityData))
-        case "view.mesh_latency_tone": return MeshView.latencyTone(MeshView.unsigned(args["latencyMs"]))
+        case "view.mesh_latency_tone": return MeshView.latencyTone(MeshView.unsigned(args["latencyMs"]), unreachable: args["unreachable"] as? Bool ?? false)
         default: return nil
         }
     }

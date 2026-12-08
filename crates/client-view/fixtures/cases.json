@@ -5305,6 +5305,13 @@
  {
   "command": "view.mesh_latency_tone",
   "args": {},
+  "answer": "none"
+ },
+ {
+  "command": "view.mesh_latency_tone",
+  "args": {
+   "unreachable": true
+  },
   "answer": "timeout"
  },
  {

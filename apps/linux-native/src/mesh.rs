@@ -1088,7 +1088,7 @@ pub fn summary_shown(words: &Words, summary: &RegionSummary) -> SummaryShown {
         latency: summary
             .latency_ms
             .map_or_else(|| UNKNOWN.to_owned(), |ms| ms.to_string()),
-        latency_tone: latency_tone(summary.latency_ms),
+        latency_tone: latency_tone(summary.latency_ms, summary.state == "down"),
         detail: (!detail.is_empty()).then(|| detail.join(" · ")),
         ranges: summary
             .ranges
@@ -1107,7 +1107,7 @@ pub fn summary_shown(words: &Words, summary: &RegionSummary) -> SummaryShown {
                 latency: range
                     .latency_ms
                     .map_or_else(|| UNKNOWN.to_owned(), |ms| ms.to_string()),
-                latency_tone: latency_tone(range.latency_ms),
+                latency_tone: latency_tone(range.latency_ms, range.state == "unreachable"),
             })
             .collect(),
     }
@@ -1177,7 +1177,7 @@ pub fn row_shown(words: &Words, row: &MemberRow) -> RowShown {
         latency: if row.own {
             UNKNOWN.to_owned()
         } else {
-            latency(words, row.latency_ms)
+            latency(words, row.latency_ms, member_unreachable(row))
         },
         latency_tone: if row.own {
             Tone::Neutral
@@ -1570,7 +1570,7 @@ fn subnet_latency(words: &Words, row: &SubnetRow) -> String {
     if row.state == "refused" {
         UNKNOWN.to_owned()
     } else {
-        latency(words, row.latency_ms)
+        latency(words, row.latency_ms, row.state == "unreachable")
     }
 }
 
@@ -1878,7 +1878,7 @@ fn paths_shown(words: &Words, paths: &Paths) -> PathsShown {
             latency: link
                 .latency_ms
                 .map_or_else(|| UNKNOWN.to_owned(), |ms| ms.to_string()),
-            latency_tone: latency_tone(link.latency_ms),
+            latency_tone: latency_tone(link.latency_ms, link.state == "down"),
             loss: link.loss.map_or_else(|| UNKNOWN.to_owned(), loss_text),
             latency_ms: link.latency_ms,
             loss_tenths: link.loss.map(|ratio| (ratio * 1000.0).round() as i64),
@@ -2137,7 +2137,7 @@ pub fn detail_for_member(words: &Words, row: &MemberRow, status: &Status) -> Det
         let mut delay = DetailFact::new(
             "latency",
             words.get("mesh.column.latency"),
-            Some(latency(words, row.latency_ms)),
+            Some(latency(words, row.latency_ms, member_unreachable(row))),
         );
         if row.latency_ms.is_some() {
             delay = delay.dotted(tone_of(row.tone.as_deref()));
@@ -2498,16 +2498,34 @@ pub fn connection(words: &Words, connection: &str, hops: i64) -> String {
     }
 }
 
-/// The latency in milliseconds without its unit (the column header has it), or the word for no answer.
-pub fn latency(words: &Words, milliseconds: Option<i64>) -> String {
-    milliseconds.map_or_else(|| words.get("mesh.latency.timeout"), |ms| ms.to_string())
+/// Whether a member cannot be reached: its state or its connection says so. A relayed member is reachable; the
+/// kernel just does not measure its latency.
+fn member_unreachable(row: &MemberRow) -> bool {
+    row.state == "unreachable" || row.connection == "unreachable"
 }
 
-/// The tone of a latency: fast under 120 ms, medium under 250 ms, slow from there, timeout without one. The
-/// thresholds are the node list's and the shared layer's (`view.mesh_latency_tone`).
-pub fn tone_name(milliseconds: Option<i64>) -> &'static str {
+/// The latency in milliseconds without its unit (the column header has it). Without a value: the word for no
+/// answer when the member, route or link is unreachable, otherwise 「—」 (not measured, as for a relayed member, N13).
+pub fn latency(words: &Words, milliseconds: Option<i64>, unreachable: bool) -> String {
+    milliseconds.map_or_else(
+        || {
+            if unreachable {
+                words.get("mesh.latency.timeout")
+            } else {
+                UNKNOWN.to_owned()
+            }
+        },
+        |ms| ms.to_string(),
+    )
+}
+
+/// The tone of a latency: fast under 120 ms, medium under 250 ms, slow from there. Without a value it is
+/// `timeout` when unreachable and `none` when not measured. The thresholds are the node list's and the shared
+/// layer's (`view.mesh_latency_tone`).
+pub fn tone_name(milliseconds: Option<i64>, unreachable: bool) -> &'static str {
     match milliseconds {
-        None => "timeout",
+        None if unreachable => "timeout",
+        None => "none",
         Some(ms) if ms < 120 => "fast",
         Some(ms) if ms < 250 => "medium",
         Some(_) => "slow",
@@ -2515,8 +2533,8 @@ pub fn tone_name(milliseconds: Option<i64>) -> &'static str {
 }
 
 /// The colour of a latency.
-pub fn latency_tone(milliseconds: Option<i64>) -> Tone {
-    tone_of(Some(tone_name(milliseconds)))
+pub fn latency_tone(milliseconds: Option<i64>, unreachable: bool) -> Tone {
+    tone_of(Some(tone_name(milliseconds, unreachable)))
 }
 
 /// The colour of a tone the shared layer named.
@@ -2988,12 +3006,18 @@ mod tests {
         assert!(cases.len() >= 3, "the tone samples are missing");
         for case in &cases {
             let ms = case["args"]["latencyMs"].as_i64();
-            assert_eq!(case["answer"].as_str(), Some(tone_name(ms)), "{case}");
+            let unreachable = case["args"]["unreachable"].as_bool().unwrap_or(false);
+            assert_eq!(
+                case["answer"].as_str(),
+                Some(tone_name(ms, unreachable)),
+                "{case}"
+            );
         }
-        assert_eq!(latency_tone(Some(119)), Tone::Good);
-        assert_eq!(latency_tone(Some(120)), Tone::Warning);
-        assert_eq!(latency_tone(Some(250)), Tone::Danger);
-        assert_eq!(latency_tone(None), Tone::Neutral);
+        assert_eq!(latency_tone(Some(119), false), Tone::Good);
+        assert_eq!(latency_tone(Some(120), false), Tone::Warning);
+        assert_eq!(latency_tone(Some(250), false), Tone::Danger);
+        assert_eq!(latency_tone(None, false), Tone::Neutral);
+        assert_eq!(latency_tone(None, true), Tone::Neutral);
     }
 
     #[test]

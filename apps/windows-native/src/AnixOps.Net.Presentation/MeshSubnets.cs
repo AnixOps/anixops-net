@@ -160,7 +160,7 @@ public sealed record MeshSubnetsShown(IReadOnlyList<MeshSubnetShown> Rows, strin
 
     /// <summary>The latency of a row: refused ranges have none to measure.</summary>
     public static string LatencyText(Strings strings, MeshSubnetRow row) =>
-        row.State == "refused" ? MeshShown.Unknown : MeshText.Latency(strings, row.LatencyMs);
+        row.State == "refused" ? MeshShown.Unknown : MeshText.Latency(strings, row.LatencyMs, row.State == "unreachable");
 
     /// <summary>One row.</summary>
     public static MeshSubnetShown Row(Strings strings, MeshSubnetRow row)

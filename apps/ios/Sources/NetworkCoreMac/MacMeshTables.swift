@@ -312,7 +312,7 @@ struct MacMeshMemberLine: Identifiable {
         isOwn = row.bool("self")
         isGroup = false
         latency = isOwn ? nil : row.int("latencyMs")
-        failed = row.string("state") == "unreachable"
+        failed = MeshText.unreachable(row)
         open = false
         marks = row.strings("marks").filter { ["duplicate", "unmanaged", "external_bridge"].contains($0) }
     }
@@ -912,7 +912,7 @@ struct MacMeshSubnetDetail: View {
         if let milliseconds = row.int("latencyMs") {
             return MeshText.latency(milliseconds)
         }
-        return row.string("state") == "unreachable" ? MeshText.latency(nil) : "—"
+        return MeshText.latency(nil, unreachable: row.string("state") == "unreachable")
     }
 
     private func value(_ title: LocalizedStringKey, _ text: String) -> some View {
