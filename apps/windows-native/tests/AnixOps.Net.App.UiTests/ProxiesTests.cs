@@ -158,14 +158,40 @@ public sealed class ProxiesTests
         app.Find(Link);
     }
 
-    /// <summary>Closes the flyout of the add button through the button's expand and collapse pattern, when it has one.</summary>
+    /// <summary>
+    /// Closes the flyout of the add button and waits until it is gone: through the button's expand and collapse
+    /// pattern when it has one, and with Escape (the flyout light-dismisses) when that did not close it. A picture is
+    /// never taken with the flyout over the table.
+    /// </summary>
     private static void CloseAdd(AppSession app)
     {
+        if (Present(app, Link) is null)
+        {
+            return;
+        }
         if (app.Find(Add).TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var pattern))
         {
             ((ExpandCollapsePattern)pattern).Collapse();
-            Wait(() => Present(app, Link) is null, () => "the flyout of the import stayed open after it was collapsed");
         }
+        if (!Gone(app))
+        {
+            app.PressEscape();
+        }
+        Wait(() => Present(app, Link) is null, () => "the flyout of the import stayed open after it was closed");
+    }
+
+    private static bool Gone(AppSession app)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (Present(app, Link) is null)
+            {
+                return true;
+            }
+            Thread.Sleep(100);
+        }
+        return Present(app, Link) is null;
     }
 
     private static void WaitForEnabled(AppSession app, string automationId)
@@ -326,6 +352,7 @@ public sealed class ProxiesTests
         // The core remembers the test for every window.
         var answer = await second.AskAsync(Proxies.Command);
         Assert.All(Proxies.Read(answer).Sections.SelectMany(section => section.Nodes), node => Assert.Equal(NodeDelay.Failed, node.Delay));
+        CloseAdd(app);
         app.Screenshot($"proxies-nodes-{language}-{theme}");
     }
 

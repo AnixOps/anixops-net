@@ -905,7 +905,7 @@ public sealed partial class ProxiesPage : Page
         rows = Ordered(rows);
         CountText.Text = all ? shown.Count : Proxies.Count(strings, (ulong)rows.Count);
         var updated = CurrentSubscription()?.Updated;
-        UpdatedText.Text = updated is null ? "" : strings.Format("subscriptions.updated", updated);
+        UpdatedText.Text = updated is null ? "" : strings.Format("subscriptions.updated", Subscriptions.UpdatedAgo(strings, updated, DateTime.UtcNow));
         UpdatedText.Visibility = UpdatedDot.Visibility = updated is null ? Visibility.Collapsed : Visibility.Visible;
         Write(ErrorText, shown.Error);
         Write(NoticeText, shown.Notice);

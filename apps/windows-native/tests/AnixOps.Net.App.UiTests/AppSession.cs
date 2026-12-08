@@ -634,6 +634,19 @@ public sealed class AppSession : IDisposable
     private static extern bool SetForegroundWindow(IntPtr window);
 
     [DllImport("user32.dll")]
+    private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+
+    /// <summary>Presses and releases Escape in the window, which light-dismisses an open flyout.</summary>
+    public void PressEscape()
+    {
+        ForceForeground(new IntPtr(Window.Current.NativeWindowHandle));
+        const byte Escape = 0x1B;
+        const uint KeyUp = 0x0002;
+        keybd_event(Escape, 0, 0, UIntPtr.Zero);
+        keybd_event(Escape, 0, KeyUp, UIntPtr.Zero);
+    }
+
+    [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool BringWindowToTop(IntPtr window);
 
