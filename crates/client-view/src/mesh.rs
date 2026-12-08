@@ -481,10 +481,7 @@ fn member_row(
     let tone = if text(member, "connection") == "self" {
         Value::Null
     } else {
-        json!(latency_tone(
-            latency(member),
-            member_unreachable(member)
-        ))
+        json!(latency_tone(latency(member), member_unreachable(member)))
     };
     let mut row = json!({
         "id": text(member, "id"),
@@ -1891,10 +1888,17 @@ mod tests {
     fn a_relayed_member_without_a_latency_is_not_a_timeout() {
         let relayed = json!({ "state": "online", "connection": "relay", "latencyMs": null });
         assert!(!member_unreachable(&relayed));
-        assert_eq!(latency_tone(latency(&relayed), member_unreachable(&relayed)), "none");
-        let down = json!({ "state": "unreachable", "connection": "unreachable", "latencyMs": null });
+        assert_eq!(
+            latency_tone(latency(&relayed), member_unreachable(&relayed)),
+            "none"
+        );
+        let down =
+            json!({ "state": "unreachable", "connection": "unreachable", "latencyMs": null });
         assert!(member_unreachable(&down));
-        assert_eq!(latency_tone(latency(&down), member_unreachable(&down)), "timeout");
+        assert_eq!(
+            latency_tone(latency(&down), member_unreachable(&down)),
+            "timeout"
+        );
     }
 
     #[test]
