@@ -1097,6 +1097,7 @@ private struct MacPolicyGroupsPage: View {
                 .pickerStyle(.menu)
                 // The menu button shows the chosen item, so its own title is the label the audit asks for.
                 .accessibilityLabel("代理模式")
+                .accessibilityIdentifier("rules.routing_mode")
                 Button {
                     testLatency()
                 } label: {
@@ -1479,6 +1480,7 @@ private struct MacRuleSetsPage: View {
     var body: some View {
         let shown = rows
         return table(shown)
+            .accessibilityIdentifier("rules.rule_sets")
             .overlay {
                 if shown.isEmpty {
                     MacPlaceholderPage(
@@ -1509,6 +1511,7 @@ private struct MacRuleSetsPage: View {
                         Label("立即更新规则集", systemImage: "arrow.clockwise")
                     }
                     .disabled(updating || shown.isEmpty || tunnel.connection != .connected)
+                    .accessibilityIdentifier("rules.rule_sets_update")
                     Button {
                         testingRoute = true
                     } label: {
@@ -1728,9 +1731,10 @@ private struct MacRuleSetsPage: View {
                     }
                     if !library.routingWarnings.isEmpty {
                         Section {
-                            ForEach(Array(library.routingWarnings.enumerated()), id: \.offset) { _, warning in
+                            ForEach(Array(library.routingWarnings.enumerated()), id: \.offset) { index, warning in
                                 Text(verbatim: warning)
                                     .textSelection(.enabled)
+                                    .accessibilityID(index == 0 ? "rules.import_warnings" : nil)
                             }
                         } header: {
                             Text("导入时跳过的规则")

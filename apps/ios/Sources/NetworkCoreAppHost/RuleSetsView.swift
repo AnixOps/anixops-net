@@ -37,6 +37,7 @@ struct RuleSetsSection: View {
                 row(name)
                     .wholePointHeight()
                     .listRowBackground(brand.surface)
+                    .accessibilityID(name == names.first ? "rules.rule_sets" : nil)
             }
             if !names.isEmpty, tunnel.connection == .connected {
                 Button {
@@ -58,6 +59,7 @@ struct RuleSetsSection: View {
                     }
                 }
                 .disabled(updating)
+                .accessibilityIdentifier("rules.rule_sets_update")
                 .listRowBackground(brand.surface)
             }
         } header: {
@@ -72,11 +74,12 @@ struct RuleSetsSection: View {
         }
         if !warnings.isEmpty {
             Section {
-                ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
+                ForEach(Array(warnings.enumerated()), id: \.offset) { index, warning in
                     Text(verbatim: warning)
                         .font(.caption)
                         .foregroundStyle(brand.warning)
                         .textSelection(.enabled)
+                        .accessibilityID(index == 0 ? "rules.import_warnings" : nil)
                         .wholePointHeight()
                         .listRowBackground(brand.surface)
                 }

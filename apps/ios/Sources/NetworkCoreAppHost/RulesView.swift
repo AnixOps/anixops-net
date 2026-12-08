@@ -143,6 +143,7 @@ struct RulesView: View {
                 Text("直连").tag(ProxyMode.direct)
             }
             .pickerStyle(.segmented)
+            .accessibilityIdentifier("rules.routing_mode")
             .wholePointHeight()
             .listRowBackground(brand.surface)
         } header: {
