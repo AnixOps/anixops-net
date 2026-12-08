@@ -153,6 +153,7 @@ struct MeshPathSheet: View {
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(saving)
+                .accessibilityIdentifier("mesh-path-save")
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(brand.bg)
