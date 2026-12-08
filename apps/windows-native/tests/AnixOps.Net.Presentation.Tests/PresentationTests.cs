@@ -192,6 +192,19 @@ public sealed class LaunchTests
     }
 
     [Fact]
+    public void LinksAreKeptWholeAndTheFirstStartCanBeForced()
+    {
+        Assert.Empty(Launch.Parse([]).LinkList);
+        Assert.Null(Launch.Parse([]).FirstRun);
+        var launch = Launch.Parse(["anixops://import?url=https%3A%2F%2Fa.example%2Fsub%3Fa%3Db", "--language", "en", "ANIXOPS://toggle"]);
+        Assert.Equal(new[] { "anixops://import?url=https%3A%2F%2Fa.example%2Fsub%3Fa%3Db", "ANIXOPS://toggle" }, launch.LinkList);
+        Assert.Equal(Strings.English, launch.Language);
+        Assert.True(Launch.Parse(["--first-run", "show"]).FirstRun);
+        Assert.False(Launch.Parse(["--first-run=skip"]).FirstRun);
+        Assert.Null(Launch.Parse(["--first-run", "later"]).FirstRun);
+    }
+
+    [Fact]
     public void TheLastValueWins()
     {
         Assert.Equal(Appearance.Light, Launch.Parse(["--theme", "dark", "--theme", "light"]).Appearance);

@@ -101,7 +101,6 @@ public sealed partial class ConnectionsDialog : ContentDialog
             CountText.Text = "";
             CloseAllButton.IsEnabled = false;
             NoticeText.Visibility = Visibility.Collapsed;
-            List.Visibility = Visibility.Collapsed;
             return;
         }
         var rows = shown.Rows;
@@ -126,7 +125,6 @@ public sealed partial class ConnectionsDialog : ContentDialog
         CloseAllButton.IsEnabled = shown.CanCloseAll;
         NoticeText.Text = shown.Notice ?? "";
         NoticeText.Visibility = shown.Notice is null ? Visibility.Collapsed : Visibility.Visible;
-        List.Visibility = shown.Notice is null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)

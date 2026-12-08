@@ -11,6 +11,8 @@ pub mod gateway_linux;
 #[cfg(windows)]
 pub mod gateway_windows;
 #[cfg(not(target_os = "android"))]
+pub mod lan_share;
+#[cfg(not(target_os = "android"))]
 pub mod lan_share_auth;
 pub mod legacy_windows;
 pub mod mesh;
@@ -382,6 +384,13 @@ fn dns_rule_sets_missing(names: &[String]) -> OperationResult {
 pub struct PreferencesInput {
     pub start_after_login: bool,
     pub auto_connect: bool,
+    /// The three below are left as they are when a caller does not send them (the older windows send two fields).
+    #[serde(default)]
+    pub auto_subscription_refresh: Option<bool>,
+    #[serde(default)]
+    pub auto_recover_core: Option<bool>,
+    #[serde(default)]
+    pub auto_select_fastest_node: Option<bool>,
 }
 
 pub struct Backend {
@@ -401,6 +410,9 @@ pub struct Backend {
     /// What the saved mesh networks say that is asked for every two seconds (a joined one, the listen ports), kept
     /// while their file is unchanged ([`mesh_only::JoinedCache`]).
     mesh_joined: std::sync::Mutex<mesh_only::JoinedCache>,
+    /// The networks the running engine refused to join or save, with the failure the page shows, until the cause goes
+    /// away ([`mesh::with_refusals`]); the engine reports such a network as absent or joining.
+    mesh_refused: std::sync::Mutex<mesh::Refused>,
     /// The saved networks could not be read the last time they were asked for, and it was logged (Windows).
     #[cfg(any(target_os = "linux", windows))]
     mesh_read_failed: std::sync::atomic::AtomicBool,
@@ -430,6 +442,8 @@ pub struct Backend {
     /// The notification switches (`notification_settings`).
     notifications: NotificationSettings,
     disconnect_watch: DisconnectWatch,
+    /// The engine stopped by itself and the user asked for it to be started again ([`Backend::take_recover`]).
+    recover_pending: bool,
     /// The Wi-Fi rules (`on_demand_settings`); the platform samples the network (Android only).
     on_demand: OnDemandSettings,
     on_demand_watch: OnDemandWatch,
@@ -499,6 +513,7 @@ impl Backend {
             #[cfg(any(target_os = "linux", windows))]
             mesh_ending: false,
             mesh_joined: std::sync::Mutex::default(),
+            mesh_refused: std::sync::Mutex::default(),
             #[cfg(any(target_os = "linux", windows))]
             mesh_read_failed: std::sync::atomic::AtomicBool::new(false),
             nodes: Vec::new(),
@@ -515,6 +530,7 @@ impl Backend {
             traffic_unsaved: false,
             notifications: NotificationSettings::default(),
             disconnect_watch: DisconnectWatch::default(),
+            recover_pending: false,
             on_demand: OnDemandSettings::default(),
             on_demand_watch: OnDemandWatch::default(),
             capture_key: None,
@@ -927,12 +943,52 @@ impl Backend {
             .and_then(|status| mesh::Tunnel::from_status(&status))
     }
 
+    fn mesh_refusals(&self) -> std::sync::MutexGuard<'_, mesh::Refused> {
+        self.mesh_refused
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Keeps what the engine answered to a join or save of `name`: its refusal stays on the page as the network's
+    /// failure until it is removed, left, edited, joined again successfully or run by the engine; any other answer
+    /// ends it. Nothing is kept while no engine runs (the start's own failure is reported on its own).
+    fn note_mesh_answer(&self, name: &str, answer: &Result<Value, String>) {
+        let running = self.engine.is_running() || self.mesh_only.is_running();
+        let mut refused = self.mesh_refusals();
+        match answer.as_ref().ok().and_then(mesh::refusal_code) {
+            Some(code) if running => {
+                refused.insert(name.to_string(), code);
+            }
+            _ => {
+                refused.remove(name);
+            }
+        }
+    }
+
+    /// `status` with the networks the engine refused kept failed ([`mesh::with_refusals`]).
+    fn with_mesh_refusals(&self, status: &mut Value) {
+        let mut refused = self.mesh_refusals();
+        if refused.is_empty() {
+            return;
+        }
+        if let Ok(networks) = mesh::load(self.store.dir()) {
+            mesh::with_refusals(status, &networks, &mut refused);
+        }
+    }
+
     /// Saves a network and joins it ([`mesh::save_network`]), in a running engine at once.
     pub fn save_mesh_network(&mut self, config: Value) -> Result<Value, String> {
         self.mesh_networks_changed();
+        let name = config
+            .pointer("/network/name")
+            .and_then(Value::as_str)
+            .map(str::to_string);
         let answer = mesh::save_network(self.store.dir(), config, |request| {
             self.mesh_request(request)
         });
+        if let Some(name) = name {
+            self.note_mesh_answer(&name, &answer);
+        }
         self.mesh_networks_changed();
         answer
     }
@@ -943,6 +999,14 @@ impl Backend {
         let answer = mesh::set_joined(self.store.dir(), name, joined, |request| {
             self.mesh_request(request)
         });
+        if joined {
+            self.note_mesh_answer(name, &answer);
+        } else if answer
+            .as_ref()
+            .is_ok_and(|answer| mesh::refusal_code(answer).is_none())
+        {
+            self.mesh_refusals().remove(name);
+        }
         self.mesh_networks_changed();
         answer
     }
@@ -952,6 +1016,7 @@ impl Backend {
         self.mesh_networks_changed();
         let answer =
             mesh::remove_network(self.store.dir(), name, |request| self.mesh_request(request));
+        self.mesh_refusals().remove(name);
         self.mesh_networks_changed();
         answer
     }
@@ -1068,6 +1133,31 @@ impl Backend {
     pub fn lan_share_dir(&self) -> PathBuf {
         self.store.dir().to_path_buf()
     }
+
+    /// Opens the phone capture share in the engine that has just started, when the user switched it on: with the
+    /// kept credentials, on the saved port. A share the engine refuses (the port is taken) stays off and says why
+    /// in the log; the setting is kept for the next start.
+    #[cfg(not(target_os = "android"))]
+    fn apply_lan_share(&self) {
+        let dir = self.lan_share_dir();
+        let setting = lan_share::load(&dir);
+        if !setting.enabled {
+            return;
+        }
+        let started = desktop_mitm::phone::start_request(u64::from(setting.port))
+            .and_then(|request| {
+                let auth = lan_share_auth::load(&dir)?;
+                desktop_mitm::phone::authorized_start(&request, &auth)
+            })
+            .and_then(|request| self.engine.request(&request))
+            .and_then(desktop_mitm::phone::started);
+        if let Err(error) = started {
+            self.log(LogLevel::Warn, &error);
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    fn apply_lan_share(&self) {}
 
     /// Saved capture sessions and, without a Secret Service, their key (`desktop_mitm::sessions`).
     pub fn capture_dir(&self) -> PathBuf {
@@ -1293,6 +1383,7 @@ impl Backend {
         let address = self
             .engine
             .start(&envelope, &node_id, self.state.listen_port)?;
+        self.apply_lan_share();
         // An engine on a TUN interface carries the joined networks; it may be the process's earlier one, which
         // remembers a network the user left while it ran (the same as the engine for the mesh alone).
         if mesh::supported() && self.engine.carries_mesh() {
@@ -1403,11 +1494,11 @@ impl Backend {
             subscription_error: source.and_then(|source| source.last_error.clone()),
             last_error: self.last_error.clone(),
             configuration_error: self.configuration_error.clone(),
-            start_after_login: self.session.starts_after_login(),
+            start_after_login: self.login_entry_wanted(),
             auto_connect: self.state.preferences.auto_connect,
-            auto_recover_core: false,
-            auto_subscription_refresh: false,
-            auto_select_fastest_node: false,
+            auto_recover_core: self.state.preferences.auto_recover_core,
+            auto_subscription_refresh: self.state.preferences.auto_update_subscriptions,
+            auto_select_fastest_node: self.state.preferences.auto_select_fastest,
             script_runtime_configured: false,
             https_decryption_enabled: self.state.preferences.https_decryption,
             dark_theme: false,
@@ -2032,8 +2123,26 @@ impl Backend {
             .map(|source| source.location.clone())
     }
 
-    /// Sources whose automatic update is due now, as (id, URL).
+    /// Whether the engine is to be started again when it stops by itself (`auto_recover_core`).
+    pub fn auto_recover_core(&self) -> bool {
+        self.state.preferences.auto_recover_core
+    }
+
+    /// Whether the nodes are tested every 30 minutes while connected and the fastest one is chosen.
+    pub fn auto_select_fastest(&self) -> bool {
+        self.state.preferences.auto_select_fastest
+    }
+
+    /// Whether the engine stopped by itself since the last call and is to be started again; the answer is given once.
+    pub fn take_recover(&mut self) -> bool {
+        std::mem::take(&mut self.recover_pending) && self.state.preferences.auto_recover_core
+    }
+
+    /// Sources whose automatic update is due now, as (id, URL). None while automatic updates are switched off.
     pub fn due_sources(&self) -> Vec<(String, String)> {
+        if !self.state.preferences.auto_update_subscriptions {
+            return Vec::new();
+        }
         let time = now();
         self.state
             .sources
@@ -2092,6 +2201,7 @@ impl Backend {
         let running = self.engine.is_running();
         if self.disconnect_watch.stopped_unexpectedly(running) {
             self.log(LogLevel::Error, "the connection stopped unexpectedly");
+            self.recover_pending = self.state.preferences.auto_recover_core;
             return self.notifications.disconnected(false).into_iter().collect();
         }
         if !running {
@@ -2307,6 +2417,7 @@ impl Backend {
     /// Also puts back proxy settings an earlier run left changed, when no session was there to do it at start.
     pub fn session_arrived(&mut self) {
         self.settle_pending_restore();
+        self.apply_saved_login_entry();
         let Some(address) = self.engine.address() else {
             return;
         };
@@ -2319,6 +2430,35 @@ impl Backend {
         if let Err(error) = self.take_over_proxy(address.port()) {
             self.log(LogLevel::Error, &error);
             self.last_error = Some(error);
+        }
+    }
+
+    /// Windows: the login entry belongs to the user's session, not to the service that keeps the choice, and another
+    /// window (a window started again, another user's) may answer for it than the one that was asked to set it. A
+    /// window that arrives is given the saved choice when its own entry differs, so that the choice is kept by the
+    /// core and not by whichever window was asked last. Elsewhere the window's own entry (the autostart file the
+    /// user may have taken out by hand) stays as the user left it.
+    /// What the login switch shows: on Windows the core's saved choice (see above), elsewhere the entry itself.
+    fn login_entry_wanted(&self) -> bool {
+        if cfg!(windows) {
+            self.state.preferences.start_after_login
+        } else {
+            self.session.starts_after_login()
+        }
+    }
+
+    fn apply_saved_login_entry(&mut self) {
+        if !cfg!(windows) {
+            return;
+        }
+        let wanted = self.state.preferences.start_after_login;
+        if self.session.starts_after_login() != wanted {
+            if let Err(error) = self.session.set_start_after_login(wanted) {
+                self.log(
+                    LogLevel::Error,
+                    &format!("the login entry could not be put as it was saved: {error}"),
+                );
+            }
         }
     }
 
@@ -2388,7 +2528,7 @@ impl Backend {
         request: &serde_json::Value,
     ) -> Result<serde_json::Value, String> {
         if let Some(edit) = mesh::routing_edit(request) {
-            return mesh::save_routing(
+            let answer = mesh::save_routing(
                 self.store.dir(),
                 &edit.network,
                 edit.paths,
@@ -2403,10 +2543,19 @@ impl Backend {
                     }))
                 },
             );
+            // An edit the engine took ends an earlier refusal of this network.
+            if answer
+                .as_ref()
+                .is_ok_and(|answer| mesh::refusal_code(answer).is_none())
+            {
+                self.mesh_refusals().remove(&edit.network);
+            }
+            return answer;
         }
         let mut answer = self.engine_control(request)?;
         if request.get("cmd").and_then(serde_json::Value::as_str) == Some("mesh_status") {
             mesh::mark_saved(self.store.dir(), &mut answer);
+            self.with_mesh_refusals(&mut answer);
             #[cfg(any(target_os = "linux", windows))]
             {
                 answer = self.with_local_issues(answer);
@@ -2454,6 +2603,7 @@ impl Backend {
                     serde_json::from_slice(&answer).map_err(|error| error.to_string())?;
                 mesh::gate_status(&mut status);
                 mesh::mark_saved(self.store.dir(), &mut status);
+                self.with_mesh_refusals(&mut status);
                 #[cfg(any(target_os = "linux", windows))]
                 {
                     status = self.with_local_issues(status);
@@ -2529,6 +2679,8 @@ impl Backend {
         let failure = self.mesh_only.rejected();
         #[cfg(not(any(target_os = "android", target_os = "linux", windows)))]
         let failure = None;
+        // No engine is behind this snapshot: what a running one refused is over with it.
+        self.mesh_refusals().clear();
         mesh_only::with_failure(mesh::offline_status(networks), failure)
     }
 
@@ -3086,7 +3238,19 @@ impl Backend {
             self.session
                 .set_start_after_login(input.start_after_login)?;
         }
+        // Kept here as well, so that a window that is started again (or another user's) finds the choice: see
+        // [`Backend::session_arrived`].
+        self.state.preferences.start_after_login = input.start_after_login;
         self.state.preferences.auto_connect = input.auto_connect;
+        if let Some(on) = input.auto_subscription_refresh {
+            self.state.preferences.auto_update_subscriptions = on;
+        }
+        if let Some(on) = input.auto_recover_core {
+            self.state.preferences.auto_recover_core = on;
+        }
+        if let Some(on) = input.auto_select_fastest_node {
+            self.state.preferences.auto_select_fastest = on;
+        }
         self.save()?;
         done("preferences.saved", "Settings saved")
     }
@@ -4116,10 +4280,30 @@ rules:
             .save_preferences(&PreferencesInput {
                 start_after_login: true,
                 auto_connect: true,
+                auto_subscription_refresh: Some(false),
+                auto_recover_core: Some(false),
+                auto_select_fastest_node: Some(true),
             })
             .unwrap();
         assert!(backend.snapshot().start_after_login);
         assert!(backend.auto_connect());
+        let snapshot = backend.snapshot();
+        assert!(!snapshot.auto_subscription_refresh);
+        assert!(!snapshot.auto_recover_core);
+        assert!(snapshot.auto_select_fastest_node);
+        // A caller that sends only the two older fields leaves the three alone.
+        backend
+            .save_preferences(&PreferencesInput {
+                start_after_login: true,
+                auto_connect: true,
+                auto_subscription_refresh: None,
+                auto_recover_core: None,
+                auto_select_fastest_node: None,
+            })
+            .unwrap();
+        let snapshot = backend.snapshot();
+        assert!(!snapshot.auto_subscription_refresh);
+        assert!(snapshot.auto_select_fastest_node);
         let _ = std::fs::remove_dir_all(dir);
     }
 

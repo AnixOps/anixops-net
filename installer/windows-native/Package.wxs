@@ -50,6 +50,22 @@
             </File>
           </Component>
 
+          <!-- The anixops:// links (connect, disconnect, toggle, mode, select, import) open this program with the link as its
+               argument; a window that is open takes the link through the core (src/AnixOps.Net.App/AppLinkRunner.cs). Registered for all
+               users under HKEY_CLASSES_ROOT; the "URL Protocol" value is what makes it a link scheme. -->
+          <Component Id="UrlSchemeComponent" Guid="*">
+            <RegistryKey Root="HKCR" Key="anixops">
+              <RegistryValue Type="string" Value="URL:AnixOps Net" KeyPath="yes" />
+              <RegistryValue Type="string" Name="URL Protocol" Value="" />
+              <RegistryKey Key="DefaultIcon">
+                <RegistryValue Type="string" Value="[INSTALLFOLDER]AnixOpsNet.exe,0" />
+              </RegistryKey>
+              <RegistryKey Key="shell\open\command">
+                <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]AnixOpsNet.exe&quot; &quot;%1&quot;" />
+              </RegistryKey>
+            </RegistryKey>
+          </Component>
+
           <!-- The core: a service that runs as LocalSystem, starts with Windows and answers the windows of
                signed-in users over a named pipe. -->
           <Component Id="ServiceComponent" Guid="*">
@@ -140,6 +156,7 @@
 
     <Feature Id="Complete" Title="AnixOps Net" Level="1">
       <ComponentRef Id="WindowComponent" />
+      <ComponentRef Id="UrlSchemeComponent" />
       <ComponentRef Id="ServiceComponent" />
       <ComponentRef Id="McpComponent" />
       <ComponentRef Id="CliComponent" />

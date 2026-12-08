@@ -1280,6 +1280,116 @@ pub fn offline_status(networks: &[SavedNetwork]) -> Value {
     status
 }
 
+/// The networks the running engine refused to join or save, by name, with the failure code the page shows
+/// ([`refusal_code`]). Kept by the backend for as long as the cause stays: the engine itself reports such a network
+/// as absent or still joining.
+pub type Refused = std::collections::BTreeMap<String, String>;
+
+/// The failure codes an engine answer may already carry that the page words itself.
+const KNOWN_FAILURES: [&str; 8] = [
+    "address_missing",
+    "config_rejected",
+    "security_mismatch",
+    "secret_mismatch",
+    "handshake_refused",
+    "port_in_use",
+    "tun_in_use",
+    "address_in_use",
+];
+
+/// The failure code for an engine `answer` that refused to join or save a network: a code the page words itself
+/// stays, any other refusal is `config_rejected`. `None` for an answer that took effect, and for `unsupported` (the
+/// engine has no mesh command, which says nothing about the network).
+pub fn refusal_code(answer: &Value) -> Option<String> {
+    if took_effect(answer) || answer.get("ok") != Some(&Value::Bool(false)) {
+        return None;
+    }
+    let code = answer
+        .get("error")
+        .and_then(|error| error.get("code"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    match code {
+        "unsupported" => None,
+        known if KNOWN_FAILURES.contains(&known) => Some(known.to_string()),
+        _ => Some("config_rejected".to_string()),
+    }
+}
+
+/// Puts the refusals in `refused` into a live `mesh_status` answer, so a network the engine refused stays `failed`
+/// with its reason: the engine reports it as absent, `not_joined` or `joining`. A saved network without an address
+/// says `address_missing`. The engine's own failure, and a network it runs (`joined`, `partial`), are kept; the
+/// latter also ends the refusal. A status without a network shows the first failing saved one. As the Apple
+/// clients' `TunnelMeshOutcome.merged`.
+pub fn with_refusals(status: &mut Value, networks: &[SavedNetwork], refused: &mut Refused) {
+    if refused.is_empty() || !status.is_object() || status.get("ok") == Some(&Value::Bool(false)) {
+        return;
+    }
+    let running = status
+        .get("network")
+        .and_then(Value::as_object)
+        .and_then(|network| {
+            let id = network.get("id").and_then(Value::as_str)?;
+            let state = network.get("state").and_then(Value::as_str)?;
+            Some((id.to_string(), state.to_string()))
+        });
+    if let Some((id, state)) = &running {
+        if state == "joined" || state == "partial" {
+            refused.remove(id);
+        }
+    }
+    let failing: Vec<(&SavedNetwork, String)> = networks
+        .iter()
+        .filter(|network| refused.contains_key(&network.name))
+        .map(|network| {
+            let code = if address_missing(&network.config) {
+                "address_missing".to_string()
+            } else {
+                refused[&network.name].clone()
+            };
+            (network, code)
+        })
+        .collect();
+    let Some((first, first_code)) = failing.first() else {
+        return;
+    };
+    let failure = |code: &str| json!({ "code": code, "detail": null });
+    let shown = status
+        .get("network")
+        .and_then(Value::as_object)
+        .filter(|network| !network.is_empty());
+    let Some(shown) = shown else {
+        let security = summaries(std::slice::from_ref(*first))
+            .first()
+            .map(|summary| summary.security);
+        status["network"] = json!({
+            "id": first.name,
+            "name": first.name,
+            "state": "failed",
+            "failure": failure(first_code),
+            "security": security,
+            "savedHere": true,
+        });
+        return;
+    };
+    let id = shown.get("id").and_then(Value::as_str).unwrap_or_default();
+    let state = shown
+        .get("state")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let own_failure = shown.get("failure").is_some_and(|value| !value.is_null());
+    let Some((_, code)) = failing.iter().find(|(network, _)| network.name == id) else {
+        return;
+    };
+    if (state == "joining" || state == "not_joined") && !own_failure {
+        let code = failure(code);
+        if let Some(network) = status.get_mut("network").and_then(Value::as_object_mut) {
+            network.insert("state".into(), json!("failed"));
+            network.insert("failure".into(), code);
+        }
+    }
+}
+
 /// The `tunnel` section of a `mesh_status` answer (mesh-status.md, 隧道生命周期): the networks the tunnel carries
 /// and the DNS for the internal domain names.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -2331,6 +2441,70 @@ mod tests {
 
     /// The kernel needs `node.address` of a network the device joins on its own: without one the engine refuses the
     /// configuration, and the page said "joining" for ever. A panel's `address_allocations` do not stand in for it.
+    #[test]
+    fn a_refused_network_stays_failed_until_the_engine_runs_it() {
+        let networks = [SavedNetwork {
+            name: "a".to_string(),
+            joined: true,
+            config: with_address(config("a", "s"), "10.0.0.2/24"),
+        }];
+        let refusal = json!({ "ok": false, "error": { "code": "mesh.join_failed" } });
+        assert_eq!(refusal_code(&refusal).as_deref(), Some("config_rejected"));
+        assert_eq!(
+            refusal_code(&json!({ "ok": false, "error": { "code": "secret_mismatch" } }))
+                .as_deref(),
+            Some("secret_mismatch")
+        );
+        assert_eq!(refusal_code(&json!({ "ok": true })), None);
+        assert_eq!(
+            refusal_code(&json!({ "ok": false, "error": { "code": "unsupported" } })),
+            None
+        );
+        let mut refused = Refused::new();
+        refused.insert("a".into(), "config_rejected".into());
+        // Absent, or shown joining: failed with the reason, on every read.
+        for status in [
+            json!({}),
+            json!({ "network": null }),
+            json!({ "network": { "id": "a", "state": "joining", "failure": null } }),
+            json!({ "network": { "id": "a", "state": "not_joined" } }),
+        ] {
+            for _ in 0..2 {
+                let mut status = status.clone();
+                with_refusals(&mut status, &networks, &mut refused);
+                assert_eq!(status["network"]["id"], "a");
+                assert_eq!(status["network"]["state"], "failed");
+                assert_eq!(status["network"]["failure"]["code"], "config_rejected");
+            }
+        }
+        // The engine's own failure is kept; another network on the page is left alone.
+        let mut own = json!({ "network": { "id": "a", "state": "joining", "failure": { "code": "secret_mismatch" } } });
+        with_refusals(&mut own, &networks, &mut refused);
+        assert_eq!(own["network"]["failure"]["code"], "secret_mismatch");
+        let mut other = json!({ "network": { "id": "b", "state": "joining" } });
+        with_refusals(&mut other, &networks, &mut refused);
+        assert_eq!(other["network"]["state"], "joining");
+        // A missing address is the more specific reason.
+        let mut no_address = json!({});
+        with_refusals(
+            &mut no_address,
+            &[SavedNetwork {
+                config: config("a", "s"),
+                ..networks[0].clone()
+            }],
+            &mut refused,
+        );
+        assert_eq!(no_address["network"]["failure"]["code"], "address_missing");
+        // The engine running it ends the refusal for good.
+        let mut running = json!({ "network": { "id": "a", "state": "joined" } });
+        with_refusals(&mut running, &networks, &mut refused);
+        assert_eq!(running["network"]["state"], "joined");
+        assert!(refused.is_empty());
+        let mut later = json!({ "network": { "id": "a", "state": "joining" } });
+        with_refusals(&mut later, &networks, &mut refused);
+        assert_eq!(later["network"]["state"], "joining");
+    }
+
     #[test]
     fn a_joined_network_without_an_address_is_failed_with_its_reason() {
         let saved = |config: Value, joined: bool| {

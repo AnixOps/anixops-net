@@ -9,7 +9,8 @@ namespace AnixOps.Net.Presentation;
 /// <param name="Network"><c>tcp</c> or <c>udp</c>.</param>
 /// <param name="Rule">The rule that matched.</param>
 /// <param name="Route">The policy groups passed through and the exit, by name.</param>
-public sealed record Connection(ulong Id, string Target, string Network, string Rule, IReadOnlyList<string> Route, ulong Upload, ulong Download)
+/// <param name="Process">The application that opened it, or null where the engine reports none.</param>
+public sealed record Connection(ulong Id, string Target, string Network, string Rule, IReadOnlyList<string> Route, ulong Upload, ulong Download, string? Process = null)
 {
     public bool Equals(Connection? other) =>
         other is not null
@@ -19,6 +20,7 @@ public sealed record Connection(ulong Id, string Target, string Network, string 
         && Rule == other.Rule
         && Upload == other.Upload
         && Download == other.Download
+        && Process == other.Process
         && Route.SequenceEqual(other.Route);
 
     public override int GetHashCode() => HashCode.Combine(Id, Target, Network, Rule, Upload, Download, Route.Count);
@@ -115,7 +117,8 @@ public static class Connections
                     Text(row, "rule"),
                     route,
                     Number(row, "upload"),
-                    Number(row, "download")));
+                    Number(row, "download"),
+                    Member(row, "process") is { ValueKind: JsonValueKind.String } process ? process.GetString() : null));
             }
         }
         return new ConnectionList(Member(answer, "running") is { ValueKind: JsonValueKind.True }, Number(answer, "total"), open);

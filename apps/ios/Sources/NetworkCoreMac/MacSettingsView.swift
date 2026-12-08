@@ -294,13 +294,26 @@ private struct MacAdvancedSettings: View {
 /// Opens the Settings window on a launch argument, for the CI screenshots of its tabs (debug builds only).
 struct MacSettingsLauncher: ViewModifier {
     @Environment(\.openSettings) private var openSettings
+    #if DEBUG
+    @MainActor private static var opened = false
+    #endif
 
     func body(content: Content) -> some View {
         #if DEBUG
+        // Not from inside the scene's first graph update: CI run 47964347628 crashed 2.3 s after launch with a stack
+        // overflow (`.task { openSettings() }` → showSettingsWindow → makeKeyAndOrderFront → updateScenePhase →
+        // 7 × AppGraph.graphDidChange ↔ AppDelegate.scenesDidChange → Settings.body), the Settings.body recursion
+        // of #419. So wait until the main window is key, then open on the next main run-loop turn, once per launch.
         content.task {
-            if MacSettingsTab.launch != nil {
-                openSettings()
+            guard MacSettingsTab.launch != nil, !Self.opened else { return }
+            if NSApp.keyWindow == nil {
+                for await _ in NotificationCenter.default.notifications(named: NSWindow.didBecomeKeyNotification) {
+                    break
+                }
             }
+            guard !Self.opened else { return }
+            Self.opened = true
+            DispatchQueue.main.async { openSettings() }
         }
         #else
         content

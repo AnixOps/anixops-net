@@ -200,10 +200,22 @@ public static class Settings
     private static JsonElement Enable(bool on) => new JsonObject { ["enabled"] = on }.Deserialize<JsonElement>();
 
     /// <summary>The arguments of <c>save_preferences</c>: both of the core's preferences, as the window shows them.</summary>
-    public static JsonElement PreferenceArgs(bool startAfterLogin, bool autoConnect) => new JsonObject
-    {
-        ["preferences"] = new JsonObject { ["startAfterLogin"] = startAfterLogin, ["autoConnect"] = autoConnect },
-    }.Deserialize<JsonElement>();
+    public static JsonElement PreferenceArgs(
+        bool startAfterLogin,
+        bool autoConnect,
+        bool autoUpdateSubscriptions,
+        bool autoRecover,
+        bool autoFastest) => new JsonObject
+        {
+            ["preferences"] = new JsonObject
+            {
+                ["startAfterLogin"] = startAfterLogin,
+                ["autoConnect"] = autoConnect,
+                ["autoSubscriptionRefresh"] = autoUpdateSubscriptions,
+                ["autoRecoverCore"] = autoRecover,
+                ["autoSelectFastestNode"] = autoFastest,
+            },
+        }.Deserialize<JsonElement>();
 
     /// <summary>The arguments of <c>set_metrics</c>.</summary>
     public static JsonElement MetricsArgs(bool on) => Enable(on);
@@ -329,7 +341,11 @@ public sealed record SettingsBasics(
     bool AutoConnect,
     bool BlockQuic,
     string CoreLabel,
-    string ProxyLabel)
+    string ProxyLabel,
+    bool Tun = false,
+    bool AutoUpdateSubscriptions = false,
+    bool AutoRecover = false,
+    bool AutoFastest = false)
 {
     public static SettingsBasics Read(JsonElement answer)
     {
@@ -343,7 +359,11 @@ public sealed record SettingsBasics(
             Settings.ReadFlag(answer, "autoConnect"),
             Settings.ReadFlag(answer, "blockQuic"),
             Fact("core"),
-            Fact("proxy"));
+            Fact("proxy"),
+            Settings.ReadFlag(answer, "tunModeEnabled"),
+            Settings.ReadFlag(answer, "autoSubscriptionRefresh"),
+            Settings.ReadFlag(answer, "autoRecoverCore"),
+            Settings.ReadFlag(answer, "autoSelectFastestNode"));
     }
 }
 

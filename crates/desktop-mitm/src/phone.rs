@@ -149,6 +149,35 @@ pub fn authorized_start(request: &Value, auth: &LanShareAuth) -> Result<Value, S
     Ok(request)
 }
 
+/// The lowest port the share may use: the ones below need privileges, and a phone's proxy setting rarely wants them.
+pub const MIN_PORT: u64 = 1024;
+
+/// The engine request that starts the share on `port` (`0` picks a free one), before [`authorized_start`] adds the
+/// credentials. Ports below [`MIN_PORT`] or above 65535 are refused here, so the engine is never asked to bind them.
+pub fn start_request(port: u64) -> Result<Value, String> {
+    if port != 0 && !(MIN_PORT..=65535).contains(&port) {
+        return Err(format!(
+            "the LAN share port must be between {MIN_PORT} and 65535"
+        ));
+    }
+    Ok(serde_json::json!({ "cmd": START_COMMAND, "port": port }))
+}
+
+/// The engine's answer to a start, or why the share is not running: it must say it runs, so a window never
+/// shows the switch on for a share that was refused (port taken, no address to listen on).
+pub fn started(answer: Value) -> Result<Value, String> {
+    if answer.get("running").and_then(Value::as_bool) == Some(true) {
+        return Ok(answer);
+    }
+    let detail = answer
+        .pointer("/error/detail")
+        .or_else(|| answer.pointer("/error/code"))
+        .or_else(|| answer.get("error"))
+        .and_then(Value::as_str)
+        .unwrap_or("the port may be in use");
+    Err(format!("the LAN share did not start: {detail}"))
+}
+
 /// Longest text put in a QR code: a setup page address is far shorter.
 const MAX_QR_TEXT: usize = 512;
 
@@ -299,6 +328,32 @@ mod tests {
         };
         assert!(authorized_start(&window, &broken).is_err());
         assert!(authorized_start(&json!("start_lan_share"), &open).is_err());
+    }
+
+    #[test]
+    fn a_start_asks_for_a_free_or_unprivileged_port_only() {
+        assert_eq!(
+            start_request(8899).unwrap(),
+            json!({"cmd": "start_lan_share", "port": 8899})
+        );
+        assert_eq!(start_request(0).unwrap()["port"], 0);
+        assert!(start_request(1023).is_err());
+        assert!(start_request(80).is_err());
+        assert!(start_request(65536).is_err());
+        assert!(start_request(1024).is_ok());
+        assert!(start_request(65535).is_ok());
+    }
+
+    #[test]
+    fn a_start_counts_only_when_the_engine_says_it_runs() {
+        let running = json!({"running": true, "port": 8899, "addresses": ["192.168.1.5"]});
+        assert_eq!(started(running.clone()).unwrap(), running);
+        let refused =
+            started(json!({"ok": false, "error": {"code": "bind", "detail": "address in use"}}))
+                .unwrap_err();
+        assert!(refused.contains("address in use"), "{refused}");
+        assert!(started(json!({"running": false})).is_err());
+        assert!(started(json!("nonsense")).is_err());
     }
 
     #[test]

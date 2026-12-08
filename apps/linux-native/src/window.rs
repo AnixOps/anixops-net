@@ -24,6 +24,7 @@ use relm4::{ComponentParts, ComponentSender, RelmApp, SimpleComponent};
 use serde_json::{json, Value};
 
 use crate::activity_page::ActivityPage;
+use crate::app_mode::{self, AppMode, AppPrefs};
 use crate::checkup;
 use crate::connection_list;
 use crate::connections;
@@ -86,6 +87,9 @@ static FAILED: AtomicBool = AtomicBool::new(false);
 
 /// Shows the window and returns when it is closed. `false` means a screenshot was asked for and not made.
 pub fn run(launch: Launch) -> bool {
+    if !launch.links.is_empty() {
+        crate::app_links_page::hand_over(&launch.links, launch.socket.clone());
+    }
     let mut flags = gio::ApplicationFlags::empty();
     if launch.screenshot.is_some() || launch.page != crate::sections::OVERVIEW || launch.settings {
         // A screenshot, or a window that opens on a page of its own choice (a test's), is its own window, also while
@@ -113,6 +117,9 @@ fn desktop_language() -> Language {
 
 struct Shell {
     language: Language,
+    /// How the app is used (proxy or network debugging): which rows the sidebar offers. Shared with the settings
+    /// window, which changes it.
+    mode: Rc<Cell<AppMode>>,
     /// A confirmation of an AI tool's action is on the screen: one at a time.
     confirming: Rc<Cell<bool>>,
     /// The place of the page that is shown in [`sections::ALL`].
@@ -1174,13 +1181,28 @@ impl SimpleComponent for Shell {
             Appearance::System => saved.appearance,
             chosen => chosen,
         };
+        // How the app is used, as it was left; someone who used the app before there were modes keeps the proxy.
+        let app_prefs =
+            AppPrefs::load().settle_existing(UiPrefs::path().is_some_and(|path| path.exists()));
+        let asks = app_mode::asks_on_start(
+            launch.socket.is_some(),
+            launch.screenshot.is_some(),
+            launch.first_run,
+        );
+        let mode = app_prefs.mode_in_use();
+        let start_page = if launch.page == sections::OVERVIEW && !launch.settings {
+            app_mode::home(mode)
+        } else {
+            launch.page
+        };
         let model = Shell {
+            mode: Rc::new(Cell::new(mode)),
             confirming: Rc::new(Cell::new(false)),
             language: launch
                 .language
                 .or(saved.language)
                 .unwrap_or_else(desktop_language),
-            current: sections::position(launch.page).unwrap_or(0),
+            current: sections::position(start_page).unwrap_or(0),
             core: LinkState::Connecting,
             link: Arc::new(link(launch.socket, &sender)),
             overview: None,
@@ -1329,6 +1351,7 @@ impl SimpleComponent for Shell {
         // The page: the overview, or for a page that is not built yet, what it will hold.
         let overview = OverviewPage::new(
             model.language,
+            Arc::clone(&model.link),
             {
                 let sender = sender.clone();
                 move || sender.input(Show::Press)
@@ -1402,6 +1425,34 @@ impl SimpleComponent for Shell {
             appearance,
             Arc::clone(&model.link),
         ));
+        // A change of the mode (in the settings, or in the first start's question) moves to the new mode's page.
+        let moved: Rc<dyn Fn(AppMode)> = Rc::new({
+            let (cell, input) = (Rc::clone(&model.mode), sender.input_sender().clone());
+            move |mode| {
+                if cell.replace(mode) != mode {
+                    let home = sections::position(app_mode::home(mode)).unwrap_or(0);
+                    let _ = input.send(Show::Page(home));
+                }
+            }
+        });
+        settings.set_mode(Rc::clone(&model.mode), Rc::clone(&moved));
+        crate::app_links_page::install(&window, model.language, Arc::clone(&model.link));
+        if asks {
+            // Asked once the main window is on the screen, over it.
+            let asked = Rc::new(Cell::new(false));
+            let (language, moved) = (model.language, Rc::clone(&moved));
+            window.connect_map(move |window| {
+                if !asked.replace(true) {
+                    let moved = Rc::clone(&moved);
+                    crate::first_run_dialog::present(
+                        window,
+                        language,
+                        app_prefs,
+                        Rc::new(move |prefs: AppPrefs| moved(prefs.mode_in_use())),
+                    );
+                }
+            });
+        }
         let open_settings = gio::SimpleAction::new("settings", None);
         open_settings.connect_activate({
             let settings = std::rc::Rc::clone(&settings);
@@ -1410,10 +1461,18 @@ impl SimpleComponent for Shell {
             }
         });
         window.add_action(&open_settings);
+        // Ctrl+Shift+C connects or disconnects, as the overview's button does (nothing while it cannot).
+        let toggle_connection = gio::SimpleAction::new("connect", None);
+        toggle_connection.connect_activate({
+            let sender = sender.clone();
+            move |_, _| sender.input(Show::Press)
+        });
+        window.add_action(&toggle_connection);
         if let Some(application) = gio::Application::default()
             .and_then(|application| application.downcast::<gtk::Application>().ok())
         {
             application.set_accels_for_action("win.settings", &["<Control>comma"]);
+            application.set_accels_for_action("win.connect", &["<Control><Shift>c"]);
         }
         let main_menu = gio::Menu::new();
         main_menu.append(Some(model.text("nav.settings")), Some("win.settings"));
@@ -2058,6 +2117,7 @@ impl SimpleComponent for Shell {
             &self.overview_shown(),
             &self.network_shown(),
             self.connections_shown().as_ref(),
+            self.overview.as_ref(),
         );
         let subscriptions = self.subscriptions.as_ref().map(|subscriptions| {
             subscriptions::shown(self.language, subscriptions, &self.changing)
@@ -2096,12 +2156,14 @@ impl SimpleComponent for Shell {
                 &widgets.pages
             };
             if let Some(row) = list.row_at_index(at) {
-                row.set_visible(sections::is_visible(
-                    candidate,
-                    self.mesh.available,
-                    self.mesh.demo,
-                    index == self.current,
-                ));
+                row.set_visible(
+                    sections::is_visible(
+                        candidate,
+                        self.mesh.available,
+                        self.mesh.demo,
+                        index == self.current,
+                    ) && app_mode::visible(self.mode.get(), candidate.id, index == self.current),
+                );
                 if candidate.id == sections::MESH {
                     row.update_property(&[gtk::accessible::Property::Description(
                         if self.mesh.attention {

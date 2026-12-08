@@ -42,6 +42,8 @@ public sealed partial class SettingsWindow : Window
     private readonly Strings strings;
     private readonly CoreLink core;
     private readonly Action<UiPrefs> prefsChanged;
+    private AppMode appMode;
+    private readonly Action<AppMode> modeChanged;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly Dictionary<string, (Button Button, Border Mark, UIElement Panel)> tabs = [];
     private readonly List<Control> needsCore = [];
@@ -49,6 +51,11 @@ public sealed partial class SettingsWindow : Window
     // The switches and pickers.
     private readonly ToggleSwitch startAfterLogin = new();
     private readonly ToggleSwitch autoConnect = new();
+    private readonly ToggleSwitch tun = new();
+    private readonly ToggleSwitch autoUpdate = new();
+    private readonly ToggleSwitch autoRecover = new();
+    private readonly ToggleSwitch autoFastest = new();
+    private readonly ComboBox modeBox = new();
     private readonly ToggleSwitch blockQuic = new();
     private readonly ToggleSwitch onDemandEnabled = new();
     private readonly ComboBox otherWifi = new();
@@ -110,9 +117,13 @@ public sealed partial class SettingsWindow : Window
     /// <param name="appearance">The colour scheme the window opens in.</param>
     /// <param name="prefs">The window's own settings as they stand.</param>
     /// <param name="prefsChanged">Called with the new window settings when the user changes one.</param>
+    /// <param name="appMode">The mode the app is used in.</param>
+    /// <param name="modeChanged">Called with the new mode when the user picks one.</param>
     /// <param name="tab">The tab to open on (<see cref="SettingsTabs.All"/>), or null for the first.</param>
-    public SettingsWindow(Strings strings, CoreLink core, Appearance appearance, UiPrefs prefs, Action<UiPrefs> prefsChanged, string? tab)
+    public SettingsWindow(Strings strings, CoreLink core, Appearance appearance, UiPrefs prefs, Action<UiPrefs> prefsChanged, AppMode appMode, Action<AppMode> modeChanged, string? tab)
     {
+        this.appMode = appMode;
+        this.modeChanged = modeChanged;
         this.strings = strings;
         this.core = core;
         this.prefs = prefs;
@@ -385,19 +396,29 @@ public sealed partial class SettingsWindow : Window
         var actions = Settings.Actions.Select(action => s[Settings.ActionWording(action)]).ToArray();
 
         // 通用
+        var modes = AppPrefs.Modes.Select(mode => s[AppPrefs.Wording(mode)]).ToArray();
         var general = Panel(
+            Heading(s["settings.group.mode"]),
+            Card(Row(s["settings.mode"], Choice(modeBox, s["settings.mode"], "Settings.Mode", modes, at => { appMode = AppPrefs.Modes[at]; modeChanged(appMode); }))),
+            Note("Settings.ModeNote", s["settings.mode.note"]),
             Heading(s["settings.group.startup"]),
             Card(
                 Row(s["settings.start_after_login"], Switch(startAfterLogin, s["settings.start_after_login"], "Settings.StartAfterLogin", _ => SavePreferences())),
                 Row(s["settings.auto_connect"], Switch(autoConnect, s["settings.auto_connect"], "Settings.AutoConnect", _ => SavePreferences()))),
+            Heading(s["settings.group.connection"]),
+            Card(
+                Row(s["settings.tun"], Switch(tun, s["settings.tun"], "Settings.Tun", on => Send(NetworkMode.SetTunCommand, NetworkMode.TunArgs(on)))),
+                Row(s["settings.auto_update_subscriptions"], Switch(autoUpdate, s["settings.auto_update_subscriptions"], "Settings.AutoUpdateSubscriptions", _ => SavePreferences())),
+                Row(s["settings.auto_recover"], Switch(autoRecover, s["settings.auto_recover"], "Settings.AutoRecover", _ => SavePreferences())),
+                Row(s["settings.auto_fastest"], Switch(autoFastest, s["settings.auto_fastest"], "Settings.AutoFastest", _ => SavePreferences()))),
+            Note("Settings.TunNote", s["settings.tun.note"]),
+            Note("Settings.AutoNote", s["settings.auto.note"]),
             Heading(s["settings.group.about"]),
             AboutCard(),
             updateUnsigned);
 
         // 网络
-        var rulesCard = new Border { Style = (Style)Root.Resources["SettingsCard"], Child = ruleRows };
-        AutomationProperties.SetAutomationId(ruleRows, "Settings.OnDemand");
-        AutomationProperties.SetName(ruleRows, s["settings.on_demand"]);
+        var rulesCard = new Border { Style = (Style)Root.Resources["SettingsCard"], Child = new ListRegion(s["settings.on_demand"], "Settings.OnDemand", ruleRows) };
         var recovery = Row(s["settings.restore_network"], Push(restore, s["settings.restore"], s["settings.restore_network"], "Settings.RestoreNetwork", RestoreNetwork));
         var network = Panel(
             Heading(s["settings.group.traffic"]),
@@ -566,15 +587,13 @@ public sealed partial class SettingsWindow : Window
 
     private Border AgentLogCard()
     {
-        AutomationProperties.SetAutomationId(agentLogRows, "Settings.AgentLog");
-        AutomationProperties.SetName(agentLogRows, strings["settings.agent_log"]);
         Push(agentClear, strings["settings.agent_log.clear"], strings["settings.agent_log.clear"], "Settings.AgentLogClear", () => Send(Settings.ClearAgentAccessLog, Empty));
         agentClear.HorizontalAlignment = HorizontalAlignment.Left;
         var clearRow = new Grid { Padding = new Thickness(16, 12, 16, 12) };
         UiGeometry.SetRole(clearRow, "row");
         clearRow.Children.Add(agentClear);
         var column = new StackPanel();
-        column.Children.Add(agentLogRows);
+        column.Children.Add(new ListRegion(strings["settings.agent_log"], "Settings.AgentLog", agentLogRows));
         column.Children.Add(new Border { Style = (Style)Root.Resources["SettingsHairline"] });
         column.Children.Add(clearRow);
         DrawAgentLog([]);
@@ -847,6 +866,11 @@ public sealed partial class SettingsWindow : Window
         {
             Put(startAfterLogin, basics.StartAfterLogin);
             Put(autoConnect, basics.AutoConnect);
+            Put(tun, basics.Tun);
+            Put(autoUpdate, basics.AutoUpdateSubscriptions);
+            Put(autoRecover, basics.AutoRecover);
+            Put(autoFastest, basics.AutoFastest);
+            Put(modeBox, AppPrefs.Modes.ToList().IndexOf(appMode));
             Put(blockQuic, basics.BlockQuic);
             Put(version, typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0");
             Put(coreStatus, Settings.CoreState(strings, basics.CoreLabel));
@@ -996,7 +1020,7 @@ public sealed partial class SettingsWindow : Window
     }
 
     private void SavePreferences() =>
-        Send(Settings.SavePreferences, Settings.PreferenceArgs(startAfterLogin.IsOn, autoConnect.IsOn));
+        Send(Settings.SavePreferences, Settings.PreferenceArgs(startAfterLogin.IsOn, autoConnect.IsOn, autoUpdate.IsOn, autoRecover.IsOn, autoFastest.IsOn));
 
     /// <summary>Sends a change to the core; the window then shows what the core holds, whether it took the change or not.</summary>
     private async void Send(string command, JsonElement args) => await ChangeAsync(command, args, PressPatience, null);

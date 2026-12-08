@@ -88,7 +88,11 @@ public sealed class AppSession : IDisposable
     private static extern bool IsWindowVisible(IntPtr window);
 
     /// <summary>Starts the app and waits for its window.</summary>
-    public static AppSession Start(params string[] arguments)
+    public static AppSession Start(params string[] arguments) => Start(new Dictionary<string, string>(), arguments);
+
+    /// <summary>Starts the app with more variables in its environment (a file of its own for what the first start settled, say).
+    /// A test's window does not ask the first-run questions unless the arguments say <c>--first-run show</c>.</summary>
+    public static AppSession Start(IReadOnlyDictionary<string, string> environment, params string[] arguments)
     {
         var start = new ProcessStartInfo(Executable()) { UseShellExecute = false };
         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(ScreenshotsVariable)))
@@ -98,6 +102,16 @@ public sealed class AppSession : IDisposable
         }
         // The colour scheme and language a test picks in the settings go to a file of its own, not the user's.
         start.Environment["ANIXOPS_NET_UI_PREFS"] = Path.Combine(Path.GetTempPath(), "anixops-ui-" + Guid.NewGuid().ToString("N") + ".json");
+        start.Environment["ANIXOPS_NET_APP_PREFS"] = Path.Combine(Path.GetTempPath(), "anixops-app-" + Guid.NewGuid().ToString("N") + ".json");
+        foreach (var (name, value) in environment)
+        {
+            start.Environment[name] = value;
+        }
+        if (!arguments.Contains("--first-run"))
+        {
+            start.ArgumentList.Add("--first-run");
+            start.ArgumentList.Add("skip");
+        }
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);

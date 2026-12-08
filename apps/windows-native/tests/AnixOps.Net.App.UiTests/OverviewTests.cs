@@ -134,7 +134,7 @@ public sealed class OverviewTests
     }
 
     private const string Routing = "Overview.RoutingMode";
-    private const string TunMode = "Overview.TunMode";
+    private const string TunMode = "Overview.Tun";
     private const string TunNote = "Overview.TunNote";
 
     // What the core names its adapter (platform-windows, WindowsTunSettings::default).
@@ -207,7 +207,7 @@ public sealed class OverviewTests
             Assert.Equal(strings[NetworkMode.WordingId(mode)], app.Find($"{Routing}.{mode}").Current.Name);
         }
         Assert.Equal(strings["network.routing"], app.Find(Routing).Current.Name);
-        Assert.Equal(strings["network.tun"], app.Find(TunMode).Current.Name);
+        Assert.Equal(strings["overview.tun"], app.Find(TunMode).Current.Name);
         app.WaitForName(TunNote, strings["network.tun.note"]);
 
         // A new installation uses the rules and has TUN mode off; the window shows that once the core answers.
@@ -325,5 +325,63 @@ public sealed class OverviewTests
 
         WaitFor(app, State, text => text == strings["overview.state.disconnected"], $"'{strings["overview.state.disconnected"]}'");
         WaitForEnabled(app, TunMode, true);
+    }
+    /// <summary>
+    /// The panels under the counters, against the real service: each has the names the parity gate looks for, the
+    /// connect button names its shortcut, and while connected the lists and the exit panel hold what the core says.
+    /// </summary>
+    [Theory]
+    [InlineData(Strings.Chinese, "light")]
+    [InlineData(Strings.English, "dark")]
+    public async Task ThePanelsShowTheSubscriptionTheSpeedTheDelayAndTheConnections(string language, string theme)
+    {
+        if (!ServiceProcess.Available())
+        {
+            return;
+        }
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", language, "--theme", theme, "--pipe", service.PipeName);
+        await using var second = await SecondWindow.JoinAsync(service.PipeName);
+
+        // The shortcut is named for UI Automation, and the panels carry the catalogue's names.
+        Assert.Contains("Ctrl+Shift+C", app.Find(Connect).Current.AcceleratorKey, StringComparison.OrdinalIgnoreCase);
+        foreach (var (id, wording) in new[]
+        {
+            ("Overview.TrafficChart", "overview.traffic_chart"),
+            ("Overview.SubscriptionUpdate", "overview.subscription_update"),
+            ("Overview.DelayRetest", "overview.delay_retest"),
+            ("Overview.Delay", "overview.delay"),
+            ("Overview.TopTraffic", "overview.top_traffic"),
+            ("Overview.TopApps", "overview.top_apps"),
+            ("Overview.EgressSplit", "overview.egress_split"),
+            ("Overview.Recent", "overview.recent"),
+        })
+        {
+            Assert.Equal(strings[wording], app.Find(id).Current.Name);
+        }
+
+        // Without a subscription the card says so and the update button waits.
+        app.WaitForName("Overview.Subscription", strings["overview.subscription.none"]);
+        Assert.False(app.Find("Overview.SubscriptionUpdate").Current.IsEnabled);
+        // Not connected: nothing is timed.
+        Assert.False(app.Find("Overview.DelayRetest").Current.IsEnabled);
+        Assert.Equal(Overview.Unknown, Name(app, "Overview.TrafficPeak"));
+
+        // Connected, the speed is sampled: the peak is a rate, and the chart is there.
+        await second.AskAsync("set_direct_egress", """{ "enabled": true }""");
+        WaitForEnabled(app, Connect, true);
+        Press(app, Connect);
+        WaitFor(app, State, text => text == strings["overview.state.connected"], $"'{strings["overview.state.connected"]}'");
+        WaitFor(app, "Overview.TrafficPeak", text => text.Contains("/s", StringComparison.Ordinal), "a peak rate");
+        Assert.NotNull(app.Find("Overview.TrafficChart"));
+        // The exit address row is there; its text is the address, or the mark while the probe has not answered.
+        Assert.False(string.IsNullOrEmpty(Name(app, "Overview.EgressIp")));
+        Assert.False(string.IsNullOrEmpty(Name(app, "Overview.DirectProbe")));
+        app.Screenshot($"overview-panels-{language}-{theme}");
+
+        Press(app, Connect);
+        WaitFor(app, State, text => text == strings["overview.state.disconnected"], $"'{strings["overview.state.disconnected"]}'");
+        WaitFor(app, "Overview.TrafficPeak", text => text == Overview.Unknown, "no peak after disconnecting");
     }
 }

@@ -79,6 +79,7 @@ public sealed record OverviewShown(
 /// <param name="CanConnect">Connecting can work: a node is chosen, or traffic leaves directly.</param>
 /// <param name="Error">Why the client is not connected, in the core's words.</param>
 /// <param name="Traffic">The counters, while connected.</param>
+/// <param name="NodeId">The id of the node in use, or null when there is none.</param>
 public sealed record Overview(
     ConnectionState State,
     bool Direct,
@@ -86,7 +87,8 @@ public sealed record Overview(
     string NodeProtocol,
     bool CanConnect,
     string? Error,
-    Traffic? Traffic)
+    Traffic? Traffic,
+    string? NodeId = null)
 {
     /// <summary>The core's command that answers with the overview. It takes no arguments.</summary>
     public const string Command = "overview";
@@ -120,7 +122,8 @@ public sealed record Overview(
             NodeProtocol: hasNode ? Text(node!.Value, "protocol") ?? "" : "",
             CanConnect: Member(answer, "canConnect") is { ValueKind: JsonValueKind.True },
             Error: Text(answer, "error"),
-            Traffic: ReadTraffic(Member(answer, "traffic")));
+            Traffic: ReadTraffic(Member(answer, "traffic")),
+            NodeId: hasNode ? Text(node!.Value, "id") : null);
     }
 
     /// <summary>

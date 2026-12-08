@@ -636,6 +636,75 @@ def check_proxies(app, binary: str, endpoint: str, text, button, press, sentence
     return f"imported, {total} nodes, searched ({left}), chose {target!r}, tested"
 
 
+def check_overview_panels(app, endpoint: str, text) -> str:
+    """The panels of the overview while connected, against the real daemon: the connect button names its shortcut,
+    every panel is on the page under the catalogue's name, the speed is sampled into the peak, and what needs a
+    subscription or a node waits for one."""
+
+    def showing(node) -> bool:
+        return node.get_state_set().contains(Atspi.StateType.SHOWING)
+
+    def named(wording_id: str, roles: tuple[str, ...] = ()):
+        wanted = text(wording_id)
+        return next(
+            (n for n, _ in walk(app) if n.get_name() == wanted and showing(n) and (not roles or role(n) in roles)),
+            None,
+        )
+
+    def labelled(pattern: str):
+        return next(
+            (n for n, _ in walk(app) if role(n) == "label" and showing(n) and re.fullmatch(pattern, n.get_name() or "")),
+            None,
+        )
+
+    buttons = ("push button", "button")
+    shortcut = "Ctrl+Shift+C"
+    connect = until(
+        "the overview's button",
+        lambda: next(
+            (n for n, _ in walk(app)
+             if role(n) in buttons and showing(n) and n.get_name() in (text("overview.connect"), text("overview.disconnect"))),
+            None,
+        ),
+    )
+    if shortcut not in (connect.get_description() or ""):
+        fail(f"the overview's button does not name its shortcut {shortcut!r}: {connect.get_description()!r}")
+
+    for wording_id, roles in (
+        ("overview.traffic_peak", ()),
+        ("overview.traffic_chart", ()),
+        ("overview.subscription", ()),
+        ("overview.delay", ("list",)),
+        ("overview.egress_ip", ()),
+        ("overview.direct_probe", ()),
+        ("overview.top_traffic", ("list",)),
+        ("overview.top_apps", ("list",)),
+        ("overview.egress_split", ("list",)),
+        ("overview.recent", ("list",)),
+    ):
+        until(f"the panel {text(wording_id)!r}", lambda wording_id=wording_id, roles=roles: named(wording_id, roles))
+
+    # The speed is sampled once a second: the peak reads as the two highest rates.
+    peak = until("the peak speed", lambda: labelled(r"[^ ]+ \d+(\.\d)? [KMGT]?B/s [^ ]+ \d+(\.\d)? [KMGT]?B/s"))
+
+    # A new daemon has no subscription and, with traffic sent out directly, no node: nothing to update or to time.
+    until("the sentence that says there is no subscription", lambda: labelled(re.escape(text("overview.subscription.none"))))
+    for wording_id in ("overview.subscription_update", "overview.delay_retest"):
+        found = until(
+            f"the button {text(wording_id)!r}",
+            lambda wording_id=wording_id: next(
+                (n for n, _ in walk(app) if role(n) in buttons and showing(n) and n.get_name() == text(wording_id)),
+                None,
+            ),
+        )
+        if found.get_state_set().contains(Atspi.StateType.SENSITIVE):
+            fail(f"the button {text(wording_id)!r} is on offer with no subscription and no node")
+
+    # Without a node the delay list says what it waits for.
+    until("the list of site delays", lambda: labelled(re.escape(text("overview.delay.idle"))))
+    return f"panels, peak ({peak.get_name()})"
+
+
 def check_node(app, binary: str, endpoint: str, text, shots: str | None) -> str:
     """One node's dialog against the real daemon: what it shows, a change that is refused, a change that is
     saved, and the removal of the node."""
@@ -1362,6 +1431,12 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
     def general(app, text, named, ready, operate, flips, label):
         flips("settings.start_after_login", lambda: bool(snapshot()["startAfterLogin"]))
         flips("settings.auto_connect", lambda: bool(snapshot()["autoConnect"]))
+        # What the core keeps for the three switches and for TUN mode (disconnected, TUN mode is only saved).
+        flips("settings.auto_update_subscriptions", lambda: bool(snapshot()["autoSubscriptionRefresh"]))
+        flips("settings.auto_recover", lambda: bool(snapshot()["autoRecoverCore"]))
+        flips("settings.auto_fastest", lambda: bool(snapshot()["autoSelectFastestNode"]))
+        flips("settings.tun", lambda: bool(snapshot()["tunModeEnabled"]))
+        ready("settings.mode", roles=("combo box",))
         ready("settings.terms")
         ready("settings.privacy_policy")
         until("the version of the core", lambda: label(text("settings.version")))
@@ -1729,7 +1804,7 @@ def check_connections(app, binary: str, endpoint: str, text, press, shots: str |
         )
 
         # The overview's row that counts the connections opens their list.
-        press("overview.connections")
+        press("overview.connections.open")
         try:
             answer = until("the dialog to list what the daemon lists", listed)
         except SystemExit:
@@ -2152,6 +2227,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
                     ]
                 ),
             )
+            panels = check_overview_panels(app, endpoint, text)
             if shots:
                 # A second window, as short-lived as every screenshot: it finds the daemon by itself.
                 for theme in ("light", "dark"):
@@ -2182,7 +2258,7 @@ def check_core(binary: str, daemon: str, wording: dict, shots: str | None) -> No
             core = start_daemon()
             found("after the daemon started again")
             print(f"[core] not running, found ({line!r}), connected ({', '.join(rates)}), "
-                  f"{open_connections}, disconnected, "
+                  f"{open_connections}, {panels}, disconnected, "
                   f"{network}, proxies ({nodes}), {node}, {groups}, {subscriptions}, {activity}, {settings}, {extensions}, stopped, found again")
         finally:
             stop(window)

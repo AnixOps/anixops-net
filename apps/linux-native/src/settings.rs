@@ -76,6 +76,13 @@ pub struct Basics {
     pub start_after_login: bool,
     pub auto_connect: bool,
     pub block_quic: bool,
+    /// TUN mode is on (the next connection, or the running one).
+    pub tun: bool,
+    /// Subscriptions update by themselves, the engine is started again after it stopped by itself, and the fastest
+    /// node is picked every 30 minutes.
+    pub auto_update_subscriptions: bool,
+    pub auto_recover: bool,
+    pub auto_fastest: bool,
     /// The core's own words for its state (`Running`, `Stopped`) and the address it listens on.
     pub core_label: String,
     pub core_detail: Option<String>,
@@ -97,11 +104,32 @@ impl Basics {
             start_after_login: flag("startAfterLogin"),
             auto_connect: flag("autoConnect"),
             block_quic: flag("blockQuic"),
+            tun: flag("tunModeEnabled"),
+            auto_update_subscriptions: flag("autoSubscriptionRefresh"),
+            auto_recover: flag("autoRecoverCore"),
+            auto_fastest: flag("autoSelectFastestNode"),
             core_label: fact("core", "label").unwrap_or_default(),
             core_detail: fact("core", "detail").filter(|detail| !detail.is_empty()),
             proxy_label: fact("proxy", "label").unwrap_or_default(),
         }
     }
+}
+
+/// The arguments of `save_preferences` for the five switches that command holds.
+pub fn preference_args(
+    start_after_login: bool,
+    auto_connect: bool,
+    auto_update_subscriptions: bool,
+    auto_recover: bool,
+    auto_fastest: bool,
+) -> Value {
+    json!({ "preferences": {
+        "startAfterLogin": start_after_login,
+        "autoConnect": auto_connect,
+        "autoSubscriptionRefresh": auto_update_subscriptions,
+        "autoRecoverCore": auto_recover,
+        "autoSelectFastestNode": auto_fastest,
+    } })
 }
 
 /// What the core says in its `health_status`.
@@ -769,14 +797,32 @@ mod tests {
             "startAfterLogin": true,
             "autoConnect": false,
             "blockQuic": true,
+            "tunModeEnabled": true,
+            "autoSubscriptionRefresh": true,
+            "autoRecoverCore": false,
+            "autoSelectFastestNode": true,
             "core": { "label": "Running", "detail": "127.0.0.1:7890", "tone": "success" },
             "proxy": { "label": "Disabled", "detail": "gnome" },
         }));
         assert!(read.start_after_login && read.block_quic && !read.auto_connect);
+        assert!(
+            read.tun && read.auto_update_subscriptions && !read.auto_recover && read.auto_fastest
+        );
         assert_eq!(read.core_label, "Running");
         assert_eq!(read.core_detail.as_deref(), Some("127.0.0.1:7890"));
         assert_eq!(read.proxy_label, "Disabled");
         assert_eq!(Basics::read(&Value::Null), Basics::default());
+    }
+
+    #[test]
+    fn the_five_preferences_are_sent_together() {
+        let args = preference_args(true, false, true, true, false);
+        assert_eq!(args["preferences"]["autoRecoverCore"], true);
+        assert_eq!(args["preferences"]["autoSelectFastestNode"], false);
+        assert_eq!(
+            args["preferences"].as_object().map(|map| map.len()),
+            Some(5)
+        );
     }
 
     #[test]

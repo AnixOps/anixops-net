@@ -1069,9 +1069,19 @@ CI 检查工具清单、执行开关、操作的解析与拒绝、授权时长�
 
 CI 通过界面自动化检查控件、核心收到的命令和截图，以下需要人工确认或决定：
 
-- [ ] E7（局域网共享开关与端口）：`lan_share`、`start_lan_share`、`stop_lan_share` 在核心中没有处理函数，扩展页暂不提供开关，
-  只读取 `runtime_control` 的 `lan_share` 状态来显示设置页二维码（E9）。需要决定是否在核心中补齐这三个命令。
-- [ ] E11（Windows 证书 PEM 安装与移除）：`install_certificate`、`remove_certificate` 在核心中没有处理函数，且根证书信任只对当前用户生效，
-  需要决定是否实现；扩展页暂不提供，清单条目保持原状。
+- [ ] E7（局域网共享开关与端口）：核心已补齐 `lan_share`、`start_lan_share`、`stop_lan_share`，扩展页有开关与端口。需要在真机上确认：
+  开启后同一 Wi-Fi 的手机能连上代理、无密码时被拒绝；连接断开后端口关闭，重新连接后按已保存的开关自动重新开启。
+- [ ] E11（Windows 证书安装与移除）：核心已补齐 `install_certificate`、`remove_certificate`，只写入当前用户的根证书存储，由 Windows
+  自己的确认框确认。需要在 Windows 真机上确认确认框出现、移除后状态回到“未安装”。
 - [ ] 手机设置页二维码（E9）：只在手机抓包已经开启时出现，CI 里没有开启，需要在真机上用手机扫码确认。
 - [ ] 开启 HTTPS 解密的确认框（G3）：正文需要法务确认措辞。
+
+## Windows / Linux 原生客户端：设置、首次启动与深链接（1.0.4 对齐）
+
+- [ ] D3（网关开关，`Settings.Gateway` / `settings.gateway`）：开关只有在核心已连接、TUN 模式开启且进程有权限时才可用
+  （`Conditions::reason` 给出原因），检查器的 CI 核心没有引擎、也没有 TUN 权限，所以开关按设计保持禁用，检查器读到的不是
+  “无法通过辅助功能接口切换”的缺陷。需要一个能连接并启用 TUN 的 runner，或者决定把这一项的 `enabled` 标成 `conditional`
+  并给出前置条件；清单的守卫不允许在本 PR 里放宽，所以该入口保持原状。
+- [ ] S15（驱动安装）：等待决定，本 PR 不涉及。
+- [ ] 深链接（G4）：Windows 由 MSI 在 `HKEY_CLASSES_ROOT\anixops` 注册，未安装的副本在首次运行时写 `HKEY_CURRENT_USER\Software\Classes\anixops`；
+  Linux 由 `.desktop` 的 `MimeType=x-scheme-handler/anixops;` 注册。真实浏览器点击链接后的行为需要在桌面上手动确认一次。

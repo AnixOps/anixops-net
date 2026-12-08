@@ -1,6 +1,6 @@
 //! How the window is started. The options fix the surroundings for tests and screenshots; a user starts the
 //! window without any: `--language zh|zh-Hant|en`, `--theme light|dark`, `--page <id>`, `--size <w>x<h>`,
-//! `--screenshot <file.png>`, `--socket <path>`, `--settings-tab general|network|appearance|notifications|privacy|advanced`, `--show subscriptions|groups|node|connections`, `--demo-mesh` (a switch that takes no
+//! `--screenshot <file.png>`, `--socket <path>`, `--first-run show|skip`, `anixops://…` links (given by the system), `--settings-tab general|network|appearance|notifications|privacy|advanced`, `--show subscriptions|groups|node|connections`, `--demo-mesh` (a switch that takes no
 //! value) and `--mesh-variant pending|rejected|joining|paths|paths-empty|offline`, `--mesh-view members|subnets|paths|own`, `--mesh-select <name>` and
 //! `--mesh-dialog settings|add|region|path-edit|remove`. What is not understood is ignored.
 
@@ -66,6 +66,11 @@ pub struct Launch {
     pub demo_rules: bool,
     /// The tab of the rules page to open on: `mine`, `sets`, `data` or `dns` (`--rules-tab`).
     pub rules_tab: Option<crate::rules::Tab>,
+    /// The `anixops://` links the system handed the program (the desktop file starts it with `%u`).
+    pub links: Vec<String>,
+    /// Ask for the user agreement and the mode (`--first-run show`), or never (`--first-run skip`); `None` asks on a
+    /// person's own start only ([`crate::app_mode::asks_on_start`]).
+    pub first_run: Option<bool>,
 }
 
 impl Default for Launch {
@@ -90,6 +95,8 @@ impl Default for Launch {
             mesh_dialog: None,
             demo_rules: false,
             rules_tab: None,
+            links: Vec::new(),
+            first_run: None,
         }
     }
 }
@@ -106,6 +113,11 @@ impl Launch {
         let mut rest = arguments.into_iter();
         while let Some(argument) = rest.next() {
             let argument = argument.as_ref();
+            // A link the system hands the program is not an option, whatever it holds (`import?url=a=b`).
+            if argument.to_ascii_lowercase().starts_with("anixops:") {
+                launch.links.push(argument.to_owned());
+                continue;
+            }
             let (name, value) = match argument.split_once('=') {
                 Some((name, value)) => (name, Some(value.to_owned())),
                 None => (argument, None),
@@ -134,6 +146,7 @@ impl Launch {
                     | "--mesh-dialog"
                     | "--rules-tab"
                     | "--settings-tab"
+                    | "--first-run"
             ) {
                 continue;
             }
@@ -202,6 +215,11 @@ impl Launch {
                     }
                 }
                 "--rules-tab" => launch.rules_tab = crate::rules::Tab::from_id(&value),
+                "--first-run" => match value.as_str() {
+                    "show" => launch.first_run = Some(true),
+                    "skip" => launch.first_run = Some(false),
+                    _ => {}
+                },
                 "--show" if value == "subscriptions" => launch.subscriptions = true,
                 "--show" if value == "groups" => launch.groups = true,
                 "--show" if value == "node" => launch.node = true,
@@ -260,6 +278,23 @@ mod tests {
         assert!(!Launch::default().connections);
         assert!(Launch::parse(["--show", "connections"]).connections);
         assert!(!Launch::parse(["--show", "connections"]).node);
+    }
+
+    #[test]
+    fn links_are_kept_whole_and_the_first_start_can_be_forced() {
+        let launch = Launch::parse([
+            "anixops://import?url=https%3A%2F%2Fa.example%2Fsub%3Fa%3Db",
+            "--language",
+            "en",
+            "ANIXOPS://toggle",
+        ]);
+        assert_eq!(launch.links.len(), 2);
+        assert_eq!(launch.language, Some(Language::English));
+        assert!(Launch::default().links.is_empty());
+        assert_eq!(Launch::default().first_run, None);
+        assert_eq!(Launch::parse(["--first-run", "show"]).first_run, Some(true));
+        assert_eq!(Launch::parse(["--first-run=skip"]).first_run, Some(false));
+        assert_eq!(Launch::parse(["--first-run", "later"]).first_run, None);
     }
 
     #[test]

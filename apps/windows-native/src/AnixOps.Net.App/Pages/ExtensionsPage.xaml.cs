@@ -58,6 +58,8 @@ public sealed partial class ExtensionsPage : Page
     private IReadOnlyList<ExtRedirect> redirects = System.Array.Empty<ExtRedirect>();
     private ExtLanAuth? auth;
     private string? shareUrl;
+    private ExtLanShare share = new(false, false, 8899, []);
+    private string portText = "8899";
     private IReadOnlyList<string> setupSteps = System.Array.Empty<string>();
     private ToggleSwitch? decryptSwitch;
 
@@ -206,7 +208,7 @@ public sealed partial class ExtensionsPage : Page
             var mappingList = await AskAsync(Extensions.MappingsCommand);
             var redirectList = await AskAsync(Extensions.RedirectsCommand);
             var credentials = await AskAsync(Extensions.AuthCommand);
-            var share = await AskAsync(Extensions.ControlCommand, ControlRequest("lan_share"));
+            var shareAnswer = await AskAsync(Extensions.ShareCommand);
             var capture = await AskAsync(Extensions.ControlCommand, Extensions.CaptureStatus());
             // Which steps are still to do is the core's to say (its decrypt_setup view); the page tells it what it knows.
             var setup = await AskAsync(Extensions.SetupCommand, Extensions.SetupArgs(
@@ -234,9 +236,20 @@ public sealed partial class ExtensionsPage : Page
             redirects = redirectList is { } rd ? Extensions.ReadRedirects(rd) : redirects;
             auth = credentials is { } c ? Extensions.ReadAuth(c) : auth;
             capturing = capture is { } k && Extensions.CaptureOn(k);
-            shareUrl = ReadShareUrl(share);
+            shareUrl = ReadShareUrl(shareAnswer);
+            if (shareAnswer is { } shared)
+            {
+                share = Extensions.ReadShare(shared);
+                // The field follows the share while it is on; while it is off it keeps what the person typed.
+                if (share.Enabled || share.Running)
+                {
+                    portText = share.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+            // The share's counters change every poll; only what the page shows decides a redraw.
+            var shareKey = string.Join('|', share.Enabled, share.Running, share.Port, string.Join(',', share.Addresses), shareUrl);
             DrawAll(snapshot?.GetRawText(), status?.GetRawText(), print?.GetRawText(), pluginList?.GetRawText(), domainList?.GetRawText(),
-                resultList?.GetRawText(), mappingList?.GetRawText(), redirectList?.GetRawText(), credentials?.GetRawText(), shareUrl, capture?.GetRawText());
+                resultList?.GetRawText(), mappingList?.GetRawText(), redirectList?.GetRawText(), credentials?.GetRawText(), shareKey, capture?.GetRawText());
         }
         finally
         {
@@ -565,6 +578,12 @@ public sealed partial class ExtensionsPage : Page
             Label(strings["extensions.custom_root_fingerprint"]),
             Named(Label(fingerprint ?? "—", true, maxWidth: 280), "Extensions.CustomRootFingerprint", fingerprint ?? "—"),
             TextButton(strings["extensions.custom_root_import"], "Extensions.CustomRootImport", () => _ = ImportRootAsync(), Connected));
+        var installed = root?.Trusted ?? false;
+        var certRow = Row(
+            Label(strings["extensions.cert"]),
+            Named(Label(strings[installed ? "extensions.cert.installed" : "extensions.cert.not_installed"], true), "Extensions.CertStatus"),
+            TextButton(strings["extensions.cert_install"], "Extensions.CertInstall", () => _ = ActAsync(Extensions.CertInstallCommand), Connected && !installed),
+            TextButton(strings["extensions.cert_remove"], "Extensions.CertRemove", () => _ = RemoveCertificateAsync(), Connected && installed && root?.Thumbprint is not null));
         var note = new TextBlock
         {
             Text = strings["extensions.decrypt.note"] + " " + strings["extensions.root.note"],
@@ -574,7 +593,7 @@ public sealed partial class ExtensionsPage : Page
             TextWrapping = TextWrapping.Wrap,
         };
         Named(note, "Extensions.DecryptNote");
-        Fill("https", strings["extensions.decrypt.section"], [Row(Label(strings["extensions.decrypt"]), decryptSwitch), rootRow, customRow]);
+        Fill("https", strings["extensions.decrypt.section"], [Row(Label(strings["extensions.decrypt"]), decryptSwitch), rootRow, certRow, customRow]);
         Foot("https", note);
     }
 
@@ -682,12 +701,46 @@ public sealed partial class ExtensionsPage : Page
         var password = Named(Label(credentials?.Password ?? "—", true), "Extensions.LanAuthPassword");
         user.IsTextSelectionEnabled = true;
         password.IsTextSelectionEnabled = true;
+        var shareSwitch = Switch(strings["extensions.lan_share"], "Extensions.LanShare", share.Enabled, on => _ = ToggleShareAsync(on));
+        shareSwitch.IsEnabled = Connected;
+        var portBox = new TextBox { Text = portText, Width = 96, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, MaxLength = 5 };
+        Named(portBox, "Extensions.LanPort", strings["extensions.lan_port"]);
+        portBox.IsEnabled = Connected;
+        portBox.TextChanged += (_, _) => portText = portBox.Text;
+        portBox.KeyDown += (_, key) =>
+        {
+            if (key.Key == Windows.System.VirtualKey.Enter)
+            {
+                _ = ChangePortAsync();
+            }
+        };
+        portBox.LostFocus += (_, _) => _ = ChangePortAsync();
+        var address = Extensions.ShareAddress(share);
         var rows = new List<UIElement>
+        {
+            Row(Label(strings["extensions.lan_share"]), shareSwitch),
+            Row(Label(strings["extensions.lan_port"]), portBox),
+        };
+        if (address is not null)
+        {
+            var shown = Named(Label(address, true), "Extensions.LanShareAddress");
+            shown.IsTextSelectionEnabled = true;
+            rows.Add(Row(Label(strings["extensions.lan_share.address"]), shown));
+        }
+        else if (share.Running)
+        {
+            rows.Add(Row(Label(strings["extensions.lan_share.no_address"], true, false)));
+        }
+        else if (share.Enabled)
+        {
+            rows.Add(Row(Label(strings["extensions.lan_share.waiting"], true, false)));
+        }
+        rows.AddRange(new UIElement[]
         {
             Row(Label(strings["extensions.lan_auth_required"]), required),
             Row(Label(strings["extensions.lan_auth_user"]), user),
             Row(Label(strings["extensions.lan_auth_password"]), password),
-        };
+        });
         var note = (credentials is { Required: false } ? strings["extensions.lan_auth.open"] : strings["extensions.phone.note"]);
         var noteText = new TextBlock
         {
@@ -756,6 +809,35 @@ public sealed partial class ExtensionsPage : Page
         await ActAsync(on ? Extensions.EnableCommand : Extensions.DisableCommand);
     }
 
+    /// <summary>The switch of the phone capture: the core keeps it, opens the port on the network only while it is on and always asks phones for the password it keeps.</summary>
+    private async Task ToggleShareAsync(bool on)
+    {
+        if (!on)
+        {
+            await ActAsync(Extensions.StopShareCommand);
+            return;
+        }
+        if (Extensions.ParsePort(portText) is not { } port)
+        {
+            Say(strings["extensions.lan_share.port_invalid"]);
+            // The switch goes back to what the core holds.
+            drawn.Remove("phone");
+            await RefreshAsync();
+            return;
+        }
+        await ActAsync(Extensions.StartShareCommand, Extensions.SharePort(port));
+    }
+
+    /// <summary>A new port while the share is on starts it again there; while it is off the port is only kept for the switch.</summary>
+    private async Task ChangePortAsync()
+    {
+        if (!share.Enabled || Extensions.ParsePort(portText) is not { } port || port == share.Port)
+        {
+            return;
+        }
+        await ActAsync(Extensions.StartShareCommand, Extensions.SharePort(port));
+    }
+
     private void CopyCredentials()
     {
         if (auth is null)
@@ -765,6 +847,19 @@ public sealed partial class ExtensionsPage : Page
         var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
         data.SetText(Extensions.AuthLine(auth));
         Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+    }
+
+    private async Task RemoveCertificateAsync()
+    {
+        if (root?.Thumbprint is not { } thumbprint)
+        {
+            return;
+        }
+        if (await ExtensionsDialogs.ConfirmAsync(strings, XamlRoot, ActualTheme, strings["extensions.cert.remove_title"], strings["extensions.cert.remove_body"],
+                strings["extensions.cert_remove"], true, "Extensions.CertRemove.Dialog"))
+        {
+            await ActAsync(Extensions.CertRemoveCommand, Extensions.Thumbprint(thumbprint));
+        }
     }
 
     private async Task RegenerateAsync()

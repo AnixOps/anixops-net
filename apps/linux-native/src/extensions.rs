@@ -36,6 +36,9 @@ pub const SAVE_REDIRECTS: &str = "save_traffic_redirects";
 pub const AUTH: &str = "lan_share_auth";
 pub const REGENERATE_AUTH: &str = "regenerate_lan_share_auth";
 pub const AUTH_REQUIRED: &str = "set_lan_share_auth_required";
+pub const SHARE: &str = "lan_share";
+pub const START_SHARE: &str = "start_lan_share";
+pub const STOP_SHARE: &str = "stop_lan_share";
 pub const QR: &str = "phone_qr_code";
 pub const CONTROL: &str = "runtime_control";
 
@@ -337,6 +340,42 @@ pub fn capture_on(answer: &Value) -> bool {
     flag(answer, "enabled", false)
 }
 
+/// The phone capture share (`lan_share`): the person's switch (kept by the core), whether the engine really runs it,
+/// its port and the addresses to point a phone at.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct LanShare {
+    pub enabled: bool,
+    pub running: bool,
+    pub port: u16,
+    pub addresses: Vec<String>,
+}
+
+pub fn read_share(answer: &Value) -> LanShare {
+    LanShare {
+        enabled: flag(answer, "enabled", false),
+        running: flag(answer, "running", false),
+        port: u16::try_from(number(answer, "port")).unwrap_or_default(),
+        addresses: strings(answer, "addresses"),
+    }
+}
+
+/// The port the field holds, or `None` when it is not one the core accepts (1024 to 65535; 0 asks for a free one).
+/// The core checks it again: this only keeps the page from sending what it will refuse.
+pub fn parse_port(text: &str) -> Option<u16> {
+    let port: u16 = text.trim().parse().ok()?;
+    (port == 0 || port >= 1024).then_some(port)
+}
+
+/// The address a phone is pointed at: the first one the share answered, with its port.
+pub fn share_address(share: &LanShare) -> Option<String> {
+    let address = share.addresses.first().filter(|_| share.running)?;
+    Some(format!("{address}:{}", share.port))
+}
+
+pub fn share_port(port: u16) -> Value {
+    json!({ "port": port })
+}
+
 /// The setup page of a running share: its first address and port, or `None` while nothing is shared.
 pub fn share_url(answer: &Value) -> Option<String> {
     if !flag(answer, "running", false) {
@@ -597,6 +636,27 @@ mod tests {
         }
         assert_eq!(encode_base64(b"Man"), "TWFu");
         assert_eq!(encode_base64(b"Ma"), "TWE=");
+    }
+
+    #[test]
+    fn the_share_is_read_and_the_port_is_checked_before_it_is_sent() {
+        let share = read_share(&json!({
+            "enabled": true, "running": true, "port": 8899, "addresses": ["192.168.1.5", "10.0.0.2"],
+        }));
+        assert_eq!(share_address(&share).as_deref(), Some("192.168.1.5:8899"));
+        let waiting = read_share(
+            &json!({ "enabled": true, "running": false, "port": 8899, "addresses": [] }),
+        );
+        assert!(waiting.enabled && !waiting.running);
+        assert_eq!(share_address(&waiting), None);
+        assert_eq!(read_share(&json!({})), LanShare::default());
+        assert_eq!(parse_port(" 8899 "), Some(8899));
+        assert_eq!(parse_port("0"), Some(0));
+        assert_eq!(parse_port("1024"), Some(1024));
+        for bad in ["80", "1023", "65536", "", "abc", "-1", "88 99"] {
+            assert_eq!(parse_port(bad), None, "{bad}");
+        }
+        assert_eq!(share_port(9000), json!({ "port": 9000 }));
     }
 
     #[test]

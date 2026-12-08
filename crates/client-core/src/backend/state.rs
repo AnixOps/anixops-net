@@ -148,6 +148,12 @@ pub struct Preferences {
     pub system_proxy: bool,
     /// Decrypt the HTTPS hosts the enabled plugins name, with the root under `mitm/`.
     pub https_decryption: bool,
+    /// Update the subscriptions by themselves, each by its own interval. Off, only the user's update button does.
+    pub auto_update_subscriptions: bool,
+    /// Connect again when the engine stops by itself while the user wanted it connected.
+    pub auto_recover_core: bool,
+    /// While connected, test the nodes every 30 minutes and switch to the fastest one.
+    pub auto_select_fastest: bool,
 }
 
 impl Default for Preferences {
@@ -157,6 +163,9 @@ impl Default for Preferences {
             auto_connect: false,
             system_proxy: true,
             https_decryption: false,
+            auto_update_subscriptions: true,
+            auto_recover_core: true,
+            auto_select_fastest: false,
         }
     }
 }

@@ -51,6 +51,10 @@ use crate::refusal;
 /// The network a [`Platform`] reports.
 pub use on_demand::Network;
 
+/// How often the nodes are tested for the fastest one while `auto_select_fastest` is on.
+const AUTO_FASTEST_EVERY: Duration = Duration::from_secs(30 * 60);
+/// How many times in a row the engine is started again after it stopped by itself.
+const RECOVER_TRIES: u32 = 3;
 /// The URL the delay tests fetch, as on Windows.
 const DELAY_URL: &str = "https://www.gstatic.com/generate_204";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
@@ -77,6 +81,10 @@ const MESH_ROUTES_GAP: Duration = Duration::from_secs(1);
 /// What the LAN share commands answer where there is no share (Android).
 #[cfg(target_os = "android")]
 const LAN_SHARE_UNAVAILABLE: &str = "LAN share is not available on this platform";
+
+/// What the certificate commands answer where the session keeps no certificate store of the user's own.
+#[cfg(all(any(windows, test), not(target_os = "android")))]
+const NO_USER_STORE: &str = "this session keeps no certificate store of the current user";
 
 /// Commands the Windows client has and this backend does not; the interface hides their controls.
 const WINDOWS_ONLY: &[&str] = &[
@@ -1308,6 +1316,98 @@ impl Client {
         self.backend().runtime_control(request)
     }
 
+    /// The phone capture share as the page shows it: the engine's answer (whether it runs, the port, the addresses to
+    /// point a phone at) with the user's own setting (`enabled`) next to it. With no engine, the setting alone.
+    #[cfg(not(target_os = "android"))]
+    fn lan_share(&self) -> Result<Value, String> {
+        let setting = crate::backend::lan_share::load(&self.backend().lan_share_dir());
+        let mut answer = if self.backend().engine_running() {
+            self.runtime_control(&serde_json::json!({ "cmd": "lan_share" }))
+                .ok()
+        } else {
+            None
+        }
+        .filter(Value::is_object)
+        .unwrap_or_else(|| {
+            serde_json::json!({
+                "running": false,
+                "port": setting.port,
+                "addresses": [],
+            })
+        });
+        answer["enabled"] = Value::Bool(setting.enabled);
+        Ok(answer)
+    }
+
+    /// Switches the share on, on `port` (`0`: a free one). The setting is kept, so a window started again and the
+    /// engine that starts next read it. A running engine opens the share at once, always with the kept credentials
+    /// (`runtime_control`), and a share it does not open puts the setting back to off and says why: the page never
+    /// shows a share that does not run. Bound to the LAN only here, and refused when the credentials the share
+    /// requires cannot be used.
+    #[cfg(not(target_os = "android"))]
+    fn start_lan_share(&self, port: u64) -> Result<Value, String> {
+        let request = desktop_mitm::phone::start_request(port)?;
+        let dir = self.backend().lan_share_dir();
+        // Refused before anything is kept or bound when the pair the share requires is unusable.
+        desktop_mitm::phone::authorized_start(&request, &self.lan_share_auth()?)?;
+        let port =
+            u16::try_from(port).map_err(|_| "the LAN share port is too large".to_string())?;
+        let on = crate::backend::lan_share::LanShareSetting {
+            enabled: true,
+            port,
+        };
+        crate::backend::lan_share::save(&dir, on)?;
+        if self.backend().engine_running() {
+            let started = self
+                .runtime_control(&request)
+                .and_then(desktop_mitm::phone::started);
+            if let Err(error) = started {
+                crate::backend::lan_share::save(
+                    &dir,
+                    crate::backend::lan_share::LanShareSetting {
+                        enabled: false,
+                        ..on
+                    },
+                )?;
+                return Err(error);
+            }
+        }
+        self.lan_share()
+    }
+
+    /// Switches the share off, and closes it in a running engine.
+    #[cfg(not(target_os = "android"))]
+    fn stop_lan_share(&self) -> Result<Value, String> {
+        let dir = self.backend().lan_share_dir();
+        let setting = crate::backend::lan_share::load(&dir);
+        crate::backend::lan_share::save(
+            &dir,
+            crate::backend::lan_share::LanShareSetting {
+                enabled: false,
+                ..setting
+            },
+        )?;
+        if self.backend().engine_running() {
+            self.runtime_control(&serde_json::json!({ "cmd": "stop_lan_share" }))?;
+        }
+        self.lan_share()
+    }
+
+    #[cfg(target_os = "android")]
+    fn lan_share(&self) -> Result<Value, String> {
+        Err(LAN_SHARE_UNAVAILABLE.to_string())
+    }
+
+    #[cfg(target_os = "android")]
+    fn start_lan_share(&self, _port: u64) -> Result<Value, String> {
+        Err(LAN_SHARE_UNAVAILABLE.to_string())
+    }
+
+    #[cfg(target_os = "android")]
+    fn stop_lan_share(&self) -> Result<Value, String> {
+        Err(LAN_SHARE_UNAVAILABLE.to_string())
+    }
+
     /// The LAN share's proxy credentials, made and kept on first use. Read outside the backend's lock: the
     /// key store can be slow or ask the user.
     #[cfg(not(target_os = "android"))]
@@ -1661,7 +1761,14 @@ impl Client {
         let root = self.backend().mitm_root();
         let generated = root.exists();
         let trusted = generated && self.root_trusted(&root);
-        Ok(MitmRootStatus { generated, trusted })
+        let thumbprint = fs::read_to_string(&root.certificate_path)
+            .ok()
+            .and_then(|pem| desktop_mitm::thumbprint(&pem).ok());
+        Ok(MitmRootStatus {
+            generated,
+            trusted,
+            thumbprint,
+        })
     }
 
     /// Android: the user installs the root in the system settings; there is nothing to read or open here.
@@ -1705,6 +1812,63 @@ impl Client {
         Ok(OperationResult::coded(
             "root.trusted_user",
             "Root certificate trusted for this user",
+        ))
+    }
+
+    /// Windows certificate window, install: puts the app's HTTPS decryption root into the current user's Root
+    /// store, never the machine's. The user's window does it and the system asks the user to confirm, so this
+    /// takes as long as the user does. Refused where the session keeps no store of the user's own.
+    #[cfg(all(any(windows, test), not(target_os = "android")))]
+    fn install_certificate(&self) -> Result<OperationResult, String> {
+        let root = self.backend().ensure_mitm_root()?;
+        let session = self.backend().session();
+        let pem = fs::read_to_string(&root.certificate_path)
+            .map_err(|error| format!("the root certificate could not be read: {error}"))?;
+        match session.trusts_root(&pem) {
+            None => return Err(NO_USER_STORE.to_string()),
+            Some(true) => {
+                return Ok(OperationResult::coded(
+                    "root.trusted_user",
+                    "Root certificate trusted for this user",
+                ))
+            }
+            Some(false) => {}
+        }
+        let thumbprint = desktop_mitm::thumbprint(&pem)?;
+        // Noted before the user answers, as `open_mitm_root` does, so a trusted root is never left behind.
+        self.backend().note_trusted_root(&thumbprint);
+        session.trust_root(&pem)?;
+        Ok(OperationResult::coded(
+            "root.trusted_user",
+            "Root certificate trusted for this user",
+        ))
+    }
+
+    /// Windows certificate window, remove: takes a certificate out of the current user's Root store by its
+    /// thumbprint. Only the root this app installed can be named; any other thumbprint is refused, so the
+    /// command cannot be used to delete the user's other certificates.
+    #[cfg(all(any(windows, test), not(target_os = "android")))]
+    fn remove_certificate(&self, thumbprint: &str) -> Result<OperationResult, String> {
+        let root = self.backend().mitm_root();
+        let pem = fs::read_to_string(&root.certificate_path)
+            .map_err(|_| "this app has no certificate to remove".to_string())?;
+        let ours = desktop_mitm::thumbprint(&pem)?;
+        let wanted: String = thumbprint
+            .chars()
+            .filter(char::is_ascii_hexdigit)
+            .collect::<String>()
+            .to_ascii_uppercase();
+        if wanted != ours {
+            return Err("only the certificate this app installed can be removed".to_string());
+        }
+        let session = self.backend().session();
+        if session.trusts_root(&pem).is_none() {
+            return Err(NO_USER_STORE.to_string());
+        }
+        session.untrust_root(&pem)?;
+        Ok(OperationResult::coded(
+            "root.removed_user",
+            "Root certificate removed for this user",
         ))
     }
 
@@ -1808,15 +1972,52 @@ impl Client {
     /// there is to notify: an unexpected stop and what scripts posted.
     fn start_monitor(self: &Arc<Self>) {
         let client = self.clone();
-        thread::spawn(move || loop {
-            thread::sleep(Duration::from_secs(5));
-            let notices = {
-                let mut backend = client.backend();
-                backend.count_traffic();
-                backend.take_notices()
-            };
-            for notice in notices {
-                client.platform.post_notice(&notice);
+        thread::spawn(move || {
+            // Starting again after an unexpected stop: the tries in a row since the engine last ran (it gives up after
+            // `RECOVER_TRIES`, so that an engine that cannot start does not loop for ever), and when the nodes were
+            // last tested for the fastest one.
+            let mut failed_recoveries = 0u32;
+            let mut last_fastest = Instant::now();
+            loop {
+                thread::sleep(Duration::from_secs(5));
+                let (notices, recover) = {
+                    let mut backend = client.backend();
+                    backend.count_traffic();
+                    let notices = backend.take_notices();
+                    (notices, backend.take_recover())
+                };
+                for notice in notices {
+                    client.platform.post_notice(&notice);
+                }
+                if recover {
+                    failed_recoveries = 0;
+                }
+                if (recover || failed_recoveries > 0) && failed_recoveries < RECOVER_TRIES {
+                    if client.backend().engine_running() {
+                        failed_recoveries = 0;
+                    } else if client.connect_through_tunnel().is_err() {
+                        failed_recoveries += 1;
+                    } else {
+                        failed_recoveries = 0;
+                    }
+                    continue;
+                }
+                let (fastest, running, direct) = {
+                    let backend = client.backend();
+                    (
+                        backend.auto_select_fastest(),
+                        backend.engine_running(),
+                        backend.snapshot().direct_egress,
+                    )
+                };
+                if fastest && running && !direct && last_fastest.elapsed() >= AUTO_FASTEST_EVERY {
+                    last_fastest = Instant::now();
+                    // A failure (no node answered) leaves the connection as it is and is tried again in 30 minutes.
+                    let _ = client.select_fastest_node();
+                } else if !fastest {
+                    // Switched on later: the first round is 30 minutes after that.
+                    last_fastest = Instant::now();
+                }
             }
         });
     }
@@ -2063,6 +2264,14 @@ fn handler(name: &str) -> Option<Handler> {
         "mesh_status_with_capabilities" => {
             |client, _| json(client.backend().mesh_status_with_capabilities()?)
         }
+        // The phone capture share: bound to the LAN only while on, always with the kept credentials
+        // (`desktop_mitm::phone`), and counted as on only when the engine says it runs.
+        "lan_share" => |client, _| json(client.lan_share()?),
+        "start_lan_share" => |client, args| {
+            let LanSharePort { port } = parse(args)?;
+            json(client.start_lan_share(port)?)
+        },
+        "stop_lan_share" => |client, _| json(client.stop_lan_share()?),
         "lan_share_auth" => |client, _| json(client.lan_share_auth()?),
         "regenerate_lan_share_auth" => |client, _| json(client.change_lan_share_auth(None)?),
         "set_lan_share_auth_required" => |client, args| {
@@ -2292,6 +2501,12 @@ fn handler(name: &str) -> Option<Handler> {
             json(client.backend().save_redirects(entries)?)
         },
         "take_app_links" => |client, _| json(std::mem::take(&mut *lock(&client.links))),
+        // The program the system starts for an `anixops://` link (it is not the window that is open) hands the links
+        // over here; the window that is open reads them with `take_app_links`.
+        "receive_app_links" => |client, args| {
+            let Links { urls } = parse(args)?;
+            Ok(serde_json::json!({ "accepted": client.receive_app_links(urls) }))
+        },
         "on_demand_settings" => |client, args| {
             let OnDemandUpdate { update } = parse(args)?;
             json(client.backend().on_demand_settings(update)?)
@@ -2481,6 +2696,14 @@ fn handler(name: &str) -> Option<Handler> {
         },
         "mitm_root_status" => |client, _| json(client.mitm_root_status()?),
         "open_mitm_root" => |client, _| json(client.open_mitm_root()?),
+        // Windows only (`WINDOWS_ONLY` answers the others); the current user's Root store, the app's root only.
+        #[cfg(windows)]
+        "install_certificate" => |client, _| json(client.install_certificate()?),
+        #[cfg(windows)]
+        "remove_certificate" => |client, args| {
+            let Thumbprint { thumbprint } = parse(args)?;
+            json(client.remove_certificate(&thumbprint)?)
+        },
         "remove_mitm_root_trust" => |client, _| json(client.remove_mitm_root_trust()?),
         "list_mitm_plugins" => |client, _| {
             let directory = client.backend().plugins_dir();
@@ -2670,6 +2893,19 @@ struct GroupOutbound {
 #[derive(Deserialize)]
 struct Request {
     request: Value,
+}
+
+#[derive(Deserialize)]
+struct LanSharePort {
+    /// `0`, or absent, picks a free port.
+    #[serde(default)]
+    port: u64,
+}
+
+#[cfg(windows)]
+#[derive(Deserialize)]
+struct Thumbprint {
+    thumbprint: String,
 }
 
 #[derive(Deserialize)]
@@ -2888,6 +3124,11 @@ struct AgentAccessArgs {
 }
 
 #[derive(Deserialize)]
+struct Links {
+    urls: Vec<String>,
+}
+
+#[derive(Deserialize)]
 struct Location {
     location: String,
 }
@@ -2995,6 +3236,9 @@ fn node_delays(results: Vec<(String, Result<Duration, String>)>) -> Vec<NodeDela
 struct MitmRootStatus {
     generated: bool,
     trusted: bool,
+    /// The root's SHA-1 thumbprint as the Windows certificate store names it, for `remove_certificate`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thumbprint: Option<String>,
 }
 
 /// What the overview shows about the path: the address websites see through the proxy, and how long a mainland
@@ -3762,6 +4006,20 @@ mod tests {
             client.invoke("take_app_links", Value::Null).unwrap(),
             serde_json::json!([])
         );
+        // The program the system starts for a link hands it over by the command.
+        assert_eq!(
+            client
+                .invoke(
+                    "receive_app_links",
+                    serde_json::json!({ "urls": ["anixops://toggle", "https://example.com"] })
+                )
+                .unwrap(),
+            serde_json::json!({ "accepted": true })
+        );
+        assert_eq!(
+            client.invoke("take_app_links", Value::Null).unwrap(),
+            serde_json::json!(["anixops://toggle"])
+        );
         client.shutdown();
         let _ = fs::remove_dir_all(dir);
     }
@@ -3812,6 +4070,160 @@ mod tests {
         assert_eq!(fresh["required"], false);
         assert_ne!(fresh["password"], kept.password);
         assert_eq!(client.invoke("lan_share_auth", Value::Null).unwrap(), fresh);
+        client.shutdown();
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// The share's switch is the user's setting: kept without an engine, refused on bad ports, never counted as
+    /// running without the engine, and put back to off by stop. Linux keeps the credentials in a file here (one is
+    /// already there, so the test never reaches the runner's keyring).
+    #[cfg(all(not(windows), not(target_os = "android")))]
+    #[test]
+    fn lan_share_is_a_kept_setting_that_runs_only_with_the_engine() {
+        let dir = scratch("lan-share-start");
+        let kept = desktop_mitm::phone::LanShareAuth {
+            required: true,
+            username: "anx-abcdef".to_string(),
+            password: "abcdefghjkmnpqrstuvw".to_string(),
+        };
+        desktop_mitm::sessions::write_private(
+            &dir.join("lan-share-auth.json"),
+            &kept.to_bytes().unwrap(),
+        )
+        .unwrap();
+        let client = Client::open(
+            Config {
+                dir: dir.clone(),
+                executable: dir.join("anixops-net"),
+                shared_service: false,
+            },
+            Arc::new(NoPlatform),
+        );
+        for port in [80, 1023, 65536] {
+            let error = client
+                .invoke("start_lan_share", serde_json::json!({ "port": port }))
+                .unwrap_err();
+            assert!(error.contains("between 1024 and 65535"), "{error}");
+        }
+        let off = client.invoke("lan_share", Value::Null).unwrap();
+        assert_eq!(off["enabled"], false);
+        assert_eq!(off["running"], false);
+        assert_eq!(off["port"], 8899);
+        // Switched on without an engine: kept, but nothing runs and no address is offered.
+        let on = client
+            .invoke("start_lan_share", serde_json::json!({ "port": 9000 }))
+            .unwrap();
+        assert_eq!(on["enabled"], true);
+        assert_eq!(on["running"], false);
+        assert_eq!(on["port"], 9000);
+        assert_eq!(on["addresses"], serde_json::json!([]));
+        let kept = crate::backend::lan_share::load(&dir);
+        assert!(kept.enabled);
+        assert_eq!(kept.port, 9000);
+        let off = client.invoke("stop_lan_share", Value::Null).unwrap();
+        assert_eq!(off["enabled"], false);
+        assert!(!crate::backend::lan_share::load(&dir).enabled);
+        client.shutdown();
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// A user session that keeps a certificate store of its own, in memory.
+    struct StoreSession {
+        trusted: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl UserSession for StoreSession {
+        fn proxy_settings(&self) -> Option<&'static str> {
+            None
+        }
+        fn apply_proxy(
+            &self,
+            _port: u16,
+        ) -> Result<crate::backend::system_proxy::ProxyBackup, String> {
+            Err("no proxy".to_string())
+        }
+        fn restore_proxy(
+            &self,
+            _backup: &crate::backend::system_proxy::ProxyBackup,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+        fn starts_after_login(&self) -> bool {
+            false
+        }
+        fn set_start_after_login(&self, _enabled: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn trusts_root(&self, pem: &str) -> Option<bool> {
+            Some(self.trusted.lock().unwrap().iter().any(|held| held == pem))
+        }
+        fn trust_root(&self, pem: &str) -> Result<(), String> {
+            self.trusted.lock().unwrap().push(pem.to_string());
+            Ok(())
+        }
+        fn untrust_root(&self, pem: &str) -> Result<(), String> {
+            self.trusted.lock().unwrap().retain(|held| held != pem);
+            Ok(())
+        }
+    }
+
+    /// Install puts the app's own root into the user's store; removal names it by thumbprint and refuses any other.
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn certificate_install_and_removal_touch_only_the_apps_root_in_the_users_store() {
+        let dir = scratch("certificate");
+        let trusted = Arc::new(Mutex::new(Vec::new()));
+        let client = Client::open_with_session(
+            Config {
+                dir: dir.clone(),
+                executable: dir.join("anixops-net"),
+                shared_service: false,
+            },
+            Arc::new(NoPlatform),
+            Box::new(StoreSession {
+                trusted: trusted.clone(),
+            }),
+        );
+        let root = client.backend().ensure_mitm_root().unwrap();
+        let pem = fs::read_to_string(&root.certificate_path).unwrap();
+        let thumbprint = desktop_mitm::thumbprint(&pem).unwrap();
+        // A thumbprint that is not the app's root is refused and nothing changes.
+        assert!(client.remove_certificate(&"AB".repeat(20)).is_err());
+        client.install_certificate().unwrap();
+        assert_eq!(*trusted.lock().unwrap(), vec![pem.clone()]);
+        // Installing again asks nothing more.
+        client.install_certificate().unwrap();
+        assert_eq!(trusted.lock().unwrap().len(), 1);
+        assert!(client.remove_certificate(&"AB".repeat(20)).is_err());
+        assert_eq!(trusted.lock().unwrap().len(), 1);
+        // Colons and lower case, as the Windows certificate window shows them, name the same root.
+        let shown: Vec<String> = thumbprint
+            .as_bytes()
+            .chunks(2)
+            .map(|pair| String::from_utf8_lossy(pair).to_lowercase())
+            .collect();
+        client.remove_certificate(&shown.join(":")).unwrap();
+        assert!(trusted.lock().unwrap().is_empty());
+        client.shutdown();
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// With no store of the user's own (the session of the process itself), the certificate commands refuse.
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn certificate_commands_refuse_without_a_user_store() {
+        let dir = scratch("certificate-none");
+        let client = Client::open_with_session(
+            Config {
+                dir: dir.clone(),
+                executable: dir.join("anixops-net"),
+                shared_service: false,
+            },
+            Arc::new(NoPlatform),
+            Box::new(LocalSession::new(None, None, dir.join("anixops-net"))),
+        );
+        let error = client.install_certificate().unwrap_err();
+        assert!(error.contains("no certificate store"), "{error}");
         client.shutdown();
         let _ = fs::remove_dir_all(dir);
     }

@@ -33,6 +33,11 @@ public sealed class SettingsTests
         [
             ("Settings.StartAfterLogin", "settings.start_after_login"),
             ("Settings.AutoConnect", "settings.auto_connect"),
+            ("Settings.Mode", "settings.mode"),
+            ("Settings.Tun", "settings.tun"),
+            ("Settings.AutoUpdateSubscriptions", "settings.auto_update_subscriptions"),
+            ("Settings.AutoRecover", "settings.auto_recover"),
+            ("Settings.AutoFastest", "settings.auto_fastest"),
             ("Settings.UpdateCheck", "settings.update_check"),
             ("Settings.Terms", "settings.terms"),
             ("Settings.PrivacyPolicy", "settings.privacy_policy"),
@@ -124,7 +129,8 @@ public sealed class SettingsTests
                 var element = app.Find(id);
                 Assert.Equal(strings[name], element.Current.Name);
                 // Copying the configuration needs no core: the text is made from the window's own path.
-                if (id is not ("Settings.Terms" or "Settings.PrivacyPolicy" or "Settings.Appearance" or "Settings.Language" or "Settings.AgentConfigCopy" or "Settings.CliCopy"))
+                // The appearance, language and mode are the window's own preferences (app.json): they need no core either.
+                if (id is not ("Settings.Terms" or "Settings.PrivacyPolicy" or "Settings.Appearance" or "Settings.Language" or "Settings.Mode" or "Settings.AgentConfigCopy" or "Settings.CliCopy"))
                 {
                     Assert.False(element.Current.IsEnabled, $"'{id}' is on without a core");
                 }
@@ -174,6 +180,25 @@ public sealed class SettingsTests
         await WaitForCore(second, "autoConnect", true);
         ((TogglePattern)app.Find("Settings.AutoConnect").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
         await WaitForCore(second, "autoConnect", false);
+
+        // The startup entry is kept by the core: it reads the same with the newest window being the other one (which has a
+        // registry of its own), and it comes back after the window is asked again.
+        foreach (var (id, key) in new[]
+        {
+            ("Settings.StartAfterLogin", "startAfterLogin"),
+            ("Settings.Tun", "tunModeEnabled"),
+            ("Settings.AutoUpdateSubscriptions", "autoSubscriptionRefresh"),
+            ("Settings.AutoRecover", "autoRecoverCore"),
+            ("Settings.AutoFastest", "autoSelectFastestNode"),
+        })
+        {
+            var before = StateOf(app, id) == ToggleState.On;
+            ((TogglePattern)app.Find(id).GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+            await WaitForCore(second, key, !before);
+            Wait(() => StateOf(app, id) == (before ? ToggleState.Off : ToggleState.On), () => $"'{id}' did not keep what was set");
+            ((TogglePattern)app.Find(id).GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+            await WaitForCore(second, key, before);
+        }
 
         Press(app, "Settings.Tab." + SettingsTabs.Network);
         ((TogglePattern)app.Find("Settings.BlockQuic").GetCurrentPattern(TogglePattern.Pattern)).Toggle();

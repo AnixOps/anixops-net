@@ -18,6 +18,7 @@ use client_window::CoreLink;
 use gtk::{gio, glib};
 use serde_json::{json, Value};
 
+use crate::app_mode::{AppMode, AppPrefs};
 use crate::launch::Appearance;
 use crate::overview_page::control_row;
 use crate::settings::{
@@ -29,6 +30,9 @@ use crate::settings_gateway::Gateway;
 use crate::settings_gateway_page::GatewayGroup;
 use crate::settings_update::{self, Outcome, State as UpdateState};
 use crate::Language;
+
+/// The window's current mode and what to call when the user picks another one.
+type ModeBinding = (Rc<Cell<AppMode>>, Rc<dyn Fn(AppMode)>);
 
 /// The width of the window, in logical pixels.
 const WIDTH: i32 = 640;
@@ -195,8 +199,13 @@ fn page(sections: &[&gtk::Box]) -> gtk::ScrolledWindow {
 
 struct Widgets {
     notice: gtk::Label,
+    mode: gtk::DropDown,
     start_after_login: gtk::Switch,
     auto_connect: gtk::Switch,
+    tun: gtk::Switch,
+    auto_update_subscriptions: gtk::Switch,
+    auto_recover: gtk::Switch,
+    auto_fastest: gtk::Switch,
     version: gtk::Label,
     update_check: gtk::Button,
     update_status: gtk::Label,
@@ -254,6 +263,8 @@ struct Inner {
     /// The Wi-Fi rules as the list shows them.
     shown_rules: RefCell<Vec<Rule>>,
     prefs: Cell<UiPrefs>,
+    /// The mode in use, and what the main window does when it changes (set by [`Opener`]).
+    mode: RefCell<Option<ModeBinding>>,
     /// The core is not reachable: what needs it waits.
     unreachable: Cell<bool>,
     /// The log of the AI tools' requests as the list shows it.
@@ -261,6 +272,14 @@ struct Inner {
     /// The check for a newer version, as the update group shows it, and whether this is a DEB installation.
     update: RefCell<UpdateState>,
     deb: bool,
+}
+
+/// The place of a mode in the pop-up.
+fn mode_position(mode: AppMode) -> u32 {
+    AppMode::ALL
+        .iter()
+        .position(|candidate| *candidate == mode)
+        .unwrap_or(0) as u32
 }
 
 /// The settings window, for the main window to open.
@@ -280,27 +299,60 @@ impl SettingsWindow {
         let t = |id: &str| text(language, id);
 
         // ---- 通用: what happens at launch, and the version and the texts.
+        // How the app is used: the pages the sidebar offers and where the window opens.
+        let mode_heading = t("settings.group.mode");
+        let mode_names: Vec<&str> = AppMode::ALL.iter().map(|mode| t(mode.wording())).collect();
+        let mode = popup(t("settings.mode"), "app-mode", &mode_names);
+        let mode_row = row(mode_heading, t("settings.mode"), &mode, false);
+        let mode_group = group(mode_heading, &[&mode_row]);
+        let mode_note = note(t("settings.mode.note"));
+
+        // A row whose switch is flipped by pressing the row.
+        let toggle_row = |heading: &str, title: &str, switch: &gtk::Switch, separated: bool| {
+            let line = row(heading, title, switch, separated);
+            line.set_activatable(true);
+            line.connect_activate({
+                let switch = switch.clone();
+                move |_| switch.set_active(!switch.is_active())
+            });
+            line
+        };
         let start_after_login = switch(t("settings.start_after_login"), "start-after-login");
         let auto_connect = switch(t("settings.auto_connect"), "auto-connect");
         let startup = t("settings.group.startup");
-        let login_row = row(
+        let login_row = toggle_row(
             startup,
             t("settings.start_after_login"),
             &start_after_login,
             false,
         );
-        login_row.set_activatable(true);
-        login_row.connect_activate({
-            let switch = start_after_login.clone();
-            move |_| switch.set_active(!switch.is_active())
-        });
-        let connect_row = row(startup, t("settings.auto_connect"), &auto_connect, true);
-        connect_row.set_activatable(true);
-        connect_row.connect_activate({
-            let switch = auto_connect.clone();
-            move |_| switch.set_active(!switch.is_active())
-        });
+        let connect_row = toggle_row(startup, t("settings.auto_connect"), &auto_connect, true);
         let startup_group = group(startup, &[&login_row, &connect_row]);
+
+        // The connection: TUN mode, and what the core does by itself.
+        let connection = t("settings.group.connection");
+        let tun = switch(t("settings.tun"), "tun-mode");
+        let auto_update_subscriptions = switch(
+            t("settings.auto_update_subscriptions"),
+            "auto-update-subscriptions",
+        );
+        let auto_recover = switch(t("settings.auto_recover"), "auto-recover");
+        let auto_fastest = switch(t("settings.auto_fastest"), "auto-fastest");
+        let tun_row = toggle_row(connection, t("settings.tun"), &tun, false);
+        let update_row = toggle_row(
+            connection,
+            t("settings.auto_update_subscriptions"),
+            &auto_update_subscriptions,
+            true,
+        );
+        let recover_row = toggle_row(connection, t("settings.auto_recover"), &auto_recover, true);
+        let fastest_row = toggle_row(connection, t("settings.auto_fastest"), &auto_fastest, true);
+        let connection_group = group(
+            connection,
+            &[&tun_row, &update_row, &recover_row, &fastest_row],
+        );
+        let connection_section = section(&connection_group, Some(&note(t("settings.tun.note"))));
+        connection_section.append(&note(t("settings.auto.note")));
 
         let about = t("settings.group.about");
         let (version_row, version) = value_row(about, t("settings.version"), false);
@@ -356,7 +408,12 @@ impl SettingsWindow {
         );
         let update_manual = note(t("settings.update.manual"));
         let about_section = section(&about_group, Some(&update_manual));
-        let general = page(&[&section(&startup_group, None), &about_section]);
+        let general = page(&[
+            &section(&mode_group, Some(&mode_note)),
+            &section(&startup_group, None),
+            &connection_section,
+            &about_section,
+        ]);
 
         // ---- 网络: QUIC, the rules by network, recovery.
         let traffic = t("settings.group.traffic");
@@ -796,6 +853,10 @@ impl SettingsWindow {
         let needs_core: Vec<gtk::Widget> = vec![
             start_after_login.clone().upcast(),
             auto_connect.clone().upcast(),
+            tun.clone().upcast(),
+            auto_update_subscriptions.clone().upcast(),
+            auto_recover.clone().upcast(),
+            auto_fastest.clone().upcast(),
             block_quic.clone().upcast(),
             gateway.switch.clone().upcast(),
             on_demand_enabled.clone().upcast(),
@@ -814,8 +875,13 @@ impl SettingsWindow {
         ];
         let widgets = Widgets {
             notice,
+            mode,
             start_after_login,
             auto_connect,
+            tun,
+            auto_update_subscriptions,
+            auto_recover,
+            auto_fastest,
             version,
             update_check,
             update_status,
@@ -871,6 +937,7 @@ impl SettingsWindow {
             last: RefCell::new(None),
             shown_rules: RefCell::new(Vec::new()),
             prefs: Cell::new(prefs),
+            mode: RefCell::new(None),
             unreachable: Cell::new(true),
             shown_log: RefCell::new(None),
             update: RefCell::new(UpdateState::Idle),
@@ -882,6 +949,10 @@ impl SettingsWindow {
         Inner::draw_agent_log(&inner, &[]);
         Inner::show_unreachable(&inner, true);
         inner.syncing.set(true);
+        inner
+            .widgets
+            .mode
+            .set_selected(mode_position(AppPrefs::load().mode_in_use()));
         inner.widgets.appearance.set_selected(match appearance {
             Appearance::System => 0,
             Appearance::Light => 1,
@@ -895,6 +966,15 @@ impl SettingsWindow {
         });
         inner.syncing.set(false);
         Self { inner }
+    }
+
+    /// Tells the window which mode is in use and what to do when the user chooses another.
+    pub fn set_mode(&self, mode: Rc<Cell<AppMode>>, moved: Rc<dyn Fn(AppMode)>) {
+        let inner = &self.inner;
+        inner.syncing.set(true);
+        inner.widgets.mode.set_selected(mode_position(mode.get()));
+        inner.syncing.set(false);
+        *inner.mode.borrow_mut() = Some((mode, moved));
     }
 
     /// The window.
@@ -937,23 +1017,46 @@ impl Inner {
                 Inner::send(&this, command, args, |_, _| {});
             });
         };
+        // The five switches `save_preferences` holds go together: each sends the others as they stand.
         wire(&w.start_after_login, |this, on| {
-            (
-                settings::SAVE_PREFERENCES,
-                json!({ "preferences": {
-                    "startAfterLogin": on,
-                    "autoConnect": this.widgets.auto_connect.is_active(),
-                } }),
-            )
+            (settings::SAVE_PREFERENCES, this.preference_args(0, on))
         });
         wire(&w.auto_connect, |this, on| {
-            (
-                settings::SAVE_PREFERENCES,
-                json!({ "preferences": {
-                    "startAfterLogin": this.widgets.start_after_login.is_active(),
-                    "autoConnect": on,
-                } }),
-            )
+            (settings::SAVE_PREFERENCES, this.preference_args(1, on))
+        });
+        wire(&w.auto_update_subscriptions, |this, on| {
+            (settings::SAVE_PREFERENCES, this.preference_args(2, on))
+        });
+        wire(&w.auto_recover, |this, on| {
+            (settings::SAVE_PREFERENCES, this.preference_args(3, on))
+        });
+        wire(&w.auto_fastest, |this, on| {
+            (settings::SAVE_PREFERENCES, this.preference_args(4, on))
+        });
+        // TUN mode: saved for the next connection, or the running one is opened again the new way.
+        wire(&w.tun, |_, on| ("set_tun_mode", json!({ "enabled": on })));
+        w.mode.connect_selected_notify({
+            let weak = Rc::downgrade(this);
+            move |popup| {
+                let Some(this) = weak.upgrade() else { return };
+                if this.syncing.get() {
+                    return;
+                }
+                let mode = AppMode::ALL
+                    .get(popup.selected() as usize)
+                    .copied()
+                    .unwrap_or_default();
+                let chosen = AppPrefs {
+                    mode: Some(mode),
+                    ..AppPrefs::load()
+                };
+                if let Err(problem) = chosen.save() {
+                    this.fail(&problem);
+                }
+                if let Some((_, moved)) = this.mode.borrow().as_ref() {
+                    moved(mode);
+                };
+            }
         });
         wire(&w.block_quic, |_, on| {
             (settings::SET_BLOCK_QUIC, json!({ "enabled": on }))
@@ -1226,6 +1329,21 @@ impl Inner {
         *self.update.borrow_mut() = state;
     }
 
+    /// The arguments of `save_preferences` with switch number `changed` (login, connect, update subscriptions, recover,
+    /// fastest) at `on` and the others as they stand.
+    fn preference_args(&self, changed: usize, on: bool) -> Value {
+        let w = &self.widgets;
+        let mut state = [
+            w.start_after_login.is_active(),
+            w.auto_connect.is_active(),
+            w.auto_update_subscriptions.is_active(),
+            w.auto_recover.is_active(),
+            w.auto_fastest.is_active(),
+        ];
+        state[changed] = on;
+        settings::preference_args(state[0], state[1], state[2], state[3], state[4])
+    }
+
     /// The arguments of `on_demand_settings` that make `edit` to the rules as they are shown.
     fn rules_update(&self, edit: Edit) -> Value {
         match self.last.borrow().as_ref() {
@@ -1362,6 +1480,13 @@ impl Inner {
         };
         set(&w.start_after_login, bundle.basics.start_after_login);
         set(&w.auto_connect, bundle.basics.auto_connect);
+        set(&w.tun, bundle.basics.tun);
+        set(
+            &w.auto_update_subscriptions,
+            bundle.basics.auto_update_subscriptions,
+        );
+        set(&w.auto_recover, bundle.basics.auto_recover);
+        set(&w.auto_fastest, bundle.basics.auto_fastest);
         set(&w.block_quic, bundle.basics.block_quic);
         w.gateway.apply(&bundle.gateway);
         set(&w.on_demand_enabled, bundle.on_demand.enabled());
@@ -1643,6 +1768,7 @@ pub struct Opener {
     appearance: Appearance,
     current: Rc<RefCell<Option<Rc<SettingsWindow>>>>,
     version: RefCell<Option<String>>,
+    mode: RefCell<Option<ModeBinding>>,
 }
 
 impl Opener {
@@ -1659,7 +1785,13 @@ impl Opener {
             appearance,
             current: Rc::new(RefCell::new(None)),
             version: RefCell::new(None),
+            mode: RefCell::new(None),
         }
+    }
+
+    /// Gives the windows this opens the mode in use and what to do when it is changed.
+    pub fn set_mode(&self, mode: Rc<Cell<AppMode>>, moved: Rc<dyn Fn(AppMode)>) {
+        *self.mode.borrow_mut() = Some((mode, moved));
     }
 
     /// Opens the window on `tab` and returns it.
@@ -1681,6 +1813,9 @@ impl Opener {
             tab,
         ));
         window.set_core(self.version.borrow().as_deref());
+        if let Some((mode, moved)) = self.mode.borrow().as_ref() {
+            window.set_mode(Rc::clone(mode), Rc::clone(moved));
+        }
         window.window().connect_destroy({
             let current = Rc::clone(&self.current);
             move |_| {
