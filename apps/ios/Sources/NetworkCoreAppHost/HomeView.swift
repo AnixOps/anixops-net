@@ -59,7 +59,7 @@ struct HomeView: View {
                             MeshEntryCard(tunnel: tunnel, model: mesh)
                         }
                         // Network, profile, mode, node and exit as plain values (live-data L6).
-                        ActivityContextLine(tunnel: tunnel, model: dashboard)
+                        ActivityContextLine(tunnel: tunnel, model: dashboard, showsTakeover: true)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 4)
                         DashboardGrid(

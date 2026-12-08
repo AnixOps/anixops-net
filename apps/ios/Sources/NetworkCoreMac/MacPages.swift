@@ -153,7 +153,7 @@ struct MacHomePage: View {
     // MARK: Summary
 
     /// Two rows of four columns, the same four on each: what is connected, then what the network and the exit look
-    /// like. Labels are `.secondary` footnotes over `.body` values, so the baselines of a row line up (G8).
+    /// like; a last row holds the takeover mode. Labels are `.secondary` footnotes over `.body` values, so the baselines of a row line up (G8).
     private var summary: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 12) {
             GridRow {
@@ -167,6 +167,9 @@ struct MacHomePage: View {
                 column("DNS", index: 1) { dnsValue }
                 column("出口 IP", index: 2, id: "overview.egress_ip") { exitValue }
                 column("连接", index: 3) { connectionsValue }
+            }
+            GridRow {
+                column("接管方式", index: 0, combined: false) { TakeoverMenu(tunnel: tunnel) }
             }
         }
         .padding(.horizontal, 24)
