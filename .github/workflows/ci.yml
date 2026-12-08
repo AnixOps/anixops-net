@@ -2194,7 +2194,8 @@ jobs:
             python3 .github/scripts/parity-gate-linux.py target/release/anixops-net target/release/anixops-netd \
             crates/client-strings/catalogue.json docs/parity/features.json "${out}/linux-report.json"
           python3 -I .github/scripts/parity_gate.py scan --manifest docs/parity/features.json --platform linux \
-            --catalogue crates/client-strings/catalogue.json --report "${out}/linux-scan.json" target/release/anixops-net
+            --catalogue crates/client-strings/catalogue.json --report "${out}/linux-scan.json" target/release/anixops-net \
+            apps/linux-native/data/io.anixops.net.desktop.in
           baseline=()
           if [ "${EVENT_NAME}" = pull_request ]; then
             git fetch --no-tags --depth=1 origin "${BASE_REF}"

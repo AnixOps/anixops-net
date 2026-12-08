@@ -614,18 +614,9 @@ jobs:
           rm -rf "${dist_dir}"
           mkdir -p "${output_dir}"
 
+          # The menu entry (and the anixops:// handler) comes from the tracked template, which CI's parity scan reads too.
           desktop_entry() {
-            cat <<EOF
-          [Desktop Entry]
-          Type=Application
-          Name=AnixOps Net
-          Comment=Proxy client with subscriptions, node switching and delay tests
-          Exec=$1 %u
-          Icon=anixops-net
-          Terminal=false
-          Categories=Network;
-          MimeType=x-scheme-handler/anixops;
-          EOF
+            sed "s|@EXEC@|$1|" apps/linux-native/data/io.anixops.net.desktop.in
           }
 
           # Tarball: run in place from a versioned directory.
