@@ -899,7 +899,7 @@ public enum MeshView {
         let reported = (network as? [String: Any])?["failure"]
         let failure: Any? = reported is NSNull ? nil : reported
         if failure != nil || text(network, "state") == "failed" {
-            let code = optText(failure, "code") ?? "other"
+            let reportedCode = optText(failure, "code") ?? "other"
             let detail = (failure as? [String: Any])?["detail"]
             let mapping: [String: (String, String?)] = [
                 "unencrypted_refused": ("mesh.notice.unencrypted_refused", nil),
@@ -919,8 +919,21 @@ public enum MeshView {
                 "peer_not_native": ("mesh.notice.peer_not_native", nil),
                 // `detail` (`empty`, `self_missing`) is for the log, not the page.
                 "native_keys_pending": ("mesh.notice.native_keys_pending", nil),
+                // Put in by the client while no engine answers: the saved network has no `node.address`, or the engine
+                // refused the configuration at start.
+                "address_missing": ("mesh.notice.address_missing", "network_settings"),
+                "config_rejected": ("mesh.notice.config_rejected", "network_settings"),
             ]
-            let (id, action) = mapping[code] ?? ("mesh.notice.join_failed", nil)
+            var (id, action) = mapping[reportedCode] ?? ("mesh.notice.join_failed", nil)
+            // A network of the original, standard mode refuses a peer that opens a forward-secrecy handshake (the default
+            // of the add form): the advice names the other mode. A network device configuration manages has no mode to
+            // choose.
+            var code = reportedCode
+            let deviceManaged = ((network as? [String: Any])?["deviceManaged"] as? Bool) == true
+            if code == "handshake_refused", text(network, "security") == "forward_secrecy", !deviceManaged {
+                (id, action) = ("mesh.notice.handshake_refused_secrecy", "network_settings")
+                code = "handshake_refused_secrecy"
+            }
             // A refused peer is named by its node ID, with the member name where the snapshot lists that ID (a refused
             // peer may claim a member's ID, so the name alone would point at the member). Each peer has a notice key of
             // its own, so that one closed notice does not hide the next peer's.

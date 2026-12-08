@@ -29,17 +29,27 @@ data class MeshNetworkDraft(
     val secret: String = "",
     /** One peer per line: `host:port`, `[v6]:port` or `host`, optionally with `tcp://` or `udp://` in front. */
     val peers: String = "",
-    /** The IPv4 virtual address with its prefix, such as `10.144.144.5/24`; empty when the network assigns one. */
+    /**
+     * The IPv4 virtual address with its prefix, such as `10.144.144.5/24`. Required: the kernel gives none to a network
+     * the device joins on its own (only a panel allocates addresses, to the networks it manages).
+     */
     val address: String = "",
-    /** The default: forward secrecy. Off is the older mode of a network in migration, still encrypted. */
-    val forwardSecrecy: Boolean = true,
+    /**
+     * The encryption mode: true is forward secrecy, false the older mode of a network in migration (still encrypted).
+     * Null until the user chooses: nothing is preselected, detected or assumed, and the form is not valid without it.
+     */
+    val forwardSecrecy: Boolean? = null,
 ) {
     sealed interface Problem {
         data object Name : Problem
         data object Secret : Problem
         data object Peers : Problem
         data class Peer(val line: String) : Problem
+        /** The address is empty. */
+        data object AddressMissing : Problem
         data object Address : Problem
+        /** No encryption mode is chosen. */
+        data object EncryptionMissing : Problem
     }
 
     data class Peer(val server: String, val port: Int, val transport: String)
@@ -61,7 +71,9 @@ data class MeshNetworkDraft(
             if (lines.isEmpty()) return Problem.Peers
             lines.firstOrNull { peer(it) == null }?.let { return Problem.Peer(it) }
             val address = address.trim()
-            if (address.isNotEmpty() && !validAddress(address)) return Problem.Address
+            if (address.isEmpty()) return Problem.AddressMissing
+            if (!validAddress(address)) return Problem.Address
+            if (forwardSecrecy == null) return Problem.EncryptionMissing
             return null
         }
 
@@ -71,6 +83,7 @@ data class MeshNetworkDraft(
     /** `save_mesh_network`'s `config`, secret included; null while [problem] is not null. */
     fun config(): JsonObject? {
         if (problem != null) return null
+        val forwardSecrecy = forwardSecrecy ?: return null
         return buildJsonObject {
             put("config_version", 1)
             putJsonObject("network") {
@@ -81,7 +94,7 @@ data class MeshNetworkDraft(
             }
             putJsonObject("node") {
                 put("role", "access")
-                address.trim().takeIf { it.isNotEmpty() }?.let { put("address", it) }
+                put("address", address.trim())
             }
             putJsonArray("peers") {
                 peerLines.mapNotNull(::peer).forEach { peer ->

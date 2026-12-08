@@ -2505,12 +2505,16 @@ impl Backend {
         None
     }
 
-    /// The status of the saved networks while no engine runs ([`mesh::offline_status`]); on Windows with why the
-    /// engine for the mesh alone does not run although a network is joined, while a start has failed.
+    /// The status of the saved networks while no engine runs ([`mesh::offline_status`]); on Windows and Linux with why
+    /// the engine for the mesh alone does not run although a network is joined, while a start has failed, and on
+    /// Android with the engine's refusal of the configuration.
     fn offline_mesh_status(&self, networks: &[mesh::SavedNetwork]) -> serde_json::Value {
         #[cfg(any(target_os = "linux", windows))]
         let failure = self.mesh_retry.failure();
-        #[cfg(not(any(target_os = "linux", windows)))]
+        // Android does not try again: the VPN is closed after a refusal, and the page keeps saying why.
+        #[cfg(target_os = "android")]
+        let failure = self.mesh_only.rejected();
+        #[cfg(not(any(target_os = "android", target_os = "linux", windows)))]
         let failure = None;
         mesh_only::with_failure(mesh::offline_status(networks), failure)
     }

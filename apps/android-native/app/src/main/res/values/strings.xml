@@ -1009,6 +1009,9 @@
     <string name="mesh_failure_secret">Join failed: the network name or network secret differs from the peer\'s.</string>
     <string name="mesh_failure_security">Join failed: the encryption mode differs from the network.</string>
     <string name="mesh_failure_handshake">Join failed: the handshake did not complete. The encryption mode or network secret may differ from the peer\'s.</string>
+    <string name="mesh_failure_handshake_secrecy">Join failed: the handshake did not complete. If the peer network uses standard mode, remove this network and add it again with the Standard encryption mode.</string>
+    <string name="mesh_failure_address_missing">Cannot join: no virtual address is set. Remove this network, then add it again with a virtual address.</string>
+    <string name="mesh_failure_config_rejected">Mesh cannot start: the network configuration was rejected. Check the virtual address and other settings, or remove the network and add it again.</string>
     <string name="mesh_failure_port">Mesh cannot start: the listening port is in use.</string>
     <string name="mesh_failure_tun">Mesh cannot start: the virtual network interface is in use.</string>
     <string name="mesh_failure_route">Mesh cannot start: the virtual network overlaps an existing route.</string>
@@ -1048,7 +1051,7 @@
     <string name="mesh_add_secret">Network secret</string>
     <string name="mesh_add_peers">Peer addresses</string>
     <string name="mesh_add_peers_hint">One address per line, optionally with tcp:// or udp://. Default port 11010.</string>
-    <string name="mesh_add_address_auto">Assigned automatically</string>
+    <string name="mesh_add_address_hint">Required. Use a form such as 10.144.144.5/24.</string>
     <string name="mesh_add_standard">Standard</string>
     <string name="mesh_add_standard_note">Standard mode does not use forward secrecy.</string>
     <string name="mesh_add_duplicate">A network with this name already exists.</string>
@@ -1057,6 +1060,8 @@
     <string name="mesh_add_problem_peers">Peer address is missing.</string>
     <string name="mesh_add_problem_peer">Invalid peer address: %1$s</string>
     <string name="mesh_add_problem_address">Invalid virtual address. Format: 10.144.144.5/24.</string>
+    <string name="mesh_add_problem_address_missing">A virtual address is required. Use a form such as 10.144.144.5/24.</string>
+    <string name="mesh_add_problem_encryption_missing">Choose an encryption mode.</string>
     <string name="mesh_remove_network">Remove Network</string>
     <string name="mesh_remove_confirm">Remove network “%1$s”?</string>
     <string name="mesh_remove_message">This device leaves the network and deletes its secret.</string>

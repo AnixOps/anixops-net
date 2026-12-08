@@ -145,6 +145,16 @@ final class MeshGateTests: XCTestCase {
         XCTAssertFalse(EmbeddedRuntimeConfig.isMeshGated("config_rejected: mesh outbounds are not allowed by this config"))
     }
 
+    /// The refusal of the joined networks at the start of the tunnel (code 6) reaches the app only as the text of the
+    /// system's record of the stop: the mesh page finds it there and says the network failed (`config_rejected`).
+    func testTheExtensionsRefusalOfTheJoinedNetworksIsFoundInTheRecordOfTheStop() {
+        let record = "隧道已停止：\(EmbeddedRuntimeConfig.meshRejectedReason) (code 6) \(AutoReconnect.fatalMark)"
+        XCTAssertTrue(EmbeddedRuntimeConfig.isMeshRejected(record))
+        XCTAssertTrue(EmbeddedRuntimeConfig.isMeshRejected(EmbeddedRuntimeConfig.meshRejectedReason))
+        XCTAssertFalse(EmbeddedRuntimeConfig.isMeshRejected("embedded runtime rejected the tunnel profile (code 6)"))
+        XCTAssertFalse(EmbeddedRuntimeConfig.isMeshGated(record))
+    }
+
     func testTheAnswerToCapabilitiesDecidesAvailability() {
         XCTAssertTrue(MeshSupport.runsMesh(capabilitiesAnswer: data(#"{"capabilities":{"mesh":true}}"#)))
         XCTAssertFalse(MeshSupport.runsMesh(capabilitiesAnswer: data(#"{"capabilities":{"mesh":false}}"#)))

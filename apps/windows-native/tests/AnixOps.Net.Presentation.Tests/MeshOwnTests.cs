@@ -310,7 +310,7 @@ public sealed class MeshOwnTests
     [Fact]
     public void SavingAndRemovingANetworkAreTheCoresOwnCommands()
     {
-        var form = new MeshNetworkForm("lab", "s3cret", "203.0.113.10", "", false);
+        var form = new MeshNetworkForm("lab", "s3cret", "203.0.113.10", "10.0.0.2/24", false);
         var save = MeshControl.Save(form.Config()!.Value);
         Assert.Equal("lab", save.GetProperty("config").GetProperty("network").GetProperty("name").GetString());
         Assert.Equal("office", MeshControl.Remove("office").GetProperty("network").GetString());
@@ -333,7 +333,32 @@ public sealed class MeshOwnTests
         Assert.Equal("bad host:1", bad.ProblemLine);
         Assert.Equal(MeshFormProblem.Address, new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/31", false).Problem);
         Assert.Null(new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", false).Problem);
-        Assert.NotNull(new MeshNetworkForm("lab", "s", "a.example", "", false).Config());
+        Assert.NotNull(new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", false).Config());
+    }
+
+    [Fact]
+    public void TheEncryptionModeIsChosenByTheUser()
+    {
+        // The form starts without a mode and never picks one.
+        var none = new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", null);
+        Assert.Equal(MeshFormProblem.EncryptionMissing, none.Problem);
+        Assert.Null(none.Config());
+        Assert.Null((none with { Standard = false }).Problem);
+        Assert.Null((none with { Standard = true }).Problem);
+        // Every earlier problem is still said first.
+        Assert.Equal(MeshFormProblem.AddressMissing, (none with { Address = "" }).Problem);
+        Assert.Equal(MeshFormProblem.Name, (none with { Name = "" }).Problem);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void TheVirtualAddressIsRequired(string address)
+    {
+        // The kernel gives no address to a network the device joins on its own: an empty one never starts.
+        var form = new MeshNetworkForm("lab", "s", "a.example", address, false);
+        Assert.Equal(MeshFormProblem.AddressMissing, form.Problem);
+        Assert.Null(form.Config());
     }
 
     [Fact]
@@ -399,10 +424,10 @@ public sealed class MeshOwnTests
         Assert.Equal(11010, peers[0].GetProperty("port").GetInt32());
         Assert.Equal("udp", peers[1].GetProperty("transport").GetString());
 
-        var standard = new MeshNetworkForm("lab", "s", "a.example", "", true).Config()!.Value;
+        var standard = new MeshNetworkForm("lab", "s", "a.example", "10.0.0.2/24", true).Config()!.Value;
         Assert.Equal("legacy", standard.GetProperty("network").GetProperty("kind").GetString());
         Assert.False(standard.GetProperty("network").GetProperty("secure_mode").GetBoolean());
-        Assert.False(standard.GetProperty("node").TryGetProperty("address", out _));
+        Assert.Equal("10.0.0.2/24", standard.GetProperty("node").GetProperty("address").GetString());
         Assert.Null(new MeshNetworkForm("", "s", "a.example", "", false).Config());
     }
 

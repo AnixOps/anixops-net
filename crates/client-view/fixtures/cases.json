@@ -7557,6 +7557,120 @@
   "args": {
    "status": {
     "network": {
+     "state": "joining",
+     "security": "forward_secrecy",
+     "failure": {
+      "code": "handshake_refused"
+     }
+    }
+   }
+  },
+  "answer": [
+   {
+    "id": "mesh.notice.handshake_refused_secrecy",
+    "key": "failure:handshake_refused_secrecy",
+    "values": [],
+    "action": "network_settings",
+    "notify": false
+   }
+  ]
+ },
+ {
+  "command": "view.mesh_notices",
+  "args": {
+   "status": {
+    "network": {
+     "state": "joining",
+     "security": "standard",
+     "failure": {
+      "code": "handshake_refused"
+     }
+    }
+   }
+  },
+  "answer": [
+   {
+    "id": "mesh.notice.handshake_refused",
+    "key": "failure:handshake_refused",
+    "values": [],
+    "action": "network_settings",
+    "notify": false
+   }
+  ]
+ },
+ {
+  "command": "view.mesh_notices",
+  "args": {
+   "status": {
+    "network": {
+     "state": "joining",
+     "security": "forward_secrecy",
+     "deviceManaged": true,
+     "failure": {
+      "code": "handshake_refused"
+     }
+    }
+   }
+  },
+  "answer": [
+   {
+    "id": "mesh.notice.handshake_refused",
+    "key": "failure:handshake_refused",
+    "values": [],
+    "action": "network_settings",
+    "notify": false
+   }
+  ]
+ },
+ {
+  "command": "view.mesh_notices",
+  "args": {
+   "status": {
+    "network": {
+     "state": "failed",
+     "failure": {
+      "code": "address_missing"
+     }
+    }
+   }
+  },
+  "answer": [
+   {
+    "id": "mesh.notice.address_missing",
+    "key": "failure:address_missing",
+    "values": [],
+    "action": "network_settings",
+    "notify": false
+   }
+  ]
+ },
+ {
+  "command": "view.mesh_notices",
+  "args": {
+   "status": {
+    "network": {
+     "state": "failed",
+     "failure": {
+      "code": "config_rejected"
+     }
+    }
+   }
+  },
+  "answer": [
+   {
+    "id": "mesh.notice.config_rejected",
+    "key": "failure:config_rejected",
+    "values": [],
+    "action": "network_settings",
+    "notify": false
+   }
+  ]
+ },
+ {
+  "command": "view.mesh_notices",
+  "args": {
+   "status": {
+    "network": {
      "state": "joined",
      "failure": {
       "code": "peer_not_native",
