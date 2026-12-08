@@ -2171,6 +2171,41 @@ jobs:
             exit 1
           fi
 
+      # Gateway mode asks polkit (io.anixops.net.gateway, apps/linux-daemon/src/polkit.rs) before the daemon turns it on for a
+      # window of a user that is not root. A package installs the action file and the administrator decides who may use it; a
+      # runner has neither, so pkcheck cannot even find the action and every request is refused. This step does what an
+      # administrator of a machine with one trusted user does: installs the real action file and writes a rule that grants
+      # THIS ONE action to the runner's user. The daemon is not changed and still asks pkcheck, so the gate exercises the
+      # real polkit path; the rule lives only on this throw-away runner. The check at the end fails the job if pkcheck does
+      # not say yes, so a missing fixture is never mistaken for a product fault (or the other way round).
+      - name: Polkit action and rule for the runner's user (gateway mode)
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          user=$(id -un)
+          sudo install -Dm0644 apps/linux-daemon/packaging/io.anixops.net.gateway.policy \
+            /usr/share/polkit-1/actions/io.anixops.net.gateway.policy
+          sudo install -d -m 0755 /etc/polkit-1/rules.d
+          printf '%s\n' \
+            'polkit.addRule(function(action, subject) {' \
+            "  if (action.id == \"io.anixops.net.gateway\" && subject.user == \"${user}\") {" \
+            '    return polkit.Result.YES;' \
+            '  }' \
+            '});' | sudo tee /etc/polkit-1/rules.d/49-anixops-net-ci.rules >/dev/null
+          sudo systemctl restart polkit.service
+          # Time the first answer too: polkitd may be started on demand.
+          start=$(date +%s%N)
+          rc=0
+          pkcheck --action-id io.anixops.net.gateway --process "$$" || rc=$?
+          echo "pkcheck exit ${rc} after $(( ($(date +%s%N) - start) / 1000000 )) ms"
+          if [[ "${rc}" != 0 ]]; then
+            ls -l /usr/share/polkit-1/actions/ | grep -i anixops || true
+            sudo journalctl -u polkit.service --no-pager -n 30 || true
+            echo "::error::pkcheck does not allow io.anixops.net.gateway for ${user}: the CI fixture is broken"
+            exit 1
+          fi
+
       # The feature-parity gate (docs/release-gate-parity.md) against the window and daemon this job built: every feature of the last
       # final release that docs/parity/features.json lists is looked for through the accessibility interface. Here it blocks only a
       # regression (an entry that passed on main must still pass); the release workflow runs the same checker on the deb and the
@@ -2194,7 +2229,8 @@ jobs:
             python3 .github/scripts/parity-gate-linux.py target/release/anixops-net target/release/anixops-netd \
             crates/client-strings/catalogue.json docs/parity/features.json "${out}/linux-report.json"
           python3 -I .github/scripts/parity_gate.py scan --manifest docs/parity/features.json --platform linux \
-            --catalogue crates/client-strings/catalogue.json --report "${out}/linux-scan.json" target/release/anixops-net
+            --catalogue crates/client-strings/catalogue.json --report "${out}/linux-scan.json" target/release/anixops-net \
+            apps/linux-native/data/io.anixops.net.desktop.in
           baseline=()
           if [ "${EVENT_NAME}" = pull_request ]; then
             git fetch --no-tags --depth=1 origin "${BASE_REF}"

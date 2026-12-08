@@ -1307,7 +1307,7 @@
        "type": "toggle",
        "persist": true
       },
-      "status": "fail"
+      "status": "pass"
      },
      {
       "locator": "settings.tun",
@@ -3134,7 +3134,7 @@
        "subscription"
       ],
       "enabled": "conditional",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -3219,7 +3219,7 @@
       "needs": [
        "subscription"
       ],
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -3236,7 +3236,7 @@
       "needs": [
        "subscription"
       ],
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -3313,7 +3313,7 @@
       "kind": "text",
       "page": "proxies",
       "verify": "static",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -3325,7 +3325,7 @@
       "kind": "text",
       "page": "proxies",
       "verify": "static",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -6656,7 +6656,7 @@
       "locator": "Requests.InspectorTabs",
       "kind": "choice",
       "page": "requests",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -6761,7 +6761,7 @@
       "locator": "Requests.Messages",
       "kind": "list",
       "page": "requests",
-      "status": "fail",
+      "status": "pass",
       "open": [
        "Requests.Tab.Timeline"
       ]
@@ -6842,7 +6842,7 @@
       "locator": "Requests.Frames",
       "kind": "list",
       "page": "requests",
-      "status": "fail",
+      "status": "pass",
       "open": [
        "Requests.Tab.Timeline"
       ]
@@ -6923,7 +6923,7 @@
       "locator": "Requests.Timeline",
       "kind": "list",
       "page": "requests",
-      "status": "fail",
+      "status": "pass",
       "open": [
        "Requests.Tab.Timeline"
       ]
@@ -7331,7 +7331,7 @@
       "locator": "Activity.Sessions",
       "kind": "list",
       "page": "activity",
-      "status": "fail"
+      "status": "pass"
      },
      {
       "locator": "Activity.SessionSave",
@@ -7524,7 +7524,7 @@
       "locator": "Activity.Logs",
       "kind": "list",
       "page": "activity",
-      "status": "fail"
+      "status": "pass"
      },
      {
       "locator": "Activity.LogLevel",
@@ -9623,7 +9623,7 @@
       "kind": "protocol",
       "page": "system",
       "scheme_marker": "x-scheme-handler/anixops",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -9681,7 +9681,7 @@
       "page": "requests",
       "enabled": "conditional",
       "accelerator": "Ctrl+R",
-      "status": "fail"
+      "status": "pass"
      },
      {
       "locator": "Requests.Table",
@@ -9708,7 +9708,7 @@
       "kind": "shortcut",
       "page": "requests",
       "accelerator": "j,k",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -10007,7 +10007,7 @@
        "type": "toggle",
        "persist": false
       },
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },
@@ -10029,7 +10029,7 @@
        "type": "toggle",
        "persist": false
       },
-      "status": "fail"
+      "status": "pass"
      }
     ]
    },

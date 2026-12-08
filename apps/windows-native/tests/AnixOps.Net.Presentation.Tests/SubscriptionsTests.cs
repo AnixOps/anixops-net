@@ -186,6 +186,8 @@ public sealed class SubscriptionsTests
         Assert.Equal("By hand", Subscriptions.IntervalLabel(English, 0));
         Assert.Equal("Every 6 hours", Subscriptions.IntervalLabel(English, 6));
         Assert.Equal("Every 2 days", Subscriptions.IntervalLabel(English, 48));
+        Assert.Equal("Every hour", Subscriptions.IntervalLabel(English, 1));
+        Assert.Equal("Every day", Subscriptions.IntervalLabel(English, 24));
         Assert.Equal("Every week", Subscriptions.IntervalLabel(English, 168));
     }
 }

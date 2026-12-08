@@ -164,7 +164,7 @@ CI 的 Linux 任务用网络命名空间里的设备验证转发、nft 表、引
 - [ ] Windows（管理员，TUN 模式已连接）：设置 › 网络 › 网关模式 打开；另一台设备把路由器填为本机 IPv4、DNS 填 `198.18.0.2`，能打开网页，活动页 / 连接列表里能看到该设备的连接（来源 IP 命名）。
 - [ ] Windows：打开前后 `Get-NetIPInterface -AddressFamily IPv4 | Select InterfaceAlias,Forwarding`，只有局域网网卡和 `AnixOps Net` 变为 Enabled；关闭、断开、停止服务后恢复原值；强制结束服务进程后重启服务，原值被恢复；卸载后无遗留。
 - [ ] Windows：第三方安全软件 / 企业防火墙策略是否拦截转发的包；确认公网网卡上的设备不能把本机当开放转发。
-- [ ] Windows 断网保护（WFP 持久过滤器，`FWPM_LAYER_IPFORWARD_V4`，核对 `FWPM_CONDITION_IP_ARRIVAL_INTERFACE` / `IP_NEXTHOP_INTERFACE` 在该层生效）：打开网关后 `netsh wfp show filters`（或 `Get-NetFirewall*` 之外的 WFP 转储）里有 provider “AnixOps Net gateway” 的 permit（LAN↔TUN）与 block 过滤器；在 TUN 适配器消失（禁用 / 删除适配器）时，局域网设备的流量不会从物理网卡出去、局域网设备之间不能经本机互通；`kill -9` / `sc stop` 服务后过滤器仍在（失败即关闭），重启服务后（无恢复文件时）被清除；关闭网关后过滤器消失且 `netsh wfp show filters` 无遗留。
+- [ ] Windows 断网保护（WFP 持久过滤器，`FWPM_LAYER_IPFORWARD_V4`，条件为 `FWPM_CONDITION_IP_PHYSICAL_ARRIVAL_INTERFACE` / `IP_PHYSICAL_NEXTHOP_INTERFACE`，该层没有 `IP_ARRIVAL_INTERFACE` / `IP_NEXTHOP_INTERFACE` 字段）：打开网关后 `netsh wfp show filters`（或 `Get-NetFirewall*` 之外的 WFP 转储）里有 provider “AnixOps Net gateway” 的 permit（LAN↔TUN）与 block 过滤器；在 TUN 适配器消失（禁用 / 删除适配器）时，局域网设备的流量不会从物理网卡出去、局域网设备之间不能经本机互通；`kill -9` / `sc stop` 服务后过滤器仍在（失败即关闭），重启服务后（无恢复文件时）被清除；关闭网关后过滤器消失且 `netsh wfp show filters` 无遗留。
 - [ ] Windows：安装 WireGuard / TAP / ZeroTier / Hyper-V 虚拟交换机后，它们不会出现在网关的局域网地址里，也不会被开启转发。
 - [ ] Windows：非管理员的本机登录用户也能打开（与 TUN 一致）。
 - [ ] Linux 桌面：普通用户打开时弹出 polkit 管理员密码框（`io.anixops.net.gateway`，`auth_admin_keep`），取消则开关回到关闭并提示未授权；输入密码后可用；纯 SSH 会话（无认证代理）报未授权而不是挂起。
