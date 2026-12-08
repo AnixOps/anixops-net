@@ -170,7 +170,6 @@ struct Inner {
     address_row: gtk::ListBoxRow,
     address_value: gtk::Label,
     waiting_row: gtk::ListBoxRow,
-    waiting_value: gtk::Label,
     required: gtk::Switch,
     user_value: gtk::Label,
     password_value: gtk::Label,
@@ -618,9 +617,7 @@ impl ExtensionsPage {
         describe(&address_row, "—");
         address_line.append(&address_value);
         address_row.set_visible(false);
-        let waiting_value = named_label("");
-        let (waiting_row, waiting_line) = list_row(t("extensions.lan_share.waiting"));
-        waiting_line.append(&waiting_value);
+        let (waiting_row, _) = list_row(t("extensions.lan_share.waiting"));
         waiting_row.set_visible(false);
         phone.list.append(&share_row);
         phone.list.append(&port_row);
@@ -741,7 +738,6 @@ impl ExtensionsPage {
             address_row,
             address_value,
             waiting_row,
-            waiting_value,
             required,
             user_value,
             password_value,
