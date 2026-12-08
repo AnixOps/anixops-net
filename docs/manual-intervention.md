@@ -1085,3 +1085,16 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
 - [ ] S15（驱动安装）：等待决定，本 PR 不涉及。
 - [ ] 深链接（G4）：Windows 由 MSI 在 `HKEY_CLASSES_ROOT\anixops` 注册，未安装的副本在首次运行时写 `HKEY_CURRENT_USER\Software\Classes\anixops`；
   Linux 由 `.desktop` 的 `MimeType=x-scheme-handler/anixops;` 注册。真实浏览器点击链接后的行为需要在桌面上手动确认一次。
+
+## iOS / macOS：功能对等补齐的真机验收
+
+- [ ] 内核意外退出时自动恢复（S6，仅 macOS，`settings.auto_recover`）：连接后用 `sudo kill -9` 结束系统扩展进程，几秒内隧道自动重新连接；
+  连续三次结束后不再重试，首页出现“连接已断开”卡片；在 App 里手动断开、从系统设置的 VPN 开关断开都不会触发自动恢复；
+  关闭开关后结束扩展进程不再重连。iOS 没有这个开关（扩展与重连由系统和“自动重连”管理），清单里 iOS 的 `settings.auto_recover` 待用户决定写成例外。
+- [ ] 启动后自动连接（S5，`settings.auto_connect`）：打开开关后退出再启动 App（macOS 也包括登录时无窗口启动），App 读完配置后自动连接；
+  没有保存过节点时不连接、不弹系统的 VPN 授权；iOS 由系统后台刷新拉起 App 时不连接。
+- [ ] 自动更新订阅（S5，`settings.auto_update_subscriptions`）：关闭后到期的订阅不再自动更新（含 iOS 后台刷新），“立即更新”和下拉刷新照常；打开后立即更新到期的订阅。
+- [ ] 站点延迟与直连延迟（H8、H9）：连接后概览（macOS）或链路时延卡片（iOS）依次显示 gstatic、Google、YouTube、Cloudflare 的延迟，“重新测试”重复一次；
+  直连延迟走内核的 direct 出口，确认 `networkcore_ios_measure_delay` 对 `http://` 地址和 direct 出口都能返回延迟（超时显示“超时”，不应显示成 0 ms）。
+- [ ] iOS 的 `settings.restore_network` 不提供：iOS 没有系统代理网络设置可恢复，沿用已登记的例外 `X-no-system-proxy`。
+- [ ] macOS 根证书“移除信任”（E1，`extensions.root_remove`）：信任后点“移除信任…”，输入登录密码后状态回到“未信任”，钥匙串里该证书被删除，之后可再次“信任证书…”。

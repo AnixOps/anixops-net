@@ -377,27 +377,11 @@ struct MacHomePage: View {
     /// The delay of a site reached around the proxy (清单 H9).
     @ViewBuilder
     private var directValue: some View {
-        if tunnel.isConnected, let text = Self.delayText(dashboard.directDelay) {
+        if tunnel.isConnected, let text = DelayText.text(dashboard.directDelay) {
             Text(verbatim: text)
                 .monospacedDigit()
         } else {
             placeholder
-        }
-    }
-
-    /// A delay as the tables show it; nil before a result.
-    private static func delayText(_ result: NodeLatency?) -> String? {
-        switch result {
-        case .none, .measuring:
-            return nil
-        case let .millis(value):
-            return "\(value) ms"
-        case .timeout:
-            return String(localized: "超时")
-        case .failed:
-            return String(localized: "失败")
-        case .unsupported:
-            return String(localized: "不支持")
         }
     }
 
@@ -586,7 +570,7 @@ struct MacHomePage: View {
                             if dashboard.testingSites, row.latency == nil {
                                 ProgressView()
                                     .controlSize(.small)
-                            } else if let text = Self.delayText(row.latency), tunnel.isConnected {
+                            } else if let text = DelayText.text(row.latency), tunnel.isConnected {
                                 Text(verbatim: text)
                             } else {
                                 Text(verbatim: "—")
