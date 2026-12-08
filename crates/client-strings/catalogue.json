@@ -1182,7 +1182,7 @@
   "subscriptions.interval.manual": { "zh": "手动更新", "zh-Hant": "手動更新", "en": "By hand" },
   "subscriptions.interval.week": { "zh": "每周自动更新", "zh-Hant": "每週自動更新", "en": "Every week" },
   "subscriptions.name": { "zh": "名称", "zh-Hant": "名稱", "en": "Name" },
-  "subscriptions.needs_reimport.import": { "zh": "由旧版本导入：重新导入后证书固定才会生效", "zh-Hant": "由舊版本匯入：重新匯入後憑證固定才會生效", "en": "Imported by an earlier version: certificate pinning takes effect after you import it again" },
+  "subscriptions.needs_reimport.import": { "zh": "由旧版本导入：重新导入后证书固定才会生效", "zh-Hant": "由舊版本匯入：重新匯入後憑證固定才會生效", "en": "Imported by an earlier version: certificate pinning takes effect after it is imported again" },
   "subscriptions.needs_reimport.update": { "zh": "由旧版本导入：更新后证书固定才会生效", "zh-Hant": "由舊版本匯入：更新後憑證固定才會生效", "en": "Imported by an earlier version: certificate pinning takes effect after an update" },
   "subscriptions.remove": { "zh": "删除", "zh-Hant": "刪除", "en": "Remove" },
   "subscriptions.remove.confirm": { "zh": "删除“{0}”和它的节点？", "zh-Hant": "刪除「{0}」和它的節點？", "en": "Remove “{0}” and its nodes?" },
