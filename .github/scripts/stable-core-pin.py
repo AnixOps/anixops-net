@@ -22,9 +22,6 @@ CORE_VERSIONS = {"1.2": "0.4.0", "1.3": "0.5.0"}
 # Patch releases that moved to a newer stable Core of the same line: (minor, first patch) -> Core version.
 # Client 1.2.0 shipped on Core 0.4.0; 1.2.1 and later (the Windows/Linux 1.2.x releases) ship on Core 0.4.1.
 CORE_PATCH_VERSIONS = {("1.2", 1): "0.4.1"}
-# Release candidates cut before the stable Core of their line exists: exact Net tag -> published Core prerelease.
-# Core v0.5.0 is not out yet; client v1.3.0-rc.1 ships on Core v0.5.0-rc.1 (release/0.5). v1.3.0 itself still needs stable v0.5.0.
-CORE_PRERELEASE_TAGS = {"v1.3.0-rc.1": "0.5.0-rc.1"}
 PAIRED_NET_TAG = re.compile(r"v(1\.[23])\.([0-9]+)(?:-(?:alpha|beta|rc)\.[1-9][0-9]*)?")
 SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -33,8 +30,6 @@ def required_core_version(net_tag):
     match = PAIRED_NET_TAG.fullmatch(net_tag)
     if not match:
         return None
-    if net_tag in CORE_PRERELEASE_TAGS:
-        return CORE_PRERELEASE_TAGS[net_tag]
     version = CORE_VERSIONS[match[1]]
     for (minor, first_patch), core in sorted(CORE_PATCH_VERSIONS.items()):
         if minor == match[1] and int(match[2]) >= first_patch:
@@ -54,11 +49,9 @@ def published_core_commit(version, get):
     tag = f"v{version}"
     release = get(f"releases/tags/{tag}")
     published = release.get("published_at")
-    # A stable version (no "-") must be a stable release; a pinned prerelease version must be a published prerelease.
     if (release.get("tag_name") != tag or release.get("draft") is not False
-            or release.get("prerelease") is not ("-" in version) or not isinstance(published, str) or not published):
-        kind = "prerelease" if "-" in version else "stable release"
-        raise ValueError(f"Core {tag} must be a published {kind}")
+            or release.get("prerelease") is not False or not isinstance(published, str) or not published):
+        raise ValueError(f"Core {tag} must be a published stable release")
 
     ref = get(f"git/ref/tags/{tag}")
     if ref.get("ref") != f"refs/tags/{tag}":
@@ -142,9 +135,7 @@ def self_test():
     assert required_core_version("v1.2.1") == "0.4.1"
     assert required_core_version("v1.2.1-rc.1") == "0.4.1"
     assert required_core_version("v1.2.10") == "0.4.1"
-    assert required_core_version("v1.3.0-rc.1") == "0.5.0-rc.1"
-    assert required_core_version("v1.3.0-rc.2") == "0.5.0"
-    assert required_core_version("v1.3.0") == "0.5.0"
+    assert required_core_version("v1.3.0-rc.1") == "0.5.0"
     for tag in ("v1.0.4", "v1.2.0-rc.0", "v1.4.0"):
         assert required_core_version(tag) is None
 
@@ -174,16 +165,6 @@ def self_test():
         candidate = deepcopy(responses)
         candidate[release_path][key] = invalid
         reject(lambda: published_core_commit(version, candidate.__getitem__), "published stable release")
-
-    pre = {
-        "releases/tags/v0.5.0-rc.1": {
-            "tag_name": "v0.5.0-rc.1", "draft": False, "prerelease": True, "published_at": "2026-12-08T00:00:00Z",
-        },
-        "git/ref/tags/v0.5.0-rc.1": {"ref": "refs/tags/v0.5.0-rc.1", "object": {"type": "commit", "sha": sha}},
-    }
-    assert published_core_commit("0.5.0-rc.1", pre.__getitem__) == sha
-    pre["releases/tags/v0.5.0-rc.1"]["prerelease"] = False
-    reject(lambda: published_core_commit("0.5.0-rc.1", pre.__getitem__), "published prerelease")
 
     manifest = {"workspace": {"dependencies": {
         name: {"git": CORE_URL, "rev": sha} for name in sorted(CORE_CRATES)
