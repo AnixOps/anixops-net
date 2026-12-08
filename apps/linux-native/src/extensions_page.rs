@@ -42,6 +42,7 @@ struct State {
     redirects: Vec<ext::Redirect>,
     auth: Option<ext::LanAuth>,
     share: Option<String>,
+    lan: ext::LanShare,
     qr: Option<String>,
     /// The steps the core's `decrypt_setup` view says are still to do.
     steps: Vec<String>,
@@ -86,7 +87,7 @@ fn fetch(link: &CoreLink, previous_share: Option<String>) -> Fetched {
         };
     }
     let ask = |command: &str, args: Value| link.ask(command, args, ASK_PATIENCE).ok();
-    let share = ask(ext::CONTROL, ext::control("lan_share"));
+    let share = ask(ext::SHARE, json!({}));
     let url = share.as_ref().and_then(ext::share_url);
     // The picture is asked for again only when the address changed.
     let qr = match &url {
@@ -162,6 +163,14 @@ struct Inner {
     import_root: gtk::Button,
     print_value: gtk::Label,
     setup_text: gtk::Label,
+    lan_share: gtk::Switch,
+    lan_port: gtk::Entry,
+    /// The port last put into the field from what the core said; the field is left alone between two changes.
+    lan_port_shown: Cell<Option<u16>>,
+    address_row: gtk::ListBoxRow,
+    address_value: gtk::Label,
+    waiting_row: gtk::ListBoxRow,
+    waiting_value: gtk::Label,
     required: gtk::Switch,
     user_value: gtk::Label,
     password_value: gtk::Label,
@@ -587,6 +596,36 @@ impl ExtensionsPage {
         required.update_property(&[gtk::accessible::Property::Label(t(
             "extensions.lan_auth_required",
         ))]);
+        let lan_share = gtk::Switch::new();
+        lan_share.set_valign(gtk::Align::Center);
+        lan_share.update_property(&[gtk::accessible::Property::Label(t("extensions.lan_share"))]);
+        let (share_row, share_line) = list_row_as(t("extensions.lan_share"), true);
+        share_line.append(&lan_share);
+        let lan_port = gtk::Entry::new();
+        lan_port.set_text("8899");
+        lan_port.set_width_chars(7);
+        lan_port.set_max_length(5);
+        lan_port.set_alignment(1.0);
+        lan_port.set_valign(gtk::Align::Center);
+        lan_port.set_input_purpose(gtk::InputPurpose::Digits);
+        lan_port.update_property(&[gtk::accessible::Property::Label(t("extensions.lan_port"))]);
+        // The entry is the field's only node of that name: the row does not name itself a second time.
+        let (port_row, port_line) = list_row(t("extensions.lan_port"));
+        port_row.update_property(&[gtk::accessible::Property::Label("")]);
+        port_line.append(&lan_port);
+        let address_value = named_label("—");
+        let (address_row, address_line) = list_row(t("extensions.lan_share.address"));
+        describe(&address_row, "—");
+        address_line.append(&address_value);
+        address_row.set_visible(false);
+        let waiting_value = named_label("");
+        let (waiting_row, waiting_line) = list_row(t("extensions.lan_share.waiting"));
+        waiting_line.append(&waiting_value);
+        waiting_row.set_visible(false);
+        phone.list.append(&share_row);
+        phone.list.append(&port_row);
+        phone.list.append(&address_row);
+        phone.list.append(&waiting_row);
         let user_value = named_label("—");
         let (user_row, user_line) = list_row(t("extensions.lan_auth_user"));
         describe(&user_row, "—");
@@ -696,6 +735,13 @@ impl ExtensionsPage {
             import_root,
             print_value,
             setup_text,
+            lan_share,
+            lan_port,
+            lan_port_shown: Cell::new(None),
+            address_row,
+            address_value,
+            waiting_row,
+            waiting_value,
             required,
             user_value,
             password_value,
@@ -759,6 +805,46 @@ impl Inner {
                 });
             }
         });
+        me.lan_share.connect_active_notify({
+            let me = Rc::downgrade(me);
+            move |switch| {
+                let Some(me) = me.upgrade() else { return };
+                if me.syncing.get() {
+                    return;
+                }
+                if !switch.is_active() {
+                    me.act(ext::STOP_SHARE, json!({}));
+                    return;
+                }
+                match ext::parse_port(&me.lan_port.text()) {
+                    Some(port) => me.act(ext::START_SHARE, ext::share_port(port)),
+                    None => {
+                        me.say(Some(me.t("extensions.lan_share.port_invalid")));
+                        me.syncing.set(true);
+                        switch.set_active(false);
+                        me.syncing.set(false);
+                    }
+                }
+            }
+        });
+        me.lan_port.connect_activate({
+            let me = Rc::downgrade(me);
+            move |_| {
+                if let Some(me) = me.upgrade() {
+                    me.change_port();
+                }
+            }
+        });
+        let leave = gtk::EventControllerFocus::new();
+        leave.connect_leave({
+            let me = Rc::downgrade(me);
+            move |_| {
+                if let Some(me) = me.upgrade() {
+                    me.change_port();
+                }
+            }
+        });
+        me.lan_port.add_controller(leave);
         me.required.connect_active_notify({
             let me = Rc::downgrade(me);
             move |switch| {
@@ -927,6 +1013,19 @@ impl Inner {
         });
     }
 
+    /// A new port while the share is on starts it again there; while it is off the port is only kept for the switch.
+    fn change_port(self: &Rc<Self>) {
+        let (enabled, port) = {
+            let state = self.state.borrow();
+            (state.lan.enabled, state.lan.port)
+        };
+        match ext::parse_port(&self.lan_port.text()) {
+            Some(new) if enabled && new != port => self.act(ext::START_SHARE, ext::share_port(new)),
+            Some(_) => {}
+            None => self.say(Some(self.t("extensions.lan_share.port_invalid"))),
+        }
+    }
+
     fn refresh(self: &Rc<Self>) {
         if self.refreshing.get() || self.changing.get() > 0 {
             return;
@@ -984,6 +1083,9 @@ impl Inner {
         state.capturing = fetched.capture.as_ref().is_some_and(ext::capture_on);
         if let Some(setup) = &fetched.setup {
             state.steps = ext::read_steps(setup);
+        }
+        if let Some(answer) = &fetched.share {
+            state.lan = ext::read_share(answer);
         }
         let share = fetched.share.as_ref().and_then(ext::share_url);
         if share != state.share {
@@ -1207,7 +1309,26 @@ impl Inner {
         if self.required.is_active() != required {
             self.required.set_active(required);
         }
+        if self.lan_share.is_active() != state.lan.enabled {
+            self.lan_share.set_active(state.lan.enabled);
+        }
         self.syncing.set(false);
+        self.lan_share.set_sensitive(connected);
+        self.lan_port.set_sensitive(connected);
+        // The field follows the core when the core's port changes; between two changes it keeps what is typed.
+        if self.lan_port_shown.get() != Some(state.lan.port) && state.lan.port != 0 {
+            self.lan_port_shown.set(Some(state.lan.port));
+            self.lan_port.set_text(&state.lan.port.to_string());
+        }
+        match ext::share_address(&state.lan) {
+            Some(address) => {
+                set_named(&self.address_value, &address);
+                self.address_row.set_visible(true);
+            }
+            None => self.address_row.set_visible(false),
+        }
+        let waiting = state.lan.enabled && !state.lan.running;
+        self.waiting_row.set_visible(waiting);
         self.required
             .set_sensitive(connected && state.auth.is_some());
         set_named(
