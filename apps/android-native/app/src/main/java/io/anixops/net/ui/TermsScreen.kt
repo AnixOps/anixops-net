@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -96,7 +97,9 @@ fun TermsScreen(
                         .weight(1f),
                 ) {
                     LazyColumn(
-                        modifier = Modifier.semantics { contentDescription = fullText },
+                        modifier = Modifier
+                            .semantics { contentDescription = fullText }
+                            .then(if (onAccept != null) Modifier.testTag("first_run.terms") else Modifier),
                         contentPadding = PaddingValues(BrandSpacing.md),
                         verticalArrangement = Arrangement.spacedBy(BrandSpacing.sm),
                     ) {

@@ -122,6 +122,7 @@ fun SettingsScreen(
                 checked = state.autoFastest,
                 enabled = true,
                 onChange = actions.setAutoFastest,
+                tag = "settings.auto_fastest",
             )
             state.onDemand?.let { settings ->
                 RowDivider()
@@ -171,6 +172,7 @@ fun SettingsScreen(
                 stringResource(R.string.terms_version, termsVersion),
                 divider = true,
                 onClick = actions.openTerms,
+                tag = "settings.terms",
             )
             InfoRow(
                 stringResource(R.string.privacy_policy),
@@ -278,6 +280,7 @@ private fun GeneralSection(mode: AppMode, theme: AppTheme, actions: SettingsActi
             SingleChoiceSegmentedButtonRow {
                 AppMode.entries.forEachIndexed { index, option ->
                     SegmentedButton(
+                        modifier = if (index == 0) Modifier.testTag("settings.mode") else Modifier,
                         selected = option == mode,
                         onClick = { actions.setMode(option) },
                         shape = SegmentedButtonDefaults.itemShape(index, AppMode.entries.size),
@@ -288,12 +291,13 @@ private fun GeneralSection(mode: AppMode, theme: AppTheme, actions: SettingsActi
             }
         }
         var choosing by remember { mutableStateOf(false) }
-        Box(Modifier.testTag(APPEARANCE_TAG)) {
+        Box {
             InfoRow(
                 stringResource(R.string.settings_appearance),
                 stringResource(themeLabel(theme)),
                 divider = true,
                 onClick = { choosing = true },
+                tag = "settings.appearance",
             )
             DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                 AppTheme.entries.forEach { option ->
@@ -330,8 +334,6 @@ private fun themeLabel(theme: AppTheme): Int = when (theme) {
     AppTheme.Light -> R.string.appearance_light
     AppTheme.Dark -> R.string.appearance_dark
 }
-
-internal const val APPEARANCE_TAG = "settings-appearance"
 
 @StringRes
 private fun notificationLabel(kind: NotificationKind): Int = when (kind) {
@@ -384,12 +386,12 @@ private fun WifiRulesSection(
                 OutlinedButton(onClick = actions.fillCurrentNetwork, enabled = enabled) {
                     Text(stringResource(R.string.wifi_current_network))
                 }
-                OutlinedButton(onClick = add, enabled = enabled && canAdd) {
+                OutlinedButton(onClick = add, enabled = enabled && canAdd, modifier = Modifier.testTag("settings.on_demand_add")) {
                     Text(stringResource(R.string.wifi_add))
                 }
             }
         }
-        Section(stringResource(R.string.wifi_rules)) {
+        Section(stringResource(R.string.wifi_rules), modifier = Modifier.testTag("settings.on_demand")) {
             FoldedList(settings.wifi) { rule ->
                 ActionRow(rule.ssid, rule.action, enabled, { actions.setWifiRule(rule.ssid, it) }) {
                     IconButton(onClick = { actions.removeWifiRule(rule.ssid) }, enabled = enabled) {
@@ -533,6 +535,7 @@ private fun CoreSection(core: StatusFact?, enabled: Boolean, actions: SettingsAc
                     coreLabel(core?.label),
                     style = MaterialTheme.typography.bodyLarge,
                     color = LocalBrandPalette.current.text2,
+                    modifier = Modifier.testTag("settings.core_status"),
                 )
             }
             InfoRow(
@@ -540,12 +543,14 @@ private fun CoreSection(core: StatusFact?, enabled: Boolean, actions: SettingsAc
                 stringResource(R.string.core_validate_action),
                 divider = true,
                 onClick = if (enabled) actions.validateConfiguration else null,
+                tag = "settings.validate",
             )
             InfoRow(
                 stringResource(R.string.core_restart),
                 stringResource(R.string.core_restart_action),
                 divider = true,
                 onClick = if (enabled) actions.restartCore else null,
+                tag = "settings.restart_core",
             )
         }
         Note(stringResource(R.string.core_note))
@@ -577,6 +582,7 @@ private fun DiagnosticsSection(state: SettingsState, enabled: Boolean, actions: 
                 checked = health.crashReports,
                 enabled = enabled,
                 onChange = actions.setCrashReports,
+                tag = "settings.crash_reports",
             )
             RowDivider()
         }
