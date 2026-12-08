@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 
 namespace AnixOps.Net.Testing;
 
@@ -64,6 +66,10 @@ public sealed class ServiceProcess : IDisposable
         pipeName ??= "AnixOpsNet.Test." + Guid.NewGuid().ToString("N");
         var owns = directory is null;
         directory ??= Path.Combine(Path.GetTempPath(), "anixops-net-service-" + Guid.NewGuid().ToString("N"));
+        if (owns)
+        {
+            SeedListenPort(directory);
+        }
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
@@ -77,6 +83,26 @@ public sealed class ServiceProcess : IDisposable
         start.ArgumentList.Add(@"\\.\pipe\" + pipeName);
         var process = Process.Start(start) ?? throw new InvalidOperationException($"{executable} did not start");
         return new ServiceProcess(process, pipeName, directory, owns);
+    }
+
+    /// <summary>
+    /// Gives a new data folder its own local proxy port. Every service on a fresh folder would otherwise listen on
+    /// the default 7890, and test assemblies run side by side (<c>dotnet test</c> on the solution), so two engines
+    /// would race for 127.0.0.1:7890 and one connect would fail with "local proxy address could not be bound".
+    /// The service reads <c>state.json</c> directly in its <c>--dir</c> and takes a partial file (the rest default);
+    /// it accepts a folder that already exists when an administrator owns it, which holds for the folder made here
+    /// by an elevated CI process. A service started again on the same folder is not seeded again.
+    /// The port is probed free and released before the service binds it, so another process could still take it in
+    /// between; that window is far smaller than the fixed-port collision.
+    /// </summary>
+    private static void SeedListenPort(string directory)
+    {
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        System.IO.Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "state.json"), "{ \"listen_port\": " + port + " }");
     }
 
     /// <summary>Whether the service has ended, and with what code.</summary>
