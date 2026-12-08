@@ -2559,6 +2559,9 @@
       "locator": "Proxies.Link",
       "kind": "field",
       "page": "proxies",
+      "open": [
+       "Proxies.Add"
+      ],
       "enabled": "conditional",
       "status": "pass"
      },
@@ -2566,6 +2569,9 @@
       "locator": "Proxies.Import",
       "kind": "button",
       "page": "proxies",
+      "open": [
+       "Proxies.Add"
+      ],
       "enabled": "conditional",
       "status": "pass"
      }

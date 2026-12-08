@@ -6,22 +6,16 @@ using AnixOps.Net.Session;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using PolicyGroups = AnixOps.Net.Presentation.Groups;
 
 namespace AnixOps.Net.App.Pages;
 
-/// <summary>One subscription's nodes under its name: a group of the node list.</summary>
-public sealed class NodeGroup : ObservableCollection<ProxyRow>
-{
-    /// <summary>The subscription's name.</summary>
-    public string Heading { get; set; } = "";
-}
-
 /// <summary>
-/// The proxies page: where a subscription is imported, the search, the delay test and the list of nodes
-/// under their subscriptions. It asks the core once a second while it is shown; what the answer means for
+/// The proxies page: the toolbar (where a subscription is imported, its update, the search, the delay test), the
+/// table of the nodes of one subscription, the inspector of the chosen node and the status bar. It asks the core once a second while it is shown; what the answer means for
 /// the page is decided in <see cref="Proxies"/>. The selected row is the node in use; selecting another row
 /// asks the core to use that node. A row's button opens the node's details, where it is changed, removed or
 /// shared.
@@ -50,7 +44,19 @@ public sealed partial class ProxiesPage : Page
     private static readonly JsonElement NoArgs = JsonSerializer.SerializeToElement(new Dictionary<string, string>());
 
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly ObservableCollection<NodeGroup> groups = [];
+
+    // The rows of the table, in the order they are shown. Set as the list's source here, not with x:Bind: a public collection
+    // of ProxyRow bound in the XAML makes the compiler write a setter-calling type description of the record.
+    private ObservableCollection<ProxyRow> Rows { get; } = [];
+
+    // The servers and ports of the nodes, as the core's node details say them (the node list does not carry them): asked
+    // for a node when its row first gets a control, and again after the node was saved.
+    private readonly Dictionary<string, (string Server, ulong Port)> addresses = [];
+    private readonly HashSet<string> addressAsked = [];
+    private bool redrawQueued;
+
+    // How the rows are sorted by name: 0 as the core lists them, 1 ascending, 2 descending.
+    private int sorting;
     private Strings? strings;
     private CoreLink? core;
     private string? subscription;
@@ -109,7 +115,7 @@ public sealed partial class ProxiesPage : Page
     public ProxiesPage()
     {
         InitializeComponent();
-        Groups.Source = groups;
+        NodeList.ItemsSource = Rows;
         timer.Tick += OnTick;
         Unloaded += (_, _) => Leave();
     }
@@ -134,15 +140,31 @@ public sealed partial class ProxiesPage : Page
         InspectorNameKey.Text = strings["proxies.column.name"];
         InspectorProtocolKey.Text = strings["proxies.column.protocol"];
         InspectorDelayKey.Text = strings["proxies.column.delay"];
-        InspectorSubscriptionKey.Text = strings["proxies.subscription"];
+        AddressColumn.Text = strings["proxies.column.address"];
+        InspectorAddressKey.Text = strings["proxies.column.address"];
+        InspectorPortKey.Text = strings["node.port"];
+        UseButton.Content = strings["proxies.use"];
+        TestNodeButton.Content = strings["proxies.test"];
+        AutomationProperties.SetName(AddButton, strings["proxies.add"]);
+        ToolTipService.SetToolTip(AddButton, strings["proxies.add"]);
+        AutomationProperties.SetName(UpdateButton, strings["subscriptions.update"]);
+        ToolTipService.SetToolTip(UpdateButton, strings["subscriptions.update"]);
+        AutomationProperties.SetName(SubscriptionsButton, strings["proxies.subscriptions"]);
+        ToolTipService.SetToolTip(SubscriptionsButton, strings["proxies.subscriptions"]);
+        AutomationProperties.SetName(InspectorButton, strings["proxies.inspector"]);
+        ToolTipService.SetToolTip(InspectorButton, strings["proxies.inspector"]);
+        AutomationProperties.SetName(SortButton, strings["proxies.column.name"]);
         LinkBox.PlaceholderText = strings["proxies.import.link"];
         AutomationProperties.SetName(LinkBox, strings["proxies.import.link"]);
         SearchBox.PlaceholderText = strings["proxies.search"];
         AutomationProperties.SetName(SearchBox, strings["proxies.search"]);
         AutomationProperties.SetName(NodeList, strings["proxies.list"]);
-        SubscriptionsButton.Content = strings["proxies.subscriptions"];
         GroupsButton.Content = strings["proxies.groups"];
         Draw();
+
+        InspectorColumn.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
+            InspectorButton.IsChecked = InspectorColumn.Visibility == Visibility.Visible);
+        InspectorButton.IsChecked = InspectorColumn.Visibility == Visibility.Visible;
 
         core.Changed += OnCoreChanged;
         timer.Start();
@@ -192,6 +214,8 @@ public sealed partial class ProxiesPage : Page
         node = null;
         nodeBusy = false;
         nodeProblem = null;
+        addresses.Clear();
+        addressAsked.Clear();
         ForgetCheckup();
         busy = default;
         failure = null;
@@ -345,6 +369,7 @@ public sealed partial class ProxiesPage : Page
         if (action.Kind == ProxyActionKind.Import && problem is null)
         {
             LinkBox.Text = "";
+            AddFlyout.Hide();
         }
         if (active)
         {
@@ -547,6 +572,9 @@ public sealed partial class ProxiesPage : Page
             nodeProblem = problem;
             node = now ?? node;
         }
+        // The server or the port may be another now: asked for again when the row is drawn.
+        addresses.Remove(details.Id);
+        addressAsked.Remove(details.Id);
         if (active)
         {
             Draw();
@@ -710,6 +738,65 @@ public sealed partial class ProxiesPage : Page
         }
     }
 
+    private void OnAddOpened(object? sender, object e)
+    {
+        LinkBox.Focus(FocusState.Programmatic);
+    }
+
+    private void OnInspector(object sender, RoutedEventArgs e)
+    {
+        InspectorColumn.Visibility = InspectorButton.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Downloads the subscription of the page again.</summary>
+    private void OnUpdate(object sender, RoutedEventArgs e)
+    {
+        if (CurrentSubscription() is { Refreshable: true } current)
+        {
+            Change(new SubscriptionChange(SubscriptionChangeKind.Update, current.Id));
+        }
+    }
+
+    /// <summary>Sorts by name: ascending, then descending, then as the core lists the nodes.</summary>
+    private void OnSort(object sender, RoutedEventArgs e)
+    {
+        sorting = (sorting + 1) % 3;
+        SortGlyph.Visibility = sorting == 0 ? Visibility.Collapsed : Visibility.Visible;
+        SortGlyph.Glyph = sorting == 2 ? "\uE70D" : "\uE70E";
+        Draw();
+    }
+
+    /// <summary>Uses the node the inspector shows.</summary>
+    private void OnUse(object sender, RoutedEventArgs e)
+    {
+        if (NodeList.SelectedItem is ProxyRow row && !row.Selected && Shown().CanSwitch)
+        {
+            Act(new ProxyAction(ProxyActionKind.Switch, row.Id));
+        }
+    }
+
+    /// <summary>Tests the delay of the node the inspector shows: the nodes whose name holds its name.</summary>
+    private void OnTestNode(object sender, RoutedEventArgs e)
+    {
+        if (NodeList.SelectedItem is ProxyRow row && Shown().CanTest)
+        {
+            Act(new ProxyAction(ProxyActionKind.Test, row.Label));
+        }
+    }
+
+    /// <summary>The subscription the page is about: the one it is named after, or the one of the chosen node.</summary>
+    private Subscription? CurrentSubscription()
+    {
+        if (subscriptions is null || strings is null)
+        {
+            return null;
+        }
+        var heading = subscription ?? (NodeList.SelectedItem as ProxyRow)?.Heading;
+        return heading is null
+            ? null
+            : subscriptions.FirstOrDefault(each => (each.Pasted ? strings["proxies.group.pasted"] : each.Name) == heading);
+    }
+
     private void OnTest(object sender, RoutedEventArgs e)
     {
         if (Shown().CanTest)
@@ -742,20 +829,58 @@ public sealed partial class ProxiesPage : Page
         }
     }
 
-    private void OnGroupHeading(FrameworkElement sender, DataContextChangedEventArgs args)
-    {
-        if (sender is TextBlock heading)
-        {
-            heading.Text = (args.NewValue as NodeGroup)?.Heading ?? "";
-        }
-    }
-
     private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (!args.InRecycleQueue && args.Item is ProxyRow row && strings is not null)
         {
             AutomationProperties.SetName(args.ItemContainer, row.Label);
             AutomationProperties.SetHelpText(args.ItemContainer, row.Description(strings));
+            Want(row.Id);
+            ShowAddress(args.ItemContainer);
+        }
+    }
+
+    // Below this width the table has no room for the address column beside the name (the inspector shows the address):
+    // the column collapses instead of the name running into the protocol.
+    private const double AddressMinTableWidth = 640;
+    private bool addressShown = true;
+
+    private void OnTableSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var shown = e.NewSize.Width >= AddressMinTableWidth;
+        if (shown == addressShown)
+        {
+            return;
+        }
+        addressShown = shown;
+        AddressHeaderColumn.Width = shown ? (GridLength)Application.Current.Resources["MacColumnAddress"] : new GridLength(0);
+        AddressColumn.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        for (var i = 0; i < NodeList.Items.Count; i++)
+        {
+            if (NodeList.ContainerFromIndex(i) is SelectorItem item)
+            {
+                ShowAddress(item);
+            }
+        }
+    }
+
+    // The row's template may not exist yet when its container is prepared: the row sets its address column once it is loaded.
+    private void OnRowLoaded(object sender, RoutedEventArgs e) => ShowAddress(sender as Grid);
+
+    private void ShowAddress(SelectorItem container) => ShowAddress(container.ContentTemplateRoot as Grid);
+
+    private void ShowAddress(Grid? grid)
+    {
+        if (grid is not null && grid.ColumnDefinitions.Count > 3)
+        {
+            grid.ColumnDefinitions[3].Width = addressShown ? (GridLength)Application.Current.Resources["MacColumnAddress"] : new GridLength(0);
+            foreach (var child in grid.Children)
+            {
+                if (child is TextBlock text && Grid.GetColumn(text) == 3)
+                {
+                    text.Visibility = addressShown ? Visibility.Visible : Visibility.Collapsed;
+                }
+            }
         }
     }
 
@@ -771,6 +896,8 @@ public sealed partial class ProxiesPage : Page
         var shown = Shown();
         ImportButton.Content = shown.Import;
         ImportButton.IsEnabled = shown.CanImport;
+        var current = CurrentSubscription();
+        UpdateButton.IsEnabled = current is { Refreshable: true } && !changing.Contains(current.Id);
         // The test button is only a picture: its wording is its name and its tooltip.
         AutomationProperties.SetName(TestButton, shown.Test);
         ToolTipService.SetToolTip(TestButton, shown.Test);
@@ -779,7 +906,12 @@ public sealed partial class ProxiesPage : Page
         var rows = subscription is not null && shown.Rows.Any(row => row.Heading == subscription)
             ? shown.Rows.Where(row => row.Heading == subscription).ToList()
             : shown.Rows;
-        CountText.Text = ReferenceEquals(rows, shown.Rows) ? shown.Count : Proxies.Count(strings, (ulong)rows.Count);
+        var all = ReferenceEquals(rows, shown.Rows);
+        rows = Ordered(rows);
+        CountText.Text = all ? shown.Count : Proxies.Count(strings, (ulong)rows.Count);
+        var updated = CurrentSubscription()?.Updated;
+        UpdatedText.Text = updated is null ? "" : strings.Format("subscriptions.updated", Subscriptions.UpdatedAgo(strings, updated, DateTime.UtcNow));
+        UpdatedText.Visibility = UpdatedDot.Visibility = updated is null ? Visibility.Collapsed : Visibility.Visible;
         Write(ErrorText, shown.Error);
         Write(NoticeText, shown.Notice);
         NodeList.Visibility = shown.Notice is null ? Visibility.Visible : Visibility.Collapsed;
@@ -844,63 +976,144 @@ public sealed partial class ProxiesPage : Page
         DrawInspector();
     }
 
-    /// <summary>The inspector beside the table: the facts of the chosen row, or nothing while none is chosen.</summary>
+    /// <summary>The rows with the servers and ports the page knows, in the order the user chose.</summary>
+    private IReadOnlyList<ProxyRow> Ordered(IReadOnlyList<ProxyRow> rows)
+    {
+        IEnumerable<ProxyRow> ordered = rows.Select(row =>
+            addresses.TryGetValue(row.Id, out var known) ? row with { Address = Node.Address(known.Server, known.Port) } : row);
+        if (sorting == 1)
+        {
+            ordered = ordered.OrderBy(row => row.Label, StringComparer.CurrentCultureIgnoreCase);
+        }
+        else if (sorting == 2)
+        {
+            ordered = ordered.OrderByDescending(row => row.Label, StringComparer.CurrentCultureIgnoreCase);
+        }
+        return ordered.ToList();
+    }
+
+    /// <summary>Asks the core for the server and port of a node, once, when its row first gets a control.</summary>
+    private async void Want(string id)
+    {
+        if (core is null || !active || !Connected || addresses.ContainsKey(id) || !addressAsked.Add(id))
+        {
+            return;
+        }
+        var asking = era;
+        try
+        {
+            var details = Node.Read(await core.AskAsync(Node.Command, Node.Args(id), AskPatience));
+            if (asking != era || !active)
+            {
+                return;
+            }
+            addresses[id] = (details.Server, details.Port);
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            // The node is gone, or the core is slow: the cell stays empty.
+            return;
+        }
+        if (!redrawQueued)
+        {
+            // The answers of a screenful of rows come together: drawn once.
+            redrawQueued = true;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                redrawQueued = false;
+                if (active)
+                {
+                    Draw();
+                }
+            });
+        }
+    }
+
+    /// <summary>The inspector beside the table and the status bar: the facts of the chosen row, or nothing while none is chosen.</summary>
     private void DrawInspector()
     {
         if (strings is null)
         {
             return;
         }
+        DrawFooter();
         if (NodeList.SelectedItem is not ProxyRow row)
         {
             InspectorBody.Visibility = Visibility.Collapsed;
             return;
         }
+        Want(row.Id);
         InspectorName.Text = row.Label;
         InspectorProtocol.Text = row.Protocol.Length > 0 ? row.Protocol : Overview.Unknown;
+        InspectorAddress.Text = addresses.TryGetValue(row.Id, out var known) ? known.Server : Overview.Unknown;
+        InspectorPort.Text = known.Server is null ? Overview.Unknown : known.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         InspectorDelay.Text = row.Delay.Length > 0 ? row.Delay : Overview.Unknown;
-        InspectorSubscription.Text = row.Heading;
+        UseButton.IsEnabled = !row.Selected && Shown().CanSwitch;
+        TestNodeButton.IsEnabled = Shown().CanTest;
         InspectorBody.Visibility = Visibility.Visible;
     }
 
-    /// <summary>Makes the list hold these rows, changing only what differs so that it stays where the user scrolled it.</summary>
-    private void Sync(IReadOnlyList<ProxyRow> rows)
+    /// <summary>The status bar: how many nodes are chosen, how much of the subscription is used and when it expires.</summary>
+    private void DrawFooter()
     {
-        if (drawn.SequenceEqual(rows))
+        if (strings is null)
         {
             return;
         }
-        var sameShape = drawn.Count == rows.Count
-            && drawn.Zip(rows).All(pair => pair.First.Section == pair.Second.Section && pair.First.Heading == pair.Second.Heading);
-        if (sameShape)
+        var parts = new List<string>();
+        if (NodeList.SelectedItem is ProxyRow)
         {
-            // The same nodes with other delays or another one in use.
-            var place = 0;
-            foreach (var group in groups)
+            parts.Add(strings.Format("proxies.status.selected", 1));
+        }
+        if (CurrentSubscription() is { } current)
+        {
+            if (current.Used is { } used)
             {
-                for (var index = 0; index < group.Count; index++, place++)
+                parts.Add(current.Total is { } total
+                    ? strings.Format("subscriptions.usage", Overview.Size(used), Overview.Size(total))
+                    : strings.Format("subscriptions.usage.used", Overview.Size(used)));
+            }
+            if (current.Expired)
+            {
+                parts.Add(strings["subscriptions.expired"]);
+            }
+            else if (current.ExpireDate is { } day)
+            {
+                parts.Add(strings.Format("subscriptions.expire", day));
+            }
+        }
+        FooterText.Text = string.Join(" · ", parts);
+        FooterBar.Visibility = parts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Makes the list hold these rows, changing only what differs so that it stays where the user scrolled it.</summary>
+    private void Sync(IReadOnlyList<ProxyRow> wanted)
+    {
+        if (drawn.SequenceEqual(wanted))
+        {
+            return;
+        }
+        var sameNodes = Rows.Count == wanted.Count && Rows.Zip(wanted).All(pair => pair.First.Id == pair.Second.Id);
+        if (sameNodes)
+        {
+            // The same nodes with other delays, servers or another one in use.
+            for (var index = 0; index < wanted.Count; index++)
+            {
+                if (Rows[index] != wanted[index])
                 {
-                    if (group[index] != rows[place])
-                    {
-                        group[index] = rows[place];
-                    }
+                    Rows[index] = wanted[index];
                 }
             }
         }
         else
         {
-            groups.Clear();
-            foreach (var run in rows.GroupBy(row => row.Section))
+            Rows.Clear();
+            foreach (var row in wanted)
             {
-                var group = new NodeGroup { Heading = run.First().Heading };
-                foreach (var row in run)
-                {
-                    group.Add(row);
-                }
-                groups.Add(group);
+                Rows.Add(row);
             }
         }
-        drawn = groups.SelectMany(group => group).ToList();
+        drawn = Rows.ToList();
     }
 
     private static void Write(TextBlock block, string? text)

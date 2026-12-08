@@ -85,6 +85,28 @@ public sealed record SubscriptionRow(string Id, string Title, string Details, st
 /// </summary>
 public static class Subscriptions
 {
+    /// <summary>
+    /// A time the core wrote as <c>2026-12-07 20:36 UTC</c> as people say it: how long ago, in the nearest unit ("2 h ago").
+    /// A time that does not read that way is shown as it is.
+    /// </summary>
+    public static string UpdatedAgo(Strings strings, string written, DateTime nowUtc)
+    {
+        var text = written.Trim();
+        if (text.EndsWith("UTC", StringComparison.Ordinal) &&
+            DateTime.TryParseExact(
+                text[..^3].TrimEnd(),
+                "yyyy-MM-dd HH:mm",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                out var then))
+        {
+            var thenMs = (ulong)new DateTimeOffset(then, TimeSpan.Zero).ToUnixTimeMilliseconds();
+            var nowMs = (ulong)new DateTimeOffset(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
+            return RuleCommands.Ago(strings, nowMs, thenMs);
+        }
+        return written;
+    }
+
     /// <summary>The core's command that answers with the subscriptions. It takes no arguments.</summary>
     public const string Command = "subscriptions";
 

@@ -128,6 +128,10 @@ public static class Node
     /// <summary>How many modules of white stand around a QR code.</summary>
     private const int Quiet = 4;
 
+    /// <summary>The server and port as one text, <c>host:port</c>; an IPv6 address is bracketed.</summary>
+    public static string Address(string server, ulong port) =>
+        server.Contains(':', StringComparison.Ordinal) && !server.StartsWith('[') ? $"[{server}]:{port}" : $"{server}:{port}";
+
     /// <summary>The arguments of <see cref="Command"/> and of <see cref="Remove"/>.</summary>
     public static JsonElement Args(string id) =>
         JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["nodeId"] = id });

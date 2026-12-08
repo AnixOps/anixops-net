@@ -328,6 +328,7 @@
     <x:Double x:Key="MacSwitchTravel">16</x:Double>
     <x:Double x:Key="MacDotSize">6</x:Double>
     <x:Double x:Key="MacConnectionDotSize">8</x:Double>
+    <x:Double x:Key="MacAddFlyoutWidth">360</x:Double>
     <x:Double x:Key="MacHairlineWidth">1</x:Double>
     <x:Double x:Key="MacTypeTitleSize">15</x:Double>
     <x:Double x:Key="MacTypeBodySize">13</x:Double>
@@ -335,6 +336,7 @@
     <x:Double x:Key="MacTypeMonoSize">12</x:Double>
     <GridLength x:Key="MacRowIconColumn">16</GridLength>
     <GridLength x:Key="MacColumnProtocol">120</GridLength>
+    <GridLength x:Key="MacColumnAddress">200</GridLength>
     <GridLength x:Key="MacColumnDelay">88</GridLength>
     <GridLength x:Key="MacColumnAction">36</GridLength>
     <CornerRadius x:Key="MacButtonRadius">6</CornerRadius>

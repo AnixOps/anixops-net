@@ -5,23 +5,20 @@
     xmlns:p="using:AnixOps.Net.Presentation"
     xmlns:ui="using:AnixOps.Net.App">
 
-    <Page.Resources>
-        <!-- The nodes, run by run: each group is one subscription's nodes under its name. -->
-        <CollectionViewSource x:Name="Groups" IsSourceGrouped="True" />
-    </Page.Resources>
-
-    <!-- The macOS-like look (docs/ui-ux.md): the toolbar with the title, the count and the search; where a subscription
-         is imported; the table of nodes beside the inspector of the chosen node. The subscriptions are entries of the
-         sidebar under Proxies. What stands here is decided in AnixOps.Net.Presentation.Proxies; this draws it. Only the
-         rows near the viewport exist as controls. The row that is selected is the node in use. -->
+    <!-- The macOS-like look (docs/ui-ux.md): the toolbar with the subscription's name, its count and update, the
+         buttons (add, test, update, more, the inspector's switch) and the search; the table of the subscription's nodes
+         beside the inspector of the chosen node; the status bar under the table. A subscription is imported from a flyout
+         of the add button. The subscriptions are entries of the sidebar under Proxies. What stands here is decided in
+         AnixOps.Net.Presentation.Proxies; this draws it. Only the rows near the viewport exist as controls. The row that is
+         selected is the node in use. -->
     <Grid x:Name="PageRoot">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -42,7 +39,7 @@
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
-        <!-- The toolbar: the title and the count on the left, the search and the delay test on the right. -->
+        <!-- The toolbar: the name of the subscription over its count and update, the buttons and the search. -->
         <Grid
             Grid.Row="0"
             Grid.Column="0"
@@ -63,31 +60,106 @@
                     AutomationProperties.AutomationId="Page.Title"
                     AutomationProperties.HeadingLevel="Level1"
                     Style="{StaticResource MacToolbarTitleStyle}" />
-                <TextBlock
-                    x:Name="CountText"
-                    AutomationProperties.AutomationId="Proxies.Count"
-                    AutomationProperties.LiveSetting="Polite"
-                    Style="{StaticResource MacSecondaryTextStyle}" />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock
+                        x:Name="CountText"
+                        AutomationProperties.AutomationId="Proxies.Count"
+                        AutomationProperties.LiveSetting="Polite"
+                        Style="{StaticResource MacSecondaryTextStyle}" />
+                    <TextBlock
+                        x:Name="UpdatedDot"
+                        Style="{StaticResource MacSecondaryTextStyle}"
+                        Text="·"
+                        Visibility="Collapsed" />
+                    <TextBlock
+                        x:Name="UpdatedText"
+                        AutomationProperties.AutomationId="Proxies.Updated"
+                        Style="{StaticResource MacSecondaryTextStyle}"
+                        Visibility="Collapsed" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Only pictures: what each does is its name and its tooltip, set by the page from the wording. -->
+            <StackPanel
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="2">
+                <!-- Where a subscription or share links are imported: the link box and its button are in the flyout. -->
+                <Button
+                    x:Name="AddButton"
+                    AutomationProperties.AutomationId="Proxies.Add"
+                    Style="{StaticResource MacToolButtonStyle}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE710;" />
+                    <Button.Flyout>
+                        <Flyout x:Name="AddFlyout" Opened="OnAddOpened" Placement="BottomEdgeAlignedRight">
+                            <Grid Width="{StaticResource MacAddFlyoutWidth}" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    x:Name="LinkBox"
+                                    Grid.Column="0"
+                                    AutomationProperties.AutomationId="Proxies.Link"
+                                    InputScope="Url"
+                                    IsSpellCheckEnabled="False"
+                                    KeyDown="OnLinkKeyDown" />
+                                <Button
+                                    x:Name="ImportButton"
+                                    Grid.Column="1"
+                                    MinWidth="96"
+                                    AutomationProperties.AutomationId="Proxies.Import"
+                                    Click="OnImport"
+                                    IsEnabled="False"
+                                    Style="{StaticResource AccentButtonStyle}" />
+                            </Grid>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button
+                    x:Name="TestButton"
+                    AutomationProperties.AutomationId="Proxies.Test"
+                    Click="OnTest"
+                    IsEnabled="False"
+                    Style="{StaticResource MacToolButtonStyle}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE945;" />
+                </Button>
+                <Button
+                    x:Name="UpdateButton"
+                    AutomationProperties.AutomationId="Proxies.Update"
+                    Click="OnUpdate"
+                    IsEnabled="False"
+                    Style="{StaticResource MacToolButtonStyle}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE72C;" />
+                </Button>
+                <!-- Opens the list of subscriptions, where one is updated, renamed or removed. -->
+                <Button
+                    x:Name="SubscriptionsButton"
+                    AutomationProperties.AutomationId="Proxies.Subscriptions"
+                    Click="OnSubscriptions"
+                    IsEnabled="False"
+                    Style="{StaticResource MacToolButtonStyle}">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE712;" />
+                </Button>
+                <ToggleButton
+                    x:Name="InspectorButton"
+                    AutomationProperties.AutomationId="Proxies.Inspector"
+                    Checked="OnInspector"
+                    Style="{StaticResource MacToolToggleStyle}"
+                    Unchecked="OnInspector">
+                    <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE8A0;" />
+                </ToggleButton>
             </StackPanel>
             <TextBox
                 x:Name="SearchBox"
-                Grid.Column="1"
+                Grid.Column="2"
                 Width="{StaticResource MacSearchWidth}"
                 VerticalAlignment="Center"
                 AutomationProperties.AutomationId="Proxies.Search"
                 IsSpellCheckEnabled="False"
                 Style="{StaticResource MacSearchBoxStyle}"
                 TextChanged="OnSearchChanged" />
-            <!-- Only a picture: what it does is its name and its tooltip, set by the page from the wording. -->
-            <Button
-                x:Name="TestButton"
-                Grid.Column="2"
-                AutomationProperties.AutomationId="Proxies.Test"
-                Click="OnTest"
-                IsEnabled="False"
-                Style="{StaticResource MacToolButtonStyle}">
-                <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE945;" />
-            </Button>
         </Grid>
         <Border
             Grid.Row="1"
@@ -95,38 +167,10 @@
             Grid.ColumnSpan="2"
             Style="{StaticResource MacHairlineStyle}" />
 
-        <Grid
-            Grid.Row="2"
-            Grid.Column="0"
-            Margin="0,12,0,0"
-            Padding="{StaticResource MacToolbarPadding}"
-            ColumnSpacing="8"
-            ui:UiGeometry.Role="page-content">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBox
-                x:Name="LinkBox"
-                Grid.Column="0"
-                AutomationProperties.AutomationId="Proxies.Link"
-                InputScope="Url"
-                IsSpellCheckEnabled="False"
-                KeyDown="OnLinkKeyDown" />
-            <Button
-                x:Name="ImportButton"
-                Grid.Column="1"
-                MinWidth="96"
-                AutomationProperties.AutomationId="Proxies.Import"
-                Click="OnImport"
-                IsEnabled="False"
-                Style="{StaticResource AccentButtonStyle}" />
-        </Grid>
-
         <!-- Opens the policy groups of the subscription in use (most subscriptions have none; the link is only there when
-             there are some) and the list of subscriptions, where one is updated, renamed or removed. -->
+             there are some). -->
         <StackPanel
-            Grid.Row="3"
+            Grid.Row="2"
             Grid.Column="0"
             Padding="{StaticResource MacToolbarPadding}"
             HorizontalAlignment="Right"
@@ -137,18 +181,13 @@
                 AutomationProperties.AutomationId="Proxies.Groups"
                 Click="OnGroups"
                 Visibility="Collapsed" />
-            <HyperlinkButton
-                x:Name="SubscriptionsButton"
-                AutomationProperties.AutomationId="Proxies.Subscriptions"
-                Click="OnSubscriptions"
-                IsEnabled="False" />
         </StackPanel>
 
         <!-- Selectable, so that the reason can be copied into a message asking for help. -->
         <TextBlock
             TextLineBounds="Full"
             x:Name="ErrorText"
-            Grid.Row="4"
+            Grid.Row="3"
             Grid.Column="0"
             Margin="{StaticResource MacToolbarPadding}"
             AutomationProperties.AutomationId="Proxies.Error"
@@ -159,9 +198,9 @@
             TextWrapping="Wrap"
             Visibility="Collapsed" />
 
-        <!-- The table: small column headings over the rows. -->
+        <!-- The table: small column headings over the rows of the subscription. -->
         <Grid
-            Grid.Row="5"
+            Grid.Row="4"
             Grid.Column="0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -170,6 +209,7 @@
             <Grid
                 x:Name="TableHeader"
                 Grid.Row="0"
+                SizeChanged="OnTableSizeChanged"
                 Height="{StaticResource MacTableHeaderHeight}"
                 Margin="{StaticResource MacTableMargin}"
                 Padding="{StaticResource MacTableCellPadding}">
@@ -177,23 +217,43 @@
                     <ColumnDefinition Width="{StaticResource MacRowIconColumn}" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="{StaticResource MacColumnProtocol}" />
+                    <ColumnDefinition x:Name="AddressHeaderColumn" Width="{StaticResource MacColumnAddress}" />
                     <ColumnDefinition Width="{StaticResource MacColumnDelay}" />
                     <ColumnDefinition Width="{StaticResource MacColumnAction}" />
                 </Grid.ColumnDefinitions>
-                <TextBlock
-                    x:Name="NameColumn"
+                <!-- The name heading sorts the rows by name: ascending, descending, and as the core lists them. -->
+                <Button
+                    x:Name="SortButton"
                     Grid.Column="1"
-                    Margin="8,0,0,0"
-                    VerticalAlignment="Center"
-                    Style="{StaticResource MacColumnHeaderTextStyle}" />
+                    AutomationProperties.AutomationId="Proxies.Sort"
+                    Click="OnSort"
+                    Style="{StaticResource MacHeaderButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock
+                            x:Name="NameColumn"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource MacColumnHeaderTextStyle}" />
+                        <FontIcon
+                            x:Name="SortGlyph"
+                            VerticalAlignment="Center"
+                            FontSize="{StaticResource MacTypeSecondarySize}"
+                            Glyph="&#xE70E;"
+                            Visibility="Collapsed" />
+                    </StackPanel>
+                </Button>
                 <TextBlock
                     x:Name="ProtocolColumn"
                     Grid.Column="2"
                     VerticalAlignment="Center"
                     Style="{StaticResource MacColumnHeaderTextStyle}" />
                 <TextBlock
-                    x:Name="DelayColumn"
+                    x:Name="AddressColumn"
                     Grid.Column="3"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource MacColumnHeaderTextStyle}" />
+                <TextBlock
+                    x:Name="DelayColumn"
+                    Grid.Column="4"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
                     Style="{StaticResource MacColumnHeaderTextStyle}" />
@@ -209,7 +269,6 @@
                 Grid.Row="1"
                 AutomationProperties.AutomationId="Proxies.List"
                 ContainerContentChanging="OnContainerContentChanging"
-                ItemsSource="{x:Bind Groups.View, Mode=OneWay}"
                 SelectionChanged="OnSelectionChanged"
                 SelectionMode="Single"
                 ShowsScrollingPlaceholders="False"
@@ -223,7 +282,7 @@
                 </ListView.Resources>
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <ItemsStackPanel AreStickyGroupHeadersEnabled="True" CacheLength="2" />
+                        <ItemsStackPanel CacheLength="2" />
                     </ItemsPanelTemplate>
                 </ListView.ItemsPanel>
                 <ListView.ItemContainerStyle>
@@ -231,29 +290,14 @@
                         <Setter Property="ui:UiGeometry.Role" Value="row" />
                     </Style>
                 </ListView.ItemContainerStyle>
-                <ListView.GroupStyle>
-                    <GroupStyle>
-                        <GroupStyle.HeaderTemplate>
-                            <!-- The name is written by the page when the heading gets its group: the group is a
-                                 collection of the page's own, a type the XAML compiler stops on when it is named
-                                 here. -->
-                            <DataTemplate>
-                                <TextBlock
-                                    AutomationProperties.HeadingLevel="Level2"
-                                    DataContextChanged="OnGroupHeading"
-                                    FontWeight="SemiBold"
-                                    Style="{StaticResource MacSecondaryTextStyle}" />
-                            </DataTemplate>
-                        </GroupStyle.HeaderTemplate>
-                    </GroupStyle>
-                </ListView.GroupStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="p:ProxyRow">
-                        <Grid>
+                        <Grid HorizontalAlignment="Stretch" Loaded="OnRowLoaded">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="{StaticResource MacRowIconColumn}" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="{StaticResource MacColumnProtocol}" />
+                                <ColumnDefinition Width="{StaticResource MacColumnAddress}" />
                                 <ColumnDefinition Width="{StaticResource MacColumnDelay}" />
                                 <ColumnDefinition Width="{StaticResource MacColumnAction}" />
                             </Grid.ColumnDefinitions>
@@ -275,10 +319,15 @@
                                 VerticalAlignment="Center"
                                 Style="{StaticResource MacRowSecondaryTextStyle}"
                                 Text="{x:Bind Protocol}" />
+                            <TextBlock
+                                Grid.Column="3"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource MacMonoRowTextStyle}"
+                                Text="{x:Bind Address}" />
                             <!-- The delay with its dot, once per tone, so that each keeps its theme colour. The chosen row
                                  is on the accent: its dot is white. -->
                             <StackPanel
-                                Grid.Column="3"
+                                Grid.Column="4"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
                                 Orientation="Horizontal"
@@ -309,7 +358,7 @@
                             <!-- Opens the node's dialog, where it is changed, removed or shared. Pressing it
                                  does not choose the node. -->
                             <Button
-                                Grid.Column="4"
+                                Grid.Column="5"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
                                 AutomationProperties.AutomationId="Proxies.Details"
@@ -318,6 +367,12 @@
                                 Style="{StaticResource MacToolButtonStyle}">
                                 <FontIcon FontSize="{StaticResource BrandTypeBodySize}" Glyph="&#xE712;" />
                             </Button>
+                            <!-- The hairline under the row, none under the chosen one. -->
+                            <Border
+                                Grid.ColumnSpan="6"
+                                VerticalAlignment="Bottom"
+                                Opacity="{x:Bind SeparatorOpacity}"
+                                Style="{StaticResource MacHairlineStyle}" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
@@ -337,7 +392,24 @@
                 Visibility="Collapsed" />
         </Grid>
 
-        <!-- The inspector of the chosen node, beside the table when the window is wide: a form of the node's facts. -->
+        <!-- The status bar under the table: how many nodes are chosen, how much of the subscription is used and when it
+             expires. What the subscription does not say is left out. -->
+        <Grid
+            x:Name="FooterBar"
+            Grid.Row="5"
+            Grid.Column="0"
+            Style="{StaticResource MacStatusBarStyle}"
+            Visibility="Collapsed">
+            <TextBlock
+                x:Name="FooterText"
+                VerticalAlignment="Center"
+                AutomationProperties.AutomationId="Proxies.Footer"
+                AutomationProperties.LiveSetting="Polite"
+                Style="{StaticResource MacSecondaryTextStyle}" />
+        </Grid>
+
+        <!-- The inspector of the chosen node, beside the table when the window is wide: a form of the node's facts, and
+             under it the buttons that use the node and test it. -->
         <Border
             x:Name="InspectorColumn"
             Grid.Row="2"
@@ -345,102 +417,135 @@
             Grid.Column="1"
             Style="{StaticResource MacInspectorStyle}"
             Visibility="Collapsed">
-            <Border
-                x:Name="InspectorBody"
-                VerticalAlignment="Top"
-                ui:UiGeometry.Role="section"
-                Style="{StaticResource MacFormStyle}"
-                Visibility="Collapsed">
-                <StackPanel>
-                    <Grid
-                        Height="{StaticResource MacFormRowHeight}"
-                        Padding="{StaticResource MacFormRowPadding}"
-                        ColumnSpacing="12"
-                        ui:UiGeometry.Role="row">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                            x:Name="InspectorNameKey"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource MacBodyTextStyle}" />
-                        <TextBlock
-                            x:Name="InspectorName"
-                            Grid.Column="1"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            Foreground="{ThemeResource MacText2Brush}"
-                            Style="{StaticResource MacBodyTextStyle}" />
-                    </Grid>
-                    <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
-                    <Grid
-                        Height="{StaticResource MacFormRowHeight}"
-                        Padding="{StaticResource MacFormRowPadding}"
-                        ColumnSpacing="12"
-                        ui:UiGeometry.Role="row">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                            x:Name="InspectorProtocolKey"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource MacBodyTextStyle}" />
-                        <TextBlock
-                            x:Name="InspectorProtocol"
-                            Grid.Column="1"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            Foreground="{ThemeResource MacText2Brush}"
-                            Style="{StaticResource MacBodyTextStyle}" />
-                    </Grid>
-                    <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
-                    <Grid
-                        Height="{StaticResource MacFormRowHeight}"
-                        Padding="{StaticResource MacFormRowPadding}"
-                        ColumnSpacing="12"
-                        ui:UiGeometry.Role="row">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                            x:Name="InspectorDelayKey"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource MacBodyTextStyle}" />
-                        <TextBlock
-                            x:Name="InspectorDelay"
-                            Grid.Column="1"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            Foreground="{ThemeResource MacText2Brush}"
-                            Style="{StaticResource MacBodyTextStyle}" />
-                    </Grid>
-                    <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
-                    <Grid
-                        Height="{StaticResource MacFormRowHeight}"
-                        Padding="{StaticResource MacFormRowPadding}"
-                        ColumnSpacing="12"
-                        ui:UiGeometry.Role="row">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                            x:Name="InspectorSubscriptionKey"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource MacBodyTextStyle}" />
-                        <TextBlock
-                            x:Name="InspectorSubscription"
-                            Grid.Column="1"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            Foreground="{ThemeResource MacText2Brush}"
-                            Style="{StaticResource MacBodyTextStyle}" />
-                    </Grid>
+            <StackPanel x:Name="InspectorBody" Spacing="12" VerticalAlignment="Top" Visibility="Collapsed">
+                <Border ui:UiGeometry.Role="section" Style="{StaticResource MacFormStyle}">
+                    <StackPanel>
+                        <Grid
+                            Height="{StaticResource MacFormRowHeight}"
+                            Padding="{StaticResource MacFormRowPadding}"
+                            ColumnSpacing="12"
+                            ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="InspectorNameKey"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource MacBodyTextStyle}" />
+                            <TextBlock
+                                x:Name="InspectorName"
+                                Grid.Column="1"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource MacText2Brush}"
+                                Style="{StaticResource MacBodyTextStyle}" />
+                        </Grid>
+                        <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
+                        <Grid
+                            Height="{StaticResource MacFormRowHeight}"
+                            Padding="{StaticResource MacFormRowPadding}"
+                            ColumnSpacing="12"
+                            ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="InspectorProtocolKey"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource MacBodyTextStyle}" />
+                            <TextBlock
+                                x:Name="InspectorProtocol"
+                                Grid.Column="1"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource MacText2Brush}"
+                                Style="{StaticResource MacBodyTextStyle}" />
+                        </Grid>
+                        <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
+                        <Grid
+                            Height="{StaticResource MacFormRowHeight}"
+                            Padding="{StaticResource MacFormRowPadding}"
+                            ColumnSpacing="12"
+                            ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="InspectorAddressKey"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource MacBodyTextStyle}" />
+                            <TextBlock
+                                x:Name="InspectorAddress"
+                AutomationProperties.AutomationId="Proxies.InspectorAddress"
+                                Grid.Column="1"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource MacText2Brush}"
+                                Style="{StaticResource MacMonoBodyTextStyle}" />
+                        </Grid>
+                        <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
+                        <Grid
+                            Height="{StaticResource MacFormRowHeight}"
+                            Padding="{StaticResource MacFormRowPadding}"
+                            ColumnSpacing="12"
+                            ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="InspectorPortKey"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource MacBodyTextStyle}" />
+                            <TextBlock
+                                x:Name="InspectorPort"
+                AutomationProperties.AutomationId="Proxies.InspectorPort"
+                                Grid.Column="1"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource MacText2Brush}"
+                                Style="{StaticResource MacBodyTextStyle}" />
+                        </Grid>
+                        <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
+                        <Grid
+                            Height="{StaticResource MacFormRowHeight}"
+                            Padding="{StaticResource MacFormRowPadding}"
+                            ColumnSpacing="12"
+                            ui:UiGeometry.Role="row">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="InspectorDelayKey"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource MacBodyTextStyle}" />
+                            <TextBlock
+                                x:Name="InspectorDelay"
+                                Grid.Column="1"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource MacText2Brush}"
+                                Style="{StaticResource MacBodyTextStyle}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button
+                        x:Name="UseButton"
+                        AutomationProperties.AutomationId="Proxies.Use"
+                        Click="OnUse"
+                        Style="{StaticResource AccentButtonStyle}" />
+                    <Button
+                        x:Name="TestNodeButton"
+                        AutomationProperties.AutomationId="Proxies.TestNode"
+                        Click="OnTestNode"
+                        Style="{StaticResource DefaultButtonStyle}" />
                 </StackPanel>
-            </Border>
+            </StackPanel>
         </Border>
     </Grid>
 </Page>

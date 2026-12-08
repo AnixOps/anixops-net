@@ -23,6 +23,15 @@ public sealed class SubscriptionsTests
             .ToList();
     }
 
+    [Fact]
+    public void TheUpdateTimeIsSaidAsHowLongAgoNotAsAUtcStamp()
+    {
+        var now = new DateTime(2026, 12, 8, 4, 9, 0, DateTimeKind.Utc);
+        Assert.Equal("2 h ago", Subscriptions.UpdatedAgo(English, "2026-12-08 02:09 UTC", now));
+        Assert.Equal("2 小时前", Subscriptions.UpdatedAgo(Chinese, "2026-12-08 02:09 UTC", now));
+        Assert.Equal("2026-11-15 12:00", Subscriptions.UpdatedAgo(English, "2026-11-15 12:00", now));
+    }
+
     private static IReadOnlyList<Subscription> Sample(int index) => Subscriptions.Read(Cases()[index].GetProperty("answer"));
 
     private static string? Text(JsonElement row, string name) =>

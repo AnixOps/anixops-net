@@ -170,8 +170,12 @@ public enum DelayTone
 /// <param name="Heading">The heading over that run: the subscription's name.</param>
 /// <param name="Delay">The delay for people; empty for a node that was never tested.</param>
 /// <param name="Selected">The node in use.</param>
-public sealed record ProxyRow(int Section, string Heading, string Id, string Label, string Protocol, string Delay, DelayTone Tone, bool Selected)
+/// <param name="Address">The node's server and port as one text (<see cref="Node.Address"/>); empty until the page has it from the core.</param>
+public sealed record ProxyRow(int Section, string Heading, string Id, string Label, string Protocol, string Delay, DelayTone Tone, bool Selected, string Address = "")
 {
+    /// <summary>How visible the hairline under the row is: none under the chosen row, which is a pill of its own.</summary>
+    public double SeparatorOpacity => Selected ? 0 : 1;
+
     /// <summary>Whether there is a protocol to show under the name.</summary>
     public bool HasProtocol => Protocol.Length > 0;
 
