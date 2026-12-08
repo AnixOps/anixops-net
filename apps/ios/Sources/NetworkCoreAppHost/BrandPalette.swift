@@ -357,11 +357,21 @@ struct BrandButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Set only by the UI tests' same-run Dynamic Type proof launches (EntryInvariantTests.measureProofs) so the
+    /// button's height is its text's; never in the audited launch, never in release (user decision 2026-12-08).
+    private static let proofNoFloor: Bool = {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "AnixOpsProofNoMinHeight")
+        #else
+        return false
+        #endif
+    }()
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(compact ? BrandFont.callout.weight(.semibold) : BrandFont.headline)
             .padding(.horizontal, compact ? BrandSpacing.sm : BrandSpacing.md)
-            .frame(minHeight: compact ? 36 : 44)
+            .frame(minHeight: Self.proofNoFloor ? nil : (compact ? 36 : 44))
             .foregroundStyle(isEnabled ? foreground : brand.text3)
             .background(isEnabled ? background : brand.raised, in: Capsule())
             .contentShape(Capsule())

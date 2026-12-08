@@ -109,12 +109,21 @@ final class EntryInvariantTests: XCTestCase {
     }
 
     func testPhoneMeshAddPathSheetPassesAccessibilityAudit() throws {
+        // The 44 pt floor hides the text's default height; the proof launches drop the floor so the measured height is
+        // the text's (user decision card 2026-12-08 19:55 London). The audit launch below stays without it.
+        let proofs = try measureProofs(forPage: Self.addPathSheet, open: openAddPathSheet,
+                                       extraArguments: ["-AnixOpsProofNoMinHeight", "YES"])
         let app = try launchMeshPathsDemo()
         defer { app.terminate() }
+        openAddPathSheet(app)
+        try audit(app, named: Self.addPathSheet, proofs: proofs)
+    }
+
+    /// Opens the add path sheet of the paths demo: the add row, the sheet's navigation bar and its first button.
+    private func openAddPathSheet(_ app: XCUIApplication) {
         revealMeshRow("mesh-path-add", in: app).tap()
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["添加途经点"].waitForExistence(timeout: 10), "The add path sheet did not open")
-        try audit(app, named: "add path sheet")
     }
 
     /// Positive proof that the paths page really follows Dynamic Type: at an accessibility size the three section
@@ -311,6 +320,7 @@ final class EntryInvariantTests: XCTestCase {
 
     private static let policyViewport = "Mesh policy viewport"
     private static let customPathsViewport = "custom paths viewport"
+    private static let addPathSheet = "add path sheet"
 
     /// The only audit issue types a registration can cover.
     enum RegisteredIssue: String {
@@ -362,6 +372,11 @@ final class EntryInvariantTests: XCTestCase {
         Registration(page: customPathsViewport, identifier: "mesh-region-status-text", label: "至亚太的延迟持续较低，可申请变更至亚太。",
                      mayBeAbsent: [.dynamicType]),
         Registration(page: customPathsViewport, identifier: "mesh-notice-text", label: "至中国大陆的跨区链路中断：中国大陆的成员与子网暂不可达。",
+                     mayBeAbsent: [.dynamicType]),
+        // The add path sheet's bottom 保存 button (`BrandButtonStyle`, `.headline` text style, scales): the same false
+        // positive; job 147704578576 (net #590) reported it, four other recent runs did not. Per the user's general
+        // rule of 2026-12-07 15:54 London it is registered as may-be-absent, with the same-run AX3 proof.
+        Registration(page: addPathSheet, identifier: "mesh-path-save", label: "保存",
                      mayBeAbsent: [.dynamicType]),
     ]
 
@@ -418,14 +433,18 @@ final class EntryInvariantTests: XCTestCase {
 
     /// Identifiers of the paths page from top to bottom. `revealMeshElement` only scrolls up to a row that is already
     /// built (the lazy list has not built rows above the viewport), so one launch must measure from the top down.
-    private static let pageOrder = ["mesh-region-status-text", "mesh-notice-text", "mesh-paths-header", "mesh-path-add-label"]
+    private static let pageOrder = ["mesh-region-status-text", "mesh-notice-text", "mesh-paths-header", "mesh-path-add-label",
+        // The add path sheet's own button (page `addPathSheet`); the sheet is measured without revealing.
+        "mesh-path-save"]
 
     /// Measures every registration of the page. Each size (default and AX3,
     /// `UICTContentSizeCategoryAccessibilityXL`) is launched once per page and every registered element is revealed and
     /// measured in that launch (before: one launch pair per element, up to 8 launches; the entry job hit its 40-minute
     /// limit, job 147625040516). The registrations are measured top to bottom in `pageOrder`, so each element is below
-    /// the previous one.
-    private func measureProofs(forPage page: String) throws -> [DynamicTypeProof] {
+    /// the previous one. With `open` (a sheet), the app is brought to the sheet after launch and the elements are not
+    /// revealed (they sit below the tab bar's frame, in the sheet's safe-area inset): they must exist there.
+    private func measureProofs(forPage page: String, open: ((XCUIApplication) -> Void)? = nil,
+                               extraArguments: [String] = []) throws -> [DynamicTypeProof] {
         /// Measurements of one registration, accumulated across the two launches.
         struct Measurement {
             var heights: [CGFloat] = []
@@ -450,10 +469,15 @@ final class EntryInvariantTests: XCTestCase {
         var measurements = Array(repeating: Measurement(), count: registrations.count)
         let sizes: [[String]] = [[], ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]]
         for args in sizes {
-            let app = try launchMeshPathsDemo(extraArguments: args)
+            let app = try launchMeshPathsDemo(extraArguments: args + extraArguments)
+            open?(app)
             for (index, registration) in registrations.enumerated() {
                 let element = app.descendants(matching: .any).matching(identifier: registration.identifier).firstMatch
-                revealMeshElement(element, named: registration.identifier, in: app, centred: true, requireHittable: false)
+                if open != nil {
+                    XCTAssertTrue(element.waitForExistence(timeout: 10), "\(registration.identifier) did not appear on \(page)")
+                } else {
+                    revealMeshElement(element, named: registration.identifier, in: app, centred: true, requireHittable: false)
+                }
                 measurements[index].found = measurements[index].found && element.exists
                 measurements[index].heights.append(element.exists ? element.frame.height : 0)
                 measurements[index].widths.append(element.exists ? element.frame.width : 0)
