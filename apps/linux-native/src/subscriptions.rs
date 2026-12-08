@@ -58,6 +58,8 @@ pub fn interval_choices(current: Option<u32>) -> Vec<u32> {
 pub fn interval_label(language: Language, hours: u32) -> String {
     match hours {
         0 => client_strings::text(language, "subscriptions.interval.manual").to_owned(),
+        1 => client_strings::text(language, "subscriptions.interval.hour").to_owned(),
+        24 => client_strings::text(language, "subscriptions.interval.day").to_owned(),
         168 => client_strings::text(language, "subscriptions.interval.week").to_owned(),
         hours if hours % 24 == 0 => client_strings::format(
             language,
@@ -405,5 +407,7 @@ mod tests {
         assert_eq!(interval_label(Language::English, 6), "Every 6 hours");
         assert_eq!(interval_label(Language::English, 48), "Every 2 days");
         assert_eq!(interval_label(Language::English, 168), "Every week");
+        assert_eq!(interval_label(Language::English, 1), "Every hour");
+        assert_eq!(interval_label(Language::English, 24), "Every day");
     }
 }
