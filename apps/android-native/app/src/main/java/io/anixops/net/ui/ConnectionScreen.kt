@@ -83,12 +83,17 @@ private fun ConnectionContent(capture: CaptureConnection, decrypt: DecryptHost?,
         Column {
             val canDecrypt = tls && decrypt != null && decrypt.decryptable && !decrypt.covered && !decrypt.excluded
             val decryptAction: (@Composable () -> Unit)? = if (canDecrypt) {
-                { TextButton(onClick = actions.decryptConnectionHost) { Text(stringResource(R.string.connection_decrypt_host)) } }
+                {
+                    TextButton(onClick = actions.decryptConnectionHost, modifier = Modifier.testTag("requests.decrypt_host")) {
+                        Text(stringResource(R.string.connection_decrypt_host))
+                    }
+                }
             } else {
                 null
             }
             Section(
                 stringResource(if (capture.network == "udp") R.string.connection_datagrams else R.string.connection_data),
+                modifier = Modifier.testTag("requests.connection_raw"),
                 action = decryptAction,
             ) {
                 capture.chunks.forEachIndexed { index, chunk ->

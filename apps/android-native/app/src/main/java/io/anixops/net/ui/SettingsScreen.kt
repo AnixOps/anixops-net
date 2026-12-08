@@ -584,6 +584,7 @@ private fun DiagnosticsSection(state: SettingsState, enabled: Boolean, actions: 
             stringResource(R.string.diagnostics_report),
             stringResource(R.string.diagnostics_report_action),
             onClick = if (enabled) actions.createDiagnostics else null,
+            tag = "activity.diagnostics",
         )
         health?.coldStartMs?.let { ms ->
             InfoRow(stringResource(R.string.cold_start), stringResource(R.string.duration_ms, ms), divider = true)
