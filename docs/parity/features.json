@@ -5145,6 +5145,9 @@
       "locator": "extensions.redirects",
       "kind": "list",
       "page": "extensions",
+      "open": [
+       "extensions.redirects_open"
+      ],
       "route": "extensions:mappings",
       "status": "unverified"
      },
@@ -5152,6 +5155,9 @@
       "locator": "extensions.redirect_add",
       "kind": "button",
       "page": "extensions",
+      "open": [
+       "extensions.redirects_open"
+      ],
       "route": "extensions:mappings",
       "status": "unverified"
      }
@@ -6243,7 +6249,7 @@
       ],
       "enabled": "conditional",
       "open": [
-       "overview.connections.open"
+       "requests.moreMenu"
       ],
       "route": "requests",
       "status": "unverified"

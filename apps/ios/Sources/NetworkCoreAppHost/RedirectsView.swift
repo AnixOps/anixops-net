@@ -71,6 +71,10 @@ struct RedirectsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        #if os(macOS)
+        // On the iOS rules page the row that opens this page carries the identifier.
+        .accessibilityIdentifier("extensions.redirects")
+        #endif
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("重定向")
         .inlineNavigationTitle()
@@ -134,14 +138,28 @@ struct RedirectsView: View {
         #if os(iOS)
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
-                var next = redirects
-                next.entries.removeAll { $0.id == entry.id }
-                commit(next)
+                removeEntry(entry)
             } label: {
                 Label("删除", systemImage: "trash")
             }
         }
+        #else
+        .contextMenu {
+            Button("编辑…") {
+                editing = RedirectEdit(original: entry)
+            }
+            Divider()
+            Button("删除", role: .destructive) {
+                removeEntry(entry)
+            }
+        }
         #endif
+    }
+
+    private func removeEntry(_ entry: TrafficRedirects.Entry) {
+        var next = redirects
+        next.entries.removeAll { $0.id == entry.id }
+        commit(next)
     }
 
     private func commit(_ next: TrafficRedirects) {

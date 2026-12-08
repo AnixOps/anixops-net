@@ -191,6 +191,7 @@ private struct MacMappingsPage: View {
     @State private var deleting: [DebugMappings.Entry] = []
     @State private var editing: MappingDraft?
     @State private var feedback: MacFeedback?
+    @State private var showingRedirects = false
 
     private var mappings: DebugMappings { tunnel.debugMappings }
 
@@ -232,6 +233,13 @@ private struct MacMappingsPage: View {
                 }
                 .disabled(mappings.entries.count >= DebugMappings.maxEntries)
                 .accessibilityIdentifier("extensions.mapping_add")
+                Button {
+                    showingRedirects = true
+                } label: {
+                    Label("重定向…", systemImage: "arrow.triangle.turn.up.right.diamond")
+                }
+                .help("把对某个地址的连接改发到另一个地址")
+                .accessibilityIdentifier("extensions.redirects_open")
                 Menu {
                     MacResetColumnsButton(stored: $columns)
                 } label: {
@@ -256,6 +264,22 @@ private struct MacMappingsPage: View {
             Button("删除映射", role: .destructive) {
                 remove(deleting)
             }
+        }
+        .sheet(isPresented: $showingRedirects) {
+            NavigationStack {
+                RedirectsView(tunnel: tunnel)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") {
+                                showingRedirects = false
+                            }
+                            .keyboardShortcut(.defaultAction)
+                        }
+                    }
+            }
+            .formSheetFrame()
+            .brandSheet()
+            .environment(\.brand, brand)
         }
         .sheet(item: $editing) { draft in
             MappingEditor(draft: draft) { entry in
