@@ -61,7 +61,7 @@ struct CoreMaintenanceSection: View {
 
     var body: some View {
         SettingsSection(header: "内核") {
-            LabeledContent("内核状态") {
+            GeoLabeledContent("内核状态") {
                 Text(Self.statusText(tunnel.connection))
                     .accessibilityIdentifier("settings.core_status")
             }
