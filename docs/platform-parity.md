@@ -160,6 +160,8 @@ MSI 升级时旧服务随旧版本一起卸载；便携版注册过的服务由�
 | --- | --- | --- |
 | `X-windows-driver-self-install` | product-decision | 用户决定（2026-12-08，决策卡片）：新版 Windows 客户端不提供 1.0.4 的「驱动 INF 安装与移除」按钮（S15）。TUN 使用的 Wintun 驱动随应用分发，开启 TUN 时由应用自行加载，用户不需要单独安装或移除。桌面平台的例外只能是用户做出的产品决定，并且只能取代从未通过的入口（清单字段 `user_decision`）。 |
 | `X-android-no-system-proxy-status` | product-decision | 用户决定（2026-12-08 10:14 伦敦时间，决策卡片，选项「三项都登记为例外」）：VPN 应用没有系统代理开关，Android 客户端以 VpnService 接管流量，不存在系统代理状态可显示（S7 的 `settings.system_proxy_status`，只对 Android）。入口从未通过，由这条用户决定的例外取代（清单字段 `user_decision`）。 |
+| `X-ios-no-app-attribution` | product-decision | 用户决定（2026-12-08 13:32 伦敦时间，决策卡片，选项「两个平台都登记为例外」）：平台限制。iOS 的隧道运行在网络扩展里，扩展看不到其他进程的套接字，内核无法得知连接属于哪个 App，所以没有「正在联网的程序」可显示（H10 的 `overview.top_apps`，只对 iOS；macOS 走系统代理时能查到进程，保留）。1.0.4 在 iOS 上也没有这一项。入口从未通过，由这条用户决定的例外取代（清单字段 `user_decision`）。 |
+| `X-android-no-app-attribution` | product-decision | 用户决定（2026-12-08 13:32 伦敦时间，决策卡片，选项「两个平台都登记为例外」）：平台限制。Android 应用读不到系统连接表，内核无法从隧道的连接得知所属应用，所以没有「正在联网的程序」可显示（H10 的 `overview.top_apps`，只对 Android）。1.0.4 在 Android 上也没有这一项。按应用统计（`ConnectivityManager.getConnectionOwnerUid`，需要内核在连接列表里给出隧道连接的五元组）记为 1.3.x 的后续，配内核 0.5.1，做好后删除本例外、恢复入口。入口从未通过，由这条用户决定的例外取代（清单字段 `user_decision`）。 |
 | `X-ios-recover-on-demand` | product-decision | 用户决定（2026-12-08 10:14 伦敦时间，决策卡片，选项「三项都登记为例外」）：iOS 的内核运行在网络扩展里，宿主 App 不能在后台拉起隧道，没有自动恢复开关（S6 的 `settings.auto_recover`，只对 iOS）；恢复由系统按需连接（On Demand）负责。入口从未通过，由这条用户决定的例外取代（清单字段 `user_decision`）。 |
 | `X-android-always-vpn` | platform-limit | Android 始终经 VpnService 接管全部流量，没有 TUN 开关，也不需要。 |
 | `X-android-auto-connect` | platform-limit | VpnService 第一次建立前要用户在系统对话框授权，应用不能在开机后自己连上；用户在系统设置里设为始终开启的 VPN 后由系统启动。 |
