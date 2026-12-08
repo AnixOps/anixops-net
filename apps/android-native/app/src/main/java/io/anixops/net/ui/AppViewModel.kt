@@ -53,6 +53,12 @@ data class UiState(
     val matchedConnections: List<Long>? = null,
     /** The open connections as the shared view lists them (routes by name), for the ranking and the exit split. */
     val connectionEntries: List<ConnectionEntry> = emptyList(),
+    /** The speed seen while connected, one sample per poll: for the chart and the peak on the overview. */
+    val speed: SpeedHistory = SpeedHistory(),
+    /** What the fixed sites took through the node in use, by [DelaySites] name; null for no answer, absent before the test. */
+    val siteDelays: Map<String, Long?> = emptyMap(),
+    val testingSites: Boolean = false,
+    val updatingSubscription: Boolean = false,
 )
 
 /**
@@ -187,6 +193,47 @@ class AppViewModel(
 
     fun setBlockQuic(enabled: Boolean) = perform(report = true) { core.setBlockQuic(enabled) }
 
+    /** Downloads the subscription in use again; what the client answered goes to the snackbar. */
+    fun updateSubscription() {
+        if (_state.value.updatingSubscription) return
+        _state.update { it.copy(updatingSubscription = true) }
+        viewModelScope.launch {
+            try {
+                val rows = core.subscriptions()
+                val current = rows.firstOrNull { it.selected } ?: rows.firstOrNull()
+                if (current != null) _messages.send(core.updateSubscription(current.id).message)
+            } catch (error: CoreException) {
+                _state.update { it.copy(notice = error.message) }
+            } finally {
+                _state.update { it.copy(updatingSubscription = false) }
+                refresh()
+            }
+        }
+    }
+
+    /** Times the fixed sites through the node in use, one after the other; a site that does not answer is shown as such. */
+    fun retestSites() {
+        val current = _state.value
+        val node = current.overview?.node ?: return
+        if (current.testingSites || current.overview.state != "connected") return
+        _state.update { it.copy(testingSites = true) }
+        viewModelScope.launch {
+            val results = LinkedHashMap<String, Long?>()
+            try {
+                for (site in DelaySites) {
+                    results[site.name] = try {
+                        core.testDelays(listOf(node.id), site.url).firstOrNull()?.delayMs
+                    } catch (error: CoreException) {
+                        null
+                    }
+                    _state.update { it.copy(siteDelays = results.toMap()) }
+                }
+            } finally {
+                _state.update { it.copy(testingSites = false) }
+            }
+        }
+    }
+
     fun closeConnection(id: Long) = viewModelScope.launch {
         guard { core.closeConnection(id) }
         refresh()
@@ -263,6 +310,10 @@ class AppViewModel(
                 connections = data.connections,
                 probe = if (connected) it.probe else null,
                 nodeCount = data.nodeCount,
+                speed = data.overview.traffic?.takeIf { connected }
+                    ?.let { traffic -> it.speed.add(traffic.uploadRate, traffic.downloadRate) }
+                    ?: SpeedHistory(),
+                siteDelays = if (connected) it.siteDelays else emptyMap(),
             )
         }
         // Importing nodes in debug mode means they are wanted as the exit.
@@ -280,6 +331,7 @@ class AppViewModel(
             viewModelScope.launch {
                 val probe = guard { core.networkProbe(connected = true) }
                 _state.update { if (it.overview?.state == "connected") it.copy(probe = probe) else it }
+                retestSites()
             }
         }
     }

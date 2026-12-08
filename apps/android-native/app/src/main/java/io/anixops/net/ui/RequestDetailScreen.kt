@@ -30,6 +30,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -231,6 +233,9 @@ internal fun BodySection(title: String, body: BodyText, fileName: String) {
     val modes = body.modes
     var picked by rememberSaveable(body) { mutableStateOf<BodyMode?>(null) }
     val mode = picked?.takeIf { it in modes } ?: modes.first()
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BodyFiles.mime(body.contentType))) { target ->
+        if (target != null) scope.launch { BodyFiles.save(context, target, body.bytes) }
+    }
     Column {
         Section(
             "$title · ${formatBytes(body.size)}",
@@ -251,6 +256,12 @@ internal fun BodySection(title: String, body: BodyText, fileName: String) {
                         modifier = Modifier.testTag(ROW_ITEM_TAG).fillMaxWidth().padding(horizontal = BrandSpacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        TextButton(
+                            onClick = { saver.launch("$fileName.${CaptureBinary.fileType(body.contentType).first}") },
+                            modifier = if (fileName == "response-body") Modifier.testTag("requests.body_save") else Modifier,
+                        ) {
+                            Text(stringResource(R.string.body_save))
+                        }
                         if (CaptureBinary.fileType(body.contentType).second) {
                             TextButton(onClick = { scope.launch { BodyFiles.open(context, body.bytes, body.contentType, fileName) } }) {
                                 Text(stringResource(R.string.body_open))
