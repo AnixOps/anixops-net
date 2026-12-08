@@ -1137,4 +1137,7 @@
     <string name="home_config_check">設定檢查</string>
     <string name="home_config_ok">設定有效</string>
     <string name="proxies_test_one">測速</string>
+    <string name="body_save">儲存</string>
+    <string name="body_saved">已儲存</string>
+    <string name="body_save_failed">無法儲存檔案</string>
 </resources>

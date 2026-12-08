@@ -1190,4 +1190,7 @@
     <string name="home_config_check">Configuration check</string>
     <string name="home_config_ok">Valid</string>
     <string name="proxies_test_one">Test delay</string>
+    <string name="body_save">Save</string>
+    <string name="body_saved">Saved</string>
+    <string name="body_save_failed">Could not save the file</string>
 </resources>
