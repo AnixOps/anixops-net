@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AnixOps.Net.App.Controls;
 using AnixOps.Net.Ipc;
 using AnixOps.Net.Presentation;
 using AnixOps.Net.Session;
@@ -52,6 +53,8 @@ public sealed partial class RulesPage : Page
     private IReadOnlyList<DataList> dataLists = Array.Empty<DataList>();
     private IReadOnlyList<DeviceName> devices = Array.Empty<DeviceName>();
     private DnsPreset preset = DnsPreset.System;
+    private NetworkMode? network;
+    private bool routingChanging;
     private CustomDns dns = CustomDns.Empty;
     private bool dnsLoaded;
 
@@ -73,6 +76,10 @@ public sealed partial class RulesPage : Page
     public RulesPage()
     {
         InitializeComponent();
+        foreach (var list in new[] { HitList, SetList, DataTable, DeviceTable })
+        {
+            ReadOnlyList.Keep(list);
+        }
         timer.Tick += async (_, _) => await RefreshAsync();
         Unloaded += (_, _) => Leave();
     }
@@ -216,6 +223,15 @@ public sealed partial class RulesPage : Page
         AutomationProperties.SetLabeledBy(DataTable, DataHeading);
         AutomationProperties.SetLabeledBy(DeviceTable, DevicesHeading);
 
+        // The routing mode, on every tab.
+        RoutingLabel.Text = s["rules.routing_mode"];
+        AutomationProperties.SetName(RoutingChoices, s["rules.routing_mode"]);
+        foreach (var (item, mode) in RoutingButtons())
+        {
+            item.Content = s[NetworkMode.WordingId(mode)];
+            AutomationProperties.SetName(item, s[NetworkMode.WordingId(mode)]);
+        }
+
         // DNS.
         DnsHeading.Text = s["rules.dns_preset"];
         AutomationProperties.SetLabeledBy(PresetChoices, DnsHeading);
@@ -245,10 +261,13 @@ public sealed partial class RulesPage : Page
         ToolTipService.SetToolTip(control, text);
     }
 
+    private (ListViewItem Button, RoutingMode Mode)[] RoutingButtons() =>
+        [(RoutingRule, RoutingMode.Rule), (RoutingGlobal, RoutingMode.Global), (RoutingDirect, RoutingMode.Direct)];
+
     private (SelectorBarItem Button, RulesTab Tab)[] TabButtons() =>
         [(TabMine, RulesTab.Mine), (TabSets, RulesTab.Sets), (TabData, RulesTab.Data), (TabDns, RulesTab.Dns)];
 
-    private (RadioButton Button, DnsPreset Preset)[] PresetButtons() =>
+    private (ListViewItem Button, DnsPreset Preset)[] PresetButtons() =>
         [(PresetSystem, DnsPreset.System), (PresetEncrypted, DnsPreset.Encrypted), (PresetCustom, DnsPreset.Custom)];
 
     private static bool Failed(Exception error) =>
@@ -304,6 +323,7 @@ public sealed partial class RulesPage : Page
                 return;
             }
             trouble = null;
+            await ReadNetworkAsync();
             switch (asked)
             {
                 case RulesTab.Mine:
@@ -356,6 +376,23 @@ public sealed partial class RulesPage : Page
             {
                 Draw();
             }
+        }
+    }
+
+    /// <summary>Asks the core which routing mode it uses; while a change of it is out, the answer would be the old one.</summary>
+    private async Task ReadNetworkAsync()
+    {
+        if (routingChanging)
+        {
+            return;
+        }
+        try
+        {
+            network = NetworkMode.Read(await AskAsync(NetworkMode.Command));
+        }
+        catch (Exception error) when (Failed(error))
+        {
+            network = null;
         }
     }
 
@@ -424,6 +461,11 @@ public sealed partial class RulesPage : Page
             TroubleText.Text = trouble ?? "";
             TroubleText.Visibility = Show(trouble is not null);
             UpdateButton.IsEnabled = Connected;
+            if (!routingChanging)
+            {
+                RoutingChoices.SelectedIndex = network is { } known ? NetworkMode.Modes.ToList().IndexOf(known.Routing) : -1;
+            }
+            RoutingChoices.IsEnabled = Connected && network is not null && !routingChanging;
             switch (tab)
             {
                 case RulesTab.Mine:
@@ -492,7 +534,6 @@ public sealed partial class RulesPage : Page
         {
             HitList.ItemsSource = hitsShown;
         }
-        HitList.Visibility = Show(hitsShown.Count > 0);
         HitsNote.Text = hits is null
             ? s["rules.hits.offline"]
             : hitsShown.Count == 0 || hits.Busiest(1).Count == 0
@@ -553,7 +594,6 @@ public sealed partial class RulesPage : Page
         {
             SetList.ItemsSource = rows;
         }
-        SetList.Visibility = Show(rows.Count > 0);
         SetsEmpty.Visibility = Show(rows.Count == 0);
         SetsError.Text = setsError ?? "";
         SetsError.Visibility = Show(setsError is not null);
@@ -574,9 +614,7 @@ public sealed partial class RulesPage : Page
         {
             DeviceTable.ItemsSource = named;
         }
-        DataTable.Visibility = Show(data.Count > 0);
         DataEmpty.Visibility = Show(data.Count == 0);
-        DeviceTable.Visibility = Show(named.Count > 0);
         DevicesEmpty.Visibility = Show(named.Count == 0);
         DataError.Text = dataError ?? "";
         DataError.Visibility = Show(dataError is not null);
@@ -870,6 +908,26 @@ public sealed partial class RulesPage : Page
             Draw();
             await RefreshAsync();
         }
+    }
+
+    private async void OnRoutingChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (drawing || !active || routingChanging || RoutingChoices.SelectedIndex is < 0 or > 2)
+        {
+            return;
+        }
+        var wanted = NetworkMode.Modes[RoutingChoices.SelectedIndex];
+        if (wanted == network?.Routing)
+        {
+            return;
+        }
+        // The core restarts a running engine on a new mode and refuses what it cannot do; the choice goes back to what it holds.
+        routingChanging = true;
+        Draw();
+        trouble = await SendAsync(NetworkMode.SetRoutingCommand, NetworkMode.RoutingArgs(wanted));
+        routingChanging = false;
+        await ReadNetworkAsync();
+        Draw();
     }
 
     private async void OnPresetChanged(object sender, SelectionChangedEventArgs e)

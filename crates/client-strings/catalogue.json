@@ -934,6 +934,7 @@
   "rules.my_save": { "zh": "保存规则", "zh-Hant": "儲存規則", "en": "Save rules" },
   "rules.remove": { "zh": "删除规则", "zh-Hant": "刪除規則", "en": "Remove rule" },
   "rules.remove.confirm": { "zh": "删除规则 {0}？", "zh-Hant": "刪除規則 {0}？", "en": "Remove the rule {0}?" },
+  "rules.routing_mode": { "zh": "分流模式", "zh-Hant": "分流模式", "en": "Routing mode" },
   "rules.row.remove": { "zh": "移除 {0}", "zh-Hant": "移除 {0}", "en": "Remove {0}" },
   "rules.rule_sets": { "zh": "规则集列表", "zh-Hant": "規則集列表", "en": "Rule set list" },
   "rules.rule_sets_update": { "zh": "更新规则集", "zh-Hant": "更新規則集", "en": "Update rule sets" },
