@@ -53,6 +53,8 @@ struct TakeoverSection: View {
             // iOS: an instant choice of a few is a segmented control; macOS: a pop-up button (macos-structure.md X6).
             #if os(macOS)
             .pickerStyle(.menu)
+            // The pop-up is a control with a label of its own: the row is measured by its extent (G7).
+            .geometryButton(name: "takeover-picker")
             #else
             .pickerStyle(.segmented)
             // A control with labels of its own: the row is measured by the control's extent (G7), as a button row is.
@@ -76,14 +78,17 @@ struct TakeoverSection: View {
             #if os(macOS)
             if tunnel.takeover.usesSystemProxy {
                 // The Settings window has no navigation to push to: the list is edited in a sheet, as the Wi-Fi rules are.
-                LabeledContent("跳过代理的地址") {
+                // Marked key, value and button, so the section's last row is measured by its content (G7).
+                GeoLabeledContent("跳过代理的地址") {
                     HStack {
                         Text(exceptionsSummary)
                             .foregroundStyle(.secondary)
+                            .geometryValue()
                         Button("编辑…") {
                             editingExceptions = true
                         }
                         .buttonStyle(.bordered)
+                        .geometryButton()
                     }
                 }
             }
