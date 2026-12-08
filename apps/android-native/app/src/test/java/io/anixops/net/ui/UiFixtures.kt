@@ -49,9 +49,20 @@ internal object UiFixtures {
         ),
     )
 
+    /** Two minutes of readings that end at the speed the overview shows, so the chart has a line to draw. */
+    val speedHistory = (0 until 60).fold(SpeedHistory()) { history, index ->
+        val wave = 0.55 + 0.45 * kotlin.math.sin(index / 5.0)
+        if (index == 59) {
+            history.add(overview.traffic!!.uploadRate, overview.traffic!!.downloadRate)
+        } else {
+            history.add((24_000 * wave).toLong(), (1_400_000 * wave + 90_000 * (index % 4)).toLong())
+        }
+    }
+
     val connectedState = UiState(
         snapshot = snapshot,
         overview = overview,
+        speed = speedHistory,
         connections = listOf(
             ConnectionSnapshot(1, "tcp", "www.example.com", "www.example.com:443", "DOMAIN-SUFFIX", listOf("东京 01"), upload = 4_096, download = 1_048_576),
             ConnectionSnapshot(2, "udp", null, "203.0.113.8:443", "MATCH", listOf("东京 01"), upload = 2_048, download = 65_536),

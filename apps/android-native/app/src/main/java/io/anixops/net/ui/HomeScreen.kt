@@ -274,20 +274,22 @@ private fun TrafficSection(traffic: Traffic?, speed: SpeedHistory) {
                 )
             }
         }
+        // The chart is a picture between the figures and the peak, not a row: the section's first and last rows stay
+        // the rows of text that alignment.md G7 measures. With fewer than two readings there is no line to draw, so
+        // no chart (an empty card would look broken).
+        if (traffic != null && speed.samples.size >= 2) SpeedChart(speed)
         RowDivider()
         InfoRow(
             stringResource(R.string.home_peak),
             if (speed.samples.isEmpty()) {
-                stringResource(R.string.home_after_connect)
+                // Connected and nothing measured yet is not "after connecting": that is only for the disconnected state.
+                if (traffic != null) "—" else stringResource(R.string.home_after_connect)
             } else {
                 stringResource(R.string.home_peak_value, formatRate(speed.peakUpload), formatRate(speed.peakDownload))
             },
             valueTag = "overview.traffic_peak",
         )
     }
-    // The chart is a picture, not a row: on the card under the peak row it would be padding the rows do not have
-    // (alignment.md G7), so it sits on a card of its own.
-    Section(title = null) { SpeedChart(speed) }
 }
 
 /** What the session is doing now: the connection with the core's state, and whether the configuration passes its check. */
@@ -356,8 +358,8 @@ private fun SpeedChart(speed: SpeedHistory) {
             .testTag("overview.traffic_chart")
             .semantics { contentDescription = description }
             .fillMaxWidth()
-            .height(ChartHeight + BrandSpacing.md * 2)
-            .padding(BrandSpacing.md),
+            .height(ChartHeight + BrandSpacing.md)
+            .padding(start = BrandSpacing.md, end = BrandSpacing.md, bottom = BrandSpacing.md),
     ) {
         Canvas(Modifier.fillMaxWidth().height(ChartHeight)) {
             val stroke = Stroke(width = 2.dp.toPx())
