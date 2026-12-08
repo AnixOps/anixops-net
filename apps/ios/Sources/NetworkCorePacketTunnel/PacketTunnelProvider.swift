@@ -708,7 +708,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 self?.events.record("mesh: \(refused) saved networks refused the rejoin")
             }
             // The page shows a refused rejoin as the network's failure too, as a refused live join.
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self, weak session] in
                 guard let self, let session, self.session === session else { return }
                 for (request, answer) in answers {
                     self.meshOutcome.record(request: request, answer: answer)
