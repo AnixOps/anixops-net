@@ -18,6 +18,7 @@ pub struct GatewayGroup {
     forwarding: gtk::Label,
     rows: [gtk::ListBoxRow; 3],
     reason: gtk::Label,
+    ended: gtk::Label,
     firewall: gtk::Label,
     command: gtk::Label,
     copy: gtk::Button,
@@ -46,6 +47,8 @@ impl GatewayGroup {
         let words = note(t("gateway.note"));
         let reason = note("");
         reason.set_visible(false);
+        let ended = note("");
+        ended.set_visible(false);
         let firewall = note("");
         firewall.set_visible(false);
         let command = gtk::Label::new(None);
@@ -70,6 +73,7 @@ impl GatewayGroup {
         });
         let outer = section(&box_group, Some(&words));
         outer.append(&reason);
+        outer.append(&ended);
         outer.append(&firewall);
         outer.append(&command);
         outer.append(&copy);
@@ -84,6 +88,7 @@ impl GatewayGroup {
             forwarding,
             rows: [router_row, dns_row, forwarding_row],
             reason,
+            ended,
             firewall,
             command,
             copy,
@@ -113,6 +118,8 @@ impl GatewayGroup {
         set(&self.forwarding, &page.forwarding);
         set(&self.reason, &page.reason);
         self.reason.set_visible(!page.reason.is_empty());
+        set(&self.ended, &page.ended);
+        self.ended.set_visible(!page.ended.is_empty());
         let warn = !page.hint.is_empty();
         if !warn {
             self.copied.set(false);

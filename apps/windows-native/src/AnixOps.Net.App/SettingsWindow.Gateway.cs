@@ -14,6 +14,7 @@ public sealed partial class SettingsWindow
     private readonly TextBlock gatewayDns = ValueText("Settings.GatewayDns");
     private readonly TextBlock gatewayForwarding = ValueText("Settings.GatewayForwarding");
     private readonly TextBlock gatewayReason = Note("Settings.GatewayReason");
+    private readonly TextBlock gatewayEnded = Note("Settings.GatewayEnded");
     private readonly TextBlock gatewayFirewall = Note("Settings.GatewayFirewall");
     private readonly TextBlock gatewayCommand = ValueText("Settings.GatewayCommand");
     private readonly Button gatewayCopy = new();
@@ -48,6 +49,7 @@ public sealed partial class SettingsWindow
         gatewayCopy.HorizontalAlignment = HorizontalAlignment.Left;
         gatewayCopy.Margin = new Thickness(4, 0, 4, 0);
         gatewayReason.Visibility = Visibility.Collapsed;
+        gatewayEnded.Visibility = Visibility.Collapsed;
         gatewayFirewall.Visibility = Visibility.Collapsed;
         gatewayCommand.Visibility = Visibility.Collapsed;
         gatewayCopy.Visibility = Visibility.Collapsed;
@@ -57,6 +59,7 @@ public sealed partial class SettingsWindow
         block.Children.Add(new Microsoft.UI.Xaml.Controls.Border { Style = (Style)Root.Resources["SettingsCard"], Child = column });
         block.Children.Add(Note("Settings.GatewayNote", s["gateway.note"]));
         block.Children.Add(gatewayReason);
+        block.Children.Add(gatewayEnded);
         block.Children.Add(gatewayFirewall);
         block.Children.Add(gatewayCommand);
         block.Children.Add(gatewayCopy);
@@ -100,6 +103,8 @@ public sealed partial class SettingsWindow
         Put(gatewayForwarding, page.Forwarding);
         Put(gatewayReason, page.Reason);
         gatewayReason.Visibility = page.Reason.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Put(gatewayEnded, page.Ended);
+        gatewayEnded.Visibility = page.Ended.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var warn = page.Hint.Length > 0;
         if (!warn)
         {

@@ -9,7 +9,7 @@ public sealed class SettingsGatewayTests
     private static readonly Strings English = Strings.For(Strings.English);
     private static readonly Strings Chinese = Strings.For(Strings.Chinese);
 
-    private static JsonElement Answer(bool on, bool available, string? reason, string firewall = "ok", string? hint = null) =>
+    private static JsonElement Answer(bool on, bool available, string? reason, string firewall = "ok", string? hint = null, string? ended = null) =>
         JsonDocument.Parse(JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["on"] = on,
@@ -20,6 +20,7 @@ public sealed class SettingsGatewayTests
             ["forwarding"] = on ? "on" : "off",
             ["firewall"] = firewall,
             ["firewallHint"] = hint,
+            ["ended"] = ended,
         })).RootElement.Clone();
 
     [Fact]
@@ -30,6 +31,21 @@ public sealed class SettingsGatewayTests
         Assert.Equal(new[] { "192.168.1.10", "10.0.0.5" }, read.LanAddresses);
         Assert.Equal("198.18.0.2", read.Dns);
         Assert.Equal(SettingsGateway.Off, SettingsGateway.Read(default));
+    }
+
+    [Fact]
+    public void TheCoreTurningItOffByItselfIsSaidOnlyWhileOff()
+    {
+        var off = SettingsGateway.Read(Answer(false, true, null, ended: "settings_changed"));
+        Assert.Equal("settings_changed", off.Ended);
+        Assert.Equal("其他程序修改了转发设置，网关模式已关闭。", off.Show(Chinese).Ended);
+        Assert.Equal("Another program changed the forwarding settings. Gateway mode is off.", off.Show(English).Ended);
+        // On again, a reason this window does not know, or no `ended` at all: nothing is said.
+        Assert.Equal("", SettingsGateway.Read(Answer(true, true, null, ended: "settings_changed")).Show(Chinese).Ended);
+        Assert.Equal("", SettingsGateway.Read(Answer(false, true, null, ended: "something_new")).Show(Chinese).Ended);
+        var none = SettingsGateway.Read(Answer(false, true, null));
+        Assert.Null(none.Ended);
+        Assert.Equal("", none.Show(Chinese).Ended);
     }
 
     [Fact]

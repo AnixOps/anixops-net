@@ -12,6 +12,7 @@ public sealed record SettingsGateway(
     bool On,
     bool Available,
     string? Reason,
+    string? Ended,
     IReadOnlyList<string> LanAddresses,
     string Dns,
     bool ForwardingOn,
@@ -22,7 +23,7 @@ public sealed record SettingsGateway(
     public const string Set = "set_gateway";
 
     /// <summary>What the page shows before the core has answered, or when it has no gateway.</summary>
-    public static SettingsGateway Off { get; } = new(false, false, null, [], "", false, false, null);
+    public static SettingsGateway Off { get; } = new(false, false, null, null, [], "", false, false, null);
 
     /// <summary>The arguments of <c>set_gateway</c>.</summary>
     public static JsonElement SetArgs(bool on) => new JsonObject { ["enabled"] = on }.Deserialize<JsonElement>();
@@ -52,6 +53,7 @@ public sealed record SettingsGateway(
             Flag("on"),
             Flag("available"),
             Line("reason"),
+            Line("ended"),
             addresses,
             Line("dns") ?? "",
             Line("forwarding") == "on",
@@ -69,6 +71,11 @@ public sealed record SettingsGateway(
             "no_privilege" => strings["gateway.reason.no_privilege"],
             _ => "",
         };
+        var ended = Ended switch
+        {
+            "settings_changed" => strings["gateway.ended.settings_changed"],
+            _ => "",
+        };
         var or = strings.Language == Strings.English ? " or " : "或";
         var router = LanAddresses.Count == 0 ? strings["gateway.router.none"] : string.Join(or, LanAddresses);
         var blocks = On && FirewallBlocks;
@@ -76,6 +83,7 @@ public sealed record SettingsGateway(
             On,
             Available || On,
             On ? "" : reason,
+            On ? "" : ended,
             On,
             router,
             Dns,
@@ -113,6 +121,7 @@ public sealed record SettingsGateway(
 /// <param name="On">The switch is on.</param>
 /// <param name="Sensitive">The switch can be used: the gateway can be turned on, or it is on and can be turned off.</param>
 /// <param name="Reason">Why it cannot be turned on, or empty.</param>
+/// <param name="Ended">Why the core turned the gateway off by itself, or empty; shown only while the switch is off.</param>
 /// <param name="Details">The three rows below the switch show while the gateway is on.</param>
 /// <param name="Router">What a device enters as its router.</param>
 /// <param name="Dns">What a device enters as its DNS server.</param>
@@ -123,6 +132,7 @@ public sealed record GatewayShown(
     bool On,
     bool Sensitive,
     string Reason,
+    string Ended,
     bool Details,
     string Router,
     string Dns,
