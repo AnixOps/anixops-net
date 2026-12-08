@@ -324,7 +324,7 @@ public sealed class ParityGateTests
         run.Open = first.Open;
         try
         {
-            if (second is not null && (needs.Contains("direct_egress") || needs.Contains("connected")))
+            if (second is not null && (needs.Contains("direct_egress") || needs.Contains("connected") || needs.Contains("tun")))
             {
                 await second.AskAsync("set_direct_egress", """{ "enabled": true }""");
             }
@@ -345,9 +345,30 @@ public sealed class ParityGateTests
                 run.Server = routed;
                 await second.AskAsync("import_subscription", JsonSerializer.Serialize(new { location = routed.Link }));
             }
-            if (second is not null && needs.Contains("connected"))
+            if (second is not null && (needs.Contains("connected") || needs.Contains("tun")))
             {
                 await second.AskAsync("connect");
+            }
+            if (second is not null && needs.Contains("tun"))
+            {
+                // The state the gateway needs (a connected engine in TUN mode, with the rights to change the forwarding
+                // settings, which the service of the runner has): the switch makes the Wintun adapter, as the window's own
+                // TUN switch does (OverviewTests). Waited for by the core's own answer, which is what the gateway's page reads.
+                await second.AskAsync("set_tun_mode", """{ "enabled": true }""");
+                var ready = DateTime.UtcNow + CoreWait;
+                while (true)
+                {
+                    var status = await second.AskAsync("gateway_status");
+                    if (status.ValueKind == JsonValueKind.Object && status.TryGetProperty("available", out var available) && available.ValueKind == JsonValueKind.True)
+                    {
+                        break;
+                    }
+                    if (DateTime.UtcNow > ready)
+                    {
+                        throw new TimeoutException($"the gateway never became available in TUN mode: {status}");
+                    }
+                    await Task.Delay(500);
+                }
             }
 
             TakeSteps(app, first.Open);
@@ -406,11 +427,16 @@ public sealed class ParityGateTests
         }
         finally
         {
-            if (second is not null && (needs.Contains("connected") || needs.Contains("direct_egress")))
+            if (second is not null && (needs.Contains("connected") || needs.Contains("direct_egress") || needs.Contains("tun")))
             {
                 try
                 {
                     await second.AskAsync("disconnect");
+                    if (needs.Contains("tun"))
+                    {
+                        // The service is shared by the groups: TUN mode is saved, so the next group must not start in it.
+                        await second.AskAsync("set_tun_mode", """{ "enabled": false }""");
+                    }
                 }
                 catch (Exception problem) when (problem is RefusedException or ChannelClosedException or TimeoutException)
                 {

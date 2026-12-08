@@ -9947,6 +9947,9 @@
        "Settings.Tab.network"
       ],
       "enabled": "conditional",
+      "needs": [
+       "tun"
+      ],
       "ack": {
        "type": "toggle",
        "persist": false
@@ -9966,6 +9969,9 @@
        "settings.tab.network"
       ],
       "enabled": "conditional",
+      "needs": [
+       "tun"
+      ],
       "ack": {
        "type": "toggle",
        "persist": false
