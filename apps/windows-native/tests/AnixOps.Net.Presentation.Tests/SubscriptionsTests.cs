@@ -101,7 +101,7 @@ public sealed class SubscriptionsTests
                 Enabled: true,
                 Name: "One",
                 Selected: true,
-                IntervalHours: null,
+                IntervalHours: 24,
                 CanSetInterval: true),
             rows[0]);
         // Nothing known but why the last update did not work.

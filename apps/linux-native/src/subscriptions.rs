@@ -313,7 +313,7 @@ mod tests {
                 enabled: true,
                 name: "One".to_owned(),
                 selected: true,
-                interval_hours: None,
+                interval_hours: Some(24),
                 can_set_interval: true,
             }
         );
