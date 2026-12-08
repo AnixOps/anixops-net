@@ -67,7 +67,12 @@ fun MappingsSection(
     Column {
         Section(
             stringResource(R.string.mappings),
-            action = { TextButton(onClick = onNew, enabled = enabled) { Text(stringResource(R.string.mapping_new)) } },
+            modifier = Modifier.testTag("extensions.mappings"),
+            action = {
+                TextButton(onClick = onNew, enabled = enabled, modifier = Modifier.testTag("extensions.mapping_add")) {
+                    Text(stringResource(R.string.mapping_new))
+                }
+            },
         ) {
             if (loaded && mappings.isEmpty()) {
                 EmptyRows(stringResource(R.string.mappings_empty), stringResource(R.string.mappings_empty_body))
@@ -103,7 +108,12 @@ fun RedirectsSection(
     Column {
         Section(
             stringResource(R.string.redirects),
-            action = { TextButton(onClick = onNew, enabled = enabled) { Text(stringResource(R.string.redirect_new)) } },
+            modifier = Modifier.testTag("extensions.redirects"),
+            action = {
+                TextButton(onClick = onNew, enabled = enabled, modifier = Modifier.testTag("extensions.redirect_add")) {
+                    Text(stringResource(R.string.redirect_new))
+                }
+            },
         ) {
             if (loaded && redirects.isEmpty()) {
                 EmptyRows(stringResource(R.string.redirects_empty), stringResource(R.string.redirects_empty_body))
