@@ -1222,6 +1222,9 @@ public sealed partial class ProxiesPage : Page
         if (NodeList.SelectedItem is not ProxyRow row)
         {
             InspectorBody.Visibility = Visibility.Collapsed;
+            // The buttons stay where they are, but with no node chosen there is nothing for them to use or test.
+            UseButton.IsEnabled = false;
+            TestNodeButton.IsEnabled = false;
             return;
         }
         Want(row.Id);
