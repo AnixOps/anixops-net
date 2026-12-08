@@ -24,6 +24,7 @@ pub mod rules;
 pub mod sections;
 pub mod settings;
 pub mod settings_cli;
+pub mod settings_gateway;
 pub mod settings_update;
 pub mod subscriptions;
 
@@ -63,6 +64,8 @@ pub mod proxies_page;
 pub mod requests_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod rules_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod settings_gateway_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod settings_window;
 #[cfg(all(feature = "gui", target_os = "linux"))]

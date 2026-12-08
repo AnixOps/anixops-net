@@ -1397,6 +1397,21 @@ def check_settings(binary: str, endpoint: str, wording: dict, shots: str | None)
         until("the line that says there are no rules", lambda: label(text("settings.on_demand.empty")))
         ready("settings.on_demand_add")
         ready("settings.on_demand", roles=("list",))
+        # Gateway mode: a native switch that waits while nothing is connected, says why, and the core refuses it with a
+        # coded error; the explanation of what it does is on the page.
+        gateway = until("the gateway switch", lambda: named("settings.gateway", roles=("switch", "toggle button", "check box")))
+        if gateway.get_state_set().contains(Atspi.StateType.SENSITIVE):
+            fail("the gateway switch can be used while nothing is connected")
+        if gateway.get_action_iface() is None:
+            fail("the gateway switch offers no action")
+        until("the reason the gateway cannot be turned on", lambda: label(text("gateway.reason.not_connected")))
+        until("the gateway's explanation", lambda: label(text("gateway.note")))
+        status = core_ask(endpoint, "gateway_status", {})
+        if status.get("on") or status.get("available") or status.get("reason") != "not_connected" or status.get("dns") != "198.18.0.2":
+            fail(f"the daemon's gateway status is not 'off, not connected': {status}")
+        _, refusal = core_try(endpoint, "set_gateway", {"enabled": True})
+        if refusal is None or not refusal.startswith("error.gateway_not_connected: "):
+            fail(f"turning the gateway on while disconnected was not refused with its code: {refusal!r}")
         operate("settings.restore_network")
         until("the window to say the network settings were restored", lambda: label(text("settings.restore.done")))
 

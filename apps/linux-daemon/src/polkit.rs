@@ -115,9 +115,30 @@ pub fn turns_gateway_on(command: &str, args: &Value) -> bool {
     command == "set_gateway" && args.get("enabled").and_then(Value::as_bool) == Some(true)
 }
 
+impl Guarded {
+    /// The error code of a reason the core would turn the request down for anyway (nothing connected, TUN mode off),
+    /// read from its status. That answer is given by the daemon itself and the request is never forwarded: the status
+    /// can change between this question and the request, so a forwarded request would be the one thing that reaches the
+    /// core without the administrator's yes. Asking the administrator for a permission that would change nothing is
+    /// avoided too.
+    fn refusal_of_its_own(&self) -> Option<&'static str> {
+        let status = self.inner.invoke("gateway_status", Value::Null).ok()?;
+        match status.get("reason").and_then(Value::as_str) {
+            Some("not_connected") => {
+                Some("error.gateway_not_connected: connect first: gateway mode needs a connection")
+            }
+            Some("needs_tun") => Some("error.gateway_needs_tun: gateway mode needs TUN mode"),
+            _ => None,
+        }
+    }
+}
+
 impl Commands for Guarded {
     fn invoke(&self, command: &str, args: Value) -> Result<Value, String> {
         if self.uid != 0 && turns_gateway_on(command, &args) {
+            if let Some(refusal) = self.refusal_of_its_own() {
+                return Err(refusal.to_string());
+            }
             self.authority
                 .check(GATEWAY_ACTION, self.pid, self.start, self.uid)?;
         }
@@ -200,7 +221,71 @@ mod tests {
                 1000
             )]
         );
-        assert_eq!(*inner.0.lock().unwrap(), vec!["set_gateway"]);
+        // The daemon first asks the core whether it would refuse anyway, then forwards the request.
+        assert_eq!(
+            *inner.0.lock().unwrap(),
+            vec!["gateway_status", "set_gateway"]
+        );
+    }
+
+    /// A core whose status gives `reason` and which records whether the request itself ever reached it (and would
+    /// accept it, which is what a status that changes between the question and the request looks like).
+    struct Reasoned(&'static str, Mutex<Vec<String>>);
+
+    impl Commands for Reasoned {
+        fn invoke(&self, command: &str, _: Value) -> Result<Value, String> {
+            self.1.lock().unwrap().push(command.to_string());
+            match command {
+                "gateway_status" => Ok(serde_json::json!({ "reason": self.0 })),
+                _ => Ok(Value::Null),
+            }
+        }
+    }
+
+    fn refused_with(reason: &'static str, allow: bool) -> (String, Vec<String>, usize) {
+        let inner = Arc::new(Reasoned(reason, Mutex::new(Vec::new())));
+        let authority = Arc::new(Says(allow, Mutex::new(Vec::new())));
+        let guard = Guarded {
+            inner: inner.clone(),
+            authority: authority.clone(),
+            pid: 4242,
+            start: Some(987654),
+            uid: 1000,
+        };
+        let refused = guard
+            .invoke("set_gateway", serde_json::json!({ "enabled": true }))
+            .unwrap_err();
+        let forwarded = inner.1.lock().unwrap().clone();
+        let asked = authority.1.lock().unwrap().len();
+        (refused, forwarded, asked)
+    }
+
+    #[test]
+    fn a_request_the_core_would_refuse_is_answered_by_the_daemon_and_never_forwarded() {
+        for (reason, code) in [
+            ("not_connected", "error.gateway_not_connected: "),
+            ("needs_tun", "error.gateway_needs_tun: "),
+        ] {
+            // Even where the administrator would say yes: nothing but the status question reaches the core, so a
+            // status that changes in between cannot turn the request into an unauthorized one.
+            for allow in [false, true] {
+                let (refused, forwarded, asked) = refused_with(reason, allow);
+                assert!(refused.starts_with(code), "{refused}");
+                assert_eq!(forwarded, vec!["gateway_status"]);
+                assert_eq!(
+                    asked, 0,
+                    "no permission is asked for a request that changes nothing"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_status_without_a_refusal_asks_polkit_before_the_request_is_forwarded() {
+        let (refused, forwarded, asked) = refused_with("no_privilege", false);
+        assert!(refused.starts_with("error.gateway_not_authorized: "));
+        assert_eq!(forwarded, vec!["gateway_status"]);
+        assert_eq!(asked, 1);
     }
 
     #[test]
@@ -210,7 +295,8 @@ mod tests {
             .invoke("set_gateway", serde_json::json!({ "enabled": true }))
             .unwrap_err();
         assert!(refused.starts_with("error.gateway_not_authorized: "));
-        assert!(inner.0.lock().unwrap().is_empty());
+        // Only the status question reached the core; the request itself did not.
+        assert_eq!(*inner.0.lock().unwrap(), vec!["gateway_status"]);
     }
 
     #[test]

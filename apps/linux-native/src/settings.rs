@@ -344,6 +344,7 @@ pub struct Bundle {
     pub health: Health,
     pub notifications: Notifications,
     pub on_demand: OnDemand,
+    pub gateway: crate::settings_gateway::Gateway,
     pub agent: AgentAccess,
     pub agent_log: Vec<AgentLogEntry>,
 }
