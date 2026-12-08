@@ -56,6 +56,20 @@ struct ProxiesView: View {
                         .accessibilityIdentifier("proxies.test")
                     }
                 }
+                if let current = tunnel.subscriptions.active {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            Task {
+                                await tunnel.refreshSubscription(current.id)
+                            }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .disabled(!current.isUpdatable || tunnel.updatingGroups.contains(current.id))
+                        .accessibilityLabel("更新当前订阅")
+                        .accessibilityIdentifier("proxies.update_current")
+                    }
+                }
                 if !tunnel.subscriptions.groups.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
@@ -243,8 +257,10 @@ struct ProxiesView: View {
                         // Not `.disabled`: nodes the rules pick stay editable from the menu and swipe actions.
                         .opacity(routed ? 0.6 : 1)
                         // The node's actions open where the button is tapped, not only on a long press.
+                        // The gate's identifiers sit on the first node of the subscription in use, so they stay unique.
+                        let named = isActive && node.id == nodes.first?.id
                         Menu {
-                            nodeMenu(node, in: group)
+                            nodeMenu(node, in: group, named: named)
                         } label: {
                             Image(systemName: "ellipsis")
                                 .font(.footnote.weight(.semibold))
@@ -254,6 +270,7 @@ struct ProxiesView: View {
                         }
                         .menuOrder(.fixed)
                         .accessibilityLabel(Text("\(node.displayName) 的操作"))
+                        .accessibilityID(named ? "proxies.node_menu" : nil)
                     }
                     .listRowBackground(brand.surface)
                     .contextMenu {
@@ -345,7 +362,16 @@ struct ProxiesView: View {
     }
 
     @ViewBuilder
-    private func nodeMenu(_ node: NativeImportReport.Node, in group: SubscriptionGroup) -> some View {
+    private func nodeMenu(_ node: NativeImportReport.Node, in group: SubscriptionGroup, named: Bool = false) -> some View {
+        Button {
+            Task {
+                await tunnel.testLatency(groupID: group.id, nodeIDs: [node.id])
+            }
+        } label: {
+            Label("测试延迟", systemImage: "speedometer")
+        }
+        .disabled(tunnel.latencies[TunnelController.latencyKey(group: group.id, node: node.id)] == .measuring)
+        .accessibilityID(named ? "proxies.test_one" : nil)
         Button {
             editing = EditingNode(groupID: group.id, node: node)
         } label: {

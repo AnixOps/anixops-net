@@ -2030,6 +2030,9 @@
        "nodes"
       ],
       "enabled": "conditional",
+      "open": [
+       "proxies.node_menu"
+      ],
       "route": "proxies",
       "status": "unverified"
      }
