@@ -688,6 +688,12 @@ class Gate:
                 return "the switch cannot be switched through the accessibility interface"
             if not wait_for(lambda: (lambda n: n is not None and checked(n) != before)(node(app)), 30.0):
                 return f"the switch did not change its state when it was switched: {self.diagnosis(app, name)}"
+            # The switch moves under the press before the daemon has answered, and moves back when the answer is a refusal
+            # (polkit's, the core's), so the state seen at the window is not the proof: the daemon's own state is. For the
+            # gateway it must say that it is on, which only happens once polkit has said yes to the real question.
+            if entry.locator == "settings.gateway" and before is False:
+                if not wait_for(lambda: bool(self.ask("gateway_status").get("on")), CORE_WAIT):
+                    return f"the daemon never turned the gateway on, the switch only moved: {self.diagnosis(app, name)}"
             if entry.ack.get("persist"):
                 a11y.stop(window)
                 window = self.start_window(first.page)
