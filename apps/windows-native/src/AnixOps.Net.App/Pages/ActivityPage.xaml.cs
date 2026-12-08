@@ -14,6 +14,15 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace AnixOps.Net.App.Pages;
 
+/// <summary>
+/// One line of the log list. A class, not the bare string: a log repeats its lines, and a list that tracks a selection
+/// by item equality must never see two items that are the same.
+/// </summary>
+public sealed class LogRow(string text)
+{
+    public string Text { get; } = text;
+}
+
 /// <summary>One saved capture session in the list.</summary>
 public sealed class SessionLine
 {
@@ -70,6 +79,9 @@ public sealed partial class ActivityPage : Page
     public ActivityPage()
     {
         InitializeComponent();
+        // The lists choose nothing, yet a screen reader and the keyboard reach each of them as a list.
+        ReadOnlyList.Keep(Sessions);
+        ReadOnlyList.Keep(LogList);
         timer.Tick += (_, _) => _ = RefreshAsync();
         Unloaded += (_, _) =>
         {
@@ -646,7 +658,7 @@ public sealed partial class ActivityPage : Page
         }
         var lines = J.Items(page, "shown")
             .Take(500)
-            .Select(line => $"{(J.Number(line, "timeMs") > 0 ? J.Clock(J.Number(line, "timeMs")) : "-")}  {J.Text(line, "level").ToUpperInvariant()}  [{J.Text(line, "module")}]  {J.Text(line, "message")}")
+            .Select(line => new LogRow($"{(J.Number(line, "timeMs") > 0 ? J.Clock(J.Number(line, "timeMs")) : "-")}  {J.Text(line, "level").ToUpperInvariant()}  [{J.Text(line, "module")}]  {J.Text(line, "message")}"))
             .ToList();
         var text = J.Text(page, "text");
         if (text != lastLogText || LogList.ItemsSource is null)
