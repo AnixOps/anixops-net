@@ -54,6 +54,7 @@ private struct MacPluginsPage: View {
         MacPluginsTable(tunnel: tunnel, model: plugins, selection: $selection, columns: $columns) { ids in
             deleting = plugins.library.plugins.filter { ids.contains($0.id) }
         }
+        .accessibilityIdentifier("extensions.plugins")
         .macInspector(isPresented: $showsInspector, fits: $inspectorFits) {
             MacPluginInspector(tunnel: tunnel, model: plugins, selection: selection)
         }
@@ -86,6 +87,7 @@ private struct MacPluginsPage: View {
                     Label(plugins.isDownloading ? "正在下载…" : "导入插件…", systemImage: "plus")
                 }
                 .disabled(plugins.isDownloading)
+                .accessibilityIdentifier("extensions.plugin_import")
                 Menu {
                     Button("删除插件…", role: .destructive) {
                         deleting = plugins.library.plugins.filter { selection.contains($0.id) }
@@ -196,6 +198,7 @@ private struct MacMappingsPage: View {
         MacMappingsTable(tunnel: tunnel, selection: $selection, columns: $columns) { ids in
             request(ids)
         }
+        .accessibilityIdentifier("extensions.mappings")
         .macInspector(isPresented: $showsInspector, fits: $inspectorFits) {
             MacMappingInspector(tunnel: tunnel, selection: selection, save: { try await save($0) }) { ids in
                 request(ids)
@@ -228,6 +231,7 @@ private struct MacMappingsPage: View {
                     Label("添加映射…", systemImage: "plus")
                 }
                 .disabled(mappings.entries.count >= DebugMappings.maxEntries)
+                .accessibilityIdentifier("extensions.mapping_add")
                 Menu {
                     MacResetColumnsButton(stored: $columns)
                 } label: {
@@ -411,6 +415,8 @@ private struct MacDecryptionPage: View {
                 }
                 .geometryButton()
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("extensions.decrypt_hosts")
         } footer: {
             Text("仅解密此处、插件和映射中所列域名，其余 HTTPS 原样转发。")
         }
@@ -460,6 +466,8 @@ private struct MacDecryptionPage: View {
                             .textSelection(.enabled)
                     }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("extensions.root_status")
                 Spacer(minLength: 8)
                 if certificate.authority == nil {
                     Button("生成根证书") {
@@ -476,6 +484,7 @@ private struct MacDecryptionPage: View {
                     }
                     .geometryButton()
                     .help("把根证书加入登录钥匙串并设为始终信任，系统会要求输入登录密码。")
+                    .accessibilityIdentifier("extensions.root_trust")
                 }
             }
 
@@ -487,6 +496,7 @@ private struct MacDecryptionPage: View {
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
+                        .accessibilityIdentifier("extensions.custom_root_fingerprint")
                 }
                 HStack {
                     Button("在“钥匙串访问”中打开") {
@@ -513,6 +523,7 @@ private struct MacDecryptionPage: View {
                 importingRoot = true
             }
             .geometryButton()
+            .accessibilityIdentifier("extensions.custom_root_import")
             .help("替换为团队已有的 CA，各设备信任同一根证书。")
 
             if let error = certificate.error {

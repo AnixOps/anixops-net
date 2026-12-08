@@ -13,6 +13,7 @@ struct RedirectSection: View {
             } label: {
                 LabeledContent("重定向", value: summary)
             }
+            .accessibilityIdentifier("extensions.redirects")
             .listRowBackground(brand.surface)
         }
     }
@@ -62,6 +63,7 @@ struct RedirectsView: View {
                     } label: {
                         Label("添加重定向", systemImage: "plus")
                     }
+                    .accessibilityIdentifier("extensions.redirect_add")
                     .listRowBackground(brand.surface)
                 }
             } footer: {
