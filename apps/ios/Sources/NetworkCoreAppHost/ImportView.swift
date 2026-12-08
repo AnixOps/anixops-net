@@ -196,6 +196,7 @@ struct ImportView: View {
                                 .scrollContentBackground(.hidden)
                                 .padding(8)
                                 .accessibilityLabel("节点链接或配置")
+                                .accessibilityIdentifier("proxies.import.link")
                         }
                     }
                     .frame(height: 140)

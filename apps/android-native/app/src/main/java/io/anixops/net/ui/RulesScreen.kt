@@ -121,6 +121,7 @@ fun RulesScreen(
                 checked = snapshot?.blockQuic == true,
                 enabled = enabled,
                 onChange = actions.setBlockQuic,
+                tag = "settings.block_quic",
             )
         }
     }
@@ -139,6 +140,7 @@ private fun RoutingSection(current: String?, enabled: Boolean, actions: RulesAct
                         selected = mode == current,
                         enabled = enabled,
                         onClick = { if (mode != current) actions.setRoutingMode(mode) },
+                        tag = "rules.routing_mode".takeIf { index == 0 },
                     )
                 }
             }
@@ -174,8 +176,15 @@ private fun MyRulesSection(saved: MyRules, enabled: Boolean, onSave: (String) ->
                 )
             },
         ) {
-            Editor(draft, { draft = it }, title, RulesPlaceholder)
-            SaveRow(changed, enabled, onRevert = { draft = saved.text }, onSave = { onSave(draft) })
+            Editor(draft, { draft = it }, title, RulesPlaceholder, Modifier.testTag("rules.my_rules"))
+            SaveRow(
+                changed,
+                enabled,
+                onRevert = { draft = saved.text },
+                onSave = { onSave(draft) },
+                revertTag = "rules.my_revert",
+                saveTag = "rules.my_save",
+            )
         }
         if (hasProcessRules(saved.text)) ProcessRulesWarning()
         if (hasRuleKind(saved.text, "DEVICE-NAME")) RuleWarning(stringResource(R.string.rules_device_not_effective))
@@ -268,11 +277,13 @@ private fun RuleSetsSection(sets: List<RuleSetStatus>, enabled: Boolean, onUpdat
     Column {
         Section(
             stringResource(R.string.rules_sets),
+            modifier = Modifier.testTag("rules.rule_sets"),
             action = {
                 if (sets.any { it.source == "remote" }) {
                     TextButton(
                         onClick = onUpdate,
                         enabled = enabled,
+                        modifier = Modifier.testTag("rules.rule_sets_update"),
                     ) {
                         Text(stringResource(R.string.rules_sets_update))
                     }
@@ -325,7 +336,12 @@ private fun RoutingWarningsSection(warnings: List<String>) {
                         .heightIn(min = RowMinHeight)
                         .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
                 ) {
-                    Text(kind, style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.warning)
+                    Text(
+                        kind,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalBrandPalette.current.warning,
+                        modifier = if (index == 0) Modifier.testTag("rules.import_warnings") else Modifier,
+                    )
                     if (detail != null) {
                         Text(
                             detail,
@@ -371,6 +387,7 @@ private fun DnsSection(snapshot: RuntimeSnapshot?, dns: DnsText?, enabled: Boole
                     selected = choice.value == current,
                     enabled = enabled,
                     onClick = { if (choice.value != current) actions.setDnsPreset(choice.value) },
+                    tag = "rules.dns_preset".takeIf { index == 0 },
                 )
             }
         }
@@ -382,6 +399,7 @@ private fun DnsSection(snapshot: RuntimeSnapshot?, dns: DnsText?, enabled: Boole
                 checked = dns.fakeIp,
                 enabled = enabled,
                 onChange = { actions.saveDns(dns.copy(fakeIp = it)) },
+                tag = "rules.fake_ip",
             )
         }
     }
@@ -396,7 +414,7 @@ private fun CustomDnsSection(saved: DnsText, enabled: Boolean, onSave: (DnsText)
     val changed = servers != saved.servers || rules != saved.rules || hosts != saved.hosts
     Column {
         FormGroup(stringResource(R.string.dns_custom)) {
-            LabelledEditor(R.string.dns_servers, R.string.dns_servers_hint, servers, { servers = it }, ServersPlaceholder)
+            LabelledEditor(R.string.dns_servers, R.string.dns_servers_hint, servers, { servers = it }, ServersPlaceholder, "rules.custom_dns")
             LabelledEditor(R.string.dns_rules, R.string.dns_rules_hint, rules, { rules = it }, DnsRulesPlaceholder)
             LabelledEditor(R.string.dns_hosts, R.string.dns_hosts_hint, hosts, { hosts = it }, HostsPlaceholder)
             SaveRow(
@@ -408,6 +426,7 @@ private fun CustomDnsSection(saved: DnsText, enabled: Boolean, onSave: (DnsText)
                     hosts = saved.hosts
                 },
                 onSave = { onSave(saved.copy(servers = servers, rules = rules, hosts = hosts)) },
+                saveTag = "rules.custom_dns_save",
             )
         }
         Note(stringResource(R.string.dns_custom_note))
@@ -421,12 +440,13 @@ private fun LabelledEditor(
     value: String,
     onChange: (String) -> Unit,
     placeholder: String,
+    tag: String? = null,
 ) {
     val name = stringResource(label)
     Column(verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs)) {
         Text(name, style = MaterialTheme.typography.titleSmall)
         Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = LocalBrandPalette.current.text2)
-        Editor(value, onChange, name, placeholder)
+        Editor(value, onChange, name, placeholder, if (tag != null) Modifier.testTag(tag) else Modifier)
     }
 }
 
@@ -450,25 +470,48 @@ private const val EditorLines = 4
 
 /** 还原 and 保存 under an editor, both off until the text changes. */
 @Composable
-private fun SaveRow(changed: Boolean, enabled: Boolean, onRevert: () -> Unit, onSave: () -> Unit) {
+private fun SaveRow(
+    changed: Boolean,
+    enabled: Boolean,
+    onRevert: () -> Unit,
+    onSave: () -> Unit,
+    revertTag: String? = null,
+    saveTag: String? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(BrandSpacing.xs, Alignment.End),
     ) {
-        TextButton(onClick = onRevert, enabled = changed) { Text(stringResource(R.string.action_revert)) }
-        Button(onClick = onSave, enabled = changed && enabled) { Text(stringResource(R.string.action_save)) }
+        TextButton(
+            onClick = onRevert,
+            enabled = changed,
+            modifier = if (revertTag != null) Modifier.testTag(revertTag) else Modifier,
+        ) { Text(stringResource(R.string.action_revert)) }
+        Button(
+            onClick = onSave,
+            enabled = changed && enabled,
+            modifier = if (saveTag != null) Modifier.testTag(saveTag) else Modifier,
+        ) { Text(stringResource(R.string.action_save)) }
     }
 }
 
 /** One option of a one-of list, with its sentence under the name and a check when chosen. */
 @Composable
-internal fun ChoiceRow(label: String, hint: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun ChoiceRow(
+    label: String,
+    hint: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    tag: String? = null,
+) {
     val palette = LocalBrandPalette.current
-    Row(
-        modifier = Modifier
-            .testTag(ROW_ITEM_TAG)
-            .fillMaxWidth()
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+    TaggedRow(
+        tag = tag,
+        layoutTag = ROW_ITEM_TAG,
+        modifier = Modifier,
+        control = Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
+        inner = Modifier
             .heightIn(min = RowMinHeight)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,

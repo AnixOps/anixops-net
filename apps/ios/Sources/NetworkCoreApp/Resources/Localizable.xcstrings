@@ -1,6 +1,534 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+  "内核状态": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Core status"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "核心狀態"
+        }
+      }
+    }
+  },
+  "运行中": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Running"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "執行中"
+        }
+      }
+    }
+  },
+  "正在启动": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Starting"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "正在啟動"
+        }
+      }
+    }
+  },
+  "正在停止": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Stopping"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "正在停止"
+        }
+      }
+    }
+  },
+  "未运行": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Not running"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "未執行"
+        }
+      }
+    }
+  },
+  "重启内核会断开并按已保存的配置重新连接。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Restarting the core disconnects and reconnects with the saved configuration."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新啟動核心會中斷連線，並依已儲存的設定重新連線。"
+        }
+      }
+    }
+  },
+  "启动后自动连接": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connect on launch"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "啟動後自動連線"
+        }
+      }
+    }
+  },
+  "自动更新订阅": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Update subscriptions automatically"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "自動更新訂閱"
+        }
+      }
+    }
+  },
+  "内核意外退出时自动恢复": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Recover when the core stops unexpectedly"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "核心意外結束時自動復原"
+        }
+      }
+    }
+  },
+  "订阅按各自的更新间隔更新；自动恢复最多连续重试 3 次，且只在 App 运行时有效。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Subscriptions update by their own interval; recovery tries at most 3 times in a row and works only while the app is running."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "訂閱依各自的更新間隔更新；自動復原最多連續重試 3 次，且只在 App 執行時有效。"
+        }
+      }
+    }
+  },
+  "不可用": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Unavailable"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "不可用"
+        }
+      }
+    }
+  },
+  "连接期间 App 自身的流量也经过隧道，无法测得直连延迟；断开后再测量。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "While connected, the app's own traffic also goes through the tunnel, so direct latency cannot be measured. It is measured again after disconnecting."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "連線期間 App 自身的流量也經過隧道，無法測得直連延遲；中斷後再測量。"
+        }
+      }
+    }
+  },
+  "订阅按各自的更新间隔更新，可在代理页逐个调整。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Subscriptions update by their own interval; change it per subscription on the Proxies page."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "訂閱依各自的更新間隔更新，可在「代理」頁逐一調整。"
+        }
+      }
+    }
+  },
+  "已开启自动更新订阅": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Automatic subscription updates turned on"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已開啟自動更新訂閱"
+        }
+      }
+    }
+  },
+  "已关闭自动更新订阅": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Automatic subscription updates turned off"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已關閉自動更新訂閱"
+        }
+      }
+    }
+  },
+  "内核意外退出，正在自动恢复（第 %lld 次）": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The core stopped unexpectedly; recovering (attempt %lld)"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "核心意外結束，正在自動復原（第 %lld 次）"
+        }
+      }
+    }
+  },
+  "使用": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Use"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "使用"
+        }
+      }
+    }
+  },
+  "移除信任…": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Remove Trust…"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "移除信任…"
+        }
+      }
+    }
+  },
+  "撤销这台 Mac 对根证书的信任并从登录钥匙串删除，系统会要求输入登录密码；根证书本身保留，之后可以再次信任。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Removes this Mac's trust in the root certificate and deletes it from the login keychain; macOS asks for the login password. The root certificate itself is kept, so it can be trusted again later."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "撤銷這台 Mac 對根憑證的信任並從登入鑰匙圈刪除，系統會要求輸入登入密碼；根憑證本身保留，之後可以再次信任。"
+        }
+      }
+    }
+  },
+  "已取消，这台 Mac 仍信任根证书。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Cancelled. This Mac still trusts the root certificate."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已取消，這台 Mac 仍信任根憑證。"
+        }
+      }
+    }
+  },
+  "无法撤销对根证书的信任（%@）。请在“钥匙串访问”中把它的信任改回“使用系统默认”。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Could not remove trust in the root certificate (%@). In Keychain Access, set its trust back to Use System Defaults."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "無法撤銷對根憑證的信任（%@）。請在「鑰匙圈存取」中將其信任改回「使用系統預設值」。"
+        }
+      }
+    }
+  },
+  "根证书仍受这台 Mac 信任，信任设置不在当前用户名下，App 无权更改。请在“钥匙串访问”的“系统”钥匙串中删除它。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This Mac still trusts the root certificate through a setting outside the current user account, which the app cannot change. Delete it from the System keychain in Keychain Access."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "根憑證仍受這台 Mac 信任，信任設定不在目前使用者名下，App 無權更改。請在「鑰匙圈存取」的「系統」鑰匙圈中刪除它。"
+        }
+      }
+    }
+  },
+  "已撤销对根证书的信任，但没能把它从登录钥匙串删除（%@），可以在“钥匙串访问”中手动删除。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Trust in the root certificate was removed, but it could not be deleted from the login keychain (%@). Delete it in Keychain Access."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已撤銷對根憑證的信任，但沒能從登入鑰匙圈刪除（%@），可以在「鑰匙圈存取」中手動刪除。"
+        }
+      }
+    }
+  },
+  "重定向…": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Redirects…"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新導向…"
+        }
+      }
+    }
+  },
+  "把对某个地址的连接改发到另一个地址": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Send connections for one address to another"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "把對某個位址的連線改發到另一個位址"
+        }
+      }
+    }
+  },
+  "峰值速率": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Peak speed"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "峰值速率"
+        }
+      }
+    }
+  },
+  "直连延迟": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Direct latency"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "直連延遲"
+        }
+      }
+    }
+  },
+  "站点延迟": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Site latency"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "站點延遲"
+        }
+      }
+    }
+  },
+  "重新测试": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Test Again"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新測試"
+        }
+      }
+    }
+  },
+  "测试中…": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Testing…"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "測試中…"
+        }
+      }
+    }
+  },
+  "连接后测试常用站点的延迟": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connect to measure the latency of common sites"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "連線後測試常用網站的延遲"
+        }
+      }
+    }
+  },
+  "最近连接": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Recent connections"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "最近連線"
+        }
+      }
+    }
+  },
+  "连接后显示最近连接": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connect to see recent connections"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "連線後顯示最近連線"
+        }
+      }
+    }
+  },
   "请求连接": {
     "localizations": {
       "en": {
@@ -28945,6 +29473,54 @@
         "stringUnit": {
           "state": "translated",
           "value": "這個訂閱依規則分流，節點由策略組決定，不能選擇最快節點。"
+        }
+      }
+    }
+  },
+  "系统代理": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "System Proxy"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "系統代理"
+        }
+      }
+    }
+  },
+  "已设置": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "On"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已設定"
+        }
+      }
+    }
+  },
+  "未设置": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Off"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "未設定"
         }
       }
     }

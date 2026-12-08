@@ -524,7 +524,9 @@ struct ThroughputPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 24) {
                 figure("▲", "上传", traffic?.uploadRate, peak.upload, brand.liveUpload)
+                    .accessibilityID(compact ? "overview.upload" : nil)
                 figure("▼", "下载", traffic?.downloadRate, peak.download, brand.liveDownload)
+                    .accessibilityID(compact ? "overview.download" : nil)
             }
             Picker("时间范围", selection: $window) {
                 ForEach(ThroughputWindow.allCases) { option in
@@ -541,6 +543,7 @@ struct ThroughputPanel: View {
                 markers: ThroughputHistory.markers(events, window: window, now: samples.last?.date ?? LiveClock.now),
                 height: compact ? 130 : 170
             )
+            .accessibilityID(compact ? "overview.traffic_chart" : nil)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("activity.card.throughput")
@@ -788,6 +791,7 @@ struct ConnectionsSummary: View {
             }
             .buttonStyle(.plain)
             .disabled(open == nil)
+            .accessibilityIdentifier("overview.connections.open")
             bar
             legend
             let sources = breakdown.topApps.isEmpty ? breakdown.topSites : breakdown.topApps
@@ -802,6 +806,9 @@ struct ConnectionsSummary: View {
                             }
                     }
                 }
+                // Named for the parity gate only where the engine reports the programs.
+                .accessibilityElement(children: .contain)
+                .accessibilityID(breakdown.topApps.isEmpty ? nil : "overview.top_apps")
             }
         }
         .accessibilityElement(children: .contain)
@@ -838,6 +845,8 @@ struct ConnectionsSummary: View {
             Spacer(minLength: 0)
         }
         .font(.caption)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("overview.egress_split")
     }
 
     private func legendItem(_ route: RuntimeControl.Connection.Route, _ count: Int) -> some View {
@@ -1171,6 +1180,8 @@ struct AllEventsView: View {
 struct ActivityContextLine: View {
     var tunnel: TunnelController
     var model: DashboardModel
+    /// The iOS home shows 接管方式 as a cell of this grid; the Mac pages have their own takeover row.
+    var showsTakeover = false
     @Environment(\.brand) private var brand
 
     var body: some View {
@@ -1185,6 +1196,9 @@ struct ActivityContextLine: View {
                 contextItem("节点", nodeText(group: current.group, node: node))
             }
             exitItem
+            if showsTakeover {
+                takeoverItem
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("activity.context")
@@ -1224,6 +1238,18 @@ struct ActivityContextLine: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    /// 接管方式 as a label-over-value cell; the value is the takeover menu, tinted like the other tappable values.
+    private var takeoverItem: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("接管方式")
+                .font(.callout)
+                .foregroundStyle(brand.text2)
+            TakeoverMenu(tunnel: tunnel)
+                .font(.headline)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The exit address is looked up on request: the lookup is a request that follows the current mode and rules.

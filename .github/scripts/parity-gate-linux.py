@@ -20,6 +20,7 @@ import contextlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -72,6 +73,33 @@ def snapshot(app) -> dict[str, list]:
         except GLib.Error:
             continue
     return found
+
+
+def near_scope(scope, names: list[str], limit: int = 40) -> None:
+    """For the log when a named control is missing: the nodes of the scope that are drop-downs, or whose name shares a
+    word with the wanted one, whether they show or not, with their role, state and name. Bounded; read-only."""
+    words = {word.lower() for name in names for word in name.replace("-", " ").split() if len(word) > 2}
+    lines = []
+    try:
+        for node, depth in a11y.walk(scope):
+            try:
+                name = node.get_name() or ""
+                role = a11y.role(node)
+                states = node.get_state_set()
+                similar = any(word in name.lower() for word in words)
+                if role == "combo box" or similar:
+                    lines.append(
+                        f"  [{depth}] {role!r} name={name!r} showing={states.contains(Atspi.StateType.SHOWING)} "
+                        f"visible={states.contains(Atspi.StateType.VISIBLE)} sensitive={states.contains(Atspi.StateType.SENSITIVE)}"
+                    )
+            except GLib.Error:
+                continue
+            if len(lines) >= limit:
+                lines.append("  (more omitted)")
+                break
+    except GLib.Error as problem:
+        lines.append(f"  (the tree could not be read: {problem})")
+    print(f"[parity] nodes near {names}:" + ("\n" + "\n".join(lines) if lines else " none"), file=sys.stderr, flush=True)
 
 
 def reachable(node) -> bool:
@@ -316,6 +344,7 @@ class Gate:
         self.start_daemon(root="tun" in first.needs)
         window = self.start_window(first.page)
         server = None
+        held = []  # what the group holds open through the engine: the listener and the connections to it
         try:
             app = self.ready(window)
             if "direct_egress" in first.needs or "connected" in first.needs or "tun" in first.needs:
@@ -333,6 +362,11 @@ class Gate:
                 self.ask("connect")
                 if not wait_for(lambda: self.text("overview.state.connected") in snapshot(app), CORE_WAIT):
                     raise RuntimeError("the daemon did not connect")
+            if "overview.connections.open" in first.open:
+                # The list of connections turns its search off while the core lists none, so that a connected engine
+                # alone is not enough: hold two connections open through it, as linux-native-a11y.py does, and wait
+                # until the daemon lists them, before the dialog is opened.
+                held.extend(self.hold_connections())
             if "tun" in first.needs:
                 # What the gateway needs: a connected engine in TUN mode, run by a daemon with the rights to make the
                 # device and change the forwarding settings. Waited for by the daemon's own answer, which is what the
@@ -396,8 +430,35 @@ class Gate:
                     pass
             if server is not None:
                 server.shutdown()
+            for item in held:
+                try:
+                    item.close()
+                except OSError:
+                    pass
             a11y.stop(window)
             self.stop_daemon()
+
+    def hold_connections(self) -> list:
+        """Two connections held open through the connected engine to a server of this machine, once the daemon lists
+        both. Returns what to close afterwards (the listener and the connections)."""
+        address = self.ask("runtime_snapshot")["core"].get("detail") or ""
+        if not re.fullmatch(r"127\.0\.0\.1:\d+", address):
+            raise RuntimeError(f"the daemon says that its engine listens at {address!r}")
+        proxy = int(address.rsplit(":", 1)[1])
+        listener = a11y.held_server()
+        held = [listener]
+        try:
+            port = listener.getsockname()[1]
+            held.append(a11y.through_proxy(proxy, "127.0.0.1", port))
+            held.append(a11y.through_proxy(proxy, "localhost", port))
+            wanted = {f"127.0.0.1:{port}", f"localhost:{port}"}
+            if not wait_for(lambda: wanted <= {row["target"] for row in self.ask("connections", {"query": ""})["connections"]}, CORE_WAIT):
+                raise RuntimeError(f"the daemon never listed the connections {sorted(wanted)}: {self.ask('connections', {'query': ''})}")
+        except BaseException:
+            for item in held:
+                item.close()
+            raise
+        return held
 
     def take_steps(self, app, first: Entry) -> None:
         """The steps that open the entries (a tab of the settings window, the list of the policy groups)."""
@@ -513,6 +574,7 @@ class Gate:
         node = next((n for n in (pick(seen.get(name, []), entry.kind) for name in names) if n is not None), None)
         if node is None:
             where = "in the node's dialog" if "node_dialog" in entry.needs else f"on the '{entry.page}' page"
+            near_scope(scope, names)
             return [f"no control named {names} {where}"]
         problems = []
         try:
@@ -569,6 +631,28 @@ class Gate:
             press(again)
         return None
 
+    def diagnosis(self, app, name: str) -> str:
+        """What a toggle that did not work leaves to read: the settings window's notice (the core's refusal, or that the
+        core was unreachable), the switch's state, and the daemon's own gateway_status. Read-only."""
+        found = []
+        try:
+            failed = self.text("settings.failed").split("{0}")[0]
+            unreachable = self.text("settings.unreachable")
+            seen = snapshot(app)
+            found = [n for n in seen if (failed and n.startswith(failed)) or n == unreachable]
+            current = pick(seen.get(name, []), "switch")
+            if current is None:
+                switch = "gone"
+            else:
+                switch = f"checked={checked(current)} sensitive={current.get_state_set().contains(Atspi.StateType.SENSITIVE)}"
+        except (GLib.Error, KeyError) as problem:
+            switch = f"unreadable ({problem})"
+        try:
+            status = json.dumps(self.ask("gateway_status"), ensure_ascii=False)
+        except RuntimeError as problem:
+            status = f"unreadable ({problem})"
+        return f"notice: {found if found else '(none)'}; switch: {switch}; gateway_status: {status}"
+
     def ack_toggle(self, first: Entry, entry: Entry) -> str | None:
         name = self.names(entry)[0]
         window = self.start_window(first.page)
@@ -583,14 +667,33 @@ class Gate:
             if control is None:
                 return "the switch went away"
             # A switch that depends on the daemon's state (the gateway, which needs a connected TUN engine) is on once the
-            # window has read that state; wait, bounded, as the checks of the group's own window do.
-            wait_for(lambda: (lambda n: n is not None and n.get_state_set().contains(Atspi.StateType.SENSITIVE))(node(app)), ENABLE_WAIT)
+            # window has read that state. The state is the daemon's, not the window's: the engine of the group can have
+            # been restarted since the group's own wait (its own recovery), so the need is re-established by the daemon's
+            # answer first, bounded as the group's wait is, and a daemon that does not get there fails the entry.
+            if "tun" in first.needs:
+                if not wait_for(lambda: bool(self.ask("gateway_status").get("available")), CORE_WAIT):
+                    return f"the daemon's gateway was not available when the window started: {self.diagnosis(app, name)}"
+
+            def sensitive(current):
+                n = node(current)
+                return n is not None and n.get_state_set().contains(Atspi.StateType.SENSITIVE)
+
+            # A press on a switch that is disabled is dropped without an error by the accessibility interface, so the
+            # switch must be on before it is pressed; the window reads the daemon every 2 s, and it is waited for, bounded.
+            if not wait_for(lambda: sensitive(app), ENABLE_WAIT):
+                return f"the switch stayed disabled although the daemon is ready: {self.diagnosis(app, name)}"
             control = node(app) or control
             before = checked(control)
             if not press(control):
                 return "the switch cannot be switched through the accessibility interface"
             if not wait_for(lambda: (lambda n: n is not None and checked(n) != before)(node(app)), 30.0):
-                return "the switch did not change its state when it was switched"
+                return f"the switch did not change its state when it was switched: {self.diagnosis(app, name)}"
+            # The switch moves under the press before the daemon has answered, and moves back when the answer is a refusal
+            # (polkit's, the core's), so the state seen at the window is not the proof: the daemon's own state is. For the
+            # gateway it must say that it is on, which only happens once polkit has said yes to the real question.
+            if entry.locator == "settings.gateway" and before is False:
+                if not wait_for(lambda: bool(self.ask("gateway_status").get("on")), CORE_WAIT):
+                    return f"the daemon never turned the gateway on, the switch only moved: {self.diagnosis(app, name)}"
             if entry.ack.get("persist"):
                 a11y.stop(window)
                 window = self.start_window(first.page)

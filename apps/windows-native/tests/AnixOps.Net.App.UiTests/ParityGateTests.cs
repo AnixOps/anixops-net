@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -253,14 +255,54 @@ public sealed class ParityGateTests
 
         public SubscriptionServer? Server { get; set; }
 
+        /// <summary>The server and the connections held open through the engine (the list of connections is searchable only with some).</summary>
+        public List<IDisposable> Held { get; } = [];
+
         public async ValueTask DisposeAsync()
         {
+            foreach (var item in Held)
+            {
+                try
+                {
+                    item.Dispose();
+                }
+                catch (Exception error) when (error is SocketException or ObjectDisposedException)
+                {
+                    // Closed already.
+                }
+            }
             App?.Dispose();
             if (Second is not null)
             {
                 await Second.DisposeAsync();
             }
             Server?.Dispose();
+        }
+    }
+
+    /// <summary>Stops a listener or closes the connections a group holds open.</summary>
+    private sealed class Stopper : IDisposable
+    {
+        private readonly object target;
+
+        public Stopper(object target) => this.target = target;
+
+        public void Dispose()
+        {
+            if (target is TcpListener listener)
+            {
+                listener.Stop();
+            }
+            else if (target is List<TcpClient> clients)
+            {
+                lock (clients)
+                {
+                    foreach (var client in clients)
+                    {
+                        client.Dispose();
+                    }
+                }
+            }
         }
     }
 
@@ -349,6 +391,55 @@ public sealed class ParityGateTests
             {
                 await second.AskAsync("connect");
             }
+            if (second is not null && first.Open.Contains("overview.connections.open"))
+            {
+                // The list of connections turns its search off while the core lists none: a connected engine alone is
+                // not enough. Hold two connections open through it (as ConnectionsTests does) and wait until the core
+                // lists them, before the dialog is opened.
+                var proxy = IPEndPoint.Parse(second.Proxy.Read().Server);
+                var listener = new TcpListener(IPAddress.Loopback, 0);
+                listener.Start();
+                run.Held.Add(new Stopper(listener));
+                var accepted = new List<TcpClient>();
+                run.Held.Add(new Stopper(accepted));
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        while (true)
+                        {
+                            var client = await listener.AcceptTcpClientAsync();
+                            lock (accepted)
+                            {
+                                accepted.Add(client);
+                            }
+                        }
+                    }
+                    catch (Exception error) when (error is SocketException or ObjectDisposedException)
+                    {
+                        // The group is over.
+                    }
+                });
+                var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                run.Held.Add(ConnectionsTests.Through(proxy, "127.0.0.1", port));
+                run.Held.Add(ConnectionsTests.Through(proxy, "localhost", port));
+                var heldTargets = new[] { $"127.0.0.1:{port}", $"localhost:{port}" };
+                var listedBy = DateTime.UtcNow + CoreWait;
+                while (true)
+                {
+                    var targets = Connections.Read(await second.AskAsync(Connections.Command, Connections.Args("").GetRawText()))
+                        .Open.Select(connection => connection.Target).ToList();
+                    if (heldTargets.All(targets.Contains))
+                    {
+                        break;
+                    }
+                    if (DateTime.UtcNow >= listedBy)
+                    {
+                        throw new InvalidOperationException($"the core lists [{string.Join(", ", targets)}], expected {string.Join(" and ", heldTargets)}");
+                    }
+                    await Task.Delay(100);
+                }
+            }
             if (second is not null && needs.Contains("tun"))
             {
                 // The state the gateway needs (a connected engine in TUN mode, with the rights to change the forwarding
@@ -359,13 +450,17 @@ public sealed class ParityGateTests
                 while (true)
                 {
                     var status = await second.AskAsync("gateway_status");
-                    if (status.ValueKind == JsonValueKind.Object && status.TryGetProperty("available", out var available) && available.ValueKind == JsonValueKind.True)
+                    // Available is the connection's side (connected, TUN, rights); the local network is the machine's: turning the
+                    // gateway on is refused (error.gateway_no_lan) without a physical adapter with a private IPv4 address.
+                    var lan = status.ValueKind == JsonValueKind.Object && status.TryGetProperty("lanAddresses", out var addresses)
+                        && addresses.ValueKind == JsonValueKind.Array && addresses.GetArrayLength() > 0;
+                    if (status.ValueKind == JsonValueKind.Object && status.TryGetProperty("available", out var available) && available.ValueKind == JsonValueKind.True && lan)
                     {
                         break;
                     }
                     if (DateTime.UtcNow > ready)
                     {
-                        throw new TimeoutException($"the gateway never became available in TUN mode: {status}");
+                        throw new TimeoutException($"the gateway never became available in TUN mode with a local network: {status}\n{Adapters()}");
                     }
                     await Task.Delay(500);
                 }
@@ -650,6 +745,43 @@ public sealed class ParityGateTests
         return null;
     }
 
+    /// <summary>The notice of the settings window and the core's gateway answer, for a switch that went back.</summary>
+    private static string WhatTheWindowSays(Run run)
+    {
+        try
+        {
+            var notice = Snapshot(run.App!).TryGetValue("Settings.Notice", out var element) ? element.Current.Name : "(no notice)";
+            var status = run.Second is null ? "(no second window)" : run.Second.AskAsync("gateway_status").GetAwaiter().GetResult().ToString();
+            return $"notice '{notice}'; gateway_status {status}";
+        }
+        catch (Exception problem) when (problem is InvalidOperationException or TimeoutException or RefusedException or ChannelClosedException or ElementNotAvailableException)
+        {
+            return $"(could not read it: {problem.Message})";
+        }
+    }
+
+    /// <summary>The adapters of the machine, as the gateway would judge them (physical, type, addresses), for the log.</summary>
+    private static string Adapters()
+    {
+        try
+        {
+            using var shell = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoProfile -Command \"Get-NetAdapter -IncludeHidden | Select-Object Name,InterfaceDescription,ifIndex,InterfaceType,HardwareInterface,ConnectorPresent,Status | Format-Table -AutoSize | Out-String -Width 200; Get-NetIPAddress -AddressFamily IPv4 | Select-Object InterfaceAlias,IPAddress | Format-Table -AutoSize | Out-String -Width 200\"",
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            })!;
+            var text = shell.StandardOutput.ReadToEnd();
+            shell.WaitForExit(15000);
+            return text;
+        }
+        catch (Exception problem) when (problem is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return $"(adapters unknown: {problem.Message})";
+        }
+    }
+
     private static ToggleState StateOf(AppSession app, string locator)
     {
         // A switch that belongs to the engine is enabled once the page has learned the engine's state; wait for that, as for a button.
@@ -672,6 +804,14 @@ public sealed class ParityGateTests
         ((TogglePattern)pattern).Toggle();
     }
 
+    /// <summary>What the core says about the gateway: on, off, or nothing it can read.</summary>
+    private static bool? GatewayOn(SecondWindow second)
+    {
+        var status = second.AskAsync("gateway_status").GetAwaiter().GetResult();
+        return status.ValueKind == JsonValueKind.Object && status.TryGetProperty("on", out var on)
+            && on.ValueKind is JsonValueKind.True or JsonValueKind.False ? on.ValueKind == JsonValueKind.True : null;
+    }
+
     /// <summary>
     /// Switches it, waits for it to show the new state, and, as a window that was started again reads its state from the
     /// core only, checks that the state stayed. Then switches it back.
@@ -686,7 +826,23 @@ public sealed class ParityGateTests
             WaitUntil(() => changed = StateOf(run.App!, entry.Locator) != before, TimeSpan.FromSeconds(30), throwOnTimeout: false);
             if (!changed)
             {
-                return "the switch did not change its state when it was switched";
+                return "the switch did not change its state when it was switched: " + WhatTheWindowSays(run);
+            }
+            if (entry.Needs.Contains("tun"))
+            {
+                if (run.Second is not { } second)
+                {
+                    return "no window to ask the core whether the gateway is on";
+                }
+                // The gateway's switch moves when it is pressed and moves back when the core refuses; its state alone is
+                // no proof. The core has to report the gateway on before the press counts.
+                var wanted = before != ToggleState.On;
+                var reported = false;
+                WaitUntil(() => reported = GatewayOn(second) == wanted, CoreWait, throwOnTimeout: false);
+                if (!reported)
+                {
+                    return "the core did not turn the gateway " + (wanted ? "on" : "off") + ": " + WhatTheWindowSays(run);
+                }
             }
             if (entry.AckPersist)
             {

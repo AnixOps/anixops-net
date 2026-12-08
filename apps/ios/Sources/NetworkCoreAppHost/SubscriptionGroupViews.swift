@@ -8,11 +8,23 @@ import SwiftUI
 struct SubscriptionGroupMenu: View {
     var tunnel: TunnelController
     let group: SubscriptionGroup
+    /// Whether this is the subscription in use: only its menu carries the parity gate's identifiers, so they stay
+    /// unique on the page.
+    var named = false
     let rename: () -> Void
     let delete: () -> Void
 
     var body: some View {
         Menu {
+            Button {
+                Task {
+                    await tunnel.useSubscription(group.id)
+                }
+            } label: {
+                Label("使用", systemImage: "checkmark.circle")
+            }
+            .disabled(tunnel.subscriptions.activeID == group.id || group.library.nodes.isEmpty)
+            .accessibilityID(named ? "subscriptions.use" : nil)
             if group.isUpdatable {
                 Button {
                     Task {
@@ -22,6 +34,7 @@ struct SubscriptionGroupMenu: View {
                     Label("立即更新", systemImage: "arrow.clockwise")
                 }
                 .disabled(tunnel.updatingGroups.contains(group.id))
+                .accessibilityID(named ? "subscriptions.update" : nil)
                 Picker(selection: Binding(
                     get: { group.updateIntervalHours },
                     set: { tunnel.setUpdateInterval(group.id, hours: $0) }
@@ -33,18 +46,22 @@ struct SubscriptionGroupMenu: View {
                     Label("自动更新", systemImage: "clock.arrow.circlepath")
                 }
                 .pickerStyle(.menu)
+                .accessibilityID(named ? "subscriptions.interval" : nil)
             }
             Button(action: rename) {
                 Label("重命名", systemImage: "pencil")
             }
+            .accessibilityID(named ? "subscriptions.rename" : nil)
             Button(role: .destructive, action: delete) {
                 Label("删除", systemImage: "trash")
             }
+            .accessibilityID(named ? "subscriptions.remove" : nil)
         } label: {
             Image(systemName: "ellipsis.circle")
                 .font(.body)
         }
         .accessibilityLabel("订阅组操作")
+        .accessibilityID(named ? "proxies.subscriptions" : nil)
     }
 }
 
@@ -140,6 +157,7 @@ struct SubscriptionGroupSummary: View {
                 }
                 .font(.caption)
                 .foregroundStyle(brand.warning)
+                .accessibilityIdentifier("subscriptions.needs_reimport")
             }
 
             if group.needsNetworkRulesReimport, !group.needsReimport, !updating {
@@ -152,6 +170,7 @@ struct SubscriptionGroupSummary: View {
                 }
                 .font(.caption)
                 .foregroundStyle(brand.warning)
+                .accessibilityIdentifier("subscriptions.needs_reimport")
             }
 
             if let failed = group.lastFailureAt, !updating {

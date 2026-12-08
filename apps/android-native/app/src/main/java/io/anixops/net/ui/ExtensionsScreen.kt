@@ -280,6 +280,7 @@ private fun DecryptionSection(
                 checked = decrypting,
                 enabled = enabled,
                 onChange = onToggle,
+                tag = "extensions.decrypt",
             )
             RowDivider()
             // The button ends the row, as every other row's trailing control: a row is one line of text and its control.
@@ -300,7 +301,9 @@ private fun DecryptionSection(
                         color = LocalBrandPalette.current.text2,
                     )
                 }
-                OutlinedButton(onClick = openSecuritySettings) { Text(stringResource(R.string.decryption_root_open)) }
+                OutlinedButton(onClick = openSecuritySettings, modifier = Modifier.testTag("extensions.root_trust")) {
+                    Text(stringResource(R.string.decryption_root_open))
+                }
             }
         }
         Note(stringResource(R.string.decryption_note))
@@ -346,12 +349,17 @@ private fun HostsSection(state: ExtensionsState, enabled: Boolean, actions: Exte
                     placeholder = { Text(stringResource(R.string.decrypt_host_example)) },
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = add, enabled = enabled && typed.isNotBlank()) { Text(stringResource(R.string.action_add)) }
+                TextButton(
+                    onClick = add,
+                    enabled = enabled && typed.isNotBlank(),
+                    modifier = Modifier.testTag("extensions.decrypt_host_add"),
+                ) { Text(stringResource(R.string.action_add)) }
             }
         KindChoice(exclude = exclude, onChange = { exclude = it })
         if (count > 0) {
             Section(
                 stringResource(R.string.decrypt_hosts) + " · " + pluralStringResource(R.plurals.decrypt_host_count, count, count),
+                modifier = Modifier.testTag("extensions.decrypt_hosts"),
             ) {
                 FoldedList(state.domains.filter { !it.exclude } + state.domains.filter { it.exclude }) { domain ->
                     DomainRow(
@@ -369,8 +377,12 @@ private fun HostsSection(state: ExtensionsState, enabled: Boolean, actions: Exte
         if (failing.isNotEmpty()) {
             Section(
                 stringResource(R.string.decrypt_failed),
-                modifier = Modifier.padding(top = BrandSpacing.md),
-                action = { TextButton(onClick = actions.clearOutcomes) { Text(stringResource(R.string.decrypt_failed_clear)) } },
+                modifier = Modifier.padding(top = BrandSpacing.md).testTag("extensions.decrypt_results"),
+                action = {
+                    TextButton(onClick = actions.clearOutcomes, modifier = Modifier.testTag("extensions.decrypt_results_clear")) {
+                        Text(stringResource(R.string.decrypt_failed_clear))
+                    }
+                },
             ) {
                 failing.forEachIndexed { index, outcome ->
                     if (index > 0) RowDivider()
@@ -573,9 +585,12 @@ private fun PluginsSection(
         Section(
             stringResource(R.string.plugins) +
                 if (plugins.isEmpty()) "" else " · " + pluralStringResource(R.plurals.plugin_count, plugins.size, plugins.size),
+            modifier = Modifier.testTag("extensions.plugins"),
             action = {
                 Row {
-                    TextButton(onClick = onImportUrl, enabled = enabled) { Text(stringResource(R.string.plugin_import)) }
+                    TextButton(onClick = onImportUrl, enabled = enabled, modifier = Modifier.testTag("extensions.plugin_import")) {
+                        Text(stringResource(R.string.plugin_import))
+                    }
                     OverflowMenu(stringResource(R.string.plugin_more_imports), enabled) { close ->
                         MenuItem(R.string.plugin_import_file, close, actions.pickPluginFile)
                         MenuItem(R.string.plugin_paste, close, onPaste)
@@ -807,7 +822,7 @@ private fun PasteDialog(onImport: (String) -> Unit, onDismiss: () -> Unit) {
 
 /** Asked the first time decryption is turned on (TERMS.md §4), with the same four points as the other clients. */
 @Composable
-private fun ConsentDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun ConsentDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val points = listOf(
         R.string.decryption_consent_own,
         R.string.decryption_consent_others,
@@ -815,6 +830,7 @@ private fun ConsentDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         R.string.decryption_consent_abuse,
     )
     AlertDialog(
+        modifier = Modifier.testTag("extensions.decrypt_consent"),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.decryption_consent_title)) },
         text = {

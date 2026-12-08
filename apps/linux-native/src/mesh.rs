@@ -3582,7 +3582,6 @@ mod tests {
         let mut ids: Vec<String> = [
             "nav.mesh",
             "page.mesh.summary",
-            "page.unfinished",
             "core.connecting",
             "core.unavailable",
             "mesh.demo",

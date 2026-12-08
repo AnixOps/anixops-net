@@ -70,6 +70,42 @@ final class DashboardModel {
     private(set) var events: DashboardEventLog
     /// The last connection's totals and busiest hosts, shown while the tunnel is off.
     private(set) var lastSession: LastSessionSummary?
+    /// The newest connections, open or closed, for the 最近连接 list (清单 H10).
+    private(set) var recent: [RuntimeControl.Connection] = []
+    /// The delay of each fixed site through the node in use, by `DelaySite.id` (清单 H8); a site not tested yet has no
+    /// entry.
+    private(set) var siteDelays: [String: NodeLatency] = [:]
+    /// Whether the site delays are being measured, so 重新测试 waits.
+    private(set) var testingSites = false
+    /// The delay of a site reached around the proxy, for comparison with the proxied ones (清单 H9); nil until measured.
+    private(set) var directDelay: NodeLatency?
+
+    /// A site whose delay through the node in use is shown (清单 H8): the ones of the 1.0.4 delay panel, timed over plain
+    /// HTTP like the node delay test.
+    struct DelaySite: Identifiable, Equatable {
+        let id: String
+        let url: String
+    }
+
+    static let delaySites = [
+        DelaySite(id: "gstatic", url: "http://www.gstatic.com/generate_204"),
+        DelaySite(id: "Google", url: "http://www.google.com/generate_204"),
+        DelaySite(id: "YouTube", url: "http://www.youtube.com/generate_204"),
+        DelaySite(id: "Cloudflare", url: "http://cp.cloudflare.com/generate_204"),
+    ]
+
+    /// Lines the 最近连接 list keeps.
+    static let recentCount = 8
+
+    /// The highest upload and download rate seen since the tunnel came up, from the windows of the speed history:
+    /// the one-second readings of the last minute and the averages of the longer windows, whichever is higher
+    /// (清单 H6). Nil before the first reading.
+    var peakRate: (upload: UInt64, download: UInt64)? {
+        let peaks = ThroughputWindow.allCases.map { throughput.peak($0) }
+        let upload = peaks.map(\.upload).max() ?? 0
+        let download = peaks.map(\.download).max() ?? 0
+        return upload == 0 && download == 0 ? nil : (upload, download)
+    }
 
     private static let eventsKey = "dashboard-events"
     private static let lastSessionKey = "dashboard-last-session"
@@ -139,6 +175,7 @@ final class DashboardModel {
                     topHosts = HostTraffic.top(list)
                     routes = RouteBreakdown.make(list)
                     topApps = Array(AppTraffic.summarize(list.active + list.closed).filter { $0.bytes > 0 }.prefix(5))
+                    recent = Array((list.active + list.closed).sorted { $0.startedAt > $1.startedAt }.prefix(Self.recentCount))
                     tunnel.remember(list)
                 }
                 if let answer = RuntimeControl.decode(RuntimeControl.Groups.self, from: await tunnel.control(.groups)) {
@@ -178,6 +215,8 @@ final class DashboardModel {
             topHosts = []
             routes = RouteBreakdown()
             topApps = []
+            recent = []
+            siteDelays = [:]
             pathProbe = nil
             ruleHits = nil
             groups = []
@@ -273,6 +312,40 @@ final class DashboardModel {
         } catch {
             exitLookup = .failed
         }
+    }
+
+    /// Times each fixed site through the node in use, one after the other, each answer shown as it comes (清单 H8). A
+    /// second call while one runs does nothing; without a node in use no site is timed.
+    func testSiteDelays(_ tunnel: TunnelController) async {
+        guard !testingSites, tunnel.isConnected else {
+            return
+        }
+        testingSites = true
+        siteDelays = [:]
+        for site in Self.delaySites {
+            guard let result = await tunnel.siteDelay(site.url) else {
+                break
+            }
+            siteDelays[site.id] = result
+        }
+        testingSites = false
+    }
+
+    /// Times a site around the proxy, from the app's own engine (清单 H9); the answer stays until the next call.
+    /// Only while the tunnel is off: once it is up, the app's own traffic goes through the tunnel (and Fake-IP DNS
+    /// answers with the engine), so a value measured here would not be the direct path.
+    func probeDirect(tunnelConnected: Bool) async {
+        guard !tunnelConnected else {
+            return
+        }
+        guard let site = Self.delaySites.first else {
+            return
+        }
+        directDelay = await NodeDelayFFI.measureOffPool(
+            outbound: NodeDelayFFI.directOutbound,
+            profileID: NodeSecretStore.tunnelProfileAccount,
+            url: site.url
+        )
     }
 
     /// The tunnel's status changed: log connects and drops, and forget the exit address of the old route.
@@ -374,6 +447,20 @@ extension DashboardModel {
         {"measured_at_ms":1,"gateway":{"address":"192.168.1.1","ms":2},
         "dns":[{"server":"223.5.5.5","ms":14},{"server":"https://dns.example/dns-query","error":"timeout"}]}
         """.utf8))
+        siteDelays = [
+            "gstatic": .millis(42),
+            "Google": .millis(48),
+            "YouTube": .millis(61),
+            "Cloudflare": .millis(39),
+        ]
+        directDelay = .millis(12)
+        let nowMs = Int(TunnelController.demoClock.timeIntervalSince1970 * 1000)
+        let demoConnections = """
+        [{"id":1,"network":"tcp","host":"youtube.com","destination":"142.250.0.1:443","rule":"DOMAIN-SUFFIX,youtube.com","chain":["Proxy","香港 01"],"outbound":"香港 01","started_at_ms":\(nowMs - 4_000),"upload":1200,"download":820000},
+        {"id":2,"network":"tcp","host":"github.com","destination":"140.82.0.1:443","rule":"DOMAIN-SUFFIX,github.com","chain":["Proxy","日本 01"],"outbound":"日本 01","started_at_ms":\(nowMs - 9_000),"upload":5400,"download":93000},
+        {"id":3,"network":"tcp","host":"icloud.com","destination":"17.0.0.1:443","rule":"DOMAIN-SUFFIX,icloud.com","chain":["DIRECT"],"outbound":"DIRECT","started_at_ms":\(nowMs - 15_000),"ended_at_ms":\(nowMs - 6_000),"upload":900,"download":14000}]
+        """
+        recent = (try? JSONDecoder().decode([RuntimeControl.Connection].self, from: Data(demoConnections.utf8))) ?? []
         topApps = [
             AppTraffic(app: AppIdentity(processPath: "/Applications/Browser.app/Contents/MacOS/Browser")!, bytes: 1_240_000_000, connections: 9),
             AppTraffic(app: AppIdentity(processPath: "/Applications/Player.app/Contents/MacOS/Player")!, bytes: 412_000_000, connections: 3),

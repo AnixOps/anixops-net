@@ -13,6 +13,7 @@ struct RedirectSection: View {
             } label: {
                 LabeledContent("重定向", value: summary)
             }
+            .accessibilityIdentifier("extensions.redirects")
             .listRowBackground(brand.surface)
         }
     }
@@ -62,6 +63,7 @@ struct RedirectsView: View {
                     } label: {
                         Label("添加重定向", systemImage: "plus")
                     }
+                    .accessibilityIdentifier("extensions.redirect_add")
                     .listRowBackground(brand.surface)
                 }
             } footer: {
@@ -69,6 +71,10 @@ struct RedirectsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        #if os(macOS)
+        // On the iOS rules page the row that opens this page carries the identifier.
+        .accessibilityIdentifier("extensions.redirects")
+        #endif
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("重定向")
         .inlineNavigationTitle()
@@ -116,7 +122,7 @@ struct RedirectsView: View {
             }
             .buttonStyle(.plain)
             Spacer()
-            Toggle("启用", isOn: Binding(
+            Toggle("", isOn: Binding(
                 get: { entry.enabled },
                 set: { enabled in
                     var next = redirects
@@ -126,20 +132,35 @@ struct RedirectsView: View {
                     }
                 }
             ))
-            .labelsHidden()
+            .toggleStyle(.switch)
+            .accessibilityLabel("启用")
         }
         .listRowBackground(brand.surface)
         #if os(iOS)
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
-                var next = redirects
-                next.entries.removeAll { $0.id == entry.id }
-                commit(next)
+                removeEntry(entry)
             } label: {
                 Label("删除", systemImage: "trash")
             }
         }
+        #else
+        .contextMenu {
+            Button("编辑…") {
+                editing = RedirectEdit(original: entry)
+            }
+            Divider()
+            Button("删除", role: .destructive) {
+                removeEntry(entry)
+            }
+        }
         #endif
+    }
+
+    private func removeEntry(_ entry: TrafficRedirects.Entry) {
+        var next = redirects
+        next.entries.removeAll { $0.id == entry.id }
+        commit(next)
     }
 
     private func commit(_ next: TrafficRedirects) {

@@ -13,6 +13,8 @@ public enum DashboardCard: String, CaseIterable, Codable, Identifiable, Sendable
     case latency
     case connections
     case rules
+    /// 最近连接 (清单 H10): the newest connections and where each went.
+    case recent
 
     public var id: String {
         rawValue
@@ -21,7 +23,7 @@ public enum DashboardCard: String, CaseIterable, Codable, Identifiable, Sendable
     /// Wide cards take a whole row; the others sit two to a row.
     public var isWide: Bool {
         switch self {
-        case .speed, .usage, .groups, .topHosts, .events, .latency, .connections, .rules:
+        case .speed, .usage, .groups, .topHosts, .events, .latency, .connections, .rules, .recent:
             return true
         case .network, .dns, .exitIP:
             return false
@@ -47,11 +49,11 @@ public struct DashboardLayout: Equatable, Sendable {
     }
 
     /// The cards a new install shows: throughput, traffic, the latency path, active connections, where the traffic
-    /// goes, rule hits and events. Usage stays second, as in 1.0.4, so that when disconnected the last session
+    /// goes, rule hits and events (with the newest connections after the active ones). Usage stays second, as in 1.0.4, so that when disconnected the last session
     /// shows above the connect-to-see placeholders. The others stay one tap away in the edit sheet. Only an empty
     /// (never edited) saved layout reads this; a saved custom layout keeps its own order.
     public static let defaultShown: [DashboardCard] = [
-        .speed, .usage, .latency, .connections, .topHosts, .rules, .events,
+        .speed, .usage, .latency, .connections, .recent, .topHosts, .rules, .events,
     ]
 
     /// The layout of a saved string; an empty string (never edited) gives the default three cards.

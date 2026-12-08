@@ -13,6 +13,7 @@ import io.anixops.net.core.NotificationSettings
 import io.anixops.net.core.OnDemandSettings
 import io.anixops.net.core.WifiRule
 import io.anixops.net.platform.AutoFastest
+import io.anixops.net.platform.AutoUpdateSubscriptions
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +38,8 @@ data class SettingsState(
     val theme: AppTheme = AppTheme.System,
     /** Pick the fastest node every 30 minutes while connected (S6). */
     val autoFastest: Boolean = false,
+    /** Subscriptions are downloaded again every hour while connected. */
+    val autoUpdateSubscriptions: Boolean = false,
 )
 
 /**
@@ -78,6 +81,7 @@ class SettingsViewModel(
         SettingsState(
             theme = AppTheme.of(preferences?.getString(AppTheme.KEY, null)),
             autoFastest = preferences?.getBoolean(AutoFastest.KEY, false) == true,
+            autoUpdateSubscriptions = preferences?.getBoolean(AutoUpdateSubscriptions.KEY, false) == true,
         ),
     )
     val state: StateFlow<SettingsState> = _state.asStateFlow()
@@ -112,6 +116,13 @@ class SettingsViewModel(
         if (enabled == _state.value.autoFastest) return
         preferences?.edit { putBoolean(AutoFastest.KEY, enabled) }
         _state.update { it.copy(autoFastest = enabled) }
+    }
+
+    /** Turns the hourly update of the subscriptions on or off; the VPN service reads it every minute. */
+    fun setAutoUpdateSubscriptions(enabled: Boolean) {
+        if (enabled == _state.value.autoUpdateSubscriptions) return
+        preferences?.edit { putBoolean(AutoUpdateSubscriptions.KEY, enabled) }
+        _state.update { it.copy(autoUpdateSubscriptions = enabled) }
     }
 
     fun setSystemAccess(access: SystemAccess) {

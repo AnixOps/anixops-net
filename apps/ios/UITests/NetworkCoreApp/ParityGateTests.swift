@@ -4,7 +4,8 @@ import XCTest
 /// Run on its own by CI (`apple-ios-parity`), not with the entry checks.
 final class ParityGateTests: XCTestCase {
     override func setUp() {
-        continueAfterFailure = false
+        // A failure inside the walk must not end the test: the report is what carries it.
+        continueAfterFailure = true
     }
 
     func testWalkTheManifest() throws {
@@ -15,7 +16,9 @@ final class ParityGateTests: XCTestCase {
                 app.terminate()
                 app.launch()
             }
-            XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 30), "\(mode) \(route): the tab bar never appeared")
+            guard app.tabBars.firstMatch.waitForExistence(timeout: 30) else {
+                throw ParityLaunchError("\(mode) \(route): the tab bar never appeared")
+            }
             return app
         }
         let report = gate.run(planJSON: ProcessInfo.processInfo.environment["ANIXOPS_PARITY_PLAN"])

@@ -26,12 +26,15 @@ struct NodeEditSheet: View {
             Form {
                 Section {
                     TextField("名称", text: $name)
+                        .accessibilityIdentifier("node.name")
                     TextField("服务器", text: $server)
                         .plainTextEntry(url: true)
+                        .accessibilityIdentifier("node.server")
                     TextField("端口", text: $port)
                     #if os(iOS)
                         .keyboardType(.numberPad)
                     #endif
+                        .accessibilityIdentifier("node.port")
                 } header: {
                     Text(ProtocolBadge.spokenName(for: node.protocol))
                 } footer: {
@@ -60,6 +63,7 @@ struct NodeEditSheet: View {
                         submit()
                     }
                     .disabled(saving)
+                    .accessibilityIdentifier("action.save")
                 }
             }
         }

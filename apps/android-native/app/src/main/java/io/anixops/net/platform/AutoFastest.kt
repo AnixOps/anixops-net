@@ -25,9 +25,14 @@ data class AutoFastestStep(val run: Boolean, val anchor: Long)
  * connection, or the last pick). While the setting is off the anchor follows the clock, so turning it on starts a full
  * interval rather than picking at once.
  */
-fun autoFastestStep(enabled: Boolean, anchor: Long, now: Long): AutoFastestStep = when {
+fun autoFastestStep(
+    enabled: Boolean,
+    anchor: Long,
+    now: Long,
+    interval: Long = AUTO_FASTEST_INTERVAL_MILLIS,
+): AutoFastestStep = when {
     !enabled -> AutoFastestStep(run = false, anchor = now)
-    now - anchor >= AUTO_FASTEST_INTERVAL_MILLIS -> AutoFastestStep(run = true, anchor = now)
+    now - anchor >= interval -> AutoFastestStep(run = true, anchor = now)
     else -> AutoFastestStep(run = false, anchor = anchor)
 }
 
@@ -41,12 +46,14 @@ class AutoFastestLoop(
     private val now: () -> Long,
     private val pick: suspend () -> Unit,
     private val check: Long = AUTO_FASTEST_CHECK_MILLIS,
+    /** Time between runs; the same loop serves the hourly update of the subscriptions (S5). */
+    private val interval: Long = AUTO_FASTEST_INTERVAL_MILLIS,
 ) {
     suspend fun run() {
         var anchor = now()
         while (true) {
             delay(check)
-            val step = autoFastestStep(enabled(), anchor, now())
+            val step = autoFastestStep(enabled(), anchor, now(), interval)
             anchor = step.anchor
             if (step.run) {
                 try {
@@ -60,3 +67,16 @@ class AutoFastestLoop(
         }
     }
 }
+
+/**
+ * Updating the subscriptions by itself (S5): while the VPN is connected and the setting is on, every
+ * [AUTO_UPDATE_SUBSCRIPTIONS_INTERVAL_MILLIS] each subscription that can be downloaded again is downloaded again. It runs
+ * in [AutoFastestLoop], with its own interval.
+ */
+object AutoUpdateSubscriptions {
+    /** The app's preference that turns it on; off by default. */
+    const val KEY = "auto-update-subscriptions"
+}
+
+/** An hour between updates. */
+const val AUTO_UPDATE_SUBSCRIPTIONS_INTERVAL_MILLIS = 60 * 60 * 1000L

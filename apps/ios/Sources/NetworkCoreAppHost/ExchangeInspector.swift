@@ -94,6 +94,7 @@ struct HttpExchangeView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .accessibilityIdentifier("requests.inspector_tabs")
             .padding(.horizontal, 16)
             .padding(.bottom, 10)
             Divider()
@@ -247,6 +248,7 @@ struct HttpExchangeView: View {
                     Label("重放", systemImage: "arrow.clockwise")
                 }
                 .disabled(!captured.complete)
+                .accessibilityIdentifier("requests.replay")
                 NavigationLink {
                     ReplayView(original: captured.replay, complete: captured.complete, sendOnAppear: false)
                 } label: {
@@ -399,6 +401,8 @@ private struct MessagePane: View {
             case .body:
                 if message.body.size > 0 {
                     BodyPane(message: message, fileName: isRequest ? "request-body" : "response-body")
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("requests.body")
                 } else {
                     Text(isRequest ? "这个请求没有正文。" : "这个响应没有正文。")
                         .font(.subheadline)
@@ -685,6 +689,7 @@ private struct BodyPane: View {
                 ShareLink(item: file, preview: SharePreview(file.fileName)) {
                     Label("导出正文", systemImage: "square.and.arrow.up")
                 }
+                .accessibilityIdentifier("requests.body_save")
                 #if os(macOS)
                 if CaptureBinary.fileType(loaded.fileType).opens {
                     Button {
@@ -1121,6 +1126,7 @@ private struct TimelinePane: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
+        .accessibilityIdentifier("requests.timeline")
     }
 
     private func fact(_ title: LocalizedStringKey, _ value: String) -> some View {

@@ -22,7 +22,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.2.0"
+    MARKETING_VERSION: "1.2.1"
     CURRENT_PROJECT_VERSION: "1"
 
 targets:
@@ -245,6 +245,10 @@ targets:
       - path: Sources/NetworkCoreAppHost/NodeCheckupSheet.swift
       - path: Sources/NetworkCoreAppHost/NodeEditSheet.swift
       - path: Sources/NetworkCoreAppHost/OnDemandSettingsView.swift
+      - path: Sources/NetworkCoreAppHost/RedirectsView.swift
+      - path: Sources/NetworkCoreAppHost/AutomationSettings.swift
+      - path: Sources/NetworkCoreAppHost/AutomationSections.swift
+      - path: Sources/NetworkCoreAppHost/TunnelController+Automation.swift
       - path: Sources/NetworkCoreAppHost/SettingsSubpages.swift
       - path: Sources/NetworkCoreAppHost/SubscriptionGroupViews.swift
       - path: Sources/NetworkCoreAppHost/TrafficStatsView.swift

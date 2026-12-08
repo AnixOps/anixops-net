@@ -24,6 +24,8 @@ struct Line {
     /// What the row shows now; its buttons read it when they are pressed.
     row: Rc<RefCell<Row>>,
     widget: adw::ActionRow,
+    /// The warning in front of a subscription an earlier version imported; shown only then.
+    notice: gtk::Box,
     update: gtk::Button,
     rename: gtk::Button,
     remove: gtk::Button,
@@ -170,12 +172,24 @@ impl SubscriptionList {
         }
         for (line, row) in open.lines.iter().zip(rows.iter()) {
             line.widget.set_title(&row.title);
-            let below = match &row.error {
-                Some(error) if row.details.is_empty() => error.clone(),
-                Some(error) => format!("{}\n{error}", row.details),
-                None => row.details.clone(),
-            };
+            let below = [
+                Some(row.details.as_str()).filter(|details| !details.is_empty()),
+                row.needs_reimport.as_deref(),
+                row.error.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n");
             line.widget.set_subtitle(&below);
+            // The warning sign in front of the row says the same sentence as the subtitle, to a screen reader and
+            // in its tooltip.
+            line.notice.set_visible(row.needs_reimport.is_some());
+            line.notice.set_tooltip_text(row.needs_reimport.as_deref());
+            if let Some(says) = row.needs_reimport.as_deref() {
+                line.notice
+                    .update_property(&[gtk::accessible::Property::Label(says)]);
+            }
             line.update.set_visible(row.update.is_some());
             line.update
                 .set_label(row.update.as_deref().unwrap_or_default());
@@ -369,7 +383,15 @@ impl SubscriptionList {
         }
         interval.set_widget_name("interval");
         interval.set_valign(gtk::Align::Center);
-        crate::overview_page::name_dropdown(&interval, text("subscriptions.interval"), None);
+        // The row shows no title for the drop-down, and the name set as a property alone is replaced on the bus by the
+        // shown item ("Every day"); a label it is labelled by is what names it, as the labelled drop-downs of the other
+        // pages are. The label is not shown (the row's own words say what it is); the drop-down's handlers keep it.
+        let interval_title = gtk::Label::new(Some(text("subscriptions.interval")));
+        crate::overview_page::name_dropdown(
+            &interval,
+            text("subscriptions.interval"),
+            Some(&interval_title),
+        );
         interval.connect_selected_notify({
             let row = Rc::clone(&row);
             let changed = Rc::clone(&self.changed);
@@ -387,6 +409,18 @@ impl SubscriptionList {
             }
         });
 
+        // A label that needs an accessible name sits in a group; here the group is the warning sign, named by the
+        // sentence the row shows below its title.
+        let notice = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        notice.set_widget_name("subscriptions.needs_reimport");
+        notice.set_accessible_role(gtk::AccessibleRole::Group);
+        notice.set_valign(gtk::Align::Center);
+        notice.set_visible(false);
+        let sign = gtk::Image::from_icon_name("dialog-warning-symbolic");
+        sign.add_css_class("warning");
+        notice.append(&sign);
+        widget.add_prefix(&notice);
+
         widget.add_suffix(&interval);
         widget.add_suffix(&use_it);
         widget.add_suffix(&update);
@@ -395,6 +429,7 @@ impl SubscriptionList {
         Line {
             row,
             widget,
+            notice,
             update,
             rename,
             remove,

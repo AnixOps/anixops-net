@@ -364,6 +364,7 @@ struct MacRootView: View {
                     Label("导入节点", systemImage: "plus")
                 }
                 .help("导入节点（⌘I）")
+                .accessibilityIdentifier("proxies.import")
             }
         }
         .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)

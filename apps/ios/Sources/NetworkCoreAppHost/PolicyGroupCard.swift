@@ -10,6 +10,8 @@ struct PolicyGroupCard: View {
     let runtime: RuntimeControl.Groups.Group?
     let name: (String) -> String
     let select: (String) -> Void
+    /// The accessibility identifier of the switch menu, for the first group only so it stays unique on the page.
+    var switchIdentifier: String?
     @Environment(\.brand) private var brand
     @Environment(\.isEnabled) private var isEnabled
 
@@ -103,6 +105,7 @@ struct PolicyGroupCard: View {
         }
         .menuOrder(.fixed)
         .accessibilityLabel(Text("切换 \(group.id)"))
+        .accessibilityID(switchIdentifier)
     }
 
     private func menuLabel(_ member: String) -> String {

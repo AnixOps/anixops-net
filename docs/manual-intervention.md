@@ -164,7 +164,7 @@ CI 的 Linux 任务用网络命名空间里的设备验证转发、nft 表、引
 - [ ] Windows（管理员，TUN 模式已连接）：设置 › 网络 › 网关模式 打开；另一台设备把路由器填为本机 IPv4、DNS 填 `198.18.0.2`，能打开网页，活动页 / 连接列表里能看到该设备的连接（来源 IP 命名）。
 - [ ] Windows：打开前后 `Get-NetIPInterface -AddressFamily IPv4 | Select InterfaceAlias,Forwarding`，只有局域网网卡和 `AnixOps Net` 变为 Enabled；关闭、断开、停止服务后恢复原值；强制结束服务进程后重启服务，原值被恢复；卸载后无遗留。
 - [ ] Windows：第三方安全软件 / 企业防火墙策略是否拦截转发的包；确认公网网卡上的设备不能把本机当开放转发。
-- [ ] Windows 断网保护（WFP 持久过滤器，`FWPM_LAYER_IPFORWARD_V4`，核对 `FWPM_CONDITION_IP_ARRIVAL_INTERFACE` / `IP_NEXTHOP_INTERFACE` 在该层生效）：打开网关后 `netsh wfp show filters`（或 `Get-NetFirewall*` 之外的 WFP 转储）里有 provider “AnixOps Net gateway” 的 permit（LAN↔TUN）与 block 过滤器；在 TUN 适配器消失（禁用 / 删除适配器）时，局域网设备的流量不会从物理网卡出去、局域网设备之间不能经本机互通；`kill -9` / `sc stop` 服务后过滤器仍在（失败即关闭），重启服务后（无恢复文件时）被清除；关闭网关后过滤器消失且 `netsh wfp show filters` 无遗留。
+- [ ] Windows 断网保护（WFP 持久过滤器，`FWPM_LAYER_IPFORWARD_V4`，条件为 `FWPM_CONDITION_IP_PHYSICAL_ARRIVAL_INTERFACE` / `IP_PHYSICAL_NEXTHOP_INTERFACE`，该层没有 `IP_ARRIVAL_INTERFACE` / `IP_NEXTHOP_INTERFACE` 字段）：打开网关后 `netsh wfp show filters`（或 `Get-NetFirewall*` 之外的 WFP 转储）里有 provider “AnixOps Net gateway” 的 permit（LAN↔TUN）与 block 过滤器；在 TUN 适配器消失（禁用 / 删除适配器）时，局域网设备的流量不会从物理网卡出去、局域网设备之间不能经本机互通；`kill -9` / `sc stop` 服务后过滤器仍在（失败即关闭），重启服务后（无恢复文件时）被清除；关闭网关后过滤器消失且 `netsh wfp show filters` 无遗留。
 - [ ] Windows：安装 WireGuard / TAP / ZeroTier / Hyper-V 虚拟交换机后，它们不会出现在网关的局域网地址里，也不会被开启转发。
 - [ ] Windows：非管理员的本机登录用户也能打开（与 TUN 一致）。
 - [ ] Linux 桌面：普通用户打开时弹出 polkit 管理员密码框（`io.anixops.net.gateway`，`auth_admin_keep`），取消则开关回到关闭并提示未授权；输入密码后可用；纯 SSH 会话（无认证代理）报未授权而不是挂起。
@@ -657,7 +657,7 @@ tag 当时指向的 d225b10 还是旧 workflow，需要把 tag 移到包含修�
 
 ## 按 tag 扣留 Windows / Linux 发布包
 
-`.github/release-platforms.json` 把精确的 tag 映射到本次不构建、不上传的桌面平台：`withhold`（只能是 `windows`、`linux`）、`reason` 与 `notes_phrase`；多余的键或未知平台会使校验失败。`release.yml` 的 `release-policy` 据此输出 `build_windows`、`build_linux`：为 `false` 时对应的打包与证明任务跳过，`publish-github-release` 只在这些任务按策略跳过（而不是失败）时继续，并只发布其余平台的文件。pull request 与 main 上的手动验证仍构建全部平台。扣留的 tag，`docs/release-notes/<tag>.md` 必须包含 `notes_phrase` 的原句，`release-tag.yml` 的演练摘要列出「Withheld platforms」。当前只有 `v1.2.0` 扣留 Windows 与 Linux，两者随 1.2.x 另行发布；发布时删去该条目，并在新 tag 上恢复全部平台。校验脚本是 `.github/scripts/release-platforms.py`（`--self-test`）。
+`.github/release-platforms.json` 把精确的 tag 映射到本次不构建、不上传的桌面平台：`withhold`（可含 `windows`、`linux`、`ios`、`macos`、`android`）、`reason` 与 `notes_phrase`；多余的键或未知平台会使校验失败。`release.yml` 的 `release-policy` 据此输出 `build_windows`、`build_linux`、`build_android`：为 `false` 时对应的打包、签名与证明任务跳过（扣留 Android 时同时不发布 APK、不检查 versionCode），`publish-github-release` 只在这些任务按策略跳过（而不是失败）时继续，并只发布其余平台的文件。pull request 与 main 上的手动验证仍构建全部平台。扣留的 tag，`docs/release-notes/<tag>.md` 必须包含 `notes_phrase` 的原句，`release-tag.yml` 的演练摘要列出「Withheld platforms」。`v1.2.0` 扣留 Windows 与 Linux，两者随 1.2.x 另行发布；`v1.2.1` 按 2026-12-08 的用户决定（决定卡 cmsg_01SYEwEh8DZtPhYUGNWtEqqm6sHTAeHLG9RGiV2qzsJA74）扣留 iOS、macOS、Android，只发布 Windows 与 Linux，其发布说明必须含 `notes_phrase` 的原句。`release-tag.yml` 只对未被扣留的平台做打 tag 前对等检查，全部扣留则失败。iOS、macOS 的构建在私有仓库 anx：它的构建工作流必须拒绝扣留这两个平台的 tag（待在 anx 跟进）。发布时删去相应条目，并在新 tag 上恢复全部平台。校验脚本是 `.github/scripts/release-platforms.py`（`--self-test`）。
 
 ## v1.0.4 发布前后的人工事项
 
@@ -1096,3 +1096,17 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
 - [ ] S15（驱动安装）：等待决定，本 PR 不涉及。
 - [ ] 深链接（G4）：Windows 由 MSI 在 `HKEY_CLASSES_ROOT\anixops` 注册，未安装的副本在首次运行时写 `HKEY_CURRENT_USER\Software\Classes\anixops`；
   Linux 由 `.desktop` 的 `MimeType=x-scheme-handler/anixops;` 注册。真实浏览器点击链接后的行为需要在桌面上手动确认一次。
+
+## iOS / macOS：功能对等补齐的真机验收
+
+- [ ] 内核意外退出时自动恢复（S6，仅 macOS，`settings.auto_recover`）：连接后用 `sudo kill -9` 结束系统扩展进程，几秒内隧道自动重新连接；
+  连续三次结束后不再重试，首页出现“连接已断开”卡片；在 App 里手动断开、从系统设置的 VPN 开关断开都不会触发自动恢复；
+  关闭开关后结束扩展进程不再重连。iOS 没有这个开关（扩展与重连由系统和“自动重连”管理），清单里 iOS 的 `settings.auto_recover` 待用户决定写成例外。
+- [ ] 启动后自动连接（S5，`settings.auto_connect`）：打开开关后退出再启动 App（macOS 也包括登录时无窗口启动），App 读完配置后自动连接；
+  没有保存过节点时不连接、不弹系统的 VPN 授权；iOS 由系统后台刷新拉起 App 时不连接。
+- [ ] 自动更新订阅（S5，`settings.auto_update_subscriptions`）：关闭后到期的订阅不再自动更新（含 iOS 后台刷新），“立即更新”和下拉刷新照常；打开后立即更新到期的订阅。
+- [ ] 站点延迟与直连延迟（H8、H9）：连接后概览（macOS）或链路时延卡片（iOS）依次显示 gstatic、Google、YouTube、Cloudflare 的延迟，“重新测试”重复一次；
+  直连延迟只在未连接时测量：断开时显示延迟（`networkcore_ios_measure_delay` 对 `http://` 地址和 direct 出口都能返回延迟，超时显示“超时”，不应显示成 0 ms）；
+  连接期间显示“不可用”（App 自身流量也经过隧道，测不到直连）。
+- [ ] iOS 的 `settings.restore_network` 不提供：iOS 没有系统代理网络设置可恢复，沿用已登记的例外 `X-no-system-proxy`。
+- [ ] macOS 根证书“移除信任”（E1，`extensions.root_remove`）：信任后点“移除信任…”，输入登录密码后状态回到“未信任”，钥匙串里该证书被删除，之后可再次“信任证书…”。

@@ -17,6 +17,7 @@ struct MappingsSection: View {
                     Label("Map Local / Map Remote", systemImage: "arrow.triangle.swap")
                 }
             }
+            .accessibilityIdentifier("extensions.mappings")
             .listRowBackground(brand.surface)
         } footer: {
             Text("用本机内容应答请求，或将请求转到另一个地址。")
@@ -76,6 +77,7 @@ struct MappingsView: View {
                     } label: {
                         Label("添加映射", systemImage: "plus")
                     }
+                    .accessibilityIdentifier("extensions.mapping_add")
                     .listRowBackground(brand.surface)
                 }
             } footer: {
@@ -447,6 +449,7 @@ struct DecryptHostsSection: View {
                     Label("解密域名", systemImage: "globe")
                 }
             }
+            .accessibilityIdentifier("extensions.decrypt_hosts")
             .listRowBackground(brand.surface)
         } footer: {
             Text("仅解密此处、插件和映射中所列域名，其余 HTTPS 原样转发。")
@@ -556,6 +559,7 @@ struct DecryptHostsView: View {
                     .onSubmit(addTyped)
                 Button("添加", action: addTyped)
                     .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("extensions.decrypt_host_add")
             }
             Picker("类型", selection: $excludeTyped) {
                 Text("解密").tag(false)
@@ -604,6 +608,7 @@ struct DecryptHostsView: View {
                         .accessibilityLabel("排除 \(host.host)")
                     }
                 }
+                .accessibilityID(host.id == failing.first?.id ? "extensions.decrypt_results" : nil)
             }
             Button("清除这些记录", role: .destructive) {
                 Task {
@@ -611,6 +616,7 @@ struct DecryptHostsView: View {
                     await loadOutcomes()
                 }
             }
+            .accessibilityIdentifier("extensions.decrypt_results_clear")
         } header: {
             Text("解密失败")
         } footer: {
@@ -984,6 +990,8 @@ struct DebugSetupChecklist: View {
         .padding(14)
         .frame(maxWidth: 520, alignment: .leading)
         .background(brand.surface, in: RoundedRectangle(cornerRadius: BrandRadius.card, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("extensions.debug_setup")
     }
 
     private var pendingSteps: [Step] {

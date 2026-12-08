@@ -595,13 +595,6 @@ public sealed partial class MainWindow : Window
         {
             PageFrame.Navigate(typeof(RulesPage), new RulesPage.Model(strings, core, launch.DemoRules, launch.RulesTab), transition);
         }
-        else
-        {
-            PageFrame.Navigate(
-                typeof(SectionPage),
-                new SectionPage.Model(strings[section.Title], strings[section.Summary], strings["page.unfinished"]),
-                transition);
-        }
         // Leaving the mesh page hides its entry again if the core has no mesh.
         ApplyMesh();
         ApplyMode();

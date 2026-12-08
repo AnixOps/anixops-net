@@ -83,6 +83,7 @@ struct TrafficStatsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .accessibilityIdentifier("activity.traffic_stats")
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("流量统计")
         .inlineNavigationTitle()
