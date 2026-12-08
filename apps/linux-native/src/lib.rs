@@ -7,6 +7,8 @@
 //! feature, on Linux.
 
 pub mod agent_confirm;
+pub mod app_links;
+pub mod app_mode;
 pub mod capture;
 pub mod checkup;
 pub mod connections;
@@ -33,9 +35,13 @@ pub mod activity_page;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod agent_confirm_dialog;
 #[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod app_links_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod connection_list;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod extensions_page;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod first_run_dialog;
 #[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod group_list;
 #[cfg(all(feature = "gui", target_os = "linux"))]

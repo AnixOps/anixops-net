@@ -368,6 +368,13 @@ fn dns_rule_sets_missing(names: &[String]) -> OperationResult {
 pub struct PreferencesInput {
     pub start_after_login: bool,
     pub auto_connect: bool,
+    /// The three below are left as they are when a caller does not send them (the older windows send two fields).
+    #[serde(default)]
+    pub auto_subscription_refresh: Option<bool>,
+    #[serde(default)]
+    pub auto_recover_core: Option<bool>,
+    #[serde(default)]
+    pub auto_select_fastest_node: Option<bool>,
 }
 
 pub struct Backend {
@@ -416,6 +423,8 @@ pub struct Backend {
     /// The notification switches (`notification_settings`).
     notifications: NotificationSettings,
     disconnect_watch: DisconnectWatch,
+    /// The engine stopped by itself and the user asked for it to be started again ([`Backend::take_recover`]).
+    recover_pending: bool,
     /// The Wi-Fi rules (`on_demand_settings`); the platform samples the network (Android only).
     on_demand: OnDemandSettings,
     on_demand_watch: OnDemandWatch,
@@ -501,6 +510,7 @@ impl Backend {
             traffic_unsaved: false,
             notifications: NotificationSettings::default(),
             disconnect_watch: DisconnectWatch::default(),
+            recover_pending: false,
             on_demand: OnDemandSettings::default(),
             on_demand_watch: OnDemandWatch::default(),
             capture_key: None,
@@ -1389,11 +1399,11 @@ impl Backend {
             subscription_error: source.and_then(|source| source.last_error.clone()),
             last_error: self.last_error.clone(),
             configuration_error: self.configuration_error.clone(),
-            start_after_login: self.session.starts_after_login(),
+            start_after_login: self.login_entry_wanted(),
             auto_connect: self.state.preferences.auto_connect,
-            auto_recover_core: false,
-            auto_subscription_refresh: false,
-            auto_select_fastest_node: false,
+            auto_recover_core: self.state.preferences.auto_recover_core,
+            auto_subscription_refresh: self.state.preferences.auto_update_subscriptions,
+            auto_select_fastest_node: self.state.preferences.auto_select_fastest,
             script_runtime_configured: false,
             https_decryption_enabled: self.state.preferences.https_decryption,
             dark_theme: false,
@@ -2019,8 +2029,26 @@ impl Backend {
             .map(|source| source.location.clone())
     }
 
-    /// Sources whose automatic update is due now, as (id, URL).
+    /// Whether the engine is to be started again when it stops by itself (`auto_recover_core`).
+    pub fn auto_recover_core(&self) -> bool {
+        self.state.preferences.auto_recover_core
+    }
+
+    /// Whether the nodes are tested every 30 minutes while connected and the fastest one is chosen.
+    pub fn auto_select_fastest(&self) -> bool {
+        self.state.preferences.auto_select_fastest
+    }
+
+    /// Whether the engine stopped by itself since the last call and is to be started again; the answer is given once.
+    pub fn take_recover(&mut self) -> bool {
+        std::mem::take(&mut self.recover_pending) && self.state.preferences.auto_recover_core
+    }
+
+    /// Sources whose automatic update is due now, as (id, URL). None while automatic updates are switched off.
     pub fn due_sources(&self) -> Vec<(String, String)> {
+        if !self.state.preferences.auto_update_subscriptions {
+            return Vec::new();
+        }
         let time = now();
         self.state
             .sources
@@ -2079,6 +2107,7 @@ impl Backend {
         let running = self.engine.is_running();
         if self.disconnect_watch.stopped_unexpectedly(running) {
             self.log(LogLevel::Error, "the connection stopped unexpectedly");
+            self.recover_pending = self.state.preferences.auto_recover_core;
             return self.notifications.disconnected(false).into_iter().collect();
         }
         if !running {
@@ -2294,6 +2323,7 @@ impl Backend {
     /// Also puts back proxy settings an earlier run left changed, when no session was there to do it at start.
     pub fn session_arrived(&mut self) {
         self.settle_pending_restore();
+        self.apply_saved_login_entry();
         let Some(address) = self.engine.address() else {
             return;
         };
@@ -2306,6 +2336,35 @@ impl Backend {
         if let Err(error) = self.take_over_proxy(address.port()) {
             self.log(LogLevel::Error, &error);
             self.last_error = Some(error);
+        }
+    }
+
+    /// Windows: the login entry belongs to the user's session, not to the service that keeps the choice, and another
+    /// window (a window started again, another user's) may answer for it than the one that was asked to set it. A
+    /// window that arrives is given the saved choice when its own entry differs, so that the choice is kept by the
+    /// core and not by whichever window was asked last. Elsewhere the window's own entry (the autostart file the
+    /// user may have taken out by hand) stays as the user left it.
+    /// What the login switch shows: on Windows the core's saved choice (see above), elsewhere the entry itself.
+    fn login_entry_wanted(&self) -> bool {
+        if cfg!(windows) {
+            self.state.preferences.start_after_login
+        } else {
+            self.session.starts_after_login()
+        }
+    }
+
+    fn apply_saved_login_entry(&mut self) {
+        if !cfg!(windows) {
+            return;
+        }
+        let wanted = self.state.preferences.start_after_login;
+        if self.session.starts_after_login() != wanted {
+            if let Err(error) = self.session.set_start_after_login(wanted) {
+                self.log(
+                    LogLevel::Error,
+                    &format!("the login entry could not be put as it was saved: {error}"),
+                );
+            }
         }
     }
 
@@ -3073,7 +3132,19 @@ impl Backend {
             self.session
                 .set_start_after_login(input.start_after_login)?;
         }
+        // Kept here as well, so that a window that is started again (or another user's) finds the choice: see
+        // [`Backend::session_arrived`].
+        self.state.preferences.start_after_login = input.start_after_login;
         self.state.preferences.auto_connect = input.auto_connect;
+        if let Some(on) = input.auto_subscription_refresh {
+            self.state.preferences.auto_update_subscriptions = on;
+        }
+        if let Some(on) = input.auto_recover_core {
+            self.state.preferences.auto_recover_core = on;
+        }
+        if let Some(on) = input.auto_select_fastest_node {
+            self.state.preferences.auto_select_fastest = on;
+        }
         self.save()?;
         done("preferences.saved", "Settings saved")
     }
@@ -4038,10 +4109,30 @@ rules:
             .save_preferences(&PreferencesInput {
                 start_after_login: true,
                 auto_connect: true,
+                auto_subscription_refresh: Some(false),
+                auto_recover_core: Some(false),
+                auto_select_fastest_node: Some(true),
             })
             .unwrap();
         assert!(backend.snapshot().start_after_login);
         assert!(backend.auto_connect());
+        let snapshot = backend.snapshot();
+        assert!(!snapshot.auto_subscription_refresh);
+        assert!(!snapshot.auto_recover_core);
+        assert!(snapshot.auto_select_fastest_node);
+        // A caller that sends only the two older fields leaves the three alone.
+        backend
+            .save_preferences(&PreferencesInput {
+                start_after_login: true,
+                auto_connect: true,
+                auto_subscription_refresh: None,
+                auto_recover_core: None,
+                auto_select_fastest_node: None,
+            })
+            .unwrap();
+        let snapshot = backend.snapshot();
+        assert!(!snapshot.auto_subscription_refresh);
+        assert!(snapshot.auto_select_fastest_node);
         let _ = std::fs::remove_dir_all(dir);
     }
 

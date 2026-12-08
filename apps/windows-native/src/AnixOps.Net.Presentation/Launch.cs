@@ -14,7 +14,8 @@ public enum Appearance
 /// the system: <c>--language zh|zh-Hant|en</c>, <c>--theme light|dark</c>, <c>--page &lt;id&gt;</c>,
 /// <c>--demo-rows &lt;count&gt;</c>, <c>--measure &lt;file&gt;</c>, <c>--pipe &lt;name&gt;</c>, <c>--demo-mesh</c> (no value) and
 /// <c>--mesh-variant pending|rejected|paths|joining|offline</c> and
-/// <c>--settings-tab general|network|appearance|notifications|privacy|advanced</c>.
+/// <c>--settings-tab general|network|appearance|notifications|privacy|advanced</c>, <c>--first-run show|skip</c>; an argument that is an
+/// <c>anixops://</c> link is kept as a link.
 /// </summary>
 /// <param name="Language">The language asked for, or null to follow Windows.</param>
 /// <param name="Appearance">The colours asked for.</param>
@@ -30,6 +31,8 @@ public enum Appearance
 /// request is waiting or was refused, <c>paths</c> for the one with cross-region links and custom paths, <c>joining</c> for a network that is still being joined and has no members yet, <c>offline</c> for the core's placeholder while no engine runs; null for the plain one.</param>
 /// <param name="DemoRules">The rules page shows made-up rules, hits and rule sets instead of the core's (<c>--demo-rules</c>, no value); nothing that changes state is sent.</param>
 /// <param name="RulesTab">The tab of the rules page to open on (<c>--rules-tab mine|sets|data|dns</c>), or null.</param>
+/// <param name="Links">The <c>anixops://</c> links the system handed the program (the registered protocol starts it with the link as its argument).</param>
+/// <param name="FirstRun">Ask for the user agreement and the mode (<c>--first-run show</c>), or never (<c>--first-run skip</c>); null asks on a person's own start only (<see cref="AppPrefs.AsksOnStart"/>).</param>
 public sealed record Launch(
     string? Language,
     Appearance Appearance,
@@ -42,8 +45,13 @@ public sealed record Launch(
     bool DemoRules = false,
     string? RulesTab = null,
     bool Settings = false,
-    string? SettingsTab = null)
+    string? SettingsTab = null,
+    IReadOnlyList<string>? Links = null,
+    bool? FirstRun = null)
 {
+    /// <summary>The links the program was started with; none is the empty list.</summary>
+    public IReadOnlyList<string> LinkList => Links ?? [];
+
     /// <summary>The most demo requests that can be asked for.</summary>
     public const int MostDemoRows = 1_000_000;
 
@@ -63,10 +71,18 @@ public sealed record Launch(
         string? rulesTab = null;
         var settings = false;
         string? settingsTab = null;
+        var links = new List<string>();
+        bool? firstRun = null;
         using var rest = arguments.GetEnumerator();
         while (rest.MoveNext())
         {
             var name = rest.Current;
+            // A link the system hands the program is not an option, whatever it holds (<c>import?url=a=b</c>).
+            if (name.StartsWith("anixops:", StringComparison.OrdinalIgnoreCase))
+            {
+                links.Add(name);
+                continue;
+            }
             string? value = null;
             var equals = name.IndexOf('=');
             if (name.StartsWith("--", StringComparison.Ordinal) && equals > 0)
@@ -85,7 +101,7 @@ public sealed record Launch(
                 demoRules = value is null || value == "true";
                 continue;
             }
-            if (name is not ("--language" or "--theme" or "--page" or "--demo-rows" or "--measure" or "--pipe" or "--mesh-variant" or "--rules-tab" or "--settings-tab"))
+            if (name is not ("--language" or "--theme" or "--page" or "--demo-rows" or "--measure" or "--pipe" or "--mesh-variant" or "--rules-tab" or "--settings-tab" or "--first-run"))
             {
                 continue;
             }
@@ -134,8 +150,11 @@ public sealed record Launch(
                 case "--rules-tab" when RuleCommands.TabFromId(value) is not null:
                     rulesTab = value;
                     break;
+                case "--first-run" when value is "show" or "skip":
+                    firstRun = value == "show";
+                    break;
             }
         }
-        return new Launch(language, appearance, page, demoRows, measure, pipe, demoMesh, meshVariant, demoRules, rulesTab, settings, settingsTab);
+        return new Launch(language, appearance, page, demoRows, measure, pipe, demoMesh, meshVariant, demoRules, rulesTab, settings, settingsTab, links.Count > 0 ? links : null, firstRun);
     }
 }

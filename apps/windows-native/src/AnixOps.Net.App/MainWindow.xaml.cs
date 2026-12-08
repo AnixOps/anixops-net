@@ -26,6 +26,8 @@ public sealed partial class MainWindow : Window
     private readonly Launch launch;
     private readonly CoreLink core;
     private UiPrefs prefs;
+    private AppPrefs appPrefs;
+    private readonly AppLinkRunner links;
     private Appearance appearance;
     private IReadOnlyList<RequestRow>? demoRequests;
     private SettingsWindow? settings;
@@ -57,9 +59,10 @@ public sealed partial class MainWindow : Window
     /// <summary>The tag of a subscription entry of the sidebar: the proxies page, with the nodes of that subscription.</summary>
     private sealed record SubscriptionTag(string Heading);
 
-    public MainWindow(Launch launch, Strings strings, CoreLink core, UiPrefs prefs)
+    public MainWindow(Launch launch, Strings strings, CoreLink core, UiPrefs prefs, AppPrefs appPrefs)
     {
         this.prefs = prefs;
+        this.appPrefs = appPrefs;
         this.strings = strings;
         this.launch = launch;
         this.core = core;
@@ -93,6 +96,8 @@ public sealed partial class MainWindow : Window
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(left, top, width, height));
 
         AutomationProperties.SetName(Navigation, strings["nav.label"]);
+        // The page the window opens on when none was asked for: where the chosen mode starts.
+        var startPage = launch.Page == Sections.Overview && !launch.Settings ? AppPrefs.Home(appPrefs.ModeInUse) : launch.Page;
         NavigationViewItem? first = null;
         foreach (var section in Sections.All)
         {
@@ -126,13 +131,14 @@ public sealed partial class MainWindow : Window
             }
             (section.Footer ? Navigation.FooterMenuItems : Navigation.MenuItems).Add(item);
             // The mesh page can be opened on only where its entry shows: with a mesh in the core, or in demo mode.
-            if (section.Id == launch.Page && (section.Id != Sections.Mesh || launch.DemoMesh))
+            if (section.Id == startPage && (section.Id != Sections.Mesh || launch.DemoMesh))
             {
                 first = item;
             }
         }
         ApplyMesh();
-        Navigation.SelectedItem = first ?? Navigation.MenuItems[0];
+        Navigation.SelectedItem = first ?? Navigation.MenuItems.OfType<NavigationViewItem>().First();
+        ApplyMode();
 
         BuildMenu();
         Show(core.Status);
@@ -143,6 +149,13 @@ public sealed partial class MainWindow : Window
         }
         AutomationProperties.SetName(ConnectionSwitch, strings["overview.connect"]);
         DrawConnection();
+        // The first start asks for the user agreement and the mode; a window a test or a screenshot started does not ask.
+        if (AppPrefs.AsksOnStart(launch.Pipe is not null, launch.FirstRun) && (appPrefs.NeedsTerms || appPrefs.NeedsMode))
+        {
+            Root.Loaded += (_, _) => _ = AskFirstRunAsync();
+        }
+        links = new AppLinkRunner(strings, core, () => Content?.XamlRoot, () => Activate(), launch.LinkList);
+        links.Start();
         core.Changed += OnCoreChanged;
         meshTimer.Tick += (_, _) => CheckMesh();
         meshTimer.Start();
@@ -153,6 +166,7 @@ public sealed partial class MainWindow : Window
         {
             core.Changed -= OnCoreChanged;
             meshTimer.Stop();
+            links.Stop();
             // The settings are the main window's: they go with it.
             settings?.Close();
             connectionTimer.Stop();
@@ -214,10 +228,75 @@ public sealed partial class MainWindow : Window
             settings.Open(tab);
             return;
         }
-        var opened = new SettingsWindow(strings, core, appearance, prefs, OnPrefsChanged, tab);
+        var opened = new SettingsWindow(strings, core, appearance, prefs, OnPrefsChanged, appPrefs.ModeInUse, OnModeChanged, tab);
         opened.Closed += (_, _) => settings = null;
         settings = opened;
         opened.Activate();
+    }
+
+    private async Task AskFirstRunAsync()
+    {
+        if (Content?.XamlRoot is not { } xaml)
+        {
+            return;
+        }
+        await FirstRun.AskAsync(
+            strings,
+            xaml,
+            appPrefs,
+            next =>
+            {
+                var moved = next.ModeInUse != appPrefs.ModeInUse;
+                appPrefs = next;
+                if (moved)
+                {
+                    GoHome();
+                }
+            },
+            () => Application.Current.Exit());
+    }
+
+    // The mode chosen in the settings: kept for the next start, and the sidebar follows at once.
+    private void OnModeChanged(AppMode mode)
+    {
+        appPrefs = appPrefs with { Mode = mode };
+        try
+        {
+            appPrefs.Save(AppPrefs.DefaultPath());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Asked again at the next start; the window follows the choice meanwhile.
+        }
+        GoHome();
+    }
+
+    // The sidebar offers what the mode needs, and the window opens on the mode's home page.
+    private void GoHome()
+    {
+        var home = AppPrefs.Home(appPrefs.ModeInUse);
+        foreach (var item in Navigation.MenuItems.Concat(Navigation.FooterMenuItems).OfType<NavigationViewItem>())
+        {
+            if (item.Tag is string id && id == home)
+            {
+                item.Visibility = Visibility.Visible;
+                Navigation.SelectedItem = item;
+                break;
+            }
+        }
+        ApplyMode();
+    }
+
+    private void ApplyMode()
+    {
+        foreach (var item in Navigation.MenuItems.Concat(Navigation.FooterMenuItems).OfType<NavigationViewItem>())
+        {
+            // The mesh entry has its own rule (ApplyMesh); the proxies entry's subscriptions go with the entry.
+            if (item.Tag is string id && id != Sections.Mesh)
+            {
+                item.Visibility = AppPrefs.Offers(appPrefs.ModeInUse, id, ReferenceEquals(Navigation.SelectedItem, item)) ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
     }
 
     // The colour scheme takes effect at once, in both windows; the language at the next start.
@@ -525,6 +604,7 @@ public sealed partial class MainWindow : Window
         }
         // Leaving the mesh page hides its entry again if the core has no mesh.
         ApplyMesh();
+        ApplyMode();
     }
 
     [DllImport("user32.dll")]
