@@ -110,6 +110,7 @@ fun HomeScreen(
                 stringResource(R.string.home_subscription),
                 snapshot?.subscription?.let(::subscriptionName) ?: stringResource(R.string.home_no_subscription),
                 divider = true,
+                valueTag = "overview.subscription",
             )
             RoutingRow(snapshot?.routingMode, enabled = snapshot != null && !state.busy, onChoose = actions.setRoutingMode)
             InfoRow(
@@ -117,6 +118,7 @@ fun HomeScreen(
                 state.probe?.let { probe -> probe.exitIp?.let { listOfNotNull(it, probe.exitLocation).joinToString(" · ") } }
                     ?: stringResource(R.string.home_after_connect),
                 divider = true,
+                valueTag = "overview.egress_ip",
             )
         }
         if (overview?.state == "connected") {
@@ -175,7 +177,12 @@ private fun ConnectionCard(overview: Overview?, busy: Boolean, nodeCount: Int, a
                             .clip(CircleShape)
                             .background(dot),
                     )
-                    Text(status, style = MaterialTheme.typography.titleLarge, color = Brand.line)
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Brand.line,
+                        modifier = Modifier.testTag("overview.state"),
+                    )
                 }
                 Text(detail, style = MaterialTheme.typography.bodyMedium, color = Brand.lineMuted)
             }
@@ -210,13 +217,20 @@ private fun TrafficSection(traffic: Traffic?) {
             )
         } else {
             Row(modifier = Modifier.testTag(ROW_ITEM_TAG).padding(BrandSpacing.md)) {
-                TrafficFigure(stringResource(R.string.home_upload), traffic.uploadRate, traffic.uploadTotal, Modifier.weight(1f))
+                TrafficFigure(
+                    stringResource(R.string.home_upload),
+                    traffic.uploadRate,
+                    traffic.uploadTotal,
+                    Modifier.weight(1f),
+                    rateTag = "overview.upload",
+                )
                 TrafficFigure(
                     stringResource(R.string.home_download),
                     traffic.downloadRate,
                     traffic.downloadTotal,
                     Modifier.weight(1f),
                     end = true,
+                    rateTag = "overview.download",
                 )
             }
         }
@@ -224,14 +238,25 @@ private fun TrafficSection(traffic: Traffic?) {
 }
 
 @Composable
-private fun TrafficFigure(label: String, rate: Long, total: Long, modifier: Modifier = Modifier, end: Boolean = false) {
+private fun TrafficFigure(
+    label: String,
+    rate: Long,
+    total: Long,
+    modifier: Modifier = Modifier,
+    end: Boolean = false,
+    rateTag: String? = null,
+) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(BrandSpacing.xxs),
         horizontalAlignment = if (end) Alignment.End else Alignment.Start,
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = LocalBrandPalette.current.text2)
-        Text(formatRate(rate), style = MaterialTheme.typography.titleLarge)
+        Text(
+            formatRate(rate),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = if (rateTag != null) Modifier.testTag(rateTag) else Modifier,
+        )
         Text(
             stringResource(R.string.home_total, formatBytes(total)),
             style = MaterialTheme.typography.bodySmall,
@@ -249,6 +274,7 @@ private fun RoutingRow(mode: String?, enabled: Boolean, onChoose: (String) -> Un
             routingLabel(mode),
             divider = true,
             onClick = if (enabled) ({ open = true }) else null,
+            tag = "overview.routing_mode",
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             RoutingModes.forEach { option ->
@@ -290,7 +316,9 @@ private fun ConnectionsSection(state: UiState, actions: HomeActions) {
         },
         action = {
             if (state.connections.isNotEmpty()) {
-                TextButton(onClick = actions.closeAll) { Text(stringResource(R.string.home_close_all)) }
+                TextButton(onClick = actions.closeAll, modifier = Modifier.testTag("connections.close_all")) {
+                    Text(stringResource(R.string.home_close_all))
+                }
             }
         },
     ) {
@@ -305,7 +333,7 @@ private fun ConnectionsSection(state: UiState, actions: HomeActions) {
         // Newest first.
         connections.take(ConnectionRows).forEachIndexed { index, connection ->
             if (index > 0) RowDivider()
-            ConnectionRow(connection, onClose = { actions.closeConnection(connection.id) })
+            ConnectionRow(connection, onClose = { actions.closeConnection(connection.id) }, closeTag = "connections.close".takeIf { index == 0 })
         }
     }
 }
@@ -411,12 +439,12 @@ internal fun percent(share: Float): String {
     return if (value > 0 && value < 1) "<1%" else "${value.roundToInt()}%"
 }
 
-internal const val CONNECTION_SEARCH_TAG = "connection-search"
-internal const val RANKING_TAG = "traffic-ranking"
-internal const val EXIT_SPLIT_TAG = "exit-split"
+internal const val CONNECTION_SEARCH_TAG = "connections.search"
+internal const val RANKING_TAG = "overview.top_traffic"
+internal const val EXIT_SPLIT_TAG = "overview.egress_split"
 
 @Composable
-private fun ConnectionRow(connection: ConnectionSnapshot, onClose: () -> Unit) {
+private fun ConnectionRow(connection: ConnectionSnapshot, onClose: () -> Unit, closeTag: String? = null) {
     Row(
         modifier = Modifier
             .testTag(ROW_ITEM_TAG)
@@ -442,7 +470,7 @@ private fun ConnectionRow(connection: ConnectionSnapshot, onClose: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onClose) {
+        IconButton(onClick = onClose, modifier = if (closeTag != null) Modifier.testTag(closeTag) else Modifier) {
             Icon(
                 Icons.Filled.Close,
                 contentDescription = stringResource(R.string.home_close_connection, connection.name),
@@ -459,9 +487,7 @@ private fun ErrorCard(message: String) {
         shape = MaterialTheme.shapes.medium,
         color = palette.dangerSoft,
         contentColor = palette.text,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(NOTICE_TAG),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(BrandSpacing.md),
@@ -472,7 +498,7 @@ private fun ErrorCard(message: String) {
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.danger,
             )
-            Text(message, style = MaterialTheme.typography.bodyMedium, color = palette.text)
+            Text(message, style = MaterialTheme.typography.bodyMedium, color = palette.text, modifier = Modifier.testTag(NOTICE_TAG))
         }
     }
 }

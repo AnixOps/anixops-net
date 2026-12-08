@@ -43,9 +43,9 @@ import java.util.Date
 import java.util.Locale
 
 /** Test tags of the inspector's streams (A9, A10, A11), for the UI tests and the screenshot geometry. */
-internal const val MESSAGES_TAG = "request-messages"
-internal const val FRAMES_TAG = "request-frames"
-internal const val TIMELINE_TAG = "request-timeline"
+internal const val MESSAGES_TAG = "requests.messages"
+internal const val FRAMES_TAG = "requests.frames"
+internal const val TIMELINE_TAG = "requests.timeline"
 
 /** How many frames the list draws; the log keeps more, and the filters narrow what it draws. */
 internal const val FRAMES_SHOWN = 200

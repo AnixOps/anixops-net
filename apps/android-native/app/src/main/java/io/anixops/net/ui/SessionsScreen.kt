@@ -77,12 +77,16 @@ fun SessionsScreen(capture: CaptureStatus?, page: SessionsPage, actions: Request
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = actions.saveSession, enabled = captured > 0 && !page.working) {
+            Button(
+                onClick = actions.saveSession,
+                enabled = captured > 0 && !page.working,
+                modifier = Modifier.testTag("activity.session_save"),
+            ) {
                 Text(stringResource(R.string.action_save))
             }
         }
         Column {
-            Section(stringResource(R.string.sessions_saved)) {
+            Section(stringResource(R.string.sessions_saved), modifier = Modifier.testTag("activity.sessions")) {
                 when {
                     !page.loaded -> SessionHint(stringResource(R.string.sessions_loading))
                     page.failure != null -> SessionHint(page.failure, LocalBrandPalette.current.danger)

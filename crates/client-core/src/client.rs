@@ -55,6 +55,17 @@ pub use on_demand::Network;
 const AUTO_FASTEST_EVERY: Duration = Duration::from_secs(30 * 60);
 /// How many times in a row the engine is started again after it stopped by itself.
 const RECOVER_TRIES: u32 = 3;
+
+/// How one automatic recovery try ended ([`Client::recover_once`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Recovery {
+    /// The engine runs again (or already did).
+    Done,
+    /// The engine could not be started; the next try may follow.
+    Failed,
+    /// The user disconnected or switched recovery off meanwhile: nothing was started and no try follows.
+    Abandoned,
+}
 /// The URL the delay tests fetch, as on Windows.
 const DELAY_URL: &str = "https://www.gstatic.com/generate_204";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
@@ -1163,6 +1174,46 @@ impl Client {
         result
     }
 
+    /// One try at starting the engine again after an unexpected stop. `since` is the disconnect count when it
+    /// stopped. Before the tunnel is opened and again, in one step with the start, before the connection is made,
+    /// it is checked that the user has not disconnected meanwhile and the setting is still on; otherwise nothing
+    /// is started and a tunnel opened for it is closed again. `open` makes the tunnel (a value, for tests).
+    fn recover_once(&self, since: u64, open: &dyn Fn(&Client) -> Result<(), String>) -> Recovery {
+        {
+            let backend = self.backend();
+            if !backend.recovery_allowed(since) {
+                return Recovery::Abandoned;
+            }
+            if backend.engine_running() {
+                return Recovery::Done;
+            }
+        }
+        #[cfg(any(target_os = "linux", windows))]
+        let _connecting = Connecting::enter(&self.mesh_connecting);
+        if let Err(error) = open(self) {
+            self.backend().record_error(&error);
+            self.close_tunnel();
+            return if self.backend().recovery_allowed(since) {
+                Recovery::Failed
+            } else {
+                Recovery::Abandoned
+            };
+        }
+        let result = self.backend().connect_for_recovery(since);
+        match result {
+            None => {
+                // The user disconnected (or switched recovery off) while the tunnel was being opened.
+                self.close_tunnel();
+                Recovery::Abandoned
+            }
+            Some(Ok(_)) => Recovery::Done,
+            Some(Err(_)) => {
+                self.close_tunnel();
+                Recovery::Failed
+            }
+        }
+    }
+
     /// Turns desktop TUN mode on or off. Disconnected, the switch is saved for the next connection. Connected,
     /// it is saved and the connection is opened again the new way as one step; when that does not work (the
     /// adapter cannot be made, the password is refused), the switch goes back and the connection is opened
@@ -1977,28 +2028,31 @@ impl Client {
             // `RECOVER_TRIES`, so that an engine that cannot start does not loop for ever), and when the nodes were
             // last tested for the fastest one.
             let mut failed_recoveries = 0u32;
+            // The user's disconnect count when the engine stopped; a retry only goes on while it is unchanged.
+            let mut recovering_since = 0u64;
             let mut last_fastest = Instant::now();
             loop {
                 thread::sleep(Duration::from_secs(5));
-                let (notices, recover) = {
+                let (notices, recover, disconnects) = {
                     let mut backend = client.backend();
                     backend.count_traffic();
                     let notices = backend.take_notices();
-                    (notices, backend.take_recover())
+                    let recover = backend.take_recover();
+                    (notices, recover, backend.disconnect_count())
                 };
                 for notice in notices {
                     client.platform.post_notice(&notice);
                 }
                 if recover {
                     failed_recoveries = 0;
+                    recovering_since = disconnects;
                 }
                 if (recover || failed_recoveries > 0) && failed_recoveries < RECOVER_TRIES {
-                    if client.backend().engine_running() {
-                        failed_recoveries = 0;
-                    } else if client.connect_through_tunnel().is_err() {
-                        failed_recoveries += 1;
-                    } else {
-                        failed_recoveries = 0;
+                    match client.recover_once(recovering_since, &Client::open_tunnel) {
+                        Recovery::Failed => failed_recoveries += 1,
+                        // Started, already running, or given up because the user disconnected or switched the
+                        // setting off: no retry either way.
+                        Recovery::Done | Recovery::Abandoned => failed_recoveries = 0,
                     }
                     continue;
                 }
@@ -3654,6 +3708,115 @@ mod tests {
         assert!(client.backend().engine_running());
         let _ = client.backend().disconnect();
         let _ = fs::remove_dir_all(dir);
+    }
+
+    fn auto_recover(on: bool) -> crate::backend::PreferencesInput {
+        crate::backend::PreferencesInput {
+            start_after_login: false,
+            auto_connect: false,
+            auto_subscription_refresh: None,
+            auto_recover_core: Some(on),
+            auto_select_fastest_node: None,
+        }
+    }
+
+    #[test]
+    fn recovery_starts_the_engine_when_nothing_changed() {
+        let (client, dir) = direct_client("recover-ok");
+        client
+            .backend()
+            .save_preferences(&auto_recover(true))
+            .unwrap();
+        let since = client.backend().disconnect_count();
+        assert_eq!(client.recover_once(since, &|_| Ok(())), Recovery::Done);
+        assert!(client.backend().engine_running());
+        let _ = client.backend().disconnect();
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_disconnect_in_the_retry_window_stops_the_recovery() {
+        let (client, dir) = direct_client("recover-disconnect");
+        client
+            .backend()
+            .save_preferences(&auto_recover(true))
+            .unwrap();
+        let since = client.backend().disconnect_count();
+        // The first try fails; the user disconnects before the retry.
+        assert_eq!(
+            client.recover_once(since, &|_| Err("no device".to_string())),
+            Recovery::Failed
+        );
+        let _ = client.backend().disconnect();
+        let opened = std::cell::Cell::new(0);
+        let open = |_: &Client| {
+            opened.set(opened.get() + 1);
+            Ok(())
+        };
+        assert_eq!(client.recover_once(since, &open), Recovery::Abandoned);
+        assert_eq!(opened.get(), 0, "the tunnel must not be opened again");
+        assert!(!client.backend().engine_running());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_disconnect_while_the_tunnel_opens_stops_the_recovery() {
+        let (client, dir) = direct_client("recover-during-open");
+        client
+            .backend()
+            .save_preferences(&auto_recover(true))
+            .unwrap();
+        let since = client.backend().disconnect_count();
+        let open = |client: &Client| {
+            let _ = client.backend().disconnect();
+            Ok(())
+        };
+        assert_eq!(client.recover_once(since, &open), Recovery::Abandoned);
+        assert!(!client.backend().engine_running());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn turning_the_setting_off_in_the_retry_window_stops_the_recovery() {
+        let (client, dir) = direct_client("recover-off");
+        client
+            .backend()
+            .save_preferences(&auto_recover(true))
+            .unwrap();
+        let since = client.backend().disconnect_count();
+        assert_eq!(
+            client.recover_once(since, &|_| Err("no device".to_string())),
+            Recovery::Failed
+        );
+        client
+            .backend()
+            .save_preferences(&auto_recover(false))
+            .unwrap();
+        assert_eq!(client.recover_once(since, &|_| Ok(())), Recovery::Abandoned);
+        assert!(!client.backend().engine_running());
+        // Switched off while the tunnel opens: nothing is started either.
+        client
+            .backend()
+            .save_preferences(&auto_recover(true))
+            .unwrap();
+        let open = |client: &Client| {
+            client
+                .backend()
+                .save_preferences(&auto_recover(false))
+                .unwrap();
+            Ok(())
+        };
+        assert_eq!(client.recover_once(since, &open), Recovery::Abandoned);
+        assert!(!client.backend().engine_running());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn recovery_is_off_for_a_config_without_the_key() {
+        let preferences: crate::backend::state::Preferences =
+            serde_json::from_str(r#"{"auto_connect":true}"#).unwrap();
+        assert!(!preferences.auto_recover_core);
+        assert!(preferences.auto_connect);
     }
 
     #[test]

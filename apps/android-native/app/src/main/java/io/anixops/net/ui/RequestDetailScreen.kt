@@ -68,6 +68,7 @@ fun RequestDetailScreen(opened: OpenedRequest, requests: RequestsState, actions:
                         stringResource(R.string.replay),
                         stringResource(R.string.replay_edit),
                         onClick = actions.openReplay,
+                        tag = "requests.replay",
                     )
                     InfoRow(
                         stringResource(R.string.request_connection),
@@ -139,7 +140,7 @@ private fun SummarySection(opened: OpenedRequest) {
     val row = opened.row
     val palette = LocalBrandPalette.current
     val locale = LocalConfiguration.current.locales[0]
-    Section(stringResource(R.string.request_summary)) {
+    Section(stringResource(R.string.request_summary), modifier = Modifier.testTag("requests.inspector")) {
         Column(
             modifier = Modifier
                 .testTag(ROW_ITEM_TAG)
@@ -231,7 +232,10 @@ internal fun BodySection(title: String, body: BodyText, fileName: String) {
     var picked by rememberSaveable(body) { mutableStateOf<BodyMode?>(null) }
     val mode = picked?.takeIf { it in modes } ?: modes.first()
     Column {
-        Section("$title · ${formatBytes(body.size)}") {
+        Section(
+            "$title · ${formatBytes(body.size)}",
+            modifier = if (fileName == "response-body") Modifier.testTag("requests.body") else Modifier,
+        ) {
             if (body.size == 0L) {
                 Text(
                     stringResource(R.string.request_no_body),
