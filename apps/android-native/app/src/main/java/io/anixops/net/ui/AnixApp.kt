@@ -346,6 +346,9 @@ fun AnixApp(
             setConnectionQuery = app::setConnectionQuery,
             updateSubscription = app::updateSubscription,
             retestSites = app::retestSites,
+            enableDecryption = extensionsActions.enableDecryption,
+            disableDecryption = extensionsActions.disableDecryption,
+            confirmDecryption = extensionsActions.confirmDecryption,
             // An empty offer opens the import form on 代理 (or 出口), like an `anixops://import` link.
             openImport = { proxies.offerImport("") },
         ),
@@ -874,7 +877,14 @@ fun AnixScaffold(
                                 BackTo(closeMesh)
                                 MeshScreen(meshState, mesh, onBack = closeMesh, initialTab = initialMesh ?: MeshTab.Members, initialRegion = initialMeshRegion)
                             } else {
-                                HomeScreen(state, home, mesh = meshState, meshActions = mesh, openMesh = { meshOpen = true })
+                                HomeScreen(
+                                    state,
+                                    home,
+                                    mesh = meshState,
+                                    meshActions = mesh,
+                                    openMesh = { meshOpen = true },
+                                    decryptionConsented = extensionsState.consented,
+                                )
                             }
                         }
                         Destination.Proxies -> {

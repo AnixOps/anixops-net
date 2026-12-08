@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +86,10 @@ data class HomeActions(
     val updateSubscription: () -> Unit = {},
     /** Times the fixed sites through the node in use again. */
     val retestSites: () -> Unit = {},
+    /** HTTPS decryption, as on 扩展: turning it on asks for the user's confirmation first, once. */
+    val enableDecryption: () -> Unit = {},
+    val disableDecryption: () -> Unit = {},
+    val confirmDecryption: () -> Unit = {},
 )
 
 /** 首页: the connection switch on the brand hero card, live traffic, what the connection uses, open connections. */
@@ -96,6 +101,8 @@ fun HomeScreen(
     mesh: MeshState = MeshState(),
     meshActions: MeshActions = MeshActions(),
     openMesh: () -> Unit = {},
+    /** Whether the user has confirmed once that decryption is only for traffic they may see. */
+    decryptionConsented: Boolean = true,
 ) {
     val snapshot = state.snapshot
     val overview = state.overview
@@ -145,6 +152,7 @@ fun HomeScreen(
                 valueTag = "overview.direct_probe",
             )
         }
+        DecryptionSwitch(snapshot?.httpsDecryptionEnabled == true, snapshot != null && !state.busy, decryptionConsented, actions)
         DelaySection(state, actions)
         if (overview?.state == "connected") {
             TrafficRankingSection(state.connectionEntries)
@@ -270,6 +278,38 @@ private fun TrafficSection(traffic: Traffic?, speed: SpeedHistory) {
             valueTag = "overview.traffic_peak",
         )
         SpeedChart(speed)
+    }
+}
+
+/** The HTTPS decryption switch (the same one as on 扩展); the first time it is turned on, the confirmation comes first. */
+@Composable
+private fun DecryptionSwitch(decrypting: Boolean, enabled: Boolean, consented: Boolean, actions: HomeActions) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    Section(title = null) {
+        SwitchRow(
+            stringResource(R.string.decryption_switch),
+            stringResource(R.string.decryption_switch_hint),
+            checked = decrypting,
+            enabled = enabled,
+            onChange = { on ->
+                when {
+                    !on -> actions.disableDecryption()
+                    consented -> actions.enableDecryption()
+                    else -> asking = true
+                }
+            },
+            tag = "overview.decrypt",
+        )
+    }
+    if (asking) {
+        ConsentDialog(
+            onConfirm = {
+                asking = false
+                actions.confirmDecryption()
+                actions.enableDecryption()
+            },
+            onDismiss = { asking = false },
+        )
     }
 }
 
