@@ -146,6 +146,7 @@ class CodeTexts(private val context: Context) : CoreTexts {
             "error.tun_on_failed" to R.string.code_error_tun_on_failed,
             "error.tun_off_failed" to R.string.code_error_tun_off_failed,
             "error.tun_switch_lost" to R.string.code_error_tun_switch_lost,
+            "error.dns_fake_ip_hostname" to R.string.code_error_dns_fake_ip_hostname,
             "config.core.routing_import.rule_skipped" to R.string.code_config_core_routing_import_rule_skipped,
             "config.core.routing_import.group_skipped" to R.string.code_config_core_routing_import_group_skipped,
             "config.core.routing_import.member_skipped" to R.string.code_config_core_routing_import_member_skipped,

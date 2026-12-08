@@ -833,6 +833,7 @@
     <string name="code_error_tun_on_failed">TUN 模式开启失败，连接保持原状</string>
     <string name="code_error_tun_off_failed">TUN 模式关闭失败，连接保持原状</string>
     <string name="code_error_tun_switch_lost">TUN 模式切换失败，且连接未能恢复，请重新连接</string>
+    <string name="code_error_dns_fake_ip_hostname">第 {line} 行的服务器“{server}”使用了域名。开启 Fake-IP 后，请改写为 IP 地址，并用 server-name= 填写证书域名。</string>
     <string name="code_error_mesh_gated">此配置包含当前版本尚未开放的组网设置，请移除后再连接</string>
     <string name="code_config_core_routing_import_rule_skipped">跳过了规则</string>
     <string name="code_config_core_routing_import_group_skipped">跳过了策略组</string>
