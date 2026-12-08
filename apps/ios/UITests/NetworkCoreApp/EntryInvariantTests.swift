@@ -416,11 +416,13 @@ final class EntryInvariantTests: XCTestCase {
         }
     }
 
-    /// Measures every registration of the page: launches the paths demo at the default size and at AX3
-    /// (`UICTContentSizeCategoryAccessibilityXL`) and measures the element with the registered identifier.
+    /// Measures every registration of the page. Each size (default and AX3,
+    /// `UICTContentSizeCategoryAccessibilityXL`) is launched once per page and every registered element is revealed and
+    /// measured in that launch (before: one launch pair per element, up to 8 launches; the entry job hit its 40-minute
+    /// limit, job 147625040516).
     private func measureProofs(forPage page: String) throws -> [DynamicTypeProof] {
-        var proofs: [DynamicTypeProof] = []
-        for registration in Self.registrations where registration.page == page {
+        /// Measurements of one registration, accumulated across the two launches.
+        struct Measurement {
             var heights: [CGFloat] = []
             var widths: [CGFloat] = []
             var referenceHeights: [CGFloat] = []
@@ -430,40 +432,48 @@ final class EntryInvariantTests: XCTestCase {
             var window = CGRect.null
             var top: CGFloat = 0
             var bottom: CGFloat = 0
-            let sizes: [[String]] = [[], ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]]
-            for args in sizes {
-                let app = try launchMeshPathsDemo(extraArguments: args)
+        }
+        let registrations = Self.registrations.filter { $0.page == page }
+        var measurements = Array(repeating: Measurement(), count: registrations.count)
+        let sizes: [[String]] = [[], ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]]
+        for args in sizes {
+            let app = try launchMeshPathsDemo(extraArguments: args)
+            for (index, registration) in registrations.enumerated() {
                 let element = app.descendants(matching: .any).matching(identifier: registration.identifier).firstMatch
                 revealMeshElement(element, named: registration.identifier, in: app, centred: true, requireHittable: false)
-                found = found && element.exists
-                heights.append(element.exists ? element.frame.height : 0)
-                widths.append(element.exists ? element.frame.width : 0)
+                measurements[index].found = measurements[index].found && element.exists
+                measurements[index].heights.append(element.exists ? element.frame.height : 0)
+                measurements[index].widths.append(element.exists ? element.frame.width : 0)
                 let reference = app.descendants(matching: .any).matching(identifier: "mesh-paths-header").firstMatch
-                referenceHeights.append(reference.exists ? reference.frame.height : 0)
+                measurements[index].referenceHeights.append(reference.exists ? reference.frame.height : 0)
                 // A selectable text (`.textSelection`) is exposed as a text view: its words are its value, its label is
                 // empty. Read the words from whichever carries them; the comparison below is unchanged.
                 let words = !element.exists ? ""
                     : element.label.isEmpty && element.elementType == .textView ? (element.value as? String ?? "") : element.label
-                labels.append(words)
+                measurements[index].labels.append(words)
                 print("DT-PROOF-NODE page=\(page) id=\(registration.identifier) type=\(element.exists ? String(element.elementType.rawValue) : "-") label=\(element.exists ? element.label : "-") value=\(element.exists ? String(describing: element.value ?? "nil") : "-")")
                 if !args.isEmpty, element.exists {
-                    ax3Frame = element.frame
-                    window = app.windows.firstMatch.frame
-                    top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : 0
-                    bottom = app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : window.maxY
+                    measurements[index].ax3Frame = element.frame
+                    measurements[index].window = app.windows.firstMatch.frame
+                    measurements[index].top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : 0
+                    measurements[index].bottom = app.tabBars.firstMatch.exists
+                        ? app.tabBars.firstMatch.frame.minY : measurements[index].window.maxY
                 }
-                app.terminate()
             }
-            let proof = DynamicTypeProof(page: page, identifier: registration.identifier, found: found,
-                                         labelUnchanged: labels[0] == labels[1] && labels[0].contains(registration.label),
-                                         defaultHeight: heights[0], ax3Height: heights[1],
-                                         defaultWidth: widths[0], ax3Width: widths[1],
-                                         referenceDefaultHeight: referenceHeights[0], referenceAx3Height: referenceHeights[1],
+            app.terminate()
+        }
+        var proofs: [DynamicTypeProof] = []
+        for (registration, m) in zip(registrations, measurements) {
+            let proof = DynamicTypeProof(page: page, identifier: registration.identifier, found: m.found,
+                                         labelUnchanged: m.labels[0] == m.labels[1] && m.labels[0].contains(registration.label),
+                                         defaultHeight: m.heights[0], ax3Height: m.heights[1],
+                                         defaultWidth: m.widths[0], ax3Width: m.widths[1],
+                                         referenceDefaultHeight: m.referenceHeights[0], referenceAx3Height: m.referenceHeights[1],
                                          issues: registration.issues, mayBeAbsent: registration.mayBeAbsent,
-                                         fullLabel: registration.label, ax3Label: labels[1], ax3Frame: ax3Frame,
-                                         window: window, top: top, bottom: bottom)
+                                         fullLabel: registration.label, ax3Label: m.labels[1], ax3Frame: m.ax3Frame,
+                                         window: m.window, top: m.top, bottom: m.bottom)
             print("DT-PROOF page=\(page) id=\(registration.identifier) default=\(proof.defaultHeight) ax3=\(proof.ax3Height) "
-                + "ratio=\(proof.ratio) widthRatio=\(proof.widthRatio) referenceRatio=\(proof.referenceRatio) labels=\(labels) frame=\(ax3Frame) window=\(window) top=\(top) bottom=\(bottom) "
+                + "ratio=\(proof.ratio) widthRatio=\(proof.widthRatio) referenceRatio=\(proof.referenceRatio) labels=\(m.labels) frame=\(m.ax3Frame) window=\(m.window) top=\(m.top) bottom=\(m.bottom) "
                 + "passed=\(registration.issues.map { "\($0.rawValue)=\(proof.passed($0))" })")
             proofs.append(proof)
         }
