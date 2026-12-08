@@ -31,6 +31,9 @@ use crate::settings_gateway_page::GatewayGroup;
 use crate::settings_update::{self, Outcome, State as UpdateState};
 use crate::Language;
 
+/// The window's current mode and what to call when the user picks another one.
+type ModeBinding = (Rc<Cell<AppMode>>, Rc<dyn Fn(AppMode)>);
+
 /// The width of the window, in logical pixels.
 const WIDTH: i32 = 640;
 /// The tallest a page gets before it scrolls.
@@ -261,7 +264,7 @@ struct Inner {
     shown_rules: RefCell<Vec<Rule>>,
     prefs: Cell<UiPrefs>,
     /// The mode in use, and what the main window does when it changes (set by [`Opener`]).
-    mode: RefCell<Option<(Rc<Cell<AppMode>>, Rc<dyn Fn(AppMode)>)>>,
+    mode: RefCell<Option<ModeBinding>>,
     /// The core is not reachable: what needs it waits.
     unreachable: Cell<bool>,
     /// The log of the AI tools' requests as the list shows it.
@@ -1765,7 +1768,7 @@ pub struct Opener {
     appearance: Appearance,
     current: Rc<RefCell<Option<Rc<SettingsWindow>>>>,
     version: RefCell<Option<String>>,
-    mode: RefCell<Option<(Rc<Cell<AppMode>>, Rc<dyn Fn(AppMode)>)>>,
+    mode: RefCell<Option<ModeBinding>>,
 }
 
 impl Opener {
