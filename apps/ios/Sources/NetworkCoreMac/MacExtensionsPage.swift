@@ -455,6 +455,8 @@ private struct MacDecryptionPage: View {
                     Text(certificate.state.title)
                         .font(.headline)
                         .uiGeometry(role: .text, name: "key", style: .headline)
+                        // The id sits on the status text itself: a merged container has no role ("Unknown role" in the audit).
+                        .accessibilityIdentifier("extensions.root_status")
                     Text(certificate.state.detail)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -466,8 +468,6 @@ private struct MacDecryptionPage: View {
                             .textSelection(.enabled)
                     }
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("extensions.root_status")
                 Spacer(minLength: 8)
                 if certificate.authority == nil {
                     Button("生成根证书") {
