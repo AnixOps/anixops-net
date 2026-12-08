@@ -139,17 +139,17 @@
                             Grid.Column="0"
                             VerticalAlignment="Center"
                             Style="{StaticResource OpticalBodyTextStyle}" />
-                        <RadioButtons
+                        <ListView
                             x:Name="RoutingChoices"
                             Grid.Column="1"
-                            MaxColumns="3"
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="Overview.RoutingMode"
-                            SelectionChanged="OnRoutingChanged">
-                            <RadioButton x:Name="RoutingRule" AutomationProperties.AutomationId="Overview.RoutingMode.Rule" />
-                            <RadioButton x:Name="RoutingGlobal" AutomationProperties.AutomationId="Overview.RoutingMode.Global" />
-                            <RadioButton x:Name="RoutingDirect" AutomationProperties.AutomationId="Overview.RoutingMode.Direct" />
-                        </RadioButtons>
+                            SelectionChanged="OnRoutingChanged"
+                            Style="{StaticResource MacSegmentedStyle}">
+                            <ListViewItem x:Name="RoutingRule" AutomationProperties.AutomationId="Overview.RoutingMode.Rule" ui:UiGeometry.Role="radio" />
+                            <ListViewItem x:Name="RoutingGlobal" AutomationProperties.AutomationId="Overview.RoutingMode.Global" ui:UiGeometry.Role="radio" />
+                            <ListViewItem x:Name="RoutingDirect" AutomationProperties.AutomationId="Overview.RoutingMode.Direct" ui:UiGeometry.Role="radio" />
+                        </ListView>
                     </Grid>
                 </Border>
                 <Border Style="{StaticResource OverviewCard}">
