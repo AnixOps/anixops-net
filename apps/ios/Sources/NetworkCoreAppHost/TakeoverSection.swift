@@ -55,6 +55,8 @@ struct TakeoverSection: View {
             .pickerStyle(.menu)
             #else
             .pickerStyle(.segmented)
+            // A control with labels of its own: the row is measured by the control's extent (G7), as a button row is.
+            .uiGeometry(role: .button, name: "takeover-picker")
             #endif
             .accessibilityIdentifier("settings.tun")
             // Marked text, so the check sees a row with a key and a value, not a row of the picker's kind (alignment G6).
