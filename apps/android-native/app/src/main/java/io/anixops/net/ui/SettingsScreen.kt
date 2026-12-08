@@ -155,7 +155,7 @@ fun SettingsScreen(
         }
         Section(null) {
             val hasNotifications = state.notifications != null
-            if (hasNotifications) NavRow(stringResource(R.string.notifications), null, actions.openNotifications)
+            if (hasNotifications) NavRow(stringResource(R.string.notifications), null, actions.openNotifications, tag = "settings.nav.notifications")
             NavRow(
                 stringResource(R.string.settings_privacy_page),
                 null,
@@ -228,6 +228,7 @@ fun NotificationsScreen(state: SettingsState, actions: SettingsActions, onBack: 
                                 NotificationKind.Subscriptions -> notifications.subscriptions
                             },
                             enabled = enabled,
+                            tag = if (index == 0) "settings.notifications" else null,
                             onChange = { actions.toggleNotification(kind) },
                         )
                     }

@@ -111,6 +111,7 @@
     <string name="home_connections_none_found">沒有符合搜尋條件的連線。</string>
     <string name="home_ranking">流量排行</string>
     <string name="home_exit_split">出口分布</string>
+    <string name="home_recent">最近連線</string>
     <string name="home_exit_unknown">未知出口</string>
     <string name="subscription_camera_denied">沒有相機權限，請在系統設定裡允許本 App 使用相機</string>
     <string name="subscription_use">使用</string>
@@ -121,6 +122,8 @@
     <string name="subscription_updated_at">更新於 %1$s</string>
     <string name="subscription_never">從未更新</string>
     <string name="subscription_error">上次更新沒有成功：%1$s</string>
+    <string name="subscription_needs_reimport_update">由舊版本匯入：更新後憑證固定才會生效</string>
+    <string name="subscription_needs_reimport_import">由舊版本匯入：重新匯入後憑證固定才會生效</string>
     <string name="subscription_expired">已到期</string>
     <string name="subscription_used_of">已用 %1$s / %2$s</string>
     <string name="subscription_used">已用 %1$s</string>

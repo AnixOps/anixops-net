@@ -13,6 +13,7 @@ import io.anixops.net.core.NotificationSettings
 import io.anixops.net.core.OnDemandSettings
 import io.anixops.net.core.WifiRule
 import io.anixops.net.platform.AutoFastest
+import io.anixops.net.platform.AutoUpdateSubscriptions
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow

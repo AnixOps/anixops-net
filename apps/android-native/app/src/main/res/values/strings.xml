@@ -124,6 +124,7 @@
     <string name="home_connections_none_found">No connection matches the search.</string>
     <string name="home_ranking">Top traffic</string>
     <string name="home_exit_split">Exit split</string>
+    <string name="home_recent">Recent connections</string>
     <string name="home_exit_unknown">Unknown exit</string>
     <string name="subscription_camera_denied">No camera access. Allow this app to use the camera in the system settings</string>
     <string name="subscription_use">Use</string>
@@ -134,6 +135,8 @@
     <string name="subscription_updated_at">Updated %1$s</string>
     <string name="subscription_never">Never updated</string>
     <string name="subscription_error">The last update did not work: %1$s</string>
+    <string name="subscription_needs_reimport_update">Imported by an earlier version: certificate pinning takes effect after an update</string>
+    <string name="subscription_needs_reimport_import">Imported by an earlier version: certificate pinning takes effect after it is imported again</string>
     <string name="subscription_expired">Expired</string>
     <string name="subscription_used_of">Used %1$s / %2$s</string>
     <string name="subscription_used">Used %1$s</string>

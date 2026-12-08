@@ -8703,7 +8703,10 @@
        "persist": true
       },
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "unverified",
+      "open": [
+       "settings.nav.notifications"
+      ]
      }
     ]
    }

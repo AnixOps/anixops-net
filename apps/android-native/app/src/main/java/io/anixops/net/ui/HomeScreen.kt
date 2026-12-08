@@ -69,6 +69,9 @@ internal val RoutingModes = listOf("rule", "global", "direct")
 /** How many open connections the page lists; the rest are counted in the traffic card. */
 private const val ConnectionRows = 20
 
+/** How many of the latest connections the recent list shows. */
+private const val RecentRows = 5
+
 /** What the overview page can ask for. */
 data class HomeActions(
     val connect: () -> Unit = {},
@@ -158,6 +161,7 @@ fun HomeScreen(
         if (overview?.state == "connected") {
             TrafficRankingSection(state.connectionEntries)
             ExitSplitSection(state.connectionEntries)
+            RecentSection(state.connections)
             ConnectionsSearch(state, actions)
             ConnectionsSection(state, actions)
         }
@@ -296,7 +300,7 @@ private fun SessionSection(state: UiState) {
             stringResource(R.string.home_config_check),
             when {
                 snapshot == null -> stringResource(R.string.core_reading)
-                snapshot.configurationError != null -> snapshot.configurationError
+                snapshot.configurationError != null -> snapshot.configurationError.orEmpty()
                 else -> stringResource(R.string.home_config_ok)
             },
             divider = true,
@@ -537,6 +541,18 @@ private fun ExitSplitSection(entries: List<ConnectionEntry>) {
     }
 }
 
+/** The latest few connections, newest first; the full list with its close buttons follows below. */
+@Composable
+private fun RecentSection(connections: List<ConnectionSnapshot>) {
+    if (connections.isEmpty()) return
+    Section(stringResource(R.string.home_recent), modifier = Modifier.testTag(RECENT_TAG)) {
+        connections.take(RecentRows).forEachIndexed { index, connection ->
+            if (index > 0) RowDivider()
+            InfoRow(connection.name, connection.via.ifBlank { connection.network.uppercase() })
+        }
+    }
+}
+
 /**
  * A name and its figure in one style on one line, like every other key-value row; the bar is a picture laid over the
  * row's bottom padding, so it does not make the row taller than its text block and the text stays centred.
@@ -608,6 +624,7 @@ internal fun percent(share: Float): String {
 internal const val CONNECTION_SEARCH_TAG = "connections.search"
 internal const val RANKING_TAG = "overview.top_traffic"
 internal const val EXIT_SPLIT_TAG = "overview.egress_split"
+internal const val RECENT_TAG = "overview.recent"
 
 @Composable
 private fun ConnectionRow(connection: ConnectionSnapshot, onClose: () -> Unit, closeTag: String? = null) {

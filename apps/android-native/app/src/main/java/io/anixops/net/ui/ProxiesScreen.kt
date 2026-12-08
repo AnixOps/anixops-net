@@ -538,6 +538,16 @@ private fun SubscriptionLine(
                     color = if (subscription.expired) palette.warning else palette.text2,
                 )
             }
+            if (subscription.needsReimport) {
+                Text(
+                    stringResource(
+                        if (subscription.refreshable) R.string.subscription_needs_reimport_update else R.string.subscription_needs_reimport_import,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.warning,
+                    modifier = Modifier.testTag("subscriptions.needs_reimport"),
+                )
+            }
             subscription.error?.let {
                 Text(
                     stringResource(R.string.subscription_error, it),

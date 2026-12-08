@@ -49,6 +49,8 @@ data class SubscriptionRow(
     val expired: Boolean = false,
     /** Hours between automatic updates, 0 by hand; read from `list_subscriptions`. */
     val intervalHours: Int = 0,
+    /** Present only when the core says the nodes were imported by an earlier version and lack what a new import adds. */
+    val needsReimport: Boolean = false,
 )
 
 @Serializable
