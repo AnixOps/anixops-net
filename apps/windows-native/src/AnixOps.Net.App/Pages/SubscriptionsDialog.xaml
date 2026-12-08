@@ -10,7 +10,7 @@
     <!-- The subscriptions, one row each, where one is downloaded again, given another name or removed. What a
          row says is decided in AnixOps.Net.Presentation.Subscriptions; this draws it. A rename or a removal
          is asked about in this same dialog, in place of the list: Windows shows one dialog at a time. -->
-    <Grid Width="480" MinHeight="200">
+    <Grid Width="560" MinHeight="200">
         <ListView
             x:Name="List"
             MaxHeight="420"
@@ -59,6 +59,21 @@
                                 Text="{x:Bind Error, Mode=OneWay}"
                                 TextWrapping="Wrap"
                                 Visibility="{x:Bind HasError, Mode=OneWay}" />
+                            <!-- How often it updates by itself, and the button that makes it the subscription in use. -->
+                            <StackPanel Margin="0,6,0,0" Orientation="Horizontal" Spacing="8">
+                                <ComboBox
+                                    MinWidth="168"
+                                    AutomationProperties.AutomationId="Subscriptions.Interval"
+                                    DataContextChanged="OnIntervalContextChanged"
+                                    IsEnabled="{x:Bind CanSetInterval, Mode=OneWay}"
+                                    Loaded="OnIntervalLoaded"
+                                    SelectionChanged="OnIntervalChanged" />
+                                <Button
+                                    AutomationProperties.AutomationId="Subscriptions.Use"
+                                    Click="OnUse"
+                                    Content="{x:Bind UseContent, Mode=OneWay}"
+                                    IsEnabled="{x:Bind CanUse, Mode=OneWay}" />
+                            </StackPanel>
                         </StackPanel>
                         <Button
                             Grid.Column="1"

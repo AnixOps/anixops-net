@@ -1208,6 +1208,9 @@
       "locator": "Proxies.Groups",
       "kind": "button",
       "page": "proxies",
+      "needs": [
+       "groups"
+      ],
       "enabled": "conditional",
       "status": "unverified"
      }

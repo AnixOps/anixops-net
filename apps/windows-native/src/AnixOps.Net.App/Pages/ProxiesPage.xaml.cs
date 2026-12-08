@@ -55,6 +55,16 @@ public sealed partial class ProxiesPage : Page
     private readonly HashSet<string> addressAsked = [];
     private bool redrawQueued;
 
+    // Whether the core sends all traffic directly (null while it has not said), whether a change of that is out, and the
+    // protocol the table is narrowed to (null: every protocol).
+    private bool? directEgress;
+    private bool directEgressBusy;
+    private string? protocolFilter;
+    private IReadOnlyList<string> protocolItems = [];
+
+    // What the core said to the last check of the profile or choice of the fastest node.
+    private string? result;
+
     // How the rows are sorted by name: 0 as the core lists them, 1 ascending, 2 descending.
     private int sorting;
     private Strings? strings;
@@ -144,11 +154,20 @@ public sealed partial class ProxiesPage : Page
         InspectorAddressKey.Text = strings["proxies.column.address"];
         InspectorPortKey.Text = strings["node.port"];
         UseButton.Content = strings["proxies.use"];
-        TestNodeButton.Content = strings["proxies.test"];
+        TestNodeButton.Content = strings["proxies.test_one"];
+        AutomationProperties.SetName(FastestButton, strings["proxies.select_fastest"]);
+        ToolTipService.SetToolTip(FastestButton, strings["proxies.select_fastest"]);
+        AutomationProperties.SetName(CheckButton, strings["proxies.check_profile"]);
+        ToolTipService.SetToolTip(CheckButton, strings["proxies.check_profile"]);
+        AutomationProperties.SetName(ProtocolBox, strings["proxies.protocol_filter"]);
+        ToolTipService.SetToolTip(ProtocolBox, strings["proxies.protocol_filter"]);
+        DirectEgressLabel.Text = strings["proxies.direct_egress"];
+        AutomationProperties.SetName(DirectEgressSwitch, strings["proxies.direct_egress"]);
+        ToolTipService.SetToolTip(DirectEgressSwitch, strings["proxies.direct_egress"]);
         AutomationProperties.SetName(AddButton, strings["proxies.add"]);
         ToolTipService.SetToolTip(AddButton, strings["proxies.add"]);
-        AutomationProperties.SetName(UpdateButton, strings["subscriptions.update"]);
-        ToolTipService.SetToolTip(UpdateButton, strings["subscriptions.update"]);
+        AutomationProperties.SetName(UpdateButton, strings["proxies.update_current"]);
+        ToolTipService.SetToolTip(UpdateButton, strings["proxies.update_current"]);
         AutomationProperties.SetName(SubscriptionsButton, strings["proxies.subscriptions"]);
         ToolTipService.SetToolTip(SubscriptionsButton, strings["proxies.subscriptions"]);
         AutomationProperties.SetName(InspectorButton, strings["proxies.inspector"]);
@@ -211,6 +230,9 @@ public sealed partial class ProxiesPage : Page
         changing.Clear();
         policies = null;
         choosing.Clear();
+        directEgress = null;
+        directEgressBusy = false;
+        result = null;
         node = null;
         nodeBusy = false;
         nodeProblem = null;
@@ -296,6 +318,18 @@ public sealed partial class ProxiesPage : Page
         }
         try
         {
+            var answer = await core.AskAsync(Proxies.Snapshot, NoArgs, AskPatience);
+            if (asking == era && Connected && !directEgressBusy)
+            {
+                directEgress = Proxies.ReadDirectEgress(answer);
+            }
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            // Asked for again at the next tick.
+        }
+        try
+        {
             var answer = await core.AskAsync(PolicyGroups.Command, NoArgs, AskPatience);
             if (asking == era && Connected)
             {
@@ -331,13 +365,15 @@ public sealed partial class ProxiesPage : Page
         var asking = era;
         busy = busy.With(action.Kind, true);
         failure = null;
+        result = null;
         Draw();
 
         string? problem = null;
+        string? said = null;
         try
         {
             var link = core;
-            var patience = action.Kind == ProxyActionKind.Test ? TestPatience : ActPatience;
+            var patience = action.Kind is ProxyActionKind.Test or ProxyActionKind.Fastest ? TestPatience : ActPatience;
             if (action.Kind == ProxyActionKind.Import && SubscriptionFile.IsPath(action.Value) && strings is { } wording)
             {
                 // The core service opens no path a window names: the file is read here, as this user.
@@ -346,7 +382,16 @@ public sealed partial class ProxiesPage : Page
             }
             else
             {
-                await link.AskAsync(action.Command, action.Args(), patience);
+                var answer = await link.AskAsync(action.Command, action.Args(), patience);
+                if (strings is { } answerWording)
+                {
+                    said = action.Kind switch
+                    {
+                        ProxyActionKind.Fastest => Proxies.FastestResult(answerWording, answer),
+                        ProxyActionKind.Check => Settings.ValidateResult(answerWording, answer),
+                        _ => null,
+                    };
+                }
             }
         }
         catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
@@ -366,6 +411,7 @@ public sealed partial class ProxiesPage : Page
         }
         busy = busy.With(action.Kind, false);
         failure = problem;
+        result = problem is null && said is { Length: > 0 } ? said : null;
         if (action.Kind == ProxyActionKind.Import && problem is null)
         {
             LinkBox.Text = "";
@@ -775,13 +821,83 @@ public sealed partial class ProxiesPage : Page
         }
     }
 
-    /// <summary>Tests the delay of the node the inspector shows: the nodes whose name holds its name.</summary>
+    /// <summary>Tests the delay of exactly the node the inspector shows, by its id: a node of a similar name is not tested.</summary>
     private void OnTestNode(object sender, RoutedEventArgs e)
     {
         if (NodeList.SelectedItem is ProxyRow row && Shown().CanTest)
         {
-            Act(new ProxyAction(ProxyActionKind.Test, row.Label));
+            Act(new ProxyAction(ProxyActionKind.TestOne, row.Id));
         }
+    }
+
+    /// <summary>Tests every node and uses the fastest.</summary>
+    private void OnFastest(object sender, RoutedEventArgs e)
+    {
+        if (Shown().CanFastest)
+        {
+            Act(new ProxyAction(ProxyActionKind.Fastest, ""));
+        }
+    }
+
+    /// <summary>Asks the core whether the engine can run the profile.</summary>
+    private void OnCheck(object sender, RoutedEventArgs e)
+    {
+        if (Shown().CanCheck)
+        {
+            Act(new ProxyAction(ProxyActionKind.Check, ""));
+        }
+    }
+
+    private void OnProtocolChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (syncing || strings is null)
+        {
+            return;
+        }
+        // Item 0 is "all protocols".
+        protocolFilter = ProtocolBox.SelectedIndex > 0 && ProtocolBox.SelectedIndex <= protocolItems.Count
+            ? protocolItems[ProtocolBox.SelectedIndex - 1]
+            : null;
+        Draw();
+    }
+
+    /// <summary>Sends all traffic directly, or through the node again: the core restarts a running engine on it.</summary>
+    private async void OnDirectEgress(object sender, RoutedEventArgs e)
+    {
+        // Until the core has said, the switch reads as off.
+        var known = directEgress ?? false;
+        if (syncing || core is null || !active || !Connected || directEgressBusy || DirectEgressSwitch.IsOn == known)
+        {
+            return;
+        }
+        var wanted = DirectEgressSwitch.IsOn;
+        var asking = era;
+        directEgressBusy = true;
+        failure = null;
+        string? problem = null;
+        try
+        {
+            await core.AskAsync(Proxies.SetDirectEgress, Proxies.DirectEgressArgs(wanted), ActPatience);
+        }
+        catch (Exception error) when (error is RefusedException or IOException or TimeoutException or OperationCanceledException or ObjectDisposedException)
+        {
+            problem = error.Message;
+        }
+        if (asking != era)
+        {
+            return;
+        }
+        directEgressBusy = false;
+        if (problem is null)
+        {
+            directEgress = wanted;
+        }
+        failure = problem;
+        if (active)
+        {
+            Draw();
+        }
+        RefreshNow();
     }
 
     /// <summary>The subscription the page is about: the one it is named after, or the one of the chosen node.</summary>
@@ -898,6 +1014,8 @@ public sealed partial class ProxiesPage : Page
         ImportButton.IsEnabled = shown.CanImport;
         var current = CurrentSubscription();
         UpdateButton.IsEnabled = current is { Refreshable: true } && !changing.Contains(current.Id);
+        FastestButton.IsEnabled = shown.CanFastest;
+        CheckButton.IsEnabled = shown.CanCheck;
         // The test button is only a picture: its wording is its name and its tooltip.
         AutomationProperties.SetName(TestButton, shown.Test);
         ToolTipService.SetToolTip(TestButton, shown.Test);
@@ -907,12 +1025,20 @@ public sealed partial class ProxiesPage : Page
             ? shown.Rows.Where(row => row.Heading == subscription).ToList()
             : shown.Rows;
         var all = ReferenceEquals(rows, shown.Rows);
+        DrawProtocols(rows);
+        if (protocolFilter is not null)
+        {
+            rows = Proxies.OfProtocol(rows, protocolFilter);
+            all = false;
+        }
         rows = Ordered(rows);
         CountText.Text = all ? shown.Count : Proxies.Count(strings, (ulong)rows.Count);
         var updated = CurrentSubscription()?.Updated;
         UpdatedText.Text = updated is null ? "" : strings.Format("subscriptions.updated", Subscriptions.UpdatedAgo(strings, updated, DateTime.UtcNow));
         UpdatedText.Visibility = UpdatedDot.Visibility = updated is null ? Visibility.Collapsed : Visibility.Visible;
         Write(ErrorText, shown.Error);
+        Write(ResultText, result);
+        DrawDirectEgress();
         Write(NoticeText, shown.Notice);
         NodeList.Visibility = shown.Notice is null ? Visibility.Visible : Visibility.Collapsed;
         SubscriptionsButton.IsEnabled = subscriptions is not null;
@@ -974,6 +1100,62 @@ public sealed partial class ProxiesPage : Page
             syncing = false;
         }
         DrawInspector();
+    }
+
+    /// <summary>Makes the protocol filter hold "all protocols" and the protocols of these rows, keeping the user's choice while it is still there.</summary>
+    private void DrawProtocols(IReadOnlyList<ProxyRow> rows)
+    {
+        if (strings is null)
+        {
+            return;
+        }
+        var wanted = Proxies.Protocols(rows);
+        if (protocolFilter is not null && !wanted.Contains(protocolFilter))
+        {
+            protocolFilter = null;
+        }
+        var selected = protocolFilter is null ? 0 : wanted.ToList().IndexOf(protocolFilter) + 1;
+        syncing = true;
+        try
+        {
+            if (!wanted.SequenceEqual(protocolItems) || ProtocolBox.Items.Count != wanted.Count + 1)
+            {
+                protocolItems = wanted;
+                ProtocolBox.Items.Clear();
+                ProtocolBox.Items.Add(strings["proxies.protocol.all"]);
+                foreach (var protocol in wanted)
+                {
+                    ProtocolBox.Items.Add(protocol);
+                }
+            }
+            if (ProtocolBox.SelectedIndex != selected)
+            {
+                ProtocolBox.SelectedIndex = selected;
+            }
+            ProtocolBox.IsEnabled = wanted.Count > 0;
+        }
+        finally
+        {
+            syncing = false;
+        }
+    }
+
+    /// <summary>Makes the switch say what the core says about the egress.</summary>
+    private void DrawDirectEgress()
+    {
+        DirectEgressSwitch.IsEnabled = Connected && !directEgressBusy;
+        if (directEgress is { } on && DirectEgressSwitch.IsOn != on && !directEgressBusy)
+        {
+            syncing = true;
+            try
+            {
+                DirectEgressSwitch.IsOn = on;
+            }
+            finally
+            {
+                syncing = false;
+            }
+        }
     }
 
     /// <summary>The rows with the servers and ports the page knows, in the order the user chose.</summary>
@@ -1040,6 +1222,9 @@ public sealed partial class ProxiesPage : Page
         if (NodeList.SelectedItem is not ProxyRow row)
         {
             InspectorBody.Visibility = Visibility.Collapsed;
+            // The buttons stay where they are, but with no node chosen there is nothing for them to use or test.
+            UseButton.IsEnabled = false;
+            TestNodeButton.IsEnabled = false;
             return;
         }
         Want(row.Id);

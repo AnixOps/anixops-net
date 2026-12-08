@@ -40,6 +40,15 @@ public enum ProxyActionKind
 
     /// <summary>Use the node with an id.</summary>
     Switch,
+
+    /// <summary>Test the delay of the one node with an id.</summary>
+    TestOne,
+
+    /// <summary>Test every node and use the fastest.</summary>
+    Fastest,
+
+    /// <summary>Check whether the engine can run the profile.</summary>
+    Check,
 }
 
 /// <summary>Something the proxies page asks of the core.</summary>
@@ -52,6 +61,9 @@ public sealed record ProxyAction(ProxyActionKind Kind, string Value)
     {
         ProxyActionKind.Import => "import_subscription",
         ProxyActionKind.Test => "test_proxies",
+        ProxyActionKind.TestOne => "test_node_delay",
+        ProxyActionKind.Fastest => "select_fastest_node",
+        ProxyActionKind.Check => "check_profile_runtime",
         _ => "switch_node",
     };
 
@@ -60,6 +72,8 @@ public sealed record ProxyAction(ProxyActionKind Kind, string Value)
     {
         ProxyActionKind.Import => JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["location"] = Value }),
         ProxyActionKind.Test => Proxies.Args(Value),
+        ProxyActionKind.TestOne => JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["nodeId"] = Value }),
+        ProxyActionKind.Fastest or ProxyActionKind.Check => JsonSerializer.SerializeToElement(new Dictionary<string, string>()),
         _ => JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["nodeId"] = Value }),
     };
 }
@@ -144,13 +158,14 @@ public static class SubscriptionFile
 /// What the core has not finished yet. The three do not wait for each other: a node can be chosen while a
 /// long list is still being tested.
 /// </summary>
-public readonly record struct ProxiesBusy(bool Importing, bool Testing, bool Switching)
+public readonly record struct ProxiesBusy(bool Importing, bool Testing, bool Switching, bool Checking = false)
 {
     /// <summary>This, with <paramref name="kind"/> sent (true) or answered (false).</summary>
     public ProxiesBusy With(ProxyActionKind kind, bool busy) => kind switch
     {
         ProxyActionKind.Import => this with { Importing = busy },
-        ProxyActionKind.Test => this with { Testing = busy },
+        ProxyActionKind.Test or ProxyActionKind.TestOne => this with { Testing = busy },
+        ProxyActionKind.Check => this with { Checking = busy },
         _ => this with { Switching = busy },
     };
 }
@@ -230,6 +245,8 @@ public sealed record ProxyRow(int Section, string Heading, string Id, string Lab
 /// <param name="Import">What the import button says.</param>
 /// <param name="Test">What the test button says.</param>
 /// <param name="CanSwitch">Whether a node can be chosen now.</param>
+/// <param name="CanFastest">Whether the fastest node can be looked for and used now.</param>
+/// <param name="CanCheck">Whether the profile can be checked now.</param>
 public sealed record ProxiesShown(
     IReadOnlyList<ProxyRow> Rows,
     string Count,
@@ -239,7 +256,9 @@ public sealed record ProxiesShown(
     bool CanImport,
     string Test,
     bool CanTest,
-    bool CanSwitch)
+    bool CanSwitch,
+    bool CanFastest = false,
+    bool CanCheck = false)
 {
     /// <summary>The node in use among the rows, or null.</summary>
     public ProxyRow? Selected => Rows.FirstOrDefault(row => row.Selected);
@@ -262,6 +281,49 @@ public sealed record Proxies(ulong Total, ulong Shown, IReadOnlyList<ProxySectio
     /// <summary>The arguments of <see cref="Command"/> and of a delay test for a search.</summary>
     public static JsonElement Args(string query) =>
         JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["query"] = query });
+
+    /// <summary>The core's command that sets whether all traffic leaves directly, without a node (debug mode's egress).</summary>
+    public const string SetDirectEgress = "set_direct_egress";
+
+    /// <summary>The core's command that answers with the runtime state, which says whether the egress is direct.</summary>
+    public const string Snapshot = "runtime_snapshot";
+
+    /// <summary>The arguments of <see cref="SetDirectEgress"/>.</summary>
+    public static JsonElement DirectEgressArgs(bool on) =>
+        JsonSerializer.SerializeToElement(new Dictionary<string, bool> { ["enabled"] = on });
+
+    /// <summary>Whether the runtime state says that all traffic leaves directly.</summary>
+    public static bool ReadDirectEgress(JsonElement snapshot) =>
+        snapshot.ValueKind == JsonValueKind.Object && snapshot.TryGetProperty("directEgress", out var on) && on.ValueKind == JsonValueKind.True;
+
+    /// <summary>The protocols the rows have, each once, in the order they first appear.</summary>
+    public static IReadOnlyList<string> Protocols(IEnumerable<ProxyRow> rows) =>
+        rows.Select(row => row.Protocol).Where(protocol => protocol.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>The rows of one protocol; every row for a null or empty protocol.</summary>
+    public static IReadOnlyList<ProxyRow> OfProtocol(IReadOnlyList<ProxyRow> rows, string? protocol) =>
+        string.IsNullOrEmpty(protocol) ? rows : rows.Where(row => row.Protocol == protocol).ToList();
+
+    /// <summary>What the core said to the choice of the fastest node, in the window's language; the core's own words for an answer this does not know.</summary>
+    public static string FastestResult(Strings strings, JsonElement answer)
+    {
+        string? Param(string name) =>
+            answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("params", out var parameters)
+                && parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty(name, out var value)
+                && value.ValueKind == JsonValueKind.String
+                    ? value.GetString()
+                    : null;
+        var code = answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("code", out var found) && found.ValueKind == JsonValueKind.String
+            ? found.GetString()
+            : null;
+        if (code == "fastest.selected_delay" && Param("node") is { } node && Param("delay") is { } delay)
+        {
+            return strings.Format("proxies.fastest.result", node, delay);
+        }
+        return answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
+            ? message.GetString() ?? ""
+            : "";
+    }
 
     /// <summary>"12 nodes", and "1 node" where the language tells one from many.</summary>
     public static string Count(Strings strings, ulong nodes) =>
@@ -347,7 +409,9 @@ public sealed record Proxies(ulong Total, ulong Shown, IReadOnlyList<ProxySectio
             CanImport: coreAnswers && !busy.Importing,
             Test: strings[busy.Testing ? "proxies.testing" : "proxies.test"],
             CanTest: coreAnswers && !busy.Testing && rows.Count > 0,
-            CanSwitch: coreAnswers && !busy.Switching);
+            CanSwitch: coreAnswers && !busy.Switching,
+            CanFastest: coreAnswers && !busy.Switching && !busy.Testing && rows.Count > 0,
+            CanCheck: coreAnswers && !busy.Checking && proxies is { Total: > 0 });
     }
 
     private static NodeDelay ReadDelay(JsonElement? delay)

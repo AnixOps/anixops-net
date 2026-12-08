@@ -21,7 +21,16 @@ public sealed class ProxiesTests
     private const string Link = "Proxies.Link";
     private const string Import = "Proxies.Import";
     private const string Add = "Proxies.Add";
-    private const string ToolbarUpdate = "Proxies.Update";
+    private const string ToolbarUpdate = "Proxies.UpdateCurrent";
+    private const string TestOne = "Proxies.TestOne";
+    private const string SelectFastest = "Proxies.SelectFastest";
+    private const string CheckProfile = "Proxies.CheckProfile";
+    private const string DirectEgress = "Proxies.DirectEgress";
+    private const string ProtocolFilter = "Proxies.ProtocolFilter";
+    private const string Result = "Proxies.Result";
+    private const string ErrorLine = "Proxies.Error";
+    private const string UseSubscription = "Subscriptions.Use";
+    private const string UpdateInterval = "Subscriptions.Interval";
     private const string InspectorToggle = "Proxies.Inspector";
     private const string UseNode = "Proxies.Use";
     private const string InspectorAddress = "Proxies.InspectorAddress";
@@ -375,7 +384,11 @@ public sealed class ProxiesTests
         await using var second = await SecondWindow.JoinAsync(service.PipeName);
 
         // The toolbar's buttons are named by what they do.
-        Assert.Equal(strings["subscriptions.update"], app.Find(ToolbarUpdate).Current.Name);
+        Assert.Equal(strings["proxies.update_current"], app.Find(ToolbarUpdate).Current.Name);
+        Assert.Equal(strings["proxies.select_fastest"], app.Find(SelectFastest).Current.Name);
+        Assert.Equal(strings["proxies.check_profile"], app.Find(CheckProfile).Current.Name);
+        Assert.Equal(strings["proxies.protocol_filter"], app.Find(ProtocolFilter).Current.Name);
+        Assert.Equal(strings["proxies.direct_egress"], app.Find(DirectEgress).Current.Name);
         Assert.Equal(strings["proxies.inspector"], app.Find(InspectorToggle).Current.Name);
         Assert.Equal(strings["proxies.column.name"], app.Find(SortName).Current.Name);
 
@@ -388,7 +401,7 @@ public sealed class ProxiesTests
         Assert.True(row.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selection), "a node cannot be selected");
         ((SelectionItemPattern)selection).Select();
         Assert.Equal(strings["proxies.use"], app.Find(UseNode).Current.Name);
-        Assert.Equal(strings["proxies.test"], app.Find("Proxies.TestNode").Current.Name);
+        Assert.Equal(strings["proxies.test_one"], app.Find(TestOne).Current.Name);
 
         // At the default size the inspector takes its width from the table, which is then too narrow for an address
         // column: the row does not show the address, and the inspector shows the server and the port of the chosen node.
@@ -418,6 +431,65 @@ public sealed class ProxiesTests
         Wait(
             () => expected.All(part => app.Find(Footer).Current.Name.Contains(part)),
             () => $"the status bar says '{app.Find(Footer).Current.Name}', expected [{string.Join(" | ", expected)}]");
+    }
+
+    // Two nodes whose names hold one another ("Test" and "Test 2"), and one of another protocol.
+    private const string SimilarNode = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.11:11111#Test 2";
+    private const string TrojanNode = "trojan://secret@203.0.113.40:443#Trojan";
+
+    [Theory]
+    [InlineData(Strings.Chinese)]
+    [InlineData(Strings.English)]
+    public async Task OneNodeIsTestedTheProfileIsCheckedAndAllTrafficIsSentDirectlyThroughTheService(string language)
+    {
+        if (!ServiceProcess.Available())
+        {
+            return;
+        }
+        var strings = Strings.For(language);
+        using var service = ServiceProcess.Start();
+        using var app = AppSession.Start("--language", language, "--page", Sections.Proxies, "--pipe", service.PipeName);
+        app.WaitForName(Notice, strings["proxies.empty"]);
+        await using var second = await SecondWindow.JoinAsync(service.PipeName);
+        await second.AskAsync("import_subscription", JsonSerializer.Serialize(new { location = FirstNode + "\n" + SimilarNode + "\n" + TrojanNode }));
+        Wait(() => Labels(app).Count == 3, () => $"the list holds [{string.Join(", ", Labels(app))}], expected three nodes");
+
+        // The switch says what the core says, and the core keeps what the switch sets.
+        WaitForEnabled(app, DirectEgress);
+        var toggle = (TogglePattern)app.Find(DirectEgress).GetCurrentPattern(TogglePattern.Pattern);
+        Assert.Equal(ToggleState.Off, toggle.Current.ToggleState);
+        toggle.Toggle();
+        var deadline = DateTime.UtcNow + Patience;
+        while (!Proxies.ReadDirectEgress(await second.AskAsync(Proxies.Snapshot)))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the core does not send all traffic directly");
+            await Task.Delay(100);
+        }
+        toggle.Toggle();
+        deadline = DateTime.UtcNow + Patience;
+        while (Proxies.ReadDirectEgress(await second.AskAsync(Proxies.Snapshot)))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the core still sends all traffic directly");
+            await Task.Delay(100);
+        }
+
+        // The check of the profile says how many nodes can run.
+        WaitForEnabled(app, CheckProfile);
+        Press(app, CheckProfile);
+        Wait(() => Present(app, Result) is { } line && line.Current.Name.Length > 0, () => "the check of the profile said nothing");
+
+        // Only the node of the row is tested, not the one whose name holds its name.
+        var row = Items(app).First(item => item.Current.Name == "Test");
+        ((SelectionItemPattern)row.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+        WaitForEnabled(app, TestOne);
+        Press(app, TestOne);
+        Wait(
+            () => app.Find(TestOne).Current.IsEnabled,
+            () => "the test of one node did not end",
+            TestPatience);
+        var nodes = Proxies.Read(await second.AskAsync(Proxies.Command)).Sections.SelectMany(section => section.Nodes).ToList();
+        Assert.True(nodes.Single(node => node.Label == "Test").Delay.Tested, "the node was not tested");
+        Assert.False(nodes.Single(node => node.Label == "Test 2").Delay.Tested, "a node of a similar name was tested too");
     }
 
     /// <summary>The row of the subscription with this name in the open list, or null.</summary>

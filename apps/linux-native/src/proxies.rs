@@ -19,6 +19,14 @@ pub enum Delay {
     Answered { ms: u64, fast: bool },
 }
 
+/// The core's command that answers with the runtime state, which says whether all traffic leaves directly.
+pub const SNAPSHOT: &str = "runtime_snapshot";
+
+/// Whether the runtime state says that all traffic leaves directly (debug mode's egress).
+pub fn read_direct_egress(snapshot: &Value) -> bool {
+    snapshot.get("directEgress").and_then(Value::as_bool) == Some(true)
+}
+
 /// One node of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Node {
@@ -126,6 +134,16 @@ pub enum Action {
     Test(String),
     /// Use the node with this id.
     Switch(String),
+    /// Test the delay of exactly the node with this id.
+    TestOne(String),
+    /// Test every node and use the fastest.
+    Fastest,
+    /// Check whether the engine can run the profile.
+    Check,
+    /// Send all traffic directly (`true`), or through the node again (`false`).
+    DirectEgress(bool),
+    /// Download the subscription in use again.
+    UpdateCurrent,
 }
 
 impl Action {
@@ -135,6 +153,55 @@ impl Action {
             Action::Import(location) => ("import_subscription", json!({ "location": location })),
             Action::Test(query) => ("test_proxies", Proxies::args(query)),
             Action::Switch(id) => ("switch_node", json!({ "nodeId": id })),
+            Action::TestOne(id) => ("test_node_delay", json!({ "nodeId": id })),
+            Action::Fastest => ("select_fastest_node", json!({})),
+            Action::Check => ("check_profile_runtime", json!({})),
+            Action::DirectEgress(on) => ("set_direct_egress", json!({ "enabled": on })),
+            Action::UpdateCurrent => ("update_subscription", json!({})),
+        }
+    }
+
+    /// What the core's answer to this action says, in the window's language; empty when there is nothing to say
+    /// (the node list shows the rest).
+    pub fn said(&self, language: Language, answer: &Value) -> String {
+        let param = |name: &str| {
+            answer
+                .get("params")
+                .and_then(|params| params.get(name))
+                .and_then(|value| match value {
+                    Value::String(text) => Some(text.clone()),
+                    Value::Number(number) => Some(number.to_string()),
+                    _ => None,
+                })
+        };
+        let code = answer.get("code").and_then(Value::as_str);
+        match (self, code) {
+            (Action::Fastest, Some("fastest.selected_delay")) => {
+                match (param("node"), param("delay")) {
+                    (Some(node), Some(delay)) => client_strings::format(
+                        language,
+                        "proxies.fastest.result",
+                        &[node.as_str(), delay.as_str()],
+                    ),
+                    _ => String::new(),
+                }
+            }
+            (Action::Check, Some("validate.supported")) => {
+                match (param("supported"), param("total")) {
+                    (Some(supported), Some(total)) => client_strings::format(
+                        language,
+                        "settings.validate.result",
+                        &[supported.as_str(), total.as_str()],
+                    ),
+                    _ => String::new(),
+                }
+            }
+            (Action::Fastest | Action::Check, _) => answer
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            _ => String::new(),
         }
     }
 
@@ -221,6 +288,9 @@ pub struct Busy {
     pub importing: bool,
     pub testing: bool,
     pub switching: bool,
+    pub checking: bool,
+    pub egress: bool,
+    pub updating: bool,
 }
 
 impl Busy {
@@ -228,8 +298,11 @@ impl Busy {
     pub fn set(&mut self, action: &Action, busy: bool) {
         match action {
             Action::Import(_) => self.importing = busy,
-            Action::Test(_) => self.testing = busy,
-            Action::Switch(_) => self.switching = busy,
+            Action::Test(_) | Action::TestOne(_) => self.testing = busy,
+            Action::Switch(_) | Action::Fastest => self.switching = busy,
+            Action::Check => self.checking = busy,
+            Action::DirectEgress(_) => self.egress = busy,
+            Action::UpdateCurrent => self.updating = busy,
         }
     }
 }
@@ -259,6 +332,8 @@ pub struct Row {
     pub tone: Tone,
     /// The node in use.
     pub selected: bool,
+    /// What the last delay test answered, in milliseconds; `None` for a node never tested or that did not answer.
+    pub ms: Option<u64>,
 }
 
 impl Row {
@@ -294,6 +369,17 @@ pub struct Shown {
     pub can_test: bool,
     /// Whether a node can be chosen now.
     pub can_switch: bool,
+    /// Whether the fastest node can be looked for and used now, and whether the profile can be checked.
+    pub can_fastest: bool,
+    pub can_check: bool,
+    /// Whether all traffic can be sent directly, or through the node again, now.
+    pub can_egress: bool,
+    /// Whether the subscription in use can be downloaded again now (set by the window, which knows the subscriptions).
+    pub can_update: bool,
+    /// What the check of the profile or the choice of the fastest node said, in the window's language.
+    pub result: Option<String>,
+    /// The protocols the nodes have, each once, in the order they first appear (before the filter narrows them).
+    pub protocols: Vec<String>,
 }
 
 impl Shown {
@@ -352,6 +438,10 @@ pub fn shown(
                 delay,
                 tone,
                 selected: node.selected,
+                ms: match node.delay {
+                    Delay::Answered { ms, .. } => Some(ms),
+                    _ => None,
+                },
             });
         }
     }
@@ -376,6 +466,14 @@ pub fn shown(
     Shown {
         can_test: core_answers && !busy.testing && !rows.is_empty(),
         can_switch: core_answers && !busy.switching,
+        can_fastest: core_answers && !busy.switching && !busy.testing && !rows.is_empty(),
+        can_check: core_answers
+            && !busy.checking
+            && proxies.is_some_and(|proxies| proxies.total > 0),
+        can_egress: core_answers && !busy.egress,
+        can_update: false,
+        result: None,
+        protocols: protocols(&rows),
         rows,
         count,
         notice,
@@ -392,6 +490,77 @@ pub fn shown(
             "proxies.test"
         }),
     }
+}
+
+/// The protocols the rows have, each once, in the order they first appear.
+pub fn protocols(rows: &[Row]) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for row in rows {
+        if !row.protocol.is_empty() && !found.contains(&row.protocol) {
+            found.push(row.protocol.clone());
+        }
+    }
+    found
+}
+
+/// How the nodes are ordered within their subscription.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sort {
+    /// As the core lists them.
+    #[default]
+    Default,
+    /// By name.
+    Name,
+    /// By the last delay test, the fastest first; the nodes that were not tested or did not answer last.
+    Delay,
+}
+
+impl Sort {
+    /// The choices the page offers, in order, and the wording of each.
+    pub const ALL: [(Sort, &'static str); 3] = [
+        (Sort::Default, "proxies.sort.default"),
+        (Sort::Name, "proxies.sort.name"),
+        (Sort::Delay, "proxies.sort.delay"),
+    ];
+}
+
+/// What narrows and orders the rows the core lists: the protocol the user chose (`None`: every protocol) and
+/// the order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct View {
+    pub protocol: Option<String>,
+    pub sort: Sort,
+}
+
+/// `shown` narrowed to one protocol and ordered as the user chose. The subscriptions keep their order; only the
+/// nodes within one are moved. The count follows the rows that are left.
+pub fn arrange(language: Language, mut shown: Shown, view: &View) -> Shown {
+    // A protocol no node has any more is not a filter.
+    let protocol = view
+        .protocol
+        .as_ref()
+        .filter(|protocol| shown.protocols.contains(protocol));
+    let had_rows = !shown.rows.is_empty();
+    if let Some(protocol) = protocol {
+        shown.rows.retain(|row| &row.protocol == protocol);
+        shown.count = node_count(
+            language,
+            u64::try_from(shown.rows.len()).unwrap_or(u64::MAX),
+        );
+        if had_rows && shown.rows.is_empty() {
+            shown.notice = Some(client_strings::text(language, "proxies.no_match").to_owned());
+        }
+    }
+    match view.sort {
+        Sort::Default => {}
+        Sort::Name => shown
+            .rows
+            .sort_by_cached_key(|row| (row.section, row.label.to_lowercase())),
+        Sort::Delay => shown
+            .rows
+            .sort_by_key(|row| (row.section, row.ms.is_none(), row.ms)),
+    }
+    shown
 }
 
 /// "12 nodes", and "1 node" where the language tells one from many.
@@ -411,6 +580,9 @@ mod tests {
         importing: false,
         testing: false,
         switching: false,
+        checking: false,
+        egress: false,
+        updating: false,
     };
 
     fn cases() -> Vec<Value> {
@@ -516,6 +688,7 @@ mod tests {
                 delay: "120 ms".to_owned(),
                 tone: Tone::Fast,
                 selected: true,
+                ms: Some(120),
             }
         );
         let drawn: Vec<(u32, &str, &str, Tone)> = page
@@ -742,5 +915,111 @@ mod tests {
             .unwrap_err()
             .contains("larger than 16 MiB"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn row(section: u32, label: &str, protocol: &str, ms: Option<u64>) -> Row {
+        Row {
+            section,
+            heading: String::new(),
+            id: label.to_owned(),
+            label: label.to_owned(),
+            protocol: protocol.to_owned(),
+            delay: String::new(),
+            tone: Tone::Plain,
+            selected: false,
+            ms,
+        }
+    }
+
+    fn page(rows: Vec<Row>) -> Shown {
+        let all = Proxies::read(&cases()[0]["answer"]);
+        let mut page = shown(Language::English, true, Some(&all), IDLE, None);
+        page.protocols = protocols(&rows);
+        page.rows = rows;
+        page
+    }
+
+    #[test]
+    fn rows_are_narrowed_to_one_protocol() {
+        let rows = vec![
+            row(0, "One", "ss", None),
+            row(0, "Two", "trojan", None),
+            row(1, "Three", "ss", None),
+        ];
+        let view = View {
+            protocol: Some("ss".to_owned()),
+            sort: Sort::Default,
+        };
+        let narrowed = arrange(Language::English, page(rows.clone()), &view);
+        assert_eq!(narrowed.count, "2 nodes");
+        assert_eq!(
+            narrowed
+                .rows
+                .iter()
+                .map(|row| row.label.as_str())
+                .collect::<Vec<_>>(),
+            ["One", "Three"]
+        );
+        assert_eq!(narrowed.protocols, ["ss", "trojan"]);
+        // A protocol that no node has any more narrows nothing.
+        let gone = View {
+            protocol: Some("vmess".to_owned()),
+            sort: Sort::Default,
+        };
+        assert_eq!(arrange(Language::English, page(rows), &gone).rows.len(), 3);
+    }
+
+    #[test]
+    fn rows_are_ordered_within_their_subscription() {
+        let rows = vec![
+            row(0, "b", "ss", Some(90)),
+            row(0, "a", "ss", None),
+            row(0, "c", "ss", Some(20)),
+            row(1, "z", "ss", Some(5)),
+        ];
+        let labels = |sort| {
+            arrange(
+                Language::English,
+                page(rows.clone()),
+                &View {
+                    protocol: None,
+                    sort,
+                },
+            )
+            .rows
+            .iter()
+            .map(|row| row.label.clone())
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(labels(Sort::Default), ["b", "a", "c", "z"]);
+        assert_eq!(labels(Sort::Name), ["a", "b", "c", "z"]);
+        assert_eq!(labels(Sort::Delay), ["c", "b", "a", "z"]);
+    }
+
+    #[test]
+    fn node_actions_name_the_cores_commands() {
+        assert_eq!(
+            Action::TestOne("n1".to_owned()).ask(),
+            ("test_node_delay", json!({ "nodeId": "n1" }))
+        );
+        assert_eq!(Action::Fastest.ask().0, "select_fastest_node");
+        assert_eq!(Action::Check.ask().0, "check_profile_runtime");
+        assert_eq!(
+            Action::DirectEgress(true).ask(),
+            ("set_direct_egress", json!({ "enabled": true }))
+        );
+        assert_eq!(Action::UpdateCurrent.ask().0, "update_subscription");
+        let fastest = json!({
+            "code": "fastest.selected_delay",
+            "params": { "node": "Tokyo", "delay": "45 ms" },
+        });
+        assert_eq!(
+            Action::Fastest.said(Language::English, &fastest),
+            "Switched to the fastest node, Tokyo (45 ms)."
+        );
+        assert_eq!(
+            Action::Test(String::new()).said(Language::English, &fastest),
+            ""
+        );
     }
 }

@@ -17,7 +17,7 @@ use crate::group_list::GroupList;
 use crate::groups::{self, Choice};
 use crate::node;
 use crate::node_dialog::{NodeDialog, Wish};
-use crate::proxies::{Row, Shown, Tone};
+use crate::proxies::{Row, Shown, Sort, Tone};
 use crate::subscription_list::SubscriptionList;
 use crate::subscriptions::{self, Change};
 use crate::Language;
@@ -58,13 +58,38 @@ pub enum Asked {
     Details(String),
     /// What the user asked for in the dialog of the node that is shown.
     Node(Wish),
+    /// Test the delay of exactly the node with this id.
+    TestOne(String),
+    /// Test every node and use the fastest.
+    Fastest,
+    /// Check whether the engine can run the profile.
+    Check,
+    /// Send all traffic directly (`true`), or through the node again (`false`).
+    DirectEgress(bool),
+    /// Download the subscription in use again.
+    UpdateCurrent,
+    /// Narrow the nodes to one protocol (`None`: every protocol).
+    Protocol(Option<String>),
+    /// Order the nodes.
+    Sort(Sort),
 }
 
 pub struct ProxiesPage {
+    language: Language,
     root: gtk::Box,
     link: gtk::Entry,
     import: gtk::Button,
     test: gtk::Button,
+    fastest: gtk::Button,
+    check: gtk::Button,
+    update_current: gtk::Button,
+    egress: gtk::Switch,
+    protocol: gtk::DropDown,
+    /// The protocols the protocol box holds after "all protocols", to tell what was chosen.
+    protocols: Rc<RefCell<Vec<String>>>,
+    /// Set while the page itself moves the protocol box or the egress switch, so that this is not taken for the user.
+    syncing_view: Rc<Cell<bool>>,
+    result: gtk::Label,
     count: gtk::Label,
     manage: gtk::Button,
     subscriptions: Rc<SubscriptionList>,
@@ -97,7 +122,12 @@ fn row_of(item: Option<glib::Object>) -> Option<Row> {
 /// Makes the widgets of one node's row, a line of the table: a mark for the node in use, the name, the protocol,
 /// the delay, and a button that opens the node's details. `details` is called with the id of the node whose button
 /// was pressed.
-fn build_row(item: &gtk::ListItem, language: Language, details: impl Fn(String) + 'static) {
+fn build_row(
+    item: &gtk::ListItem,
+    language: Language,
+    details: impl Fn(String) + 'static,
+    test_one: impl Fn(String) + 'static,
+) {
     let mark = gtk::Image::from_icon_name("object-select-symbolic");
     mark.set_pixel_size(MARK_WIDTH);
     // The row's description says "in use"; the mark adds nothing for a screen reader.
@@ -120,6 +150,23 @@ fn build_row(item: &gtk::ListItem, language: Language, details: impl Fn(String) 
     line.append(&label);
     line.append(&protocol);
     line.append(&delay);
+    // Tests this node and no other: the row's own button, so that no node has to be chosen (used) to be tested.
+    let tests = client_strings::text(language, "proxies.test_one");
+    let test = gtk::Button::from_icon_name("preferences-system-time-symbolic");
+    test.set_widget_name("test-one");
+    test.set_valign(gtk::Align::Center);
+    test.add_css_class("flat");
+    test.set_tooltip_text(Some(tests));
+    test.update_property(&[gtk::accessible::Property::Label(tests)]);
+    test.connect_clicked({
+        let item = item.downgrade();
+        move |_| {
+            if let Some(row) = item.upgrade().and_then(|item| row_of(item.item())) {
+                test_one(row.id);
+            }
+        }
+    });
+    line.append(&test);
     let says = client_strings::text(language, "node.details");
     let more = gtk::Button::from_icon_name("view-more-symbolic");
     more.set_widget_name("details");
@@ -199,7 +246,7 @@ fn table_head(language: Language) -> gtk::Box {
     let mark = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     mark.set_width_request(MARK_WIDTH);
     let more = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    more.set_width_request(MORE_WIDTH);
+    more.set_width_request(MORE_WIDTH * 2 + CELL_GAP);
     line.append(&mark);
     line.append(&cell("proxies.column.name", None, false));
     line.append(&cell("proxies.column.type", Some(TYPE_WIDTH), false));
@@ -263,6 +310,91 @@ impl ProxiesPage {
         search_line.append(&search);
         search_line.append(&test);
 
+        // What narrows and orders the nodes, and where all traffic leaves.
+        let protocol = gtk::DropDown::from_strings(&[text("proxies.protocol.all")]);
+        let syncing_view = Rc::new(Cell::new(false));
+        let protocols = Rc::new(RefCell::new(Vec::<String>::new()));
+        protocol.connect_selected_notify({
+            let asked = asked.clone();
+            let protocols = Rc::clone(&protocols);
+            let syncing_view = Rc::clone(&syncing_view);
+            move |protocol| {
+                if syncing_view.get() {
+                    return;
+                }
+                // Item 0 is "all protocols".
+                let chosen = (protocol.selected() as usize)
+                    .checked_sub(1)
+                    .and_then(|place| protocols.borrow().get(place).cloned());
+                asked(Asked::Protocol(chosen));
+            }
+        });
+        let sort = gtk::DropDown::from_strings(&Sort::ALL.map(|(_, id)| text(id)));
+        sort.connect_selected_notify({
+            let asked = asked.clone();
+            move |sort| {
+                if let Some((choice, _)) = Sort::ALL.get(sort.selected() as usize) {
+                    asked(Asked::Sort(*choice));
+                }
+            }
+        });
+        let egress = crate::settings_window::switch(text("proxies.direct_egress"), "direct-egress");
+        egress.set_sensitive(false);
+        egress.connect_active_notify({
+            let asked = asked.clone();
+            let syncing_view = Rc::clone(&syncing_view);
+            move |egress| {
+                if !syncing_view.get() {
+                    asked(Asked::DirectEgress(egress.is_active()));
+                }
+            }
+        });
+        // Rows of a rounded group, built as the other pages build theirs: the row names its drop-down by its title
+        // and centres its text. A drop-down outside a list row would put its shown item (a list item, which the
+        // layout dump counts as a row of its own) in no row, off centre in its 16 px box.
+        let protocol_row =
+            crate::overview_page::control_row(text("proxies.protocol_filter"), &protocol, false);
+        let sort_row = crate::overview_page::control_row(text("proxies.sort"), &sort, true);
+        let egress_row = crate::overview_page::control_row_named(
+            text("proxies.direct_egress"),
+            &egress,
+            true,
+            false,
+        );
+        let options = crate::settings_window::group("", &[&protocol_row, &sort_row, &egress_row]);
+
+        // Whole-profile actions: the fastest node, a check of the profile, the subscription in use again.
+        let action_button = |id: &str, name: &str| {
+            let button = gtk::Button::with_label(text(id));
+            button.set_widget_name(name);
+            button
+        };
+        let fastest = action_button("proxies.select_fastest", "select-fastest");
+        fastest.connect_clicked({
+            let asked = asked.clone();
+            move |_| asked(Asked::Fastest)
+        });
+        let check = action_button("proxies.check_profile", "check-profile");
+        check.connect_clicked({
+            let asked = asked.clone();
+            move |_| asked(Asked::Check)
+        });
+        let update_current = action_button("proxies.update_current", "update-current");
+        update_current.connect_clicked({
+            let asked = asked.clone();
+            move |_| asked(Asked::UpdateCurrent)
+        });
+        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        actions.append(&fastest);
+        actions.append(&check);
+        actions.append(&update_current);
+        let result = gtk::Label::new(None);
+        result.set_xalign(0.0);
+        result.set_wrap(true);
+        result.set_selectable(true);
+        result.add_css_class("mesh-quiet");
+        result.set_visible(false);
+
         let count = gtk::Label::new(None);
         count.set_xalign(0.0);
         count.set_hexpand(true);
@@ -318,7 +450,10 @@ impl ProxiesPage {
         controls.append(&link_caption);
         controls.append(&import_line);
         controls.append(&search_line);
+        controls.append(&options);
+        controls.append(&actions);
         controls.append(&count_line);
+        controls.append(&result);
         controls.append(&error);
         let controls_clamp = adw::Clamp::new();
         controls_clamp.set_maximum_size(COLUMN);
@@ -346,8 +481,13 @@ impl ProxiesPage {
             let asked = asked.clone();
             move |_, object| {
                 if let Some(item) = object.downcast_ref::<gtk::ListItem>() {
-                    let asked = asked.clone();
-                    build_row(item, language, move |id| asked(Asked::Details(id)));
+                    let (details, test_one) = (asked.clone(), asked.clone());
+                    build_row(
+                        item,
+                        language,
+                        move |id| details(Asked::Details(id)),
+                        move |id| test_one(Asked::TestOne(id)),
+                    );
                 }
             }
         });
@@ -443,10 +583,19 @@ impl ProxiesPage {
         root.append(&stack);
 
         Self {
+            language,
             root,
             link,
             import,
             test,
+            fastest,
+            check,
+            update_current,
+            egress,
+            protocol,
+            protocols,
+            syncing_view,
+            result,
             count,
             manage,
             subscriptions,
@@ -502,8 +651,44 @@ impl ProxiesPage {
         subscriptions: Option<&[subscriptions::Row]>,
         groups: Option<&[groups::Row]>,
         node: Option<&node::Shown>,
+        egress: Option<bool>,
     ) {
         self.node.show(&self.root, node);
+        self.fastest.set_sensitive(shown.can_fastest);
+        self.check.set_sensitive(shown.can_check);
+        self.update_current.set_sensitive(shown.can_update);
+        self.result
+            .set_label(shown.result.as_deref().unwrap_or_default());
+        self.result.set_visible(shown.result.is_some());
+        self.syncing_view.set(true);
+        // The protocols the nodes have: "all protocols" first; what was chosen stays chosen while it is there.
+        if *self.protocols.borrow() != shown.protocols {
+            let chosen = self
+                .protocol
+                .selected_item()
+                .and_downcast::<gtk::StringObject>()
+                .map(|item| item.string().to_string());
+            let all = client_strings::text(self.language, "proxies.protocol.all");
+            let items: Vec<&str> = std::iter::once(all)
+                .chain(shown.protocols.iter().map(String::as_str))
+                .collect();
+            self.protocol.set_model(Some(&gtk::StringList::new(&items)));
+            let place = chosen
+                .and_then(|chosen| shown.protocols.iter().position(|each| *each == chosen))
+                .and_then(|place| u32::try_from(place + 1).ok())
+                .unwrap_or(0);
+            self.protocols.replace(shown.protocols.clone());
+            self.protocol.set_selected(place);
+        }
+        self.protocol.set_sensitive(!shown.protocols.is_empty());
+        self.egress.set_sensitive(shown.can_egress);
+        // Not while the core is changing it: the switch shows what the user chose until the core has answered.
+        if let Some(on) = egress.filter(|_| shown.can_egress) {
+            if self.egress.is_active() != on {
+                self.egress.set_active(on);
+            }
+        }
+        self.syncing_view.set(false);
         self.choose
             .set_visible(groups.is_some_and(|rows| !rows.is_empty()));
         match groups {

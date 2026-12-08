@@ -2,13 +2,13 @@
 //! subscription is downloaded again, given another name or removed. What the rows say is decided in
 //! [`crate::subscriptions`]; this only draws it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::glib;
 
-use crate::subscriptions::{Change, Row};
+use crate::subscriptions::{interval_choices, interval_label, Change, Row};
 use crate::Language;
 
 /// The names of the two things the dialog can hold.
@@ -27,6 +27,13 @@ struct Line {
     update: gtk::Button,
     rename: gtk::Button,
     remove: gtk::Button,
+    /// Makes this the subscription in use.
+    use_it: gtk::Button,
+    /// How often it updates by itself, and the hours each of its items stands for.
+    interval: gtk::DropDown,
+    choices: Rc<RefCell<Vec<u32>>>,
+    /// Set while the dialog itself moves the interval box, so that this is not taken for the user choosing.
+    syncing: Rc<Cell<bool>>,
 }
 
 /// The dialog while it is shown.
@@ -175,10 +182,45 @@ impl SubscriptionList {
             line.update.set_sensitive(row.enabled);
             line.rename.set_sensitive(row.enabled);
             line.remove.set_sensitive(row.enabled);
+            let text = |id: &str| client_strings::text(self.language, id);
+            line.use_it.set_label(text(if row.selected {
+                "subscriptions.in_use"
+            } else {
+                "subscriptions.use"
+            }));
+            line.use_it.set_sensitive(row.enabled && !row.selected);
+            line.interval
+                .set_sensitive(row.enabled && row.can_set_interval);
+            self.sync_interval(line, row);
             *line.row.borrow_mut() = row.clone();
         }
         open.stack
             .set_visible_child_name(if rows.is_empty() { EMPTY } else { LIST });
+    }
+
+    /// Makes the interval box of a row offer the intervals and show the one the subscription has.
+    fn sync_interval(&self, line: &Line, row: &Row) {
+        let choices = interval_choices(row.interval_hours);
+        line.syncing.set(true);
+        if *line.choices.borrow() != choices {
+            let labels: Vec<String> = choices
+                .iter()
+                .map(|hours| interval_label(self.language, *hours))
+                .collect();
+            let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+            line.interval
+                .set_model(Some(&gtk::StringList::new(&labels)));
+            line.choices.replace(choices.clone());
+        }
+        let place = row
+            .interval_hours
+            .and_then(|hours| choices.iter().position(|each| *each == hours))
+            .and_then(|place| u32::try_from(place).ok())
+            .unwrap_or(gtk::INVALID_LIST_POSITION);
+        if line.interval.selected() != place {
+            line.interval.set_selected(place);
+        }
+        line.syncing.set(false);
     }
 
     /// Makes the widgets of one subscription's row.
@@ -279,6 +321,41 @@ impl SubscriptionList {
             }
         });
 
+        let use_it = gtk::Button::new();
+        use_it.set_widget_name("use");
+        use_it.set_valign(gtk::Align::Center);
+        use_it.set_label(text("subscriptions.use"));
+        use_it.connect_clicked({
+            let row = Rc::clone(&row);
+            let changed = Rc::clone(&self.changed);
+            move |_| changed(Change::Use(row.borrow().id.clone()))
+        });
+
+        let choices = Rc::new(RefCell::new(Vec::<u32>::new()));
+        let syncing = Rc::new(Cell::new(false));
+        let interval = gtk::DropDown::from_strings(&[]);
+        interval.set_widget_name("interval");
+        interval.set_valign(gtk::Align::Center);
+        crate::overview_page::name_dropdown(&interval, text("subscriptions.interval"), None);
+        interval.connect_selected_notify({
+            let row = Rc::clone(&row);
+            let changed = Rc::clone(&self.changed);
+            let choices = Rc::clone(&choices);
+            let syncing = Rc::clone(&syncing);
+            move |interval| {
+                if syncing.get() {
+                    return;
+                }
+                let chosen = choices.borrow().get(interval.selected() as usize).copied();
+                let row = row.borrow();
+                if let Some(hours) = chosen.filter(|hours| row.interval_hours != Some(*hours)) {
+                    changed(Change::Interval(row.id.clone(), hours));
+                }
+            }
+        });
+
+        widget.add_suffix(&interval);
+        widget.add_suffix(&use_it);
         widget.add_suffix(&update);
         widget.add_suffix(&rename);
         widget.add_suffix(&remove);
@@ -288,6 +365,10 @@ impl SubscriptionList {
             update,
             rename,
             remove,
+            use_it,
+            interval,
+            choices,
+            syncing,
         }
     }
 }

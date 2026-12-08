@@ -40,7 +40,7 @@ use crate::node::{self, Details, Draft};
 use crate::node_dialog::Wish;
 use crate::overview::{self, Overview, Pending, Press};
 use crate::overview_page::OverviewPage;
-use crate::proxies::{self, Action, Busy, Proxies};
+use crate::proxies::{self, Action, Busy, Proxies, View};
 use crate::proxies_page::{Asked, ProxiesPage};
 use crate::requests_page::RequestsPage;
 use crate::rules::Tab as RulesTab;
@@ -162,6 +162,14 @@ struct Shell {
     busy: Busy,
     /// Why the last thing asked for on the proxies page did not work.
     list_failure: Option<String>,
+    /// What narrows and orders the nodes the page shows.
+    view: View,
+    /// What the last check of the profile or choice of the fastest node said.
+    proxy_result: Option<String>,
+    /// Whether the daemon sends all traffic directly; `None` while it does not say.
+    direct_egress: Option<bool>,
+    /// A question about that is out; the next one waits for its answer.
+    egressing: Arc<AtomicBool>,
     /// The subscriptions as the daemon last described them; `None` while it does not say.
     subscriptions: Option<Vec<Subscription>>,
     /// A question about the subscriptions is out; the next one waits for its answer.
@@ -263,7 +271,7 @@ enum Show {
     /// The user asked for something on the proxies page.
     Ask(Asked),
     /// The daemon finished that, or could not. The number is the [`Shell::era`] it was asked in.
-    Done(u32, Action, Result<(), String>),
+    Done(u32, Action, Result<String, String>),
     /// The daemon's subscriptions.
     Subscriptions(Result<Vec<Subscription>, String>),
     /// The daemon finished what was asked of a subscription, or could not; the number as in `Done`. With
@@ -271,6 +279,8 @@ enum Show {
     Changed(u32, Change, Result<(), String>, Option<Vec<Subscription>>),
     /// The daemon's policy groups.
     Groups(Result<Vec<Group>, String>),
+    /// Whether the daemon sends all traffic directly.
+    Egress(Result<bool, String>),
     /// The daemon uses the member chosen for a policy group, or could not; the number as in `Done`. With
     /// it, the groups as they are after that, if the daemon said.
     Chose(u32, Choice, Result<(), String>, Option<Vec<Group>>),
@@ -395,7 +405,7 @@ impl Shell {
 
     /// The proxies page for what is known now.
     fn proxies_shown(&self) -> proxies::Shown {
-        proxies::shown(
+        let mut shown = proxies::shown(
             self.language,
             self.core_answers(),
             self.proxies.as_ref(),
@@ -403,7 +413,19 @@ impl Shell {
             self.list_failure
                 .as_deref()
                 .or(self.list_trouble.as_deref()),
-        )
+        );
+        // The subscription in use can be downloaded again when it is a link the core is not working on.
+        shown.can_update = self.core_answers()
+            && !self.busy.updating
+            && self.subscriptions.as_ref().is_some_and(|subscriptions| {
+                subscriptions.iter().any(|subscription| {
+                    subscription.selected
+                        && subscription.refreshable
+                        && !self.changing.contains(&subscription.id)
+                })
+            });
+        shown.result.clone_from(&self.proxy_result);
+        proxies::arrange(self.language, shown, &self.view)
     }
 
     /// Asks the daemon for the node list on another thread, while the proxies page is the one shown and
@@ -417,6 +439,7 @@ impl Shell {
         }
         self.list_subscriptions(sender);
         self.list_groups(sender);
+        self.list_egress(sender);
         let link = Arc::clone(&self.link);
         let listing = Arc::clone(&self.listing);
         let input = sender.input_sender().clone();
@@ -510,6 +533,23 @@ impl Shell {
                 .map(|answer| subscriptions::read(&answer));
             subscribing.store(false, Ordering::SeqCst);
             let _ = input.send(Show::Subscriptions(answer));
+        });
+    }
+
+    /// Asks the daemon whether it sends all traffic directly, on another thread, unless an earlier question is still out.
+    fn list_egress(&self, sender: &ComponentSender<Self>) {
+        if self.egressing.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let link = Arc::clone(&self.link);
+        let egressing = Arc::clone(&self.egressing);
+        let input = sender.input_sender().clone();
+        thread::spawn(move || {
+            let answer = link
+                .ask(proxies::SNAPSHOT, json!({}), ASK_PATIENCE)
+                .map(|answer| proxies::read_direct_egress(&answer));
+            egressing.store(false, Ordering::SeqCst);
+            let _ = input.send(Show::Egress(answer));
         });
     }
 
@@ -669,19 +709,21 @@ impl Shell {
     fn act(&mut self, action: Action, sender: &ComponentSender<Self>) {
         self.busy.set(&action, true);
         self.list_failure = None;
+        self.proxy_result = None;
         let link = Arc::clone(&self.link);
         let input = sender.input_sender().clone();
         let era = self.era;
         let language = self.language;
         thread::spawn(move || {
             let patience = match action {
-                Action::Test(_) => TEST_PATIENCE,
-                Action::Import(_) | Action::Switch(_) => PRESS_PATIENCE,
+                Action::Test(_) | Action::Fastest => TEST_PATIENCE,
+                _ => PRESS_PATIENCE,
             };
             // A file to import is read here, as the user; the daemon opens no path a window names.
-            let answer = action
-                .request(language)
-                .and_then(|(command, args)| link.ask(command, args, patience).map(|_| ()));
+            let answer = action.request(language).and_then(|(command, args)| {
+                link.ask(command, args, patience)
+                    .map(|answer| action.said(language, &answer))
+            });
             let _ = input.send(Show::Done(era, action, answer));
         });
     }
@@ -1221,6 +1263,10 @@ impl SimpleComponent for Shell {
             list_trouble: None,
             busy: Busy::default(),
             list_failure: None,
+            view: View::default(),
+            proxy_result: None,
+            direct_egress: None,
+            egressing: Arc::new(AtomicBool::new(false)),
             subscriptions: None,
             subscribing: Arc::new(AtomicBool::new(false)),
             changing: Vec::new(),
@@ -1669,6 +1715,8 @@ impl SimpleComponent for Shell {
                 self.list_trouble = None;
                 self.list_failure = None;
                 self.busy = Busy::default();
+                self.proxy_result = None;
+                self.direct_egress = None;
                 self.subscriptions = None;
                 self.changing.clear();
                 self.groups = None;
@@ -1947,6 +1995,8 @@ impl SimpleComponent for Shell {
                 self.query = query;
                 self.list(&sender);
             }
+            Show::Ask(Asked::Protocol(protocol)) => self.view.protocol = protocol,
+            Show::Ask(Asked::Sort(sort)) => self.view.sort = sort,
             Show::Ask(Asked::Change(change)) => {
                 // One thing at a time is asked of a subscription.
                 if self.core_answers() && !self.changing.iter().any(|id| id == change.id()) {
@@ -1997,6 +2047,15 @@ impl SimpleComponent for Shell {
                 let action = match asked {
                     Asked::Import(location) if shown.can_import => Some(Action::Import(location)),
                     Asked::Test if shown.can_test => Some(Action::Test(self.query.clone())),
+                    Asked::TestOne(id) if shown.can_test => Some(Action::TestOne(id)),
+                    Asked::Fastest if shown.can_fastest => Some(Action::Fastest),
+                    Asked::Check if shown.can_check => Some(Action::Check),
+                    Asked::UpdateCurrent if shown.can_update => Some(Action::UpdateCurrent),
+                    Asked::DirectEgress(on)
+                        if shown.can_egress && self.direct_egress != Some(on) =>
+                    {
+                        Some(Action::DirectEgress(on))
+                    }
                     // Choosing the node that is already in use asks for nothing.
                     Asked::Switch(id)
                         if shown.can_switch
@@ -2017,7 +2076,16 @@ impl SimpleComponent for Shell {
                 if matches!(action, Action::Import(_)) && answer.is_ok() {
                     self.imports += 1;
                 }
-                self.list_failure = answer.err();
+                if let (Action::DirectEgress(on), Ok(_)) = (&action, &answer) {
+                    self.direct_egress = Some(*on);
+                }
+                match answer {
+                    Ok(said) => {
+                        self.proxy_result = (!said.is_empty()).then_some(said);
+                        self.list_failure = None;
+                    }
+                    Err(problem) => self.list_failure = Some(problem),
+                }
                 // Ask again at once, not at the next tick: the list, and the overview's node in use.
                 self.list(&sender);
                 self.refresh(&sender);
@@ -2027,6 +2095,11 @@ impl SimpleComponent for Shell {
             // An answer that did not come leaves what was known; the question goes out again.
             Show::Subscriptions(Err(_)) => {}
             Show::Subscriptions(Ok(subscriptions)) => self.subscriptions = Some(subscriptions),
+            Show::Egress(_) if !self.core_answers() => {}
+            Show::Egress(Err(_)) => {}
+            // Not while a change of it is out: the answer may be from before the change.
+            Show::Egress(Ok(on)) if !self.busy.egress => self.direct_egress = Some(on),
+            Show::Egress(Ok(_)) => {}
             Show::Groups(_) if !self.core_answers() => {}
             Show::Groups(Err(_)) => {}
             Show::Groups(Ok(groups)) => self.groups = Some(groups),
@@ -2142,6 +2215,7 @@ impl SimpleComponent for Shell {
             subscriptions.as_deref(),
             groups.as_deref(),
             node.as_ref(),
+            self.direct_egress,
         );
         if widgets.emptied != self.imports {
             widgets.proxies.clear_link();

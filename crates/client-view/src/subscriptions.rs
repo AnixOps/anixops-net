@@ -26,6 +26,7 @@ fn text<'a>(subscription: &'a Value, name: &str) -> Option<&'a str> {
 ///   did not say; a `total` of 0 is "did not say".
 /// - `expire`: Unix seconds, or `null` when it does not expire or the server did not say; `expireDate` is
 ///   that day as `YYYY-MM-DD` (UTC), and `expired` says whether that time has passed at `now`.
+/// - `intervalHours`: hours between automatic updates, 0 for by hand only, or `null` when the core did not say.
 fn row(subscription: &Value, now: u64) -> Value {
     let upload = number(subscription, "upload");
     let download = number(subscription, "download");
@@ -52,6 +53,7 @@ fn row(subscription: &Value, now: u64) -> Value {
         "expire": expire,
         "expireDate": expire.map(date),
         "expired": expire.is_some_and(|expire| expire <= now),
+        "intervalHours": number(subscription, "updateIntervalHours"),
     })
 }
 
@@ -109,6 +111,7 @@ mod tests {
                 "id": "s1", "name": "example.com", "pasted": false, "selected": false,
                 "refreshable": false, "nodes": null, "updated": null, "error": null,
                 "used": null, "total": null, "expire": null, "expireDate": null, "expired": false,
+                "intervalHours": null,
             }] })
         );
     }

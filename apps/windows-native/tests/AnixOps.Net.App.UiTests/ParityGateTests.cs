@@ -32,6 +32,41 @@ public sealed class ParityGateTests
     public const string ManifestVariable = "ANIXOPS_NET_PARITY_MANIFEST";
 
     private const string FirstNode = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.9:11111#Test";
+    // A subscription with rules and policy groups.
+    private const string Routed = """
+        proxies:
+          - name: HK
+            type: ss
+            server: 203.0.113.30
+            port: 11111
+            cipher: aes-256-gcm
+            password: f43c0eee-13b9-4f07-bec9-d4b744141503
+          - name: JP
+            type: ss
+            server: 203.0.113.31
+            port: 11112
+            cipher: aes-256-gcm
+            password: f43c0eee-13b9-4f07-bec9-d4b744141504
+        proxy-groups:
+          - name: Proxy
+            type: select
+            proxies:
+              - Auto
+              - HK
+              - DIRECT
+          - name: Auto
+            type: url-test
+            proxies:
+              - JP
+              - HK
+            url: http://www.gstatic.com/generate_204
+            interval: 300
+        rules:
+          - DOMAIN-SUFFIX,example.org,DIRECT
+          - MATCH,Proxy
+
+        """;
+
     private const string SecondNode = "ss://YWVzLTI1Ni1nY206ZjQzYzBlZWUtMTNiOS00ZjA3LWJlYzktZDRiNzQ0MTQxNTAz@203.0.113.10:11111#Second";
 
     private static readonly TimeSpan Settle = TimeSpan.FromSeconds(8);
@@ -302,6 +337,13 @@ public sealed class ParityGateTests
                 run.Server = server;
                 await second.AskAsync("import_subscription", JsonSerializer.Serialize(new { location = server.Link }));
             }
+            if (second is not null && needs.Contains("groups"))
+            {
+                // The button of the policy groups is only on the page when the subscription in use has groups.
+                var routed = new SubscriptionServer(_ => Routed);
+                run.Server = routed;
+                await second.AskAsync("import_subscription", JsonSerializer.Serialize(new { location = routed.Link }));
+            }
             if (second is not null && needs.Contains("connected"))
             {
                 await second.AskAsync("connect");
@@ -313,10 +355,19 @@ public sealed class ParityGateTests
             var wanted = members.Select(entry => entry.Locator).ToHashSet(StringComparer.Ordinal);
             Dictionary<string, AutomationElement> seen = Snapshot(app);
             var deadline = DateTime.UtcNow + Settle;
+            var pressed = DateTime.UtcNow;
             while (!wanted.IsSubsetOf(seen.Keys) && DateTime.UtcNow < deadline)
             {
                 Thread.Sleep(500);
                 seen = Snapshot(app);
+                // A press on a row's button while the page is still redrawing the rows is not taken (the row it was on is
+                // replaced), as the page's own tests know: when none of the entries is there yet, the steps are taken again.
+                if (first.Open.Length > 0 && !wanted.Overlaps(seen.Keys) && DateTime.UtcNow - pressed > TimeSpan.FromSeconds(3))
+                {
+                    TakeSteps(app, first.Open);
+                    pressed = DateTime.UtcNow;
+                    seen = Snapshot(app);
+                }
             }
 
             var onPage = PlaceholdersOn(app, markers);

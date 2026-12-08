@@ -35,6 +35,41 @@ pub struct Subscription {
     /// The day it expires, and whether that has passed.
     pub expire_date: Option<String>,
     pub expired: bool,
+    /// Whether it is the subscription in use.
+    pub selected: bool,
+    /// Hours between automatic updates; 0 for by hand; `None` when the core did not say.
+    pub interval_hours: Option<u32>,
+}
+
+/// The automatic update intervals offered, in hours; 0 is by hand.
+pub const INTERVAL_PRESETS: [u32; 9] = [0, 1, 3, 6, 12, 24, 48, 72, 168];
+
+/// The presets, and the interval the subscription has now when it is none of them, in order.
+pub fn interval_choices(current: Option<u32>) -> Vec<u32> {
+    let mut choices = INTERVAL_PRESETS.to_vec();
+    if let Some(hours) = current.filter(|hours| !choices.contains(hours)) {
+        choices.push(hours);
+        choices.sort_unstable();
+    }
+    choices
+}
+
+/// What an interval is called: by hand, every so many hours or days, weekly.
+pub fn interval_label(language: Language, hours: u32) -> String {
+    match hours {
+        0 => client_strings::text(language, "subscriptions.interval.manual").to_owned(),
+        168 => client_strings::text(language, "subscriptions.interval.week").to_owned(),
+        hours if hours % 24 == 0 => client_strings::format(
+            language,
+            "subscriptions.interval.days",
+            &[(hours / 24).to_string().as_str()],
+        ),
+        hours => client_strings::format(
+            language,
+            "subscriptions.interval.hours",
+            &[hours.to_string().as_str()],
+        ),
+    }
 }
 
 /// Reads the core's answer. What is missing reads as "no subscriptions".
@@ -59,6 +94,9 @@ pub fn read(answer: &Value) -> Vec<Subscription> {
                     total: number(row, "total"),
                     expire_date: text(row, "expireDate"),
                     expired: flag(row, "expired"),
+                    selected: flag(row, "selected"),
+                    interval_hours: number(row, "intervalHours")
+                        .and_then(|hours| u32::try_from(hours).ok()),
                 })
                 .collect()
         })
@@ -74,6 +112,10 @@ pub enum Change {
     Rename(String, String),
     /// Remove the subscription with this id and its nodes.
     Remove(String),
+    /// Use the subscription with this id: its nodes are the ones the proxies page works with.
+    Use(String),
+    /// Update the subscription with this id by itself every so many hours (0: by hand).
+    Interval(String, u32),
 }
 
 impl Change {
@@ -83,13 +125,22 @@ impl Change {
             Change::Update(id) => ("update_subscription_source", json!({ "id": id })),
             Change::Rename(id, name) => ("rename_subscription", json!({ "id": id, "name": name })),
             Change::Remove(id) => ("remove_subscription", json!({ "id": id })),
+            Change::Use(id) => ("select_subscription", json!({ "id": id })),
+            Change::Interval(id, hours) => (
+                "set_subscription_interval",
+                json!({ "id": id, "hours": hours }),
+            ),
         }
     }
 
     /// The subscription the change is about.
     pub fn id(&self) -> &str {
         match self {
-            Change::Update(id) | Change::Rename(id, _) | Change::Remove(id) => id,
+            Change::Update(id)
+            | Change::Rename(id, _)
+            | Change::Remove(id)
+            | Change::Use(id)
+            | Change::Interval(id, _) => id,
         }
     }
 }
@@ -111,6 +162,12 @@ pub struct Row {
     /// What the box for a new name starts with: the name as it is, empty for pasted links, which have
     /// none of their own.
     pub name: String,
+    /// Whether it is the subscription in use.
+    pub selected: bool,
+    /// Hours between automatic updates; 0 for by hand; `None` when the core did not say.
+    pub interval_hours: Option<u32>,
+    /// Whether it is a link, which is the only kind that can update by itself.
+    pub can_set_interval: bool,
 }
 
 /// The list for what is known now. `busy` holds the ids of the subscriptions the core is still working on.
@@ -168,6 +225,9 @@ pub fn shown(language: Language, subscriptions: &[Subscription], busy: &[String]
                 } else {
                     subscription.name.clone()
                 },
+                selected: subscription.selected,
+                interval_hours: subscription.interval_hours,
+                can_set_interval: subscription.refreshable,
             }
         })
         .collect()
@@ -252,6 +312,9 @@ mod tests {
                 update: Some("Update".to_owned()),
                 enabled: true,
                 name: "One".to_owned(),
+                selected: true,
+                interval_hours: Some(24),
+                can_set_interval: true,
             }
         );
         // Nothing known but why the last update did not work.
@@ -313,5 +376,34 @@ mod tests {
             Change::Rename("s1".to_owned(), "Work".to_owned()).id(),
             "s1"
         );
+    }
+
+    #[test]
+    fn using_a_subscription_and_setting_its_interval_name_the_cores_commands() {
+        assert_eq!(
+            Change::Use("s1".to_owned()).ask(),
+            ("select_subscription", json!({ "id": "s1" }))
+        );
+        assert_eq!(
+            Change::Interval("s1".to_owned(), 12).ask(),
+            (
+                "set_subscription_interval",
+                json!({ "id": "s1", "hours": 12 })
+            )
+        );
+        assert_eq!(Change::Interval("s1".to_owned(), 12).id(), "s1");
+    }
+
+    #[test]
+    fn the_intervals_offered_keep_a_server_chosen_one() {
+        assert_eq!(interval_choices(Some(24)), INTERVAL_PRESETS);
+        assert_eq!(
+            interval_choices(Some(5)),
+            [0, 1, 3, 5, 6, 12, 24, 48, 72, 168]
+        );
+        assert_eq!(interval_label(Language::English, 0), "By hand");
+        assert_eq!(interval_label(Language::English, 6), "Every 6 hours");
+        assert_eq!(interval_label(Language::English, 48), "Every 2 days");
+        assert_eq!(interval_label(Language::English, 168), "Every week");
     }
 }
