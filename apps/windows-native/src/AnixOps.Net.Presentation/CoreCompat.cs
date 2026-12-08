@@ -70,7 +70,11 @@ public static class CoreCompat
     };
 
     /// <summary>What a failed question says to the person, for a failure line of its own.</summary>
-    public static string Describe(Strings strings, Exception error) =>
-        error is RefusedException refused && !IsUnknownCommand(refused)
-            ? strings.Format("core.failure", refused.Message)
-            : Reason(strings, error);
+    public static string Describe(Strings strings, Exception error)
+    {
+        if (error is RefusedException refused && !IsUnknownCommand(refused))
+        {
+            return strings.Format("core.failure", refused.Message);
+        }
+        return Reason(strings, error);
+    }

@@ -2310,9 +2310,12 @@ impl SimpleComponent for Shell {
             ),
             _ => None,
         };
-        widgets
-            .mismatch
-            .set_title(&notice.as_ref().map(|notice| notice.text()).unwrap_or_default());
+        widgets.mismatch.set_title(
+            &notice
+                .as_ref()
+                .map(|notice| notice.text())
+                .unwrap_or_default(),
+        );
         widgets.mismatch.set_revealed(notice.is_some());
         widgets.settings.set_core(match &self.core {
             LinkState::Connected { core_version } => Some(core_version.as_str()),
