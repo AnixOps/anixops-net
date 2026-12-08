@@ -1638,7 +1638,8 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "proxies",
-      "status": "unverified"
+      "status": "unverified",
+      "search": "system"
      }
     ]
    },
@@ -1651,7 +1652,8 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "proxies",
-      "status": "unverified"
+      "status": "unverified",
+      "search": "system"
      }
     ]
    },
@@ -6060,7 +6062,8 @@
        "overview.connections.open"
       ],
       "route": "home",
-      "status": "unverified"
+      "status": "unverified",
+      "search": "system"
      }
     ]
    },
@@ -6083,7 +6086,8 @@
        "connected"
       ],
       "route": "requests",
-      "status": "unverified"
+      "status": "unverified",
+      "search": "system"
      }
     ]
    },
@@ -6538,7 +6542,8 @@
       "page": "activity",
       "route": "requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "search": "system"
      },
      {
       "locator": "requests.count",
@@ -6575,7 +6580,8 @@
       "page": "activity",
       "route": "activity",
       "mode": "debug",
-      "status": "unverified"
+      "status": "unverified",
+      "search": "system"
      },
      {
       "locator": "requests.count",
