@@ -93,7 +93,7 @@ public sealed partial class OverviewPage : Page
         TunNote.Text = strings["network.tun.note"];
         DecryptLabel.Text = strings["overview.decrypt"];
         AutomationProperties.SetName(DecryptSwitch, strings["overview.decrypt"]);
-        // A radio button is named by what it says, and the group by what it chooses.
+        // A segment is named by what it says, and the list by what it chooses.
         AutomationProperties.SetName(RoutingChoices, strings["network.routing"]);
         AutomationProperties.SetName(TunSwitch, strings["network.tun"]);
         foreach (var (button, mode) in RoutingButtons())
@@ -250,8 +250,8 @@ public sealed partial class OverviewPage : Page
         }
     }
 
-    private (RadioButton Button, RoutingMode Mode)[] RoutingButtons() =>
-        new (RadioButton Button, RoutingMode Mode)[]
+    private (ListViewItem Button, RoutingMode Mode)[] RoutingButtons() =>
+        new (ListViewItem Button, RoutingMode Mode)[]
         {
             (RoutingRule, RoutingMode.Rule),
             (RoutingGlobal, RoutingMode.Global),
@@ -260,7 +260,7 @@ public sealed partial class OverviewPage : Page
 
     private void OnRoutingChanged(object sender, Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs e)
     {
-        var choices = (RadioButtons)sender;
+        var choices = (ListView)sender;
         if (drawing || !active || choices.SelectedIndex is < 0 or > 2)
         {
             return;

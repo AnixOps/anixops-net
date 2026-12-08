@@ -361,92 +361,112 @@
     </Style>
     <Style TargetType="ComboBox" BasedOn="{StaticResource MacPopUpButtonStyle}" />
 
-    <!-- Segmented control: a RadioButtons with a track (24 high, 8 radius, 2 padding) and one segment per item (6 radius,
-         14 padding). The chosen segment is a raised pill with a hairline border. Arrow keys, Home and End, and the selection are the RadioButtons'. -->
-    <Style x:Key="MacSegmentedStyle" TargetType="RadioButtons">
+    <!-- Segmented control: a ListView (single selection, one row) re-templated as a track (24 high, 8 radius, 2 padding) with
+         one segment per item (6 radius, 14 padding). The chosen segment is the accent pill with white semibold text. The
+         system's own list gives the keyboard (Tab enters and leaves once, arrow keys, Home and End move the choice) and UI
+         Automation (a list that selects, items that can be selected). -->
+    <Style x:Key="MacSegmentItemStyle" TargetType="ListViewItem">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="Padding" Value="{StaticResource MacSegmentPadding}" />
+        <Setter Property="FontSize" Value="{StaticResource MacTypeBodySize}" />
+        <Setter Property="Foreground" Value="{ThemeResource MacTextBrush}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="RadioButtons">
-                    <StackPanel>
+                <ControlTemplate TargetType="ListViewItem">
+                    <Border
+                        x:Name="Segment"
+                        Background="Transparent"
+                        CornerRadius="{StaticResource MacSegmentRadius}"
+                        Padding="{TemplateBinding Padding}">
                         <ContentPresenter
-                            x:Name="HeaderContentPresenter"
-                            AutomationProperties.AccessibilityView="Raw"
-                            Content="{TemplateBinding Header}"
-                            ContentTemplate="{TemplateBinding HeaderTemplate}"
-                            Foreground="{ThemeResource MacText2Brush}" />
-                        <Border
-                            MinHeight="{StaticResource MacControlHeight}"
-                            HorizontalAlignment="Left"
-                            Background="{ThemeResource MacFillBrush}"
-                            CornerRadius="{StaticResource MacTrackRadius}"
-                            Padding="{StaticResource MacTrackPadding}">
-                            <Border.Resources>
-                                <Style TargetType="RadioButton">
-                                    <Setter Property="MinWidth" Value="0" />
-                                    <Setter Property="MinHeight" Value="0" />
-                                    <Setter Property="Margin" Value="0" />
-                                    <Setter Property="Padding" Value="{StaticResource MacSegmentPadding}" />
-                                    <Setter Property="FontSize" Value="{StaticResource MacTypeBodySize}" />
-                                    <Setter Property="Foreground" Value="{ThemeResource MacTextBrush}" />
-                                    <Setter Property="HorizontalContentAlignment" Value="Center" />
-                                    <Setter Property="VerticalContentAlignment" Value="Center" />
-                                    <Setter Property="UseSystemFocusVisuals" Value="True" />
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="RadioButton">
-                                                <Border
-                                                    x:Name="Segment"
-                                                    Background="Transparent"
-                                                    CornerRadius="{StaticResource MacSegmentRadius}"
-                                                    Padding="{TemplateBinding Padding}">
-                                                    <ContentPresenter
-                                                        x:Name="ContentPresenter"
-                                                        HorizontalAlignment="Center"
-                                                        VerticalAlignment="Center"
-                                                        AutomationProperties.AccessibilityView="Raw"
-                                                        Content="{TemplateBinding Content}"
-                                                        ContentTemplate="{TemplateBinding ContentTemplate}"
-                                                        Foreground="{TemplateBinding Foreground}" />
-                                                    <VisualStateManager.VisualStateGroups>
-                                                        <VisualStateGroup x:Name="CommonStates">
-                                                            <VisualState x:Name="Normal" />
-                                                            <VisualState x:Name="PointerOver">
-                                                                <VisualState.Setters>
-                                                                    <Setter Target="Segment.Background" Value="{ThemeResource MacFillBrush}" />
-                                                                </VisualState.Setters>
-                                                            </VisualState>
-                                                            <VisualState x:Name="Pressed">
-                                                                <VisualState.Setters>
-                                                                    <Setter Target="Segment.Background" Value="{ThemeResource MacFill2Brush}" />
-                                                                </VisualState.Setters>
-                                                            </VisualState>
-                                                            <VisualState x:Name="Disabled">
-                                                                <VisualState.Setters>
-                                                                    <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MacText3Brush}" />
-                                                                </VisualState.Setters>
-                                                            </VisualState>
-                                                        </VisualStateGroup>
-                                                        <VisualStateGroup x:Name="CheckStates">
-                                                            <VisualState x:Name="Unchecked" />
-                                                            <VisualState x:Name="Checked">
-                                                                <VisualState.Setters>
-                                                                    <Setter Target="Segment.Background" Value="{ThemeResource MacButtonBrush}" />
-                                                                    <Setter Target="Segment.BorderBrush" Value="{ThemeResource MacButtonBorderBrush}" />
-                                                                    <Setter Target="Segment.BorderThickness" Value="1" />
-                                                                </VisualState.Setters>
-                                                            </VisualState>
-                                                            <VisualState x:Name="Indeterminate" />
-                                                        </VisualStateGroup>
-                                                    </VisualStateManager.VisualStateGroups>
-                                                </Border>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </Border.Resources>
-                            <ItemsRepeater x:Name="InnerRepeater" />
-                        </Border>
-                    </StackPanel>
+                            x:Name="ContentPresenter"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Foreground="{TemplateBinding Foreground}" />
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Segment.Background" Value="{ThemeResource MacFillBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Segment.Background" Value="{ThemeResource MacFill2Brush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Selected">
+                                    <VisualState.Setters>
+                                        <Setter Target="Segment.Background" Value="{ThemeResource MacAccentBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MacOnAccentBrush}" />
+                                        <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="PointerOverSelected">
+                                    <VisualState.Setters>
+                                        <Setter Target="Segment.Background" Value="{ThemeResource MacAccentBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MacOnAccentBrush}" />
+                                        <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="PressedSelected">
+                                    <VisualState.Setters>
+                                        <Setter Target="Segment.Background" Value="{ThemeResource MacAccentBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MacOnAccentBrush}" />
+                                        <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MacText3Brush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="DisabledSelected">
+                                    <VisualState.Setters>
+                                        <Setter Target="Segment.Background" Value="{ThemeResource MacFill2Brush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource MacText3Brush}" />
+                                        <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="MacSegmentedStyle" TargetType="ListView">
+        <Setter Property="SelectionMode" Value="Single" />
+        <Setter Property="IsItemClickEnabled" Value="False" />
+        <Setter Property="TabNavigation" Value="Once" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="CanReorderItems" Value="False" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource MacSegmentItemStyle}" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListView">
+                    <Border
+                        MinHeight="{StaticResource MacControlHeight}"
+                        Background="{ThemeResource MacFillBrush}"
+                        CornerRadius="{StaticResource MacTrackRadius}"
+                        Padding="{StaticResource MacTrackPadding}">
+                        <ItemsPresenter />
+                    </Border>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
