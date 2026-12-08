@@ -383,7 +383,15 @@ impl SubscriptionList {
         }
         interval.set_widget_name("interval");
         interval.set_valign(gtk::Align::Center);
-        crate::overview_page::name_dropdown(&interval, text("subscriptions.interval"), None);
+        // The row shows no title for the drop-down, and the name set as a property alone is replaced on the bus by the
+        // shown item ("Every day"); a label it is labelled by is what names it, as the labelled drop-downs of the other
+        // pages are. The label is not shown (the row's own words say what it is); the drop-down's handlers keep it.
+        let interval_title = gtk::Label::new(Some(text("subscriptions.interval")));
+        crate::overview_page::name_dropdown(
+            &interval,
+            text("subscriptions.interval"),
+            Some(&interval_title),
+        );
         interval.connect_selected_notify({
             let row = Rc::clone(&row);
             let changed = Rc::clone(&self.changed);

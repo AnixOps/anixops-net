@@ -135,6 +135,7 @@ private struct MacGeneralSettings: View {
                 Toggle(isOn: $opensAtLogin) {
                     Text("登录 Mac 后打开 AnixOps Net").uiGeometry(role: .text, name: "key", style: .body)
                 }
+                    .accessibilityIdentifier("settings.start_after_login")
                     .onChange(of: opensAtLogin) { _, enabled in
                         // Also fires when a failed change is reverted below; only act on a real change.
                         if enabled != (SMAppService.mainApp.status == .enabled) {
@@ -156,6 +157,7 @@ private struct MacGeneralSettings: View {
                 }
                 GeoLabeledContent("用户协议") {
                     Link("查看", destination: TermsConsent.url)
+                        .accessibilityIdentifier("settings.terms")
                 }
                 GeoLabeledContent("隐私政策") {
                     Link("查看", destination: PrivacyPolicy.url)
@@ -215,6 +217,7 @@ private struct MacAppearanceSettings: View {
                     }
                 }
                 .pickerStyle(.menu)
+                .accessibilityIdentifier("settings.appearance")
             }
         }
         .settingsTabForm()

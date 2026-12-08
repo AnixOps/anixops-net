@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AnixOps Net
+Comment=Proxy client with subscriptions, node switching and delay tests
+Exec=@EXEC@ %u
+Icon=anixops-net
+Terminal=false
+Categories=Network;
+MimeType=x-scheme-handler/anixops;

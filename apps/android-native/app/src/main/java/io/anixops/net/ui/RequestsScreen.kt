@@ -285,7 +285,7 @@ private fun CaptureSection(capture: CaptureStatus, busy: Boolean, actions: Reque
  */
 @Composable
 private fun SetupSection(steps: List<String>, actions: RequestsActions) {
-    Section(stringResource(R.string.setup_title)) {
+    Section(stringResource(R.string.setup_title), modifier = Modifier.testTag("extensions.debug_setup")) {
         steps.forEachIndexed { index, step ->
             val (title, hint) = when (step) {
                 "connect" -> R.string.setup_connect to R.string.setup_connect_hint

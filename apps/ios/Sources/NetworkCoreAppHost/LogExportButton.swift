@@ -23,6 +23,7 @@ struct LogExportButton: View {
             }
         }
         .disabled(exporting)
+        .accessibilityIdentifier("activity.diagnostics")
         .sheet(item: $file) { file in
             ActivityView(items: [file.url])
                 .presentationDetents([.medium, .large])

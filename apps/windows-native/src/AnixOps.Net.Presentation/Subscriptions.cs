@@ -156,6 +156,8 @@ public static class Subscriptions
     public static string IntervalLabel(Strings strings, uint hours) => hours switch
     {
         0 => strings["subscriptions.interval.manual"],
+        1 => strings["subscriptions.interval.hour"],
+        24 => strings["subscriptions.interval.day"],
         168 => strings["subscriptions.interval.week"],
         _ when hours % 24 == 0 => strings.Format("subscriptions.interval.days", hours / 24),
         _ => strings.Format("subscriptions.interval.hours", hours),

@@ -822,7 +822,7 @@ private fun PasteDialog(onImport: (String) -> Unit, onDismiss: () -> Unit) {
 
 /** Asked the first time decryption is turned on (TERMS.md §4), with the same four points as the other clients. */
 @Composable
-private fun ConsentDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun ConsentDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val points = listOf(
         R.string.decryption_consent_own,
         R.string.decryption_consent_others,

@@ -357,6 +357,8 @@ struct ShellWidgets {
     connect_dot: gtk::Image,
     /// Set while the window itself moves the switch, so that this is not taken for the user pressing it.
     syncing: Rc<Cell<bool>>,
+    /// Set while the window puts the chosen page on the sidebar, which the sidebar does not report as a click.
+    paging: Rc<Cell<bool>>,
     /// The line of the status bar under the page.
     status_bar: gtk::Label,
 }
@@ -1560,10 +1562,17 @@ impl SimpleComponent for Shell {
         }
         window.add_breakpoint(narrow);
 
+        // Set while the window itself puts the chosen row on a list, so the list does not report the model's own
+        // choice back as the user's.
+        let paging = Rc::new(Cell::new(false));
         for (list, is_footer) in [(&pages, false), (&footer, true)] {
             list.connect_row_selected({
                 let sender = sender.clone();
+                let paging = Rc::clone(&paging);
                 move |_, row| {
+                    if paging.get() {
+                        return;
+                    }
                     if let Some(index) = row.and_then(|row| section_at(is_footer, row.index())) {
                         sender.input(Show::Page(index));
                     }
@@ -1597,6 +1606,7 @@ impl SimpleComponent for Shell {
             connect,
             connect_dot,
             syncing,
+            paging,
             status_bar,
         };
         // The settings window goes with the main window.
@@ -2171,12 +2181,16 @@ impl SimpleComponent for Shell {
         } else {
             (&widgets.pages, &widgets.footer)
         };
-        // Only one row of the two lists is the chosen one.
+        // Only one row of the two lists is the chosen one. These are the model's own writes: reported back as the
+        // user's they would be a click on a page that may already be an older one, and two such echoes (a click
+        // and the answer to the click before it) send the window back and forth between two pages without end.
+        widgets.paging.set(true);
         other.unselect_all();
         let row = list.row_at_index(at);
         if list.selected_row() != row {
             list.select_row(row.as_ref());
         }
+        widgets.paging.set(false);
 
         widgets.content.set_title(self.text(section.title));
         widgets.title.set_title(self.text(section.title));

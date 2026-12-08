@@ -229,6 +229,7 @@ internal fun TaggedRow(
 /**
  * One label and value line in a [Section]; [divider] draws the hairline above it, [onClick] makes it a button.
  * [tag] names the row as a control and [valueTag] its value as a text, for the parity runner (see [TaggedRow]).
+ * A row with [onClick] that is not [enabled] stays a button for the accessibility services, reported as disabled.
  */
 @Composable
 fun InfoRow(
@@ -239,13 +240,14 @@ fun InfoRow(
     onClick: (() -> Unit)? = null,
     tag: String? = null,
     valueTag: String? = null,
+    enabled: Boolean = true,
 ) {
     if (divider) RowDivider()
     TaggedRow(
         tag = tag,
         layoutTag = ROW_TAG,
         modifier = modifier,
-        control = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        control = if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier,
         inner = Modifier
             .heightIn(min = RowMinHeight)
             .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
@@ -255,8 +257,9 @@ fun InfoRow(
         Text(label, style = MaterialTheme.typography.bodyLarge)
         Text(
             value,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (onClick != null) LocalBrandPalette.current.primary else LocalBrandPalette.current.text2,
+            // Values change as they are read (rates, delays, times): digits of one width keep them from shifting.
+            style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+            color = if (onClick != null && enabled) LocalBrandPalette.current.primary else LocalBrandPalette.current.text2,
             textAlign = TextAlign.End,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

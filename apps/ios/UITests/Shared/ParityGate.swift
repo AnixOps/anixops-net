@@ -6,7 +6,9 @@ import XCTest
 /// answered (the state comes back from the app, not from the test). The result is a JSON report of the same shape as
 /// the desktops', attached to the test as `parity-report.json`; CI exports the attachment and `parity_gate.py evaluate`
 /// judges it. A missing entry is not a test failure, because a missing entry is what the report is for; the test fails
-/// only when the walk cannot run.
+/// only when the walk cannot run. An element that is not there is a `fail` row with its reason, never a pass or a
+/// skip, and it is never read (reading the label or value of a missing element makes XCTest record a failure and
+/// end the test before the report is attached): every read goes through a check that the element exists.
 ///
 /// The plan arrives in the environment (`TEST_RUNNER_ANIXOPS_PARITY_PLAN`, the JSON itself), so the test process
 /// reads and writes no file. The apps run on the demo data (`-AnixOpsDemo YES`), as every UI test does, so what an
@@ -28,6 +30,9 @@ struct ParityEntry: Decodable {
     let enabled: String?
     let ack: Ack?
     let accelerator: String?
+    /// `system` for a field that is the system's `.searchable` (SwiftUI cannot give it an identifier): the runner finds
+    /// it by its type, the search field on the page, instead of by the locator.
+    let search: String?
 }
 
 struct ParityResult: Encodable {
@@ -54,6 +59,12 @@ private struct ParityReport: Encodable {
     }
 }
 
+/// Why a launch could not be done; thrown (not asserted) so that the walk goes on and the entry fails with it.
+struct ParityLaunchError: Error, CustomStringConvertible {
+    let description: String
+    init(_ description: String) { self.description = description }
+}
+
 final class ParityGate {
     let platform: String
     /// Launches the app on a mode and a route (the `-AnixOpsSection` value, `section:subpage` on the Mac).
@@ -70,7 +81,9 @@ final class ParityGate {
     func run(planJSON: String?) -> Data {
         var harness: String?
         do {
-            let text = try XCTUnwrap(planJSON, "set TEST_RUNNER_ANIXOPS_PARITY_PLAN to the plan of parity_gate.py plan")
+            guard let text = planJSON else {
+                throw ParityLaunchError("set TEST_RUNNER_ANIXOPS_PARITY_PLAN to the plan of parity_gate.py plan")
+            }
             let plan = try JSONDecoder.snake.decode(ParityPlan.self, from: Data(text.utf8))
             walk(plan.entries)
         } catch {
@@ -102,6 +115,10 @@ final class ParityGate {
                     let control = element(step, in: launched)
                     guard control.waitForExistence(timeout: 20) else {
                         stopped = "the step '\(step)' that opens the entries could not be taken"
+                        break
+                    }
+                    guard control.exists else {
+                        stopped = "the step '\(step)' that opens the entries could not be taken: the control vanished"
                         break
                     }
                     press(control)
@@ -156,10 +173,15 @@ final class ParityGate {
     }
 
     private func probe(_ entry: ParityEntry, in app: XCUIApplication) -> [String] {
-        let control = element(entry.locator, in: app)
+        let isSystemSearch = entry.search == "system"
+        let control = isSystemSearch ? app.searchFields.firstMatch : element(entry.locator, in: app)
         guard control.waitForExistence(timeout: 3) else {
+            if isSystemSearch {
+                return ["no search field (the system's .searchable) on the '\(entry.route ?? "home")' page for '\(entry.locator)'"]
+            }
             return ["no control with the accessibility identifier '\(entry.locator)' on the '\(entry.route ?? "home")' page"]
         }
+        guard control.exists else { return ["the control '\(entry.locator)' vanished while it was probed"] }
         var problems: [String] = []
         let operable = ["button", "switch", "field", "choice", "link", "shortcut"].contains(entry.kind)
         if operable && !control.isEnabled && entry.enabled != "conditional" {
@@ -184,33 +206,49 @@ final class ParityGate {
         return problems
     }
 
-    private func text(of element: XCUIElement) -> String {
+    /// What the element says, or nil when it is not there (it is never read when missing).
+    private func text(of element: XCUIElement) -> String? {
+        guard element.exists else { return nil }
         let value = (element.value as? String) ?? ""
         return [element.label, value].joined(separator: " ")
     }
 
+    private func stateValue(of element: XCUIElement) -> String? {
+        guard element.exists else { return nil }
+        return (element.value as? String) ?? ""
+    }
+
     /// The switch flips to what the app reports, and flips back. (Persistence over a restart is not checked.)
     private func ackToggle(_ control: XCUIElement) -> String? {
-        let before = (control.value as? String) ?? ""
+        guard let before = stateValue(of: control) else { return "the switch is gone before it could be operated" }
         press(control)
-        let flipped = waitFor(timeout: 10) { ((control.value as? String) ?? "") != before }
-        if !flipped {
-            return "the app did not answer the toggle: the state stayed '\(before)'"
+        let flipped = waitFor(timeout: 10) {
+            guard let now = stateValue(of: control) else { return false }
+            return now != before
         }
-        press(control)
+        if !flipped {
+            return control.exists
+                ? "the app did not answer the toggle: the state stayed '\(before)'"
+                : "the switch vanished after it was operated"
+        }
+        if control.exists { press(control) }
         return nil
     }
 
     /// After pressing it, the target element says what the app answered.
     private func ackWatch(_ control: XCUIElement, ack: ParityEntry.Ack, in app: XCUIApplication) -> String? {
         guard let target = ack.target, let expected = ack.expectAfter else { return "the entry has no target to watch" }
+        guard control.exists else { return "the control is gone before it could be operated" }
         press(control)
         let watched = element(target, in: app)
-        let seen = waitFor(timeout: 30) { text(of: watched).localizedCaseInsensitiveContains(expected) }
+        let seen = waitFor(timeout: 30) { text(of: watched)?.localizedCaseInsensitiveContains(expected) ?? false }
         if !seen {
+            if !watched.exists {
+                return "the app did not answer the command: no element with the accessibility identifier '\(target)' to watch"
+            }
             return "the app did not answer the command: '\(target)' never said '\(expected)'"
         }
-        press(control)
+        if control.exists { press(control) }
         return nil
     }
 

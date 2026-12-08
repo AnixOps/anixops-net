@@ -64,6 +64,8 @@ struct ModeChoiceView: View {
                 }
             }
             .padding(.top, 4)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("first_run.mode_choice")
             Spacer()
             Button {
                 choose(selection)
@@ -175,6 +177,7 @@ struct AppModeSection: View {
             #else
             .pickerStyle(.segmented)
             #endif
+            .accessibilityIdentifier("settings.mode")
         } footer: {
             Text(tunnel.appMode == .debug
                 ? "调试模式把请求放在首位，订阅和节点收进“出口”。切换不会删除任何数据，连接中会自动重连。"
@@ -201,6 +204,7 @@ struct DebugExitPicker: View {
             }
         }
         .pickerStyle(.segmented)
+        .accessibilityIdentifier("proxies.direct_egress")
     }
 
     /// What the exit does now, for the footer under the picker.

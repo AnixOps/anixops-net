@@ -733,6 +733,9 @@ private struct TopHostsTile: View {
                 .accessibilityElement(children: .combine)
             }
         }
+        // One container element: without it the identifier lands on every row.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("overview.top_traffic")
     }
 
     private func isPlaceholder(_ row: TrafficStats.Share) -> Bool {
@@ -852,6 +855,7 @@ private struct ExitAddressTile: View {
         }
         .buttonStyle(.plain)
         .disabled(model.exitLookup == .loading)
+        .accessibilityIdentifier("overview.egress_ip")
     }
 }
 

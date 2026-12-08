@@ -90,7 +90,10 @@ pub(crate) fn name_dropdown(
     // GTK recomputes the name when the model is replaced or the shown item changes, which a drop-down that gets its
     // choices after it is built (the interval of a subscription) does after the selection was last reported.
     dropdown.connect_model_notify(apply.clone());
-    dropdown.connect_selected_item_notify(apply);
+    dropdown.connect_selected_item_notify(apply.clone());
+    // A drop-down that is shown only when its row is one that has it (the interval of a link) is mapped after it was
+    // named: the name is given again when it is, so that the one the accessibility bus has is the control's.
+    dropdown.connect_map(apply);
 }
 
 /// A row of a group with its name on the left and a control at its end. It is built as [`KeyValue`] is: the

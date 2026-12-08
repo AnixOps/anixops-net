@@ -344,6 +344,11 @@ fun AnixApp(
             closeAll = { app.closeAllConnections() },
             dismissNotice = app::clearNotice,
             setConnectionQuery = app::setConnectionQuery,
+            updateSubscription = app::updateSubscription,
+            retestSites = app::retestSites,
+            enableDecryption = extensionsActions.enableDecryption,
+            disableDecryption = extensionsActions.disableDecryption,
+            confirmDecryption = extensionsActions.confirmDecryption,
             // An empty offer opens the import form on 代理 (or 出口), like an `anixops://import` link.
             openImport = { proxies.offerImport("") },
         ),
@@ -388,6 +393,7 @@ fun AnixApp(
             search = proxies::search,
             select = proxies::select,
             testAll = proxies::testShown,
+            testNode = proxies::testNode,
             selectFastest = proxies::selectFastest,
             share = { id, label -> proxies.share(id, label) },
             loadForm = proxies::form,
@@ -619,6 +625,7 @@ private fun rememberSettingsActions(
         setCrashReports = settings::setCrashReports,
         setTheme = settings::setTheme,
         setAutoFastest = settings::setAutoFastest,
+        setAutoUpdateSubscriptions = settings::setAutoUpdateSubscriptions,
         createDiagnostics = { storage(settings::createDiagnostics) },
         openTerms = openTerms,
         openPrivacy = openPrivacy,
@@ -872,7 +879,14 @@ fun AnixScaffold(
                                 BackTo(closeMesh)
                                 MeshScreen(meshState, mesh, onBack = closeMesh, initialTab = initialMesh ?: MeshTab.Members, initialRegion = initialMeshRegion)
                             } else {
-                                HomeScreen(state, home, mesh = meshState, meshActions = mesh, openMesh = { meshOpen = true })
+                                HomeScreen(
+                                    state,
+                                    home,
+                                    mesh = meshState,
+                                    meshActions = mesh,
+                                    openMesh = { meshOpen = true },
+                                    decryptionConsented = extensionsState.consented,
+                                )
                             }
                         }
                         Destination.Proxies -> {
