@@ -209,6 +209,7 @@
             <Grid
                 x:Name="TableHeader"
                 Grid.Row="0"
+                SizeChanged="OnTableSizeChanged"
                 Height="{StaticResource MacTableHeaderHeight}"
                 Margin="{StaticResource MacTableMargin}"
                 Padding="{StaticResource MacTableCellPadding}">
@@ -216,7 +217,7 @@
                     <ColumnDefinition Width="{StaticResource MacRowIconColumn}" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="{StaticResource MacColumnProtocol}" />
-                    <ColumnDefinition Width="{StaticResource MacColumnAddress}" />
+                    <ColumnDefinition x:Name="AddressHeaderColumn" Width="{StaticResource MacColumnAddress}" />
                     <ColumnDefinition Width="{StaticResource MacColumnDelay}" />
                     <ColumnDefinition Width="{StaticResource MacColumnAction}" />
                 </Grid.ColumnDefinitions>
@@ -482,7 +483,7 @@
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource MacText2Brush}"
-                                Style="{StaticResource MacMonoRowTextStyle}" />
+                                Style="{StaticResource MacMonoBodyTextStyle}" />
                         </Grid>
                         <Border Margin="12,0,0,0" ui:UiGeometry.Role="separator" Style="{StaticResource MacHairlineStyle}" />
                         <Grid

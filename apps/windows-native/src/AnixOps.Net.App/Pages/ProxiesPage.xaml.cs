@@ -6,6 +6,7 @@ using AnixOps.Net.Session;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using PolicyGroups = AnixOps.Net.Presentation.Groups;
@@ -835,6 +836,46 @@ public sealed partial class ProxiesPage : Page
             AutomationProperties.SetName(args.ItemContainer, row.Label);
             AutomationProperties.SetHelpText(args.ItemContainer, row.Description(strings));
             Want(row.Id);
+            ShowAddress(args.ItemContainer);
+        }
+    }
+
+    // Below this width the table has no room for the address column beside the name (the inspector shows the address):
+    // the column collapses instead of the name running into the protocol.
+    private const double AddressMinTableWidth = 640;
+    private bool addressShown = true;
+
+    private void OnTableSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var shown = e.NewSize.Width >= AddressMinTableWidth;
+        if (shown == addressShown)
+        {
+            return;
+        }
+        addressShown = shown;
+        AddressHeaderColumn.Width = shown ? (GridLength)Application.Current.Resources["MacColumnAddress"] : new GridLength(0);
+        AddressColumn.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        for (var i = 0; i < NodeList.Items.Count; i++)
+        {
+            if (NodeList.ContainerFromIndex(i) is SelectorItem item)
+            {
+                ShowAddress(item);
+            }
+        }
+    }
+
+    private void ShowAddress(SelectorItem container)
+    {
+        if (container.ContentTemplateRoot is Grid grid && grid.ColumnDefinitions.Count > 3)
+        {
+            grid.ColumnDefinitions[3].Width = addressShown ? (GridLength)Application.Current.Resources["MacColumnAddress"] : new GridLength(0);
+            foreach (var child in grid.Children)
+            {
+                if (child is TextBlock text && Grid.GetColumn(text) == 3)
+                {
+                    text.Visibility = addressShown ? Visibility.Visible : Visibility.Collapsed;
+                }
+            }
         }
     }
 

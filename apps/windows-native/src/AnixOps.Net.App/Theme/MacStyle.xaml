@@ -81,6 +81,10 @@
         <Setter Property="FontFamily" Value="{StaticResource BrandMonoFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource MacTypeMonoSize}" />
     </Style>
+    <!-- A value in a form row, in mono: the row's key is at the body size, so the value is too (one size per row). -->
+    <Style x:Key="MacMonoBodyTextStyle" TargetType="TextBlock" BasedOn="{StaticResource MacBodyTextStyle}">
+        <Setter Property="FontFamily" Value="{StaticResource BrandMonoFontFamily}" />
+    </Style>
     <Style x:Key="MacColumnHeaderTextStyle" TargetType="TextBlock" BasedOn="{StaticResource MacSecondaryTextStyle}" />
 
     <!-- The glyph of a button in a row: a 16 px box. At the body size the glyph's own box is 15 px, which a 32 px button
