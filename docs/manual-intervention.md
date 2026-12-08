@@ -1095,6 +1095,7 @@ CI 通过界面自动化检查控件、核心收到的命令和截图，以下�
   没有保存过节点时不连接、不弹系统的 VPN 授权；iOS 由系统后台刷新拉起 App 时不连接。
 - [ ] 自动更新订阅（S5，`settings.auto_update_subscriptions`）：关闭后到期的订阅不再自动更新（含 iOS 后台刷新），“立即更新”和下拉刷新照常；打开后立即更新到期的订阅。
 - [ ] 站点延迟与直连延迟（H8、H9）：连接后概览（macOS）或链路时延卡片（iOS）依次显示 gstatic、Google、YouTube、Cloudflare 的延迟，“重新测试”重复一次；
-  直连延迟走内核的 direct 出口，确认 `networkcore_ios_measure_delay` 对 `http://` 地址和 direct 出口都能返回延迟（超时显示“超时”，不应显示成 0 ms）。
+  直连延迟只在未连接时测量：断开时显示延迟（`networkcore_ios_measure_delay` 对 `http://` 地址和 direct 出口都能返回延迟，超时显示“超时”，不应显示成 0 ms）；
+  连接期间显示“不可用”（App 自身流量也经过隧道，测不到直连）。
 - [ ] iOS 的 `settings.restore_network` 不提供：iOS 没有系统代理网络设置可恢复，沿用已登记的例外 `X-no-system-proxy`。
 - [ ] macOS 根证书“移除信任”（E1，`extensions.root_remove`）：信任后点“移除信任…”，输入登录密码后状态回到“未信任”，钥匙串里该证书被删除，之后可再次“信任证书…”。
