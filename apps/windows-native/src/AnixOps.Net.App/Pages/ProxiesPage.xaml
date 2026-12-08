@@ -292,7 +292,7 @@
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="p:ProxyRow">
-                        <Grid>
+                        <Grid HorizontalAlignment="Stretch" Loaded="OnRowLoaded">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="{StaticResource MacRowIconColumn}" />
                                 <ColumnDefinition Width="*" />

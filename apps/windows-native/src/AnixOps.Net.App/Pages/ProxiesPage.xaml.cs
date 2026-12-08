@@ -864,9 +864,14 @@ public sealed partial class ProxiesPage : Page
         }
     }
 
-    private void ShowAddress(SelectorItem container)
+    // The row's template may not exist yet when its container is prepared: the row sets its address column once it is loaded.
+    private void OnRowLoaded(object sender, RoutedEventArgs e) => ShowAddress(sender as Grid);
+
+    private void ShowAddress(SelectorItem container) => ShowAddress(container.ContentTemplateRoot as Grid);
+
+    private void ShowAddress(Grid? grid)
     {
-        if (container.ContentTemplateRoot is Grid grid && grid.ColumnDefinitions.Count > 3)
+        if (grid is not null && grid.ColumnDefinitions.Count > 3)
         {
             grid.ColumnDefinitions[3].Width = addressShown ? (GridLength)Application.Current.Resources["MacColumnAddress"] : new GridLength(0);
             foreach (var child in grid.Children)
