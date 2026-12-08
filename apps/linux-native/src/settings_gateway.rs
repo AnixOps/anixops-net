@@ -19,6 +19,8 @@ pub struct Gateway {
     pub on: bool,
     pub available: bool,
     pub reason: Option<String>,
+    /// Why the core turned the gateway off by itself (`settings_changed`), when it did.
+    pub ended: Option<String>,
     pub lan_addresses: Vec<String>,
     pub dns: String,
     pub forwarding_on: bool,
@@ -35,6 +37,7 @@ impl Gateway {
             on: flag("on"),
             available: flag("available"),
             reason: words("reason"),
+            ended: words("ended"),
             lan_addresses: answer
                 .get("lanAddresses")
                 .and_then(Value::as_array)
@@ -60,6 +63,8 @@ pub struct Shown {
     pub sensitive: bool,
     /// Why it cannot be turned on, or empty.
     pub reason: String,
+    /// Why the core turned the gateway off by itself, or empty; shown only while the switch is off.
+    pub ended: String,
     /// The three rows (router, DNS, forwarding) are shown while the gateway is on.
     pub details: bool,
     pub router: String,
@@ -86,6 +91,10 @@ pub fn shown(language: Language, gateway: &Gateway) -> Shown {
         Some("no_privilege") => text(language, "gateway.reason.no_privilege"),
         _ => "",
     };
+    let ended = match gateway.ended.as_deref() {
+        Some("settings_changed") => text(language, "gateway.ended.settings_changed"),
+        _ => "",
+    };
     let router = if gateway.lan_addresses.is_empty() {
         text(language, "gateway.router.none").to_owned()
     } else {
@@ -99,6 +108,11 @@ pub fn shown(language: Language, gateway: &Gateway) -> Shown {
             String::new()
         } else {
             reason.to_owned()
+        },
+        ended: if gateway.on {
+            String::new()
+        } else {
+            ended.to_owned()
         },
         details: gateway.on,
         router,
@@ -183,6 +197,40 @@ mod tests {
             &Gateway::read(&answer(false, false, Some("no_privilege"))),
         );
         assert_eq!(page.reason, "沒有修改轉送設定的權限。");
+    }
+
+    #[test]
+    fn the_core_turning_it_off_by_itself_is_said_only_while_off() {
+        let mut off = answer(false, true, None);
+        off["ended"] = json!("settings_changed");
+        let read = Gateway::read(&off);
+        assert_eq!(read.ended.as_deref(), Some("settings_changed"));
+        assert_eq!(
+            shown(Language::Chinese, &read).ended,
+            "其他程序修改了转发设置，网关模式已关闭。"
+        );
+        assert_eq!(
+            shown(Language::English, &read).ended,
+            "Another program changed the forwarding settings. Gateway mode is off."
+        );
+        // On again, or a reason this window does not know, or no `ended` at all: nothing is said.
+        let mut on = answer(true, true, None);
+        on["ended"] = json!("settings_changed");
+        assert!(shown(Language::Chinese, &Gateway::read(&on))
+            .ended
+            .is_empty());
+        off["ended"] = json!("something_new");
+        assert!(shown(Language::Chinese, &Gateway::read(&off))
+            .ended
+            .is_empty());
+        off["ended"] = Value::Null;
+        assert_eq!(Gateway::read(&off).ended, None);
+        assert!(shown(
+            Language::Chinese,
+            &Gateway::read(&answer(false, true, None))
+        )
+        .ended
+        .is_empty());
     }
 
     #[test]
