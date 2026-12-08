@@ -791,6 +791,7 @@ struct ConnectionsSummary: View {
             }
             .buttonStyle(.plain)
             .disabled(open == nil)
+            .accessibilityIdentifier("overview.connections.open")
             bar
             legend
             let sources = breakdown.topApps.isEmpty ? breakdown.topSites : breakdown.topApps
