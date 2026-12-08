@@ -559,6 +559,8 @@ public sealed class ParityGateTests
 
     private static ToggleState StateOf(AppSession app, string locator)
     {
+        // A switch that belongs to the engine is enabled once the page has learned the engine's state; wait for that, as for a button.
+        WaitUntil(() => Snapshot(app).TryGetValue(locator, out var found) && found.Current.IsEnabled, TimeSpan.FromSeconds(20), throwOnTimeout: false);
         var element = WaitForElement(app, locator) ?? throw new InvalidOperationException($"'{locator}' is gone");
         if (!element.TryGetCurrentPattern(TogglePattern.Pattern, out var pattern))
         {

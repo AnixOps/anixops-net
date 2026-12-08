@@ -104,7 +104,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="CaptureLabel" Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource OpticalBodyTextStyle}" />
                             <TextBlock x:Name="CaptureState" Grid.Column="1" MaxWidth="420" VerticalAlignment="Center" HorizontalAlignment="Right" AutomationProperties.AutomationId="Activity.CaptureState" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource OpticalBodyTextStyle}" TextTrimming="CharacterEllipsis" />
-                            <ToggleSwitch x:Name="CaptureSwitch" Grid.Column="2" MinWidth="0" VerticalAlignment="Center" AutomationProperties.AutomationId="Activity.Capture" OffContent="" OnContent="" Toggled="OnCaptureToggled" />
+                            <ToggleSwitch x:Name="CaptureSwitch" Grid.Column="2" MinWidth="0" VerticalAlignment="Center" AutomationProperties.AutomationId="Activity.Capture" OffContent="" OnContent="" Toggled="OnCaptureToggled" IsEnabled="False" />
                         </Grid>
                         <Grid Padding="16,12" ColumnSpacing="16" ui:UiGeometry.Role="row">
                             <Grid.ColumnDefinitions>

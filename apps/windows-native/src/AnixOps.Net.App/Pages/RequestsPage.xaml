@@ -276,7 +276,7 @@
                         SelectionChanged="OnTabChanged"
                         Style="{StaticResource MacSegmentedStyle}"
                         ui:UiGeometry.Role="radio">
-                        <ListViewItem x:Name="OverviewTab" AutomationProperties.AutomationId="Requests.Tab.Overview" IsSelected="True" />
+                        <ListViewItem x:Name="OverviewTab" AutomationProperties.AutomationId="Requests.Tab.Overview" />
                         <ListViewItem x:Name="RequestTab" AutomationProperties.AutomationId="Requests.Tab.Request" />
                         <ListViewItem x:Name="ResponseTab" AutomationProperties.AutomationId="Requests.Tab.Response" />
                         <ListViewItem x:Name="TimelineTab" AutomationProperties.AutomationId="Requests.Tab.Timeline" />

@@ -84,8 +84,7 @@ public sealed record CaptureStatus(bool Enabled, long Used, long Budget, long Co
 
 /// <summary>
 /// What the capture row allows. Capture belongs to the running engine: while its status cannot be read (no engine, no service),
-/// everything that needs captured traffic waits and the caption says so. The switch itself stays operable, so that it is never
-/// out of reach at the moment the engine comes up; the core refuses a request that the engine cannot take and the page says why.
+/// the switch and everything that needs captured traffic wait, and the caption says so.
 /// </summary>
 public sealed record CaptureControls(bool SwitchEnabled, bool ClearEnabled, bool ExportEnabled, bool SaveEnabled, string? CaptionKey)
 {
@@ -93,7 +92,7 @@ public sealed record CaptureControls(bool SwitchEnabled, bool ClearEnabled, bool
     public const string IdleKey = "activity.capture.idle";
 
     public static CaptureControls For(CaptureStatus? status) => status is null
-        ? new CaptureControls(true, false, false, false, IdleKey)
+        ? new CaptureControls(false, false, false, false, IdleKey)
         : new CaptureControls(true, status.Connections > 0 || status.Used > 0, status.Connections > 0, status.Connections > 0, null);
 }
 

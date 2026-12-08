@@ -56,6 +56,8 @@ public sealed partial class RequestsPage : Page
     public RequestsPage()
     {
         InitializeComponent();
+        // Selected here, not in the markup: the selection event would fire while the panels it shows are still being built.
+        Tabs.SelectedIndex = 0;
         timer.Tick += (_, _) => _ = PollAsync();
         Unloaded += (_, _) => timer.Stop();
         SizeChanged += (_, _) => PlaceInspector();

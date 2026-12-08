@@ -58,6 +58,7 @@ public sealed partial class ActivityPage : Page
     private CaptureStatus? capture;
     private bool settingSwitch;
     private bool refreshing;
+    private bool refreshAgain;
     private int ticks;
     private string period = "today";
     private IReadOnlyList<LogLine> logs = [];
@@ -69,7 +70,14 @@ public sealed partial class ActivityPage : Page
     {
         InitializeComponent();
         timer.Tick += (_, _) => _ = RefreshAsync();
-        Unloaded += (_, _) => timer.Stop();
+        Unloaded += (_, _) =>
+        {
+            timer.Stop();
+            if (core is not null)
+            {
+                core.Changed -= OnLinkChanged;
+            }
+        };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -86,10 +94,16 @@ public sealed partial class ActivityPage : Page
         DrawCapture();
         if (core is not null)
         {
+            core.Changed -= OnLinkChanged;
+            core.Changed += OnLinkChanged;
             timer.Start();
             _ = RefreshAsync();
         }
     }
+
+    // The engine's capture status is learned as soon as the connection changes, not at the next tick.
+    private void OnLinkChanged(LinkStatus status) =>
+        DispatcherQueue.TryEnqueue(() => _ = RefreshAsync());
 
     /// <summary>A time the core wrote as <c>2026-12-07 20:36 UTC</c>, on the local clock as <c>2026-12-08 04:36</c>; anything else as it is.</summary>
     private static string LocalFromCore(string written)
@@ -197,8 +211,14 @@ public sealed partial class ActivityPage : Page
 
     private async Task RefreshAsync()
     {
-        if (core is null || strings is null || refreshing)
+        if (core is null || strings is null)
         {
+            return;
+        }
+        if (refreshing)
+        {
+            // What is being asked may have been asked before the change: ask again when it is done.
+            refreshAgain = true;
             return;
         }
         refreshing = true;
@@ -230,6 +250,11 @@ public sealed partial class ActivityPage : Page
         finally
         {
             refreshing = false;
+            if (refreshAgain)
+            {
+                refreshAgain = false;
+                _ = RefreshAsync();
+            }
         }
     }
 
@@ -282,15 +307,16 @@ public sealed partial class ActivityPage : Page
             return;
         }
         var controls = CaptureControls.For(capture);
-        // Without a readable status nothing is being captured: the switch reads off.
-        var enabled = capture?.Enabled ?? false;
-        settingSwitch = true;
-        if (CaptureSwitch.IsOn != enabled)
+        if (capture is not null)
         {
-            CaptureSwitch.IsOn = enabled;
+            settingSwitch = true;
+            if (CaptureSwitch.IsOn != capture.Enabled)
+            {
+                CaptureSwitch.IsOn = capture.Enabled;
+            }
+            settingSwitch = false;
         }
-        settingSwitch = false;
-        CaptureSwitch.IsEnabled = controls.SwitchEnabled && core is not null;
+        CaptureSwitch.IsEnabled = controls.SwitchEnabled;
         CaptureState.Text = capture is null
             ? strings[CaptureControls.IdleKey]
             : capture.Enabled
