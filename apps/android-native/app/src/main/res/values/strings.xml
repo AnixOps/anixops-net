@@ -1174,4 +1174,14 @@
         <item quantity="other">Only the latest %1$d frames are listed; narrow the list to see others.</item>
     </plurals>
     <string name="frames_note">Frame headers of the whole connection, on the device side and the server side. Payloads are not kept.</string>
+    <string name="home_subscription_update">Update subscription</string>
+    <string name="home_subscription_update_action">Update now</string>
+    <string name="home_peak">Peak speed</string>
+    <string name="home_peak_value">Up %1$s · Down %2$s</string>
+    <string name="home_chart">Speed over the last two minutes</string>
+    <string name="home_direct_probe">Direct delay</string>
+    <string name="home_delay">Site delay</string>
+    <string name="home_delay_retest">Test again</string>
+    <string name="home_delay_untested">Not tested</string>
+    <string name="home_delay_none">No response</string>
 </resources>

@@ -1124,4 +1124,14 @@
         <item quantity="other">只列出最近 %1$d 帧；缩小范围可查看其他帧。</item>
     </plurals>
     <string name="frames_note">整个连接的帧头，分本机一侧和服务器一侧。不保留帧的内容。</string>
+    <string name="home_subscription_update">更新订阅</string>
+    <string name="home_subscription_update_action">立即更新</string>
+    <string name="home_peak">峰值速度</string>
+    <string name="home_peak_value">上传 %1$s · 下载 %2$s</string>
+    <string name="home_chart">最近两分钟的速度曲线</string>
+    <string name="home_direct_probe">直连延迟</string>
+    <string name="home_delay">站点延迟</string>
+    <string name="home_delay_retest">重新测试</string>
+    <string name="home_delay_untested">未测试</string>
+    <string name="home_delay_none">无响应</string>
 </resources>

@@ -172,6 +172,8 @@ data class NetworkProbe(
     val exitIp: String? = null,
     /** Two-letter country code of the exit. */
     val exitLocation: String? = null,
+    /** Milliseconds a site reached around the proxy took; null when it did not answer or was not asked. */
+    val directMs: Long? = null,
 )
 
 /** The overview page (`view.overview`, crates/client-view). */

@@ -344,6 +344,8 @@ fun AnixApp(
             closeAll = { app.closeAllConnections() },
             dismissNotice = app::clearNotice,
             setConnectionQuery = app::setConnectionQuery,
+            updateSubscription = app::updateSubscription,
+            retestSites = app::retestSites,
             // An empty offer opens the import form on 代理 (or 出口), like an `anixops://import` link.
             openImport = { proxies.offerImport("") },
         ),

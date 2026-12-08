@@ -1,5 +1,6 @@
 package io.anixops.net.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -77,6 +81,10 @@ data class HomeActions(
     val openImport: () -> Unit = {},
     /** Searches the open connections (where they go, the rule, the route); blank shows them all. */
     val setConnectionQuery: (String) -> Unit = {},
+    /** Downloads the subscription in use again. */
+    val updateSubscription: () -> Unit = {},
+    /** Times the fixed sites through the node in use again. */
+    val retestSites: () -> Unit = {},
 )
 
 /** 首页: the connection switch on the brand hero card, live traffic, what the connection uses, open connections. */
@@ -97,7 +105,7 @@ fun HomeScreen(
         if (error != null) ErrorCard(error)
         // 组网, only while the engine has the mesh module (docs/mesh-ui.md, 入口与导航).
         mesh.page?.entry?.takeIf { it.available }?.let { entry -> MeshEntrySection(entry, mesh.busy, meshActions, openMesh) }
-        TrafficSection(overview?.traffic)
+        TrafficSection(overview?.traffic, state.speed)
         Section(title = null) {
             InfoRow(
                 stringResource(R.string.home_egress),
@@ -112,6 +120,14 @@ fun HomeScreen(
                 divider = true,
                 valueTag = "overview.subscription",
             )
+            InfoRow(
+                stringResource(R.string.home_subscription_update),
+                stringResource(if (state.updatingSubscription) R.string.status_working else R.string.home_subscription_update_action),
+                divider = true,
+                onClick = actions.updateSubscription,
+                enabled = snapshot?.subscription != null && !state.updatingSubscription,
+                tag = "overview.subscription_update",
+            )
             RoutingRow(snapshot?.routingMode, enabled = snapshot != null && !state.busy, onChoose = actions.setRoutingMode)
             InfoRow(
                 stringResource(R.string.home_exit_ip),
@@ -120,7 +136,16 @@ fun HomeScreen(
                 divider = true,
                 valueTag = "overview.egress_ip",
             )
+            InfoRow(
+                stringResource(R.string.home_direct_probe),
+                state.probe?.let { probe ->
+                    probe.directMs?.let { stringResource(R.string.duration_ms, it) } ?: stringResource(R.string.home_delay_none)
+                } ?: stringResource(R.string.home_after_connect),
+                divider = true,
+                valueTag = "overview.direct_probe",
+            )
         }
+        DelaySection(state, actions)
         if (overview?.state == "connected") {
             TrafficRankingSection(state.connectionEntries)
             ExitSplitSection(state.connectionEntries)
@@ -206,7 +231,7 @@ private fun ConnectionCard(overview: Overview?, busy: Boolean, nodeCount: Int, a
 }
 
 @Composable
-private fun TrafficSection(traffic: Traffic?) {
+private fun TrafficSection(traffic: Traffic?, speed: SpeedHistory) {
     Section(stringResource(R.string.home_traffic)) {
         if (traffic == null) {
             Text(
@@ -233,6 +258,83 @@ private fun TrafficSection(traffic: Traffic?) {
                     rateTag = "overview.download",
                 )
             }
+        }
+        RowDivider()
+        InfoRow(
+            stringResource(R.string.home_peak),
+            if (speed.samples.isEmpty()) {
+                stringResource(R.string.home_after_connect)
+            } else {
+                stringResource(R.string.home_peak_value, formatRate(speed.peakUpload), formatRate(speed.peakDownload))
+            },
+            valueTag = "overview.traffic_peak",
+        )
+        SpeedChart(speed)
+    }
+}
+
+/** The last two minutes of upload and download on one scale: download in the accent, upload fainter. */
+@Composable
+private fun SpeedChart(speed: SpeedHistory) {
+    val palette = LocalBrandPalette.current
+    val (download, upload) = speed.heights()
+    val description = stringResource(R.string.home_chart)
+    Box(
+        Modifier
+            .testTag("overview.traffic_chart")
+            .semantics { contentDescription = description }
+            .fillMaxWidth()
+            .height(ChartHeight + BrandSpacing.md * 2)
+            .padding(BrandSpacing.md),
+    ) {
+        Canvas(Modifier.fillMaxWidth().height(ChartHeight)) {
+            val stroke = Stroke(width = 2.dp.toPx())
+            fun draw(values: List<Float>, color: Color) {
+                if (values.size < 2) return
+                val path = Path()
+                values.forEachIndexed { index, value ->
+                    // The newest reading is at the right edge; the line fills from there.
+                    val x = size.width * (SpeedHistory.CAPACITY - values.size + index) / (SpeedHistory.CAPACITY - 1)
+                    val y = size.height - 1f - value * (size.height - 2f)
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(path, color, style = stroke)
+            }
+            draw(upload, palette.primary.copy(alpha = 0.4f))
+            draw(download, palette.primary)
+        }
+    }
+}
+
+private val ChartHeight = 48.dp
+
+/** The delay to the fixed sites through the node in use, with the button that measures them again. */
+@Composable
+private fun DelaySection(state: UiState, actions: HomeActions) {
+    val connected = state.overview?.state == "connected" && state.overview.node != null
+    Section(
+        stringResource(R.string.home_delay),
+        action = {
+            TextButton(
+                onClick = actions.retestSites,
+                enabled = connected && !state.testingSites,
+                modifier = Modifier.testTag("overview.delay_retest"),
+            ) {
+                Text(stringResource(if (state.testingSites) R.string.status_working else R.string.home_delay_retest))
+            }
+        },
+        modifier = Modifier.testTag("overview.delay"),
+    ) {
+        DelaySites.forEachIndexed { index, site ->
+            InfoRow(
+                site.name,
+                when {
+                    site.name !in state.siteDelays -> stringResource(if (connected) R.string.home_delay_untested else R.string.home_after_connect)
+                    else -> state.siteDelays[site.name]?.let { stringResource(R.string.duration_ms, it) }
+                        ?: stringResource(R.string.home_delay_none)
+                },
+                divider = index > 0,
+            )
         }
     }
 }

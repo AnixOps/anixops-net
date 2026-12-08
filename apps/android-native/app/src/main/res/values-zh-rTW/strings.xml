@@ -1121,4 +1121,14 @@
         <item quantity="other">只列出最近 %1$d 個影格；縮小範圍可查看其他影格。</item>
     </plurals>
     <string name="frames_note">整條連線的影格標頭，分本機一側和伺服器一側。不保留影格的內容。</string>
+    <string name="home_subscription_update">更新訂閱</string>
+    <string name="home_subscription_update_action">立即更新</string>
+    <string name="home_peak">峰值速度</string>
+    <string name="home_peak_value">上傳 %1$s · 下載 %2$s</string>
+    <string name="home_chart">最近兩分鐘的速度曲線</string>
+    <string name="home_direct_probe">直連延遲</string>
+    <string name="home_delay">站點延遲</string>
+    <string name="home_delay_retest">重新測試</string>
+    <string name="home_delay_untested">未測試</string>
+    <string name="home_delay_none">無回應</string>
 </resources>
