@@ -219,6 +219,8 @@ struct RuleTestSection: View {
     @State private var port = "443"
     @State private var udp = false
     @State private var address = ""
+    /// The program making the connection, for `PROCESS-NAME` rules (macOS).
+    @State private var process = ""
     @State private var answer: RuntimeControl.RouteTestAnswer?
     @State private var failed = false
     @State private var testing = false
@@ -247,6 +249,13 @@ struct RuleTestSection: View {
                 .wholePointHeight()
                 .macGeometry(role: .text, name: "value", style: .body)
                 .listRowBackground(brand.surface)
+            #if os(macOS)
+            TextField("程序名（可选）", text: $process, prompt: Text(verbatim: "Safari"))
+                .plainTextEntry(url: false)
+                .wholePointHeight()
+                .macGeometry(role: .text, name: "value", style: .body)
+                .listRowBackground(brand.surface)
+            #endif
             Button {
                 Task {
                     await test()
@@ -325,7 +334,8 @@ struct RuleTestSection: View {
             host: host.trimmingCharacters(in: .whitespaces),
             port: UInt16(port.trimmingCharacters(in: .whitespaces)) ?? 443,
             udp: udp,
-            address: address
+            address: address,
+            process: process
         )
         answer = RuntimeControl.decode(RuntimeControl.RouteTestAnswer.self, from: await tunnel.control(request))
         failed = answer == nil

@@ -32,6 +32,7 @@ extension DiagnosticModule {
         case .mitm: return "HTTPS 解密"
         case .scripts: return "脚本"
         case .memory: return "内存"
+        case .app: return "应用"
         }
     }
 }

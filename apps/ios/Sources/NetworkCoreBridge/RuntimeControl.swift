@@ -24,8 +24,9 @@ public enum RuntimeControl {
     /// Sets those counts to zero; answers `RuleHits`.
     case clearRuleHits
     /// Which rule decides a connection to `host` and where it goes, without opening or counting one
-    /// (`RouteTestAnswer`). `address` is the IP the domain resolves to, for rules that need it.
-    case testRoute(host: String, port: UInt16, udp: Bool, address: String?)
+    /// (`RouteTestAnswer`). `address` is the IP the domain resolves to, for rules that need it; `process` is the name
+    /// of the program making the connection, for `PROCESS-NAME` rules.
+    case testRoute(host: String, port: UInt16, udp: Bool, address: String?, process: String? = nil)
     /// Plugin scripts that run outside HTTP flows (`cron`, `network-changed`, `generic`).
     case scripts
     /// What scripts posted since the last call; each notification comes once.
@@ -170,12 +171,15 @@ public enum RuntimeControl {
             object = ["cmd": "rule_hits"]
         case .clearRuleHits:
             object = ["cmd": "clear_rule_hits"]
-        case let .testRoute(host, port, udp, address):
+        case let .testRoute(host, port, udp, address, process):
             var request: [String: Any] = [
                 "cmd": "test_route", "host": host, "port": Int(port), "network": udp ? "udp" : "tcp",
             ]
             if let address = address?.trimmingCharacters(in: .whitespaces), !address.isEmpty {
                 request["address"] = address
+            }
+            if let process = process?.trimmingCharacters(in: .whitespaces), !process.isEmpty {
+                request["process"] = process
             }
             object = request
         case .scripts:

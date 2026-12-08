@@ -1,6 +1,566 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+  "请求连接": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Connect requested"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已要求連線"
+        }
+      }
+    }
+  },
+  "请求断开": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Disconnect requested"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已要求中斷連線"
+        }
+      }
+    }
+  },
+  "应用日志": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "App log"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "應用程式日誌"
+        }
+      }
+    }
+  },
+  "应用日志…": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "App log…"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "應用程式日誌…"
+        }
+      }
+    }
+  },
+  "筛选日志": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Filter log"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "篩選日誌"
+        }
+      }
+    }
+  },
+  "复制日志": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Copy log"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "拷貝日誌"
+        }
+      }
+    }
+  },
+  "清空日志": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Clear log"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "清除日誌"
+        }
+      }
+    }
+  },
+  "清空应用日志？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Clear the app log?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "清除應用程式日誌？"
+        }
+      }
+    }
+  },
+  "会清除应用日志，隧道日志也不再显示到现在为止的内容。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "This clears the app log, and the tunnel log stops showing what it holds up to now."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "會清除應用程式日誌，隧道日誌也不再顯示到目前為止的內容。"
+        }
+      }
+    }
+  },
+  "检查配置": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Check configuration"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "檢查設定"
+        }
+      }
+    }
+  },
+  "检查节点、本地规则和 DNS 设置是否有效，不改动配置，也不需要连接。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Checks that the nodes, local rules and DNS settings are valid. It changes nothing and needs no connection."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "檢查節點、本機規則和 DNS 設定是否有效，不改動設定，也不需要連線。"
+        }
+      }
+    }
+  },
+  "共 %lld 个节点，当前节点“%@”。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%lld nodes, current node “%@”."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "共 %lld 個節點，目前節點「%@」。"
+        }
+      }
+    }
+  },
+  "没有选中的节点，请在“代理”中选择一个节点。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No node is selected. Pick one in Proxies."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "沒有選取的節點，請在「代理」中選擇一個節點。"
+        }
+      }
+    }
+  },
+  "没有可用节点，请先导入节点。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No nodes are available. Import nodes first."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "沒有可用節點，請先匯入節點。"
+        }
+      }
+    }
+  },
+  "有 %lld 条本地规则无效，请在“我的规则”中修改或删除。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%lld local rules are invalid. Edit or delete them in My rules."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "有 %lld 條本機規則無效，請在「我的規則」中修改或刪除。"
+        }
+      }
+    }
+  },
+  "%lld 条本地规则均有效。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "All %lld local rules are valid."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%lld 條本機規則均有效。"
+        }
+      }
+    }
+  },
+  "DNS 服务器“%@”的地址无效，请在“DNS”中修改或删除。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The address of DNS server “%@” is invalid. Edit or delete it in DNS."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "DNS 伺服器「%@」的位址無效，請在「DNS」中修改或刪除。"
+        }
+      }
+    }
+  },
+  "%lld 个 DNS 服务器均有效。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "All %lld DNS servers are valid."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%lld 個 DNS 伺服器均有效。"
+        }
+      }
+    }
+  },
+  "有 %lld 个规则集超出引擎上限，不会生效。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "%lld rule sets are over the engine limit and will not apply."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "有 %lld 個規則集超出引擎上限，不會生效。"
+        }
+      }
+    }
+  },
+  "没有发现问题。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No problems found."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "沒有發現問題。"
+        }
+      }
+    }
+  },
+  "检查配置：没有发现问题": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Check configuration: no problems found"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "檢查設定：沒有發現問題"
+        }
+      }
+    }
+  },
+  "检查配置：有需要注意的项目": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Check configuration: items need attention"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "檢查設定：有需要注意的項目"
+        }
+      }
+    }
+  },
+  "检查配置：发现无效的配置": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Check configuration: invalid settings found"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "檢查設定：發現無效的設定"
+        }
+      }
+    }
+  },
+  "重启内核": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Restart core"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新啟動核心"
+        }
+      }
+    }
+  },
+  "重启内核…": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Restart core…"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新啟動核心…"
+        }
+      }
+    }
+  },
+  "恢复网络设置": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Restore network settings"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "還原網路設定"
+        }
+      }
+    }
+  },
+  "重启内核会断开并按已保存的配置重新连接。恢复网络设置会让内核重建对节点的连接并关闭现有连接，网络环境变化后连接异常时使用。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Restarting the core disconnects and connects again with the saved configuration. Restoring network settings makes the core rebuild its connections to nodes and closes the open ones; use it when connections misbehave after the network changed."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新啟動核心會中斷連線並依已儲存的設定重新連線。還原網路設定會讓核心重建對節點的連線並關閉現有連線，網路環境變更後連線異常時使用。"
+        }
+      }
+    }
+  },
+  "重启内核？": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Restart the core?"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新啟動核心？"
+        }
+      }
+    }
+  },
+  "重启": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Restart"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "重新啟動"
+        }
+      }
+    }
+  },
+  "进行中的连接会中断，随后自动重新连接。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Open connections are interrupted, then it connects again."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "進行中的連線會中斷，隨後自動重新連線。"
+        }
+      }
+    }
+  },
+  "程序名（可选）": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Program name (optional)"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "程式名稱（選填）"
+        }
+      }
+    }
+  },
+  "隧道未运行，系统代理只在连接时设置，没有需要恢复的网络设置。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "The tunnel is not running. The system proxy is only set while connected, so there is nothing to restore."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "隧道未執行，系統代理只在連線時設定，沒有需要還原的網路設定。"
+        }
+      }
+    }
+  },
+  "恢复网络设置失败：内核无响应": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Restoring network settings failed: the core does not answer"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "還原網路設定失敗：核心無回應"
+        }
+      }
+    }
+  },
+  "已恢复网络设置，关闭 %lld 个连接": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Network settings restored, %lld connections closed"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已還原網路設定，關閉 %lld 個連線"
+        }
+      }
+    }
+  },
+  "已恢复网络设置，关闭了 %lld 个连接。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Network settings restored. %lld connections were closed."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "已還原網路設定，關閉了 %lld 個連線。"
+        }
+      }
+    }
+  },
     "可选命令": {
       "localizations": {
         "en": {
