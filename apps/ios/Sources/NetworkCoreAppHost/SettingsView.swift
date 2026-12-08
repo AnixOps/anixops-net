@@ -58,6 +58,7 @@ struct SettingsView: View {
                     NavigationLink(value: SettingsSubpage.advanced) {
                         GeoLabel(title: "高级", systemImage: "gearshape.2")
                     }
+                    .accessibilityIdentifier("settings.tab.advanced")
                     .listRowBackground(brand.surface)
                 }
 

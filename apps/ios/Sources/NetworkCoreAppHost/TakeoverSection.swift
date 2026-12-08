@@ -63,6 +63,13 @@ struct TakeoverSection: View {
             #else
             .pickerStyle(.segmented)
             #endif
+            .accessibilityIdentifier("settings.tun")
+            LabeledContent("系统代理") {
+                Text(systemProxyStatus)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("settings.system_proxy_status")
             #if os(macOS)
             if tunnel.takeover.usesSystemProxy {
                 // The Settings window has no navigation to push to: the list is edited in a sheet, as the Wi-Fi rules are.
@@ -81,6 +88,13 @@ struct TakeoverSection: View {
         } footer: {
             Text(Self.explanation(tunnel.takeover))
         }
+    }
+
+    /// 已设置 only while the tunnel is up and the mode sets the system proxy; the system takes the proxy back with the tunnel.
+    private var systemProxyStatus: String {
+        tunnel.takeover.usesSystemProxy && tunnel.connection == .connected
+            ? String(localized: "已设置")
+            : String(localized: "未设置")
     }
 
     private var exceptionsSummary: String {
