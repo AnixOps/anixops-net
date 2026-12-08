@@ -804,6 +804,14 @@ public sealed class ParityGateTests
         ((TogglePattern)pattern).Toggle();
     }
 
+    /// <summary>What the core says about the gateway: on, off, or nothing it can read.</summary>
+    private static bool? GatewayOn(SecondWindow second)
+    {
+        var status = second.AskAsync("gateway_status").GetAwaiter().GetResult();
+        return status.ValueKind == JsonValueKind.Object && status.TryGetProperty("on", out var on)
+            && on.ValueKind is JsonValueKind.True or JsonValueKind.False ? on.ValueKind == JsonValueKind.True : null;
+    }
+
     /// <summary>
     /// Switches it, waits for it to show the new state, and, as a window that was started again reads its state from the
     /// core only, checks that the state stayed. Then switches it back.
@@ -819,6 +827,22 @@ public sealed class ParityGateTests
             if (!changed)
             {
                 return "the switch did not change its state when it was switched: " + WhatTheWindowSays(run);
+            }
+            if (entry.Needs.Contains("tun"))
+            {
+                if (run.Second is not { } second)
+                {
+                    return "no window to ask the core whether the gateway is on";
+                }
+                // The gateway's switch moves when it is pressed and moves back when the core refuses; its state alone is
+                // no proof. The core has to report the gateway on before the press counts.
+                var wanted = before != ToggleState.On;
+                var reported = false;
+                WaitUntil(() => reported = GatewayOn(second) == wanted, CoreWait, throwOnTimeout: false);
+                if (!reported)
+                {
+                    return "the core did not turn the gateway " + (wanted ? "on" : "off") + ": " + WhatTheWindowSays(run);
+                }
             }
             if (entry.AckPersist)
             {
