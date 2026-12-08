@@ -113,7 +113,9 @@ public sealed class FirstRunTests
         using var service = ServiceProcess.Start();
         await using var second = await SecondWindow.JoinAsync(service.PipeName);
         using var app = AppSession.Start("--language", "en", "--pipe", service.PipeName);
-        Wait(() => app.Find("Shell.Connection").Current.IsEnabled, () => "the window did not open");
+        // The window has the core once its status names the core's version (a fresh core has no node, so the switch stays off).
+        var prefix = CoreTests.ConnectedPrefix(Strings.For("en"));
+        CoreTests.WaitForStatus(app, text => text.StartsWith(prefix, StringComparison.Ordinal) && text.Length > prefix.Length, $"'{prefix} <version>'");
         await second.AskAsync("set_routing_mode", """{ "mode": "rule" }""");
 
         // What the system does for a click on the link: starts the program with the link, which hands it over and ends.

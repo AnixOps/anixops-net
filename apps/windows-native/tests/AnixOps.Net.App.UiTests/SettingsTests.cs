@@ -129,7 +129,8 @@ public sealed class SettingsTests
                 var element = app.Find(id);
                 Assert.Equal(strings[name], element.Current.Name);
                 // Copying the configuration needs no core: the text is made from the window's own path.
-                if (id is not ("Settings.Terms" or "Settings.PrivacyPolicy" or "Settings.Appearance" or "Settings.Language" or "Settings.AgentConfigCopy" or "Settings.CliCopy"))
+                // The appearance, language and mode are the window's own preferences (app.json): they need no core either.
+                if (id is not ("Settings.Terms" or "Settings.PrivacyPolicy" or "Settings.Appearance" or "Settings.Language" or "Settings.Mode" or "Settings.AgentConfigCopy" or "Settings.CliCopy"))
                 {
                     Assert.False(element.Current.IsEnabled, $"'{id}' is on without a core");
                 }
