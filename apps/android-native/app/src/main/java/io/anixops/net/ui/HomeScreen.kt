@@ -130,14 +130,17 @@ fun HomeScreen(
                 divider = true,
                 valueTag = "overview.subscription",
             )
-            InfoRow(
-                stringResource(R.string.home_subscription_update),
-                stringResource(if (state.updatingSubscription) R.string.status_working else R.string.home_subscription_update_action),
-                divider = true,
-                onClick = actions.updateSubscription,
-                enabled = snapshot?.subscription != null && !state.updatingSubscription,
-                tag = "overview.subscription_update",
-            )
+            // Only a subscription with a URL can be refreshed; with none, the row would offer nothing.
+            if (snapshot?.subscription?.let { it.startsWith("http://") || it.startsWith("https://") } == true) {
+                InfoRow(
+                    stringResource(R.string.home_subscription_update),
+                    stringResource(if (state.updatingSubscription) R.string.status_working else R.string.home_subscription_update_action),
+                    divider = true,
+                    onClick = actions.updateSubscription,
+                    enabled = snapshot?.subscription != null && !state.updatingSubscription,
+                    tag = "overview.subscription_update",
+                )
+            }
             RoutingRow(snapshot?.routingMode, enabled = snapshot != null && !state.busy, onChoose = actions.setRoutingMode)
             InfoRow(
                 stringResource(R.string.home_exit_ip),
@@ -278,17 +281,19 @@ private fun TrafficSection(traffic: Traffic?, speed: SpeedHistory) {
         // the rows of text that alignment.md G7 measures. With fewer than two readings there is no line to draw, so
         // no chart (an empty card would look broken).
         if (traffic != null && speed.samples.size >= 2) SpeedChart(speed)
-        RowDivider()
-        InfoRow(
-            stringResource(R.string.home_peak),
-            if (speed.samples.isEmpty()) {
-                // Connected and nothing measured yet is not "after connecting": that is only for the disconnected state.
-                if (traffic != null) "—" else stringResource(R.string.home_after_connect)
-            } else {
-                stringResource(R.string.home_peak_value, formatRate(speed.peakUpload), formatRate(speed.peakDownload))
-            },
-            valueTag = "overview.traffic_peak",
-        )
+        // Not connected, or nothing to show: the placeholder row above already says "after connecting".
+        if (traffic != null) {
+            RowDivider()
+            InfoRow(
+                stringResource(R.string.home_peak),
+                if (speed.samples.isEmpty()) {
+                    "—"
+                } else {
+                    stringResource(R.string.home_peak_value, formatRate(speed.peakUpload), formatRate(speed.peakDownload))
+                },
+                valueTag = "overview.traffic_peak",
+            )
+        }
     }
 }
 
