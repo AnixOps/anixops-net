@@ -370,7 +370,7 @@ private struct SiteDelayList: View {
                 Button("重新测试") {
                     Task {
                         await model.testSiteDelays(tunnel)
-                        await model.probeDirect()
+                        await model.probeDirect(tunnelConnected: tunnel.connection == .connected)
                     }
                 }
                 .font(.footnote.weight(.semibold))
@@ -386,7 +386,22 @@ private struct SiteDelayList: View {
             // One container element: without it the identifier lands on every row.
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("overview.delay")
-            if let direct = DelayText.text(model.directDelay) {
+            if tunnel.connection == .connected {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text("直连延迟")
+                        Spacer(minLength: 4)
+                        Text("不可用")
+                    }
+                    Text("连接期间 App 自身的流量也经过隧道，无法测得直连延迟；断开后再测量。")
+                        .font(.caption2)
+                }
+                .font(.caption)
+                .foregroundStyle(brand.text2)
+                .frame(minHeight: 24)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("overview.direct_probe")
+            } else if let direct = DelayText.text(model.directDelay) {
                 HStack {
                     Text("直连延迟")
                     Spacer(minLength: 4)

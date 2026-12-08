@@ -141,10 +141,11 @@ struct HomeView: View {
                 }
                 #endif
                 guard tunnel.connection == .connected else {
+                    // Off: the app's own traffic is direct, so the direct delay can be timed here.
+                    await dashboard.probeDirect(tunnelConnected: false)
                     return
                 }
                 await dashboard.testSiteDelays(tunnel)
-                await dashboard.probeDirect()
             }
             .task(id: tunnel.vpnConnection) {
                 await mesh.poll(tunnel)

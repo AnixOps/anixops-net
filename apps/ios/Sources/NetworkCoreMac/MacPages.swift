@@ -107,10 +107,11 @@ struct MacHomePage: View {
             #endif
             // The fixed sites and the direct path are timed when the tunnel comes up (清单 H8, H9); 重新测试 repeats it.
             guard tunnel.connection == .connected else {
+                // Off: the app's own traffic is direct, so the direct delay can be timed here.
+                await dashboard.probeDirect(tunnelConnected: false)
                 return
             }
             await dashboard.testSiteDelays(tunnel)
-            await dashboard.probeDirect()
         }
         .task {
             await dashboard.observe(tunnel)
@@ -377,7 +378,12 @@ struct MacHomePage: View {
     /// The delay of a site reached around the proxy (清单 H9).
     @ViewBuilder
     private var directValue: some View {
-        if tunnel.isConnected, let text = DelayText.text(dashboard.directDelay) {
+        if tunnel.isConnected {
+            // The app's own traffic goes through the tunnel while it is up, so there is nothing direct to time.
+            Text("不可用")
+                .foregroundStyle(.secondary)
+                .help("连接期间 App 自身的流量也经过隧道，无法测得直连延迟；断开后再测量。")
+        } else if let text = DelayText.text(dashboard.directDelay) {
             Text(verbatim: text)
                 .monospacedDigit()
         } else {
@@ -546,7 +552,7 @@ struct MacHomePage: View {
                 Button("重新测试") {
                     Task {
                         await dashboard.testSiteDelays(tunnel)
-                        await dashboard.probeDirect()
+                        await dashboard.probeDirect(tunnelConnected: tunnel.isConnected)
                     }
                 }
                 .controlSize(.small)

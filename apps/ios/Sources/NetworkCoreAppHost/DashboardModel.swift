@@ -217,7 +217,6 @@ final class DashboardModel {
             topApps = []
             recent = []
             siteDelays = [:]
-            directDelay = nil
             pathProbe = nil
             ruleHits = nil
             groups = []
@@ -333,7 +332,12 @@ final class DashboardModel {
     }
 
     /// Times a site around the proxy, from the app's own engine (清单 H9); the answer stays until the next call.
-    func probeDirect() async {
+    /// Only while the tunnel is off: once it is up, the app's own traffic goes through the tunnel (and Fake-IP DNS
+    /// answers with the engine), so a value measured here would not be the direct path.
+    func probeDirect(tunnelConnected: Bool) async {
+        guard !tunnelConnected else {
+            return
+        }
         guard let site = Self.delaySites.first else {
             return
         }

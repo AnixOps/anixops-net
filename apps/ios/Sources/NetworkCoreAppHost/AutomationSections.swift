@@ -33,7 +33,7 @@ struct AutomationSections: View {
             #endif
         } footer: {
             #if os(macOS)
-            Text("订阅按各自的更新间隔更新；自动恢复最多连续重试 3 次。")
+            Text("订阅按各自的更新间隔更新；自动恢复最多连续重试 3 次，且只在 App 运行时有效。")
             #else
             Text("订阅按各自的更新间隔更新，可在代理页逐个调整。")
             #endif

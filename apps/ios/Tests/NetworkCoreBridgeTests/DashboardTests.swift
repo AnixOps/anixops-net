@@ -59,7 +59,7 @@ final class DashboardLayoutTests: XCTestCase {
     }
 
     func testWideRowsFillFourSlots() {
-        let layout = DashboardLayout(order: [.usage, .speed, .network, .dns, .exitIP, .groups], hidden: [.topHosts, .events, .latency, .connections, .rules])
+        let layout = DashboardLayout(order: [.usage, .speed, .network, .dns, .exitIP, .groups], hidden: [.topHosts, .events, .latency, .connections, .rules, .recent])
         XCTAssertEqual(layout.rows(columns: 4), [[.usage, .speed], [.network, .dns, .exitIP], [.groups]])
         XCTAssertEqual(layout.rows(columns: 1), [[.usage], [.speed], [.network], [.dns], [.exitIP], [.groups]])
         XCTAssertEqual(DashboardLayout.span(of: .speed, columns: 4), 2)

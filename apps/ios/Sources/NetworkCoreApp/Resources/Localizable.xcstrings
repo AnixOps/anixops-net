@@ -145,18 +145,50 @@
       }
     }
   },
-  "订阅按各自的更新间隔更新；自动恢复最多连续重试 3 次。": {
+  "订阅按各自的更新间隔更新；自动恢复最多连续重试 3 次，且只在 App 运行时有效。": {
     "localizations": {
       "en": {
         "stringUnit": {
           "state": "translated",
-          "value": "Subscriptions update by their own interval; recovery tries at most 3 times in a row."
+          "value": "Subscriptions update by their own interval; recovery tries at most 3 times in a row and works only while the app is running."
         }
       },
       "zh-Hant": {
         "stringUnit": {
           "state": "translated",
-          "value": "訂閱依各自的更新間隔更新；自動復原最多連續重試 3 次。"
+          "value": "訂閱依各自的更新間隔更新；自動復原最多連續重試 3 次，且只在 App 執行時有效。"
+        }
+      }
+    }
+  },
+  "不可用": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Unavailable"
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "不可用"
+        }
+      }
+    }
+  },
+  "连接期间 App 自身的流量也经过隧道，无法测得直连延迟；断开后再测量。": {
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "While connected, the app's own traffic also goes through the tunnel, so direct latency cannot be measured. It is measured again after disconnecting."
+        }
+      },
+      "zh-Hant": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "連線期間 App 自身的流量也經過隧道，無法測得直連延遲；中斷後再測量。"
         }
       }
     }
