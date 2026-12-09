@@ -97,7 +97,8 @@ public sealed record MeshOwn(
     IReadOnlyList<MeshSuggestedSubnet>? Suggested,
     IReadOnlyList<MeshListen> Listen,
     string? IpForwarding,
-    MeshBackbone? Backbone)
+    MeshBackbone? Backbone,
+    string? NatType = null)
 {
     /// <summary>Reads <c>self</c> of a snapshot, or null when it has none.</summary>
     public static MeshOwn? Read(JsonElement status)
@@ -144,12 +145,13 @@ public sealed record MeshOwn(
             suggested,
             listen,
             MeshJson.Text(own, "ipForwarding"),
-            backbone);
+            backbone,
+            MeshJson.Member(own, "nat") is { } nat ? MeshJson.Text(nat, "type") : null);
     }
 }
 
 /// <summary>A line of a key and a value in the page of this device.</summary>
-/// <param name="Key">Names the line for the page (`name`, `domain`, `address`, `listen`, `forwarding`, `backbone`).</param>
+/// <param name="Key">Names the line for the page (`name`, `domain`, `address`, `listen`, `nat`, `forwarding`, `backbone`).</param>
 /// <param name="Label">What it is.</param>
 /// <param name="Value">What it says.</param>
 /// <param name="Mono">The value is an address or a domain: the address font.</param>
@@ -188,7 +190,7 @@ public sealed record MeshRolesShown(bool? Relay, bool? HostMode);
 /// <param name="Roles">The roles, or null when the snapshot has neither.</param>
 /// <param name="Advertising">The advertised ranges, then the suggestions; null when the snapshot has neither field.</param>
 /// <param name="AdvertisingEmpty">"No advertised subnets" while the list is empty, else null.</param>
-/// <param name="Running">The listening ports, the system's IP forwarding and the backbone.</param>
+/// <param name="Running">The listening ports, the NAT type, the system's IP forwarding and the backbone.</param>
 public sealed record MeshOwnShown(
     IReadOnlyList<MeshOwnLine> Identity,
     MeshRegionShown? Region,
@@ -283,6 +285,10 @@ public sealed record MeshOwnShown(
         {
             var ports = string.Join(" · ", own.Listen.Select(listen => listen.Transport.ToUpperInvariant() + " " + listen.Port.ToString(CultureInfo.InvariantCulture)));
             running.Add(new MeshOwnLine("listen", strings["mesh.running.listen"], ports, true, null));
+        }
+        if (MeshDirect.NatText(strings, own.NatType) is { } nat)
+        {
+            running.Add(new MeshOwnLine("nat", strings["mesh.nat"], nat, false, null));
         }
         if (MeshText.IpForwarding(strings, own.IpForwarding) is { } forwarding)
         {
