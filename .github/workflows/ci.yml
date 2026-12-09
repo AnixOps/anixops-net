@@ -1852,6 +1852,7 @@ jobs:
       - name: Mesh join switch in the window
         env:
           ANIXOPS_NET_TUN_TESTS: "1"
+          ANIXOPS_NET_SCREENSHOTS: ${{ runner.temp }}\windows-native-screenshots
         run: dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TheJoinSwitchTurnsOffAndStaysOffWhileTheEngineStops" --logger "console;verbosity=normal"
 
       # 组网 next to another overlay: a second Wintun adapter named "Tailscale" has 100.76.1.2/32 and the route

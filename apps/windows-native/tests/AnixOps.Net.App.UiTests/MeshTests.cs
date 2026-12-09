@@ -459,7 +459,19 @@ public sealed class MeshTests
                   "peers": [{ "server": "192.0.2.1", "port": 11010, "transport": "tcp" }] } }
                 """);
             WaitUntil(() => Adapter(), () => "the engine for the mesh alone made no adapter", 60);
-            app.Find("Mesh.Network");
+            // The page asks again on its own timer: the joined network shows within a minute, or the failure says what the
+            // page showed instead (the mesh automation ids and their names, and a picture).
+            string Shown() => string.Join("; ", app.Elements()
+                .Where(element => element.Current.AutomationId.StartsWith("Mesh.", StringComparison.Ordinal))
+                .Select(element => $"{element.Current.AutomationId}='{element.Current.Name}'"));
+            WaitUntil(
+                () => app.Elements().Any(element => element.Current.AutomationId == "Mesh.Network"),
+                () =>
+                {
+                    app.Screenshot("mesh-leave-no-network");
+                    return $"the joined network is not on the page; it shows: {Shown()}";
+                },
+                60);
             WaitUntil(() => app.Find("Mesh.Join").Current.IsEnabled && Switch() == ToggleState.On, () => $"the switch is {Switch()} and not usable while joined", 60);
 
             ((TogglePattern)app.Find("Mesh.Join").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
