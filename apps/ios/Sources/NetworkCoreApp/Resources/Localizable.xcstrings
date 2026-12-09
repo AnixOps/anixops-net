@@ -6595,6 +6595,22 @@
         }
       }
     },
+    "直连出口": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct Exit"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直連出口"
+          }
+        }
+      }
+    },
     "确认导入": {
       "localizations": {
         "en": {
