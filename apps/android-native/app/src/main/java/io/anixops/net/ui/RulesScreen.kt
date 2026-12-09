@@ -101,15 +101,15 @@ fun RulesScreen(
         RoutingSection(snapshot?.routingMode, enabled, actions)
         state.myRules?.let { MyRulesSection(it, enabled, actions.saveMyRules) }
         GroupsSection(state.groups, enabled, actions.selectGroupOutbound)
-        // The engine answers rule hits only while it runs; the test needs it too.
-        state.hits?.let {
-            RuleTestSection(state.routeTest, enabled, actions.testRoute)
-            RuleHitsSection(it, enabled, actions.clearRuleHits)
-        }
+        // The engine answers rule hits only while it runs; the test needs it too. Both stay on the page without it (as on
+        // the desktops), with nothing to run or clear.
+        val running = state.hits != null
+        RuleTestSection(state.routeTest, enabled && running, actions.testRoute)
+        RuleHitsSection(state.hits, enabled && running, actions.clearRuleHits)
         DataListsSection(state.missingData, state.dataSources, enabled, actions.saveDataSource, actions.removeDataSource)
         // 规则 is a page of its own: its lists (rule sets, groups, hits) are the page's content, not items the user
         // adds to another page, so they are listed in full (N26 allows a dedicated full-page list).
-        if (state.ruleSets.isNotEmpty()) RuleSetsSection(state.ruleSets, enabled, actions.updateRuleSets)
+        RuleSetsSection(state.ruleSets, enabled, actions.updateRuleSets)
         if (state.routingWarnings.isNotEmpty()) RoutingWarningsSection(state.routingWarnings)
         DnsSection(snapshot, state.dns, enabled, actions)
         val dns = state.dns
@@ -282,17 +282,23 @@ private fun RuleSetsSection(sets: List<RuleSetStatus>, enabled: Boolean, onUpdat
             stringResource(R.string.rules_sets),
             modifier = Modifier.testTag("rules.rule_sets"),
             action = {
-                if (sets.any { it.source == "remote" }) {
-                    TextButton(
-                        onClick = onUpdate,
-                        enabled = enabled,
-                        modifier = Modifier.testTag("rules.rule_sets_update"),
-                    ) {
-                        Text(stringResource(R.string.rules_sets_update))
-                    }
+                TextButton(
+                    onClick = onUpdate,
+                    enabled = enabled && sets.any { it.source == "remote" },
+                    modifier = Modifier.testTag("rules.rule_sets_update"),
+                ) {
+                    Text(stringResource(R.string.rules_sets_update))
                 }
             },
         ) {
+            if (sets.isEmpty()) {
+                Text(
+                    stringResource(R.string.rules_sets_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalBrandPalette.current.text2,
+                    modifier = Modifier.padding(BrandSpacing.md),
+                )
+            }
             sets.forEachIndexed { index, set ->
                 if (index > 0) RowDivider()
                 Column(

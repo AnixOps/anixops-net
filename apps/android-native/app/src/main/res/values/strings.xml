@@ -707,6 +707,8 @@
     <string name="rules_hits_clear">Reset</string>
     <string name="rules_hits_cleared">Hit counts cleared</string>
     <string name="rules_hits_none">No connections have gone through the rules.</string>
+    <string name="rules_test_none">No test has been run</string>
+    <string name="rules_sets_none">No rule sets in use</string>
     <string name="rules_hits_unused">Rules without hits: %1$d</string>
     <string name="rules_hits_note">How many connections each rule decided since the rules were loaded. Counting restarts when the rules change.</string>
     <string name="rules_process_not_effective">PROCESS-NAME rules have no effect: the Android VPN cannot identify the app of a connection.</string>

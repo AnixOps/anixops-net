@@ -671,6 +671,8 @@
     <string name="rules_hits_clear">清零</string>
     <string name="rules_hits_cleared">已清零命中次数</string>
     <string name="rules_hits_none">暂无连接经过规则</string>
+    <string name="rules_test_none">没有测试结果</string>
+    <string name="rules_sets_none">没有使用中的规则集</string>
     <string name="rules_hits_unused">未命中的规则：%1$d 条</string>
     <string name="rules_hits_note">规则加载以来每条规则决定了多少个连接。修改规则后重新计数。</string>
     <string name="rules_process_not_effective">PROCESS-NAME 规则不生效：Android VPN 无法识别连接所属的 App。</string>

@@ -135,7 +135,11 @@ internal fun RuleTestSection(
                 ) { Text(stringResource(R.string.rules_test_run)) }
             }
         }
-        if (answer != null) {
+        if (answer == null) {
+            Section(title = null) {
+                ToolRow(stringResource(R.string.rules_test_none), stringResource(R.string.rules_test_rule), labelTag = "rules.test_result")
+            }
+        } else {
             Section(title = null) {
                 ToolRow(answer.test.rule, stringResource(R.string.rules_test_rule), labelTag = "rules.test_result")
                 RowDivider()
@@ -165,8 +169,8 @@ internal fun RuleTestSection(
 
 /** How often each rule decided a connection since the rules were loaded, busiest first. */
 @Composable
-internal fun RuleHitsSection(view: RuleHitsView, enabled: Boolean, onClear: () -> Unit) {
-    val busiest = view.busiest()
+internal fun RuleHitsSection(view: RuleHitsView?, enabled: Boolean, onClear: () -> Unit) {
+    val busiest = view?.busiest().orEmpty()
     Column {
         Section(
             stringResource(R.string.rules_hits),
@@ -177,7 +181,7 @@ internal fun RuleHitsSection(view: RuleHitsView, enabled: Boolean, onClear: () -
                 }
             },
         ) {
-            if (busiest.isEmpty() && view.finalRule.hits == 0L) {
+            if (busiest.isEmpty() && (view == null || view.finalRule.hits == 0L)) {
                 ToolRow(stringResource(R.string.rules_hits_none), null)
                 RowDivider()
             }
@@ -185,8 +189,8 @@ internal fun RuleHitsSection(view: RuleHitsView, enabled: Boolean, onClear: () -
                 HitRow(rule)
                 RowDivider()
             }
-            HitRow(view.finalRule)
-            if (view.unused > 0) {
+            if (view != null) HitRow(view.finalRule)
+            if (view != null && view.unused > 0) {
                 RowDivider()
                 ToolRow(stringResource(R.string.rules_hits_unused, view.unused), null)
             }
