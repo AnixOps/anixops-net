@@ -121,13 +121,10 @@ struct CaptureRequestsView: View {
         .background(brand.bg.ignoresSafeArea())
         .navigationTitle("请求")
         .inlineNavigationTitle()
-        #if os(macOS)
         // The Mac's field is on the table's column (`workbench`), not here: the inspector holds a navigation stack, and
         // a stack below `.searchable` takes the field for itself, so it never reached the window toolbar (the field
         // was missing in the 2a0ade4a run although the toolbar showed every other item).
-        #else
-        .searchable(text: $query, prompt: Text("搜索或表达式，如 status:4xx"))
-        #endif
+        .modifier(PhoneRequestSearch(query: $query))
         .autocorrectionDisabled()
         // The menu bar's "暂停刷新" and "显示详情" act on the list that is on screen (keyboard.md K17).
         .focusedSceneValue(\.requestListCommands, menuCommands)
@@ -1019,5 +1016,19 @@ extension PacketCapture.RequestRow {
     /// The duration column's order: finished requests by time taken, then the ones still waiting.
     var sortDuration: TimeInterval {
         duration ?? .greatestFiniteMagnitude
+    }
+}
+
+
+/// The request search field on iOS. On macOS the field sits on the table's column instead (see `workbench`).
+private struct PhoneRequestSearch: ViewModifier {
+    @Binding var query: String
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+        #else
+        content.searchable(text: $query, prompt: Text("搜索或表达式，如 status:4xx"))
+        #endif
     }
 }
