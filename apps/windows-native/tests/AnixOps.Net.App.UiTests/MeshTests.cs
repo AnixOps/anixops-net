@@ -417,4 +417,93 @@ public sealed class MeshTests
             Thread.Sleep(100);
         }
     }
+
+    /// <summary>
+    /// The user's field report: with the proxy off and one network joined, the join switch seemed not to turn off. Against the
+    /// real service in mesh-only mode, turning it off must show Off at once (not snap back to On), say "Leaving" while the
+    /// engine stops, and end with the network not joined, the switch Off and usable again, and the mesh adapter gone. It makes
+    /// the Wintun adapter, so it runs only where it is asked for (a CI step of its own), like the mesh-alone service tests.
+    /// </summary>
+    [Fact]
+    public async System.Threading.Tasks.Task TheJoinSwitchTurnsOffAndStaysOffWhileTheEngineStops()
+    {
+        if (Environment.GetEnvironmentVariable("ANIXOPS_NET_TUN_TESTS") != "1" || Environment.GetEnvironmentVariable("ANIXOPS_NET_INSTALLED") == "1" || !ServiceProcess.Available())
+        {
+            return;
+        }
+        const string Network = "ui-mesh-leave";
+        const string AdapterName = "AnixOps Net";
+        var strings = Strings.For(Strings.English);
+        using var service = ServiceProcess.Start();
+        await using var second = await SecondWindow.JoinAsync(service.PipeName);
+        using var app = AppSession.Start("--language", Strings.English, "--theme", "light", "--page", Sections.Mesh, "--pipe", service.PipeName);
+        bool Adapter() => System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Any(candidate => candidate.Name == AdapterName);
+        ToggleState Switch() => ((TogglePattern)app.Find("Mesh.Join").GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState;
+        void WaitUntil(Func<bool> done, Func<string> failure, int seconds)
+        {
+            var until = DateTime.UtcNow.AddSeconds(seconds);
+            while (!done())
+            {
+                Assert.True(DateTime.UtcNow < until, failure());
+                Thread.Sleep(100);
+            }
+        }
+
+        try
+        {
+            // A legacy network: it needs no member list to be joined (the same as the service's own mesh-alone test).
+            await second.AskAsync("save_mesh_network", """
+                { "config": { "config_version": 1,
+                  "network": { "name": "ui-mesh-leave", "secret": "ui-mesh-leave-secret", "kind": "legacy" },
+                  "node": { "role": "access", "address": "10.144.145.5/24" },
+                  "peers": [{ "server": "192.0.2.1", "port": 11010, "transport": "tcp" }] } }
+                """);
+            WaitUntil(() => Adapter(), () => "the engine for the mesh alone made no adapter", 60);
+            app.Find("Mesh.Network");
+            WaitUntil(() => app.Find("Mesh.Join").Current.IsEnabled && Switch() == ToggleState.On, () => $"the switch is {Switch()} and not usable while joined", 60);
+
+            ((TogglePattern)app.Find("Mesh.Join").GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+            // Right after the press, while the core is still stopping the engine: the wanted state, not the old one, and no
+            // usable switch. (It may already be done on a quick machine; then the end state below still holds.)
+            var seenBusy = false;
+            var started = DateTime.UtcNow;
+            while (DateTime.UtcNow - started < TimeSpan.FromSeconds(60))
+            {
+                var enabled = app.Find("Mesh.Join").Current.IsEnabled;
+                var state = Switch();
+                // Never On after the press: not while busy, and not once the core has answered.
+                Assert.Equal(ToggleState.Off, state);
+                if (!enabled)
+                {
+                    seenBusy = true;
+                    Assert.Equal(strings["mesh.state.leaving"], app.Find("Mesh.State").Current.Name);
+                }
+                else if (seenBusy || !Adapter())
+                {
+                    break;
+                }
+                Thread.Sleep(50);
+            }
+            Assert.True(app.Find("Mesh.Join").Current.IsEnabled, "the switch stayed disabled for 60 s after the press");
+            Assert.Equal(ToggleState.Off, Switch());
+            Assert.DoesNotContain(app.Elements(), element => element.Current.AutomationId == "Mesh.Refusal");
+            WaitUntil(() => !Adapter(), () => "the mesh adapter is still there after leaving the network", 60);
+            // Still Off a moment later: the page did not turn back to the old answer.
+            Thread.Sleep(2000);
+            Assert.Equal(ToggleState.Off, Switch());
+            Assert.True(app.Find("Mesh.Join").Current.IsEnabled);
+        }
+        finally
+        {
+            try
+            {
+                await second.AskAsync("set_mesh_joined", $$"""{ "network": "{{Network}}", "joined": false }""");
+                await second.AskAsync("remove_mesh_network", $$"""{ "network": "{{Network}}" }""");
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"cleaning up the network failed: {error.Message}");
+            }
+        }
+    }
 }

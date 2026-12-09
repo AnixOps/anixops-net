@@ -934,9 +934,13 @@ impl Backend {
 
     /// Stops the engine for the mesh alone; on Android the descriptor stays. Answers whether it ran.
     pub fn stop_mesh_only(&mut self) -> bool {
+        let began = std::time::Instant::now();
         let ran = self.mesh_only.stop();
         if ran {
-            self.log(LogLevel::Info, "mesh only: stopped");
+            self.log(
+                LogLevel::Info,
+                &format!("mesh only: stopped in {} ms", began.elapsed().as_millis()),
+            );
         }
         ran
     }

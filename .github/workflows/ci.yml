@@ -1847,6 +1847,13 @@ jobs:
           ANIXOPS_NET_TUN_TESTS: "1"
         run: dotnet test apps/windows-native/tests/AnixOps.Net.Session.Tests/AnixOps.Net.Session.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~MeshOnlyTests" --logger "console;verbosity=normal"
 
+      # The window's join switch against the same service in mesh-only mode: turned off, it reads Off at once and says
+      # "Leaving" while the engine stops, then stays Off and usable and the adapter goes (the field report: it seemed not to move).
+      - name: Mesh join switch in the window
+        env:
+          ANIXOPS_NET_TUN_TESTS: "1"
+        run: dotnet test apps/windows-native/tests/AnixOps.Net.App.UiTests/AnixOps.Net.App.UiTests.csproj --configuration Release --no-build --filter "FullyQualifiedName~TheJoinSwitchTurnsOffAndStaysOffWhileTheEngineStops" --logger "console;verbosity=normal"
+
       # 组网 next to another overlay: a second Wintun adapter named "Tailscale" has 100.76.1.2/32 and the route
       # 100.64.0.0/10. One joined network's range is free (routed to the mesh adapter, exact prefix only), one lies
       # inside 100.64.0.0/10 (not routed, and the log names the adapter and the route). The other adapter's address and
