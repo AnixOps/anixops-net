@@ -3737,7 +3737,7 @@
       "kind": "field",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified",
+      "status": "pass",
       "needs": [
        "connected"
       ]
@@ -3748,7 +3748,7 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified",
+      "status": "pass",
       "needs": [
        "connected"
       ]
@@ -3758,7 +3758,7 @@
       "kind": "text",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified",
+      "status": "pass",
       "needs": [
        "connected"
       ]
@@ -3870,7 +3870,7 @@
       "kind": "list",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified",
+      "status": "pass",
       "needs": [
        "connected"
       ]
@@ -3881,7 +3881,7 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified",
+      "status": "pass",
       "needs": [
        "connected"
       ]
@@ -3996,7 +3996,7 @@
       "kind": "list",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified",
+      "status": "pass",
       "needs": [
        "connected"
       ]
@@ -4007,7 +4007,7 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified",
+      "status": "pass",
       "needs": [
        "connected"
       ]
@@ -9543,7 +9543,7 @@
       "kind": "button",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "settings.nav.wifi_rules"
       ],
