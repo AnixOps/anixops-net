@@ -25,6 +25,7 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import io.anixops.net.ui.SNACKBAR_TAG
 import io.anixops.net.core.ReplayRequest
 import io.anixops.net.core.RequestFeed
 import kotlinx.coroutines.runBlocking
@@ -616,13 +617,24 @@ class ParityGateTest {
     private fun state(locator: String): ToggleableState? =
         nodes(locator).firstOrNull()?.config?.getOrNull(SemanticsProperties.ToggleableState)
 
+    /** A message on the snackbar covers the bottom of the page (the last row of a long page): a person waits for it to go too. */
+    private fun clearSnackbar() {
+        runCatching {
+            compose.waitUntil(SNACKBAR_WAIT_MILLIS) {
+                compose.onAllNodes(hasTestTag(SNACKBAR_TAG)).fetchSemanticsNodes().all { it.children.isEmpty() }
+            }
+        }
+    }
+
     /** The switch flips to what the app reports, and flips back. (Persistence over a restart is not checked here.) */
     private fun ackToggle(locator: String): String? {
         val before = state(locator) ?: return "a switch must expose its state"
+        clearSnackbar()
         compose.onAllNodes(matcher(locator))[0].performClick()
         compose.waitForIdle()
         return try {
             compose.waitUntil(TIMEOUT_MILLIS) { state(locator) != before }
+            clearSnackbar()
             compose.onAllNodes(matcher(locator))[0].performClick()
             compose.waitForIdle()
             null
@@ -679,6 +691,7 @@ class ParityGateTest {
     private companion object {
         const val TAG = "AnixOpsParity"
         const val TIMEOUT_MILLIS = 30_000L
+        const val SNACKBAR_WAIT_MILLIS = 30_000L
         const val SETTLE_MILLIS = 1_500L
         const val CORE_MILLIS = 60_000L
         const val CHUNK = 2_800
