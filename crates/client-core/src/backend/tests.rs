@@ -567,31 +567,31 @@ fn a_fresh_backend_is_disconnected_and_linux() {
 const CLASH: &str = r#"
 proxies:
   - name: HK
-type: ss
-server: 82.47.34.99
-port: 11111
-cipher: aes-256-gcm
-password: f43c0eee-13b9-4f07-bec9-d4b744141503
+    type: ss
+    server: 82.47.34.99
+    port: 11111
+    cipher: aes-256-gcm
+    password: f43c0eee-13b9-4f07-bec9-d4b744141503
   - name: JP
-type: ss
-server: 82.47.34.100
-port: 11112
-cipher: aes-256-gcm
-password: f43c0eee-13b9-4f07-bec9-d4b744141504
+    type: ss
+    server: 82.47.34.100
+    port: 11112
+    cipher: aes-256-gcm
+    password: f43c0eee-13b9-4f07-bec9-d4b744141504
 proxy-groups:
   - name: Proxy
-type: select
-proxies:
-  - Auto
-  - HK
-  - DIRECT
+    type: select
+    proxies:
+      - Auto
+      - HK
+      - DIRECT
   - name: Auto
-type: url-test
-proxies:
-  - JP
-  - HK
-url: http://www.gstatic.com/generate_204
-interval: 300
+    type: url-test
+    proxies:
+      - JP
+      - HK
+    url: http://www.gstatic.com/generate_204
+    interval: 300
 rules:
   - DOMAIN-SUFFIX,example.org,DIRECT
   - MATCH,Proxy
