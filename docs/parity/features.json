@@ -6832,6 +6832,9 @@
       "page": "activity",
       "route": "activity",
       "mode": "debug",
+      "open": [
+       "select:requests.table"
+      ],
       "status": "unverified"
      }
     ]
@@ -7083,6 +7086,10 @@
       "page": "activity",
       "route": "activity",
       "mode": "debug",
+      "open": [
+       "select:requests.table",
+       "时间线"
+      ],
       "status": "unverified"
      }
     ]
@@ -7195,6 +7202,9 @@
       "page": "activity",
       "route": "activity",
       "mode": "debug",
+      "open": [
+       "select:requests.table"
+      ],
       "status": "unverified"
      },
      {
@@ -7204,6 +7214,9 @@
       "enabled": "conditional",
       "route": "activity",
       "mode": "debug",
+      "open": [
+       "select:requests.table"
+      ],
       "status": "unverified"
      }
     ]
@@ -7318,6 +7331,9 @@
       "page": "activity",
       "route": "activity",
       "mode": "debug",
+      "open": [
+       "select:requests.table"
+      ],
       "status": "unverified"
      },
      {
@@ -7327,6 +7343,9 @@
       "enabled": "conditional",
       "route": "activity",
       "mode": "debug",
+      "open": [
+       "select:requests.table"
+      ],
       "status": "unverified"
      }
     ]
@@ -7602,6 +7621,9 @@
       "enabled": "conditional",
       "route": "activity",
       "mode": "debug",
+      "open": [
+       "select:requests.table"
+      ],
       "status": "unverified"
      }
     ]

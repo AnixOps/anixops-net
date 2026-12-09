@@ -127,6 +127,15 @@ final class ParityGate {
                         Thread.sleep(forTimeInterval: 0.8)
                         continue
                     }
+                    if step.hasPrefix("select:") {
+                        // `select:<identifier>`: the first row of that list or table is opened (tapped, or clicked).
+                        guard selectFirstRow(of: String(step.dropFirst("select:".count)), in: launched) else {
+                            stopped = "the step '\(step)' that opens the entries could not be taken"
+                            break
+                        }
+                        Thread.sleep(forTimeInterval: 1)
+                        continue
+                    }
                     if step.hasPrefix("type:") {
                         // `type:<identifier>=<text>`: the text is typed into that field.
                         let body = String(step.dropFirst("type:".count))
@@ -227,6 +236,22 @@ final class ParityGate {
         #else
         app.swipeUp(velocity: .slow)
         #endif
+    }
+
+    /// Taps or clicks the first row of the list or table with that identifier.
+    private func selectFirstRow(of identifier: String, in app: XCUIApplication) -> Bool {
+        let list = element(identifier, in: app)
+        guard list.waitForExistence(timeout: 20) else { return false }
+        #if os(macOS)
+        let row = list.tableRows.firstMatch
+        guard row.waitForExistence(timeout: 5) else { return false }
+        row.click()
+        #else
+        let row = list.cells.firstMatch
+        guard row.waitForExistence(timeout: 5) else { return false }
+        row.tap()
+        #endif
+        return true
     }
 
     /// Opens the context menu of the first row of the list or table with that identifier, or of the element itself.
