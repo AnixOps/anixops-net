@@ -339,9 +339,6 @@ private struct ConnectCard: View {
             .disabled(phase == .disconnecting)
             .accessibilityLabel(phase.accessibilityLabel)
             .accessibilityIdentifier("connect-switch")
-            // The activation point (where VoiceOver's double tap and the UI tests press) is the middle of the
-            // circle; the interface offered a point at the frame's corner, outside the circle's hit shape.
-            .accessibilityActivationPoint(UnitPoint.center)
             .sensoryFeedback(.success, trigger: phase) { _, new in new == .on }
             .sensoryFeedback(.impact(weight: .light), trigger: phase) { _, new in new == .connecting }
     }
