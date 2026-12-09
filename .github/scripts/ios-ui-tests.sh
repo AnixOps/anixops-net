@@ -33,19 +33,6 @@ if [ -z "${terms}" ]; then
     exit 1
 fi
 
-# The same iPhone as the screenshots, so a layout that hides an entry on that size is caught.
-type=""
-for name in "iPhone 17" "iPhone 16" "iPhone 15"; do
-    if xcrun simctl list devicetypes | grep -q "^${name} ("; then
-        type="${name}"
-        break
-    fi
-done
-if [ -z "${type}" ]; then
-    echo "::error::no known iPhone simulator on this machine"
-    exit 1
-fi
-
 # Keep the timeout in the parent and stop the whole xcrun command group if it expires.
 bounded() {
     python3 -I -c '
@@ -67,6 +54,29 @@ with subprocess.Popen(sys.argv[2:], start_new_session=True) as process:
 sys.exit(status if status >= 0 else 128 - status)
 ' "$@"
 }
+
+# The first simctl call starts CoreSimulatorService and can hang on a booting VM: one bounded call, with one restart of
+# the daemon if it hangs (setup recovery, not a test retry); see ios-sim-service.sh.
+source "${root}/.github/scripts/ios-sim-service.sh"
+types_file="$(mktemp)"
+if ! ios_sim_service_devicetypes "${types_file}"; then
+    echo "::error::${IOS_SIM_SERVICE_ERROR}"
+    exit 1
+fi
+device_types="$(cat "${types_file}")"
+
+# The same iPhone as the screenshots, so a layout that hides an entry on that size is caught.
+type=""
+for name in "iPhone 17" "iPhone 16" "iPhone 15"; do
+    if grep -q "^${name} (" <<< "${device_types}"; then
+        type="${name}"
+        break
+    fi
+done
+if [ -z "${type}" ]; then
+    echo "::error::no known iPhone simulator on this machine"
+    exit 1
+fi
 
 device="$(xcrun simctl create anixops-ui-tests "${type}")"
 cleanup() {

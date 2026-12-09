@@ -40,7 +40,7 @@ bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Info.pl
 # first minutes and is slow but correct, so each limit is max(3 x the largest duration seen in passing runs, 120 s):
 # bootstatus 143 s -> 450, status_bar 69 s -> 210, install 26 s -> 180 (kept), every other simctl command 120.
 shot_budget=600 # seconds one picture may take with up to 3 attempts, from its progress line to its terminate (one attempt takes 40-100 s)
-run_budget=1140 # seconds the whole script may take (19 min = 1.3 x the slowest passing script, 853 s for 9 pictures; one more picture adds about 95 s (853 / 9), so 10 pictures need about 950 s, which is 1.2 x under this limit, unchanged; the step limit in ci.yml is 27 min = 1620 s: 1140 + one command 120 + diagnostics <= 145 + cleanup 120 = 1525)
+run_budget=1140 # seconds the pictures may take, counted from the device type found (reset below; setup is not in it): 19 min = 1.3 x the slowest passing script, 853 s for 9 pictures; one more picture adds about 95 s (853 / 9), so 10 pictures need about 950 s, which is 1.2 x under this limit, unchanged. The step limit in ci.yml is 33 min = 1980 s: setup <= 390 (120 + diagnostics <= 120 + restart 30 + 120, see ios-sim-service.sh) + 1140 + one command 120 + diagnostics <= 145 + cleanup 120 = 1915; the job limit there is 36 min
 run_start="${SECONDS}"
 shot_start="${SECONDS}"
 where="startup"
@@ -162,7 +162,13 @@ type=""
 where="setup"
 log "setup: looking for the iPhone device type"
 machine_snapshot "setup start"
-tmo 120 "simctl list devicetypes" xcrun simctl list devicetypes
+# The first simulator call starts CoreSimulatorService and can be slow or stuck on a booting VM: one bounded call
+# with a restart of the daemon if it hangs (setup recovery, not a test retry); see ios-sim-service.sh.
+source "$(dirname "$0")/ios-sim-service.sh"
+if ! ios_sim_service_devicetypes "${scratch}/out"; then
+    die "${IOS_SIM_SERVICE_ERROR}"
+fi
+TMO_OUT="$(cat "${scratch}/out")"
 for name in "iPhone 17" "iPhone 16" "iPhone 15"; do
     if grep -q "^${name} (" <<< "${TMO_OUT}"; then
         type="${name}"
@@ -174,6 +180,9 @@ if [ -z "${type}" ]; then
     touch "${out}/.incomplete"
     exit 1
 fi
+# The run budget starts here: the setup wait above (up to 390 s when the service had to be restarted) is not picture time.
+run_start="${SECONDS}"
+shot_start="${SECONDS}"
 
 tmo 120 "simctl create (${type})" xcrun simctl create anixops-screenshots "${type}"
 device="${TMO_OUT}"
