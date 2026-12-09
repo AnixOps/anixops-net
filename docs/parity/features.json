@@ -4165,6 +4165,10 @@
       "kind": "button",
       "page": "rules",
       "route": "rules",
+      "open": [
+       "type:国家代码或 AS 号=US",
+       "type:列表地址=https://example.com/us.txt"
+      ],
       "status": "unverified"
      }
     ]
@@ -4184,6 +4188,10 @@
       "kind": "button",
       "page": "rules",
       "route": "rules:tools",
+      "open": [
+       "type:国家代码或 AS 号=US",
+       "type:列表地址=https://example.com/us.txt"
+      ],
       "status": "unverified"
      }
     ]
@@ -4292,6 +4300,10 @@
       "kind": "button",
       "page": "rules",
       "route": "rules:tools",
+      "open": [
+       "type:设备 IP=192.168.1.30",
+       "type:名字=TV"
+      ],
       "status": "unverified"
      }
     ]
@@ -9460,7 +9472,8 @@
       "route": "settings",
       "status": "unverified",
       "open": [
-       "settings.on_demand"
+       "settings.on_demand",
+       "type:Wi-Fi 名称=Home"
       ]
      }
     ]
@@ -9484,7 +9497,9 @@
       "page": "settings",
       "route": "settings",
       "open": [
-       "settings.tab.connection"
+       "settings.tab.connection",
+       "编辑…",
+       "type:Wi-Fi 名称=Home"
       ],
       "status": "unverified"
      }

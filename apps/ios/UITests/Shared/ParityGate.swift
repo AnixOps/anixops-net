@@ -263,6 +263,9 @@ final class ParityGate {
     /// The control a step names: by its identifier, or, when the app gives none, by its visible name.
     private func stepCandidates(_ step: String, in app: XCUIApplication) -> [XCUIElement] {
         var candidates = [element(step, in: app)]
+        // A field with no identifier of its own is found by its name or its hint.
+        candidates.append(app.textFields[step].firstMatch)
+        candidates.append(app.secureTextFields[step].firstMatch)
         #if os(macOS)
         // The Settings window's tabs are items of its toolbar (or radio buttons of a tab group), which AppKit may not
         // give the identifier set on the tab item; they are then found by their title (`MacSettingsTab`), still by the
