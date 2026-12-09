@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -702,6 +703,9 @@ private fun systemAccess(context: Context): SystemAccess {
 }
 
 /** The preference that the app asked for the notification permission after the first connect. */
+/** The snackbar host: a message on it covers the bottom of the page, so a test waits for it to clear before pressing there. */
+internal const val SNACKBAR_TAG = "snackbar.host"
+
 private const val NOTIFICATIONS_ASKED = "notifications.asked"
 
 /**
@@ -978,7 +982,7 @@ fun AnixScaffold(
                         }
                     }
                 }
-                SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
+                SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).testTag(SNACKBAR_TAG))
             }
             // Debug mode has no 首页: the connection switch and the last failure stay in a bar under every page.
             if (mode == AppMode.Debug) DebugConnectionBar(state, home)

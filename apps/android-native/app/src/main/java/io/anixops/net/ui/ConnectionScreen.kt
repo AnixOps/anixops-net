@@ -192,7 +192,7 @@ private fun ChunkLine(chunk: CaptureChunk) {
                 .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val upload = chunk.dir == "upload"
+            val upload = chunk.upload
             Text(
                 stringResource(if (upload) R.string.connection_sent else R.string.connection_received),
                 style = MaterialTheme.typography.bodyLarge,

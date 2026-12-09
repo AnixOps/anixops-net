@@ -344,6 +344,8 @@
     <string name="decrypt_status_failing">已解密 %1$d 個連線，%2$d 個網域失敗</string>
     <string name="decrypt_failed">解密失敗</string>
     <string name="decrypt_failed_clear">清除記錄</string>
+    <string name="decrypt_hosts_empty">沒有網域</string>
+    <string name="decrypt_failed_none">沒有失敗記錄</string>
     <string name="decrypt_failed_counts">失敗 %1$d 次 · 解密 %2$d 次</string>
     <string name="decrypt_failed_note">根據本次連線的解密結果自動標出，僅記錄網域、次數和原因，中斷後清空。</string>
     <string name="decrypt_what_works">僅解密 443 埠的 HTTPS；清單中網域的 HTTP/3（QUIC）連線會被拒絕。固定憑證或不信任使用者憑證的 App，以及僅有 IP 位址的連線無法解密。</string>
@@ -461,10 +463,11 @@
     <string name="redirect_network">協定</string>
     <string name="redirect_network_any">TCP 和 UDP</string>
     <string name="redirect_target">改送到（位址、位址:連接埠或 :連接埠）</string>
-    <string name="egress_direct">直連</string>
-    <string name="egress_direct_hint">不經過節點，擷取到的流量直接送出</string>
-    <string name="egress_node">經過節點</string>
-    <string name="egress_node_hint">依選定的節點和分流規則送出</string>
+    <string name="egress_direct_switch">直連出口</string>
+    <string name="home_connections_all">全部連線</string>
+    <string name="inspector_tab_overview">概覽</string>
+    <string name="inspector_tab_request">請求</string>
+    <string name="inspector_tab_response">回應</string>
     <string name="egress_direct_note">擷取的流量從本機直接送出，不經節點，不受節點選擇和訂閱更新影響。</string>
     <string name="egress_no_nodes_note">暫無節點，暫時直連。匯入訂閱或節點後依節點和規則送出。</string>
     <string name="egress_node_note">依所選節點和訂閱規則送出</string>
@@ -643,6 +646,7 @@
     <string name="link_no_member">策略組 %1$s 裡沒有 %2$s</string>
     <string name="link_import_offered">核對訂閱連結後點「匯入」</string>
     <string name="rules_data">GeoIP 與 ASN 資料</string>
+    <string name="rules_data_none">不需要資料列表</string>
     <string name="rules_data_missing">缺少 %1$s 的資料</string>
     <string name="rules_data_missing_hint">這條規則現在不會比對到任何連線。</string>
     <string name="rules_data_add_list">新增清單</string>
@@ -665,6 +669,8 @@
     <string name="rules_hits_clear">清零</string>
     <string name="rules_hits_cleared">已清除命中次數</string>
     <string name="rules_hits_none">暫無連線經過規則</string>
+    <string name="rules_test_none">沒有測試結果</string>
+    <string name="rules_sets_none">沒有使用中的規則集</string>
     <string name="rules_hits_unused">未命中的規則：%1$d 條</string>
     <string name="rules_hits_note">規則載入以來每條規則決定了多少個連線。修改規則後重新計數。</string>
     <string name="rules_process_not_effective">PROCESS-NAME 規則不生效：Android VPN 無法識別連線所屬的 App。</string>

@@ -703,6 +703,7 @@ private fun ImportDialog(
                                 selected = asText == text,
                                 onClick = { asText = text },
                                 shape = SegmentedButtonDefaults.itemShape(index, 2),
+                                modifier = if (text) Modifier.testTag("proxies.import.mode_text") else Modifier,
                             ) {
                                 Text(stringResource(label), maxLines = 1)
                             }

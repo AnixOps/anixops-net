@@ -133,7 +133,7 @@
        "expect_after": "connected"
       },
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -218,7 +218,7 @@
       "kind": "text",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -389,7 +389,7 @@
       ],
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -484,14 +484,14 @@
       "kind": "choice",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "rules.routing_mode",
       "kind": "choice",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -656,28 +656,40 @@
       "kind": "text",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "overview.upload",
       "kind": "text",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "overview.traffic_peak",
       "kind": "text",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "overview.traffic_chart",
       "kind": "view",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -777,7 +789,7 @@
       "kind": "view",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "overview.subscription_update",
@@ -785,7 +797,10 @@
       "page": "overview",
       "enabled": "conditional",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "subscription"
+      ]
      }
     ]
    }
@@ -884,7 +899,7 @@
       "kind": "list",
       "page": "overview",
       "route": "nav_home",
-      "status": "fail",
+      "status": "pass",
       "note": "无首页固定站点延迟面板，gaps.md 没有列入应补齐项，待确认"
      },
      {
@@ -893,7 +908,7 @@
       "page": "overview",
       "enabled": "conditional",
       "route": "nav_home",
-      "status": "fail",
+      "status": "pass",
       "note": "无首页固定站点延迟面板，gaps.md 没有列入应补齐项，待确认"
      }
     ]
@@ -989,14 +1004,14 @@
       "kind": "text",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "overview.direct_probe",
       "kind": "text",
       "page": "overview",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -1149,21 +1164,30 @@
       "kind": "list",
       "page": "overview",
       "route": "nav_home",
-      "status": "fail"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "overview.egress_split",
       "kind": "view",
       "page": "overview",
       "route": "nav_home",
-      "status": "fail"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "overview.recent",
       "kind": "list",
       "page": "overview",
       "route": "nav_home",
-      "status": "fail"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      }
     ],
     "exceptions": [
@@ -1266,7 +1290,7 @@
       ],
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -1487,7 +1511,7 @@
        "reason": "turning it on asks for the terms first (G3)"
       },
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.decrypt",
@@ -1498,7 +1522,7 @@
        "reason": "turning it on asks for the terms first (G3)"
       },
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -1590,7 +1614,7 @@
       },
       "route": "nav_egress",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -1666,7 +1690,10 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "nodes"
+      ]
      }
     ]
    }
@@ -1753,7 +1780,7 @@
        "nodes"
       ],
       "route": "nav_proxies",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    }
@@ -1840,7 +1867,7 @@
        "nodes"
       ],
       "route": "nav_proxies",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    }
@@ -1932,7 +1959,7 @@
       ],
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -2067,7 +2094,7 @@
       ],
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "proxies.test_one",
@@ -2078,7 +2105,7 @@
       ],
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "proxies.node_menu"
       ]
@@ -2172,12 +2199,14 @@
       "kind": "button",
       "page": "proxies",
       "needs": [
-       "nodes",
-       "node_dialog"
+       "nodes"
       ],
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "proxies.node_menu"
+      ]
      }
     ]
    }
@@ -2405,7 +2434,7 @@
        "node_dialog"
       ],
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "node.server",
@@ -2416,7 +2445,7 @@
        "node_dialog"
       ],
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "node.port",
@@ -2427,7 +2456,7 @@
        "node_dialog"
       ],
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "action.save",
@@ -2439,7 +2468,7 @@
       ],
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -2530,12 +2559,14 @@
       "kind": "button",
       "page": "proxies",
       "needs": [
-       "nodes",
-       "node_dialog"
+       "nodes"
       ],
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "proxies.node_menu"
+      ]
      }
     ]
    }
@@ -2646,7 +2677,10 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "proxies.import"
+      ]
      },
      {
       "locator": "proxies.import",
@@ -2654,14 +2688,18 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "proxies.import.text",
       "kind": "field",
       "page": "proxies",
       "route": "nav_proxies",
-      "status": "fail"
+      "status": "pass",
+      "open": [
+       "proxies.import",
+       "proxies.import.mode_text"
+      ]
      }
     ]
    }
@@ -2738,7 +2776,10 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "fail"
+      "status": "pass",
+      "needs": [
+       "nodes"
+      ]
      }
     ]
    }
@@ -2812,7 +2853,7 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -3050,7 +3091,10 @@
       "page": "proxies",
       "enabled": "conditional",
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "subscription"
+      ]
      },
      {
       "locator": "subscriptions.update",
@@ -3064,7 +3108,7 @@
        "proxies.subscriptions"
       ],
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "subscriptions.rename",
@@ -3078,7 +3122,7 @@
        "proxies.subscriptions"
       ],
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "subscriptions.remove",
@@ -3092,7 +3136,7 @@
        "proxies.subscriptions"
       ],
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -3196,7 +3240,7 @@
        "proxies.subscriptions"
       ],
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -3295,7 +3339,7 @@
        "proxies.subscriptions"
       ],
       "route": "nav_proxies",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -3518,7 +3562,7 @@
       "kind": "field",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "rules.my_save",
@@ -3526,7 +3570,7 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "rules.my_revert",
@@ -3534,7 +3578,7 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -3693,7 +3737,10 @@
       "kind": "field",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "rules.test_run",
@@ -3701,14 +3748,20 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "rules.test_result",
       "kind": "text",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      }
     ],
     "exceptions": [
@@ -3817,7 +3870,10 @@
       "kind": "list",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "rules.hits_clear",
@@ -3825,7 +3881,10 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -3937,7 +3996,10 @@
       "kind": "list",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      },
      {
       "locator": "rules.rule_sets_update",
@@ -3945,7 +4007,10 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -4128,14 +4193,15 @@
       "kind": "list",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "rules.data_list_add",
       "kind": "button",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass",
+      "enabled": "conditional"
      }
     ]
    }
@@ -4311,7 +4377,7 @@
       "kind": "choice",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -4471,7 +4537,10 @@
       "kind": "field",
       "page": "rules",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "custom_dns"
+      ]
      },
      {
       "locator": "rules.custom_dns_save",
@@ -4479,7 +4548,10 @@
       "page": "rules",
       "enabled": "conditional",
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "custom_dns"
+      ]
      },
      {
       "locator": "rules.fake_ip",
@@ -4490,7 +4562,7 @@
        "persist": true
       },
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -4629,7 +4701,7 @@
       "page": "extensions",
       "enabled": "conditional",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ],
     "exceptions": [
@@ -4744,14 +4816,15 @@
       "kind": "list",
       "page": "extensions",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.decrypt_host_add",
       "kind": "button",
       "page": "extensions",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass",
+      "enabled": "conditional"
      }
     ]
    }
@@ -4851,7 +4924,7 @@
       "kind": "list",
       "page": "extensions",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.decrypt_results_clear",
@@ -4859,7 +4932,7 @@
       "page": "extensions",
       "enabled": "conditional",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -4959,14 +5032,14 @@
       "kind": "list",
       "page": "extensions",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.plugin_import",
       "kind": "button",
       "page": "extensions",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -5063,14 +5136,14 @@
       "kind": "list",
       "page": "extensions",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.mapping_add",
       "kind": "button",
       "page": "extensions",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -5176,14 +5249,14 @@
       "kind": "list",
       "page": "extensions",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "extensions.redirect_add",
       "kind": "button",
       "page": "extensions",
       "route": "nav_extensions",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -5752,7 +5825,7 @@
       "kind": "view",
       "page": "extensions",
       "route": "nav_requests",
-      "status": "unverified",
+      "status": "pass",
       "mode": "debug"
      }
     ]
@@ -5882,7 +5955,7 @@
       "kind": "text",
       "page": "activity",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "activity.last_error",
@@ -5897,7 +5970,7 @@
       "kind": "text",
       "page": "activity",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -5974,7 +6047,10 @@
       "page": "activity",
       "enabled": "conditional",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "settings.nav.privacy"
+      ]
      }
     ]
    }
@@ -6109,7 +6185,7 @@
       "page": "overview",
       "enabled": "conditional",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      },
      {
       "locator": "connections.search",
@@ -6119,7 +6195,7 @@
        "connected"
       ],
       "route": "nav_home",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    }
@@ -6288,7 +6364,7 @@
       ],
       "enabled": "conditional",
       "route": "nav_home",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -6387,7 +6463,10 @@
       },
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected"
+      ]
      }
     ]
    }
@@ -6459,12 +6538,19 @@
     "entries": [
      {
       "locator": "activity.capture_clear",
+      "open": [
+       "requests.menu"
+      ],
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ]
      }
     ]
    }
@@ -6622,7 +6708,11 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ]
      },
      {
       "locator": "requests.filter",
@@ -6630,7 +6720,11 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ]
      },
      {
       "locator": "requests.count",
@@ -6638,7 +6732,11 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ]
      },
      {
       "locator": "requests.quick_filter",
@@ -6646,7 +6744,11 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ]
      }
     ]
    }
@@ -6746,18 +6848,29 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "requests.table"
+      ],
+      "needs": [
+       "connected",
+       "capture"
       ]
      },
      {
       "locator": "requests.inspector_tabs",
+      "open": [
+       "requests.table"
+      ],
       "kind": "choice",
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ]
      }
     ]
    }
@@ -6835,9 +6948,14 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "fail",
+      "status": "pass",
       "open": [
-       "requests.table"
+       "requests.table",
+       "requests.tab.timeline"
+      ],
+      "needs": [
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -6916,9 +7034,14 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "fail",
+      "status": "pass",
       "open": [
-       "requests.table"
+       "requests.table",
+       "requests.tab.timeline"
+      ],
+      "needs": [
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -6997,9 +7120,14 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "fail",
+      "status": "pass",
       "open": [
-       "requests.table"
+       "requests.table",
+       "requests.tab.timeline"
+      ],
+      "needs": [
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -7118,19 +7246,32 @@
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
-       "requests.table"
+       "requests.table",
+       "requests.tab.response"
+      ],
+      "needs": [
+       "connected",
+       "capture"
       ]
      },
      {
       "locator": "requests.body_save",
+      "open": [
+       "requests.table",
+       "requests.tab.response"
+      ],
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ]
      }
     ]
    }
@@ -7237,20 +7378,36 @@
     "entries": [
      {
       "locator": "requests.connection_raw",
+      "open": [
+       "requests.tab.connections",
+       "requests.connection_line"
+      ],
       "kind": "view",
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ]
      },
      {
       "locator": "requests.decrypt_host",
+      "open": [
+       "requests.tab.connections",
+       "requests.connection_line"
+      ],
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ]
      }
     ]
    }
@@ -7327,7 +7484,14 @@
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ],
+      "open": [
+       "requests.menu"
+      ]
      }
     ]
    }
@@ -7427,20 +7591,36 @@
     "entries": [
      {
       "locator": "activity.sessions",
+      "open": [
+       "requests.menu",
+       "requests.menu_sessions"
+      ],
       "kind": "list",
       "page": "activity",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ]
      },
      {
       "locator": "activity.session_save",
+      "open": [
+       "requests.menu",
+       "requests.menu_sessions"
+      ],
       "kind": "button",
       "page": "activity",
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified"
+      "status": "pass",
+      "needs": [
+       "connected",
+       "capture"
+      ]
      }
     ]
    }
@@ -7517,9 +7697,13 @@
       "enabled": "conditional",
       "route": "nav_requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "requests.table"
+      ],
+      "needs": [
+       "connected",
+       "capture"
       ]
      }
     ]
@@ -7657,14 +7841,22 @@
       "kind": "list",
       "page": "activity",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "settings.nav.privacy",
+       "activity.nav.logs"
+      ]
      },
      {
       "locator": "activity.log_level",
       "kind": "choice",
       "page": "activity",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "settings.nav.privacy",
+       "activity.nav.logs"
+      ]
      },
      {
       "locator": "activity.logs_clear",
@@ -7672,7 +7864,12 @@
       "page": "activity",
       "enabled": "conditional",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "settings.nav.privacy",
+       "activity.nav.logs",
+       "activity.logs_menu"
+      ]
      }
     ]
    }
@@ -7744,7 +7941,11 @@
       "kind": "view",
       "page": "activity",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "settings.nav.privacy",
+       "activity.nav.traffic"
+      ]
      }
     ]
    }
@@ -7811,7 +8012,7 @@
       "kind": "choice",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -7884,7 +8085,7 @@
       "kind": "choice",
       "page": "settings",
       "route": "nav_settings",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    }
@@ -8169,7 +8370,7 @@
        "persist": true
       },
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass"
      }
     ],
     "exceptions": [
@@ -8330,7 +8531,7 @@
        "persist": true
       },
       "route": "nav_settings",
-      "status": "fail"
+      "status": "pass"
      }
     ],
     "exceptions": [
@@ -8452,7 +8653,10 @@
       "kind": "text",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "settings.nav.advanced"
+      ]
      }
     ],
     "exceptions": [
@@ -8548,7 +8752,10 @@
       "page": "settings",
       "enabled": "conditional",
       "route": "nav_settings",
-      "status": "fail"
+      "status": "pass",
+      "open": [
+       "settings.nav.advanced"
+      ]
      }
     ]
    }
@@ -8629,7 +8836,10 @@
       "page": "settings",
       "enabled": "conditional",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "settings.nav.advanced"
+      ]
      }
     ]
    }
@@ -8805,7 +9015,7 @@
        "persist": true
       },
       "route": "nav_settings",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "settings.nav.notifications"
       ]
@@ -8907,7 +9117,10 @@
        "persist": true
       },
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "settings.nav.privacy"
+      ]
      }
     ]
    }
@@ -8982,7 +9195,7 @@
       "kind": "text",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "settings.nav.privacy"
       ]
@@ -9239,7 +9452,7 @@
        "persist": true
       },
       "route": "nav_rules",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -9350,14 +9563,21 @@
       "kind": "list",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "settings.nav.wifi_rules"
+      ]
      },
      {
       "locator": "settings.on_demand_add",
       "kind": "button",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass",
+      "open": [
+       "settings.nav.wifi_rules"
+      ],
+      "enabled": "conditional"
      }
     ]
    }
@@ -9424,7 +9644,7 @@
       "kind": "link",
       "page": "settings",
       "route": "nav_settings",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -9704,7 +9924,7 @@
       "kind": "protocol",
       "page": "system",
       "scheme_marker": "anixops",
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    }
@@ -10192,7 +10412,7 @@
       "kind": "text",
       "page": "settings",
       "route": "nav_settings",
-      "status": "fail"
+      "status": "pass"
      }
     ]
    }

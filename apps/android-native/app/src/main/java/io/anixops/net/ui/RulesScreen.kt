@@ -101,15 +101,15 @@ fun RulesScreen(
         RoutingSection(snapshot?.routingMode, enabled, actions)
         state.myRules?.let { MyRulesSection(it, enabled, actions.saveMyRules) }
         GroupsSection(state.groups, enabled, actions.selectGroupOutbound)
-        // The engine answers rule hits only while it runs; the test needs it too.
-        state.hits?.let {
-            RuleTestSection(state.routeTest, enabled, actions.testRoute)
-            RuleHitsSection(it, enabled, actions.clearRuleHits)
-        }
+        // The engine answers rule hits only while it runs; the test needs it too. Both stay on the page without it (as on
+        // the desktops), with nothing to run or clear.
+        val running = state.hits != null
+        RuleTestSection(state.routeTest, enabled && running, actions.testRoute)
+        RuleHitsSection(state.hits, enabled && running, actions.clearRuleHits)
         DataListsSection(state.missingData, state.dataSources, enabled, actions.saveDataSource, actions.removeDataSource)
         // 规则 is a page of its own: its lists (rule sets, groups, hits) are the page's content, not items the user
         // adds to another page, so they are listed in full (N26 allows a dedicated full-page list).
-        if (state.ruleSets.isNotEmpty()) RuleSetsSection(state.ruleSets, enabled, actions.updateRuleSets)
+        RuleSetsSection(state.ruleSets, enabled, actions.updateRuleSets)
         if (state.routingWarnings.isNotEmpty()) RoutingWarningsSection(state.routingWarnings)
         DnsSection(snapshot, state.dns, enabled, actions)
         val dns = state.dns
@@ -214,7 +214,7 @@ private fun GroupsSection(groups: List<NativeGroup>, enabled: Boolean, onSelect:
             }
             groups.forEachIndexed { index, group ->
                 if (index > 0) RowDivider()
-                GroupRow(group, enabled) { onSelect(group.tag, it) }
+                GroupRow(group, enabled, tag = "proxies.groups".takeIf { index == 0 }) { onSelect(group.tag, it) }
             }
         }
         Note(stringResource(R.string.rules_groups_note))
@@ -223,7 +223,7 @@ private fun GroupsSection(groups: List<NativeGroup>, enabled: Boolean, onSelect:
 
 /** A policy group; a selector's member is picked from a menu, other kinds show the member they chose. */
 @Composable
-private fun GroupRow(group: NativeGroup, enabled: Boolean, onSelect: (String) -> Unit) {
+private fun GroupRow(group: NativeGroup, enabled: Boolean, tag: String? = null, onSelect: (String) -> Unit) {
     val palette = LocalBrandPalette.current
     val selector = group.groupType == "selector"
     var open by remember { mutableStateOf(false) }
@@ -232,12 +232,15 @@ private fun GroupRow(group: NativeGroup, enabled: Boolean, onSelect: (String) ->
         "urltest" -> stringResource(R.string.group_urltest)
         else -> group.groupType
     }
-    Box {
+    // The first group's row is the control the parity runner presses: a box of the row's size holds the tag and the
+    // click, and the row inside keeps the layout tag (see TaggedRow).
+    val pick = if (selector && enabled) Modifier.clickable(role = Role.DropdownList) { open = true } else Modifier
+    Box(if (tag != null) Modifier.testTag(tag).fillMaxWidth().then(pick) else Modifier) {
         Row(
             modifier = Modifier
                 .testTag(ROW_ITEM_TAG)
                 .fillMaxWidth()
-                .then(if (selector && enabled) Modifier.clickable(role = Role.DropdownList) { open = true } else Modifier)
+                .then(if (tag == null) pick else Modifier)
                 .heightIn(min = RowMinHeight)
                 .padding(horizontal = BrandSpacing.md, vertical = BrandSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
@@ -279,17 +282,23 @@ private fun RuleSetsSection(sets: List<RuleSetStatus>, enabled: Boolean, onUpdat
             stringResource(R.string.rules_sets),
             modifier = Modifier.testTag("rules.rule_sets"),
             action = {
-                if (sets.any { it.source == "remote" }) {
-                    TextButton(
-                        onClick = onUpdate,
-                        enabled = enabled,
-                        modifier = Modifier.testTag("rules.rule_sets_update"),
-                    ) {
-                        Text(stringResource(R.string.rules_sets_update))
-                    }
+                TextButton(
+                    onClick = onUpdate,
+                    enabled = enabled && sets.any { it.source == "remote" },
+                    modifier = Modifier.testTag("rules.rule_sets_update"),
+                ) {
+                    Text(stringResource(R.string.rules_sets_update))
                 }
             },
         ) {
+            if (sets.isEmpty()) {
+                Text(
+                    stringResource(R.string.rules_sets_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalBrandPalette.current.text2,
+                    modifier = Modifier.padding(BrandSpacing.md),
+                )
+            }
             sets.forEachIndexed { index, set ->
                 if (index > 0) RowDivider()
                 Column(

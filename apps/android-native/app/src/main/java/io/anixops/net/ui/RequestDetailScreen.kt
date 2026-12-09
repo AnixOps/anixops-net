@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.anixops.net.R
 import io.anixops.net.core.CaptureMessage
@@ -61,38 +62,70 @@ import kotlinx.coroutines.withContext
 @Composable
 fun RequestDetailScreen(opened: OpenedRequest, requests: RequestsState, actions: RequestsActions, modifier: Modifier = Modifier) {
     val exchange = opened.exchange
+    var tab by rememberSaveable { mutableStateOf(InspectorTab.Overview) }
     Page(stringResource(R.string.request_detail), modifier, actions.close) {
         SummarySection(opened)
         when {
             exchange != null -> {
-                Section(title = null) {
-                    InfoRow(
-                        stringResource(R.string.replay),
-                        stringResource(R.string.replay_edit),
-                        onClick = actions.openReplay,
-                        tag = "requests.replay",
-                    )
-                    InfoRow(
-                        stringResource(R.string.request_connection),
-                        stringResource(R.string.request_connection_open),
-                        divider = true,
-                        onClick = { actions.openConnectionOf(opened.row) },
-                    )
+                InspectorTabs(tab) { tab = it }
+                when (tab) {
+                    InspectorTab.Overview -> Section(title = null) {
+                        InfoRow(
+                            stringResource(R.string.replay),
+                            stringResource(R.string.replay_edit),
+                            onClick = actions.openReplay,
+                            tag = "requests.replay",
+                        )
+                        InfoRow(
+                            stringResource(R.string.request_connection),
+                            stringResource(R.string.request_connection_open),
+                            divider = true,
+                            onClick = { actions.openConnectionOf(opened.row) },
+                            tag = "requests.connection_open",
+                        )
+                    }
+                    InspectorTab.Request ->
+                        MessageSections(R.string.request_headers, R.string.request_body, exchange.request, opened.requestBody)
+                    InspectorTab.Response ->
+                        MessageSections(R.string.response_headers, R.string.response_body, exchange.response, opened.responseBody)
+                    InspectorTab.Timeline -> {
+                        TimelineSection(opened, requests, actions)
+                        val stream = opened.messages.messages.any { it.kind == "sse" } ||
+                            exchange.response.header("content-type")?.contains("text/event-stream", ignoreCase = true) == true
+                        MessagesSection(opened.messages, stream)
+                        FramesSection(opened, actions)
+                    }
                 }
-                TimelineSection(opened, requests, actions)
-                if (exchange.messages != null || opened.row.messageCount != null) {
-                    val stream = opened.messages.messages.any { it.kind == "sse" } ||
-                        exchange.response.header("content-type")?.contains("text/event-stream", ignoreCase = true) == true
-                    MessagesSection(opened.messages, stream)
-                }
-                MessageSections(R.string.request_headers, R.string.request_body, exchange.request, opened.requestBody)
-                MessageSections(R.string.response_headers, R.string.response_body, exchange.response, opened.responseBody)
-                if (opened.row.httpVersion.contains('2')) FramesSection(opened, actions)
             }
             opened.gone -> Note(stringResource(R.string.request_gone))
             else -> Note(stringResource(R.string.request_loading))
         }
         if (!opened.gone) ExportSection(requests, actions)
+    }
+}
+
+/** The inspector's views of one request; the choice is kept while the page is open. */
+internal enum class InspectorTab(@StringRes val label: Int, val tag: String) {
+    Overview(R.string.inspector_tab_overview, "requests.inspector_tabs"),
+    Request(R.string.inspector_tab_request, "requests.tab.request"),
+    Response(R.string.inspector_tab_response, "requests.tab.response"),
+    Timeline(R.string.timeline, "requests.tab.timeline"),
+}
+
+@Composable
+private fun InspectorTabs(selected: InspectorTab, onPick: (InspectorTab) -> Unit) {
+    val tabs = InspectorTab.entries
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        tabs.forEachIndexed { index, tab ->
+            SegmentedButton(
+                selected = tab == selected,
+                onClick = { onPick(tab) },
+                shape = SegmentedButtonDefaults.itemShape(index, tabs.size),
+                modifier = Modifier.testTag(tab.tag),
+            ) {
+                Text(stringResource(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

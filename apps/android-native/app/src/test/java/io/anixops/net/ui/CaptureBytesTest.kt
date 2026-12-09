@@ -28,7 +28,7 @@ class CaptureBytesTest {
 
     @Test
     fun aTlsHandshakeIsCiphertext() {
-        fun first(bytes: ByteArray) = CaptureConnection(chunks = listOf(CaptureChunk("upload", 0, MappingText.base64(bytes))))
+        fun first(bytes: ByteArray) = CaptureConnection(chunks = listOf(CaptureChunk("up", 0, MappingText.base64(bytes))))
         assertTrue(CaptureBytes.looksLikeTls(first(byteArrayOf(0x16, 0x03, 0x01, 0x02, 0x00))))
         assertFalse(CaptureBytes.looksLikeTls(first("GET / HTTP/1.1".toByteArray())))
         assertFalse(CaptureBytes.looksLikeTls(CaptureConnection()))

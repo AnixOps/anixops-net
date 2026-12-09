@@ -1,7 +1,6 @@
 package io.anixops.net.ui
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,24 +36,16 @@ fun EgressScreen(
 @Composable
 private fun ExitSection(exit: DebugExit, nodeCount: Int, onChange: (DebugExit) -> Unit) {
     Column {
+        // The exit takes effect at once, so it is the platform's switch (on: direct; off: through the selected node).
         Section(stringResource(R.string.nav_egress)) {
-            Column(Modifier.selectableGroup()) {
-                ChoiceRow(
-                    stringResource(R.string.egress_direct),
-                    stringResource(R.string.egress_direct_hint),
-                    selected = exit == DebugExit.Direct,
-                    enabled = true,
-                    onClick = { onChange(DebugExit.Direct) },
-                )
-                RowDivider()
-                ChoiceRow(
-                    stringResource(R.string.egress_node),
-                    stringResource(R.string.egress_node_hint),
-                    selected = exit == DebugExit.Node,
-                    enabled = true,
-                    onClick = { onChange(DebugExit.Node) },
-                )
-            }
+            SwitchRow(
+                stringResource(R.string.egress_direct_switch),
+                hint = null,
+                checked = exit == DebugExit.Direct,
+                enabled = true,
+                tag = "proxies.direct_egress",
+                onChange = { direct -> onChange(if (direct) DebugExit.Direct else DebugExit.Node) },
+            )
         }
         Note(
             stringResource(
