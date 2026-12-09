@@ -631,6 +631,11 @@ final class ParityGate {
         // the tap is at the switch, at the row's trailing end.
         if element.elementType == .switch {
             element.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        } else if element.identifier == "connect-switch" {
+            // The connect button is a circle inside a larger frame. The point the interface offers for a tap on it was
+            // seen at the frame's lower left corner (parity run 48365642515: {41.2, 118.8} in {{32, 36}, {92, 92}}), which
+            // is outside the circle, and two taps there did nothing. The middle of the button is the button.
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         } else {
             element.tap()
         }
@@ -688,7 +693,8 @@ final class ParityGate {
         guard element.exists else { return nil }
         // A switch says "0" or "1" as a string on iOS and as a number on the Mac; an item of a menu says it with its
         // check mark, which is its selected state.
-        let state = element.isSelected ? "#selected" : ""
+        // The Mac's menu item for a start/stop command says what it does in its title, which changes with the state.
+        let state = (element.isSelected ? "#selected" : "") + (element.elementType == .menuItem ? "#" + element.title : "")
         if let number = element.value as? NSNumber { return number.stringValue + state }
         return ((element.value as? String) ?? "") + state
     }
@@ -705,7 +711,7 @@ final class ParityGate {
         #endif
         guard press(control) else { return "it cannot be hit: it is covered or outside the window" }
         var changed = false
-        var answered = waitFor(timeout: 6) {
+        var answered = waitFor(timeout: 8) {
             guard let now = stateValue(of: control) else { return true }
             changed = now != before
             return changed
@@ -715,7 +721,9 @@ final class ParityGate {
         // surroundings) or be lost on the first tap of a freshly launched page. The state is read again after a tap on
         // the element's own hit point, which for a switch is the switch itself; the app still has to answer.
         // The tap is at the switch again, not in the middle of the row (that is the label, which does not flip it).
-        if !answered || !changed, control.exists, control.isHittable {
+        // It is pressed again only while the switch still says what it said before: a switch that has flipped (late)
+        // is never pressed back by the retry.
+        if !answered || !changed, control.exists, control.isHittable, stateValue(of: control) == before {
             press(control)
             answered = waitFor(timeout: 8) {
                 guard let now = stateValue(of: control) else { return true }
@@ -752,17 +760,24 @@ final class ParityGate {
     private func ackWatch(_ control: XCUIElement, ack: ParityEntry.Ack, in app: XCUIApplication) -> String? {
         guard let target = ack.target, let expected = ack.expectAfter else { return "the entry has no target to watch" }
         guard control.exists else { return "the control is gone before it could be operated" }
-        guard press(control) else { return "it cannot be hit: it is covered or outside the window" }
+        #if os(iOS)
+        settle(control)
+        #endif
         let watched = element(target, in: app)
         // The manifest names the state, the app says it in the language the walk runs in.
         let said = Self.stateWords[expected] ?? expected
+        // What the control and the target say before the press: a toggle-type control pressed twice goes back.
         let before = text(of: watched)
-        var seen = waitFor(timeout: 6) { text(of: watched)?.localizedCaseInsensitiveContains(said) ?? false }
+        let controlBefore = text(of: control)
+        guard press(control) else { return "it cannot be hit: it is covered or outside the window" }
+        var seen = waitFor(timeout: 10) { text(of: watched)?.localizedCaseInsensitiveContains(said) ?? false }
         #if os(iOS)
-        // The first tap of a freshly launched page can be lost (as `ackToggle` allows for): when the target still says
-        // what it said before, the control is pressed once more. The app still has to answer.
-        if !seen, text(of: watched) == before, control.exists, control.isHittable {
-            control.tap()
+        // The first tap of a freshly launched page can be lost (as `ackToggle` allows for). The control is pressed once
+        // more only when nothing answered the first press: the target still says what it said before and the control
+        // still says what it said before (a connect button says "connecting" once the press landed). A press that
+        // landed and is slow is waited for below; a second press of it would turn the connection off again.
+        if !seen, text(of: watched) == before, text(of: control) == controlBefore, control.exists, control.isHittable {
+            press(control)
         }
         #endif
         seen = seen || waitFor(timeout: 30) { text(of: watched)?.localizedCaseInsensitiveContains(said) ?? false }

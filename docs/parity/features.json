@@ -6872,7 +6872,7 @@
       "page": "activity",
       "route": "activity",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "隐藏详情"
       ],
@@ -9607,7 +9607,7 @@
       "open": [
        "settings.tab.advanced"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },
