@@ -1032,8 +1032,8 @@ class ScreenshotTest {
                 upload = CaptureDirection(seen = 1_812, captured = 1_812),
                 download = CaptureDirection(seen = 2_400_000, captured = 65_536, truncated = true),
                 chunks = listOf(
-                    CaptureChunk("upload", LOG_TIME + 12, MappingText.base64("GET /v1/profile HTTP/1.1\r\nHost: api.example.com\r\n\r\n")),
-                    CaptureChunk("download", LOG_TIME + 150, MappingText.base64("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}")),
+                    CaptureChunk("up", LOG_TIME + 12, MappingText.base64("GET /v1/profile HTTP/1.1\r\nHost: api.example.com\r\n\r\n")),
+                    CaptureChunk("down", LOG_TIME + 150, MappingText.base64("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}")),
                 ),
                 http = listOf(
                     CaptureExchange(
@@ -1065,8 +1065,8 @@ class ScreenshotTest {
                 upload = CaptureDirection(seen = 517, captured = 517),
                 download = CaptureDirection(seen = 4_096, captured = 4_096),
                 chunks = listOf(
-                    CaptureChunk("upload", LOG_TIME, MappingText.base64(byteArrayOf(0x16, 0x03, 0x01, 0x02, 0x00, 0x01, 0x00, 0x01, 0xfc.toByte()))),
-                    CaptureChunk("download", LOG_TIME + 80, MappingText.base64(byteArrayOf(0x16, 0x03, 0x03, 0x00, 0x7a, 0x02))),
+                    CaptureChunk("up", LOG_TIME, MappingText.base64(byteArrayOf(0x16, 0x03, 0x01, 0x02, 0x00, 0x01, 0x00, 0x01, 0xfc.toByte()))),
+                    CaptureChunk("down", LOG_TIME + 80, MappingText.base64(byteArrayOf(0x16, 0x03, 0x03, 0x00, 0x7a, 0x02))),
                 ),
             ),
         )

@@ -411,13 +411,16 @@ data class CaptureDirection(
     val truncated: Boolean = false,
 )
 
-/** One read or write of a captured connection; [dir] is `upload` or `download`. */
+/** One read or write of a captured connection; [dir] is `up` or `down`. */
 @Serializable
 data class CaptureChunk(
     val dir: String = "",
     @SerialName("at_ms") val atMs: Long = 0,
     @SerialName("data_base64") val dataBase64: String = "",
-)
+) {
+    /** Whether the device sent it (`up`; the engine says `up` or `down`). */
+    val upload: Boolean get() = dir == "up"
+}
 
 /** What capture holds of one connection (`capture_connection`): its bytes and its decrypted requests. */
 @Serializable

@@ -504,12 +504,13 @@ class CoreTest {
         val transport = Recording(
             """{"ok":{"capture":{"id":7,"network":"tcp","destination":"203.0.113.20:443","decrypted":true,""" +
                 """"upload":{"seen":10,"captured":10,"truncated":false},"download":{"seen":20,"captured":8,"truncated":true},""" +
-                """"chunks":[{"dir":"upload","at_ms":1,"data_base64":"R0VU"}],"http":[]}}}""",
+                """"chunks":[{"dir":"up","at_ms":1,"data_base64":"R0VU"}],"http":[]}}}""",
         )
         val capture = Core(transport, StandardTestDispatcher(testScheduler)).captureConnection(7)
         assertEquals(listOf("runtime_control" to """{"request":{"cmd":"capture_connection","id":7}}"""), transport.calls)
         assertEquals(true, capture?.download?.truncated)
         assertEquals("R0VU", capture?.chunks?.single()?.dataBase64)
+        assertEquals(true, capture?.chunks?.single()?.upload)
     }
 
     @Test
