@@ -110,6 +110,7 @@
     <string name="home_connections_found">%1$d / %2$d</string>
     <string name="home_connections_none_found">沒有符合搜尋條件的連線。</string>
     <string name="home_ranking">流量排行</string>
+    <string name="home_ranking_empty">暫無流量</string>
     <string name="home_exit_split">出口分布</string>
     <string name="home_recent">最近連線</string>
     <string name="home_exit_unknown">未知出口</string>
