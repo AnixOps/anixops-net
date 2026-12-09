@@ -436,7 +436,8 @@ public sealed class MeshTests
         var strings = Strings.For(Strings.English);
         using var service = ServiceProcess.Start();
         await using var second = await SecondWindow.JoinAsync(service.PipeName);
-        using var app = AppSession.Start("--language", Strings.English, "--theme", "light", "--page", Sections.Mesh, "--pipe", service.PipeName);
+        // No --page: the 组网 entry is in the sidebar only once the core says a mesh can run, so the page is opened from there below.
+        using var app = AppSession.Start("--language", Strings.English, "--theme", "light", "--pipe", service.PipeName);
         bool Adapter() => System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Any(candidate => candidate.Name == AdapterName);
         ToggleState Switch() => ((TogglePattern)app.Find("Mesh.Join").GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState;
         void WaitUntil(Func<bool> done, Func<string> failure, int seconds)
@@ -459,6 +460,8 @@ public sealed class MeshTests
                   "peers": [{ "server": "192.0.2.1", "port": 11010, "transport": "tcp" }] } }
                 """);
             WaitUntil(() => Adapter(), () => "the engine for the mesh alone made no adapter", 60);
+            // The entry shows once the core reports the joined network; open the page from the sidebar.
+            app.Select(Sections.All.First(section => section.Id == Sections.Mesh).AutomationId);
             // The page asks again on its own timer: the joined network shows within a minute, or the failure says what the
             // page showed instead (the mesh automation ids and their names, and a picture).
             string Shown() => string.Join("; ", app.Elements()
