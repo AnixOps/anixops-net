@@ -4592,7 +4592,7 @@
       "status": "unverified",
       "open": [
        "rules.dns",
-       "rules.dns_preset",
+       "lead:rules.dns_preset",
        "rules.dns_custom"
       ]
      },
@@ -4605,7 +4605,7 @@
       "status": "unverified",
       "open": [
        "rules.dns",
-       "rules.dns_preset",
+       "lead:rules.dns_preset",
        "rules.dns_custom"
       ]
      },
@@ -6607,7 +6607,7 @@
       },
       "route": "requests",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "更多"
       ],
@@ -6632,6 +6632,7 @@
       "mode": "debug",
       "status": "unverified",
       "open": [
+       "隐藏详情",
        "更多"
       ]
      }
@@ -6872,6 +6873,9 @@
       "route": "activity",
       "mode": "debug",
       "status": "unverified",
+      "open": [
+       "隐藏详情"
+      ],
       "search": "system"
      },
      {
@@ -10579,7 +10583,7 @@
       "open": [
        "settings.tab.advanced"
       ],
-      "status": "unverified"
+      "status": "pass"
      }
     ]
    },

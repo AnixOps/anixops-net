@@ -74,6 +74,7 @@ struct HomeView: View {
                             showRules: { tab = .rules }
                         )
                     }
+                    .coordinateSpace(name: homeContentSpace)
                     // The content column, inside the 16 pt gutter: the frame the geometry check measures (G3).
                     .uiGeometry(role: .pageContent, name: "home")
                     .padding(.horizontal, 16)

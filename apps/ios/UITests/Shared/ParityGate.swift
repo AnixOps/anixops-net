@@ -195,6 +195,22 @@ final class ParityGate {
                         Thread.sleep(forTimeInterval: 0.8)
                         continue
                     }
+                    if step.hasPrefix("lead:") {
+                        // `lead:<identifier>`: a menu in a list row, whose element is the whole row but whose label is only
+                        // at its leading end; a tap in the middle of the row misses it and opens nothing.
+                        let name = String(step.dropFirst("lead:".count))
+                        guard let row = findStep(name, in: launched), row.isHittable else {
+                            stopped = "the step '\(step)' that opens the entries could not be taken" + stepNote(launched)
+                            break
+                        }
+                        #if os(iOS)
+                        row.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+                        #else
+                        row.click()
+                        #endif
+                        Thread.sleep(forTimeInterval: 0.8)
+                        continue
+                    }
                     guard let control = findStep(step, in: launched) else {
                         stopped = "the step '\(step)' that opens the entries could not be taken" + stepNote(launched)
                         break
