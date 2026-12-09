@@ -395,6 +395,18 @@ struct MeshPage: View {
         fixed == nil || fixed == .members || fixed == .subnets
     }
 
+    /// Test-only (DEBUG builds, iOS): `-AnixOpsAuditSkipMeshHeader YES` leaves out the page's status and notice sections, so
+    /// the custom paths viewport and add path sheet audits do not audit the header again; the policy viewport audit
+    /// covers it (the header stays in the accessibility tree when scrolled away). It keeps the audit inside the system's
+    /// ~15 s deadline (user decision 2026-12-09 19:52 London, docs/ui-ux.md). Always false in release builds.
+    private static var auditSkipsHeader: Bool {
+        #if DEBUG && os(iOS)
+        UserDefaults.standard.bool(forKey: "AnixOpsAuditSkipMeshHeader")
+        #else
+        false
+        #endif
+    }
+
     private func confirmRemoval() {
         removing = nil
         Task {
@@ -517,8 +529,10 @@ struct MeshPage: View {
         // iOS draws a plain list and ignores the width.
         GroupedForm(maxWidth: .infinity) {
             if fixed == nil {
-                statusSection
-                noticesSection
+                if !Self.auditSkipsHeader {
+                    statusSection
+                    noticesSection
+                }
             } else {
                 refusalSection
             }
