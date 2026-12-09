@@ -31,7 +31,8 @@ struct MacActivityDashboardPage: View {
                         ThroughputPanel(
                             history: model.throughput,
                             traffic: model.traffic,
-                            events: model.events.events
+                            events: model.events.events,
+                            tagsChart: true
                         )
                     } else {
                         placeholder("连接后显示实时速度")
