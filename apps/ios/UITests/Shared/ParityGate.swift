@@ -140,7 +140,7 @@ final class ParityGate {
             do {
                 let launched = try launch(first.mode ?? "proxy", first.route ?? "home", session(for: first), Self.launchArguments(for: first.needs))
                 app = launched
-                for step in first.open ?? [] {
+                for (stepIndex, step) in (first.open ?? []).enumerated() {
                     if let target = step.split(separator: ":", maxSplits: 1).last.map(String.init), step.hasPrefix("context:") {
                         // `context:<identifier>`: the context menu of the first row of that table (the Mac).
                         guard openContextMenu(of: target, in: launched) else {
@@ -220,6 +220,16 @@ final class ParityGate {
                         break
                     }
                     Thread.sleep(forTimeInterval: 0.8)
+                    #if os(iOS)
+                    // An item of a menu that has just opened can lose its tap (parity run 48386960848, P7: the menu was
+                    // still open with its items listed and the sheet it opens never came). A tapped item closes the menu, so
+                    // an item that is still there under the menu's backdrop was not tapped; it is pressed once more, only
+                    // then. The page still has to show what the item opens.
+                    if stepIndex > 0, control.exists, control.isHittable, launched.otherElements["AdditionalDimmingOverlay"].exists {
+                        _ = press(control)
+                        Thread.sleep(forTimeInterval: 0.8)
+                    }
+                    #endif
                 }
             } catch {
                 stopped = "the page could not be reached: \(error)"
@@ -669,6 +679,26 @@ final class ParityGate {
         return problems
     }
 
+    #if os(iOS)
+    /// Brings the page to its top, where the home page's connect button is below the top bar. A page that an earlier
+    /// swipe left part way (parity run 48386960848: the button's frame was {{32, 46}, {92, 92}}, its middle under the top
+    /// bar, while the passing run had it at y 134) takes a press on the bar and not on the button. The status bar scrolls a
+    /// page to the top; a swipe down follows while the control still moves.
+    private func scrollPageToTop(_ app: XCUIApplication, keeping control: XCUIElement) {
+        if app.statusBars.firstMatch.exists {
+            app.statusBars.firstMatch.tap()
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        for _ in 0..<4 {
+            settle(control)
+            let before = control.exists ? control.frame : .zero
+            app.swipeDown()
+            settle(control)
+            if !control.exists || control.frame == before { break }
+        }
+    }
+    #endif
+
     /// Waits until the element's frame has not moved for half a second (at most four seconds).
     private func settle(_ element: XCUIElement) {
         var last = element.exists ? element.frame : .zero
@@ -760,6 +790,7 @@ final class ParityGate {
         guard let target = ack.target, let expected = ack.expectAfter else { return "the entry has no target to watch" }
         guard control.exists else { return "the control is gone before it could be operated" }
         #if os(iOS)
+        if control.identifier == "connect-switch" { scrollPageToTop(app, keeping: control) }
         settle(control)
         #endif
         let watched = element(target, in: app)

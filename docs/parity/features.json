@@ -6631,7 +6631,7 @@
       },
       "route": "activity",
       "mode": "debug",
-      "status": "unverified",
+      "status": "pass",
       "open": [
        "隐藏详情",
        "更多"
