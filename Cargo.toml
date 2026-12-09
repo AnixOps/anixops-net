@@ -39,12 +39,12 @@ repository = "https://github.com/AnixOps/anixops-net"
 # CI also builds the iOS runtime and the Windows CLI from this same checkout (.github/scripts/kernel-root.sh).
 # For local kernel work, uncomment the [patch] section at the end and point it at a kernel checkout.
 [workspace.dependencies]
-config-core = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "c4caee172f454c45ac4bc43796f63ebe17e03aa5" }
-control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "c4caee172f454c45ac4bc43796f63ebe17e03aa5" }
-engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "c4caee172f454c45ac4bc43796f63ebe17e03aa5" }
-inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "c4caee172f454c45ac4bc43796f63ebe17e03aa5" }
-node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "c4caee172f454c45ac4bc43796f63ebe17e03aa5" }
-platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "c4caee172f454c45ac4bc43796f63ebe17e03aa5" }
+config-core = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "229f8446f0d43bee4d940056c62e1c1f4cc02023" }
+control-domain = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "229f8446f0d43bee4d940056c62e1c1f4cc02023" }
+engine-embedded = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "229f8446f0d43bee4d940056c62e1c1f4cc02023" }
+inbound-mixed = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "229f8446f0d43bee4d940056c62e1c1f4cc02023" }
+node-import = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "229f8446f0d43bee4d940056c62e1c1f4cc02023" }
+platform-windows = { git = "https://github.com/AnixOps/networkcore_anixops", rev = "229f8446f0d43bee4d940056c62e1c1f4cc02023" }
 
 # [patch."https://github.com/AnixOps/networkcore_anixops"]
 # config-core = { path = "../networkcore_anixops/crates/config-core" }
