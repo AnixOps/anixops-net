@@ -268,17 +268,24 @@ final class ParityGate {
         #endif
     }
 
-    /// Finds an entry that opens the others (a row, a tab): on the first screen or below it.
+    /// Finds an entry that opens the others (a row, a tab): on the first screen, which gets a few seconds to settle, or
+    /// below it.
     private func findStep(_ step: String, in app: XCUIApplication) -> XCUIElement? {
-        for index in 0...Self.scrollSteps {
-            for candidate in stepCandidates(step, in: app) {
-                if index == 0 ? candidate.waitForExistence(timeout: 20) : candidate.exists {
-                    if candidate.isHittable || index == Self.scrollSteps { return candidate }
-                }
+        let settle = Date().addingTimeInterval(15)
+        var screen = 0
+        while true {
+            let candidates = stepCandidates(step, in: app)
+            for candidate in candidates where candidate.exists {
+                if candidate.isHittable || screen == Self.scrollSteps { return candidate }
             }
-            if index < Self.scrollSteps { scrollDown(app) }
+            if screen == 0, Date() < settle {
+                Thread.sleep(forTimeInterval: 0.5)
+                continue
+            }
+            if screen >= Self.scrollSteps { return nil }
+            scrollDown(app)
+            screen += 1
         }
-        return nil
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
@@ -306,7 +313,7 @@ final class ParityGate {
         candidates.append(app.menuButtons[step].firstMatch)
         candidates.append(app.popUpButtons[step].firstMatch)
         candidates.append(app.menuItems[step].firstMatch)
-        candidates.append(app.rows.containing(.staticText, identifier: step).firstMatch)
+        candidates.append(app.tableRows.containing(.staticText, identifier: step).firstMatch)
         #else
         // A row of a list has no identifier of its own: it is found by its visible name.
         candidates.append(app.buttons[step].firstMatch)
