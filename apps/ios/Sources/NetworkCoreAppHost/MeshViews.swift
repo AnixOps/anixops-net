@@ -1329,9 +1329,13 @@ struct MeshCopyRow: View {
                     // The value alone (an address such as 10.144.144.5/24, or a domain name) is an element whose label
                     // is only digits and punctuation: the iOS accessibility audit reports it as "Label not
                     // human-readable" (net issue #621, jobs 147585778527 and 147432640697), and VoiceOver read it
-                    // without saying what it is. One element with the key gives it its name; the copy button stays
-                    // a separate element.
-                    .accessibilityElement(children: .combine)
+                    // without saying what it is. One element named by the key, with the address or domain as its
+                    // value; the copy button stays a separate element. Combining the two texts into the label
+                    // (net #622) was still reported (main 00f5fd66, job 147940322799: label 「虚拟地址、10.144.144.5/24」
+                    // is mostly digits): the label names the row, the data is the value.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(title))
+                    .accessibilityValue(Text(verbatim: value))
                     Spacer(minLength: copySpacing)
                     copyButton
                 }
