@@ -17,6 +17,9 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,6 +29,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import io.anixops.net.ui.SNACKBAR_TAG
+import io.anixops.net.ui.ROW_ITEM_TAG
 import io.anixops.net.core.ReplayRequest
 import io.anixops.net.core.ReplayResponse
 import io.anixops.net.core.RequestFeed
@@ -113,6 +117,21 @@ class ParityGateTest {
         if (locator.startsWith("desc:")) hasContentDescription(locator.removePrefix("desc:")) else hasTestTag(locator)
 
     private fun nodes(locator: String): List<SemanticsNode> = compose.onAllNodes(matcher(locator)).fetchSemanticsNodes()
+
+    /**
+     * Whether a node of [matcher] is in the tree. A lazy list composes only what is on the screen, so a row below the
+     * fold (the requests page puts its filters and the setup steps above the list) is scrolled to first, in whichever
+     * scrolling container holds it.
+     */
+    private fun present(matcher: SemanticsMatcher): Boolean {
+        if (compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()) return true
+        val containers = compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().size
+        for (index in 0 until containers) {
+            runCatching { compose.onAllNodes(hasScrollAction())[index].performScrollToNode(matcher) }
+            if (compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()) return true
+        }
+        return false
+    }
 
     private fun label(node: SemanticsNode): String {
         val config = node.config
@@ -534,8 +553,15 @@ class ParityGateTest {
                 val open = first.optJSONArray("open")
                 for (step in 0 until (open?.length() ?: 0)) {
                     val target = open!!.getString(step)
-                    compose.waitUntil(TIMEOUT_MILLIS) { nodes(target).isNotEmpty() }
-                    press(matcher(target))
+                    // The capture's connection line that opens is the held TLS connection to 'localhost' (newer system
+                    // connections of the device are listed above it).
+                    val wanted = if (target == "requests.connection_line") {
+                        hasTestTag(ROW_ITEM_TAG) and hasAnyDescendant(hasText("localhost", substring = true))
+                    } else {
+                        matcher(target)
+                    }
+                    compose.waitUntil(TIMEOUT_MILLIS) { present(wanted) }
+                    press(wanted)
                 }
                 if ("node_dialog" in needs) openNodeDialog()
             } catch (failure: Throwable) {
@@ -571,7 +597,7 @@ class ParityGateTest {
         val problems = mutableListOf<String>()
         if (kind == "protocol") return protocolProblems(entry.optString("scheme_marker", locator))
         try {
-            compose.waitUntil(SETTLE_MILLIS) { nodes(locator).isNotEmpty() }
+            compose.waitUntil(SETTLE_MILLIS) { present(matcher(locator)) }
         } catch (_: Throwable) {
             // reported below
         }
