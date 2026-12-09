@@ -27,6 +27,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import io.anixops.net.ui.SNACKBAR_TAG
 import io.anixops.net.core.ReplayRequest
+import io.anixops.net.core.ReplayResponse
 import io.anixops.net.core.RequestFeed
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -382,8 +383,8 @@ class ParityGateTest {
         origin?.close()
         origin = server
         val json = listOf(listOf("accept", "application/json"), listOf("x-fixture", "parity"))
-        ask {
-            core.replay(ReplayRequest("GET", "http://127.0.0.1:${server.webPort}/api/items?page=1", json))
+        replies = ask {
+            listOf(core.replay(ReplayRequest("GET", "http://127.0.0.1:${server.webPort}/api/items?page=1", json))) + listOf(
             core.replay(
                 ReplayRequest(
                     "POST",
@@ -391,7 +392,7 @@ class ParityGateTest {
                     json + listOf(listOf("content-type", "application/json")),
                     Base64.encodeToString("""{"name":"third","tags":["a","b"]}""".toByteArray(), Base64.NO_WRAP),
                 ),
-            )
+            ))
         }
         // The HTTPS connection never completes (the origin does not answer the hello); its request ends with the
         // client's timeout, which is why it runs on a thread of its own and its error is of no interest.
@@ -406,11 +407,24 @@ class ParityGateTest {
         }
     }
 
+    /** What the replayed requests got back (status and the start of the body), for a failure's message. */
+    private var replies: List<ReplayResponse> = emptyList()
+
     private fun captureFacts(): String = runCatching {
         ask {
             val status = core.captureStatus()
             val rows = core.requests(RequestFeed(), "", "seq", true).shown.size
-            "capture ${status?.enabled}, ${status?.connections} connections, $rows requests; ${connectionFacts()}"
+            val answers = replies.joinToString(" | ") {
+                "${it.status} " + String(Base64.decode(it.bodyBase64, Base64.DEFAULT), Charsets.UTF_8).take(120)
+            }
+            val held = (1L..40L).mapNotNull { id ->
+                runCatching { core.captureConnection(id) }.getOrNull()?.let { kept ->
+                    "#$id ${kept.destination} host ${kept.host} decrypted ${kept.decrypted} http ${kept.http.size} " +
+                        "up ${kept.upload.seen} down ${kept.download.seen}"
+                }
+            }.take(10).joinToString(" | ")
+            "capture ${status?.enabled}, ${status?.connections} connections, $rows requests; replies [$answers]; " +
+                "connections [$held]; ${connectionFacts()}"
         }
     }.getOrElse { "unreadable (${it.message})" }
 
